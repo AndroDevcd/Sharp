@@ -275,7 +275,7 @@ def basics_tests() {
             test("box<point>: the object itself is stored, not a copy, so a change to it is seen through the box") {
                 same_point := new point(1, 1);
                 points.put(same_point);
-                expect(points.take() == same_point).named("the same object").should_be(1);
+                expect(points.take() == same_point, "the same object");
                 same_point.x = 50;
                 expect(points.take().x).named("the change seen through the box").should_be(50);
             };
@@ -330,7 +330,7 @@ def basics_tests() {
                 stack_of_boxes.push(box_one);
                 stack_of_boxes.push(box_two);
                 expect(stack_of_boxes.count).named("count").should_be(2);
-                expect(stack_of_boxes.at(0) == box_one).named("the same object").should_be(1);
+                expect(stack_of_boxes.at(0) == box_one, "the same object");
             };
         };
         test("a generic object as a function result") { expect(boxed_point(5, 6).take().sum()).should_be(11); };

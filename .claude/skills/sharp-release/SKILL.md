@@ -18,6 +18,12 @@ when the plugin changed. It is NOT installed by the release: the user installs t
 
 ## Ground rules
 
+- **The change list first.** `doc/CHANGELIST.md` is a running list with a "Current development" section at its top.
+  The moment the user speaks of releasing, tell them the change list has to be updated for that version, and do it
+  before anything else: rename "Current development" to `##### Version <version> (<date>)`, add the
+  `runtime version:` / `compiler version:` lines at its end, check it against `git log <last tag>..HEAD` for
+  anything missing, and put a new, empty "Current development" above it. Show the user the section. NEVER build,
+  pack or help publish a release whose section is not written (`release.sh` refuses too - do not work around it).
 - Do the work yourself, in the main session. Never push. Do not commit unless the user asks.
 - The release takes about 25 minutes: run it in the background; do not poll it.
 - Do NOT run the full tests (`test.sh full`, about an hour) unless asked. Say what was not covered.
@@ -123,6 +129,8 @@ Check with `~/.sharp/bin/sharp -V` and `~/.sharp/bin/sharpc -V`.
 
 ### 5. Record and report
 
+- `doc/CHANGELIST.md` now has the released version's section and an empty "Current development" above it: say so,
+  and give the user the section's text for the GitHub release notes.
 - Update the memory file `sharp-versioning.md` (and its line in `MEMORY.md`) with the new numbers.
 - Tell the user, in a few lines:
   - the versions before and after, and what change moved each;

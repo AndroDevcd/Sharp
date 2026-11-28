@@ -52,6 +52,8 @@ Tick a line off by deleting it.
 
 **The release itself**
 
+0. `doc/CHANGELIST.md`: rename "Current development" to the version being released, with its version lines, and
+   put a new, empty "Current development" above it. `release.sh` stops without it; nothing is published before it.
 20. Merge `runtime-3.0.0_r8` into `master` (they diverged long ago: check how first).
 21. Rebuild the site from `master`, so "source" links and the download button leave the working branch.
 

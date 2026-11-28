@@ -252,6 +252,11 @@ def exec_runtime(files: list<string>) : int {
     found := new list<diagnostic>();
     stage_started = now_ms();
     whole_program := pre_process(units, found);
+    // whose code each file is - the program's, its tests', a library's: which `main` the program
+    // starts at (backend/compiler/program/main_function.sharp)
+    whole_program.tests_folder = options.tests_dir;
+    for(i := 0; i < options.libraries.size(); i++) { whole_program.library_folders.add(options.libraries.at(i)); }
+    if(options.standard_library.size() > 0) { whole_program.library_folders.add(options.standard_library); }
     // (no standard library at all: said once, alone, before its missing names set off
     //  a message each - backend/compiler/program/required_declarations.sharp)
     in_project : _int64 = options.compile_mode == compilation_mode.project_mode ? 1 : 0;
@@ -290,7 +295,6 @@ def exec_runtime(files: list<string>) : int {
     members_ms : decimal = now_ms() - stage_started;
 
     stage_started = now_ms();
-    whole_program.tests_folder = options.tests_dir;      // (which `main` the program starts at: main_function.sharp)
     if(count_errors(found) == 0) {
         bodies = analyse_bodies(whole_program, found);
     } else {

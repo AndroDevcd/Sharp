@@ -2926,6 +2926,11 @@ def main(args: string[]) : int      def main(args: string[])
 def main() : int                    def main()
 ```
 
+Only the program's OWN files are looked at (in a tests build: the tests folder): a `main` that
+came with a library (-L, "extern_lib") is an ordinary function, also when it is the same function
+of the same module as the program's - both stay, and a call means the one on the caller's side.
+None of its own and one in a library: `E0931`.
+
 Two such functions in the program: `E0930` (the first is shown). A global
 `main` with other parameters or another result: `W1015` ("will not be run";
 the C++ compiler warns only about the result, D81). `int` is the class
@@ -3579,6 +3584,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0925` | `asm`: `[name]` is a local that is not in the stack frame - a lambda captures it, or it is `localized` [SF] |
 | `E0926` | `asm`: a number wider than 32 bits, the widest operand of any instruction (`movi ebx, 5000000000`; the C++ compiler cuts it to its low 32 bits without a word). The limit is the signed range, so `0xFFFFFFFF` is refused too. For `movi` the help gives the line to write: the number in a local, read with `loadl <register>, [big]` (not `movi <register>, [big]`, which is the local's place in the frame) [SF] [completeness fixes] |
 | `E0930` | two `main` functions [WP] |
+| `E0931` | the program has no `main` in its own files, and a library it is built with has one: a library's `main` is never the entry point (`sharp_program.side_of`) [WP] |
 | `E0940` | an enum value that is not a numeric constant [LI] |
 | `E0950` | `obfuscate`: unknown option [LI] |
 | `E0951` | `obfuscate`: a name that is no module, class, field or function; a function without its parameters, or with parameters no overload has [LI] |

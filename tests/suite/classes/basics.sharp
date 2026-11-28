@@ -346,7 +346,7 @@ def basics_tests() {
         test("a method returning a string built from a field") { expect(new account("ann", 100).describe()).should_be("ann account"); };
         test("a method returning self gives the same object, after doing its work") {
             p := new point(5);
-            expect(p.moved(1, 2) == p).named("the same object").should_be(1);
+            expect(p.moved(1, 2) == p, "the same object");
             expect(p.x).named("x").should_be(6);
             expect(p.y).named("y").should_be(7);
         };
@@ -461,14 +461,14 @@ def basics_tests() {
         test("a variable assigned from another is the same object") {
             original := new point(1, 2);
             same := original;
-            expect(same == original).named("==").should_be(1);
-            expect(same != original).named("!=").should_be(0);
+            expect(same == original, "==");
+            expect_false(same != original, "!=");
         };
         test("a copy with equal fields is a different object") {
             original := new point(1, 2);
             copy_of := new point(original);
-            expect(copy_of == original).named("==").should_be(0);
-            expect(copy_of != original).named("!=").should_be(1);
+            expect_false(copy_of == original, "==");
+            expect(copy_of != original, "!=");
         };
         test("a change through one name is seen through the other, and not in the copy") {
             original := new point(1, 2);
@@ -480,12 +480,12 @@ def basics_tests() {
         };
         test("a function returning its argument gives the same object") {
             original := new point(1, 2);
-            expect(same_point_back(original) == original).should_be(1);
+            expect(same_point_back(original) == original);
         };
-        test("two new objects are never the same") { expect(new point(1, 1) == new point(1, 1)).should_be(0); };
+        test("two new objects are never the same") { expect_false(new point(1, 1) == new point(1, 1)); };
         test("an object is not null") {
             original := new point(1, 2);
-            expect(original != null).should_be(1);
+            expect(original != null);
         };
         test("a variable can be pointed at another object, which leaves the first alone") {
             original := new point(1, 2);
@@ -499,7 +499,7 @@ def basics_tests() {
         test("a variable holding null, then an object") {
             original := new point(50, 2);
             empty : point? = null;
-            expect(empty == null).named("while null").should_be(1);
+            expect(empty == null, "while null");
             empty = original;
             expect(empty!!.x).named("then the object").should_be(50);
         };

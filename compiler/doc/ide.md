@@ -464,6 +464,40 @@ goes through what the file says:
   and output after the folder, `build` ignored), `build/`, and `src/main.sharp`
   when the folder holds no Sharp code; makes it the program folder; opens
   `main.sharp`. Nothing that exists is overwritten.
+- *New > Sharp File* (right-click a folder): asks for a name and a kind. *File*
+  writes the module line alone; *Class* adds an empty class named after the
+  file, with an empty constructor. The module is the folders below the nearest
+  `src` above the file (`src/gui/screens` gives `mod gui.screens;`); with no
+  `src` above it, or right in `src`, the line is `mod ;` and the cursor waits
+  where the name goes. Folders in the name (`screens/home`) are made.
+  *Unit Test* and *UI Test* write a function named after the file that holds
+  one group with one small test: `expect(1 + 1).should_be(2);` with
+  `std.testing`, a `ui_test` that checks what a text says with
+  `std.guikit.testing`. The tests' `main` calls the function.
+  (`project/NewSharpFile.kt`)
+- *Import module ...* (Alt+Enter, the light bulb, with the caret on a name):
+  offered when the file cannot see the name and a module it does not import
+  declares it - a class, interface, enum, alias, function or global variable
+  that the module does not keep to itself (`private`, `local`); after a dot
+  only an extension function. One module: it is added at once. Several: a
+  list asks which. It answers from the last index and the text now, so it
+  is there right after the name is typed, before the compiler has reported
+  it; a name the compiler resolved, a name the file's own module, its
+  imports, the function's locals or the class around the caret declare, a
+  name being declared and a name after `#` get no offer.
+  (`imports/MissingImports.kt`, `imports/SharpAddImportIntention.kt`)
+- AN IMPORT LIST THE PLUGIN WRITES HAS ONE MODULE ON A LINE - a new file's, a
+  new project's first test, and a list a module is added to (by Alt+Enter or
+  by choosing a class of another module in completion), which is written
+  again whole:
+
+      import (
+          std.testing,
+          main
+      )
+
+  A list with a comment in it is left as it is written and only gets the
+  new name. (`completion/ImportEdit.kt`)
 
 `settings.json` is a common file name: one counts as Sharp's when it is a JSON
 object with a setting only the Sharp compiler has (`extern_lib`, `output`,
@@ -2767,6 +2801,7 @@ tools/clion-plugin/                   (sections 6 and 7)
                     OffsetMap and Snapshots live here and in run/ instead of a package "freshness")
     completion/     SharpCompletionContributor, SharpTypedHandler, CompletionSite, ReceiverResolver,      (8.4)
                     TextLocals, CompletionEngine, ImportEdit, CallSite, SharpParameterInfoHandler
+    imports/        MissingImports, SharpAddImportIntention: Alt+Enter adds the import a name is missing
     documentation/  SharpDocumentationTargetProvider, HoverModel (+ HoverHtml)                            (8.4)
     navigation/     NavigationTargets, TargetPlaces, SharpGotoDeclarationHandler, SharpSymbolContributors (8.4)
     library/        SharpLibraryRootsProvider: a standard library OUTSIDE the project is listed under
@@ -3036,6 +3071,8 @@ When the finished compiler gets a permanent home, change only **Compiler** (and 
 | Hover (Ctrl+Q, or the mouse) | any time | kind, signature, type, owner, where declared |
 | Go to declaration (Ctrl+B, Ctrl+click) | any time | the declaration, also in the standard library |
 | Structure (Ctrl+F12), Go to Class (Ctrl+N), Go to Symbol (Ctrl+Alt+Shift+N) | any time | the file's classes and members; classes and functions of the whole program |
+| Import module ... (Alt+Enter on a name) | when a module the file does not import declares the name | the module is added to the import list (a list of modules to pick from when several declare it); the list is written one module on a line |
+| New > Sharp File (right-click a folder) | on demand | a `.sharp` file from a name: its module line (from the folders below `src`), or that and an empty class with an empty constructor |
 | Tools > Run Sharp Check Now | on demand | runs at once, no waiting; says how many errors and warnings |
 | Run on a "Sharp Program" configuration with **Test program** ticked | on demand; needs Sharp 0.5.6 or newer | the program (tests written with `std.testing`) is started with `-ide-tests` and shown in the test view: the groups (`tests(...)`) at one level, passed or failed, their tests inside; double-click a group or a test to go to where it is written; a failed check's line is a link in its output, a failed comparison opens as a diff. Under Debug the console is the plain one |
 | The green arrows in a file of a project's `tests` folder; Run on that folder | on demand; needs Sharp 0.5.7 or newer | a project (a folder with `settings.json`) keeps its tests in `tests/` (another name: `"tests_folder"`), with a `main` of their own. The arrow beside a `test(...)` runs that test, beside a `tests(...)` that group, beside a function the groups written in it, beside the tests' `main` all of them: the project is built with `sharpc -P -tests` and shown in the test view. The check after a save covers the tests folder too. A new project (File > New > Project > Sharp, or "New Sharp Project Here") comes with a first test |

@@ -163,11 +163,54 @@ class import_group {
     }
 }
 
+// whose code a file is (sharp_program.side_of)
+const SIDE_LIBRARY : _int64 = 0;
+const SIDE_PROGRAM : _int64 = 1;
+const SIDE_TESTS   : _int64 = 2;
+
+/** is the file in the folder (or below it)? Either slash separates folders; on Windows the letters' case does not count. */
+def is_in_folder(file_path: string, folder: string) : _int64 {
+    wide : _int64 = sizeof(folder.data);
+    if(sizeof(file_path.data) <= wide) { return 0; }
+    for(i : _int64 = 0; i < wide; i++) {
+        a : _int64 = file_path.data!![i];
+        b : _int64 = folder.data!![i];
+        if(a == '\\') { a = '/'; }
+        if(b == '\\') { b = '/'; }
+        if(a >= 'A' && a <= 'Z') { a = a + ('a' - 'A'); }
+        if(b >= 'A' && b <= 'Z') { b = b + ('a' - 'A'); }
+        if(a != b) { return 0; }
+    }
+    next : _int64 = file_path.data!![wide];
+    return next == '/' || next == '\\';
+}
+
 /** THE WHOLE PROGRAM: every module and every file */
 class sharp_program {
     // the folder whose `main` is where the program starts (a tests build: -tests, -testdir);
     // "" for an ordinary build, where the one global `main` is
     tests_folder : string = "";
+
+    // the folders of the libraries the program is built with (-L, "extern_lib", the standard
+    // library): a `main` in one of them belongs to that library and is never where THIS program
+    // starts (side_of, below; backend/compiler/program/main_function.sharp)
+    library_folders := new list<string>();
+
+    /**
+     * WHOSE CODE IS THIS FILE? What decides which `main` the program starts at, and which of two
+     * `main`s a call means:
+     *
+     *      SIDE_TESTS      in the tests folder of a tests build
+     *      SIDE_PROGRAM    the program's own files
+     *      SIDE_LIBRARY    in a library folder
+     */
+    def side_of(file_path: string) : _int64 {
+        if(sizeof(tests_folder.data) > 0 && is_in_folder(file_path, tests_folder)) { return SIDE_TESTS; }
+        for(i : _int64 = 0; i < library_folders.size(); i++) {
+            if(is_in_folder(file_path, library_folders.at(i))) { return SIDE_LIBRARY; }
+        }
+        return SIDE_PROGRAM;
+    }
 
     modules := new name_table<sharp_module>();
     module_list := new list<sharp_module>();

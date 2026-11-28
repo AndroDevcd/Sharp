@@ -46,6 +46,10 @@ class type_definition {
     is_factory : _int64;            // 1: a new object for every `get`; 0: one object, made on first use
     unit : source_unit;
     node : _int64;                  // the N_COMPONENT_TYPE node
+    // 1: a `single` whose value is `replaceable<t>() { ... }` (std.di). The one object is kept by
+    // the library, which gives a test's stand-in instead while there is one - so the single's own
+    // function keeps nothing and asks every time (components/definitions.sharp, `keep_in_library`)
+    kept_by_library : _int64 = 0;
     value_node : _int64;            // the expression that makes the object
 
     // ---- set when the definition is analysed (backend/compiler/components) ----
@@ -141,6 +145,8 @@ class component_request {
     // 1: written inside a LAMBDA of that definition's value. It is carried out when the lambda
     // is called, not while the definition's object is made, so it is no edge of the circle test
     in_lambda : _int64 = 0;
+    // 1: nothing answered, and nothing was said: a definition that might have was reported as wrong
+    answer_is_broken : _int64 = 0;
 
     component_request(unit: source_unit, node: _int64) {
         self->unit = unit;

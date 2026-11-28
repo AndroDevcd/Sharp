@@ -174,14 +174,14 @@ def enums_tests() {
         test("explicit value: 500") { expect(http_status.server_error.ordinal).should_be(500); };
         test("an enum with one member") { expect(lonely.only.ordinal).should_be(7); };
         test("ordinals in arithmetic") { expect(level.high.ordinal - level.low.ordinal).should_be(20); };
-        test("ordinals compared: low < high") { expect(level.low.ordinal < level.high.ordinal).should_be(1); };
-        test("ordinals compared: high < medium") { expect(level.high.ordinal < level.medium.ordinal).should_be(0); };
+        test("ordinals compared: low < high") { expect(level.low.ordinal < level.high.ordinal); };
+        test("ordinals compared: high < medium") { expect_false(level.high.ordinal < level.medium.ordinal); };
 
         // ---- members without a value follow each other in steps of one
         test("second member is one after the first") { expect(color.green.ordinal - color.red.ordinal).should_be(1); };
         test("third member is two after the first") { expect(color.blue.ordinal - color.red.ordinal).should_be(2); };
         test("fourth member is three after the first") { expect(direction.west.ordinal - direction.north.ordinal).should_be(3); };
-        test("declared order is ordinal order") { expect(color.red.ordinal < color.blue.ordinal).should_be(1); };
+        test("declared order is ordinal order") { expect(color.red.ordinal < color.blue.ordinal); };
 
         // ---- names
         test("to_string() of a member") { expect(color.red.to_string()).should_be("red"); };
@@ -219,21 +219,21 @@ def enums_tests() {
         test("== and != on a variable") {
             c := color.green;
             c = color.red;
-            expect((c == color.red)).named("== same member").should_be(1);
-            expect((c == color.green)).named("== different member").should_be(0);
-            expect((c != color.red)).named("!= same member").should_be(0);
-            expect((c != color.blue)).named("!= different member").should_be(1);
+            expect((c == color.red), "== same member");
+            expect_false((c == color.green), "== different member");
+            expect_false((c != color.red), "!= same member");
+            expect((c != color.blue), "!= different member");
         };
         test("== between two variables") {
             typed : color = color.blue;
             other := typed;
-            expect((typed == other)).should_be(1);
+            expect((typed == other));
         };
-        test("== member with itself") { expect((color.green == color.green)).should_be(1); };
+        test("== member with itself") { expect((color.green == color.green)); };
         test("== and != with explicit values") {
             l : level = level.medium;
-            expect((l == level.medium)).named("==").should_be(1);
-            expect((l != level.high)).named("!=").should_be(1);
+            expect((l == level.medium), "==");
+            expect((l != level.high), "!=");
         };
 
         // ---- in an if

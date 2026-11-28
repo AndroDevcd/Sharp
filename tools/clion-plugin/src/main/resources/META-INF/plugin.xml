@@ -84,6 +84,13 @@
         <programRunner implementation="sharp.ide.debug.SharpDebugRunner"/>
         <xdebugger.breakpointType implementation="sharp.ide.debug.SharpLineBreakpointType"/>
 
+        <!-- Alt+Enter on a name the file cannot see: the import it is missing -->
+        <intentionAction>
+            <language>Sharp</language>
+            <className>sharp.ide.imports.SharpAddImportIntention</className>
+            <category>Sharp</category>
+        </intentionAction>
+
         <!-- settings: the page and the quiet notifications -->
         <projectConfigurable parentId="language" instance="sharp.ide.settings.SharpConfigurable"
                              id="sharp.settings" displayName="Sharp"/>
@@ -103,6 +110,11 @@
     </projectListeners>
 
     <actions>
+        <!-- right-click a folder > New > Sharp File: a file with its module line, or that and an empty class (sharp.ide.project.NewSharpFile.kt) -->
+        <action id="Sharp.NewFile" class="sharp.ide.project.NewSharpFileAction" icon="sharp.ide.language.SharpIcons.FILE"
+                text="Sharp File" description="A new .sharp file: its module line, an empty class, a unit test or a UI test">
+            <add-to-group group-id="NewGroup" anchor="before" relative-to-action="NewFile"/>
+        </action>
         <action id="Sharp.SetProgramFolder" class="sharp.ide.execution.SetSharpProgramFolderAction"
                 text="Set as Sharp Program Folder" description="The .sharp files of this folder are the program the IDE checks and runs">
             <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>

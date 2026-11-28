@@ -44,20 +44,20 @@ def hash_tests() {
             before_each { m = new linked_hash_map<string, int>(); };
 
             test("map new size") { expect(m.size()).should_be(0); };
-            test("map new is_empty") { expect(m.is_empty()).should_be(1); };
+            test("map new is_empty") { expect(m.is_empty()); };
             test("map at on empty") { expect_null(m.at("a")); };
             test("map empty get_elements") { expect_null(m.get_elements()); };
             test("map empty keys") { expect(m.keys().size()).should_be(0); };
             test("map empty key_array") { expect(sizeof(m.key_array())).should_be(0); };
-            test("map empty iterator") { expect(m.iterator().has_next()).should_be(0); };
-            test("map remove on empty") { expect(m.remove("a")).should_be(0); };
+            test("map empty iterator") { expect_false(m.iterator().has_next()); };
+            test("map remove on empty") { expect_false(m.remove("a")); };
             test("map first_key empty") { expect_throws<no_such_element_exception>() { m.first_key(); }; };
             test("map last_key empty") { expect_throws<no_such_element_exception>() { m.last_key(); }; };
 
             test("map put of a new key says so") {
-                expect(m.put("one", 1)).named("put new").should_be(1);
-                expect(m.put("two", 2)).named("put new 2").should_be(1);
-                expect(m.put("three", 3)).named("put new 3").should_be(1);
+                expect(m.put("one", 1), "put new");
+                expect(m.put("two", 2), "put new 2");
+                expect(m.put("three", 3), "put new 3");
             };
 
             // one=1, two=2, three=3
@@ -65,18 +65,18 @@ def hash_tests() {
                 before_each { m.put("one", 1); m.put("two", 2); m.put("three", 3); };
 
                 test("map size") { expect(m.size()).should_be(3); };
-                test("map is_empty 0") { expect(m.is_empty()).should_be(0); };
+                test("map is_empty 0") { expect_false(m.is_empty()); };
                 test("map at") { expect(m.at("two")!!.value).should_be(2); };
                 test("map at missing") { expect_null(m.at("four")); };
                 test("map at_or_default hit") { expect(m.at_or_default("one", 99).value).should_be(1); };
                 test("map at_or_default miss") { expect(m.at_or_default("nine", 99).value).should_be(99); };
-                test("map contains_key") { expect(m.contains_key("three")).should_be(1); };
-                test("map contains_key missing") { expect(m.contains_key("zero")).should_be(0); };
-                test("map contains_value") { expect(m.contains_value(3)).should_be(1); };
-                test("map contains_value missing") { expect(m.contains_value(4)).should_be(0); };
+                test("map contains_key") { expect(m.contains_key("three")); };
+                test("map contains_key missing") { expect_false(m.contains_key("zero")); };
+                test("map contains_value") { expect(m.contains_value(3)); };
+                test("map contains_value missing") { expect_false(m.contains_value(4)); };
 
                 // replacing keeps the position
-                test("map put existing") { expect(m.put("one", 11)).should_be(0); };
+                test("map put existing") { expect_false(m.put("one", 11)); };
                 test("map replacing a value keeps the size and the position") {
                     m.put("one", 11);
                     expect(m.size()).named("size after replace").should_be(3);
@@ -92,11 +92,11 @@ def hash_tests() {
                 };
 
                 test("map put_if_absent existing keeps the value") {
-                    expect(m.put_if_absent("two", 22)).should_be(0);
+                    expect_false(m.put_if_absent("two", 22));
                     expect(m.at("two")!!.value).named("the value").should_be(2);
                 };
                 test("map put_if_absent new") {
-                    expect(m.put_if_absent("four", 4)).should_be(1);
+                    expect(m.put_if_absent("four", 4));
                     expect(m.size()).named("size").should_be(4);
                 };
             };
@@ -139,8 +139,8 @@ def hash_tests() {
 
                 // remove from the middle, the front and the back of the order
                 test("map remove from the middle") {
-                    expect(m.remove("two")).should_be(1);
-                    expect(m.remove("two")).named("remove again").should_be(0);
+                    expect(m.remove("two"));
+                    expect_false(m.remove("two"), "remove again");
                     expect_null(m.at("two"));
                     expect(join_words(m.keys())).named("keys after remove").should_be("one,three,four");
                 };
@@ -153,7 +153,7 @@ def hash_tests() {
                 test("map remove last") {
                     m.remove("two");
                     m.take("one");
-                    expect(m.remove("four")).should_be(1);
+                    expect(m.remove("four"));
                     expect(m.last_key()).named("last_key after remove").should_be("three");
                     expect(m.size()).named("size").should_be(1);
                 };
@@ -227,14 +227,14 @@ def hash_tests() {
             test("map collisions at c") { expect(same.at(c)!!).should_be("c"); };
             test("map collisions other object") { expect_null(same.at(new clash(1))); };
             test("map collisions remove middle") {
-                expect(same.remove(b)).should_be(1);
+                expect(same.remove(b));
                 expect(same.at(a)!!).named("a survives").should_be("a");
                 expect(same.at(c)!!).named("c survives").should_be("c");
                 expect_null(same.at(b));
             };
             test("map collisions remove head of chain") {
                 same.remove(b);
-                expect(same.remove(c)).should_be(1);
+                expect(same.remove(c));
                 expect(same.at(a)!!).named("a still there").should_be("a");
                 expect(same.size()).named("size").should_be(1);
             };
@@ -283,17 +283,17 @@ def hash_tests() {
             before_each { s = new hash_set<int>(); };
 
             test("set new size") { expect(s.size()).should_be(0); };
-            test("set new is_empty") { expect(s.is_empty()).should_be(1); };
-            test("set contains on empty") { expect(s.contains(1)).should_be(0); };
-            test("set remove on empty") { expect(s.remove(1)).should_be(0); };
+            test("set new is_empty") { expect(s.is_empty()); };
+            test("set contains on empty") { expect_false(s.contains(1)); };
+            test("set remove on empty") { expect_false(s.remove(1)); };
             test("set empty get_elements") { expect_null(s.get_elements()); };
             test("set empty to_array") { expect(sizeof(s.to_array())).should_be(0); };
 
             test("set add says whether it was new") {
-                expect(s.add(3)).named("add").should_be(1);
-                expect(s.add(1)).named("add 2").should_be(1);
-                expect(s.add(3)).named("add duplicate").should_be(0);
-                expect(s.add(2)).named("add 3").should_be(1);
+                expect(s.add(3), "add");
+                expect(s.add(1), "add 2");
+                expect_false(s.add(3), "add duplicate");
+                expect(s.add(2), "add 3");
             };
 
             // 3, 1, 2 added in that order
@@ -301,9 +301,9 @@ def hash_tests() {
                 before_each { s.add(3); s.add(1); s.add(2); };
 
                 test("set size") { expect(s.size()).should_be(3); };
-                test("set is_empty 0") { expect(s.is_empty()).should_be(0); };
-                test("set contains") { expect(s.contains(1)).should_be(1); };
-                test("set contains missing") { expect(s.contains(4)).should_be(0); };
+                test("set is_empty 0") { expect_false(s.is_empty()); };
+                test("set contains") { expect(s.contains(1)); };
+                test("set contains missing") { expect_false(s.contains(4)); };
                 test("set keeps insertion order") { expect(join(s.to_list())).should_be("3,1,2"); };
                 test("set to_array") { expect(s.to_array()[0].value).should_be(3); };
                 test("set foreach") {
@@ -319,8 +319,8 @@ def hash_tests() {
                 };
 
                 test("set remove") {
-                    expect(s.remove(1)).should_be(1);
-                    expect(s.remove(1)).named("remove again").should_be(0);
+                    expect(s.remove(1));
+                    expect_false(s.remove(1), "remove again");
                     expect(s.size()).named("size after remove").should_be(2);
                     expect(join(s.to_list())).named("after remove").should_be("3,2");
                 };
@@ -361,26 +361,26 @@ def hash_tests() {
                 expect(a.size()).named("a").should_be(4);
                 expect(b.size()).named("b").should_be(3);
             };
-            test("set contains_all no") { expect(a.contains_all(b)).should_be(0); };
-            test("set contains_all yes") { expect(a.contains_all(a.intersect(b))).should_be(1); };
-            test("set contains_all of the empty set") { expect(a.contains_all(new hash_set<int>())).should_be(1); };
+            test("set contains_all no") { expect_false(a.contains_all(b)); };
+            test("set contains_all yes") { expect(a.contains_all(a.intersect(b))); };
+            test("set contains_all of the empty set") { expect(a.contains_all(new hash_set<int>())); };
             test("set same_elements ignores order") {
                 c := new hash_set<int>();
                 c.add_all(new int[] { 4, 3, 2, 1 });
-                expect(a.same_elements(c)).should_be(1);
+                expect(a.same_elements(c));
             };
-            test("set same_elements different") { expect(a.same_elements(b)).should_be(0); };
+            test("set same_elements different") { expect_false(a.same_elements(b)); };
             test("set same_elements different size") {
                 c := new hash_set<int>();
                 c.add_all(new int[] { 4, 3, 2, 1 });
                 c.remove(1);
-                expect(a.same_elements(c)).should_be(0);
+                expect_false(a.same_elements(c));
             };
 
             test("set clear") {
                 a.clear();
                 expect(a.size()).should_be(0);
-                expect(a.contains(2)).named("contains after clear").should_be(0);
+                expect_false(a.contains(2), "contains after clear");
             };
         };
 
@@ -392,8 +392,8 @@ def hash_tests() {
                 words.add("alpha"); words.add("beta");
             };
 
-            test("set<string> duplicate") { expect(words.add("al" + "pha")).should_be(0); };
-            test("set<string> contains") { expect(words.contains("be" + "ta")).should_be(1); };
+            test("set<string> duplicate") { expect_false(words.add("al" + "pha")); };
+            test("set<string> contains") { expect(words.contains("be" + "ta")); };
             test("set<string> size, after a duplicate") {
                 words.add("al" + "pha");
                 expect(words.size()).should_be(2);
@@ -428,13 +428,13 @@ def hash_tests() {
                     value : decimal = seed % 1000;
                     was_new : bool = false;
                     if(flags[value] == 0) { flags[value] = 1; was_new = true; }
-                    expect(again.add(value)).named("add " + i + " (" + value + ")").should_be(was_new);
+                    expect(again.add(value) == was_new, "add " + i + " (" + value + ")");
                 }
             };
             test("set big size") { expect(big.size()).should_be(distinct); };
             test("set big contains agrees with the reference") {
                 for(value : decimal = 0; value < 1000; value++) {
-                    expect(big.contains(value)).named("contains " + value).should_be(seen[value] != 0);
+                    expect(big.contains(value) == (seen[value] != 0), "contains " + value);
                 }
             };
             test("set big after removes: size, and contains agrees with the reference") {
@@ -444,7 +444,7 @@ def hash_tests() {
                 }
                 expect(big.size()).named("size after removes").should_be(distinct);
                 for(value : decimal = 0; value < 1000; value++) {
-                    expect(big.contains(value)).named("contains " + value + " after removes").should_be(seen[value] != 0);
+                    expect(big.contains(value) == (seen[value] != 0), "contains " + value + " after removes");
                 }
             };
         };

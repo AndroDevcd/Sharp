@@ -29,10 +29,14 @@ mod std.di;
  * while the program runs - unless the definition itself asks "has someone
  * given me a replacement?". That question is all `replaceable` is.
  *
- * WRITE IT AS A `factory`. A `single` runs its definition once and keeps the
- * result for good, so a replacement provided later would never be seen. For
- * one shared object, use replaceable_single: it keeps the real one itself,
- * and still gives the stand-in while a test provides one.
+ * IN A `single` OR A `factory` - the definition says which, the word is the same:
+ *
+ *      factory { replaceable<clock>() { ... } }    a new clock for every request
+ *      single { replaceable<store>() { ... } }     ONE store for the whole program
+ *
+ * Either way a test's stand-in takes its place for that test, and the real
+ * one is back after it. (A single keeps its ONE real object across tests;
+ * `replacements.forget_kept()` makes the next request build a fresh one.)
  *
  * WHAT TO MAKE REPLACEABLE: the edges of the program - the clock, files, the
  * network, a database, anything slow or different on every run. Logic in the
@@ -41,7 +45,7 @@ mod std.di;
  * a test component.)
  */
 stable class replacements {
-    // stand-ins a test has provided, newest last; and the real objects replaceable_single has made
+    // stand-ins a test has provided, newest last; and the one real object of each replaceable single
     private static given : list<object> = new list<object>();
     private static kept : list<object> = new list<object>();
 
@@ -70,7 +74,7 @@ stable class replacements {
         return null;
     }
 
-    /** the real object of type t that replaceable_single made earlier, or null */
+    /** the real object of type t that a replaceable single made earlier, or null */
     static def kept_one<t>() : t? {
         for(i : _int64 = 0; i < kept.size(); i++) {
             if(kept.at(i) is t) {
@@ -84,7 +88,7 @@ stable class replacements {
         kept.add(real);
     }
 
-    /** forget the real objects too: the next replaceable_single makes a fresh one (a test that wants a clean start) */
+    /** forget the real objects too: the next request of a replaceable single makes a fresh one (a test that wants a clean start) */
     static def forget_kept() {
         kept.clear();
     }
@@ -92,7 +96,7 @@ stable class replacements {
 
 /**
  * The stand-in a test provided for t - or, when there is none, what `make`
- * builds. Write it as the value of a `factory` definition.
+ * builds. Write it as the value of a `single` or a `factory` definition.
  */
 def replaceable<t>(make: ()(t)) : t {
     stand_in : t? = replacements.find<t>();
@@ -103,12 +107,12 @@ def replaceable<t>(make: ()(t)) : t {
 }
 
 /**
- * The same for ONE shared object: `make` runs the first time and its result
- * is kept and given every time after (what `single` does) - except while a
- * test provides a stand-in, which then wins. Write it as the value of a
- * `factory` definition too.
+ * NOT WRITTEN BY HAND: what the compiler calls for `single { replaceable<t>() { ... } }`.
+ * `make` runs the first time and its result is kept and given every time
+ * after (what a `single` does) - except while a test provides a stand-in,
+ * which then wins.
  */
-def replaceable_single<t>(make: ()(t)) : t {
+def replaceable_in_single<t>(make: ()(t)) : t {
     stand_in : t? = replacements.find<t>();
     if(stand_in != null) {
         return stand_in!!;

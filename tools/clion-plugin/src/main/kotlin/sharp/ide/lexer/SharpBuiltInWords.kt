@@ -40,7 +40,7 @@ object SharpBuiltInWords {
         "tests", "test", "before_each", "after_each", "finish_tests", "fail_test",
         "expect", "expect_true", "expect_false", "expect_same", "expect_null", "expect_not_null", "expect_throws",
         "given", "verify", "verify_nothing_else", "provide", "any_text", "any_number",
-        "replaceable", "replaceable_single",
+        "replaceable",
     )
 
     /** the C types of std.c (stdlib/std/c/types.sharp): a type wherever they stand */

@@ -55,11 +55,11 @@ def std_fixes_tests() {
                 l = list_of(4, 7, 4, 9);
             };
 
-            test("list is_empty yes") { expect(empty.is_empty()).should_be(1); };
-            test("list is_empty no") { expect(l.is_empty()).should_be(0); };
-            test("list contains") { expect(l.contains(9)).should_be(1); };
-            test("list contains missing") { expect(l.contains(5)).should_be(0); };
-            test("list contains in empty") { expect(empty.contains(5)).should_be(0); };
+            test("list is_empty yes") { expect(empty.is_empty()); };
+            test("list is_empty no") { expect_false(l.is_empty()); };
+            test("list contains") { expect(l.contains(9)); };
+            test("list contains missing") { expect_false(l.contains(5)); };
+            test("list contains in empty") { expect_false(empty.contains(5)); };
             test("list last_index_of") { expect(l.last_index_of(4)).should_be(2); };
             test("list last_index_of missing") { expect(l.last_index_of(5)).should_be(0 - 1); };
             test("list to_array") {
@@ -111,8 +111,8 @@ def std_fixes_tests() {
                 for(i : decimal = 0; i < 4; i++) order = order + cards.at(i).label;
                 expect(order).should_be("bdac");
             };
-            test("list<card> contains is by identity") { expect(cards.contains(new card(1, "b"))).should_be(0); };
-            test("list<card> contains itself") { expect(cards.contains(cards.at(2))).should_be(1); };
+            test("list<card> contains is by identity") { expect_false(cards.contains(new card(1, "b"))); };
+            test("list<card> contains itself") { expect(cards.contains(cards.at(2))); };
         };
 
         // 5000 pseudo random numbers
@@ -176,16 +176,16 @@ def std_fixes_tests() {
             s : synced_list<int>;
             before_each { s = new synced_list<int>(); };
 
-            test("synced is_empty yes") { expect(s.is_empty()).should_be(1); };
+            test("synced is_empty yes") { expect(s.is_empty()); };
 
             // 3, 5
             tests("two") {
                 before_each { s.add(3); s.add(5); };
 
-                test("synced is_empty no") { expect(s.is_empty()).should_be(0); };
+                test("synced is_empty no") { expect_false(s.is_empty()); };
                 test("synced first") { expect(s.first().value).should_be(3); };
-                test("synced contains") { expect(s.contains(5)).should_be(1); };
-                test("synced contains missing") { expect(s.contains(4)).should_be(0); };
+                test("synced contains") { expect(s.contains(5)); };
+                test("synced contains missing") { expect_false(s.contains(4)); };
 
                 // 3,5,7,8,9,10
                 tests("six") {
@@ -382,7 +382,7 @@ def std_fixes_tests() {
             before_each { ages = { "ann" : 31, "bob" : 45, "cid" : 27 }; };
 
             test("dict size") { expect(ages.size()).should_be(3); };
-            test("dict is_empty") { expect(ages.is_empty()).should_be(0); };
+            test("dict is_empty") { expect_false(ages.is_empty()); };
             test("dict foreach") {
                 names := "";
                 total : decimal = 0;
@@ -402,7 +402,7 @@ def std_fixes_tests() {
         test("empty dict") {
             none := { as <string, int> : };
             expect(none.size()).named("size").should_be(0);
-            expect(none.is_empty()).named("is_empty").should_be(1);
+            expect(none.is_empty(), "is_empty");
             visited : decimal = 0;
             foreach(entry in none) { visited++; }
             expect(visited).named("foreach").should_be(0);

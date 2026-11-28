@@ -271,7 +271,7 @@ object ImportLines {
     class Read(val module: String?, val imports: List<String>, val groups: Map<String, List<String>>)
 
     private val modLine = Regex("(?m)^\\s*mod\\s+([A-Za-z_][A-Za-z_0-9.]*)\\s*;")
-    private val importBlock = Regex("(?s)\\bimport\\s*\\(([^)]*)\\)(\\s*as\\s+([A-Za-z_][A-Za-z_0-9]*))?")
+    private val importBlock = Regex("(?sm)^[ \\t]*import\\s*\\(([^)]*)\\)(\\s*as\\s+([A-Za-z_][A-Za-z_0-9]*))?")
 
     fun read(text: CharSequence): Read {
         val s = text.toString()

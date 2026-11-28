@@ -31,6 +31,9 @@ import (
  *          @sub_component_init_flag_<n> = 1
  *      return @sub_component_<n>
  *
+ * A single whose value is `replaceable<t>() { ... }` has the factory's code:
+ * the library keeps its one object (`type_definition.kept_by_library`).
+ *
  * The flag is set after the value is made, as the C++ compiler does. A value
  * that asks for its own definition while it is being made is a circle:
  * analysis refuses it when the definition's type depends on it (E0908);
@@ -45,7 +48,7 @@ def generate_component_function(g: generator) {
     definition := g.made.definition!!;
     if(definition.value == null) { g.stop("a component definition without its value", definition.unit, definition.node); }
     g.line_of_node(definition.unit, definition.value_node);
-    if(definition.is_factory == 1) {
+    if(definition.is_factory == 1 || definition.kept_by_library == 1) {
         made : _int64 = value_of(g, definition.value!!);
         give_back(g, made);
         return;

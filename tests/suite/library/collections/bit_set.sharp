@@ -39,7 +39,7 @@ def bit_set_tests() {
         tests("single_bits") {
             before_each { b = new bit_set(); };
 
-            test("new: is_empty") { expect(b.is_empty()).should_be(1); };
+            test("new: is_empty") { expect(b.is_empty()); };
             test("new: cardinality") { expect(b.cardinality()).should_be(0); };
             test("new: length") { expect(b.length()).should_be(0); };
             test("new: test") { expect(b.test(0)).should_be(0); };
@@ -68,7 +68,7 @@ def bit_set_tests() {
                 test("test 64") { expect(b.test(64)).should_be(1); };
                 test("cardinality") { expect(b.cardinality()).should_be(5); };
                 test("length") { expect(b.length()).should_be(65); };
-                test("is_empty") { expect(b.is_empty()).should_be(0); };
+                test("is_empty") { expect_false(b.is_empty()); };
                 test("to_string") { expect(b.to_string()).should_be("{0, 5, 29, 30, 64}"); };
 
                 test("setting twice changes nothing") {
@@ -122,7 +122,7 @@ def bit_set_tests() {
                     test("grown: cardinality") { expect(b.cardinality()).should_be(6); };
                     test("clear: is_empty, length 0, the bits are gone") {
                         b.clear();
-                        expect(b.is_empty()).named("is_empty").should_be(1);
+                        expect(b.is_empty(), "is_empty");
                         expect(b.length()).named("length").should_be(0);
                         expect(b.test(3000)).named("test").should_be(0);
                     };
@@ -250,18 +250,18 @@ def bit_set_tests() {
                 expect(b.to_string()).named("b").should_be("{2, 3, 4, 40, 70}");
             };
 
-            test("intersects") { expect(a.intersects(b)).should_be(1); };
+            test("intersects") { expect(a.intersects(b)); };
             test("intersects nothing in common") {
                 only_a := a.copy_of();
                 only_a.and_not(b);
-                expect(only_a.intersects(b)).should_be(0);
+                expect_false(only_a.intersects(b));
             };
-            test("intersects with empty") { expect(a.intersects(new bit_set())).should_be(0); };
+            test("intersects with empty") { expect_false(a.intersects(new bit_set())); };
 
             // same_bits ignores the capacity
-            test("same_bits with itself") { expect(a.same_bits(a)).should_be(1); };
-            test("same_bits with a copy") { expect(a.same_bits(a.copy_of())).should_be(1); };
-            test("same_bits different") { expect(a.same_bits(b)).should_be(0); };
+            test("same_bits with itself") { expect(a.same_bits(a)); };
+            test("same_bits with a copy") { expect(a.same_bits(a.copy_of())); };
+            test("same_bits different") { expect_false(a.same_bits(b)); };
 
             test("copy_of is independent") {
                 copy := a.copy_of();
@@ -304,14 +304,14 @@ def bit_set_tests() {
                 test("same_bits with different capacity, both ways") {
                     roomy := new bit_set(5000);
                     roomy.set_bit(3);
-                    expect(small.same_bits(roomy)).should_be(1);
-                    expect(roomy.same_bits(small)).named("the other way").should_be(1);
+                    expect(small.same_bits(roomy));
+                    expect(roomy.same_bits(small), "the other way");
                 };
                 test("same_bits: a bit beyond the shorter one") {
                     roomy := new bit_set(5000);
                     roomy.set_bit(3);
                     roomy.set_bit(4000);
-                    expect(small.same_bits(roomy)).should_be(0);
+                    expect_false(small.same_bits(roomy));
                 };
             };
         };
@@ -350,7 +350,7 @@ def bit_set_tests() {
                 for(i : decimal = 0; i < 6000; i++) {
                     wanted : decimal = 0;
                     if(i % 3 == 0) wanted = 1;
-                    expect(b.test(i) != 0).named("bit " + i).should_be(wanted);
+                    expect((b.test(i) != 0) == (wanted != 0), "bit " + i);
                 }
             };
         };

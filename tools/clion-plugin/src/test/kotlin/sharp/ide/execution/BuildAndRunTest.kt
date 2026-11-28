@@ -475,7 +475,7 @@ class BuildAndRunTest {
         val root = ProgramFiles.normalise(folder)
         assertTrue(plan.projectMode)
         val line = plan.scriptText.lines().first { it.contains("sharpc-v0.4.0") }
-        assertTrue(line, line.contains(" -P \"" + root.replace('/', '\\') + "\" -L \"" + toolchain.library.replace('/', '\\') + "\" -O > "))
+        assertTrue(line, line.contains(" -P \"" + root.replace('/', '\\') + "\" -stdlib \"" + toolchain.library.replace('/', '\\') + "\" -O > "))
         assertTrue(!line.contains("-files"))
         assertTrue(plan.scriptText.contains("\\build\\outputs\\demo_app\""))
         // settings.json decides what is left out: `old` is, `tests` (the plugin's own exclusion) is not
@@ -483,11 +483,11 @@ class BuildAndRunTest {
         assertTrue(!plan.files.contains("$root/old/unused.sharp"))
         assertTrue(plan.stampText.contains("$root/settings.json "))
 
-        // a project that names its own library gets no -L
+        // a project that names libraries of its own still gets the standard one: "extern_lib" only adds
         touch(base, "demo/settings.json", "{ \"output\": \"demo_app\", \"extern_lib\": [ \"mylib\" ] }")
         touch(base, "demo/mylib/std/x.sharp")
         val own = SharpRunState.plan(toolchain, folder, base.path, emptyList(), "", emptyList(), emptyList(), "", false, false, true)
-        assertTrue(!own.scriptText.lines().first { it.contains("sharpc-v0.4.0") }.contains(" -L "))
+        assertTrue(own.scriptText.lines().first { it.contains("sharpc-v0.4.0") }.contains(" -stdlib \"" + toolchain.library.replace('/', '\\') + "\""))
     }
 
     private fun realToolchain(): SharpToolchain? =

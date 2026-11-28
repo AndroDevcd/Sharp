@@ -109,8 +109,8 @@ def testing_ide_program(args: string[]) {
                 expect(ran!!.said).should_contain("|nno || milk|nat ");
             };
             test("no line for a person about a test") {
-                expect(ran!!.said.find("  ok    ")).should_be(false);
-                expect(ran!!.said.find("  FAIL  ")).should_be(false);
+                expect_false(ran!!.said.find("  ok    "));
+                expect_false(ran!!.said.find("  FAIL  "));
             };
             test("the summary and the exit code stay") {
                 expect(ran!!.said).should_contain("2 failed, 3 passed (5 tests)");
@@ -121,7 +121,7 @@ def testing_ide_program(args: string[]) {
         test("without the argument it reports for a person") {
             plain_said := for_a_person().said;
             expect(plain_said).should_contain("  FAIL  adding puts one in");
-            expect(plain_said.find("##teamcity")).should_be(false);
+            expect_false(plain_said.find("##teamcity"));
         };
 
         // ---- -test-only: a part of the tests
@@ -129,8 +129,8 @@ def testing_ide_program(args: string[]) {
             one := one_test_of_it();
             expect(one.said).should_contain("  ok    it's empty [at first]");
             expect(one.said).should_contain("all 1 tests passed");
-            expect(one.said.find("adding puts one in")).should_be(false);
-            expect(one.said.find("second_group")).should_be(false);
+            expect_false(one.said.find("adding puts one in"));
+            expect_false(one.said.find("second_group"));
             expect(one.code).should_be(0);
         };
 
@@ -139,7 +139,7 @@ def testing_ide_program(args: string[]) {
             expect(group_said).should_contain("  ok    fine");
             expect(group_said).should_contain("  FAIL  something throws");
             expect(group_said).should_contain("1 failed, 2 passed (3 tests)");
-            expect(group_said.find("adding puts one in")).should_be(false);
+            expect_false(group_said.find("adding puts one in"));
         };
 
         test("a name that fits nothing runs nothing, says which name, and is a failure") {
@@ -151,7 +151,7 @@ def testing_ide_program(args: string[]) {
         };
         test("a part of the tests: the summary says so") {
             expect(one_test_of_it().said).should_contain("only a part of the tests was run (-test-only)");
-            expect(for_a_person().said.find("only a part")).should_be(false);
+            expect_false(for_a_person().said.find("only a part"));
         };
 
         // ---- a group inside a group: named with dots
@@ -159,7 +159,7 @@ def testing_ide_program(args: string[]) {
             inner := run_child({"isolated", "testing_ide", "child", "-test-only", "second_group.inner" });
             expect(inner.said).should_contain("  ok    deep");
             expect(inner.said).should_contain("all 1 tests passed");
-            expect(inner.said.find("  ok    fine")).should_be(false);
+            expect_false(inner.said.find("  ok    fine"));
             expect(inner.code).should_be(0);
         };
 
@@ -175,7 +175,7 @@ def testing_ide_program(args: string[]) {
             bad_said := run_child({"isolated", "testing_ide", "child", "bad-name" }).said;
             expect(bad_said).should_contain("a group's name is one word of letters, digits and _");
             expect(bad_said).should_contain("tests(\"a_bad_name\")");
-            expect(bad_said.find("never reached")).should_be(false);
+            expect_false(bad_said.find("never reached"));
         };
     };
     finish_tests("testing_ide");

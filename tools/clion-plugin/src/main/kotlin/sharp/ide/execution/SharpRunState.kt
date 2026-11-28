@@ -13,11 +13,11 @@
  *
  * TWO WAYS TO BUILD, decided by the folder:
  *
- *     the folder has a settings.json   the compiler's PROJECT MODE:  sharpc -P <folder> [-L <library>]
+ *     the folder has a settings.json   the compiler's PROJECT MODE:  sharpc -P <folder> -stdlib <library>
  *     (sharp.ide.project)              The file says what the program is called, which folders are left
  *                                      out, which libraries are added, how it is optimized; the program
- *                                      is <folder>/build/outputs/<output>. `-L` is given only when the
- *                                      file names no library of its own.
+ *                                      is <folder>/build/outputs/<output>. `-stdlib` names the standard
+ *                                      library every time (below).
  *     any other folder                 the files, listed:  sharpc -files <list> -o <folder>/build/<name>
  *                                      (the folders the plugin's settings exclude - tests, build - left out)
  *
@@ -242,9 +242,11 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
             val compileArguments: List<CompileArgument>
             if (project != null) {
                 output = if (tests) project.testsOutputPath else project.outputPath
-                // a project that names its libraries itself gets no other; else the standard library is added
+                // the standard library is named every time: the plugin starts the compiler itself, not through the
+                // `sharpc` starter that adds it, and "extern_lib" only ADDS libraries. A "standard_library" in
+                // settings.json still wins (the compiler's rule: compiler/configuration/settings.sharp)
                 compileArguments = listOf(CompileArgument.option("-P"), CompileArgument.path(folder)) +
-                    (if (project.externLibraries.isEmpty()) listOf(CompileArgument.option("-L"), CompileArgument.path(library)) else emptyList()) +
+                    listOf(CompileArgument.option("-stdlib"), CompileArgument.path(library)) +
                     (if (tests) listOf(CompileArgument.option("-tests")) else emptyList())
             } else {
                 output = "$folder/build/$folderName"

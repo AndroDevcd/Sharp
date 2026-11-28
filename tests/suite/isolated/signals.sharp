@@ -111,7 +111,7 @@ def signals_program(args: string[]) {
             plain := child_sent("plain", "INT", 1);
             child = plain;
             plain.read_all_text();
-            expect(plain.wait() != 0).should_be(true);
+            expect(plain.wait() != 0);
         };
 
         test("a hook that never comes back does not make the program unstoppable") {
@@ -119,7 +119,7 @@ def signals_program(args: string[]) {
             child = stuck;
             stuck_said := stuck.read_all_text();
             expect(stuck_said).should_contain("not coming back");
-            expect(stuck.wait() != 0).should_be(true);
+            expect(stuck.wait() != 0);
         };
     };
     finish_tests("signals");

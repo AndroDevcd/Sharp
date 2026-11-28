@@ -13,6 +13,10 @@
 # hold it (set_version below). Given none, it uses the number that is already there.
 # (The VM has its own number, runtime/main.h `#define rev`: change it by hand when the VM changed.)
 #
+# THE CHANGE LIST COMES FIRST. doc/CHANGELIST.md must have a section for the version being
+# released, and nothing left under "Current development"; else this script stops before anything
+# is built or changed.
+#
 # IT NEVER REPLACES A RELEASE SILENTLY. When releases/sharp-<version>.zip already exists it asks
 #     Replace it? [Y/n]
 # and goes on only after a typed Y. Anything else - n, or no answer at all (a run with nobody at
@@ -56,6 +60,22 @@ done
 CURRENT=$(grep -o 'program_vers : string = "[^"]*"' "$CONFIGURATION" | cut -d'"' -f2)
 [ -n "$CURRENT" ] || { echo "the version was not found in $CONFIGURATION"; exit 1; }
 [ -n "$VERSION" ] || VERSION="$CURRENT"
+
+# ---- the change list names this release (doc/CHANGELIST.md says how it is kept)
+CHANGES="$REPO/doc/CHANGELIST.md"
+if ! grep -q "^##### Version $VERSION (" "$CHANGES"; then
+    echo "THE CHANGE LIST HAS NO SECTION FOR $VERSION: doc/CHANGELIST.md"
+    echo "    Rename its \"Current development\" section to   ##### Version $VERSION (<date>)   with the runtime"
+    echo "    and compiler version lines at its end, and put a new, empty \"Current development\" above it."
+    echo "nothing was built or changed"; exit 1
+fi
+waiting=$(awk '/^##### Current development/ {inside=1; next} /^#####/ {inside=0} inside && /^ *\* /' "$CHANGES" | wc -l)
+if [ "$waiting" -gt 0 ]; then
+    echo "THE CHANGE LIST STILL HAS $waiting LINES UNDER \"Current development\": doc/CHANGELIST.md"
+    echo "    They belong to the release being made: move them into the section of $VERSION."
+    echo "nothing was built or changed"; exit 1
+fi
+grep -q "^##### Current development" "$CHANGES" || { echo "doc/CHANGELIST.md has no \"Current development\" section: put an empty one at its top"; echo "nothing was built or changed"; exit 1; }
 
 # ---- an existing release of this version is replaced only after a typed Y
 ZIP="$REPO/releases/sharp-$VERSION.zip"

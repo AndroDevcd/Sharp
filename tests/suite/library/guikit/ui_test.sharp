@@ -109,8 +109,8 @@ def ui_test_tests() {
             all_kinds<button>().first().should_say("Save");
             all_kinds<button>().last().should_say("Cancel");
             all_kinds<button>().at(1).should_say("Cancel");
-            expect(on_text("Save").exists()).should_be(true);
-            expect(on_text("Gone").exists()).should_be(false);
+            expect(on_text("Save").exists());
+            expect_false(on_text("Gone").exists());
             expect(on_text("Save").words()).should_be("Save");
         };
 
@@ -178,7 +178,7 @@ def ui_test_tests() {
             };
             on_tag("gone").should_exist().should_be_shown();
             on_tag("hidden").should_exist().should_be_hidden();
-            expect(on_tag("hidden").is_shown()).should_be(false);
+            expect_false(on_tag("hidden").is_shown());
             on_tag("take").click();
             on_tag("gone").should_not_exist().should_be_hidden();
         };
@@ -431,7 +431,7 @@ def ui_test_tests() {
             } catch(e: test_failure) {
                 said = e.get_message();
             }
-            expect(said.find("2 widgets fit the kind `button`")).should_be(true);
+            expect(said.find("2 widgets fit the kind `button`"));
         };
 
         ui_test("going to another screen and back: the slide runs while the test's clock does") {
@@ -471,8 +471,8 @@ def ui_test_tests() {
             on_tag("link").should_be_shown();
             on_tag("bare").should_exist();              // still loading and no placeholder: there, with no size
             all_kinds<picture>().should_have_count(3);
-            expect(remote_pictures.is_link("https://a.b/c.png")).should_be(true);
-            expect(remote_pictures.is_link("assets/c.png")).should_be(false);
+            expect(remote_pictures.is_link("https://a.b/c.png"));
+            expect_false(remote_pictures.is_link("assets/c.png"));
         };
 
         tests("screen_size") {
@@ -523,9 +523,9 @@ def ui_test_tests() {
             } catch(e: test_failure) {
                 said = e.get_message();
             }
-            expect(said.find("says \"Hello\"")).should_be(true);
-            expect(said.find("tag `hello`")).should_be(true);
-            expect(said.find("column")).should_be(true);
+            expect(said.find("says \"Hello\""));
+            expect(said.find("tag `hello`"));
+            expect(said.find("column"));
         };
 
         test("without a screen, the words say that one is needed") {

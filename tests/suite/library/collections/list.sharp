@@ -70,11 +70,11 @@ def list_tests() {
                 l = list_of(new int[] { 4, 7, 4, 9, 2, 4 });
             };
 
-            test("is_empty yes") { expect(empty.is_empty()).should_be(1); };
-            test("is_empty no") { expect(l.is_empty()).should_be(0); };
-            test("contains") { expect(l.contains(9)).should_be(1); };
-            test("contains missing") { expect(l.contains(5)).should_be(0); };
-            test("contains in empty") { expect(empty.contains(5)).should_be(0); };
+            test("is_empty yes") { expect(empty.is_empty()); };
+            test("is_empty no") { expect_false(l.is_empty()); };
+            test("contains") { expect(l.contains(9)); };
+            test("contains missing") { expect_false(l.contains(5)); };
+            test("contains in empty") { expect_false(empty.contains(5)); };
             test("index_of") { expect(l.index_of(4)).should_be(0); };
             test("index_of later element") { expect(l.index_of(2)).should_be(4); };
             test("index_of missing") { expect(l.index_of(5)).should_be(0 - 1); };
@@ -96,7 +96,7 @@ def list_tests() {
             test("contains compares strings by value") {
                 words := new list<string>();
                 words.add("a"); words.add("b");
-                expect(words.contains("" + "b")).should_be(1);
+                expect(words.contains("" + "b"));
                 expect(words.index_of("b")).named("index_of on strings").should_be(1);
             };
 
@@ -117,8 +117,8 @@ def list_tests() {
             test("sort") {
                 l.sort(ascending);
                 expect(join(l)).should_be("1,3,4,5,9");
-                expect(l.is_sorted_with(ascending)).named("is_sorted").should_be(1);
-                expect(l.is_sorted_with(descending)).named("is_sorted the other way").should_be(0);
+                expect(l.is_sorted_with(ascending), "is_sorted");
+                expect_false(l.is_sorted_with(descending), "is_sorted the other way");
             };
             test("sort descending") {
                 l.sort(ascending);
@@ -129,7 +129,7 @@ def list_tests() {
             test("sort of empty") {
                 empty.sort(ascending);
                 expect(empty.size()).should_be(0);
-                expect(empty.is_sorted_with(ascending)).named("is_sorted of empty").should_be(1);
+                expect(empty.is_sorted_with(ascending), "is_sorted of empty");
             };
             test("sort of one") {
                 one := list_of(new int[] { 7 });
@@ -349,7 +349,7 @@ def list_tests() {
                 while(it.has_next()) digits = digits * 10 + it.next().value;
                 expect(digits).should_be(12345);
             };
-            test("iterator of empty") { expect(empty.iterator().has_next()).should_be(0); };
+            test("iterator of empty") { expect_false(empty.iterator().has_next()); };
             test("iterator walks a snapshot") {
                 snapshot := l.iterator();
                 l.clear();
@@ -359,10 +359,10 @@ def list_tests() {
             // of / equals
             test("of") { expect(join(list_of(new int[] { 1, 2, 3 }))).should_be("1,2,3"); };
             test("of an empty array") { expect(list_of(new int[0]).size()).should_be(0); };
-            test("equals") { expect(list_of(new int[] { 1, 2, 3 }).equals(list_of(new int[] { 1, 2, 3 }))).should_be(1); };
-            test("equals one difference") { expect(list_of(new int[] { 1, 2, 3 }).equals(list_of(new int[] { 1, 2, 4 }))).should_be(0); };
-            test("equals different size") { expect(list_of(new int[] { 1, 2, 3 }).equals(list_of(new int[] { 1, 2 }))).should_be(0); };
-            test("equals both empty") { expect(new list<int>().equals(new list<int>())).should_be(1); };
+            test("equals") { expect(list_of(new int[] { 1, 2, 3 }).equals(list_of(new int[] { 1, 2, 3 }))); };
+            test("equals one difference") { expect_false(list_of(new int[] { 1, 2, 3 }).equals(list_of(new int[] { 1, 2, 4 }))); };
+            test("equals different size") { expect_false(list_of(new int[] { 1, 2, 3 }).equals(list_of(new int[] { 1, 2 }))); };
+            test("equals both empty") { expect(new list<int>().equals(new list<int>())); };
         };
 
         tests("immutable_list") {
@@ -374,15 +374,15 @@ def list_tests() {
             };
 
             test("size") { expect(frozen.size()).should_be(5); };
-            test("is_empty") { expect(frozen.is_empty()).should_be(0); };
+            test("is_empty") { expect_false(frozen.is_empty()); };
             test("at") { expect(frozen.at(2).value).should_be(4); };
             test("first") { expect(frozen.first().value).should_be(3); };
             test("last") { expect(frozen.last().value).should_be(5); };
             test("index_of") { expect(frozen.index_of(1)).should_be(1); };
             test("last_index_of") { expect(frozen.last_index_of(1)).should_be(3); };
             test("index_of missing") { expect(frozen.index_of(9)).should_be(0 - 1); };
-            test("contains") { expect(frozen.contains(4)).should_be(1); };
-            test("contains missing") { expect(frozen.contains(9)).should_be(0); };
+            test("contains") { expect(frozen.contains(4)); };
+            test("contains missing") { expect_false(frozen.contains(9)); };
             test("at(size)") { expect_throws<out_of_bounds_exception>() { frozen.at(5); }; };
             test("at(-1)") { expect_throws<out_of_bounds_exception>() { frozen.at(0 - 1); }; };
 
@@ -452,11 +452,11 @@ def list_tests() {
             before_each { nothing = new immutable_list<int>(); };
 
             test("empty: size") { expect(nothing.size()).should_be(0); };
-            test("empty: is_empty") { expect(nothing.is_empty()).should_be(1); };
+            test("empty: is_empty") { expect(nothing.is_empty()); };
             test("empty: get_elements") { expect_null(nothing.get_elements()); };
             test("empty: to_array") { expect(sizeof(nothing.to_array())).should_be(0); };
-            test("empty: iterator") { expect(nothing.iterator().has_next()).should_be(0); };
-            test("empty: contains") { expect(nothing.contains(1)).should_be(0); };
+            test("empty: iterator") { expect_false(nothing.iterator().has_next()); };
+            test("empty: contains") { expect_false(nothing.contains(1)); };
             test("empty: plus") { expect(nothing.plus(1).size()).should_be(1); };
             test("first of empty") { expect_throws<no_such_element_exception>() { nothing.first(); }; };
             test("last of empty") { expect_throws<no_such_element_exception>() { nothing.last(); }; };

@@ -63,6 +63,12 @@
 #      `-tests` builds program and tests together as <output>_tests and starts at the tests' main,
 #      which may call the program's own main; "tests_folder" names another folder; -tests without
 #      a tests folder, or without a project, is refused; -testdir does the same for listed files
+#  23. A LIBRARY'S MAIN is never where the program starts (main_function.sharp): a program built
+#      with another program as a library starts at its own main, also when both are the same
+#      function of `mod main`; the library's code still calls the library's; none of its own: E0931
+#  24. A COMPONENT WRITTEN IN ANOTHER FILE: a mistake in it is said once, there, and a `get` of what
+#      it would provide is not the internal error E0991; a definition of ANOTHER type with the name
+#      asked for (two modules each declare a `clock`) is E0903 with both types' modules
 #
 # Prints one line per failure and a summary; exits 1 when anything failed.
 SHARP=${SHARP:-${SHARP_WORK:-$HOME/sharp_work}/sharp_dev/sharp}
@@ -279,7 +285,7 @@ compile settings_twice.txt -P demo -o custom
 if grep -q "the setting \`output\` is given more than once" settings_twice.txt && grep -q "\-o custom is overruled by settings.json" settings_twice.txt; then pass; else fail "settings_twice" "no warning for a setting given twice or for the overruled -o:" "$(grep warning settings_twice.txt | head -2)"; fi
 printf '{ "output": "demo" }\n' > demo/settings.json
 exits_with no_library 1 -P demo
-if [ "$(grep -c '^error\[' no_library.txt)" = 1 ] && grep -q "error\[E0962\]" no_library.txt && grep -q "extern_lib" no_library.txt; then pass; else fail "no_library" "not exactly one E0962 naming extern_lib:" "$(grep '^error' no_library.txt | head -4)"; fi
+if [ "$(grep -c '^error\[' no_library.txt)" = 1 ] && grep -q "error\[E0962\]" no_library.txt && grep -q "standard_library" no_library.txt; then pass; else fail "no_library" "not exactly one E0962 naming standard_library:" "$(grep '^error' no_library.txt | head -4)"; fi
 # 21. -ignoredir takes away the only file of a module the program imports: the E0303 names the
 #     file and says it was left out; a build that leaves nothing out says nothing of the kind
 mkdir -p shop/model shop/app
@@ -348,6 +354,82 @@ exits_with testdir_two_mains 1 market/src/main.sharp market/checks/price_tests.s
 grep -q "error\[E0930\]" testdir_two_mains.txt && pass || fail "testdir_two_mains" "without -testdir the two mains are not E0930"
 compile testdir.txt market/src/main.sharp market/checks/price_tests.sharp -j 1 -L "$LIBRARY" -testdir market/checks -o testdir.exe
 if [ "$("$SHARP" testdir.exe 2>&1 | head -1)" = "tests got 0" ]; then pass; else fail "testdir" "-testdir did not make the tests' main the entry point:" "$(tail -3 testdir.txt)"; fi
+
+# 23. a program built with ANOTHER PROGRAM as a library: it starts at its own main, the library's
+#     main stays an ordinary function that the library's code still calls - even when both are
+#     `mod main; def main(args: string[])`; with no main of its own it is refused (E0931)
+mkdir -p shop_app/src shop_checks/src shop_plain/src
+printf 'mod main;
+def greeting() : string { return "the app says hello"; }
+def start_app() : int { args := new string[0]; return main(args); }
+def main(args: string[]) : int { println("the app ran"); return 7; }
+' > shop_app/src/main.sharp
+printf 'mod main;
+def main(args: string[]) : int { println("the checks ran"); println(greeting()); println("start_app gave " + start_app()); return 0; }
+' > shop_checks/src/main.sharp
+printf 'mod plain;\ndef nothing() { }\n' > shop_plain/src/plain.sharp
+printf '{ "output": "shop_checks", "standard_library": "%s", "extern_lib": [ "../shop_app/src" ] }\n' "$LIBRARY" > shop_checks/settings.json
+printf '{ "output": "shop_plain", "standard_library": "%s", "extern_lib": [ "../shop_app/src" ] }\n' "$LIBRARY" > shop_plain/settings.json
+for level in "" "-O"; do
+    compile library_main$level.txt -P shop_checks $level
+    if [ "$("$SHARP" shop_checks/build/outputs/shop_checks 2>&1 | tr '\n' '|')" = "the checks ran|the app says hello|the app ran|start_app gave 7|" ]; then pass
+    else fail "library_main$level" "the program did not start at its own main, or the library's main was not the one the library calls:" "$(tail -3 library_main$level.txt)" "$("$SHARP" shop_checks/build/outputs/shop_checks 2>&1 | head -4)"; fi
+done
+exits_with library_main_only 1 -P shop_plain
+if [ "$(grep -c '^error\[' library_main_only.txt)" = 1 ] && grep -q "error\[E0931\]" library_main_only.txt; then pass; else fail "library_main_only" "a program with no main of its own did not get one E0931:" "$(grep '^error' library_main_only.txt | head -3)"; fi
+# (two mains in the program's OWN files are still two entry points, with or without a library's)
+printf 'mod other;\ndef main() { }\n' > shop_checks/src/second.sharp
+exits_with library_main_two_own 1 -P shop_checks
+grep -q "error\[E0930\]" library_main_two_own.txt && pass || fail "library_main_two_own" "two mains of the program's own are not E0930:" "$(grep '^error' library_main_two_own.txt | head -2)"
+rm shop_checks/src/second.sharp
+
+# 24. a component in a library file. (a) its definition is a mistake (a misspelled word): that is
+#     the one message; the program's `get<clock>()` keeps the type it names, so the file that asks
+#     gets no E0991 ("no type, and no message says why"). (b) the definition provides the `clock`
+#     of another module than the one asked for: E0903 names both with their modules
+mkdir -p parts_lib asks_parts/src two_clocks_lib two_clocks/src
+cat > parts_lib/parts.sharp <<'EOF'
+mod parts;
+import ( std.di )
+interface clock { def now() : _int64; }
+class wall_clock : clock { override def now() : _int64 { return 7; } }
+component { single { replacable<clock>() { return new wall_clock(); } } }
+EOF
+cat > asks_parts/src/main.sharp <<'EOF'
+mod main;
+import ( parts )
+def main(args: string[]) {
+    time := get<clock>();
+    println("it is " + time.now());
+}
+EOF
+printf '{ "output": "asks_parts", "standard_library": "%s", "extern_lib": [ "../parts_lib" ] }\n' "$LIBRARY" > asks_parts/settings.json
+exits_with broken_component 1 -P asks_parts
+if grep -q "E0400" broken_component.txt && ! grep -q "E0991" broken_component.txt && [ "$(grep -c "^error" broken_component.txt)" = 1 ]; then pass
+else fail "broken_component" "a mistake in a component of another file was not the one message of the build:" "$(grep "^error" broken_component.txt | head -4)"; fi
+
+cat > two_clocks_lib/one.sharp <<'EOF'
+mod one;
+interface clock { def now() : _int64; }
+EOF
+cat > two_clocks_lib/two.sharp <<'EOF'
+mod two;
+interface clock { def now() : _int64; }
+class ticking : clock { override def now() : _int64 { return 7; } }
+component { single { new ticking() as clock } }
+EOF
+cat > two_clocks/src/main.sharp <<'EOF'
+mod main;
+import ( one )
+def main(args: string[]) {
+    time := get<clock>();
+    println("it is " + time.now());
+}
+EOF
+printf '{ "output": "two_clocks", "standard_library": "%s", "extern_lib": [ "../two_clocks_lib" ] }\n' "$LIBRARY" > two_clocks/settings.json
+exits_with two_clocks 1 -P two_clocks
+if grep -q "E0903" two_clocks.txt && grep -q "one#clock" two_clocks.txt && grep -q "this provides a .two#clock.: another type of the same name" two_clocks.txt; then pass
+else fail "two_clocks" "two types of one name in a request and a definition were not told apart:" "$(head -12 two_clocks.txt)"; fi
 
 # ---- THE STANDARD LIBRARY is said with -stdlib (and "standard_library" in settings.json): the first
 # on the line counts - the installed starter puts its own at the end - and settings.json wins over

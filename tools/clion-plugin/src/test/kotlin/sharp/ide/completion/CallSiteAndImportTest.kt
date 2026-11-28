@@ -117,20 +117,48 @@ class CallSiteAndImportTest {
 
     @Test
     fun anImportIsAddedToTheListOrCreated() {
-        fun apply(text: String, module: String): String? {
-            val plan = ImportEdit.plan(text, module) ?: return null
-            return text.substring(0, plan.offset) + plan.text + text.substring(plan.offset)
-        }
-        assertEquals("mod a;\nimport ( std.io, other )\n", apply("mod a;\nimport ( std.io )\n", "other"))
-        assertEquals("mod a;\nimport ( other   )\n", apply("mod a;\nimport (  )\n", "other"))
-        assertEquals("mod a;\n\nimport ( other )\n\ndef f() {}", apply("mod a;\n\ndef f() {}", "other"))
-        assertEquals("a group is not the plain list", "import ( other )\n\nimport ( x ) as g", apply("import ( x ) as g", "other"))
+        fun apply(text: String, module: String): String? = ImportEdit.plan(text, module)?.applyTo(text)
+        val one = "import (\n    other\n)"
+        // the list is written again, one module on a line
+        assertEquals("mod a;\nimport (\n    std.io,\n    other\n)\n", apply("mod a;\nimport ( std.io )\n", "other"))
+        assertEquals("mod a;\nimport (\n    std.io,\n    std,\n    other\n);\n", apply("mod a;\nimport (std.io,std);\n", "other"))
+        assertEquals("mod a;\n$one\n", apply("mod a;\nimport (  )\n", "other"))
+        assertEquals("mod a;\n\n$one\n\ndef f() {}", apply("mod a;\n\ndef f() {}", "other"))
+        assertEquals("a group is not the plain list", "$one\n\nimport ( x ) as g", apply("import ( x ) as g", "other"))
         assertEquals(
             "import (\n    platform,\n    platform.kernel,\n    other\n)\n",
             apply("import (\n    platform,\n    platform.kernel\n)\n", "other"),
         )
         assertNull("already imported", apply("import ( std.io )", "std.io"))
-        assertEquals("import ( other )\n\ndef f() {}", apply("def f() {}", "other"))
+        assertEquals("$one\n\ndef f() {}", apply("def f() {}", "other"))
+    }
+
+    @Test
+    fun anImportListInACommentIsNotTheFilesList() {
+        val text = "mod a;\n\n/**\n *      import ( shown.only )\n */\nimport ( std.io )\n"
+        assertEquals(
+            "mod a;\n\n/**\n *      import ( shown.only )\n */\nimport (\n    std.io,\n    other\n)\n",
+            ImportEdit.plan(text, "other")!!.applyTo(text),
+        )
+    }
+
+    @Test
+    fun aListWithACommentInItIsKeptAsItIsWritten() {
+        fun apply(text: String, module: String): String? = ImportEdit.plan(text, module)?.applyTo(text)
+        assertEquals(
+            "import (\n    std.io,     // files\n    std,\n    other\n)\n",
+            apply("import (\n    std.io,     // files\n    std\n)\n", "other"),
+        )
+        assertEquals(
+            "import (\n    std,\n    std.io,     // files\n    other\n)\n",
+            apply("import (\n    std,\n    std.io     // files\n)\n", "other"),
+        )
+        assertNull("already imported", apply("import (\n    std.io, // files\n    std\n)\n", "std.io"))
+    }
+
+    @Test
+    fun theListAsThePluginWritesIt() {
+        assertEquals("import (\n    std.testing,\n    main\n)", ImportList.text(listOf("std.testing", "main")))
     }
 
     // ---------------------------------------------------------------- CompletionSite

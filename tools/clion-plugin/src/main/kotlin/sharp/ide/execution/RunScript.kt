@@ -31,7 +31,7 @@ data class RunScriptValues(
      * What follows the compiler on its command line, each a path or a plain word:
      *   a folder of files     `-files <list> -o <output>`      (the files are in a list file: a command
      *                                                            line has a length limit a few hundred paths pass)
-     *   a project             `-P <folder> -L <library>`       (settings.json decides the rest)
+     *   a project             `-P <folder> -stdlib <library>`  (settings.json decides the rest)
      */
     val compileArguments: List<CompileArgument>,
     /** The program the compiler writes and the VM runs. */

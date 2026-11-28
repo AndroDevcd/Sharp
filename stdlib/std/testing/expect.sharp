@@ -10,15 +10,18 @@ mod std.testing;
  *      expect(user.name).should_be("Ada");                    // text
  *      expect(message).should_contain("not found");
  *
- *      expect_true(basket.is_empty());                 // yes / no (also 1 / 0)
+ *      expect(basket.is_empty());                             // yes / no: checked at once
+ *      expect(clock.now_ms() == 10);
  *      expect_false(list.contains(gone));
+ *      expect(a == b, "the very same object");                // ... with words of your own
  *
  *      expect_same(a, b);                              // the very same object
  *      expect_null(found);
  *      expect_not_null(found);
  *
- * expect(...) gives back an object that knows the value; the function called
- * on it says what the value should be. When it is not, the check throws a
+ * expect(number) and expect(text) give back an object that knows the value;
+ * the function called on it says what the value should be. expect(yes / no)
+ * needs no second word: it must be true. When a check does not hold it throws a
  * test_failure whose message has both sides:
  *
  *      expected 3
@@ -44,17 +47,55 @@ def expect(value: string) : text_check {
     return new text_check(value);
 }
 
-/** the condition must hold (true, or any number that is not 0) */
-def expect_true(condition: decimal) {
-    if(condition == 0) {
-        throw new test_failure("expected true (or a number that is not 0)\nbut was  false (0)");
+/**
+ * The condition must hold: expect(basket.is_empty()); expect(a == b);
+ * Checked at once - there is no should_... after it. For two numbers or two
+ * texts, expect(a).should_be(b) says more when it fails: it shows both.
+ */
+def expect(condition: bool) {
+    if(!condition) {
+        throw new test_failure("expected true\nbut was  false");
     }
 }
 
-/** the condition must not hold (false, or 0) */
+/** ... with words of your own in front of a failure, for a test that checks several things: expect(a == b, "the same object"); */
+def expect(condition: bool, what: string) {
+    if(!condition) {
+        throw new test_failure(what + "\nexpected true\nbut was  false");
+    }
+}
+
+/** the condition must hold (the same as expect(condition)) */
+def expect_true(condition: bool) {
+    if(!condition) {
+        throw new test_failure("expected true\nbut was  false");
+    }
+}
+
+/** a number used as yes / no: anything but 0 */
+def expect_true(condition: decimal) {
+    if(condition == 0) {
+        throw new test_failure("expected a number that is not 0\nbut was  0");
+    }
+}
+
+/** the condition must not hold */
+def expect_false(condition: bool) {
+    if(condition) {
+        throw new test_failure("expected false\nbut was  true");
+    }
+}
+
+/** a number used as yes / no: it must be 0 */
 def expect_false(condition: decimal) {
     if(condition != 0) {
-        throw new test_failure("expected false (0)\nbut was  true (" + condition + ")");
+        throw new test_failure("expected 0\nbut was  " + condition);
+    }
+}
+
+def expect_false(condition: bool, what: string) {
+    if(condition) {
+        throw new test_failure(what + "\nexpected false\nbut was  true");
     }
 }
 

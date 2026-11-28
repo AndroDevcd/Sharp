@@ -100,6 +100,7 @@ class basket {
     }
 }
 
+
 def main(args: string[]) {
     b := basket();
     b.add("milk");

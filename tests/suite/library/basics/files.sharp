@@ -79,7 +79,7 @@ def files_tests() {
             test("something that does not exist is not a directory") { expect_false(folder.is_directory()); };
             test("something that does not exist is not a file") { expect_false(folder.is_file()); };
 
-            test("mkdir says true") { expect(folder.mkdir()).should_be(true); };
+            test("mkdir says true") { expect(folder.mkdir()); };
             test("after mkdir the folder exists, is a directory and not a file") {
                 folder.mkdir();
                 expect_true(folder.exists());
@@ -97,7 +97,7 @@ def files_tests() {
             test("an empty folder can be deleted, and is gone") {
                 folder.mkdir();
                 expect(folder.list_names().size()).named("entries").should_be(0);
-                expect(folder.remove()).should_be(true);
+                expect(folder.remove());
                 expect_false(folder.exists());
             };
         };
@@ -236,7 +236,7 @@ def files_tests() {
                     ghost.write_text("now I exist");
                     expect_true(ghost.exists());
                     expect(ghost.read_text()).should_be("now I exist");
-                    expect(ghost.remove()).named("delete of it").should_be(true);
+                    expect(ghost.remove(), "delete of it");
                 };
             };
 
@@ -263,7 +263,7 @@ def files_tests() {
                 };
 
                 // (on windows a file is hidden when it is marked so, whatever its name)
-                test("a name that starts with a dot is hidden") { expect(hidden.is_hidden()).should_be(!on_windows()); };
+                test("a name that starts with a dot is hidden") { expect(hidden.is_hidden() == (!on_windows())); };
 
                 test("three entries in the folder") { expect(folder.list_names().size()).should_be(3); };
                 test("list has notes.txt (the name, not the path)") { expect(count_named(folder.list_names(), "notes.txt")).should_be(1); };
@@ -305,7 +305,7 @@ def files_tests() {
 
                 // ================= delete
                 test("delete of a file says true, and it does not exist any more") {
-                    expect(hidden.remove()).should_be(true);
+                    expect(hidden.remove());
                     expect_false(hidden.exists());
                 };
                 test("two entries left in the folder after a delete") {
@@ -315,7 +315,7 @@ def files_tests() {
                 test("delete of a moved file, and it is gone") {
                     renamed := new file(FOLDER + "/renamed.txt");
                     notes.move_to(renamed);
-                    expect(renamed.remove()).should_be(true);
+                    expect(renamed.remove());
                     expect_false(renamed.exists());
                 };
 
@@ -328,7 +328,7 @@ def files_tests() {
                     expect(renamed.size()).named("size").should_be(0);
                 };
 
-                test("mkdir of a folder in the folder") { expect(new file(FOLDER + "/inner").mkdir()).should_be(true); };
+                test("mkdir of a folder in the folder") { expect(new file(FOLDER + "/inner").mkdir()); };
 
                 // ---- a folder inside the folder, with deep.txt in it
                 tests("inner") {
@@ -376,14 +376,14 @@ def files_tests() {
                         expect(moved.read_text()).named("content").should_be("abc");
                         expect(inner.list_names().size()).named("entries of the inner folder").should_be(2);
                         expect(folder.list_names().size()).named("entries of the outer folder").should_be(3);
-                        expect(moved.remove()).named("delete moved.bin").should_be(true);
+                        expect(moved.remove(), "delete moved.bin");
                     };
 
                     // ---- files first, then the folder
                     test("a folder can be deleted once the files in it are") {
-                        expect(deep.remove()).named("delete deep.txt").should_be(true);
+                        expect(deep.remove(), "delete deep.txt");
                         expect(inner.list_names().size()).named("entries of the inner folder").should_be(0);
-                        expect(inner.remove()).named("delete of the empty inner folder").should_be(true);
+                        expect(inner.remove(), "delete of the empty inner folder");
                         expect_false(inner.exists());
                     };
                 };

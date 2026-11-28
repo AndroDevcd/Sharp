@@ -190,6 +190,15 @@ class AnalysisService(private val project: Project) : Disposable {
         return listOf("-testdir", translator?.toWsl(folder) ?: folder)
     }
 
+    /**
+     * `-L <folder>` for every library the program's project names (SharpProjectSettings.libraryFoldersOfProgram):
+     * their files are in the list already; this says WHOSE they are, which decides the `main` the program starts at.
+     */
+    private fun libraryFolderArguments(translator: PathTranslator?): List<String> =
+        project.service<SharpProjectSettings>().libraryFoldersOfProgram()
+            .filter { java.io.File(it).isDirectory }
+            .flatMap { listOf("-L", translator?.toWsl(it) ?: it) }
+
     // ---------------------------------------------------------------- one run, start to end
 
     /** Runs the compiler once and publishes what it said. Synchronous; call it on a background thread. */
@@ -229,7 +238,8 @@ class AnalysisService(private val project: Project) : Disposable {
             script = app.script,
             vm = toolchain?.vm ?: app.vm,
             compiler = toolchain?.compiler ?: app.compiler,
-            extraArguments = CommandTemplate.splitExtraArguments(projectState.extraArguments) + testsFolderArguments(toolchain?.version, translator),
+            extraArguments = CommandTemplate.splitExtraArguments(projectState.extraArguments) + testsFolderArguments(toolchain?.version, translator) +
+                libraryFolderArguments(translator),
             timeoutSeconds = app.timeoutSeconds,
             translator = translator,
             direct = toolchain != null,

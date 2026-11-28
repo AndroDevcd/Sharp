@@ -128,9 +128,9 @@ def numbers_tests() {
         test("parse_double_or_null of text") { expect_null(number_parser.parse_double_or_null("x")); };
         test("parse_double_or_null of a number") { expect(number_parser.parse_double_or_null("2.5")!!.value).should_be(2.5); };
         test("parse_double_or: bad text") { expect(number_parser.parse_double_or("?", 1.5)).should_be(1.5); };
-        test("parse_bool true") { expect(number_parser.parse_bool("true")).should_be(1); };
-        test("parse_bool false") { expect(number_parser.parse_bool("false")).should_be(0); };
-        test("parse_bool ignores case") { expect(number_parser.parse_bool("TRUE")).should_be(1); };
+        test("parse_bool true") { expect(number_parser.parse_bool("true")); };
+        test("parse_bool false") { expect_false(number_parser.parse_bool("false")); };
+        test("parse_bool ignores case") { expect(number_parser.parse_bool("TRUE")); };
         test("parse_bool_or_null of yes") { expect_null(number_parser.parse_bool_or_null("yes")); };
         test("parse_bool_or: bad text") { expect(number_parser.parse_bool_or("1", true)).should_be(1); };
         test("parse_bool of yes") { expect_throws<number_format_exception>() { number_parser.parse_bool("yes"); }; };
@@ -148,7 +148,7 @@ def numbers_tests() {
         test("to_double of a fraction") { expect(half.to_double()).should_be(0.5); };
         test("to_double_or") { expect(bad.to_double_or(2.5)).should_be(2.5); };
         test("to_double_or_null") { expect_null(bad.to_double_or_null()); };
-        test("to_bool") { expect(yes.to_bool()).should_be(1); };
+        test("to_bool") { expect(yes.to_bool()); };
         test("to_bool_or") { expect(bad.to_bool_or(false)).should_be(0); };
         test("to_bool_or_null") { expect_null(bad.to_bool_or_null()); };
         test("is_number") { expect_true(half.is_number()); };

@@ -33,8 +33,30 @@ class system_clock : clock {
     override def now() : string { return "the real time"; }
 }
 
+// ONE of these for the whole program (a `single`), and still a test can put a stand-in in its place
+interface counter_store {
+    def next() : _int64;
+}
+
+class real_store : counter_store {
+    static made : _int64 = 0;       // how many real stores were ever built
+    count : _int64 = 0;
+    real_store() { made++; }
+    override def next() : _int64 { count++; return count; }
+}
+
+class stuck_store : counter_store {
+    override def next() : _int64 { return 100; }
+}
+
 component program {
     factory { replaceable<clock>() { return system_clock(); } }
+    single { replaceable<counter_store>() { return new real_store(); } }
+}
+
+class teller {
+    inject store : counter_store;
+    def ticket() : _int64 { return store.next(); }
 }
 
 class greeter {
@@ -119,7 +141,7 @@ def testing_mocks_program(args: string[]) {
         test("a function that gives back a number object takes returns(<a number>)") {
             dial := mock<gauge>();
             expect(dial.level().value).should_be(0);
-            expect(dial.reading() == null).should_be(true);
+            expect(dial.reading() == null);
             given { dial.level(); }.returns(4);
             given { dial.total(); }.returns(5000000000);
             given { dial.reading(); }.returns(9);
@@ -137,6 +159,70 @@ def testing_mocks_program(args: string[]) {
 
             test("...and the stand-in ends with its test") {
                 expect(new greeter().words()).should_be("it is the real time");
+            };
+        };
+
+        // `single { replaceable<t>() { ... } }`: the same word as in a factory; the definition says "one"
+        tests("a_replaceable_single") {
+            test("everyone who asks gets the one real object") {
+                expect(new teller().ticket()).should_be(1);
+                expect(new teller().ticket()).should_be(2);         // the same store counted on
+                expect(get<counter_store>().next()).should_be(3);
+                expect(real_store.made).should_be(1);
+            };
+
+            test("a stand-in takes its place for one test") {
+                provide<counter_store>() { return new stuck_store(); };
+                expect(new teller().ticket()).should_be(100);
+                expect(get<counter_store>().next()).should_be(100);
+            };
+
+            test("...and after it the one real object is back, as it was left") {
+                expect(new teller().ticket()).should_be(4);
+                expect(real_store.made).should_be(1);
+            };
+
+            test("a stand-in provided first does not become the single") {
+                replacements.forget_kept();
+                provide<counter_store>() { return new stuck_store(); };
+                expect(new teller().ticket()).should_be(100);
+            };
+
+            test("...the real one is built when it is first needed") {
+                expect(new teller().ticket()).should_be(1);
+                expect(real_store.made).should_be(2);
+            };
+        };
+
+        // expect(yes / no) is checked at once
+        tests("expect_a_condition") {
+            test("a condition that holds passes") {
+                expect(1 + 1 == 2);
+                expect(1 + 1 == 2, "sums");
+                expect_true(2 > 1);
+                expect_false(1 > 2);
+                expect_false(1 > 2, "order");
+            };
+
+            test("a condition that does not hold fails, there and then") {
+                expect_throws<test_failure>() { expect(1 + 1 == 3); };
+                expect_throws<test_failure>() { expect_true(1 > 2); };
+                expect_throws<test_failure>() { expect_false(2 > 1); };
+            };
+
+            test("the words given are in front of the failure") {
+                said := "";
+                try { expect(1 == 2, "the two ends"); } catch(e: test_failure) { said = e.get_message(); }
+                expect(said).should_be("the two ends\nexpected true\nbut was  false");
+                try { expect_false(1 == 1, "the two ends"); } catch(e: test_failure) { said = e.get_message(); }
+                expect(said).should_be("the two ends\nexpected false\nbut was  true");
+            };
+
+            test("a number used as yes / no still works with expect_true and expect_false") {
+                flag : _int64 = 1;
+                expect_true(flag);
+                expect_false(flag - 1);
+                expect_throws<test_failure>() { expect_true(flag - 1); };
             };
         };
     };

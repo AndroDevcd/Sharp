@@ -336,8 +336,8 @@ def test_process_windows() {
 
 def test_platform() {
     tests("platform") {
-        test("is_windows") { expect(platform_info.is_windows()).should_be(on_windows()); };
-        test("is_unix") { expect(platform_info.is_unix()).should_be(!on_windows()); };
+        test("is_windows") { expect(platform_info.is_windows() == on_windows()); };
+        test("is_unix") { expect(platform_info.is_unix() == (!on_windows())); };
         test("os_name") { expect(platform_info.os_name()).should_be(on_windows() ? "windows" : "unix"); };
         test("os_id") { expect(platform_info.os_id()).should_be(on_windows() ? "win" : "posix"); };
         test("processor_count") { expect_true(platform_info.processor_count() >= 1); };

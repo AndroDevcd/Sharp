@@ -8,6 +8,120 @@ any other versions below that is considered deprecated and no longer supported. 
 to the ability to run older code that has been compiled by the older framework and can be successfully ran on the new system
 Any other compatibility issues/changes will be otherwise noted in the release notes specifically.
 
+A RUNNING LIST. The first section below, "Current development", is written as the work goes: every
+change to the language, the compiler, the virtual machine, the standard library or the tools gets
+its line there on the day it is made. On release day that section is renamed to the version being
+released (`##### Version 0.5.15 (<date>)`, with the version lines at its end) and a new, empty
+"Current development" is put above it. `build-scripts/release.sh` refuses to build a release whose
+version has no section here, or while "Current development" still holds lines.
+
+##### Current development (not released)
+    Since 0.5.14. In the sources: compiler 0.5.15, runtime 4.0.15r19.
+
+    # The compiler
+        * The standard library to build with is named outright: `-stdlib <folder>` on the command
+          line, `"standard_library"` in settings.json. Without either, the installed one is used
+        * `-L` and `"extern_lib"` only ADD libraries. Two standard libraries is one clear error
+        * E0962 (no standard library in the compile) says how to name it: `-stdlib`
+        * A program starts at the `main` in its OWN files. The `main` of a library it is built
+          with (`-L`, `"extern_lib"`) is an ordinary function - so a project can pull another
+          program in to test it, even when both are `mod main; def main(args: string[])`: both
+          stay in the program, the library's code still calls the library's `main`
+        * E0931: the program has no `main` of its own and a library has one (it used to start
+          at the library's)
+
+    # The virtual machine
+        * Fixed: a fiber that was continued once went on for a few instructions after it asked to
+          switch out again (a delay, a lock), so a value read right after a delay could be read
+          too early. Only with the JIT and compiled callers on the stack (4.0.15)
+        * A new call for the library: does the program's output go to a console that shows colours
+          (not a file or a pipe; not with NO_COLOR set; turns the codes on in a Windows console)
+
+    # The standard library
+        * std.system: `subprocess.run(program, arguments, vm_options)` - options for the `sharp`
+          that runs the program (`{ "-mem", "64mb" }`, `{ "-nojit" }`)
+
+    # GUI (std.guikit)
+        * `lazy_row { }`: the lazy list sideways, with the same `item { }` and `items(n) { }`
+        * `scroll_state()`: a handle on a lazy list's position - `lazy_column(where) { }`, then
+          `where.scroll_to(n)` or `where.animate_scroll_to(n)`
+
+    # Testing
+        * A group's name is one word (letters, digits, _); a group inside a group is named with
+          dots: `-test-only shop.basket` runs that group and every group inside it
+        * A `-test-only` name that fits nothing is a failure, and the summary says when only a
+          part of the tests was run
+        * `expect_throws` no longer passes on the wrong kind of exception that says nothing
+        * In a console, `ok` is green, `FAIL` red and `skip` yellow; plain in a file, a pipe, with
+          NO_COLOR and in the IDE's test view
+
+    # Compiler (fixes found after the lines above)
+        * A mistake in a component definition of another file no longer makes a `get<t>()` of
+          what it provides an internal error (E0991, "no type, and no message says why")
+        * E0903 tells two types of the same name apart: a definition that provides another
+          module's `clock` is shown with both modules (`std.time#clock`, `common#clock`)
+        * `single { replaceable<t>() { ... } }` works: the compiler has the library keep the one
+          object, so a test's stand-in takes its place for that test and the real one is back
+          after it (a plain `single` kept whatever it made first, for good)
+
+    # Standard library and testing (after the lines above)
+        * ONE word for a definition a test can replace: `replaceable<t>() { ... }`, in a `single`
+          and in a `factory` alike
+        * `expect(condition)` checks a yes / no at once: `expect(a == b);`. With words of your
+          own: `expect(a == b, "the same object");`, `expect_false(a == b, "...")`
+        * `expect_true` and `expect_false` take a `bool` (a number still works: not 0 / 0)
+
+    # NOT compatible (after the lines above)
+        * `replaceable_single` is gone: write `single { replaceable<t>() { ... } }`
+        * `expect(a == b).should_be(1)` no longer compiles (`expect` of a yes / no gives nothing
+          back): write `expect(a == b);`, and `expect_false(a == b);` for `.should_be(0)`
+        * `expect(a == b);` by itself used to check NOTHING; it is a check now, and fails when
+          the condition does not hold
+
+    # Tools
+        * CLion plugin 0.4.3: New > Sharp File on a folder - a file with its module line (from the
+          folders below `src`), an empty class with an empty constructor, or a first unit
+          test (std.testing) or UI test (std.guikit.testing) in a function named after the file
+        * CLion plugin 0.4.4: Alt+Enter on a name the file cannot see offers "Import module ..."
+          when a module it does not import declares the name (a class, function, alias or
+          variable); a list asks which module when several do
+        * CLion plugin: an import list the plugin writes or adds to has one module on a line;
+          `--new-project` writes the first test's imports the same way
+        * CLion plugin: `"standard_library"` is offered and checked in settings.json
+        * CLion plugin: a project that names libraries of its own (`"extern_lib"`) is built with
+          the standard library again (the build said E0962, "the standard library is not part
+          of the compile")
+        * CLion plugin: the check after a save tells the compiler which folders are a project's
+          libraries, so a library's `main` is not "a second main" in the editor either
+        * `build.sh install`: the branch on this machine as `<version>-dev`, for development;
+          `build.sh install library`: only the standard library, in seconds
+        * `build.sh` gives the compiler enough memory to compile itself on a machine with 1 GB
+        * The test suite is one program of groups: `bash test.sh suite [group]`
+
+    # Not compatible with earlier versions
+        * `scroll { }` and `scroll_row { }` are gone: write `lazy_column { }` and `lazy_row { }`
+        * A test group named with spaces or other signs is refused: `tests("shopping_basket")`
+        * A standard library is no longer taken from `-L` / `"extern_lib"`: name it with
+          `-stdlib` / `"standard_library"`
+
+##### Version 0.5.14 (November 25, 2026)
+    # The language
+        * A whole number above 2^53 becomes text digit for digit: `"" + n`, `"$n"` and
+          `to_string()` no longer go through a decimal
+
+    # The compiler
+        * An unknown name is also looked for, by similarity, in modules the file does not import:
+          up to three matches, each with the import it needs
+        * The "in in" slip in the text of error E0400 is gone
+
+    # The virtual machine
+        * A new call, `whole_text`, behind the whole-number text above
+
+    runtime version: 4.0.14r19
+    compiler version: 0.5.14
+
+    Backwards compatibility support tested Version: (n/a)
+
 ##### Version 0.5.13 (November 25, 2026)
     The first release since 0.2.9.1. Between the two, almost everything was written again: the
     compiler, the virtual machine's memory and machine-code compiler, and the whole standard

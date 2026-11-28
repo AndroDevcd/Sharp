@@ -6,6 +6,7 @@ import (
     backend.types.program,
     backend.types.type_system,
     backend.types.typed_tree,
+    backend.postprocessor.generics,
     backend.compiler.context,
     backend.compiler.conversions,
     backend.compiler.expressions
@@ -117,6 +118,7 @@ def analyse_definition(session: analysis_session, definition: type_definition) {
         provided : resolved_type = inferred_type_of(session, value);
         definition.value = convert(context, value, provided, "the value of this definition");
         definition.provides = provided;
+        keep_in_library(session, definition);
     }
     session.definitions_in_progress.pop_last();
     left_waiting : _int64 = session.unsettled_requests.size() > waiting_before;
@@ -132,6 +134,44 @@ def analyse_definition(session: analysis_session, definition: type_definition) {
     session.counters.definitions++;
     definition.state = TYPE_KNOWN;
     if(session.definitions_in_progress.size() == 0) { make_put_back_ready(session); }
+}
+
+/**
+ * `single { replaceable<clock>() { return new system_clock(); } }`
+ *
+ * ONE WORD, `replaceable`, in a `single` and in a `factory` alike - the
+ * definition says whether there is one object or a new one every time:
+ *
+ *      factory { replaceable<clock>() { ... } }    a new clock for every request; a test's stand-in while there is one
+ *      single { replaceable<clock>() { ... } }     ONE clock for the program;      a test's stand-in while there is one
+ *
+ * A `single` keeps the first value it made for good, so by itself it would
+ * keep the real clock (or, worse, the first test's stand-in) and never ask
+ * again. So for a single whose value is that call the compiler
+ *
+ *      - calls std.di's `replaceable_in_single<t>` instead, which keeps the
+ *        one real object itself and gives the stand-in while a test provides one;
+ *      - marks the definition `kept_by_library`: its function is generated
+ *        like a factory's - it asks the library every time and keeps nothing.
+ *
+ * Only the call that IS the definition's value counts; a `replaceable`
+ * deeper in the expression is an ordinary call.
+ */
+def keep_in_library(session: analysis_session, definition: type_definition) {
+    definition.kept_by_library = 0;
+    if(definition.is_factory == 1 || definition.value == null || definition.value!!.kind != BX_CALL) { return; }
+    call := definition.value!! as bound_call;
+    written : sharp_function? = call.function.blueprint;
+    if(written == null || call.function.type_arguments == null) { return; }
+    if(written!!.name != "replaceable" || written!!.owner != null || written!!.module.name != "std.di") { return; }
+    functions := written!!.module.functions;
+    for(i : _int64 = 0; i < functions.size(); i++) {
+        keeping := functions.at(i);
+        if(keeping.name != "replaceable_in_single" || keeping.type_parameters.size() != written!!.type_parameters.size()) { continue; }
+        call.function = instantiate_function(session.prog, keeping, call.function.type_arguments!!);
+        definition.kept_by_library = 1;
+        return;
+    }
 }
 
 /**

@@ -25,12 +25,23 @@ import (
  * fills in the one that matches (`analysed_program.main_form`).
  *
  *      E0930   a second entry point: two global functions of these forms
+ *      E0931   no `main` in the program's own files, and one in a library
  *      W1015   a global `main` that is not one of the forms: it will not be run
  *
  * A TESTS BUILD (`-tests`, `-testdir`: compiler/project.sharp) is the
  * program's files and its tests together, and both have a `main`. There the
  * entry point is the `main` in the TESTS folder (`sharp_program.tests_folder`);
  * a `main` anywhere else is an ordinary function, which a test may call.
+ *
+ * A LIBRARY'S `main` IS NEVER THE ENTRY POINT. A program built with another
+ * program as a library (-L, "extern_lib": the way to test it from a project
+ * of its own) starts at the `main` in its OWN files; the library's stays in
+ * the program as an ordinary function. Whose code a file is:
+ * `sharp_program.side_of`. The two may even be the same function of the same
+ * module (`mod main; def main(args: string[])` is what every project starts
+ * with): that pair is not "declared twice" (duplicates.sharp), and a call
+ * means the one on the caller's side (overloads.sharp). With no `main` of its
+ * own the program does not quietly start at a library's: E0931.
  *
  * A function called `main` inside a class is an ordinary function. No `main`
  * at all is not an analysis error (D18): the standard library on its own has
@@ -56,6 +67,11 @@ import (
  */
 def find_main_function(session: analysis_session, analysed: analysed_program) {
     prog : sharp_program = session.prog;
+    // where the program starts: its own files - in a tests build, the tests folder
+    starts_in : _int64 = SIDE_PROGRAM;
+    if(sizeof(prog.tests_folder.data) > 0) { starts_in = SIDE_TESTS; }
+    of_a_library : sharp_function? = null;
+
     for(i : _int64 = 0; i < prog.module_list.size(); i++) {
         functions := prog.module_list.at(i).functions;
         for(j : _int64 = 0; j < functions.size(); j++) {
@@ -63,29 +79,32 @@ def find_main_function(session: analysis_session, analysed: analysed_program) {
             if(function.name != "main" || function.owner != null || function.extends != null) { continue; }
             // `def main() { }` written twice is "declared twice" (E0331): that is the one mistake
             if(function.declared_twice == 1) { continue; }
-            // a tests build starts at the tests' main: the program's own is an ordinary function there
-            if(sizeof(prog.tests_folder.data) > 0 && !is_in_folder(function.unit.file, prog.tests_folder)) { continue; }
+            // a `main` anywhere else - the program's own in a tests build, a library's in any build -
+            // is an ordinary function there
+            side : _int64 = prog.side_of(function.unit.file);
+            if(side != starts_in) {
+                if(side == SIDE_LIBRARY && of_a_library == null && main_form_of(session, function) != MAIN_NONE) { of_a_library = function; }
+                continue;
+            }
             consider_main(session, analysed, function);
         }
     }
-    if(analysed.main_function != null) { prog.main_function = analysed.main_function; }
+    if(analysed.main_function != null) {
+        prog.main_function = analysed.main_function;
+    } else if(of_a_library != null && starts_in == SIDE_PROGRAM) {
+        report_main_of_a_library(session, of_a_library!!);
+    }
 }
 
-/** is the file in the folder (or below it)? Either slash separates folders; on Windows the letters' case does not count. */
-def is_in_folder(file_path: string, folder: string) : _int64 {
-    wide : _int64 = sizeof(folder.data);
-    if(sizeof(file_path.data) <= wide) { return 0; }
-    for(i : _int64 = 0; i < wide; i++) {
-        a : _int64 = file_path.data!![i];
-        b : _int64 = folder.data!![i];
-        if(a == 92) { a = 47; }
-        if(b == 92) { b = 47; }
-        if(a >= 65 && a <= 90) { a = a + 32; }
-        if(b >= 65 && b <= 90) { b = b + 32; }
-        if(a != b) { return 0; }
-    }
-    next : _int64 = file_path.data!![wide];
-    return next == 47 || next == 92;
+/** E0931: the program has no `main` of its own, and a library it is built with has one */
+def report_main_of_a_library(session: analysis_session, function: sharp_function) {
+    context := declaration_context(session, function);
+    if(context == null) { return; }
+    d := error_at_names("E0931", "the program has no `main` of its own: `" + main_text(function) + "` belongs to a library", function.unit, function.node);
+    d.with_label("declared in a library this program is built with");
+    d.with_note("a program starts at a `main` in its OWN files; one that came with a library (-L, \"extern_lib\") is an ordinary function, so that a program can be built together with another program - to test it");
+    d.with_help("write a `main` in the program's own files (it may call this one); or build the library's folder as the program");
+    report(context!!, d);
 }
 
 /** one global function called `main`: the entry point, a second one (E0930), or not one at all (W1015) */

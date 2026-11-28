@@ -57,7 +57,7 @@ def queues_tests() {
             before_each { s = new stack<int>(); };
 
             test("stack new size") { expect(s.size()).should_be(0); };
-            test("stack new is_empty") { expect(s.is_empty()).should_be(1); };
+            test("stack new is_empty") { expect(s.is_empty()); };
             test("stack peek_or_null empty") { expect_null(s.peek_or_null()); };
             test("stack pop_or_null empty") { expect_null(s.pop_or_null()); };
             test("stack empty get_elements") { expect_null(s.get_elements()); };
@@ -75,8 +75,8 @@ def queues_tests() {
                 test("stack search top") { expect(s.search(3)).should_be(0); };
                 test("stack search bottom") { expect(s.search(1)).should_be(2); };
                 test("stack search missing") { expect(s.search(9)).should_be(0 - 1); };
-                test("stack contains") { expect(s.contains(2)).should_be(1); };
-                test("stack contains missing") { expect(s.contains(7)).should_be(0); };
+                test("stack contains") { expect(s.contains(2)); };
+                test("stack contains missing") { expect_false(s.contains(7)); };
                 test("stack to_array is top down") { expect(join(s.to_array())).should_be("3,2,1"); };
                 test("stack iterator is top down") { expect(drain(s.iterator())).should_be("3,2,1"); };
                 test("stack foreach is top down") {
@@ -91,7 +91,7 @@ def queues_tests() {
                     expect(s.pop().value).named("pop").should_be(3);
                     expect(s.pop().value).named("pop 2").should_be(2);
                     expect(s.pop_or_null()!!.value).named("pop_or_null").should_be(1);
-                    expect(s.is_empty()).named("empty after pops").should_be(1);
+                    expect(s.is_empty(), "empty after pops");
                 };
             };
 
@@ -123,7 +123,7 @@ def queues_tests() {
             before_each { q = new queue<int>(); };
 
             test("queue new size") { expect(q.size()).should_be(0); };
-            test("queue new is_empty") { expect(q.is_empty()).should_be(1); };
+            test("queue new is_empty") { expect(q.is_empty()); };
             test("queue peek_or_null empty") { expect_null(q.peek_or_null()); };
             test("queue dequeue_or_null empty") { expect_null(q.dequeue_or_null()); };
             test("queue empty get_elements") { expect_null(q.get_elements()); };
@@ -137,8 +137,8 @@ def queues_tests() {
                 test("queue size") { expect(q.size()).should_be(3); };
                 test("queue peek") { expect(q.peek().value).should_be(1); };
                 test("queue back") { expect(q.back().value).should_be(3); };
-                test("queue contains") { expect(q.contains(2)).should_be(1); };
-                test("queue contains missing") { expect(q.contains(5)).should_be(0); };
+                test("queue contains") { expect(q.contains(2)); };
+                test("queue contains missing") { expect_false(q.contains(5)); };
                 test("queue to_array") { expect(join(q.to_array())).should_be("1,2,3"); };
                 test("queue iterator") { expect(drain(q.iterator())).should_be("1,2,3"); };
                 test("queue to_list last") { expect(q.to_list().at(2).value).should_be(3); };
@@ -151,7 +151,7 @@ def queues_tests() {
                     expect(q.dequeue().value).named("dequeue").should_be(1);
                     expect(q.dequeue().value).named("dequeue 2").should_be(2);
                     expect(q.dequeue_or_null()!!.value).named("dequeue_or_null").should_be(3);
-                    expect(q.is_empty()).named("empty").should_be(1);
+                    expect(q.is_empty(), "empty");
                 };
             };
 
@@ -188,7 +188,7 @@ def queues_tests() {
             before_each { d = new deque<int>(); };
 
             test("deque new size") { expect(d.size()).should_be(0); };
-            test("deque new is_empty") { expect(d.is_empty()).should_be(1); };
+            test("deque new is_empty") { expect(d.is_empty()); };
             test("deque capacity") { expect(d.capacity()).should_be(16); };
             test("deque first_or_null empty") { expect_null(d.first_or_null()); };
             test("deque last_or_null empty") { expect_null(d.last_or_null()); };
@@ -215,8 +215,8 @@ def queues_tests() {
                     expect(d.index_of(7)).should_be(3);
                     expect(d.index_of(3)).named("index_of the value that was replaced").should_be(0 - 1);
                 };
-                test("deque contains") { expect(d.contains(2)).should_be(1); };
-                test("deque contains missing") { expect(d.contains(9)).should_be(0); };
+                test("deque contains") { expect(d.contains(2)); };
+                test("deque contains missing") { expect_false(d.contains(9)); };
                 test("deque at(size)") { expect_throws<out_of_bounds_exception>() { d.at(5); }; };
                 test("deque at(-1)") { expect_throws<out_of_bounds_exception>() { d.at(0 - 1); }; };
                 test("deque put(size)") { expect_throws<out_of_bounds_exception>() { d.put(5, 1); }; };
@@ -289,7 +289,7 @@ def queues_tests() {
             before_each { pq = new priority_queue<int>(ascending); };
 
             test("pq new size") { expect(pq.size()).should_be(0); };
-            test("pq new is_empty") { expect(pq.is_empty()).should_be(1); };
+            test("pq new is_empty") { expect(pq.is_empty()); };
             test("pq peek_or_null empty") { expect_null(pq.peek_or_null()); };
             test("pq poll_or_null empty") { expect_null(pq.poll_or_null()); };
             test("pq empty get_elements") { expect_null(pq.get_elements()); };
@@ -301,8 +301,8 @@ def queues_tests() {
 
                 test("pq size") { expect(pq.size()).should_be(5); };
                 test("pq peek is the smallest") { expect(pq.peek().value).should_be(1); };
-                test("pq contains") { expect(pq.contains(4)).should_be(1); };
-                test("pq contains missing") { expect(pq.contains(9)).should_be(0); };
+                test("pq contains") { expect(pq.contains(4)); };
+                test("pq contains missing") { expect_false(pq.contains(9)); };
                 test("pq to_sorted_array, and it keeps the queue") {
                     expect(join(pq.to_sorted_array())).should_be("1,2,3,4,5");
                     expect(pq.size()).named("size after it").should_be(5);
@@ -317,8 +317,8 @@ def queues_tests() {
                 test("pq through iterable") { expect(total(pq)).should_be(15); };
 
                 test("pq remove, and again when it is gone") {
-                    expect(pq.remove(3)).should_be(1);
-                    expect(pq.remove(3)).named("remove missing").should_be(0);
+                    expect(pq.remove(3));
+                    expect_false(pq.remove(3), "remove missing");
                 };
                 test("pq polls give the smallest first, and leave it empty") {
                     pq.remove(3);
@@ -326,7 +326,7 @@ def queues_tests() {
                     expect(pq.poll().value).named("poll 2").should_be(2);
                     expect(pq.poll().value).named("poll 4").should_be(4);
                     expect(pq.poll_or_null()!!.value).named("poll_or_null 5").should_be(5);
-                    expect(pq.is_empty()).named("empty").should_be(1);
+                    expect(pq.is_empty(), "empty");
                 };
             };
 

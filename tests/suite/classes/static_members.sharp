@@ -347,8 +347,8 @@ def static_members_tests() {
             test("a static field holding the newest object, and not the one before") {
                 o := point.origin();
                 g := point.diagonal(7);
-                expect(point.last_made == g).named("the newest").should_be(1);
-                expect(point.last_made == o).named("the one before").should_be(0);
+                expect(point.last_made == g, "the newest");
+                expect_false(point.last_made == o, "the one before");
             };
             test("a static method taking two objects, which made one more") {
                 o := point.origin();
@@ -370,7 +370,7 @@ def static_members_tests() {
                 log_a := shared_log.the_one();
                 log_b := shared_log.the_one();
                 expect(shared_log.times_created).named("times created").should_be(1);
-                expect(log_a == log_b).named("the same object").should_be(1);
+                expect(log_a == log_b, "the same object");
             };
             test("a change through one is seen through the other, and through the class") {
                 log_a := shared_log.the_one();
@@ -452,7 +452,7 @@ def static_members_tests() {
             };
             test("a global pointed at an object") {
                 global_nothing = global_object;
-                expect(global_nothing == global_object).should_be(1);
+                expect(global_nothing == global_object);
             };
             test("a global declared below the function using it") {
                 expect(next_id()).named("first call").should_be(1001);

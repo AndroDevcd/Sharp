@@ -177,7 +177,7 @@ def file_tests() {
             d : file;
             before_each { d = at("subdir"); };
 
-            test("mkdir") { expect(d.mkdir()).should_be(true); };
+            test("mkdir") { expect(d.mkdir()); };
             test("directory exists") {
                 d.mkdir();
                 expect_true(d.is_directory());
@@ -231,18 +231,18 @@ def file_tests() {
             };
 
             test("set_writable(false)") {
-                expect(p.set_writable(false)).should_be(true);
+                expect(p.set_writable(false));
                 p.set_writable(true);
             };
             test("set_writable(true): writeable again") {
                 p.set_writable(false);
-                expect(p.set_writable(true)).should_be(true);
+                expect(p.set_writable(true));
                 expect_true(p.is_writable());
             };
             // (windows has no such permission: a file runs or not by its name)
             test("set_executable") {
                 if(on_windows()) { skip_test("windows has no executable permission"); }
-                expect(p.set_executable(true)).should_be(true);
+                expect(p.set_executable(true));
             };
             test("is_executable") {
                 if(on_windows()) { skip_test("windows has no executable permission"); }
