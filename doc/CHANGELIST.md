@@ -63,6 +63,17 @@ version has no section here, or while "Current development" still holds lines.
         * `single { replaceable<t>() { ... } }` works: the compiler has the library keep the one
           object, so a test's stand-in takes its place for that test and the real one is back
           after it (a plain `single` kept whatever it made first, for good)
+        * `provide<clock> { ... }` written without its `()` is one clear error (E0101, "expected
+          `()` after `provide<clock>`") instead of "expected a value, found `return`" and the
+          errors that followed it
+        * For an editor (`-ide`; the console prints none of it): a diagnostic carries the repair
+          the compiler is certain of (`fixes`: a misspelt name with a suggestion, a missing `;`,
+          a missing `()`); declarations.json lists the components' `definitions` and marks a
+          function without a body `abstract`; a bodies file lists the component `requests`
+          (which definition each `get` / `inject` / `provide` means) and the names used inside
+          `single { }` / `factory { }`
+        * `unsaved.txt` in the `-ide` folder: the editor's text of a file is checked in place of
+          the file on disk, before it is saved
 
     # Standard library and testing (after the lines above)
         * ONE word for a definition a test can replace: `replaceable<t>() { ... }`, in a `single`
@@ -85,6 +96,36 @@ version has no section here, or while "Current development" still holds lines.
         * CLion plugin 0.4.4: Alt+Enter on a name the file cannot see offers "Import module ..."
           when a module it does not import declares the name (a class, function, alias or
           variable); a list asks which module when several do
+        * CLion plugin 0.5.0: errors AS YOU TYPE - the text of the editor is checked 0.4 seconds
+          after the last key press without saving it (it was: saved after 3 seconds, then checked
+          1.5 seconds later); a check for older text is ended when you type on. Needs this Sharp;
+          with an older one the file is saved first, as before
+        * CLion plugin: Find Usages (Alt+F7) and the marks on every use of the name under the
+          caret, from what the compiler resolved - a class with its constructors, a function
+          with the ones it overrides and that override it, fields, variables, parameters
+        * CLion plugin: Rename (Shift+F6) changes a name in every file it is used in, in one
+          step that Ctrl+Z takes back; texts and comments with the same letters are left alone.
+          It refuses, in words, for a library name and while the program is not checked
+        * CLion plugin: Alt+Enter on an error offers the compiler's repair ("Change to
+          `length`", "Add `()`", "Add `;`")
+        * CLion plugin: "Implement members" (Alt+Enter on a class's first line, or on the error
+          "does not define ...") writes the functions the class owes its interfaces and its
+          base class, each throwing `not_implemented_error` until it is written
+        * CLion plugin: inlay hints - the type of a `:=` variable (`time: clock := get<clock>()`)
+          and the parameter name in front of a bare value (`draw_line(x1: 0, y1: 0, ...)`);
+          each has its switch under Settings > Editor > Inlay Hints
+        * CLion plugin: components - a gutter arrow from `get<t>()` / `inject` to the `single` /
+          `factory` that answers it, from a test's `provide<t>()` to the definition it replaces,
+          and from a definition to every place that asks for it; Ctrl+click on `get` / `inject`
+          / `provide` goes to the definition
+        * CLion plugin: Reformat Code (Ctrl+Alt+L) formats a Sharp file - 4 spaces a level, import
+          lists one module on a line, a `modifier()` chain of two or more calls and the calls
+          hanging on a broken call one on a line, a call's arguments one on a line when one of
+          them runs over lines, a one-line block of several statements opened up, lines over 110
+          characters broken where they can be. Only white space changes; the spaces inside a
+          line stay as written
+        * CLion plugin: Enter starts the new line where the formatter would put it (one level in
+          after `{ ( [`, with the chain under a `.call()` line)
         * CLion plugin: an import list the plugin writes or adds to has one module on a line;
           `--new-project` writes the first test's imports the same way
         * CLion plugin: `"standard_library"` is offered and checked in settings.json

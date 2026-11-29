@@ -206,6 +206,8 @@ class parse_state {
             after : _int64 = end_of(position - 1);
             d = report_at(position - 1, "E0101", "expected " + what, after, after + 1);
             d!!.with_label("it belongs here");
+            // (for an editor: a `;` that is missing is put in where it belongs; the other closers are less certain)
+            if(wanted == P_SEMICOLON) { d!!.with_repair("Add `;`", after, after, ";"); }
         } else {
             d = report("E0101", "expected " + what + ", found " + describe_current());
             d!!.with_label("expected " + what);

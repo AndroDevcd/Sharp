@@ -5,6 +5,8 @@
  *   One per project. It ties the pieces together (doc/ide.md sections 3 and 6.5):
  *
  *     a save --> FileChangeListener --> requestRun --> RunScheduler (debounce, one at a time)
+ *     a pause in typing --> TypingPauseSaver --> requestRun(TYPING): the text of the editor is
+ *       checked as it stands, not saved (`unsavedTexts`); a check still running for older text is ended
  *       --> a background task --> runOnce:
  *            list the program's files (ProgramFiles)
  *            snapshot the open files (Snapshots)
@@ -53,7 +55,7 @@ import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Why a run was asked for. */
-enum class RunReason { SAVE, MANUAL, SETTINGS, STARTUP, EDITOR_OPENED }
+enum class RunReason { SAVE, MANUAL, SETTINGS, STARTUP, EDITOR_OPENED, TYPING }
 
 /** How a call of `runOnce` ended; tests look at it, the task ignores it. */
 sealed class RunReport {
@@ -104,6 +106,18 @@ class AnalysisService(private val project: Project) : Disposable {
     private var indexFolder: Path? = null
 
     private val manualRequested = AtomicBoolean(false)
+
+    /** For tests: the answer of `checksUnsavedText` instead of the installed Sharp's version. */
+    @Volatile
+    var unsavedTextOverride: Boolean? = null
+
+    /** The progress of the run that is going, so that newer text can end it; null between runs. */
+    @Volatile
+    private var running: ProgressIndicator? = null
+
+    /** The unsaved texts the newest run was given, by editor path: a save of exactly that text needs no second check. */
+    @Volatile
+    private var givenUnsaved: Map<String, String> = emptyMap()
     private val scheduler = RunScheduler(
         AppExecutorUtil.getAppScheduledExecutorService(),
         { SharpApplicationSettings.getInstance().state.debounceMillis.toLong().coerceAtLeast(0) },
@@ -117,13 +131,40 @@ class AnalysisService(private val project: Project) : Disposable {
 
     // ---------------------------------------------------------------- asking for a run
 
-    /** A run is wanted. Returns at once; the run happens later, in the background. */
     /** Has the compiler answered for this project at least once (so: the project holds a Sharp program)? */
     fun hasSharpProgram(): Boolean = latest != null
 
+    /** No run is going and none is waiting to start (a test waits for this before it counts runs). */
+    fun isQuiet(): Boolean = scheduler.currentState() == RunScheduler.State.IDLE
+
+    /** A run is wanted. Returns at once; the run happens later, in the background. */
+
     fun requestRun(reason: RunReason) {
         if (reason == RunReason.MANUAL) manualRequested.set(true)
-        scheduler.request(immediate = reason == RunReason.MANUAL)
+        // newer text makes the answer of the run that is going out of date: end it, the next one starts at once
+        if (reason == RunReason.TYPING) running?.cancel()
+        scheduler.request(immediate = reason == RunReason.MANUAL || reason == RunReason.TYPING)
+    }
+
+    /**
+     * Does the compiler in use read the text of the editor before it is saved? Only the installed Sharp
+     * says its version; a compiler started through the script of the settings is given saved files.
+     */
+    fun checksUnsavedText(): Boolean {
+        unsavedTextOverride?.let { return it }
+        val toolchain = SharpApplicationSettings.getInstance().toolchain() ?: return false
+        return SharpToolchains.compareVersions(toolchain.version, SharpToolchains.FIRST_WITH_UNSAVED_TEXT) >= 0
+    }
+
+    /**
+     * Was this file's text, as it is in the editor now, already given to the newest run? Then the save
+     * that just happened changes nothing the compiler has not seen (the IDE saves by itself some seconds
+     * after a check as you type).
+     */
+    fun savedTextIsChecked(editorPath: String): Boolean {
+        val given = givenUnsaved[editorPath] ?: return false
+        val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByPath(editorPath) ?: return false
+        return com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getCachedDocument(file)?.text == given
     }
 
     /** Is this path a file of the program, and is checking on save switched on? A string test only: safe on the UI thread. */
@@ -163,9 +204,11 @@ class AnalysisService(private val project: Project) : Disposable {
             }
             val task = object : Task.Backgroundable(project, "Sharp: analysing", true) {
                 override fun run(indicator: ProgressIndicator) {
+                    running = indicator
                     try {
                         runOnce(indicator)
                     } finally {
+                        running = null
                         finished()
                     }
                 }
@@ -224,7 +267,9 @@ class AnalysisService(private val project: Project) : Disposable {
         val toolchain = SharpApplicationSettings.getInstance().toolchain()
         val translator = translatorFor(app, project.basePath)
         val folder = RunFolders.create(runBase())
-        val taken = takeSnapshots(files.toHashSet())
+        val unsaved = if (checksUnsavedText()) unsavedTexts(files.toHashSet()) else emptyMap()
+        givenUnsaved = unsaved
+        val taken = takeSnapshots(files.toHashSet(), unsaved)
         val request = RunRequest(
             folder = folder,
             files = files,
@@ -243,14 +288,17 @@ class AnalysisService(private val project: Project) : Disposable {
             timeoutSeconds = app.timeoutSeconds,
             translator = translator,
             direct = toolchain != null,
+            unsaved = unsaved,
         )
 
         return when (val outcome = CompilerRunner(launcher).run(request, indicator)) {
             is RunOutcome.Cancelled -> {
+                givenUnsaved = emptyMap()
                 pruneKeepingNewest(folder)
                 RunReport.Cancelled
             }
             is RunOutcome.Failed -> {
+                givenUnsaved = emptyMap()
                 pruneKeepingNewest(folder)
                 fail(outcome.failure, manual)
             }
@@ -408,15 +456,32 @@ class AnalysisService(private val project: Project) : Disposable {
     }
 
     /**
-     * The saved text of every Sharp file of the program that is open in an editor, by EDITOR path. Reads
-     * what is on disk through the virtual file system (not the unsaved editor text), because that is
-     * what the compiler reads.
+     * The text of every Sharp file of the program that is edited and not saved, by EDITOR path: what the
+     * compiler is given to check in place of the file on disk.
      */
-    private fun takeSnapshots(programFiles: Set<String>): Map<String, Snapshot> {
+    private fun unsavedTexts(programFiles: Set<String>): Map<String, String> {
+        val texts = LinkedHashMap<String, String>()
+        ReadAction.run<RuntimeException> {
+            val documents = com.intellij.openapi.fileEditor.FileDocumentManager.getInstance()
+            for (document in documents.unsavedDocuments) {
+                val file = documents.getFile(document) ?: continue
+                if (file.isValid && file.extension == "sharp" && file.path in programFiles) texts[file.path] = document.text
+            }
+        }
+        return texts
+    }
+
+    /**
+     * The text the compiler is about to read of every Sharp file of the program that is open in an editor,
+     * by EDITOR path: the unsaved text it is given (`unsaved`), else what is on disk, read through the
+     * virtual file system.
+     */
+    private fun takeSnapshots(programFiles: Set<String>, unsaved: Map<String, String>): Map<String, Snapshot> {
         val taken = LinkedHashMap<String, Snapshot>()
+        for ((path, text) in unsaved) taken[path] = Snapshot(text, SavedText.hash(text.toByteArray(Charsets.UTF_8)))
         ReadAction.run<RuntimeException> {
             for (file in FileEditorManager.getInstance(project).openFiles) {
-                if (!file.isValid || file.extension != "sharp" || file.path !in programFiles) continue
+                if (!file.isValid || file.extension != "sharp" || file.path !in programFiles || file.path in unsaved) continue
                 val bytes = try { file.contentsToByteArray() } catch (_: java.io.IOException) { continue }
                 taken[file.path] = Snapshot(SavedText.decode(bytes), SavedText.hash(bytes))
             }

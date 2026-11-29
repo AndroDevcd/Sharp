@@ -43,7 +43,7 @@ object IndexLoader {
         return RunIndex(
             run = manifest.run, level = manifest.level, files = manifest.files, types = types,
             modules = declarations.modules, classesById = declarations.classes,
-            declarations = declarations.byIdentity, bodies = bodies,
+            declarations = declarations.byIdentity, bodies = bodies, definitions = declarations.definitions,
         )
     }
 
@@ -72,6 +72,7 @@ object IndexLoader {
         val modules: Map<String, ModuleInfo>,
         val classes: Map<String, ClassInfo>,
         val byIdentity: Map<Pair<Int, Int>, Declaration>,
+        val definitions: List<DefinitionInfo>,
     )
 
     /** The state of one reading of declarations.json: the maps being filled and the table to look types up in. */
@@ -99,7 +100,18 @@ object IndexLoader {
             for (a in array(m, "aliases")) module.aliases.add(readAlias(a.asJsonObject, null, name, defaultFile, reading))
             modules[name] = module
         }
-        return Declared(modules, reading.classes, reading.byIdentity)
+        // (a compiler older than 0.5.15 writes no definitions: then there are none)
+        val definitions = array(root, "definitions").map {
+            val d = it.asJsonObject
+            DefinitionInfo(
+                type = d.get("type")?.takeIf { t -> t.isJsonPrimitive }?.asInt?.let { t -> types.typeOf(t) },
+                kind = d.get("kind")?.asString ?: "single", isReplaceable = flag(d, "replaceable"),
+                file = d.get("file")?.asInt ?: -1, at = place(d.get("at")),
+                component = d.get("component")?.takeIf { c -> c.isJsonPrimitive }?.asString,
+                name = d.get("name")?.takeIf { c -> c.isJsonPrimitive }?.asString,
+            )
+        }
+        return Declared(modules, reading.classes, reading.byIdentity, definitions)
     }
 
     private fun readClass(c: JsonObject, owner: ClassInfo?, module: String, defaultFile: Int, r: Reading): ClassInfo {
@@ -168,6 +180,7 @@ object IndexLoader {
             result = o.get("result")?.takeIf { it.isJsonPrimitive }?.asInt?.let { r.types.typeOf(it) },
             typeParameters = array(o, "tparams").map { readTypeParameter(it.asJsonObject, owner, module, file, r) },
             isOperator = flag(o, "operator"), isExtension = flag(o, "extension"), isConstructor = constructor,
+            isAbstract = flag(o, "abstract"),
         )
         r.register(function)
         function.typeParameters.forEach(r::register)
@@ -216,7 +229,9 @@ object IndexLoader {
             fileNo[i] = row.get(3).asInt; node[i] = row.get(4).asInt; type[i] = types.typeOf(row.get(5).asInt)
         }
         val lines = ints(root, "lines").toIntArray()
-        return FileBodies(root.get("file")?.asInt ?: expectedFile, lines, functions, locals, from, to, kind, fileNo, node, type)
+        val requests = array(root, "requests").map { it.asJsonArray }
+            .map { Request(it.get(0).asInt, it.get(1).asInt, it.get(2).asInt, it.get(3).asInt) }.sortedBy { it.from }
+        return FileBodies(root.get("file")?.asInt ?: expectedFile, lines, functions, locals, from, to, kind, fileNo, node, type, requests)
     }
 
     // ------------------------------------------------------------------ small helpers

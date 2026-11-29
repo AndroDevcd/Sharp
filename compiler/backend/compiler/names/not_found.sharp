@@ -116,7 +116,7 @@ def report_unknown_name(context: analysis_context, name: string, node: _int64, i
     if(is_called == 0) { module_meant = add_module_named_by_last_part(context, d, name, node); }
     if(module_meant == 0 && (declared_here == 0 || sizeof(name.data) > 1)) {
         close := closest_names(name, names_visible_from(context), 3);
-        if(close.size() > 0) { d.with_help(did_you_mean(close)); }
+        suggest_names(d, close);
     }
     if(declared_here == 0 && module_meant == 0) { add_where_it_exists(context, d, name); }
 

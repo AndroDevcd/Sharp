@@ -50,7 +50,7 @@ class SharpApplicationSettings : PersistentStateComponent<SharpApplicationSettin
         var compiler: String = SharpDefaults.COMPILER
         var timeoutSeconds: Int = SharpDefaults.TIMEOUT_SECONDS
         var debounceMillis: Int = SharpDefaults.DEBOUNCE_MILLIS
-        /** How long after the last key press an edited Sharp file is saved by the plugin (TypingPauseSaver); 0 = never. */
+        /** How long after the last key press the text is checked (TypingPauseSaver); 0 = only a save starts a check. */
         var typingPauseMillis: Int = SharpDefaults.TYPING_PAUSE_MILLIS
         var translateMode: String = TranslateMode.AUTOMATIC.name
         var mountRoot: String = SharpDefaults.MOUNT_ROOT

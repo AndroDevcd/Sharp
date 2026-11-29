@@ -47,6 +47,32 @@ import (
 const SEVERITY_ERROR   : decimal = 0;
 const SEVERITY_WARNING : decimal = 1;
 
+/**
+ * A REPAIR: the change to the text that would put a mistake right
+ *
+ *      title   what an editor shows:  Change to `total`
+ *      from    the characters from..to of the diagnostic's own file are replaced ...
+ *      text    ... by this (from == to: it is put in there)
+ *
+ * Repairs are FOR AN EDITOR ONLY (`-ide`, diagnostics.json "fixes"): nothing
+ * prints them. What a person reads in the terminal is the help line, which
+ * says the same in words. Give one only when the change is certain - an
+ * editor applies it without asking.
+ */
+class repair {
+    title : string;
+    from : _int64;
+    to : _int64;
+    text : string;
+
+    repair(title: string, from: _int64, to: _int64, text: string) {
+        self->title = title;
+        self->from = from;
+        self->to = to;
+        self->text = text;
+    }
+}
+
 /** a second place in the source that helps to understand a diagnostic */
 class related_place {
     file : string;
@@ -82,6 +108,7 @@ class diagnostic {
     related := new list<related_place>();
     notes := new list<string>();        // why
     helps := new list<string>();        // what to do about it
+    repairs : list<repair>?;            // for an editor: the changes that would put it right (null: none)
 
     diagnostic(code: string, message: string, file: string, source: _int8[], table: token_table,
                from: _int64, to: _int64) {
@@ -121,6 +148,13 @@ class diagnostic {
     /** a second place, anywhere */
     def with_related_place(place: related_place) : diagnostic {
         related.add(place);
+        return self;
+    }
+
+/** for an editor: replacing the characters from..to by `text` puts it right (see `repair`) */
+    def with_repair(title: string, from: _int64, to: _int64, text: string) : diagnostic {
+        if(repairs == null) { repairs = new list<repair>(); }
+        repairs!!.add(new repair(title, from, to, text));
         return self;
     }
 

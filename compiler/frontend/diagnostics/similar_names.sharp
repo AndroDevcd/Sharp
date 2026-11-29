@@ -197,3 +197,49 @@ def did_you_mean(names: list<string>) : string {
     text.append("?");
     return text.build();
 }
+
+/**
+ * "did you mean ..." on a diagnostic about a name that was not found: the help
+ * line a person reads, and for an editor one repair per name (`repair`,
+ * diagnostic.sharp) - "Change to `string`".
+ *
+ * A repair is only given when the piece the diagnostic MARKS is the name itself:
+ * then replacing the marked characters is the whole change. (A diagnostic that
+ * marks more - `a.totl`, a whole call - gets the help line alone.)
+ */
+def suggest_names(d: diagnostic, close: list<string>) {
+    if(close.size() == 0) { return; }
+    d.with_help(did_you_mean(close));
+    add_name_repairs(d, close);
+}
+
+/** see suggest_names: the repairs alone, for a diagnostic that words its own help line */
+def add_name_repairs(d: diagnostic, close: list<string>) {
+    dots : _int64 = dots_of_marked_name(d);
+    if(dots < 0) { return; }
+    for(i : _int64 = 0; i < close.size(); i++) {
+        name := close.at(i);
+        if(dots_in(name) != dots) { continue; }       // `utils` marked, `std.util` meant: not the same piece
+        d.with_repair("Change to `" + name + "`", d.from, d.to, name);
+    }
+}
+
+/** how many dots the marked piece has when it is a name (`total`, `std.io`); -1 when it is anything else */
+private def dots_of_marked_name(d: diagnostic) : _int64 {
+    if(d.to <= d.from || d.to > sizeof(d.source)) { return 0 - 1; }
+    dots : _int64 = 0;
+    for(i : _int64 = d.from; i < d.to; i++) {
+        c : _int64 = d.source[i];
+        if(c == '.') { dots++; }
+        else if(!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')) { return 0 - 1; }
+    }
+    return dots;
+}
+
+private def dots_in(name: string) : _int64 {
+    dots : _int64 = 0;
+    for(i : _int64 = 0; i < sizeof(name.data); i++) {
+        if(name.data[i] == '.') { dots++; }
+    }
+    return dots;
+}

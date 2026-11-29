@@ -48,6 +48,11 @@ class RunRequest(
      * command line has a length limit (32,767 characters on Windows) that a few hundred paths pass.
      */
     val direct: Boolean = false,
+    /**
+     * The text of files that are edited and not saved, by EDITOR path: the compiler checks this text
+     * instead of the file on disk (`unsaved.txt`, doc/ide.md 4.2). Empty: every file is read from disk.
+     */
+    val unsaved: Map<String, String> = emptyMap(),
 )
 
 /** What went wrong with a run, in words for the owner: shown once as a quiet notification. */
@@ -76,6 +81,7 @@ class CompilerRunner(private val launcher: ProcessLauncher) {
             Files.createDirectories(folder)
             writeLines(filesList, request.files.map(toCompiler))
             writeLines(folder.resolve("bodies_for.txt"), request.openFiles.map(toCompiler))
+            writeUnsaved(request, toCompiler)
             val script = CommandTemplate.fillScript(
                 request.script,
                 ScriptValues(
@@ -121,6 +127,7 @@ class CompilerRunner(private val launcher: ProcessLauncher) {
             Files.createDirectories(folder)
             writeLines(filesList, request.files.map(toCompiler))
             writeLines(folder.resolve("bodies_for.txt"), request.openFiles.map(toCompiler))
+            writeUnsaved(request, toCompiler)
         } catch (e: java.io.IOException) {
             return RunOutcome.Failed(RunFailure("could not prepare the run folder $folder: ${e.message}", "", ""))
         }
@@ -134,6 +141,26 @@ class CompilerRunner(private val launcher: ProcessLauncher) {
             is LaunchResult.Cancelled -> RunOutcome.Cancelled
             is LaunchResult.Finished -> RunOutcome.Finished(result.exitCode, tail(result.output), shown)
         }
+    }
+
+    /**
+     * The unsaved texts, each as a file `unsaved/<n>.sharp` of the run folder, and `unsaved.txt`: one line
+     * per file, the program file's path, a tab, the path of the file that holds its text. Nothing is written
+     * when no file is unsaved.
+     */
+    private fun writeUnsaved(request: RunRequest, toCompiler: (String) -> String) {
+        if (request.unsaved.isEmpty()) return
+        val folder = request.folder.resolve("unsaved")
+        Files.createDirectories(folder)
+        val lines = ArrayList<String>()
+        for ((i, entry) in request.unsaved.entries.withIndex()) {
+            val copy = folder.resolve("$i.sharp")
+            Files.write(copy, entry.value.toByteArray(StandardCharsets.UTF_8))
+            // (the installed compiler is given the path as it is; a script inside WSL the translated one)
+            val copyPath = if (request.direct) copy.toString() else toCompiler(copy.toString().replace('\\', '/'))
+            lines.add(toCompiler(entry.key) + "\t" + copyPath)
+        }
+        writeLines(request.folder.resolve("unsaved.txt"), lines)
     }
 
     private fun writeLines(file: Path, lines: List<String>) {

@@ -64,10 +64,13 @@ class file_bodies {
     use_data : _int32[];                            // the uses, six numbers each: from byte, to byte, kind, file, node, type
     use_count : _int64 = 0;
     seen : _int8[]?;                                // seen[byte] = 1 once a use starts there (two entries never share a start)
+    request_data : _int32[];                        // the component requests, four numbers each (request_records.sharp)
+    request_count : _int64 = 0;
 
     file_bodies(file: ide_file) {
         self->file = file;
         use_data = new _int32[1024];
+        request_data = new _int32[32];
     }
 }
 

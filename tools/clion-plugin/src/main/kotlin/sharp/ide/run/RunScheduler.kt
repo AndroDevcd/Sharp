@@ -41,17 +41,18 @@ class RunScheduler(
     private val lock = Any()
     private var state = State.IDLE
     private var again = false
+    private var againAtOnce = false
     private var pending: ScheduledFuture<*>? = null
     private var disposed = false
 
     fun currentState(): State = synchronized(lock) { state }
 
-    /** A run is wanted. `immediate` skips the debounce (the "Run Sharp check now" action). */
+    /** A run is wanted. `immediate` skips the debounce (the "Run Sharp check now" action, a pause in typing: the pause was the wait). */
     fun request(immediate: Boolean = false) {
         synchronized(lock) {
             if (disposed) return
             when (state) {
-                State.RUNNING -> again = true
+                State.RUNNING -> { again = true; againAtOnce = immediate }
                 State.IDLE, State.WAITING -> arm(if (immediate) 0 else delayMillis())
             }
         }
@@ -96,7 +97,7 @@ class RunScheduler(
             state = State.IDLE
             if (again && !disposed) {
                 again = false
-                arm(delayMillis())
+                arm(if (againAtOnce) 0 else delayMillis())
             }
         }
     }

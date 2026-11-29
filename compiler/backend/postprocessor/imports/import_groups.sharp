@@ -133,7 +133,6 @@ def report_not_in_group(file: sharp_file, part: _int64, name: string, group: imp
     }
     d.with_note("`" + group.name + "` stands for: " + listed.build());
 
-    suggestion := did_you_mean(closest_names(name, names, 3));
-    if(sizeof(suggestion.data) > 0) { d.with_help(suggestion); }
+    suggest_names(d, closest_names(name, names, 3));
     problems.add(d);
 }

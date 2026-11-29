@@ -190,6 +190,10 @@ def write_function(w: json_writer, job: declaration_job, class_file: _int64, fun
 
     write_type_parameters(w, job, function.type_parameters, 0);
     w.key(KEY_OPERATOR);  w.flag(function.is_operator);
+    // declared without a body in a class or an interface: the classes below must define it (E0341)
+    if(function.owner != null && function.kind == D_FUNCTION && !function.has_body() && !function.has(FLAG_NATIVE)) {
+        w.key(KEY_ABSTRACT);  w.flag(1);
+    }
     if(function.extension_of != null) {
         w.key(KEY_EXTENSION);  w.flag(1);
         w.key(KEY_EXTENDS);  w.number(written_type_id(job.types, function.extends));

@@ -5,6 +5,7 @@ import (
     backend.ide.files,
     backend.ide.output,
     backend.ide.types,
+    backend.types.declarations,
     backend.types.program
 )
 
@@ -19,6 +20,7 @@ import (
  *      functions   every function with a typed body: its text range, the class it is in, whether `self` exists
  *      locals      every parameter and local variable, with its type and the text it can be used in
  *      uses        a table of every NAME used: what it refers to and the type of its value
+ *      requests    which component definition each `get` / `inject` receives, and each test's `provide` replaces
  *
  * (The exact format, field by field, is doc/ide.md 4.7.)
  *
@@ -31,6 +33,7 @@ import (
  *      use_walker.sharp       the walk over the typed trees; the table of uses
  *      use_names.sharp        which token is the name of a syntax node
  *      type_name_uses.sharp   uses of type names (kind 1) from written types
+ *      request_records.sharp  the table of component requests
  *
  * All of it is READ from the analysis objects; nothing is changed.
  */
@@ -53,7 +56,8 @@ def write_bodies(folder: string, run: string, prog: sharp_program, files: ide_fi
     gather_functions(prog, job);
     add_declared_type_uses(prog, job, types);
 
-    walker := new use_walker(job, types);
+    walker := new use_walker(job, types, definitions_in_order(prog.components));
+    add_field_requests(prog, walker);
     for(i : _int64 = 0; i < files.count(); i++) {
         bodies := job.slots!![i];
         if(bodies == null) { continue; }
@@ -63,12 +67,16 @@ def write_bodies(folder: string, run: string, prog: sharp_program, files: ide_fi
     }
 }
 
-/** every use in one file: its functions, the values of its fields, the types written in it */
+/** every use in one file: its functions, the values of its fields and of its component definitions, the types written in it */
 private def walk_file(prog: sharp_program, walker: use_walker, types: ide_types, bodies: file_bodies) {
     walker.recent_function = null;          // what the walker remembers belongs to the file before
     walker.recent_entry = null;
     for(i : _int64 = 0; i < bodies.functions.size(); i++) { walk_function(walker, bodies, bodies.functions.at(i)); }
     for(i : _int64 = 0; i < bodies.initializers.size(); i++) { walk_field_value(walker, bodies, bodies.initializers.at(i)); }
+    for(i : _int64 = 0; i < walker.definitions.size(); i++) {
+        definition := walker.definitions.at(i);
+        if(definition.unit == bodies.file.unit) { walk_definition_value(walker, bodies, definition); }
+    }
     add_body_type_uses(prog, walker.job, types, bodies);
 }
 
@@ -106,6 +114,18 @@ private def write_bodies_file(folder: string, run: string, types: ide_types, bod
     }
     w.line();
     w.end_array();
+
+    // the component requests (request_records.sharp); left out of a file that has none
+    if(bodies.request_count > 0) {
+        w.key(KEY_REQUESTS);
+        w.begin_array();
+        for(i : _int64 = 0; i < bodies.request_count; i++) {
+            at : _int64 = i * 4;
+            w.quad(file.offset_of(bodies.request_data[at]), file.offset_of(bodies.request_data[at + 1]),
+                   bodies.request_data[at + 2], bodies.request_data[at + 3]);
+        }
+        w.end_array();
+    }
     w.end_object();
 
     write_file_atomically(folder, "bodies/" + file.index + ".json", w.build());

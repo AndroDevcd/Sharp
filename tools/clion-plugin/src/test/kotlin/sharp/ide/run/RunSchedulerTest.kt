@@ -80,6 +80,19 @@ class RunSchedulerTest {
         waitUntil("an immediate run") { runs.started.get() == 1 }
     }
 
+    @Test fun anImmediateRequestDuringARunMakesTheNextOneStartAtOnce() {
+        val runs = FakeRuns()
+        runs.release = CountDownLatch(1)
+        var wait = 0L
+        val scheduler = RunScheduler(executor, { wait }, runs::start)
+        scheduler.request()
+        assertTrue(runs.firstStarted.await(5, TimeUnit.SECONDS))
+        wait = 60_000                                                          // the debounce would hold the next run back
+        scheduler.request(immediate = true)
+        runs.release.countDown()
+        waitUntil("the run that follows at once") { runs.started.get() == 2 }
+    }
+
     @Test fun aLongDelayHoldsTheRunBack() {
         val runs = FakeRuns()
         val scheduler = RunScheduler(executor, { 60_000 }, runs::start)

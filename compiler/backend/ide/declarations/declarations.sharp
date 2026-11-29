@@ -26,6 +26,7 @@ import (
  *      module_records.sharp one module
  *      class_records.sharp  one class, interface or enum, and what is in it
  *      member_records.sharp fields, functions, aliases, enum values; the signature text
+ *      definition_records.sharp  the component definitions (`single { }`, `factory { }`), after the modules
  */
 def write_declarations(folder: string, run: string, prog: sharp_program, files: ide_files, types: ide_types) {
     job := new declaration_job(files, types);
@@ -42,6 +43,7 @@ def write_declarations(folder: string, run: string, prog: sharp_program, files: 
     }
     w.line();
     w.end_array();
+    write_definitions(w, job, prog);
     w.end_object();
 
     write_file_atomically(folder, "declarations.json", w.build());

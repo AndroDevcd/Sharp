@@ -1,0 +1,81 @@
+mod parts;
+
+import (
+    std.io,
+    std.di,
+    std.testing
+)
+
+// The program the tests of components, repairs, missing members and parameter hints ask questions of.
+// It has errors ON PURPOSE: three classes that do not write what they owe, and one misspelt name.
+
+interface clock {
+    def now_ms() : _int64;
+    def name() : string;
+}
+
+class wall_clock : clock {
+    override def now_ms() : _int64 { return 1; }
+    override def name() : string { return "wall"; }
+}
+
+class broken_clock : clock {
+    override def name() : string { return "broken"; }
+}
+
+class empty_clock : clock { }
+
+class shape {
+    def area() : decimal;
+    def label() : string { return "shape"; }
+}
+
+class square base shape {
+    side : decimal = 0;
+}
+
+class circle base shape {
+    override def area() : decimal { return 3; }
+}
+
+interface ranked<T> {
+    def before(other: T) : bool;
+}
+
+class score : ranked<score> {
+    points : _int64 = 0;
+}
+
+class engine {
+    time : clock;
+
+    engine(time: clock) { self->time = time; }
+}
+
+component {
+    single { replaceable<clock>() { return new wall_clock(); } }
+    factory { new engine(get()) }
+}
+
+class service {
+    inject time : clock;
+
+    def age() : _int64 { return time.now_ms(); }
+}
+
+def stand_in() {
+    provide<clock>() { return new wall_clock(); };
+}
+
+def draw_line(x1: _int64, y1: _int64, x2: _int64, y2: _int64) : _int64 { return x1 + y1 + x2 + y2; }
+
+def main(args: string[]) : int {
+    now := get<clock>();
+    motor := get<engine>();
+    length := draw_line(0, 0, 40, 12);
+    width : _int64 = 5;
+    mixed := draw_line(width, 3, width, -4);
+    total := lenght + width;
+    println("" + now.now_ms() + motor.time.now_ms() + length + mixed + total);
+    return 0;
+}

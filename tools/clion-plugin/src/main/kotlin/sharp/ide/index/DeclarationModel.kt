@@ -82,6 +82,8 @@ class FunctionInfo(
     val isOperator: Boolean,
     val isExtension: Boolean,
     val isConstructor: Boolean,
+    /** Declared without a body in a class or an interface: the classes below must write it (doc/ide.md 4.6). */
+    val isAbstract: Boolean = false,
 ) : Declaration()
 
 class EnumValueInfo(
@@ -137,6 +139,26 @@ class ClassInfo(
     val isEnum: Boolean get() = kind == "enum"
     val isInterface: Boolean get() = kind == "interface"
 }
+
+/**
+ * One `single { }` or `factory { }` of a component (doc/ide.md 4.6): what `get<t>()` and `inject` are
+ * answered by. Its number in the run's list is what a request of a bodies file points at.
+ */
+class DefinitionInfo(
+    /** The type it gives; null when the compiler did not know it. */
+    val type: SharpType?,
+    /** `single` or `factory`. */
+    val kind: String,
+    /** Its value is `replaceable<t>()`: a test may put another value in its place. */
+    val isReplaceable: Boolean,
+    val file: Int,
+    /** The word `single` / `factory`. */
+    val at: NamePlace,
+    /** The name of its component; null for the main one. */
+    val component: String?,
+    /** Its own name (`single("fast") { }`); null when it has none. */
+    val name: String?,
+)
 
 /** A module and everything declared at its top level (nested classes are inside their classes). */
 class ModuleInfo(val name: String, val files: List<Int>) {

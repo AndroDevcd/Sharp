@@ -48,6 +48,10 @@
         <lang.foldingBuilder language="Sharp" implementationClass="sharp.ide.language.SharpFoldingBuilder"/>
         <quoteHandler fileType="Sharp" className="sharp.ide.language.SharpQuoteHandler"/>
 
+        <!-- Reformat Code (Ctrl+Alt+L) and where a line starts after Enter: the plugin's own formatter, a function from text to text (sharp.ide.format) -->
+        <formattingService implementation="sharp.ide.format.SharpFormattingService"/>
+        <lineIndentProvider implementation="sharp.ide.format.SharpLineIndentProvider"/>
+
         <!-- errors from the compiler: the trigger, the marks in the editor, the links in their tooltips -->
         <externalAnnotator language="Sharp" implementationClass="sharp.ide.annotator.SharpExternalAnnotator"/>
         <codeInsight.linkHandler prefix="#sharp" handlerClass="sharp.ide.annotator.SharpTooltipLinkHandler"/>
@@ -90,6 +94,29 @@
             <className>sharp.ide.imports.SharpAddImportIntention</className>
             <category>Sharp</category>
         </intentionAction>
+
+        <!-- Alt+Enter on a class's first line: the functions of its interfaces it does not write yet -->
+        <intentionAction>
+            <language>Sharp</language>
+            <className>sharp.ide.members.SharpImplementMembersIntention</className>
+            <category>Sharp</category>
+        </intentionAction>
+
+        <!-- find usages (Alt+F7), the marks on the name under the caret, rename (Shift+F6): from the compiler's table of uses (sharp.ide.usages) -->
+        <usageTargetProvider implementation="sharp.ide.usages.SharpUsageTargetProvider"/>
+        <highlightUsagesHandlerFactory implementation="sharp.ide.usages.SharpHighlightUsagesFactory"/>
+        <renameHandler implementation="sharp.ide.usages.SharpRenameHandler"/>
+
+        <!-- components: gutter arrows between `get<t>()` / `inject` / `provide<t>()` and the `single` / `factory` that answers (sharp.ide.components) -->
+        <codeInsight.lineMarkerProvider language="Sharp" implementationClass="sharp.ide.components.SharpComponentLineMarker"/>
+
+        <!-- inlay hints: the type of a `:=` variable, the parameter name in front of a bare value (sharp.ide.hints) -->
+        <codeInsight.declarativeInlayProvider language="Sharp" implementationClass="sharp.ide.hints.SharpTypeHints"
+                                              isEnabledByDefault="true" group="TYPES_GROUP" providerId="sharp.hints.types"
+                                              bundle="messages.SharpBundle" nameKey="hints.types.name" descriptionKey="hints.types.description"/>
+        <codeInsight.declarativeInlayProvider language="Sharp" implementationClass="sharp.ide.hints.SharpParameterHints"
+                                              isEnabledByDefault="true" group="PARAMETERS_GROUP" providerId="sharp.hints.parameters"
+                                              bundle="messages.SharpBundle" nameKey="hints.parameters.name" descriptionKey="hints.parameters.description"/>
 
         <!-- settings: the page and the quiet notifications -->
         <projectConfigurable parentId="language" instance="sharp.ide.settings.SharpConfigurable"

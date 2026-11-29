@@ -56,7 +56,7 @@ def report_no_member(context: analysis_context, owner: sharp_class, name: string
     known := new list<string>();
     add_member_names(context.prog, owner, known, through_type);
     close := closest_names(name, known, 3);
-    if(close.size() > 0) { d.with_help(did_you_mean(close)); }
+    if(close.size() > 0) { suggest_names(d, close); }
     else if(owner.is_enum() && through_type == 0 && owner.base_class != null) {
         // `state.idle.get_name()`: asked of an enum VALUE, whose members are those every enum value has
         d.with_note("a value of an enum has the members of `" + owner.base_class!!.name + "`, the class of every enum value");
@@ -193,7 +193,7 @@ def report_not_in_module(context: analysis_context, module: sharp_module, name: 
     known := new list<string>();
     add_declared_names(module.declared, known);
     close := closest_names(name, known, 3);
-    if(close.size() > 0) { d.with_help(did_you_mean(close)); }
+    suggest_names(d, close);
     for(i : _int64 = 0; i < context.prog.module_list.size(); i++) {
         other := context.prog.module_list.at(i);
         if(other != module && other.declared.find(name) != null) {

@@ -1,0 +1,69 @@
+mod parts;
+
+import (
+    std.io,
+    std.di,
+    std.testing
+)
+
+// components, and everything that asks them for a value: what the editor ties together
+
+interface clock {
+    def now_ms() : _int64;
+}
+
+class wall_clock : clock {
+    override def now_ms() : _int64 { return 1; }
+}
+
+class fixed_clock : clock {
+    at : _int64;
+
+    fixed_clock(at: _int64) { self->at = at; }
+
+    override def now_ms() : _int64 { return at; }
+}
+
+class engine {
+    time : clock;
+
+    engine(time: clock) { self->time = time; }
+}
+
+class logger {
+    lines : _int64 = 0;
+}
+
+component {
+    single { replaceable<clock>() { return new wall_clock(); } }
+    factory { new engine(get()) }
+}
+
+component tools {
+    single { new logger() }
+    factory("fresh") { new logger() }
+}
+
+inject shared : engine;
+
+class service {
+    inject time : clock;
+    inject(tools) log : logger;
+
+    def age() : _int64 {
+        inject motor : engine;
+        return time.now_ms() + motor.time.now_ms();
+    }
+}
+
+def stand_in() {
+    provide<clock>() { return new fixed_clock(10); };
+    provide<service>() { return new service(); };
+}
+
+def main(args: string[]) : int {
+    now := get<clock>();
+    named := get<logger>("fresh");
+    println("" + now.now_ms() + named.lines + new service().age());
+    return 0;
+}

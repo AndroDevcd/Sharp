@@ -40,9 +40,9 @@ object SharpDefaults {
     const val VM = "\$HOME/sharp_work/sharp_cl/sharp"
     const val COMPILER = "\$HOME/sharp_work/out/boot_ide/sharpc_boot"
     const val TIMEOUT_SECONDS = 120
-    const val DEBOUNCE_MILLIS = 1500
-    /** With the wait after a save, a check starts 4.5 seconds after the last key press. */
-    const val TYPING_PAUSE_MILLIS = 3000
+    const val DEBOUNCE_MILLIS = 300
+    /** A check starts this long after the last key press (TypingPauseSaver). */
+    const val TYPING_PAUSE_MILLIS = 400
     const val MOUNT_ROOT = "/mnt"
 
     val EXCLUDED_FOLDERS: List<String> = listOf("tests", "build", ".git", "out", "node_modules")

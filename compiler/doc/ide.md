@@ -714,6 +714,8 @@ errors).
                          local variables and table of uses
   bodies_for.txt         (written by the PLUGIN before the run, read by the
                          compiler) which files to write bodies for
+  unsaved.txt            (written by the PLUGIN, read by the compiler) the
+                         editor's text that is not saved yet
   files.txt, run.sh      (the plugin's; the compiler does not look at them)
   failed.txt             ONLY when the writing itself failed (then there is no
                          ide.json): why, as plain text (section 5)
@@ -731,6 +733,18 @@ parser: lines of a text file. The rules:
 | is missing (a person or a test runs `-ide` by hand) | every file that is not a library file (`sharp_module.is_library()`) |
 | is there | exactly the files it lists, library files included; a path that is not a file of the program is ignored |
 | is there and empty | no file |
+
+**`unsaved.txt`** - plain text, one entry per line: `<a program file, spelled
+as the compiler is given it><TAB><a file holding its text now>`. The compiler
+reads that file's BYTES from the second path; the path it reports everywhere,
+whose file it is for a project, and everything else stay the first file's;
+`size` and `hash` in ide.json are of the bytes read. A line naming no file of
+the program, or whose second file is missing, does nothing (the real file is
+read). Such a file is never taken from the build cache. Read once, before
+parsing (`frontend/syntax/tree/unsaved_text.sharp`). The plugin writes the
+texts as `unsaved/<n>.sharp` of the run folder (CompilerRunner) when the
+installed Sharp is 0.5.15 or newer; this is how errors appear as you type
+(6.5, TypingPauseSaver).
 
 Written in this order: `bodies/*`, `declarations.json`, `types.json` (after
 the two that add entries to it), `diagnostics.json`, `ide.json`. Each file is written to `<name>.tmp` and then renamed to its name
@@ -861,6 +875,7 @@ At level `syntax-errors`, a file that could not be read at all appears with
 | `notes` | the rule that was broken, one string each, in order |
 | `helps` | what to do about it, one string each; a help may contain ready-to-paste text |
 | `related[]` | second places, each with ITS OWN `file` and range (a place may be in another file: "first declared here" in a library file) and `label` |
+| `fixes[]` | absent when none. The changes that would put it right, for the editor alone (never printed): `title` (``Change to `total` ``), `from` / `to` (offsets in the diagnostic's own file; equal = an insertion), `text`. Given only when the change is certain: a misspelt name with a suggestion (one fix per suggested name), a missing `;`, a missing `()` after `name<t>` |
 | `truncated` | `true` when the list was cut at 1000 entries |
 | `unreadable[]` | files that could not be read (no tree, so no diagnostics of their own) |
 
@@ -1050,6 +1065,15 @@ class's (a member added by `mutate`, an extension function).
 | `tparams` | the type parameters of a generic function (as for a class, without a bound); absent otherwise | `type_parameters` |
 | `operator` | `true` for `operator+`, `operator[]`... | `is_operator` |
 | `extension`, `extends` | `true` for a function added to its class from outside (`def string.shout()`), and the type id of the type written before the dot; both absent otherwise | `extension_of != null`; `extends` (written) |
+| `abstract` | `true` for a function of a class or interface declared without a body (not `native`): the classes below must define it (E0341); absent otherwise | no `body`, not native |
+
+**definitions** - top level, after `modules`: every `single { }` / `factory { }`
+of every component, library included, in the order of `definitions_in_order`
+(components in program order, then each one's definitions); the index in the
+list is the definition's number. `type` (type id, -1 unknown), `kind`
+(`single` / `factory`), `replaceable` (its value is std.di's
+`replaceable<t>()`), `file`, `at` (`[from, to, line, column]` of the word),
+`component` (absent for the main component), `name` (absent when none).
 
 Getters, setters and `init { }` blocks are functions to the compiler
 (`D_GETTER`, `D_SETTER`, `D_INIT`) but not declarations here: nothing can name
@@ -1146,6 +1170,14 @@ are uses of kind 3 over the operator token. The class name in front of a
 static member, a static function or an enum value (`counter.describe()`,
 `color.green`) is a use of kind 1 of that class. Which typed-tree node gives
 which entry, and at which token, is the table in 5.4.
+
+**requests[]** - present only when the file has some; `[from, to, kind,
+definition]`: the word that asks (`get`, `inject`, `provide`), kind 1 = it
+receives the definition's value, 2 = a test's `provide<t>()` replaces it;
+`definition` = the index into `definitions` of declarations.json, -1 when none
+answers. Not sorted. A `get` nothing answers has no entry (it is an error with
+its own message). The value of a component definition is walked like a
+function body: its names are in `uses`.
 
 **What is NOT here**: the typed tree itself (that would be 20 times bigger),
 expressions' types other than at names, conversions, flow information.
@@ -2007,6 +2039,29 @@ builds the Ctrl+F12 tree for the current file from `declarations.json`
 (classes, then their members) with the same leaf-element trick as 6.10.
 Skipped if the stage is short of time; nothing depends on it.
 
+### 6.11a What came with plugin 0.5.0 (28 Nov 2026)
+
+Each is a pure model over a FileView / RunIndex (tested on the compiler's real
+output, fixtures `completion` and `wiring`) with a thin platform class on top.
+
+| package | what it does | the platform socket |
+|---|---|---|
+| `usages/` | `Usages`: the target under the caret (a local, or a declaration with its FAMILY: a class and its constructors, a function with the ones it overrides and that override it) and every place it is written, from the table of uses of every file. `PlacesInEditor` moves the places onto the files as they are now (one OffsetMap a file) and counts the ones it cannot move | Find Usages: `usageTargetProvider` (`SharpUsageTarget.findUsages` fills the Find window). The marks on the name under the caret: `highlightUsagesHandlerFactory`. Rename: `renameHandler` (`SharpRenameHandler`: asks the name, changes every file in one command, saves; refuses for a library name, an unresolved name, or a place edited since the run) |
+| `members/` | `ImplementMembers`: the functions without a body (`abstract`, 4.6) of a class's interfaces and bases that it does not write, and the text that writes them in front of its closing `}` | an intention (`SharpImplementMembersIntention`), also hung on the mark of E0341 |
+| `annotator/SharpRepairFix` | one Alt+Enter entry per `fixes` entry of a diagnostic (4.4), its place moved onto the current text; does nothing when the text there changed again | `withFix` on the annotation |
+| `hints/` | `InlayModel`: the type behind a `:=` variable (not where the value names it), the parameter name in front of a bare value (calls with two or more parameters) | two `codeInsight.declarativeInlayProvider`s (Types, Parameter names) |
+| `components/` | `ComponentLinks`: the definition a `get` / `inject` / `provide` means (4.7 `requests`), the requests of a definition, the gutter marks of a file | `codeInsight.lineMarkerProvider`; go-to-declaration asks it first |
+| `format/` | `SharpFormatter.format`: text to text over the plugin's lexer; only white space between tokens changes (asserted on every `.sharp` file of the repository, and that formatting twice changes nothing). `Indentation` (levels from brackets, lines that go on), `LineBreaks` (modifier chains, arguments, hanging chains, blocks, long lines), `SharpLineIndent` (where Enter starts a line) | `formattingService` (whole file; a selection is not formatted), `lineIndentProvider` |
+
+**Errors as you type** (`run/`): TypingPauseSaver asks for a run 0.4 seconds
+after the last key press (`RunReason.TYPING`); AnalysisService hands the
+compiler the unsaved texts (`unsaved.txt`, 4.2), takes them as the snapshots
+of the run, and ends a run that is still going for older text (RunScheduler
+starts the next at once). A save of text that was already checked starts no
+second run (`savedTextIsChecked`). With a Sharp older than 0.5.15, or a
+compiler started through the script of the settings, the edited files are
+saved instead and the save starts the run.
+
 ### 6.12 Threading, in one place
 
 | code | thread | rule |
@@ -2802,6 +2857,12 @@ tools/clion-plugin/                   (sections 6 and 7)
     completion/     SharpCompletionContributor, SharpTypedHandler, CompletionSite, ReceiverResolver,      (8.4)
                     TextLocals, CompletionEngine, ImportEdit, CallSite, SharpParameterInfoHandler
     imports/        MissingImports, SharpAddImportIntention: Alt+Enter adds the import a name is missing
+    usages/         Usages, PlacesInEditor, SharpFindUsages, SharpRenameHandler                           (6.11a)
+    members/        ImplementMembers, SharpImplementMembersIntention                                      (6.11a)
+    hints/          InlayModel, SharpInlayHints                                                           (6.11a)
+    components/     ComponentLinks, SharpComponentLineMarker                                              (6.11a)
+    format/         SharpFormatter, FormatText, Indentation, LineBreaks, SharpLineIndent,                 (6.11a)
+                    SharpFormattingService, SharpLineIndentProvider
     documentation/  SharpDocumentationTargetProvider, HoverModel (+ HoverHtml)                            (8.4)
     navigation/     NavigationTargets, TargetPlaces, SharpGotoDeclarationHandler, SharpSymbolContributors (8.4)
     library/        SharpLibraryRootsProvider: a standard library OUTSIDE the project is listed under
@@ -3066,7 +3127,13 @@ When the finished compiler gets a permanent home, change only **Compiler** (and 
 | feature | when | what to expect |
 |---|---|---|
 | Highlighting, brace matching, comment key, folding, quote closing | while typing, no compiler | always works, also in files outside the program |
-| Errors and warnings | a few seconds after a save (Ctrl+S, auto-save, Save All, losing focus) | underlines; hover for the tooltip: code, message, label, notes, helps, related places |
+| Errors and warnings | about two seconds after the last key press (the text is checked unsaved; Sharp 0.5.15 or newer), and after a save | underlines; hover for the tooltip: code, message, label, notes, helps, related places; Alt+Enter on one offers the compiler's repair when it has one |
+| Find Usages (Alt+F7); the marks on the name under the caret | any time after a check | every place the compiler resolved to the same declaration, in all files |
+| Rename (Shift+F6) | any time after a check | asks the new name, changes every file, saves; says why when it cannot |
+| Implement members (Alt+Enter on a class's first line) | when the class owes functions | the functions are written at the end of the class |
+| Inlay hints | after a check | the type of a `:=` variable, parameter names in front of bare values (Settings > Editor > Inlay Hints) |
+| Component arrows in the gutter; Ctrl+click on `get` / `inject` / `provide` | after a check | to the `single` / `factory` that answers, and back to everything that asks |
+| Reformat Code (Ctrl+Alt+L); Enter | any time, no compiler | the whole file in the plugin's style; a new line starts at the right depth |
 | Completion | while typing; opens by itself after `.` `?.` `!!.` `#` `->` | members of the receiver's type; names, types, module names, keywords; parameter hints after `(` and `,` |
 | Hover (Ctrl+Q, or the mouse) | any time | kind, signature, type, owner, where declared |
 | Go to declaration (Ctrl+B, Ctrl+click) | any time | the declaration, also in the standard library |

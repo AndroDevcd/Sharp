@@ -53,6 +53,13 @@ class Use(
     val type: SharpType?,
 )
 
+/**
+ * One place a component is asked: the word `get` / `inject` (kind 1: it receives the definition's value)
+ * or a test's `provide` (kind 2: it replaces the definition). `definition` is the number of the definition
+ * in the run's list; -1 when none answers.
+ */
+class Request(val from: Int, val to: Int, val kind: Int, val definition: Int)
+
 class FileBodies(
     val file: Int,
     /** `lines[i]` is the offset at which line `i + 1` starts. */
@@ -65,7 +72,12 @@ class FileBodies(
     private val useFile: IntArray,
     private val useNode: IntArray,
     private val useType: Array<SharpType?>,
+    /** The component requests of the file, in order of position (doc/ide.md 4.7). */
+    val requests: List<Request> = emptyList(),
 ) {
+    /** The request whose word contains `offset` (a caret right after the word counts), or null. */
+    fun requestAt(offset: Int): Request? = requests.firstOrNull { offset >= it.from && offset <= it.to }
+
     val useCount: Int get() = useFrom.size
 
     /** The 1-based line of an offset. */

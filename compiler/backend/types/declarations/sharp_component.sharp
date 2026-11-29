@@ -121,6 +121,21 @@ class sharp_component base sharp_declaration {
 }
 
 /**
+ * Every definition of the program in the order it is written: the components in
+ * the order of `sharp_program.components`, the definitions of each in turn. A
+ * definition's place in this list is its NUMBER for anyone who has to name it
+ * outside the compiler (the editor's files, backend/ide).
+ */
+def definitions_in_order(components: list<sharp_component>) : list<type_definition> {
+    all := new list<type_definition>();
+    for(i : _int64 = 0; i < components.size(); i++) {
+        written := components.at(i).definitions;
+        for(j : _int64 = 0; j < written.size(); j++) { all.add(written.at(j)); }
+    }
+    return all;
+}
+
+/**
  * WHAT ONE `get` OR `inject` ASKS FOR
  *
  *      get<worker>("fast", app)        type worker, name "fast", component app

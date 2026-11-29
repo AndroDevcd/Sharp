@@ -58,7 +58,8 @@ def parse_file_unit(path: string) : source_unit {
     unit := new source_unit(path);
 
     try {
-        source := new file(path);
+        // (an editor's text that is not saved yet is read from where the editor put it: unsaved_text.sharp)
+        source := new file(file_to_read(path));
         if(!source.exists()) {
             unit.problem = "the file does not exist";
             return unit;

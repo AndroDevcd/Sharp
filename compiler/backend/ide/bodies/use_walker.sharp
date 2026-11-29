@@ -46,10 +46,12 @@ class use_walker {
     statements := new list<bound_statement>();
     recent_function : sharp_function?;      // the function whose variables were asked for last, and its entry:
     recent_entry : function_entry?;         // the uses of one function's variables come in a row
+    definitions : list<type_definition>;    // every component definition, by its number (request_records.sharp)
 
-    use_walker(job: bodies_job, types: ide_types) {
+    use_walker(job: bodies_job, types: ide_types, definitions: list<type_definition>) {
         self->job = job;
         self->types = types;
+        self->definitions = definitions;
     }
 }
 
@@ -85,6 +87,11 @@ def walk_function(walker: use_walker, bodies: file_bodies, entry: function_entry
     if(entry.function.bound_base_call != null) { walk_expression(walker, bodies, entry.function.bound_base_call!!); }
 }
 
+/** the typed tree of the value of a component definition: `single { new database(get()) }` */
+def walk_definition_value(walker: use_walker, bodies: file_bodies, definition: type_definition) {
+    if(definition.value != null) { walk_expression(walker, bodies, definition.value!!); }
+}
+
 /** the typed tree of the value of a field */
 def walk_field_value(walker: use_walker, bodies: file_bodies, field: sharp_field) {
     if(field.bound_initializer != null) { walk_expression(walker, bodies, field.bound_initializer!!); }
@@ -95,6 +102,7 @@ def walk_statement(walker: use_walker, bodies: file_bodies, statement: bound_sta
     walker.statements.add(statement);
     while(walker.statements.size() > 0) {
         next : bound_statement = walker.statements.pop_last();
+        add_statement_request(walker, bodies, next);
         statement_parts(next, walker.expressions, walker.statements);
         drain_expressions(walker, bodies);
     }
@@ -107,6 +115,7 @@ def walk_expression(walker: use_walker, bodies: file_bodies, expression: bound_e
     // (a `with` / `apply` in it holds statements: tree_parts.sharp, statements_inside)
     while(walker.statements.size() > 0) {
         next : bound_statement = walker.statements.pop_last();
+        add_statement_request(walker, bodies, next);
         statement_parts(next, walker.expressions, walker.statements);
         drain_expressions(walker, bodies);
     }
@@ -116,6 +125,7 @@ private def drain_expressions(walker: use_walker, bodies: file_bodies) {
     while(walker.expressions.size() > 0) {
         expression : bound_expression = walker.expressions.pop_last();
         add_expression_use(walker, bodies, expression);
+        add_expression_request(walker, bodies, expression);
         add_parts(expression, walker.expressions);
         statements_inside(expression, walker.statements);
     }
@@ -223,7 +233,7 @@ private def add_call_use(walker: use_walker, bodies: file_bodies, tree: syntax_t
 
     if(how == AS_CALL) {
         if(syntax_kind == N_CALL || syntax_kind == N_IDENTIFIER || syntax_kind == N_MEMBER) {
-            add_named_use(walker, bodies, tree, call, 3, function);
+            add_named_use(walker, bodies, tree, call, 3, function_as_written(bodies, tree, call));
             if(call.on == null) { add_class_name_before_dot(walker, bodies, tree, call.node, function.owner); }
         }
     } else if(how == AS_OPERATOR || how == AS_ASSIGN_OPERATOR || how == AS_INDEX) {
@@ -232,6 +242,25 @@ private def add_call_use(walker: use_walker, bodies: file_bodies, tree: syntax_t
             add_named_use(walker, bodies, tree, call, 3, function);
         }
     }
+}
+
+/**
+ * The function a call NAMES. It is the function that was bound - except for the one call the
+ * compiler binds to another function than the one written: `single { replaceable<t>() { ... } }`
+ * runs std.di's `replaceable_in_single` (backend/compiler/components/definitions.sharp,
+ * `keep_in_library`). The editor is shown what the programmer wrote: the function of the same
+ * module that has the name in the text.
+ */
+private def function_as_written(bodies: file_bodies, tree: syntax_tree, call: bound_call) : sharp_function {
+    bound : sharp_function = call.function;
+    token : _int64 = name_token_of(tree, call.node);
+    if(token < 0 || bound.owner != null || token_reads(bodies.file, token, bound.name) == 1) { return bound; }
+    functions := bound.module.functions;
+    for(i : _int64 = 0; i < functions.size(); i++) {
+        written := functions.at(i);
+        if(written.owner == null && token_reads(bodies.file, token, written.name) == 1) { return written; }
+    }
+    return bound;
 }
 
 /**

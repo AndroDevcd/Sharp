@@ -187,8 +187,7 @@ def report_overrides_nothing(declared: sharp_class, function: sharp_function, in
         d.with_label("no base class or interface of `" + declared.name + "` declares a function `" + function.name + "` without a body");
 
         // 2. a name that is close
-        suggestion := did_you_mean(closest_names(function.name, names, 3));
-        if(sizeof(suggestion.data) > 0) { d.with_help(suggestion); }
+        suggest_names(d, closest_names(function.name, names, 3));
 
         // 3. the base class has it, with a body
         defined_above := defined_in_base(declared, function.name);

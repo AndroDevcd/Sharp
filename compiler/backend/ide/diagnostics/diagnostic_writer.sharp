@@ -20,7 +20,8 @@ import (
  *        "file": "/mnt/c/x/shop.sharp", "from": 412, "to": 416,
  *        "line": 14, "column": 12, "end_line": 14, "end_column": 16,
  *        "label": "...", "notes": [...], "helps": [...],
- *        "related": [ { "file": ..., "from": .., "to": .., "line": .., ..., "label": "..." } ] }
+ *        "related": [ { "file": ..., "from": .., "to": .., "line": .., ..., "label": "..." } ],
+ *        "fixes": [ { "title": "Change to `total`", "from": 412, "to": 416, "text": "total" } ] }     (when it has repairs)
  *
  * A diagnostic carries the bytes and the token table of its own file beside its
  * `from` / `to`, so its place needs no look-up of the file - except that the
@@ -81,5 +82,23 @@ def write_diagnostic(w: json_writer, files: ide_files, d: diagnostic) {
         w.end_object();
     }
     w.end_array();
+
+    // what would put it right, for the editor alone (the terminal shows the help lines): absent when there is none
+    if(d.repairs != null && d.repairs!!.size() > 0) {
+        positions := positions_for(files, d.file, d.source, d.table);
+        w.key(KEY_FIXES);
+        w.begin_array();
+        for(i : _int64 = 0; i < d.repairs!!.size(); i++) {
+            fix : repair = d.repairs!!.at(i);
+            spot : place = place_in(positions, fix.from, fix.to);
+            w.begin_object();
+            w.key(KEY_TITLE);  w.text(fix.title);
+            w.key(KEY_FROM);  w.number(spot.from);
+            w.key(KEY_TO);  w.number(spot.to);
+            w.key(KEY_TEXT);  w.text(fix.text);
+            w.end_object();
+        }
+        w.end_array();
+    }
     w.end_object();
 }
