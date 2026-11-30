@@ -44,7 +44,7 @@ class catcher : uncaught_exception_handler {
 
 shared := new tally();          // changed by many threads, always inside lock(shared)
 unguarded := new slot();        // written by exactly one thread at a time
-hits := new atomic<int>(0);     // the std counter that locks by itself
+hits := new atomic_int();       // the std counter that needs no lock
 
 def wait_for(t: thread) {
     while(!t.is_exited()) {
@@ -342,16 +342,16 @@ def threads_tests() {
             };
         };
 
-        // ================= atomic<int>: a counter that needs no lock statement
+        // ================= atomic_int: a counter that needs no lock statement
         test("4 threads x 5000 increments of an atomic") {
-            hits = new atomic<int>(0);
+            hits = new atomic_int();
             atomics := new thread[4];
             for(i : decimal = 0; i < 4; i++) {
                 atomics[i] = new thread("atomic", count_with_atomic);
                 atomics[i].start();
             }
             wait_for_all(atomics);
-            expect(hits.read().value).should_be(20000);
+            expect(hits.read()).should_be(20000);
         };
 
         // ================= exceptions in a thread

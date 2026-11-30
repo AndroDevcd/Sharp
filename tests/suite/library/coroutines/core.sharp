@@ -29,7 +29,7 @@ class flag {
 }
 
 class quiet_handler : coroutine_exception_handler {
-    seen : atomic_counter = new atomic_counter();
+    seen : atomic_int = new atomic_int();
     last_message : string = "";
     override def handle_exception(failed: job, error: throwable) {
         last_message = error.get_message();
@@ -37,9 +37,9 @@ class quiet_handler : coroutine_exception_handler {
     }
 }
 
-hits := new atomic_counter();
-never_reached := new atomic_counter();
-handler_calls := new atomic_counter();
+hits := new atomic_int();
+never_reached := new atomic_int();
+handler_calls := new atomic_int();
 handler := new quiet_handler();
 shared := new flag();
 plain_total := new flag();

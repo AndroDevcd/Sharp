@@ -1,611 +1,462 @@
 mod std.io;
 
-class atomic<t base base_number<t> > {
-     private value : t;
+/**
+ * ATOMICS: one value that many threads and fibers read and change at the
+ * same time - without a lock, and without losing a change.
+ *
+ *      hits := new atomic_int();               // a whole number, starts at 0
+ *      hits.increment();                       // from any thread: never lost
+ *      hits.add(5);
+ *      print("" + hits.read());
+ *
+ *      busy := new atomic_bool();              // false
+ *      if(busy.compare_and_set(false, true)) { // "make it true - but only if it is still false"
+ *          work();                             // ... so exactly one thread gets in
+ *          busy.write(false);
+ *      }
+ *
+ *      latest := new atomic_ref<settings>(defaults);
+ *      latest.write(loaded);                   // readers see the old settings or the new, never half of each
+ *
+ * THE FOUR
+ *      atomic_int          a whole number (_int64)
+ *      atomic_decimal      a decimal
+ *      atomic_bool         true or false
+ *      atomic_ref<t>       a reference to an object
+ *
+ * WHAT EACH CAN DO - every line is ONE step no other thread can get into:
+ *      read()                              the value
+ *      write(value)                        becomes `value`
+ *      exchange(value)                     becomes `value`; gives the value it HAD
+ *      compare_and_set(expected, value)    becomes `value` only if it is `expected` now; true when it did
+ *      update { it * 2 }                   becomes what the block makes of it; gives the new value
+ *   and the numbers:
+ *      add(n)  subtract(n)  increment()  decrement()       each gives the NEW value
+ *      raise_to(n)  lower_to(n)            at least / at most `n`; gives the new value
+ *   and the bool:
+ *      toggle()                            the other one; gives the new value
+ *
+ * ONE RULE FOR WHAT COMES BACK: `exchange` gives the value from BEFORE.
+ * Everything else that changes the value gives the value AFTER. (Java's
+ * getAndAdd / addAndGet pairs are where everybody looks twice; here there is
+ * one of each.)
+ *
+ * THE OPERATORS are the same steps, written shorter:
+ *      hits++   ++hits   hits--   hits += 5   hits -= 2     one atomic step each
+ *      hits == 3   hits < 10   busy == true   !busy        read once, compared
+ *      hits = 0;   busy = true;                            write
+ * A declaration takes the value itself: `busy : atomic_bool = false;`.
+ *
+ * WHAT IS NOT ATOMIC: two steps in a row. Between `if(hits.read() < 10)` and
+ * `hits.increment()` another thread may have counted. Say the whole thing in
+ * one step - `update`, `compare_and_set`, `raise_to` - or use a lock for it.
+ *
+ * `update` runs its block, then swaps the result in if nobody changed the
+ * value meanwhile - and runs the block AGAIN with the newer value when
+ * somebody did. So the block must only work out a value: no printing, no
+ * sending, nothing that may not happen twice.
+ *
+ * NO LOCK IS TAKEN. The value lives in one cell that only the VM's atomic
+ * calls touch (runtime interrupts/atomics.cpp): a single instruction of the
+ * processor swaps it, and every thread sees the changes in one order. A
+ * thread is never made to wait for another.
+ *
+ * compare_and_set compares numbers by value and references by "the very same
+ * object". A decimal is compared bit for bit: 0.0 and -0.0 are two values.
+ *
+ *      Java comparison: AtomicLong, AtomicBoolean, AtomicReference;
+ *      Kotlin: AtomicLong, AtomicBoolean, AtomicReference (kotlin.concurrent.atomics);
+ *      C++: std::atomic<T>; Go: atomic.Int64, atomic.Bool, atomic.Pointer[T].
+ */
 
-     atomic(initial_val : t) {
-        value = initial_val;
-     }
+// what the VM is asked for (runtime interrupts/atomics.cpp)
+local const ATOMIC_LOAD : _int64 = 0;
+local const ATOMIC_STORE : _int64 = 1;
+local const ATOMIC_EXCHANGE : _int64 = 2;
+local const ATOMIC_COMPARE_AND_SET : _int64 = 3;
+local const ATOMIC_ADD : _int64 = 4;
+local const ATOMIC_ADD_DECIMAL : _int64 = 5;
 
-     def read() : t { lock(self) { return value; }}
+/** one atomic step on a whole number: the cell, which step, its values; the answer */
+local def whole_step(cell: _int64[], operation: _int64, first: _int64, second: _int64) : _int64 {
+    answer : _int64 = 0;
+    asm {
+        pushl [cell]
+        loadl ebx, [operation]
+        loadl ecx, [first]
+        loadl egx, [second]
+        int 0x6b
+        smovr2 [answer], ebx
+    }
+    return answer;
+}
 
-     override def to_string() : string? {
-        lock(self) {
-            return "" + value;
+/** one atomic step on a decimal whose answer is a decimal */
+local def decimal_step(cell: decimal[], operation: _int64, first: decimal) : decimal {
+    answer : decimal = 0;
+    asm {
+        pushl [cell]
+        loadl ebx, [operation]
+        loadl ecx, [first]
+        int 0x6b
+        smovr2 [answer], ebx
+    }
+    return answer;
+}
+
+/** "becomes `wanted` if it is `expected`" on a decimal; 1 when it did */
+local def decimal_swap(cell: decimal[], expected: decimal, wanted: decimal) : _int64 {
+    operation : _int64 = ATOMIC_COMPARE_AND_SET;
+    answer : _int64 = 0;
+    asm {
+        pushl [cell]
+        loadl ebx, [operation]
+        loadl ecx, [expected]
+        loadl egx, [wanted]
+        int 0x6b
+        smovr2 [answer], ebx
+    }
+    return answer;
+}
+
+local def reference_load(cell: object[]) : object? {
+    operation : _int64 = ATOMIC_LOAD;
+    asm {
+        pushl [cell]
+        loadl ebx, [operation]
+        int 0x6c
+        popObj2
+        returnObj
+        ret 0
+    }
+    return null;
+}
+
+/**
+ * The object as a `t`, handed back as it is. (Not `reference_load(cell) as t`:
+ * a cast tests its object, and null is not an object of any class - an
+ * atomic_ref<shape?> holding null could not be read.)
+ */
+local def reference_load_as<t>(cell: object[]) : t {
+    operation : _int64 = ATOMIC_LOAD;
+    asm {
+        pushl [cell]
+        loadl ebx, [operation]
+        int 0x6c
+        popObj2
+        returnObj
+        ret 0
+    }
+    throw new illegal_state_exception("not reached: the asm above returns");
+}
+
+local def reference_exchange_as<t>(cell: object[], value: object?) : t {
+    operation : _int64 = ATOMIC_EXCHANGE;
+    asm {
+        pushl [cell]
+        pushl [value]
+        loadl ebx, [operation]
+        int 0x6c
+        popObj2
+        returnObj
+        ret 0
+    }
+    throw new illegal_state_exception("not reached: the asm above returns");
+}
+
+local def reference_store(cell: object[], value: object?) {
+    operation : _int64 = ATOMIC_STORE;
+    asm {
+        pushl [cell]
+        pushl [value]
+        loadl ebx, [operation]
+        int 0x6c
+    }
+}
+
+local def reference_swap(cell: object[], expected: object?, value: object?) : _int64 {
+    operation : _int64 = ATOMIC_COMPARE_AND_SET;
+    answer : _int64 = 0;
+    asm {
+        pushl [cell]
+        pushl [expected]
+        pushl [value]
+        loadl ebx, [operation]
+        int 0x6c
+        smovr2 [answer], ebx
+    }
+    return answer;
+}
+
+/** A WHOLE NUMBER many threads may change at once (the top of this file says all of it) */
+class atomic_int {
+    private cell : _int64[] = new _int64[1];
+
+    /** starts at 0 */
+    atomic_int() {}
+
+    /** starts at `initial` */
+    atomic_int(initial: _int64) {
+        whole_step(cell, ATOMIC_STORE, initial, 0);
+    }
+
+    /** the value now */
+    def read() : _int64 { return whole_step(cell, ATOMIC_LOAD, 0, 0); }
+
+    /** becomes `value` */
+    def write(value: _int64) { whole_step(cell, ATOMIC_STORE, value, 0); }
+
+    /** becomes `value`; gives the value it HAD */
+    def exchange(value: _int64) : _int64 { return whole_step(cell, ATOMIC_EXCHANGE, value, 0); }
+
+    /** becomes `value` only if it is `expected` right now; true when it did */
+    def compare_and_set(expected: _int64, value: _int64) : bool {
+        return whole_step(cell, ATOMIC_COMPARE_AND_SET, expected, value) != 0;
+    }
+
+    /** `amount` more (less, when negative); gives the new value */
+    def add(amount: _int64) : _int64 { return whole_step(cell, ATOMIC_ADD, amount, 0); }
+
+    /** `amount` less; gives the new value */
+    def subtract(amount: _int64) : _int64 { return whole_step(cell, ATOMIC_ADD, 0 - amount, 0); }
+
+    /** one more; gives the new value */
+    def increment() : _int64 { return whole_step(cell, ATOMIC_ADD, 1, 0); }
+
+    /** one less; gives the new value */
+    def decrement() : _int64 { return whole_step(cell, ATOMIC_ADD, 0 - 1, 0); }
+
+    /**
+     * Becomes what `change` makes of it; gives the new value. The block may
+     * run more than once (when another thread changed the value meanwhile):
+     * it must only work out a value.
+     */
+    def update(change: (_int64)(_int64)) : _int64 {
+        while(true) {
+            seen : _int64 = read();
+            made : _int64 = change(seen);
+            if(compare_and_set(seen, made)) { return made; }
         }
-     }
+        return 0;
+    }
 
-     def operator!=(num : atomic<t>) : bool   { lock(self) { return (value.value!=num.value.value); }}
-     def operator!=(num : ulong) : bool       { lock(self) { return (value.value!=num.value); }}
-     def operator!=(num : long) : bool        { lock(self) { return (value.value!=num.value); }}
-     def operator!=(num : uint) : bool        { lock(self) { return (value.value!=num.value); }}
-     def operator!=(num : int) : bool         { lock(self) { return (value.value!=num.value); }}
-     def operator!=(num : ushort) : bool      { lock(self) { return (value.value!=num.value); }}
-     def operator!=(num : short) : bool       { lock(self) { return (value.value!=num.value); }}
-     def operator!=(num : byte) : bool        { lock(self) { return (value.value!=num.value); }}
-     def operator!=(num : uchar) : bool       { lock(self) { return (value.value!=num.value); }}
-     def operator!=(num : char) : bool        { lock(self) { return (value.value!=num.value); }}
-     def operator!=(num : double) : bool      { lock(self) { return (value.value!=num.value); }}
-     def operator!=(num : _uint8) : bool      { lock(self) { return (value.value!=num); }}
-     def operator!=(num : _uint16) : bool     { lock(self) { return (value.value!=num); }}
-     def operator!=(num : _uint32) : bool     { lock(self) { return (value.value!=num); }}
-     def operator!=(num : _uint64) : bool     { lock(self) { return (value.value!=num); }}
-     def operator!=(num : _int8) : bool       { lock(self) { return (value.value!=num); }}
-     def operator!=(num : _int16) : bool      { lock(self) { return (value.value!=num); }}
-     def operator!=(num : _int32) : bool      { lock(self) { return (value.value!=num); }}
-     def operator!=(num : _int64) : bool      { lock(self) { return (value.value!=num); }}
-     def operator!=(num : decimal) : bool         { lock(self) { return (value.value!=num); }}
+    /** at least `least` from now on; gives the new value */
+    def raise_to(least: _int64) : _int64 {
+        while(true) {
+            seen : _int64 = read();
+            if(seen >= least) { return seen; }
+            if(compare_and_set(seen, least)) { return least; }
+        }
+        return 0;
+    }
 
-     def operator==(num : atomic<t>) : bool   { lock(self) { return (value.value==num.value.value); }}
-     def operator==(num : ulong) : bool       { lock(self) { return (value.value==num.value); }}
-     def operator==(num : long) : bool        { lock(self) { return (value.value==num.value); }}
-     def operator==(num : uint) : bool        { lock(self) { return (value.value==num.value); }}
-     def operator==(num : int) : bool         { lock(self) { return (value.value==num.value); }}
-     def operator==(num : ushort) : bool      { lock(self) { return (value.value==num.value); }}
-     def operator==(num : short) : bool       { lock(self) { return (value.value==num.value); }}
-     def operator==(num : byte) : bool        { lock(self) { return (value.value==num.value); }}
-     def operator==(num : uchar) : bool       { lock(self) { return (value.value==num.value); }}
-     def operator==(num : char) : bool        { lock(self) { return (value.value==num.value); }}
-     def operator==(num : double) : bool      { lock(self) { return (value.value==num.value); }}
-     def operator==(num : _uint8) : bool      { lock(self) { return (value.value==num); }}
-     def operator==(num : _uint16) : bool     { lock(self) { return (value.value==num); }}
-     def operator==(num : _uint32) : bool     { lock(self) { return (value.value==num); }}
-     def operator==(num : _uint64) : bool     { lock(self) { return (value.value==num); }}
-     def operator==(num : _int8) : bool       { lock(self) { return (value.value==num); }}
-     def operator==(num : _int16) : bool      { lock(self) { return (value.value==num); }}
-     def operator==(num : _int32) : bool      { lock(self) { return (value.value==num); }}
-     def operator==(num : _int64) : bool      { lock(self) { return (value.value==num); }}
-     def operator==(num : decimal) : bool         { lock(self) { return (value.value==num); }}
+    /** at most `most` from now on; gives the new value */
+    def lower_to(most: _int64) : _int64 {
+        while(true) {
+            seen : _int64 = read();
+            if(seen <= most) { return seen; }
+            if(compare_and_set(seen, most)) { return most; }
+        }
+        return 0;
+    }
 
-     def operator&&(num : atomic<t>) : bool   { lock(self) { return (value.value&&num.value.value); }}
-     def operator&&(num : ulong) : bool       { lock(self) { return (value.value&&num.value); }}
-     def operator&&(num : long) : bool        { lock(self) { return (value.value&&num.value); }}
-     def operator&&(num : uint) : bool        { lock(self) { return (value.value&&num.value); }}
-     def operator&&(num : int) : bool         { lock(self) { return (value.value&&num.value); }}
-     def operator&&(num : ushort) : bool      { lock(self) { return (value.value&&num.value); }}
-     def operator&&(num : short) : bool       { lock(self) { return (value.value&&num.value); }}
-     def operator&&(num : byte) : bool        { lock(self) { return (value.value&&num.value); }}
-     def operator&&(num : uchar) : bool       { lock(self) { return (value.value&&num.value); }}
-     def operator&&(num : char) : bool        { lock(self) { return (value.value&&num.value); }}
-     def operator&&(num : double) : bool      { lock(self) { return (value.value&&num.value); }}
-     def operator&&(num : _uint8) : bool      { lock(self) { return (value.value&&num); }}
-     def operator&&(num : _uint16) : bool     { lock(self) { return (value.value&&num); }}
-     def operator&&(num : _uint32) : bool     { lock(self) { return (value.value&&num); }}
-     def operator&&(num : _uint64) : bool     { lock(self) { return (value.value&&num); }}
-     def operator&&(num : _int8) : bool       { lock(self) { return (value.value&&num); }}
-     def operator&&(num : _int16) : bool      { lock(self) { return (value.value&&num); }}
-     def operator&&(num : _int32) : bool      { lock(self) { return (value.value&&num); }}
-     def operator&&(num : _int64) : bool      { lock(self) { return (value.value&&num); }}
-     def operator&&(num : decimal) : bool         { lock(self) { return (value.value&&num); }}
+    def operator=(value: _int64) : atomic_int { write(value); return self; }
+    /** `++count`: one more; the new value */
+    def operator++() : _int64 { return increment(); }
+    /** `count++`: one more; the value it had */
+    def operator++(after: decimal) : _int64 { return increment() - 1; }
+    def operator--() : _int64 { return decrement(); }
+    def operator--(after: decimal) : _int64 { return decrement() + 1; }
+    def operator+=(amount: _int64) : atomic_int { add(amount); return self; }
+    def operator-=(amount: _int64) : atomic_int { subtract(amount); return self; }
 
-     def operator||(num : atomic<t>) : bool   { lock(self) { return (value.value||num.value.value); }}
-     def operator||(num : ulong) : bool       { lock(self) { return (value.value||num.value); }}
-     def operator||(num : long) : bool        { lock(self) { return (value.value||num.value); }}
-     def operator||(num : uint) : bool        { lock(self) { return (value.value||num.value); }}
-     def operator||(num : int) : bool         { lock(self) { return (value.value||num.value); }}
-     def operator||(num : ushort) : bool      { lock(self) { return (value.value||num.value); }}
-     def operator||(num : short) : bool       { lock(self) { return (value.value||num.value); }}
-     def operator||(num : byte) : bool        { lock(self) { return (value.value||num.value); }}
-     def operator||(num : uchar) : bool       { lock(self) { return (value.value||num.value); }}
-     def operator||(num : char) : bool        { lock(self) { return (value.value||num.value); }}
-     def operator||(num : double) : bool      { lock(self) { return (value.value||num.value); }}
-     def operator||(num : _uint8) : bool      { lock(self) { return (value.value||num); }}
-     def operator||(num : _uint16) : bool     { lock(self) { return (value.value||num); }}
-     def operator||(num : _uint32) : bool     { lock(self) { return (value.value||num); }}
-     def operator||(num : _uint64) : bool     { lock(self) { return (value.value||num); }}
-     def operator||(num : _int8) : bool       { lock(self) { return (value.value||num); }}
-     def operator||(num : _int16) : bool      { lock(self) { return (value.value||num); }}
-     def operator||(num : _int32) : bool      { lock(self) { return (value.value||num); }}
-     def operator||(num : _int64) : bool      { lock(self) { return (value.value||num); }}
-     def operator||(num : decimal) : bool         { lock(self) { return (value.value||num); }}
+    def operator==(other: _int64) : bool { return read() == other; }
+    def operator!=(other: _int64) : bool { return read() != other; }
+    def operator<(other: _int64) : bool { return read() < other; }
+    def operator<=(other: _int64) : bool { return read() <= other; }
+    def operator>(other: _int64) : bool { return read() > other; }
+    def operator>=(other: _int64) : bool { return read() >= other; }
 
-     def operator<(num : atomic<t>) : bool   { lock(self) { return (value.value<num.value.value); }}
-     def operator<(num : ulong) : bool       { lock(self) { return (value.value<num.value); }}
-     def operator<(num : long) : bool        { lock(self) { return (value.value<num.value); }}
-     def operator<(num : uint) : bool        { lock(self) { return (value.value<num.value); }}
-     def operator<(num : int) : bool         { lock(self) { return (value.value<num.value); }}
-     def operator<(num : ushort) : bool      { lock(self) { return (value.value<num.value); }}
-     def operator<(num : short) : bool       { lock(self) { return (value.value<num.value); }}
-     def operator<(num : byte) : bool        { lock(self) { return (value.value<num.value); }}
-     def operator<(num : uchar) : bool       { lock(self) { return (value.value<num.value); }}
-     def operator<(num : char) : bool        { lock(self) { return (value.value<num.value); }}
-     def operator<(num : double) : bool      { lock(self) { return (value.value<num.value); }}
-     def operator<(num : _uint8) : bool      { lock(self) { return (value.value<num); }}
-     def operator<(num : _uint16) : bool     { lock(self) { return (value.value<num); }}
-     def operator<(num : _uint32) : bool     { lock(self) { return (value.value<num); }}
-     def operator<(num : _uint64) : bool     { lock(self) { return (value.value<num); }}
-     def operator<(num : _int8) : bool       { lock(self) { return (value.value<num); }}
-     def operator<(num : _int16) : bool      { lock(self) { return (value.value<num); }}
-     def operator<(num : _int32) : bool      { lock(self) { return (value.value<num); }}
-     def operator<(num : _int64) : bool      { lock(self) { return (value.value<num); }}
-     def operator<(num : decimal) : bool         { lock(self) { return (value.value<num); }}
+    override def to_string() : string? {
+        return "" + read();
+    }
+}
 
-     def operator>(num : atomic<t>) : bool   { lock(self) { return (value.value>num.value.value); }}
-     def operator>(num : ulong) : bool       { lock(self) { return (value.value>num.value); }}
-     def operator>(num : long) : bool        { lock(self) { return (value.value>num.value); }}
-     def operator>(num : uint) : bool        { lock(self) { return (value.value>num.value); }}
-     def operator>(num : int) : bool         { lock(self) { return (value.value>num.value); }}
-     def operator>(num : ushort) : bool      { lock(self) { return (value.value>num.value); }}
-     def operator>(num : short) : bool       { lock(self) { return (value.value>num.value); }}
-     def operator>(num : byte) : bool        { lock(self) { return (value.value>num.value); }}
-     def operator>(num : uchar) : bool       { lock(self) { return (value.value>num.value); }}
-     def operator>(num : char) : bool        { lock(self) { return (value.value>num.value); }}
-     def operator>(num : double) : bool      { lock(self) { return (value.value>num.value); }}
-     def operator>(num : _uint8) : bool      { lock(self) { return (value.value>num); }}
-     def operator>(num : _uint16) : bool     { lock(self) { return (value.value>num); }}
-     def operator>(num : _uint32) : bool     { lock(self) { return (value.value>num); }}
-     def operator>(num : _uint64) : bool     { lock(self) { return (value.value>num); }}
-     def operator>(num : _int8) : bool       { lock(self) { return (value.value>num); }}
-     def operator>(num : _int16) : bool      { lock(self) { return (value.value>num); }}
-     def operator>(num : _int32) : bool      { lock(self) { return (value.value>num); }}
-     def operator>(num : _int64) : bool      { lock(self) { return (value.value>num); }}
-     def operator>(num : decimal) : bool         { lock(self) { return (value.value>num); }}
+/** A DECIMAL many threads may change at once (the top of this file says all of it) */
+class atomic_decimal {
+    private cell : decimal[] = new decimal[1];
 
-     def operator<=(num : atomic<t>) : bool   { lock(self) { return (value.value<=num.value.value); }}
-     def operator<=(num : ulong) : bool       { lock(self) { return (value.value<=num.value); }}
-     def operator<=(num : long) : bool        { lock(self) { return (value.value<=num.value); }}
-     def operator<=(num : uint) : bool        { lock(self) { return (value.value<=num.value); }}
-     def operator<=(num : int) : bool         { lock(self) { return (value.value<=num.value); }}
-     def operator<=(num : ushort) : bool      { lock(self) { return (value.value<=num.value); }}
-     def operator<=(num : short) : bool       { lock(self) { return (value.value<=num.value); }}
-     def operator<=(num : byte) : bool        { lock(self) { return (value.value<=num.value); }}
-     def operator<=(num : uchar) : bool       { lock(self) { return (value.value<=num.value); }}
-     def operator<=(num : char) : bool        { lock(self) { return (value.value<=num.value); }}
-     def operator<=(num : double) : bool      { lock(self) { return (value.value<=num.value); }}
-     def operator<=(num : _uint8) : bool      { lock(self) { return (value.value<=num); }}
-     def operator<=(num : _uint16) : bool     { lock(self) { return (value.value<=num); }}
-     def operator<=(num : _uint32) : bool     { lock(self) { return (value.value<=num); }}
-     def operator<=(num : _uint64) : bool     { lock(self) { return (value.value<=num); }}
-     def operator<=(num : _int8) : bool       { lock(self) { return (value.value<=num); }}
-     def operator<=(num : _int16) : bool      { lock(self) { return (value.value<=num); }}
-     def operator<=(num : _int32) : bool      { lock(self) { return (value.value<=num); }}
-     def operator<=(num : _int64) : bool      { lock(self) { return (value.value<=num); }}
-     def operator<=(num : decimal) : bool         { lock(self) { return (value.value<=num); }}
+    /** starts at 0 */
+    atomic_decimal() {}
 
-     def operator>=(num : atomic<t>) : bool   { lock(self) { return (value.value>=num.value.value); }}
-     def operator>=(num : ulong) : bool       { lock(self) { return (value.value>=num.value); }}
-     def operator>=(num : long) : bool        { lock(self) { return (value.value>=num.value); }}
-     def operator>=(num : uint) : bool        { lock(self) { return (value.value>=num.value); }}
-     def operator>=(num : int) : bool         { lock(self) { return (value.value>=num.value); }}
-     def operator>=(num : ushort) : bool      { lock(self) { return (value.value>=num.value); }}
-     def operator>=(num : short) : bool       { lock(self) { return (value.value>=num.value); }}
-     def operator>=(num : byte) : bool        { lock(self) { return (value.value>=num.value); }}
-     def operator>=(num : uchar) : bool       { lock(self) { return (value.value>=num.value); }}
-     def operator>=(num : char) : bool        { lock(self) { return (value.value>=num.value); }}
-     def operator>=(num : double) : bool      { lock(self) { return (value.value>=num.value); }}
-     def operator>=(num : _uint8) : bool      { lock(self) { return (value.value>=num); }}
-     def operator>=(num : _uint16) : bool     { lock(self) { return (value.value>=num); }}
-     def operator>=(num : _uint32) : bool     { lock(self) { return (value.value>=num); }}
-     def operator>=(num : _uint64) : bool     { lock(self) { return (value.value>=num); }}
-     def operator>=(num : _int8) : bool       { lock(self) { return (value.value>=num); }}
-     def operator>=(num : _int16) : bool      { lock(self) { return (value.value>=num); }}
-     def operator>=(num : _int32) : bool      { lock(self) { return (value.value>=num); }}
-     def operator>=(num : _int64) : bool      { lock(self) { return (value.value>=num); }}
-     def operator>=(num : decimal) : bool         { lock(self) { return (value.value>=num); }}
+    atomic_decimal(initial: decimal) {
+        decimal_step(cell, ATOMIC_STORE, initial);
+    }
 
-     def operator+(num : atomic<t>) : t   { lock(self) { return (value.value+num.value.value); }}
-     def operator+(num : ulong) : t       { lock(self) { return (value.value+num.value); }}
-     def operator+(num : long) : t        { lock(self) { return (value.value+num.value); }}
-     def operator+(num : uint) : t        { lock(self) { return (value.value+num.value); }}
-     def operator+(num : int) : t         { lock(self) { return (value.value+num.value); }}
-     def operator+(num : ushort) : t      { lock(self) { return (value.value+num.value); }}
-     def operator+(num : short) : t       { lock(self) { return (value.value+num.value); }}
-     def operator+(num : byte) : t        { lock(self) { return (value.value+num.value); }}
-     def operator+(num : uchar) : t       { lock(self) { return (value.value+num.value); }}
-     def operator+(num : char) : t        { lock(self) { return (value.value+num.value); }}
-     def operator+(num : double) : t      { lock(self) { return (value.value+num.value); }}
-     def operator+(num : _uint8) : t      { lock(self) { return (value.value+num); }}
-     def operator+(num : _uint16) : t     { lock(self) { return (value.value+num); }}
-     def operator+(num : _uint32) : t     { lock(self) { return (value.value+num); }}
-     def operator+(num : _uint64) : t     { lock(self) { return (value.value+num); }}
-     def operator+(num : _int8) : t       { lock(self) { return (value.value+num); }}
-     def operator+(num : _int16) : t      { lock(self) { return (value.value+num); }}
-     def operator+(num : _int32) : t      { lock(self) { return (value.value+num); }}
-     def operator+(num : _int64) : t      { lock(self) { return (value.value+num); }}
-     def operator+(num : decimal) : t         { lock(self) { return (value.value+num); }}
+    def read() : decimal { return decimal_step(cell, ATOMIC_LOAD, 0); }
+    def write(value: decimal) { decimal_step(cell, ATOMIC_STORE, value); }
 
-     def operator-(num : atomic<t>) : t   { lock(self) { return (value.value-num.value.value); }}
-     def operator-(num : ulong) : t       { lock(self) { return (value.value-num.value); }}
-     def operator-(num : long) : t        { lock(self) { return (value.value-num.value); }}
-     def operator-(num : uint) : t        { lock(self) { return (value.value-num.value); }}
-     def operator-(num : int) : t         { lock(self) { return (value.value-num.value); }}
-     def operator-(num : ushort) : t      { lock(self) { return (value.value-num.value); }}
-     def operator-(num : short) : t       { lock(self) { return (value.value-num.value); }}
-     def operator-(num : byte) : t        { lock(self) { return (value.value-num.value); }}
-     def operator-(num : uchar) : t       { lock(self) { return (value.value-num.value); }}
-     def operator-(num : char) : t        { lock(self) { return (value.value-num.value); }}
-     def operator-(num : double) : t      { lock(self) { return (value.value-num.value); }}
-     def operator-(num : _uint8) : t      { lock(self) { return (value.value-num); }}
-     def operator-(num : _uint16) : t     { lock(self) { return (value.value-num); }}
-     def operator-(num : _uint32) : t     { lock(self) { return (value.value-num); }}
-     def operator-(num : _uint64) : t     { lock(self) { return (value.value-num); }}
-     def operator-(num : _int8) : t       { lock(self) { return (value.value-num); }}
-     def operator-(num : _int16) : t      { lock(self) { return (value.value-num); }}
-     def operator-(num : _int32) : t      { lock(self) { return (value.value-num); }}
-     def operator-(num : _int64) : t      { lock(self) { return (value.value-num); }}
-     def operator-(num : decimal) : t         { lock(self) { return (value.value-num); }}
+    /** becomes `value`; gives the value it HAD */
+    def exchange(value: decimal) : decimal { return decimal_step(cell, ATOMIC_EXCHANGE, value); }
 
-     def operator*(num : atomic<t>) : t   { lock(self) { return (value.value*num.value.value); }}
-     def operator*(num : ulong) : t       { lock(self) { return (value.value*num.value); }}
-     def operator*(num : long) : t        { lock(self) { return (value.value*num.value); }}
-     def operator*(num : uint) : t        { lock(self) { return (value.value*num.value); }}
-     def operator*(num : int) : t         { lock(self) { return (value.value*num.value); }}
-     def operator*(num : ushort) : t      { lock(self) { return (value.value*num.value); }}
-     def operator*(num : short) : t       { lock(self) { return (value.value*num.value); }}
-     def operator*(num : byte) : t        { lock(self) { return (value.value*num.value); }}
-     def operator*(num : uchar) : t       { lock(self) { return (value.value*num.value); }}
-     def operator*(num : char) : t        { lock(self) { return (value.value*num.value); }}
-     def operator*(num : double) : t      { lock(self) { return (value.value*num.value); }}
-     def operator*(num : _uint8) : t      { lock(self) { return (value.value*num); }}
-     def operator*(num : _uint16) : t     { lock(self) { return (value.value*num); }}
-     def operator*(num : _uint32) : t     { lock(self) { return (value.value*num); }}
-     def operator*(num : _uint64) : t     { lock(self) { return (value.value*num); }}
-     def operator*(num : _int8) : t       { lock(self) { return (value.value*num); }}
-     def operator*(num : _int16) : t      { lock(self) { return (value.value*num); }}
-     def operator*(num : _int32) : t      { lock(self) { return (value.value*num); }}
-     def operator*(num : _int64) : t      { lock(self) { return (value.value*num); }}
-     def operator*(num : decimal) : t         { lock(self) { return (value.value*num); }}
+    /** becomes `value` only if it is `expected` right now (bit for bit: 0.0 is not -0.0); true when it did */
+    def compare_and_set(expected: decimal, value: decimal) : bool {
+        return decimal_swap(cell, expected, value) != 0;
+    }
 
-     def operator/(num : atomic<t>) : t   { lock(self) { return (value.value/num.value.value); }}
-     def operator/(num : ulong) : t       { lock(self) { return (value.value/num.value); }}
-     def operator/(num : long) : t        { lock(self) { return (value.value/num.value); }}
-     def operator/(num : uint) : t        { lock(self) { return (value.value/num.value); }}
-     def operator/(num : int) : t         { lock(self) { return (value.value/num.value); }}
-     def operator/(num : ushort) : t      { lock(self) { return (value.value/num.value); }}
-     def operator/(num : short) : t       { lock(self) { return (value.value/num.value); }}
-     def operator/(num : byte) : t        { lock(self) { return (value.value/num.value); }}
-     def operator/(num : uchar) : t       { lock(self) { return (value.value/num.value); }}
-     def operator/(num : char) : t        { lock(self) { return (value.value/num.value); }}
-     def operator/(num : double) : t      { lock(self) { return (value.value/num.value); }}
-     def operator/(num : _uint8) : t      { lock(self) { return (value.value/num); }}
-     def operator/(num : _uint16) : t     { lock(self) { return (value.value/num); }}
-     def operator/(num : _uint32) : t     { lock(self) { return (value.value/num); }}
-     def operator/(num : _uint64) : t     { lock(self) { return (value.value/num); }}
-     def operator/(num : _int8) : t       { lock(self) { return (value.value/num); }}
-     def operator/(num : _int16) : t      { lock(self) { return (value.value/num); }}
-     def operator/(num : _int32) : t      { lock(self) { return (value.value/num); }}
-     def operator/(num : _int64) : t      { lock(self) { return (value.value/num); }}
-     def operator/(num : decimal) : t         { lock(self) { return (value.value/num); }}
+    /** `amount` more; gives the new value */
+    def add(amount: decimal) : decimal { return decimal_step(cell, ATOMIC_ADD_DECIMAL, amount); }
+    def subtract(amount: decimal) : decimal { return decimal_step(cell, ATOMIC_ADD_DECIMAL, 0 - amount); }
+    def increment() : decimal { return decimal_step(cell, ATOMIC_ADD_DECIMAL, 1); }
+    def decrement() : decimal { return decimal_step(cell, ATOMIC_ADD_DECIMAL, 0 - 1); }
 
-     def operator%(num : atomic<t>) : t   { lock(self) { return (value.value%num.value.value); }}
-     def operator%(num : ulong) : t       { lock(self) { return (value.value%num.value); }}
-     def operator%(num : long) : t        { lock(self) { return (value.value%num.value); }}
-     def operator%(num : uint) : t        { lock(self) { return (value.value%num.value); }}
-     def operator%(num : int) : t         { lock(self) { return (value.value%num.value); }}
-     def operator%(num : ushort) : t      { lock(self) { return (value.value%num.value); }}
-     def operator%(num : short) : t       { lock(self) { return (value.value%num.value); }}
-     def operator%(num : byte) : t        { lock(self) { return (value.value%num.value); }}
-     def operator%(num : uchar) : t       { lock(self) { return (value.value%num.value); }}
-     def operator%(num : char) : t        { lock(self) { return (value.value%num.value); }}
-     def operator%(num : double) : t      { lock(self) { return (value.value%num.value); }}
-     def operator%(num : _uint8) : t      { lock(self) { return (value.value%num); }}
-     def operator%(num : _uint16) : t     { lock(self) { return (value.value%num); }}
-     def operator%(num : _uint32) : t     { lock(self) { return (value.value%num); }}
-     def operator%(num : _uint64) : t     { lock(self) { return (value.value%num); }}
-     def operator%(num : _int8) : t       { lock(self) { return (value.value%num); }}
-     def operator%(num : _int16) : t      { lock(self) { return (value.value%num); }}
-     def operator%(num : _int32) : t      { lock(self) { return (value.value%num); }}
-     def operator%(num : _int64) : t      { lock(self) { return (value.value%num); }}
-     def operator%(num : decimal) : t         { lock(self) { return (value.value%num); }}
+    /** becomes what `change` makes of it; gives the new value. The block may run more than once. */
+    def update(change: (decimal)(decimal)) : decimal {
+        while(true) {
+            seen : decimal = read();
+            made : decimal = change(seen);
+            if(compare_and_set(seen, made)) { return made; }
+        }
+        return 0;
+    }
 
-     def operator**(num : atomic<t>) : t   { lock(self) { return (value.value**num.value.value); }}
-     def operator**(num : ulong) : t       { lock(self) { return (value.value**num.value); }}
-     def operator**(num : long) : t        { lock(self) { return (value.value**num.value); }}
-     def operator**(num : uint) : t        { lock(self) { return (value.value**num.value); }}
-     def operator**(num : int) : t         { lock(self) { return (value.value**num.value); }}
-     def operator**(num : ushort) : t      { lock(self) { return (value.value**num.value); }}
-     def operator**(num : short) : t       { lock(self) { return (value.value**num.value); }}
-     def operator**(num : byte) : t        { lock(self) { return (value.value**num.value); }}
-     def operator**(num : uchar) : t       { lock(self) { return (value.value**num.value); }}
-     def operator**(num : char) : t        { lock(self) { return (value.value**num.value); }}
-     def operator**(num : double) : t      { lock(self) { return (value.value**num.value); }}
-     def operator**(num : _uint8) : t      { lock(self) { return (value.value**num); }}
-     def operator**(num : _uint16) : t     { lock(self) { return (value.value**num); }}
-     def operator**(num : _uint32) : t     { lock(self) { return (value.value**num); }}
-     def operator**(num : _uint64) : t     { lock(self) { return (value.value**num); }}
-     def operator**(num : _int8) : t       { lock(self) { return (value.value**num); }}
-     def operator**(num : _int16) : t      { lock(self) { return (value.value**num); }}
-     def operator**(num : _int32) : t      { lock(self) { return (value.value**num); }}
-     def operator**(num : _int64) : t      { lock(self) { return (value.value**num); }}
-     def operator**(num : decimal) : t         { lock(self) { return (value.value**num); }}
+    def raise_to(least: decimal) : decimal {
+        while(true) {
+            seen : decimal = read();
+            if(seen >= least) { return seen; }
+            if(compare_and_set(seen, least)) { return least; }
+        }
+        return 0;
+    }
 
-     def operator<<(num : atomic<t>) : t   { lock(self) { return (value.value<<num.value.value); }}
-     def operator<<(num : ulong) : t       { lock(self) { return (value.value<<num.value); }}
-     def operator<<(num : long) : t        { lock(self) { return (value.value<<num.value); }}
-     def operator<<(num : uint) : t        { lock(self) { return (value.value<<num.value); }}
-     def operator<<(num : int) : t         { lock(self) { return (value.value<<num.value); }}
-     def operator<<(num : ushort) : t      { lock(self) { return (value.value<<num.value); }}
-     def operator<<(num : short) : t       { lock(self) { return (value.value<<num.value); }}
-     def operator<<(num : byte) : t        { lock(self) { return (value.value<<num.value); }}
-     def operator<<(num : uchar) : t       { lock(self) { return (value.value<<num.value); }}
-     def operator<<(num : char) : t        { lock(self) { return (value.value<<num.value); }}
-     def operator<<(num : double) : t      { lock(self) { return (value.value<<num.value); }}
-     def operator<<(num : _uint8) : t      { lock(self) { return (value.value<<num); }}
-     def operator<<(num : _uint16) : t     { lock(self) { return (value.value<<num); }}
-     def operator<<(num : _uint32) : t     { lock(self) { return (value.value<<num); }}
-     def operator<<(num : _uint64) : t     { lock(self) { return (value.value<<num); }}
-     def operator<<(num : _int8) : t       { lock(self) { return (value.value<<num); }}
-     def operator<<(num : _int16) : t      { lock(self) { return (value.value<<num); }}
-     def operator<<(num : _int32) : t      { lock(self) { return (value.value<<num); }}
-     def operator<<(num : _int64) : t      { lock(self) { return (value.value<<num); }}
-     def operator<<(num : decimal) : t         { lock(self) { return (value.value<<num); }}
+    def lower_to(most: decimal) : decimal {
+        while(true) {
+            seen : decimal = read();
+            if(seen <= most) { return seen; }
+            if(compare_and_set(seen, most)) { return most; }
+        }
+        return 0;
+    }
 
-     def operator>>(num : atomic<t>) : t   { lock(self) { return (value.value>>num.value.value); }}
-     def operator>>(num : ulong) : t       { lock(self) { return (value.value>>num.value); }}
-     def operator>>(num : long) : t        { lock(self) { return (value.value>>num.value); }}
-     def operator>>(num : uint) : t        { lock(self) { return (value.value>>num.value); }}
-     def operator>>(num : int) : t         { lock(self) { return (value.value>>num.value); }}
-     def operator>>(num : ushort) : t      { lock(self) { return (value.value>>num.value); }}
-     def operator>>(num : short) : t       { lock(self) { return (value.value>>num.value); }}
-     def operator>>(num : byte) : t        { lock(self) { return (value.value>>num.value); }}
-     def operator>>(num : uchar) : t       { lock(self) { return (value.value>>num.value); }}
-     def operator>>(num : char) : t        { lock(self) { return (value.value>>num.value); }}
-     def operator>>(num : double) : t      { lock(self) { return (value.value>>num.value); }}
-     def operator>>(num : _uint8) : t      { lock(self) { return (value.value>>num); }}
-     def operator>>(num : _uint16) : t     { lock(self) { return (value.value>>num); }}
-     def operator>>(num : _uint32) : t     { lock(self) { return (value.value>>num); }}
-     def operator>>(num : _uint64) : t     { lock(self) { return (value.value>>num); }}
-     def operator>>(num : _int8) : t       { lock(self) { return (value.value>>num); }}
-     def operator>>(num : _int16) : t      { lock(self) { return (value.value>>num); }}
-     def operator>>(num : _int32) : t      { lock(self) { return (value.value>>num); }}
-     def operator>>(num : _int64) : t      { lock(self) { return (value.value>>num); }}
-     def operator>>(num : decimal) : t         { lock(self) { return (value.value>>num); }}
+    def operator=(value: decimal) : atomic_decimal { write(value); return self; }
+    def operator++() : decimal { return increment(); }
+    def operator++(after: decimal) : decimal { return increment() - 1; }
+    def operator--() : decimal { return decrement(); }
+    def operator--(after: decimal) : decimal { return decrement() + 1; }
+    def operator+=(amount: decimal) : atomic_decimal { add(amount); return self; }
+    def operator-=(amount: decimal) : atomic_decimal { subtract(amount); return self; }
 
-     def operator^(num : atomic<t>) : t   { lock(self) { return (value.value^num.value.value); }}
-     def operator^(num : ulong) : t       { lock(self) { return (value.value^num.value); }}
-     def operator^(num : long) : t        { lock(self) { return (value.value^num.value); }}
-     def operator^(num : uint) : t        { lock(self) { return (value.value^num.value); }}
-     def operator^(num : int) : t         { lock(self) { return (value.value^num.value); }}
-     def operator^(num : ushort) : t      { lock(self) { return (value.value^num.value); }}
-     def operator^(num : short) : t       { lock(self) { return (value.value^num.value); }}
-     def operator^(num : byte) : t        { lock(self) { return (value.value^num.value); }}
-     def operator^(num : uchar) : t       { lock(self) { return (value.value^num.value); }}
-     def operator^(num : char) : t        { lock(self) { return (value.value^num.value); }}
-     def operator^(num : double) : t      { lock(self) { return (value.value^num.value); }}
-     def operator^(num : _uint8) : t      { lock(self) { return (value.value^num); }}
-     def operator^(num : _uint16) : t     { lock(self) { return (value.value^num); }}
-     def operator^(num : _uint32) : t     { lock(self) { return (value.value^num); }}
-     def operator^(num : _uint64) : t     { lock(self) { return (value.value^num); }}
-     def operator^(num : _int8) : t       { lock(self) { return (value.value^num); }}
-     def operator^(num : _int16) : t      { lock(self) { return (value.value^num); }}
-     def operator^(num : _int32) : t      { lock(self) { return (value.value^num); }}
-     def operator^(num : _int64) : t      { lock(self) { return (value.value^num); }}
-     def operator^(num : decimal) : t         { lock(self) { return (value.value^num); }}
+    def operator==(other: decimal) : bool { return read() == other; }
+    def operator!=(other: decimal) : bool { return read() != other; }
+    def operator<(other: decimal) : bool { return read() < other; }
+    def operator<=(other: decimal) : bool { return read() <= other; }
+    def operator>(other: decimal) : bool { return read() > other; }
+    def operator>=(other: decimal) : bool { return read() >= other; }
 
-     def operator&(num : atomic<t>) : t   { lock(self) { return (value.value&num.value.value); }}
-     def operator&(num : ulong) : t       { lock(self) { return (value.value&num.value); }}
-     def operator&(num : long) : t        { lock(self) { return (value.value&num.value); }}
-     def operator&(num : uint) : t        { lock(self) { return (value.value&num.value); }}
-     def operator&(num : int) : t         { lock(self) { return (value.value&num.value); }}
-     def operator&(num : ushort) : t      { lock(self) { return (value.value&num.value); }}
-     def operator&(num : short) : t       { lock(self) { return (value.value&num.value); }}
-     def operator&(num : byte) : t        { lock(self) { return (value.value&num.value); }}
-     def operator&(num : uchar) : t       { lock(self) { return (value.value&num.value); }}
-     def operator&(num : char) : t        { lock(self) { return (value.value&num.value); }}
-     def operator&(num : double) : t      { lock(self) { return (value.value&num.value); }}
-     def operator&(num : _uint8) : t      { lock(self) { return (value.value&num); }}
-     def operator&(num : _uint16) : t     { lock(self) { return (value.value&num); }}
-     def operator&(num : _uint32) : t     { lock(self) { return (value.value&num); }}
-     def operator&(num : _uint64) : t     { lock(self) { return (value.value&num); }}
-     def operator&(num : _int8) : t       { lock(self) { return (value.value&num); }}
-     def operator&(num : _int16) : t      { lock(self) { return (value.value&num); }}
-     def operator&(num : _int32) : t      { lock(self) { return (value.value&num); }}
-     def operator&(num : _int64) : t      { lock(self) { return (value.value&num); }}
-     def operator&(num : decimal) : t         { lock(self) { return (value.value&num); }}
+    override def to_string() : string? {
+        return "" + read();
+    }
+}
 
-     def operator|(num : atomic<t>) : t   { lock(self) { return (value.value|num.value.value); }}
-     def operator|(num : ulong) : t       { lock(self) { return (value.value|num.value); }}
-     def operator|(num : long) : t        { lock(self) { return (value.value|num.value); }}
-     def operator|(num : uint) : t        { lock(self) { return (value.value|num.value); }}
-     def operator|(num : int) : t         { lock(self) { return (value.value|num.value); }}
-     def operator|(num : ushort) : t      { lock(self) { return (value.value|num.value); }}
-     def operator|(num : short) : t       { lock(self) { return (value.value|num.value); }}
-     def operator|(num : byte) : t        { lock(self) { return (value.value|num.value); }}
-     def operator|(num : uchar) : t       { lock(self) { return (value.value|num.value); }}
-     def operator|(num : char) : t        { lock(self) { return (value.value|num.value); }}
-     def operator|(num : double) : t      { lock(self) { return (value.value|num.value); }}
-     def operator|(num : _uint8) : t      { lock(self) { return (value.value|num); }}
-     def operator|(num : _uint16) : t     { lock(self) { return (value.value|num); }}
-     def operator|(num : _uint32) : t     { lock(self) { return (value.value|num); }}
-     def operator|(num : _uint64) : t     { lock(self) { return (value.value|num); }}
-     def operator|(num : _int8) : t       { lock(self) { return (value.value|num); }}
-     def operator|(num : _int16) : t      { lock(self) { return (value.value|num); }}
-     def operator|(num : _int32) : t      { lock(self) { return (value.value|num); }}
-     def operator|(num : _int64) : t      { lock(self) { return (value.value|num); }}
-     def operator|(num : decimal) : t         { lock(self) { return (value.value|num); }}
+/** TRUE OR FALSE, for many threads at once (the top of this file says all of it) */
+class atomic_bool {
+    private cell : _int64[] = new _int64[1];
 
-     def operator=(num : atomic<t>) : atomic<t> { lock(self) { value = new t(num.value.value); return self; }}
-     def operator=(num : ulong) : atomic<t>     { lock(self) { value = new t(num.value); return self; }}
-     def operator=(num : long) : atomic<t>      { lock(self) { value = new t(num.value); return self; }}
-     def operator=(num : uint) : atomic<t>      { lock(self) { value = new t(num.value); return self; }}
-     def operator=(num : int) : atomic<t>       { lock(self) { value = new t(num.value); return self; }}
-     def operator=(num : ushort) : atomic<t>    { lock(self) { value = new t(num.value); return self; }}
-     def operator=(num : short) : atomic<t>     { lock(self) { value = new t(num.value); return self; }}
-     def operator=(num : byte) : atomic<t>      { lock(self) { value = new t(num.value); return self; }}
-     def operator=(num : uchar) : atomic<t>     { lock(self) { value = new t(num.value); return self; }}
-     def operator=(num : char) : atomic<t>      { lock(self) { value = new t(num.value); return self; }}
-     def operator=(num : double) : atomic<t>    { lock(self) { value = new t(num.value); return self; }}
-     def operator=(num : _uint8) : atomic<t>    { lock(self) { value = new t(num); return self; }}
-     def operator=(num : _uint16) : atomic<t>   { lock(self) { value = new t(num); return self; }}
-     def operator=(num : _uint32) : atomic<t>   { lock(self) { value = new t(num); return self; }}
-     def operator=(num : _uint64) : atomic<t>   { lock(self) { value = new t(num); return self; }}
-     def operator=(num : _int8) : atomic<t>     { lock(self) { value = new t(num); return self; }}
-     def operator=(num : _int16) : atomic<t>    { lock(self) { value = new t(num); return self; }}
-     def operator=(num : _int32) : atomic<t>    { lock(self) { value = new t(num); return self; }}
-     def operator=(num : _int64) : atomic<t>    { lock(self) { value = new t(num); return self; }}
-     def operator=(num : decimal) : atomic<t>       { lock(self) { value = new t(num); return self; }}
+    /** starts false */
+    atomic_bool() {}
 
-     def operator+=(num : atomic<t>) : atomic<t> { lock(self) { value = new t(value.value + num.value.value); return self; }}
-     def operator+=(num : ulong) : atomic<t>     { lock(self) { value = new t(value.value + num.value); return self; }}
-     def operator+=(num : long) : atomic<t>      { lock(self) { value = new t(value.value + num.value); return self; }}
-     def operator+=(num : uint) : atomic<t>      { lock(self) { value = new t(value.value + num.value); return self; }}
-     def operator+=(num : int) : atomic<t>       { lock(self) { value = new t(value.value + num.value); return self; }}
-     def operator+=(num : ushort) : atomic<t>    { lock(self) { value = new t(value.value + num.value); return self; }}
-     def operator+=(num : short) : atomic<t>     { lock(self) { value = new t(value.value + num.value); return self; }}
-     def operator+=(num : byte) : atomic<t>      { lock(self) { value = new t(value.value + num.value); return self; }}
-     def operator+=(num : uchar) : atomic<t>     { lock(self) { value = new t(value.value + num.value); return self; }}
-     def operator+=(num : char) : atomic<t>      { lock(self) { value = new t(value.value + num.value); return self; }}
-     def operator+=(num : double) : atomic<t>    { lock(self) { value = new t(value.value + num.value); return self; }}
-     def operator+=(num : _uint8) : atomic<t>    { lock(self) { value = new t(value.value + num); return self; }}
-     def operator+=(num : _uint16) : atomic<t>   { lock(self) { value = new t(value.value + num); return self; }}
-     def operator+=(num : _uint32) : atomic<t>   { lock(self) { value = new t(value.value + num); return self; }}
-     def operator+=(num : _uint64) : atomic<t>   { lock(self) { value = new t(value.value + num); return self; }}
-     def operator+=(num : _int8) : atomic<t>     { lock(self) { value = new t(value.value + num); return self; }}
-     def operator+=(num : _int16) : atomic<t>    { lock(self) { value = new t(value.value + num); return self; }}
-     def operator+=(num : _int32) : atomic<t>    { lock(self) { value = new t(value.value + num); return self; }}
-     def operator+=(num : _int64) : atomic<t>    { lock(self) { value = new t(value.value + num); return self; }}
-     def operator+=(num : decimal) : atomic<t>       { lock(self) { value = new t(value.value + num); return self; }}
+    atomic_bool(initial: bool) {
+        whole_step(cell, ATOMIC_STORE, as_number(initial), 0);
+    }
 
-     def operator-=(num : atomic<t>) : atomic<t> { lock(self) { value = new t(value.value - num.value.value); return self; }}
-     def operator-=(num : ulong) : atomic<t>     { lock(self) { value = new t(value.value - num.value); return self; }}
-     def operator-=(num : long) : atomic<t>      { lock(self) { value = new t(value.value - num.value); return self; }}
-     def operator-=(num : uint) : atomic<t>      { lock(self) { value = new t(value.value - num.value); return self; }}
-     def operator-=(num : int) : atomic<t>       { lock(self) { value = new t(value.value - num.value); return self; }}
-     def operator-=(num : ushort) : atomic<t>    { lock(self) { value = new t(value.value - num.value); return self; }}
-     def operator-=(num : short) : atomic<t>     { lock(self) { value = new t(value.value - num.value); return self; }}
-     def operator-=(num : byte) : atomic<t>      { lock(self) { value = new t(value.value - num.value); return self; }}
-     def operator-=(num : uchar) : atomic<t>     { lock(self) { value = new t(value.value - num.value); return self; }}
-     def operator-=(num : char) : atomic<t>      { lock(self) { value = new t(value.value - num.value); return self; }}
-     def operator-=(num : double) : atomic<t>    { lock(self) { value = new t(value.value - num.value); return self; }}
-     def operator-=(num : _uint8) : atomic<t>    { lock(self) { value = new t(value.value - num); return self; }}
-     def operator-=(num : _uint16) : atomic<t>   { lock(self) { value = new t(value.value - num); return self; }}
-     def operator-=(num : _uint32) : atomic<t>   { lock(self) { value = new t(value.value - num); return self; }}
-     def operator-=(num : _uint64) : atomic<t>   { lock(self) { value = new t(value.value - num); return self; }}
-     def operator-=(num : _int8) : atomic<t>     { lock(self) { value = new t(value.value - num); return self; }}
-     def operator-=(num : _int16) : atomic<t>    { lock(self) { value = new t(value.value - num); return self; }}
-     def operator-=(num : _int32) : atomic<t>    { lock(self) { value = new t(value.value - num); return self; }}
-     def operator-=(num : _int64) : atomic<t>    { lock(self) { value = new t(value.value - num); return self; }}
-     def operator-=(num : decimal) : atomic<t>       { lock(self) { value = new t(value.value - num); return self; }}
+    private static def as_number(value: bool) : _int64 {
+        if(value) { return 1; }
+        return 0;
+    }
 
-     def operator*=(num : atomic<t>) : atomic<t> { lock(self) { value = new t(value.value * num.value.value); return self; }}
-     def operator*=(num : ulong) : atomic<t>     { lock(self) { value = new t(value.value * num.value); return self; }}
-     def operator*=(num : long) : atomic<t>      { lock(self) { value = new t(value.value * num.value); return self; }}
-     def operator*=(num : uint) : atomic<t>      { lock(self) { value = new t(value.value * num.value); return self; }}
-     def operator*=(num : int) : atomic<t>       { lock(self) { value = new t(value.value * num.value); return self; }}
-     def operator*=(num : ushort) : atomic<t>    { lock(self) { value = new t(value.value * num.value); return self; }}
-     def operator*=(num : short) : atomic<t>     { lock(self) { value = new t(value.value * num.value); return self; }}
-     def operator*=(num : byte) : atomic<t>      { lock(self) { value = new t(value.value * num.value); return self; }}
-     def operator*=(num : uchar) : atomic<t>     { lock(self) { value = new t(value.value * num.value); return self; }}
-     def operator*=(num : char) : atomic<t>      { lock(self) { value = new t(value.value * num.value); return self; }}
-     def operator*=(num : double) : atomic<t>    { lock(self) { value = new t(value.value * num.value); return self; }}
-     def operator*=(num : _uint8) : atomic<t>    { lock(self) { value = new t(value.value * num); return self; }}
-     def operator*=(num : _uint16) : atomic<t>   { lock(self) { value = new t(value.value * num); return self; }}
-     def operator*=(num : _uint32) : atomic<t>   { lock(self) { value = new t(value.value * num); return self; }}
-     def operator*=(num : _uint64) : atomic<t>   { lock(self) { value = new t(value.value * num); return self; }}
-     def operator*=(num : _int8) : atomic<t>     { lock(self) { value = new t(value.value * num); return self; }}
-     def operator*=(num : _int16) : atomic<t>    { lock(self) { value = new t(value.value * num); return self; }}
-     def operator*=(num : _int32) : atomic<t>    { lock(self) { value = new t(value.value * num); return self; }}
-     def operator*=(num : _int64) : atomic<t>    { lock(self) { value = new t(value.value * num); return self; }}
-     def operator*=(num : decimal) : atomic<t>       { lock(self) { value = new t(value.value * num); return self; }}
+    def read() : bool { return whole_step(cell, ATOMIC_LOAD, 0, 0) != 0; }
+    def write(value: bool) { whole_step(cell, ATOMIC_STORE, as_number(value), 0); }
 
-     def operator/=(num : atomic<t>) : atomic<t> { lock(self) { value = new t(value.value / num.value.value); return self; }}
-     def operator/=(num : ulong) : atomic<t>     { lock(self) { value = new t(value.value / num.value); return self; }}
-     def operator/=(num : long) : atomic<t>      { lock(self) { value = new t(value.value / num.value); return self; }}
-     def operator/=(num : uint) : atomic<t>      { lock(self) { value = new t(value.value / num.value); return self; }}
-     def operator/=(num : int) : atomic<t>       { lock(self) { value = new t(value.value / num.value); return self; }}
-     def operator/=(num : ushort) : atomic<t>    { lock(self) { value = new t(value.value / num.value); return self; }}
-     def operator/=(num : short) : atomic<t>     { lock(self) { value = new t(value.value / num.value); return self; }}
-     def operator/=(num : byte) : atomic<t>      { lock(self) { value = new t(value.value / num.value); return self; }}
-     def operator/=(num : uchar) : atomic<t>     { lock(self) { value = new t(value.value / num.value); return self; }}
-     def operator/=(num : char) : atomic<t>      { lock(self) { value = new t(value.value / num.value); return self; }}
-     def operator/=(num : double) : atomic<t>    { lock(self) { value = new t(value.value / num.value); return self; }}
-     def operator/=(num : _uint8) : atomic<t>    { lock(self) { value = new t(value.value / num); return self; }}
-     def operator/=(num : _uint16) : atomic<t>   { lock(self) { value = new t(value.value / num); return self; }}
-     def operator/=(num : _uint32) : atomic<t>   { lock(self) { value = new t(value.value / num); return self; }}
-     def operator/=(num : _uint64) : atomic<t>   { lock(self) { value = new t(value.value / num); return self; }}
-     def operator/=(num : _int8) : atomic<t>     { lock(self) { value = new t(value.value / num); return self; }}
-     def operator/=(num : _int16) : atomic<t>    { lock(self) { value = new t(value.value / num); return self; }}
-     def operator/=(num : _int32) : atomic<t>    { lock(self) { value = new t(value.value / num); return self; }}
-     def operator/=(num : _int64) : atomic<t>    { lock(self) { value = new t(value.value / num); return self; }}
-     def operator/=(num : decimal) : atomic<t>       { lock(self) { value = new t(value.value / num); return self; }}
+    /** becomes `value`; gives what it WAS */
+    def exchange(value: bool) : bool { return whole_step(cell, ATOMIC_EXCHANGE, as_number(value), 0) != 0; }
 
-     def operator%=(num : atomic<t>) : atomic<t> { lock(self) { value = new t(value.value % num.value.value); return self; }}
-     def operator%=(num : ulong) : atomic<t>     { lock(self) { value = new t(value.value % num.value); return self; }}
-     def operator%=(num : long) : atomic<t>      { lock(self) { value = new t(value.value % num.value); return self; }}
-     def operator%=(num : uint) : atomic<t>      { lock(self) { value = new t(value.value % num.value); return self; }}
-     def operator%=(num : int) : atomic<t>       { lock(self) { value = new t(value.value % num.value); return self; }}
-     def operator%=(num : ushort) : atomic<t>    { lock(self) { value = new t(value.value % num.value); return self; }}
-     def operator%=(num : short) : atomic<t>     { lock(self) { value = new t(value.value % num.value); return self; }}
-     def operator%=(num : byte) : atomic<t>      { lock(self) { value = new t(value.value % num.value); return self; }}
-     def operator%=(num : uchar) : atomic<t>     { lock(self) { value = new t(value.value % num.value); return self; }}
-     def operator%=(num : char) : atomic<t>      { lock(self) { value = new t(value.value % num.value); return self; }}
-     def operator%=(num : double) : atomic<t>    { lock(self) { value = new t(value.value % num.value); return self; }}
-     def operator%=(num : _uint8) : atomic<t>    { lock(self) { value = new t(value.value % num); return self; }}
-     def operator%=(num : _uint16) : atomic<t>   { lock(self) { value = new t(value.value % num); return self; }}
-     def operator%=(num : _uint32) : atomic<t>   { lock(self) { value = new t(value.value % num); return self; }}
-     def operator%=(num : _uint64) : atomic<t>   { lock(self) { value = new t(value.value % num); return self; }}
-     def operator%=(num : _int8) : atomic<t>     { lock(self) { value = new t(value.value % num); return self; }}
-     def operator%=(num : _int16) : atomic<t>    { lock(self) { value = new t(value.value % num); return self; }}
-     def operator%=(num : _int32) : atomic<t>    { lock(self) { value = new t(value.value % num); return self; }}
-     def operator%=(num : _int64) : atomic<t>    { lock(self) { value = new t(value.value % num); return self; }}
-     def operator%=(num : decimal) : atomic<t>       { lock(self) { value = new t(value.value % num); return self; }}
+    /** becomes `value` only if it is `expected` right now; true when it did */
+    def compare_and_set(expected: bool, value: bool) : bool {
+        return whole_step(cell, ATOMIC_COMPARE_AND_SET, as_number(expected), as_number(value)) != 0;
+    }
 
-     def operator&=(num : atomic<t>) : atomic<t> { lock(self) { value = new t(value.value & num.value.value); return self; }}
-     def operator&=(num : ulong) : atomic<t>     { lock(self) { value = new t(value.value & num.value); return self; }}
-     def operator&=(num : long) : atomic<t>      { lock(self) { value = new t(value.value & num.value); return self; }}
-     def operator&=(num : uint) : atomic<t>      { lock(self) { value = new t(value.value & num.value); return self; }}
-     def operator&=(num : int) : atomic<t>       { lock(self) { value = new t(value.value & num.value); return self; }}
-     def operator&=(num : ushort) : atomic<t>    { lock(self) { value = new t(value.value & num.value); return self; }}
-     def operator&=(num : short) : atomic<t>     { lock(self) { value = new t(value.value & num.value); return self; }}
-     def operator&=(num : byte) : atomic<t>      { lock(self) { value = new t(value.value & num.value); return self; }}
-     def operator&=(num : uchar) : atomic<t>     { lock(self) { value = new t(value.value & num.value); return self; }}
-     def operator&=(num : char) : atomic<t>      { lock(self) { value = new t(value.value & num.value); return self; }}
-     def operator&=(num : double) : atomic<t>    { lock(self) { value = new t(value.value & num.value); return self; }}
-     def operator&=(num : _uint8) : atomic<t>    { lock(self) { value = new t(value.value & num); return self; }}
-     def operator&=(num : _uint16) : atomic<t>   { lock(self) { value = new t(value.value & num); return self; }}
-     def operator&=(num : _uint32) : atomic<t>   { lock(self) { value = new t(value.value & num); return self; }}
-     def operator&=(num : _uint64) : atomic<t>   { lock(self) { value = new t(value.value & num); return self; }}
-     def operator&=(num : _int8) : atomic<t>     { lock(self) { value = new t(value.value & num); return self; }}
-     def operator&=(num : _int16) : atomic<t>    { lock(self) { value = new t(value.value & num); return self; }}
-     def operator&=(num : _int32) : atomic<t>    { lock(self) { value = new t(value.value & num); return self; }}
-     def operator&=(num : _int64) : atomic<t>    { lock(self) { value = new t(value.value & num); return self; }}
-     def operator&=(num : decimal) : atomic<t>       { lock(self) { value = new t(value.value & num); return self; }}
+    /** the other one; gives the new value */
+    def toggle() : bool {
+        while(true) {
+            seen : bool = read();
+            if(compare_and_set(seen, !seen)) { return !seen; }
+        }
+        return false;
+    }
 
-     def operator|=(num : atomic<t>) : atomic<t> { lock(self) { value = new t(value.value | num.value.value); return self; }}
-     def operator|=(num : ulong) : atomic<t>     { lock(self) { value = new t(value.value | num.value); return self; }}
-     def operator|=(num : long) : atomic<t>      { lock(self) { value = new t(value.value | num.value); return self; }}
-     def operator|=(num : uint) : atomic<t>      { lock(self) { value = new t(value.value | num.value); return self; }}
-     def operator|=(num : int) : atomic<t>       { lock(self) { value = new t(value.value | num.value); return self; }}
-     def operator|=(num : ushort) : atomic<t>    { lock(self) { value = new t(value.value | num.value); return self; }}
-     def operator|=(num : short) : atomic<t>     { lock(self) { value = new t(value.value | num.value); return self; }}
-     def operator|=(num : byte) : atomic<t>      { lock(self) { value = new t(value.value | num.value); return self; }}
-     def operator|=(num : uchar) : atomic<t>     { lock(self) { value = new t(value.value | num.value); return self; }}
-     def operator|=(num : char) : atomic<t>      { lock(self) { value = new t(value.value | num.value); return self; }}
-     def operator|=(num : double) : atomic<t>    { lock(self) { value = new t(value.value | num.value); return self; }}
-     def operator|=(num : _uint8) : atomic<t>    { lock(self) { value = new t(value.value | num); return self; }}
-     def operator|=(num : _uint16) : atomic<t>   { lock(self) { value = new t(value.value | num); return self; }}
-     def operator|=(num : _uint32) : atomic<t>   { lock(self) { value = new t(value.value | num); return self; }}
-     def operator|=(num : _uint64) : atomic<t>   { lock(self) { value = new t(value.value | num); return self; }}
-     def operator|=(num : _int8) : atomic<t>     { lock(self) { value = new t(value.value | num); return self; }}
-     def operator|=(num : _int16) : atomic<t>    { lock(self) { value = new t(value.value | num); return self; }}
-     def operator|=(num : _int32) : atomic<t>    { lock(self) { value = new t(value.value | num); return self; }}
-     def operator|=(num : _int64) : atomic<t>    { lock(self) { value = new t(value.value | num); return self; }}
-     def operator|=(num : decimal) : atomic<t>       { lock(self) { value = new t(value.value | num); return self; }}
+    def operator=(value: bool) : atomic_bool { write(value); return self; }
+    def operator==(other: bool) : bool { return read() == other; }
+    def operator!=(other: bool) : bool { return read() != other; }
+    def operator!() : bool { return !read(); }
 
-     def operator^=(num : atomic<t>) : atomic<t> { lock(self) { value = new t(value.value ^ num.value.value); return self; }}
-     def operator^=(num : ulong) : atomic<t>     { lock(self) { value = new t(value.value ^ num.value); return self; }}
-     def operator^=(num : long) : atomic<t>      { lock(self) { value = new t(value.value ^ num.value); return self; }}
-     def operator^=(num : uint) : atomic<t>      { lock(self) { value = new t(value.value ^ num.value); return self; }}
-     def operator^=(num : int) : atomic<t>       { lock(self) { value = new t(value.value ^ num.value); return self; }}
-     def operator^=(num : ushort) : atomic<t>    { lock(self) { value = new t(value.value ^ num.value); return self; }}
-     def operator^=(num : short) : atomic<t>     { lock(self) { value = new t(value.value ^ num.value); return self; }}
-     def operator^=(num : byte) : atomic<t>      { lock(self) { value = new t(value.value ^ num.value); return self; }}
-     def operator^=(num : uchar) : atomic<t>     { lock(self) { value = new t(value.value ^ num.value); return self; }}
-     def operator^=(num : char) : atomic<t>      { lock(self) { value = new t(value.value ^ num.value); return self; }}
-     def operator^=(num : double) : atomic<t>    { lock(self) { value = new t(value.value ^ num.value); return self; }}
-     def operator^=(num : _uint8) : atomic<t>    { lock(self) { value = new t(value.value ^ num); return self; }}
-     def operator^=(num : _uint16) : atomic<t>   { lock(self) { value = new t(value.value ^ num); return self; }}
-     def operator^=(num : _uint32) : atomic<t>   { lock(self) { value = new t(value.value ^ num); return self; }}
-     def operator^=(num : _uint64) : atomic<t>   { lock(self) { value = new t(value.value ^ num); return self; }}
-     def operator^=(num : _int8) : atomic<t>     { lock(self) { value = new t(value.value ^ num); return self; }}
-     def operator^=(num : _int16) : atomic<t>    { lock(self) { value = new t(value.value ^ num); return self; }}
-     def operator^=(num : _int32) : atomic<t>    { lock(self) { value = new t(value.value ^ num); return self; }}
-     def operator^=(num : _int64) : atomic<t>    { lock(self) { value = new t(value.value ^ num); return self; }}
-     def operator^=(num : decimal) : atomic<t>       { lock(self) { value = new t(value.value ^ num); return self; }}
+    override def to_string() : string? {
+        if(read()) { return "true"; }
+        return "false";
+    }
+}
 
-    def operator!() : bool { lock(self) { return (!value.value); }}
-    def operator++() : t { lock(self) { value = new t(value.value + 1); return value; }}
-    def operator++(num : decimal) : t { lock(self) { before := value; value = new t(value.value + 1); return before; }}
-    def operator--() : t { lock(self) { value = new t(value.value - 1); return value; }}
-    def operator--(num : decimal) : t { lock(self) { before := value; value = new t(value.value - 1); return before; }}
+/**
+ * A REFERENCE TO AN OBJECT, for many threads at once (the top of this file
+ * says all of it). What is atomic is WHICH object it refers to: a reader gets
+ * the old object or the new one. The object itself is as safe as its own
+ * class makes it - the usual way is to never change an object once it is
+ * here, and to put a new one in its place.
+ *
+ * `t` is a class (or `string`, an array ...): for a number or a bool there
+ * are atomic_int, atomic_decimal and atomic_bool. Write `atomic_ref<shape?>`
+ * for one that may hold null.
+ */
+class atomic_ref<t base object> {
+    private cell : object[] = new object[1];
+
+    atomic_ref(initial: t) {
+        reference_store(cell, initial as object?);
+    }
+
+    /** the object it refers to now */
+    def read() : t { return reference_load_as<t>(cell); }
+
+    /** refers to `value` from now on */
+    def write(value: t) { reference_store(cell, value as object?); }
+
+    /** refers to `value` from now on; gives the object it referred to BEFORE */
+    def exchange(value: t) : t { return reference_exchange_as<t>(cell, value as object?); }
+
+    /** refers to `value` only if it refers to `expected` right now - that very object, not one that looks alike; true when it did */
+    def compare_and_set(expected: t, value: t) : bool {
+        return reference_swap(cell, expected as object?, value as object?) != 0;
+    }
+
+    /**
+     * Refers to what `change` makes of the object it refers to; gives the new
+     * one. The block may run more than once: it must MAKE an object from the
+     * one it is given, and change nothing.
+     */
+    def update(change: (t)(t)) : t {
+        while(true) {
+            seen : t = read();
+            made : t = change(seen);
+            if(compare_and_set(seen, made)) { return made; }
+        }
+        return read();
+    }
+
+    def operator=(value: t) : atomic_ref<t> { write(value); return self; }
+
+    override def to_string() : string? {
+        held : object? = reference_load(cell);
+        if(held == null) { return "null"; }
+        if(held is _object_) { return (held as _object_).to_string(); }
+        return "an array";
+    }
 }

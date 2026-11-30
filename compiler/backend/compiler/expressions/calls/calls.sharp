@@ -72,7 +72,7 @@ def analyse_call(context: analysis_context, node: _int64) : bound_expression {
     if(kind == N_IDENTIFIER) {
         made := call_by_name(context, node, callee, arguments_of(context, node));
         report_else_without_apply(context, node, made);
-        return made;
+        return expect_with_both_sides(context, node, callee, made);     // (expect_sides.sharp)
     }
     if(kind == N_MODULE_NAME) { return call_in_module(context, node, callee, arguments_of(context, node)); }
 

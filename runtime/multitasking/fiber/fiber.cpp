@@ -108,25 +108,9 @@ void init_struct(fiber *fib) {
     fib->queued = false;
     fib->lockWaiting = false;
     fib->timerArmed = -1;
-    fib->readyNext = NULL;
-    fib->queued = false;
-    fib->lockWaiting = false;
-    fib->timerArmed = -1;
-    fib->readyNext = NULL;
-    fib->queued = false;
-    fib->lockWaiting = false;
-    fib->timerArmed = -1;
-    fib->readyNext = NULL;
-    fib->queued = false;
-    fib->lockWaiting = false;
-    fib->timerArmed = -1;
-    fib->readyNext = NULL;
-    fib->queued = false;
-    fib->lockWaiting = false;
-    fib->timerArmed = -1;
     fib->stackLimit = virtualStackSize;
     fib->registers = malloc_mem<vm_cell>(REGISTER_SIZE * sizeof(vm_cell));
-    new (&fib->mut) std::recursive_mutex();
+    // (fib->mut was made by `new (fib) fiber()` at the top, with the other members: it is not made a second time)
 
     if(virtualStackSize < INITIAL_STACK_SIZE) {
         fib->stackSize = virtualStackSize;
@@ -138,7 +122,10 @@ void init_struct(fiber *fib) {
         fib->stackSize = vm.mf.threadLocals + INITIAL_STACK_SIZE;
     }
 
-    fib->stack = malloc_struct<stack_item>(sizeof(stack_item), fib->stackSize);
+    // a new stack is all zero: every slot's reference null and its number 0, which is what
+    // init_struct(stack_item*) sets one slot at a time (and what growStack gives the slots it
+    // adds). One cleared block, not a call for each of the 200 slots - of every fiber made.
+    fib->stack = calloc_mem<stack_item>(fib->stackSize, sizeof(stack_item));
     fib->growAt = fib->stack + fib->stackSize - 1;
     TC(fib->slotTags = (unsigned char*)calloc(fib->stackSize, 1); memset(fib->regTags, 0, sizeof(fib->regTags));)
     if(virtualStackSize - vm.mf.threadLocals < INITIAL_FRAME_SIZE) {

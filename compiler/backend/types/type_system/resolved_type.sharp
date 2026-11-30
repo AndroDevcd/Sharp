@@ -135,19 +135,32 @@ class resolved_type {
     /** the type of one item of an array: `string` for `string[]`, `string?` for `string[]??` */
     def element_type() : resolved_type { return with_marks(0, has_nullable_items, 0); }
 
-    /** an integer or a decimal - one number, not an array of them */
+    /**
+     * An integer or a decimal - one PLAIN number, not an array of them and
+     * not one that may be null (`_int64?` is is_nullable_number: it is
+     * carried as a reference and does none of what a number does).
+     */
     def is_number() : _int64 {
-        return (kind == RT_INTEGER || kind == RT_DECIMAL) && is_array == 0;
+        return (kind == RT_INTEGER || kind == RT_DECIMAL) && is_array == 0 && is_nullable == 0;
     }
 
-    /** `bool`: true or false - one value, not an array of them */
+    /** `bool`: true or false - one value, not an array of them, not one that may be null */
     def is_boolean() : _int64 {
-        return is_bool_type == 1 && is_array == 0;
+        return is_bool_type == 1 && is_array == 0 && is_nullable == 0;
     }
 
-    /** everything `null` can stand for: an object of a class, `object`, a function value, any array */
+    /**
+     * `_int64?`, `decimal?`, `bool?`: a number that may be null. The program
+     * sees a number or null; under it is a reference - null, or a small
+     * object of the library that holds the number (nullable_numbers.sharp).
+     */
+    def is_nullable_number() : _int64 {
+        return (kind == RT_INTEGER || kind == RT_DECIMAL) && is_array == 0 && is_nullable == 1;
+    }
+
+    /** everything `null` can stand for: an object of a class, `object`, a function value, any array, a number that may be null */
     def is_reference() : _int64 {
-        return is_array == 1 || kind == RT_CLASS || kind == RT_OBJECT || kind == RT_FUNCTION || kind == RT_NULL;
+        return is_array == 1 || kind == RT_CLASS || kind == RT_OBJECT || kind == RT_FUNCTION || kind == RT_NULL || is_nullable_number();
     }
 
     /**

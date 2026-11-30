@@ -16,7 +16,7 @@ released (`##### Version 0.5.15 (<date>)`, with the version lines at its end) an
 version has no section here, or while "Current development" still holds lines.
 
 ##### Current development (not released)
-    Since 0.5.14. In the sources: compiler 0.5.29, runtime 4.0.15r19.
+    Since 0.5.14. In the sources: compiler 0.5.33, runtime 4.0.16r19.
 
     # The compiler
         * The standard library to build with is named outright: `-stdlib <folder>` on the command
@@ -147,6 +147,50 @@ version has no section here, or while "Current development" still holds lines.
           writes the function, or take the function out
 
     # Standard library (after the lines above)
+        * FASTER, VM: a lock (`lock(x) { }`) finds its object in a hash table. It walked a list
+          of every object that had ever been locked: 45 ns for the only one, 38,000 ns with
+          20,000 others alive, 174,000 ns when each lock was of a new object - now 45 to 140 ns
+          whatever else is locked. Coroutines lock their job: 20,000 `launch` went from 75 ms
+          to 32, 20,000 `async` + `await` from 79 ms to 48
+        * FASTER, VM: after a full collection the free memory is handed out chunk by chunk, the
+          emptiest chunks first and in the order of the addresses. A program that had freed
+          many old objects ran up to 4.6 times slower for the rest of its run (new objects
+          landed all over the heap); it runs as before the collection now, and the pause of
+          the collection is no longer
+        * FASTER: a number put behind a text (`"key" + i`, `"" + 2.5`) and `io_strings.parse_int`
+          are one call of the VM each (interrupts 0x6d, 0x6e, 0x6f; runtime
+          interrupts/text_numbers.cpp): about twice as fast, and `parse_int` is exact up to
+          18 digits (it counted in decimals)
+        * `benchmark/sweep`: twenty small benchmarks and eleven math functions against
+          JavaScript, each run for at least five seconds (`bash benchmark/sweep/run.sh`)
+        * FIXED: `x as shape?` threw when `x` was null. A cast to a type that may be null now
+          gives null for null (an object is still tested); `x as shape` still throws for null
+        * NUMBERS THAT MAY BE NULL: `_int64?`, `decimal?`, `bool?` (and the other number types
+          with `?`) are types - `count : _int64? = null;`, `found ?: 0`, `found!!`,
+          `found == null`, `found == 3` (by value). E0355 is gone. A plain number stays a plain
+          number; one that may be null is carried in an object of the library that no program
+          can name or reach (std nullable_whole / nullable_decimal, `local` to their file): it
+          has no members, is not an `object`, is not cast or tested with `is` (E0726), and
+          reflection hands out the number. Not there: arrays of them (`list<_int64?>`)
+        * so generic code written with `T?` takes plain numbers: `list<_int64>`, `list<decimal>`,
+          `list<bool>` work, with `first_or_null()`, `find { }`, `at_or_null(i)` and the rest
+          giving `_int64?`
+        * ATOMICS REWRITTEN, WITHOUT LOCKS: `atomic_int`, `atomic_decimal`, `atomic_bool`,
+          `atomic_ref<t>` (std.io). `read`, `write`, `exchange` (gives the value from before),
+          `compare_and_set`, `update { }`, and for numbers `add`, `subtract`, `increment`,
+          `decrement`, `raise_to`, `lower_to` (each gives the NEW value); `toggle` for the bool;
+          the operators `++ -- += -= == != < <= > >= = !`. Each is one step of the processor
+          through two new VM calls (interrupts 0x6b, 0x6c; runtime interrupts/atomics.cpp), on
+          x64 and ARM - no lock is taken
+        * REMOVED: `atomic<t>` (it held a number object and was not atomic across `a = a + 1`),
+          `atomic_counter` (`atomic_int` takes its place; `fetch_add` is `add(n) - n`), and
+          `atomic_ref.value` / `write(block)` (`read`, `write`, `update { }`)
+        * `realloc` and `copy` take a `bool[]`
+        * `expect(a == b)` shows both sides when it fails (also != < <= > >=, for two numbers,
+          two bools or two texts): "expected left == right / left: 2 / right: 3" where it said
+          "expected true, but was false". The compiler binds such a call as the library's
+          `expect_compared(left, right, operation)`; each side is still worked out once, and
+          any other condition is the call it was (compiler: calls/expect_sides.sharp)
         * std.testing `test_network()` covers sockets too, each with a pretend server of its own
           and the same two sides in every block (`it.request`: what the program sent,
           `it.respond`: what it gets back, or `.close()` / `.drop()`):

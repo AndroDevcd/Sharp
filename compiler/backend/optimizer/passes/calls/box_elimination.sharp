@@ -237,7 +237,7 @@ def slot_of_field(code: ir_function, fields: list<sharp_declaration>, slots: num
 def kind_of_field(field: sharp_declaration) : _int64 {
     if(field.kind != D_FIELD) { return SLOT_REF; }
     type := (field as sharp_field).value_type;
-    if(type == null || type!!.is_array == 1) { return SLOT_REF; }
+    if(type == null || type!!.is_array == 1 || type!!.is_nullable == 1) { return SLOT_REF; }
     if(type!!.kind == RT_INTEGER) { return SLOT_INT; }
     if(type!!.kind == RT_DECIMAL) { return SLOT_DEC; }
     return SLOT_REF;

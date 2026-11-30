@@ -4,7 +4,7 @@ import (
     std.io
 )
 
-count := new atomic_counter();          // a number several threads may change at once
+count := new atomic_int();              // a number several threads may change at once
 
 def count_up(args: object[]) : int {
     for(i : decimal = 0; i < 1000; i++) {
@@ -15,8 +15,8 @@ def count_up(args: object[]) : int {
 
 /**
  * Two threads add to the same number. With a plain number some additions
- * would be lost; an atomic_counter makes each one whole. (For an object
- * shared between threads there is atomic_ref<t>.)
+ * would be lost; an atomic_int makes each one whole, without a lock. (There
+ * are atomic_decimal and atomic_bool too, and atomic_ref<t> for an object.)
  */
 def main() {
     first := new thread("counter 1", count_up);

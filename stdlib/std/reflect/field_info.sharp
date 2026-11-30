@@ -89,7 +89,30 @@ class field_info {
     /** the field's value in `target` (null for a static field): an object, an array or null; a number in its number class */
     def read(target: object?) : object? {
         allowed("reading");
-        return reflect_vm.read(owner.id, place, target);
+        return shown(reflect_vm.read(owner.id, place, target));
+    }
+
+    /**
+     * A field that holds a number that may be null (`count : _int64?`) holds
+     * null or an object of the library that carries the number - an object no
+     * program gets to see. What is handed out is the number in its number
+     * class: a `long` for a whole number (and for a bool: 0 or 1), a `double`
+     * for a decimal.
+     */
+    private static def shown(held: object?) : object? {
+        if(held == null) { return null; }
+        said := reflect.type_of(held);
+        if(said.is_array) { return held; }
+        carried_in : class_info? = said.class_of();
+        if(carried_in == null) { return held; }
+        if(carried_in!!.full_name == "std#nullable_whole") {
+            whole : _int64 = carried_in!!.field("value")!!.number(held);
+            return new long(whole) as object;
+        }
+        if(carried_in!!.full_name == "std#nullable_decimal") {
+            return new double(carried_in!!.field("value")!!.number(held)) as object;
+        }
+        return held;
     }
 
     /** the number in a number field of `target`; throws reflect_exception for a field that holds no number */
@@ -118,7 +141,7 @@ class field_info {
             return "" + whole;
         }
         allowed("reading");
-        held : object? = reflect_vm.read(owner.id, place, target);
+        held : object? = shown(reflect_vm.read(owner.id, place, target));
         if(held == null) { return null; }
         if(type.is_text) { return held as string; }
         said := reflect.type_of(held);

@@ -161,6 +161,15 @@ static const interrupt_row interrupt_rows[] = {
     { OP_REFLECT_PUT,           "reflect_put",          op_reflect_put },
     { OP_REFLECT_SPREAD,        "reflect_spread",       op_reflect_spread },
     { OP_REFLECT_BOX,           "reflect_box",          op_reflect_box },
+
+    // ---- atomics.cpp
+    { OP_ATOMIC_NUMBER,         "atomic_number",        op_atomic_number },
+    { OP_ATOMIC_REFERENCE,      "atomic_reference",     op_atomic_reference },
+
+    // ---- text_numbers.cpp
+    { OP_TEXT_PLUS_WHOLE,       "text_plus_whole",      op_text_plus_whole },
+    { OP_TEXT_PLUS_DECIMAL,     "text_plus_decimal",    op_text_plus_decimal },
+    { OP_PARSE_WHOLE,           "parse_whole",          op_parse_whole },
 };
 
 //

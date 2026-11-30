@@ -178,4 +178,13 @@ void op_reflect_put(Int interrupt);
 void op_reflect_spread(Int interrupt);
 void op_reflect_box(Int interrupt);
 
+// atomics.cpp - one value read and changed by many threads without a lock
+void op_atomic_number(Int interrupt);
+void op_atomic_reference(Int interrupt);
+
+// text_numbers.cpp - a number put behind a text, a whole number read out of one
+void op_text_plus_whole(Int interrupt);
+void op_text_plus_decimal(Int interrupt);
+void op_parse_whole(Int interrupt);
+
 #endif //SHARP_INTERRUPT_INTERNAL_H

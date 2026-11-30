@@ -116,6 +116,10 @@ def operation_with_left(context: analysis_context, node: _int64, left_value: bou
     }
 
     type : resolved_type = left.type;
+    // a number that may be null (`_int64?`) on either side of a number: it is compared, and nothing else (equality.sharp)
+    if(type.is_nullable_number() || (type.is_number() && right.type.is_nullable_number())) {
+        return nullable_number_operation(context, node, operation, left, right);
+    }
     if(type.is_number()) { return number_operation(context, node, operation, left, right); }
     if(type.kind == RT_NULL) {
         help := "";

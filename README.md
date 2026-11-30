@@ -22,6 +22,7 @@ This repository contains the compiler, the VM, the standard library, and the doc
 - **Dependency injection built-in:** Write `inject`, bind it in a `component`, and you're done. No framework, no container.
 - **Mocks without the boilerplate:** `mock<mailer>()` is all it takes. The compiler writes the class.
 - **Testing out of the box:** `std.testing` comes with the language, so there's nothing to install or configure.
+- **Tests without the outside world:** one line puts the disk, the clock or the network in the test's hands. The code under test doesn't change.
 - **GUI apps in about 30 lines:** `std.guikit` is ready when you are. Change the state and the screen follows.
 - **Concurrency that scales:** Coroutines and channels run thousands of tasks on just a few threads.
 - **Modern by default:** Null safety, generics, closures and type inference from line one.
@@ -139,9 +140,105 @@ signing_up
 all 1 tests passed
 ```
 
-### Swap any dependency from a test
+### Test code that touches the outside world
 
-Replace anything a class injects, without touching the class.
+Most languages make you redesign your code before you can test it: an interface for the clock, a wrapper for files, a client you can inject. In Sharp the code stays as it is. One line in the test takes over the disk, the clock or the network until the test ends.
+
+```javascript
+mod app;
+
+import ( std.testing, std.io, std.net, std.time )
+
+class rate { value : decimal = 0; }
+
+// ---- the program: it reads the network, the clock and the disk. Nothing in it knows about tests.
+class exchange_rates base http_service {
+    exchange_rates() { base_url("https://api.rates.example"); }
+
+    def euro() : decimal { return GET<rate>("/latest/{code}") { path("code", "EUR"); }.value; }
+}
+
+def save_report() {
+    line := "EUR " + new exchange_rates().euro() + " at " + utc_mills();
+    new file("report.txt").write_text(line);
+}
+
+// ---- the test: the network, the clock and the disk are the test's
+def main() {
+    tests("report") {
+        test("the rate and the time are written down") {
+            net := test_network();                      // no request leaves the program
+            files := test_files();                      // every file lives in memory
+            test_time(1764547200000);                   // the time stands still
+
+            net.server("https://api.rates.example").GET("/latest/{code}") {
+                note("asked for", it.request.path("code"));
+                answer := new rate();
+                answer.value = 1.08;
+                it.respond.json(answer);
+            };
+
+            save_report();                              // the program's own code, unchanged
+
+            expect(files.text("report.txt")).should_be("EUR 1.08 at 1764547200000");
+            expect(net.requests().size() == 1);
+        };
+
+        test("no network: nothing is written") {
+            files := test_files();
+            test_network().offline();
+
+            expect_throws<http_exception>() { save_report(); };
+            expect(files.has("report.txt") == false);
+        };
+    };
+    finish_tests();
+}
+```
+
+```
+report
+  ok    the rate and the time are written down
+          - asked for: EUR
+  ok    no network: nothing is written
+
+all 2 tests passed
+```
+
+Nothing touched the disk, the real clock or the internet, and everything is back to normal when each test ends. The same one line exists for the rest of the system:
+
+| In a test | What it takes over |
+|---|---|
+| `test_files()` | Every `file` and `file_stream` lives in memory. `files.fail_writes()` is a full disk. |
+| `test_time()` | The clock stands still until the test moves it: `time.advance_minutes(5)`. |
+| `test_random()` | The numbers are the test's: `test_random({ 2, 3, 4 })`. |
+| `test_environment()` | Environment variables, without touching the real ones. |
+| `test_programs()` | `process.run("git status")` answers what the test says; nothing is started. |
+| `test_signals()` | `keys.interrupt()` is Ctrl+C, pressed by the test. |
+| `test_network()` | Pretend servers for HTTP, TCP, UDP and web sockets, with `net.offline()`, timeouts and dropped connections. |
+
+In a pretend server's block, `it.request` is what your program sent and `it.respond` is what it gets back. That holds for an HTTP route, a TCP line, a datagram and a web socket message alike. [examples/testing/network](examples/testing/network/src/main.sharp) tests all four.
+
+**Failures that say what happened.** A check shows both sides, and a request the test didn't expect fails with the line to write:
+
+```
+  FAIL  the basket has three items
+        expected left == right
+        left:   2
+        right:  3
+```
+
+```
+the test did not say what `POST https://api.rates.example/orders` answers: the server at
+https://api.rates.example has no route for it. Write, before the request is sent:
+hub.POST("/orders") { it.respond.text("..."); };
+```
+
+**Run what you're working on.** `-test-only checkout` runs one group by the end of its name, and `note(...)` puts a line of your own under a test, in the console and in the editor.
+
+### Swap a dependency of your own
+
+The same switch works for your own classes: replace anything a class injects, without touching the class.
 
 ```javascript
 mod app;

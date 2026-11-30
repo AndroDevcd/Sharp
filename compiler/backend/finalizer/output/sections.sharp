@@ -115,6 +115,7 @@ def write_type(out: byte_buffer, type: resolved_type?, layout: program_layout) {
     }
     found : resolved_type = type!!;
     kind : _int64 = found.kind;
+    if(found.is_nullable_number()) { kind = RT_OBJECT; }       // carried as a reference
     if(kind == RT_INTEGER) { out.int32(integer_type_number(found)); }
     else if(kind == RT_DECIMAL) { out.int32(VM_TYPE_DECIMAL); }
     else if(kind == RT_NIL) { out.int32(VM_TYPE_NIL); }
@@ -250,6 +251,7 @@ def type_without_array(out: byte_buffer, type: resolved_type?, layout: program_l
     }
     found : resolved_type = type!!;
     kind : _int64 = found.kind;
+    if(found.is_nullable_number()) { kind = RT_OBJECT; }       // carried as a reference
     if(kind == RT_INTEGER) { out.int32(integer_type_number(found)); }
     else if(kind == RT_DECIMAL) { out.int32(VM_TYPE_DECIMAL); }
     else if(kind == RT_CLASS && found.class_of != null && found.class_of!!.kept == 1 && found.class_of!!.address >= 0) {

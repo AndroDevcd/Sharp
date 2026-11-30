@@ -202,7 +202,8 @@ def check_constraints(prog: sharp_program, blueprint: sharp_class, instance: sha
 /** is a type argument what `T base wanted` asks for? What cannot be decided counts as fine. */
 def satisfies_constraint(prog: sharp_program, given: resolved_type, wanted: resolved_type) : _int64 {
     if(wanted.is_error() || wanted.is_open() || given.is_error() || given.is_open()) { return 1; }
-    if(wanted.kind == RT_OBJECT) { return given.is_reference(); }    // `T base object`: anything that is not a plain number
+    // `T base object`: anything that is not a number - also not one that may be null (`_int64?`), which is no object
+    if(wanted.kind == RT_OBJECT) { return given.is_reference() && !given.is_nullable_number(); }
     if(wanted.kind != RT_CLASS) { return same_resolved_type(given.as_non_null(), wanted.as_non_null()); }
     if(given.kind != RT_CLASS || given.is_array != wanted.is_array) { return 0; }
     // a class whose own base was not found (E0301): what it inherits is not known, so it is not judged

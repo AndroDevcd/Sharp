@@ -147,8 +147,9 @@ def call_fits(code: ir_function, made: ir_instruction) : _int64 {
 
 /** the kind of slot a value of this type lives in (the same rule as generation's `slot_kind_of`) */
 def kind_of_type(type: resolved_type) : _int64 {
-    if(type.is_array == 0 && type.kind == RT_INTEGER) { return SLOT_INT; }
-    if(type.is_array == 0 && type.kind == RT_DECIMAL) { return SLOT_DEC; }
+    // (a number that may be null, `_int64?`, is carried as a reference)
+    if(type.is_array == 0 && type.is_nullable == 0 && type.kind == RT_INTEGER) { return SLOT_INT; }
+    if(type.is_array == 0 && type.is_nullable == 0 && type.kind == RT_DECIMAL) { return SLOT_DEC; }
     return SLOT_REF;
 }
 

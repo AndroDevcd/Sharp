@@ -302,6 +302,7 @@ def local_kind_of(type: resolved_type) : _int64 {
         if(type.kind == RT_INTEGER && type.is_bool_type == 1) { return LOCAL_BOOL_ARRAY; }
         return LOCAL_OBJECT;
     }
+    if(type.is_nullable_number()) { return LOCAL_OBJECT; }
     if(type.kind == RT_DECIMAL) { return LOCAL_DECIMAL; }
     if(type.kind == RT_CLASS && type.class_of != null
        && type.class_of!!.name == "string" && type.class_of!!.owner == null && type.class_of!!.module.name == "std") {

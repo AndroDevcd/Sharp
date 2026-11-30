@@ -561,7 +561,19 @@ class io_strings {
      * including "" and text with spaces around the number.
      */
     static def parse_int(s: string) : decimal {
-        if(!is_int(s)) {
+        // the VM reads it (runtime interrupts/text_numbers.cpp): 1 it is a whole number, 2 one of
+        // more than 18 digits (counted below, in decimals), 0 it is none
+        characters : _int8[]? = s.data;
+        whole : _int64 = 0;
+        kind : _int64 = 0;
+        asm {
+            pushl [characters]
+            int 0x6f
+            smovr2 [whole], ebx
+            smovr2 [kind], ecx
+        }
+        if(kind == 1) { return whole; }
+        if(kind == 0) {
             throw new number_format_exception("not a whole number: \"" + s + "\"");
         }
         n : decimal = sizeof(s.data);

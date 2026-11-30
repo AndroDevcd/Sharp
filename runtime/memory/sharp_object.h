@@ -277,6 +277,7 @@ inline void copy_object(object *to, object *from) {
 #define POOL_BLOCK_BYTES(c) (16 + 16 * (size_t)(c))
 void pool_give_back(void **lists);         // a thread ends: its free blocks go to the shared lists
 void pool_free_swept(sharp_object *o);     // called by the sweep for every dead object
+void pool_sweep_begins(bool full);         // before the sweep of a collection (`full`: old objects are freed too)
 void pool_sweep_done();                    // ... and once when the sweep is over
 sharp_object* create_object(sharp_class* sc, bool unsafe = false);
 sharp_object* create_object(sharp_class* sc, Int size, bool unsafe = false);

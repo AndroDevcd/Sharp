@@ -981,6 +981,7 @@ static void collect(bool full) {
 
         mark_everything_reachable();
 
+        pool_sweep_begins(full);
         if(full) sweep_old_objects();
         sweep_young_list();
         pool_sweep_done();

@@ -49,13 +49,70 @@ def expect(value: string) : text_check {
 
 /**
  * The condition must hold: expect(basket.is_empty()); expect(a == b);
- * Checked at once - there is no should_... after it. For two numbers or two
- * texts, expect(a).should_be(b) says more when it fails: it shows both.
+ * Checked at once - there is no should_... after it. A comparison of two
+ * numbers, two bools or two texts shows both sides when it fails
+ * (expect_compared below); any other condition can only say it was false.
  */
 def expect(condition: bool) {
     if(!condition) {
         throw new test_failure("expected true\nbut was  false");
     }
+}
+
+/**
+ * NOT WRITTEN BY HAND: what the compiler calls for `expect(a == b)` - and
+ * for != < <= > >= - when the two sides are numbers, bools or texts, so that
+ * a failure can show both:
+ *
+ *      expect(basket.count() == 3);
+ *
+ *      expected left == right
+ *      left:   2
+ *      right:  3
+ *
+ * `operation`: 1 ==, 2 !=, 3 <, 4 <=, 5 >, 6 >=.
+ */
+def expect_compared(left: decimal, right: decimal, operation: _int64) {
+    held : bool = false;
+    if(operation == 1) { held = left == right; }
+    else if(operation == 2) { held = left != right; }
+    else if(operation == 3) { held = left < right; }
+    else if(operation == 4) { held = left <= right; }
+    else if(operation == 5) { held = left > right; }
+    else if(operation == 6) { held = left >= right; }
+    if(!held) { throw new test_failure(compared_message(operation, "" + left, "" + right)); }
+}
+
+def expect_compared(left: bool, right: bool, operation: _int64) {
+    held : bool = left == right;
+    if(operation == 2) { held = left != right; }
+    if(!held) { throw new test_failure(compared_message(operation, truth_word(left), truth_word(right))); }
+}
+
+def expect_compared(left: string, right: string?, operation: _int64) {
+    held : bool = left == right;
+    if(operation == 2) { held = left != right; }
+    if(held) { return; }
+    if(right == null) { throw new test_failure(compared_message(operation, "\"" + left + "\"", "null")); }
+    throw new test_failure(compared_message(operation, "\"" + left + "\"", "\"" + right!! + "\""));
+}
+
+local def truth_word(value: bool) : string {
+    if(value) { return "true"; }
+    return "false";
+}
+
+local def comparison_sign(operation: _int64) : string {
+    if(operation == 2) { return "!="; }
+    if(operation == 3) { return "<"; }
+    if(operation == 4) { return "<="; }
+    if(operation == 5) { return ">"; }
+    if(operation == 6) { return ">="; }
+    return "==";
+}
+
+local def compared_message(operation: _int64, left: string, right: string) : string {
+    return "expected left " + comparison_sign(operation) + " right\nleft:   " + left + "\nright:  " + right;
 }
 
 /** ... with words of your own in front of a failure, for a test that checks several things: expect(a == b, "the same object"); */

@@ -1,0 +1,57 @@
+mod std;
+
+/**
+ * A NUMBER THAT MAY BE NULL: `_int64?`, `decimal?`, `bool?`
+ *
+ *      found : _int64? = numbers.first_or_null();
+ *      if(found == null) { ... }
+ *      count : _int64 = found ?: 0;            // the number, or 0 when there is none
+ *      count = found!!;                        // the number; nullptr_exception when there is none
+ *
+ * A plain number has no room for "no value": every pattern of its bits is a
+ * number. So a number that may be null is carried as a REFERENCE - null, or
+ * one of the two small objects below, which hold the number. The compiler
+ * makes one where a number is given to a `number?`, and takes the number
+ * out again at `!!` and `?:`. `_int64` itself stays a plain number: nothing
+ * changes for code that never writes the `?`.
+ *
+ * NOT WRITTEN BY HAND, AND NOT NAMEABLE: the classes are `local` to this
+ * file, so no program can declare one, make one, reach `value`, or tell a
+ * `_int64?` from a number that happens to be there. To a program, a
+ * `number?` has no members at all; it compares by its VALUE (`a == b`: both
+ * null, or the same number), never by which object carries it; and once
+ * made, an object here is never changed.
+ *
+ *      Kotlin comparison: `Int?`, which is a java.lang.Integer under an
+ *      `Int`; Swift: `Int?`; C#: `int?` (Nullable<int>).
+ */
+
+/** carries a whole number of any size, and a bool (0 or 1) */
+local class nullable_whole {
+    value : _int64 = 0;
+
+    /** `a == b` of two whole numbers that may be null: both null, or the same number */
+    static def same(first: nullable_whole?, second: nullable_whole?) : bool {
+        if(first == null || second == null) { return first == null && second == null; }
+        return first!!.value == second!!.value;
+    }
+
+    /** `a != b` */
+    static def differ(first: nullable_whole?, second: nullable_whole?) : bool {
+        return !same(first, second);
+    }
+}
+
+/** carries a decimal */
+local class nullable_decimal {
+    value : decimal = 0;
+
+    static def same(first: nullable_decimal?, second: nullable_decimal?) : bool {
+        if(first == null || second == null) { return first == null && second == null; }
+        return first!!.value == second!!.value;
+    }
+
+    static def differ(first: nullable_decimal?, second: nullable_decimal?) : bool {
+        return !same(first, second);
+    }
+}

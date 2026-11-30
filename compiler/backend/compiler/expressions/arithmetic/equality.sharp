@@ -36,6 +36,54 @@ import (
  *      `compile_function_value_comparison` in binary/binary_expression.cpp.
  */
 
+/**
+ * A NUMBER THAT MAY BE NULL (`_int64?`, `decimal?`, `bool?`) on one side or both:
+ *
+ *      found == null       is there a number?            (a null test, like any other)
+ *      found == 3          the same VALUE: false when found is null
+ *      found == other      both null, or the same number
+ *
+ * Never "the same object": what carries the number is not the program's to
+ * see, so two numbers that may be null are equal exactly when a reader would
+ * say so. The comparison is the library's (std nullable_whole.same / differ;
+ * nullable_decimal's), with both sides as the type of the one that may be null.
+ *
+ * Nothing else is defined on it - `found + 1`, `found < 3` are refused
+ * (E0511) with the way out: take the number first (`found!!`, `found ?: 0`).
+ */
+def nullable_number_operation(context: analysis_context, node: _int64, operation: _int64, left: bound_expression,
+                              right: bound_expression) : bound_expression {
+    error_type : resolved_type = context.session.types.error_type;
+    if(operation != P_EQEQ && operation != P_NOTEQ) {
+        which : bound_expression = left;
+        if(!left.type.is_nullable_number()) { which = right; }
+        report_operands_do_not_fit(context, node, left, right, "a number that may be null can be compared with `==` and `!=`; "
+            + "every other operator needs the number itself",
+            "take the number first: `" + source_text_of(context, which.node) + "!!` (throws when it is null) or `"
+            + source_text_of(context, which.node) + " ?: 0` (a number to use instead)");
+        return new bound_error(context.unit, node, error_type);
+    }
+    if(right.type.kind == RT_NULL) { return null_test(context, node, operation, left, right); }
+
+    compared_as : resolved_type = left.type;
+    if(!compared_as.is_nullable_number()) { compared_as = right.type; }
+    first := convert(context, left, compared_as, "a `" + compared_as.to_text() + "`");
+    second := convert(context, right, compared_as, "a `" + compared_as.to_text() + "`");
+    if(first.type.kind == RT_ERROR || second.type.kind == RT_ERROR) { return new bound_error(context.unit, node, error_type); }
+
+    name : string = "same";
+    if(operation == P_NOTEQ) { name = new string("differ"); }
+    box : sharp_class? = context.session.known.nullable_box_of(compared_as);
+    if(box == null) { return new bound_error(context.unit, node, error_type); }
+    functions := operator_functions(context, box!!, name);
+    if(functions.size() == 0) { return new bound_error(context.unit, node, error_type); }
+
+    call := new bound_call(context.unit, node, functions.at(0), null, context.session.types.bool_type);
+    call.add_argument(first);
+    call.add_argument(second);
+    return call;
+}
+
 /** `left == null` / `left != null` */
 def null_test(context: analysis_context, node: _int64, operation: _int64, left: bound_expression, right: bound_expression) : bound_expression {
     return new bound_binary(context.unit, node, operation, left, right, OPERANDS_NULL_TEST, context.session.types.bool_type);

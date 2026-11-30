@@ -9,6 +9,7 @@ import (
     backend.types.program,
     backend.types.type_system,
     backend.types.typed_tree,
+    backend.postprocessor.members,
     backend.compiler.context
 )
 
@@ -81,6 +82,7 @@ def find_conversion(session: analysis_session, from: resolved_type, to: resolved
     if(to.kind == RT_NIL || to.kind == RT_NULL) { return refused(from, to, WHY_UNRELATED); }
     if(from.kind == RT_NULL) { return conversion_of_null(from, to); }
     if(from.is_number()) { return conversion_of_number(session, from, to, allow_construction); }
+    if(from.is_nullable_number() || to.is_nullable_number()) { return conversion_of_nullable_number(from, to); }
     if(to.is_number()) { return refused(from, to, WHY_OBJECT_TO_NUMBER); }
 
     // both are references now: objects, arrays, function values
@@ -128,12 +130,57 @@ def conversion_of_number(session: analysis_session, from: resolved_type, to: res
                          allow_construction: _int64) : conversion {
     if(to.is_boolean() && !from.is_boolean()) { return refused(from, to, WHY_NUMBER_TO_BOOL); }
     if(to.is_number()) { return accepted(CONV_NUMERIC, from, to, 1); }
+    if(to.is_nullable_number()) { return boxed(session, from, to); }
     if(to.is_array == 1) { return refused(from, to, WHY_ARRAY); }
     if(allow_construction == 1) {
         built := conversion_by_construction(session, from, to);
         if(built != null) { return built!!; }
     }
     return refused(from, to, WHY_NUMBER_TO_OBJECT);
+}
+
+/**
+ * A plain number given to a number that may be null: `count : _int64? = 5;`.
+ * It becomes the plain type first (as between two plain numbers), and an
+ * object of the library is made to carry it (CONV_BOX).
+ */
+def boxed(session: analysis_session, from: resolved_type, to: resolved_type) : conversion {
+    plain : resolved_type = to.as_non_null();
+    if(plain.is_boolean() && !from.is_boolean()) { return refused(from, to, WHY_NUMBER_TO_BOOL); }
+    box : sharp_class? = session.known.nullable_box_of(to);
+    if(box == null) { return refused(from, to, WHY_NUMBER_TO_OBJECT); }
+    holder := find_field(session.prog, box!!, "value");
+    if(holder == null) { return refused(from, to, WHY_NUMBER_TO_OBJECT); }
+
+    answer := accepted(CONV_BOX, from, to, 2);
+    answer.field = holder;
+    if(from != plain) { answer.inner = accepted(CONV_NUMERIC, from, plain, 1); }
+    return answer;
+}
+
+/**
+ * A number that may be null on one side, and not a plain number on the other
+ * (that is conversion_of_number). It is only ever a number that may be null:
+ *
+ *      _int64? to _int64       refused: only the `?` is in the way (`!!`, `?:`)
+ *      _int32? to _int64?      the same object carries both: nothing to do. (Whole
+ *                              numbers only, and never to a smaller one.)
+ *      _int64? to object, to a class; an object to _int64?     refused: what carries
+ *                              the number is not an object a program gets to hold
+ */
+def conversion_of_nullable_number(from: resolved_type, to: resolved_type) : conversion {
+    if(from.is_nullable_number() && to.is_number()) {
+        answer := refused(from, to, WHY_NULLABLE);
+        answer.only_nullable_in_the_way = 1;
+        return answer;
+    }
+    if(from.is_nullable_number() && to.is_nullable_number()) {
+        both_whole : _int64 = from.kind == RT_INTEGER && to.kind == RT_INTEGER && from.is_bool_type == to.is_bool_type;
+        if(both_whole == 1 && to.bits >= from.bits) { return accepted(CONV_TO_NULLABLE, from, to, 1); }
+        return refused(from, to, WHY_UNRELATED);
+    }
+    if(from.is_nullable_number()) { return refused(from, to, WHY_NUMBER_TO_OBJECT); }
+    return refused(from, to, WHY_OBJECT_TO_NUMBER);
 }
 
 /**

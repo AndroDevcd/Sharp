@@ -46,8 +46,8 @@ def report_no_conversion(context: analysis_context, value: bound_expression, how
                           node);
         d.with_label("`null` given to `" + to.to_text() + "`");
         if(to.is_number()) {
-            d.with_note("a plain number is never null; only objects and arrays can be");
-            d.with_help("use a number, or the class `" + box_name_of(to) + "?` when \"no value\" must be possible");
+            d.with_note("a plain number is never null: every pattern of its bits is a number");
+            d.with_help("use a number, or declare it as `" + to.to_text() + "?` when \"no number\" must be possible");
         } else {
             d.with_note("a type holds null only when it is written with `?`");
             d.with_help("declare it as `" + to.to_text() + "?`");

@@ -109,6 +109,11 @@ enum interrupt_flag
     OP_MEMORY_HOOK = 0x68,           // ebx: a command of the out of memory hook, ecx: milliseconds; ebx: its answer (tgc_memory_hook)
     OP_WHOLE_TEXT = 0x69,            // ebx: a whole number, ecx: 1 when it is unsigned; push: its digits (never by way of a decimal)
     OP_CONSOLE_COLORS = 0x6a,        // cmt: 1 when what the program prints goes to a console that shows colours (termios.h)
+    OP_ATOMIC_NUMBER = 0x6b,         // pop: the cell (an array of one 8-byte number); ebx: the operation, ecx, egx: its values; ebx: the answer (atomics.cpp)
+    OP_TEXT_PLUS_WHOLE = 0x6d,       // pop: a text; ebx: a whole number, ecx: 1 when it is unsigned; push: the text with its digits behind it (text_numbers.cpp)
+    OP_TEXT_PLUS_DECIMAL = 0x6e,     // pop: a text; ebx: a decimal; push: the text with the number behind it, written the shortest way
+    OP_PARSE_WHOLE = 0x6f,           // pop: a text; ecx: 1 it is a whole number (ebx), 2 one of more than 18 digits, 0 it is none
+    OP_ATOMIC_REFERENCE = 0x6c,      // pop: the objects of the operation, then the cell (an array of one object); ebx: the operation; push / ebx: the answer
 };
 
 #endif //SHARP_VM_INTERRUPT_FLAG_H

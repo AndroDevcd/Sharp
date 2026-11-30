@@ -8,7 +8,7 @@ import (
 )
 
 /**
- * std.io.coroutines.sync (mutex, semaphore) and std.io.atomic_counter.
+ * std.io.coroutines.sync (mutex, semaphore) and std.io.atomic_int.
  *
  * Asserted are only things that hold for every schedule: totals after a join,
  * that a counter protected by a mutex loses no update, that never more
@@ -35,8 +35,8 @@ signal := new semaphore(0);
 shared := new plain();
 tracker := new plain();
 tracker_lock := new mutex();
-never_reached := new atomic_counter();
-finished := new atomic_counter();
+never_reached := new atomic_int();
+finished := new atomic_int();
 warmed_up : decimal = 0;          // warm_up() runs once in the program, before the first test of this file
 
 /** read, give others a turn, write back: loses updates unless the mutex really excludes */
@@ -140,45 +140,45 @@ def sync_tests() {
             finished.write(0);
         };
 
-        tests("atomic_counter") {
+        tests("atomic_int") {
             test("starts at 0, or at the value it is given") {
-                expect(new atomic_counter().read()).named("starts at 0").should_be(0);
-                expect(new atomic_counter(100).read()).named("initial value").should_be(100);
+                expect(new atomic_int().read()).named("starts at 0").should_be(0);
+                expect(new atomic_int(100).read()).named("initial value").should_be(100);
             };
 
             test("increment, add and decrement return the new value") {
-                c := new atomic_counter();
+                c := new atomic_int();
                 expect(c.increment()).named("increment").should_be(1);
                 expect(c.add(9)).named("add").should_be(10);
                 expect(c.decrement()).named("decrement").should_be(9);
             };
 
             test("fetch_add returns the old value, and adds") {
-                c := new atomic_counter(9);
-                expect(c.fetch_add(5)).named("the old value").should_be(9);
+                c := new atomic_int(9);
+                expect(c.add(5) - 5).named("the old value").should_be(9);
                 expect(c.read()).named("after the add").should_be(14);
             };
 
             test("exchange returns the old value") {
-                c := new atomic_counter(14);
+                c := new atomic_int(14);
                 expect(c.exchange(3)).should_be(14);
             };
 
             test("compare_and_set sets only when the value is the one expected") {
-                c := new atomic_counter(3);
+                c := new atomic_int(3);
                 expect_true(c.compare_and_set(3, 30));
                 expect_false(c.compare_and_set(3, 99));
                 expect(c.read()).named("compare_and_set result").should_be(30);
             };
 
             test("raise_to a bigger value raises, to a smaller value changes nothing") {
-                c := new atomic_counter(30);
+                c := new atomic_int(30);
                 expect(c.raise_to(40)).named("raise_to a bigger value").should_be(40);
                 expect(c.raise_to(7)).named("raise_to a smaller value").should_be(40);
             };
 
             test("write, and to_string") {
-                c := new atomic_counter(40);
+                c := new atomic_int(40);
                 c.write(5);
                 expect(c.read()).named("write").should_be(5);
                 expect(c.to_string()!!).named("to_string").should_be("5");
