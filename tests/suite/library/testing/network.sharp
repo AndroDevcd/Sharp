@@ -1,0 +1,303 @@
+mod suite.library.testing.network;
+
+import ( std.testing, std.io, std.net, std.data )
+
+/**
+ * std.testing - test_network(): pretend servers (mock_http_server; in a route
+ * it.request and it.respond), asked by http.GET(...) and by an http_service;
+ * what was asked; what goes wrong.
+ */
+
+class user {
+    login : string = "";
+    name : string = "";
+}
+
+class new_user {
+    name : string = "";
+}
+
+/** a service as a program writes one: nothing in it knows about tests */
+class github base http_service {
+    github() {
+        base_url("https://api.github.com");
+        header("Accept", "application/vnd.github+json");
+    }
+
+    def user(name: string) : user { return GET<user>("/users/{name}") { path("name", name); }; }
+    def find(name: string) : user? { return GET_or_null<user>("/users/{name}") { path("name", name); }; }
+    def add(name: string) : user { return POST<user>("/users") { json("name", name); }; }
+    def search(words: string, page: _int64) : list<user> { return GET<list<user> >("/search") { query("q", words); query("page", page); }; }
+}
+
+def a_user(login: string, name: string) : user {
+    made := new user();
+    made.login = login;
+    made.name = name;
+    return made;
+}
+
+/** the message of the exception the block throws; "" when it throws none */
+def problem_of(body: ()()) : string {
+    try { body(); } catch(thrown: throwable) { return thrown.get_message() ?: ""; }
+    return "";
+}
+
+def network_tests() {
+    tests("network") {
+        // ---------------------------------------------------------------- routes answer
+        tests("routes") {
+            net : mock_network_hal;
+            hub : mock_http_server;
+            before_each {
+                net = test_network();
+                hub = net.server("https://api.github.com");
+                hub.GET("/users/{name}") {
+                    if(it.request.path("name") == "nobody") { it.respond.status(404).text("no such user"); }
+                    else { it.respond.json(a_user(it.request.path("name"), "The Octocat")); }
+                };
+            };
+
+            test("http.GET is answered by the route") {
+                answer := http.GET("https://api.github.com/users/octocat");
+                expect(answer.status).should_be(200);
+                expect(answer.reason).should_be("OK");
+                expect(answer.json().string_or("login", "")).should_be("octocat");
+                expect(answer.header("Content-Type")!!).should_be("application/json");
+                expect(answer.address).should_be("https://api.github.com/users/octocat");
+            };
+            test("a service is answered, typed, without being touched") {
+                me := new github().user("octocat");
+                expect(me.login).should_be("octocat");
+                expect(me.name).should_be("The Octocat");
+            };
+            test("text, a status, a header of the answer") {
+                hub.GET("/hello") { it.respond.status(203).header("X-From", "the test").text("hello"); };
+                answer := http.GET("https://api.github.com/hello");
+                expect(answer.status).should_be(203);
+                expect(answer.text()).should_be("hello");
+                expect(answer.header("X-From")!!).should_be("the test");
+            };
+            test("a route that says nothing answers 204") {
+                hub.DELETE("/users/{name}") { };
+                expect(http.DELETE("https://api.github.com/users/octocat").status).should_be(204);
+            };
+            test("a 404 is an answer, and null for the service's _or_null") {
+                answer := http.GET("https://api.github.com/users/nobody");
+                expect(answer.status).should_be(404);
+                expect(answer.text()).should_be("no such user");
+                expect(new github().find("nobody") == null);
+            };
+            test("a status that is not 2xx throws in a service, as on the network") {
+                hub.POST("/users") { it.respond.status(401).text("wrong password"); };
+                status : decimal = 0;
+                try { new github().add("ann"); } catch(failed: http_status_exception) { status = failed.status; }
+                expect(status).should_be(401);
+            };
+            test("the route reads the request: the body as an object, the query") {
+                hub.POST("/users") {
+                    wanted := it.request.body<new_user>();
+                    it.respond.status(201).json(a_user(wanted.name, "new"));
+                };
+                hub.GET("/search") {
+                    found := new list<user>();
+                    found.add(a_user(it.request.query("q")!!, "page " + it.request.query("page")!!));
+                    it.respond.json(found);
+                };
+                expect(new github().add("ann").login).should_be("ann");
+                found := new github().search("lamp", 2);
+                expect(found.size()).should_be(1);
+                expect(found.at(0).login).should_be("lamp");
+                expect(found.at(0).name).should_be("page 2");
+            };
+            test("HEAD is GET without the body") {
+                head := http.HEAD("https://api.github.com/users/octocat");
+                expect(head.status).should_be(200);
+                expect(sizeof(head.bytes())).should_be(0);
+            };
+            test("the route runs here and now: the next line sees what it did") {
+                seen : list<string> = new list<string>();
+                hub.PUT("/users/{name}") { seen.add(it.request.path("name")); };
+                http.PUT("https://api.github.com/users/ann");
+                expect(seen.size()).should_be(1);
+                expect(seen.at(0)).should_be("ann");
+            };
+            test("net.server gives the same server for the same address") {
+                again := net.server("https://api.github.com/");
+                again.GET("/later") { it.respond.text("added later"); };
+                expect(http.GET("https://api.github.com/later").text()).should_be("added later");
+            };
+        };
+
+        // ---------------------------------------------------------------- several servers, redirects
+        tests("servers") {
+            test("each address has its own server") {
+                net := test_network();
+                net.server("https://one.example").GET("/who") { it.respond.text("one"); };
+                net.server("https://two.example").GET("/who") { it.respond.text("two"); };
+                net.server("http://one.example:8080").GET("/who") { it.respond.text("one, plain, 8080"); };
+                expect(http.GET("https://one.example/who").text()).should_be("one");
+                expect(http.GET("https://two.example/who").text()).should_be("two");
+                expect(http.GET("http://one.example:8080/who").text()).should_be("one, plain, 8080");
+            };
+            test("an address with the first part of every path") {
+                net := test_network();
+                shop := net.server("https://shop.example/v2");
+                shop.GET("/products/{id}") { it.respond.text("product " + it.request.path("id")); };
+                expect(http.GET("https://shop.example/v2/products/7").text()).should_be("product 7");
+                expect(net.last().path()).should_be("/products/7");
+            };
+            test("a redirect is followed, also to another server") {
+                net := test_network();
+                net.server("https://old.example").GET("/page") { it.respond.redirect("https://new.example/page"); };
+                net.server("https://new.example").GET("/page") { it.respond.text("moved here"); };
+                moved := http.GET("https://old.example/page");
+                expect(moved.text()).should_be("moved here");
+                expect(moved.address).should_be("https://new.example/page");
+                expect(net.requests().size()).should_be(2);
+            };
+            test("a redirect can be handed back") {
+                net := test_network();
+                net.server("https://old.example").GET("/page") { it.respond.redirect("/other"); };
+                expect(http.GET("https://old.example/page") { it.follow_redirects(false); }.status).should_be(302);
+            };
+        };
+
+        // ---------------------------------------------------------------- what was asked
+        tests("asked") {
+            net : mock_network_hal;
+            before_each {
+                net = test_network();
+                hub := net.server("https://api.github.com");
+                hub.GET("/users/{name}") { it.respond.json(a_user(it.request.path("name"), "x")); };
+                hub.POST("/users") { it.respond.status(201).json(a_user("ann", "x")); };
+            };
+
+            test("last: the method, the path, a header the service set, the body") {
+                new github().add("ann");
+                expect(net.last().method()).should_be("POST");
+                expect(net.last().path()).should_be("/users");
+                expect(net.last().header("Accept")!!).should_be("application/vnd.github+json");
+                expect(net.last().header("Content-Type")!!).should_be("application/json");
+                expect(net.last().header("Host")!!).should_be("api.github.com");
+                expect(net.last().body_text()).should_be("{\"name\":\"ann\"}");
+                expect(net.last().body<new_user>().name).should_be("ann");
+            };
+            test("requests: all of them, in order") {
+                hub := new github();
+                hub.user("a");
+                hub.add("ann");
+                hub.user("b");
+                expect(net.requests().size()).should_be(3);
+                expect(net.requests().at(0).path()).should_be("/users/a");
+                expect(net.requests().at(2).path()).should_be("/users/b");
+            };
+            test("requests of one route") {
+                hub := new github();
+                hub.user("a");
+                hub.add("ann");
+                hub.user("b");
+                expect(net.requests("GET /users/{name}").size()).should_be(2);
+                expect(net.requests("POST /users").size()).should_be(1);
+                expect(net.requests("GET /users/b").size()).should_be(1);
+                expect(net.requests("DELETE /users").size()).should_be(0);
+            };
+            test("last before any request says so") {
+                expect(problem_of() { net.last(); }).should_contain("no request was sent yet");
+            };
+        };
+
+        // ---------------------------------------------------------------- what goes wrong
+        tests("wrong") {
+            net : mock_network_hal;
+            hub : mock_http_server;
+            before_each {
+                net = test_network();
+                hub = net.server("https://api.github.com");
+                hub.GET("/users/{name}") { it.respond.json(a_user(it.request.path("name"), "x")); };
+            };
+
+            test("offline: http_exception, and online again") {
+                net.offline();
+                expect_throws<http_exception>() { new github().user("a"); };
+                net.online();
+                expect(new github().user("a").login).should_be("a");
+            };
+            test("timeout: http_timeout, at once") {
+                hub.GET("/slow") { it.respond.timeout(); };
+                expect_throws<http_timeout>() { http.GET("https://api.github.com/slow"); };
+            };
+            test("drop: http_exception") {
+                hub.GET("/flaky") { it.respond.drop(); };
+                expect(problem_of() { http.GET("https://api.github.com/flaky"); }).should_contain("closed the connection");
+            };
+            test("a route written again replaces the one before (the group's answer, changed by one test)") {
+                hub.GET("/users/{name}") { it.respond.status(503); };
+                expect(http.GET("https://api.github.com/users/a").status).should_be(503);
+            };
+            test("a service's retry asks again after no answer") {
+                tries : list<string> = new list<string>();
+                hub.GET("/users/{name}") {
+                    tries.add("one");
+                    if(tries.size() < 3) { it.respond.drop(); }
+                    else { it.respond.json(a_user("ann", "third time")); }
+                };
+                patient := new github();
+                patient.retry(3, 1);
+                expect(patient.user("ann").name).should_be("third time");
+                expect(tries.size()).should_be(3);
+            };
+            test("a request to a server the test did not make fails, with the line to write") {
+                said := problem_of() { http.GET("https://elsewhere.example/x"); };
+                expect(said).should_contain("net.server(\"https://elsewhere.example\")");
+                expect(said).should_contain("hub.GET(\"/x\")");
+            };
+            test("a request no route is for fails, with the line to write") {
+                said := problem_of() { http.POST("https://api.github.com/session"); };
+                expect(said).should_contain("POST https://api.github.com/session");
+                expect(said).should_contain("hub.POST(\"/session\")");
+            };
+            test("a route for another method is not an answer either") {
+                expect(problem_of() { http.DELETE("https://api.github.com/users/a"); }).should_contain("hub.DELETE(\"/users/a\")");
+            };
+            test("what a route throws comes out of the request") {
+                hub.GET("/broken") { throw new illegal_state_exception("the test's own mistake"); };
+                expect(problem_of() { http.GET("https://api.github.com/broken"); }).should_be("the test's own mistake");
+            };
+            test("a service with an engine of its own is answered by the test too") {
+                own := new github();
+                own.use(new http_client());
+                expect(own.user("a").login).should_be("a");
+            };
+        };
+
+        // ---------------------------------------------------------------- it ends with the test
+        tests("after") {
+            test("the real network is back: nobody answers for the pretend server") {
+                expect(http.engine() is network_hal);
+            };
+        };
+
+        // ---------------------------------------------------------------- the program is a server itself
+        tests("own_server") {
+            test("this machine's own address goes out for real, the rest is answered by the test") {
+                net := test_network();
+                net.server("https://api.github.com").GET("/zen") { it.respond.text("keep it simple"); };
+
+                // the program's own server: a real one, which asks GitHub while it answers
+                mine := new http_server();
+                mine.GET("/motto") { it.text("github says: " + http.GET("https://api.github.com/zen").text()); };
+                port := mine.start(0, true);
+                said : string = "";
+                try {
+                    said = http.GET("http://127.0.0.1:" + port + "/motto").text();
+                } finally {
+                    mine.stop();
+                    http.use(new http_client());            // (no kept connection to the server that stopped)
+                }
+                expect(said).should_be("github says: keep it simple");
+                expect(net.requests().size()).should_be(1);     // only the one that went to GitHub
+            };
+        };
+    };
+}

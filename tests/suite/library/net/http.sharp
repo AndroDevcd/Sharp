@@ -3,7 +3,7 @@ mod suite.library.net.http;
 import ( std.testing, std.io, std.net, std.data, std.compress )
 
 /**
- * std.net: the HTTP client (http, http_client, http_service, fake_http, url,
+ * std.net: the HTTP client (http, http_client, http_service, the pretend server of a test, url,
  * http_headers) against a small HTTP server inside this program - a thread
  * with a tcp_server on this machine's own address, any free port.
  *
@@ -465,36 +465,39 @@ def test_with_the_server() {
     };
 }
 
-def test_fake() {
-    // a fake server: nothing is sent, so the port of the service is only a part of its address
-    tests("fake") {
-        fake : fake_http?;
+def test_pretend_server() {
+    // a pretend server (test_network): nothing is sent, so the port of the service is only a part of its address
+    tests("pretend") {
+        net : mock_network_hal;
         staff : people?;
         before_each {
-            fake = new fake_http();
-            fake!!.answer("GET", "/user/7", 200, "{\"id\":70,\"name\":\"fake ann\"}");
-            fake!!.answer("POST", "/echo", 500, "{\"error\":\"down\"}");
+            net = test_network();
+            there := net.server("http://127.0.0.1:4321");
+            there.GET("/user/{id}") {
+                if(it.request.number("id") != 7) { it.respond.status(404); }
+                else { it.respond.json(json_parser.parse("{\"id\":70,\"name\":\"fake ann\"}")); }
+            };
+            there.POST("/echo") { it.respond.status(500).json(json_parser.parse("{\"error\":\"down\"}")); };
             staff = new people(4321);
             staff!!.token = "t0ken";
-            staff!!.use(fake!!);
         }
 
-        test("fake: answers by its rules") { expect(staff!!.one(7).name).should_be("fake ann"); };
-        test("fake: remembers what was asked, and what it carried") {
+        test("pretend: answers by its routes") { expect(staff!!.one(7).name).should_be("fake ann"); };
+        test("pretend: remembers what was asked, and what it carried") {
             staff!!.one(7);
-            expect(fake!!.last().resolved_address()).should_be("http://127.0.0.1:4321/user/7");
-            expect(fake!!.last().headers.find("Authorization")!!).should_be("Bearer t0ken");
+            expect(net.last().path()).should_be("/user/7");
+            expect(net.last().header("Authorization")!!).should_be("Bearer t0ken");
         };
-        test("fake: no rule is 404") { expect_null(staff!!.find(9)); };
-        test("fake: a failing answer") {
+        test("pretend: a route's 404") { expect_null(staff!!.find(9)); };
+        test("pretend: a failing answer") {
             ann := staff!!.one(7);
             expect(failed_status() { staff!!.save(ann); }).should_be(500);
         };
-        test("fake: the count of requests") {
+        test("pretend: the count of requests") {
             ann := staff!!.one(7);
             staff!!.find(9);
             failed_status() { staff!!.save(ann); };
-            expect(fake!!.asked.size()).should_be(3);
+            expect(net.requests().size()).should_be(3);
         };
     };
 }
@@ -517,6 +520,6 @@ def http_tests() {
         test_headers_and_requests();
         test_with_the_server();
         test_nobody_there();
-        test_fake();
+        test_pretend_server();
     };
 }

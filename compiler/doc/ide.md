@@ -1062,6 +1062,7 @@ class's (a member added by `mutate`, an extension function).
 | `sig` | the signature as display text, ready for a tooltip: `name(a: t, b: t) : result` (no `: result` when it returns nothing). Constructors are named like the class; operators `operator+` | `name`, each parameter's `name` and `type.to_text()`, the `result` rule below |
 | `params[]` | `name`, and `type` (type id; absent for a parameter with no written type) | `parameters`: `name`, `type` (written) |
 | `result` | type id; **absent: returns nothing**; `-1`: unknown | `return_type` (written) when there is one; absent when `returns_nil`, or when there is neither a type nor an `expression`; for `def f() := value` the analysed `result_type` once it is known, else `-1` |
+| `self` | `true` for a function declared `: self` (it returns the object it was called on): on a value of a class below, the call's type is THAT class, not `result`. `result` is then the class the function is declared in, and `sig` ends `: self`; absent otherwise | `returns_self` |
 | `tparams` | the type parameters of a generic function (as for a class, without a bound); absent otherwise | `type_parameters` |
 | `operator` | `true` for `operator+`, `operator[]`... | `is_operator` |
 | `extension`, `extends` | `true` for a function added to its class from outside (`def string.shout()`), and the type id of the type written before the dot; both absent otherwise | `extension_of != null`; `extends` (written) |

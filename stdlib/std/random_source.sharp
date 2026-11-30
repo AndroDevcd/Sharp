@@ -1,0 +1,131 @@
+mod std;
+
+import (
+    platform.kernel,
+    std.di
+)
+
+/**
+ * WHERE RANDOM NUMBERS COME FROM: the one place the library asks for one.
+ *
+ * `rand()`, `rand_int(...)`, `rand_double(...)` and everything built on them
+ * (rand_range, rand_pick, rand_shuffle ...) ask a random_source. There are two:
+ *
+ *      random_hal        the runtime's generator: different on every run.
+ *                        What a program gets.
+ *      mock_random_hal   numbers a test decides. What a test puts in its place:
+ *                        dice := test_random();   (std.testing)
+ *
+ * Which one is decided by the component below (std.di), as for files
+ * (std.io, file_system) and the time (time_source).
+ */
+interface random_source {
+    /** a number in low .. high */
+    def number(low: decimal, high: decimal) : decimal;
+
+    /** a whole number in low .. high */
+    def whole(low: _int64, high: _int64) : _int64;
+
+    /** start the sequence again from `value`: the same seed gives the same numbers */
+    def seed(value: _int64);
+}
+
+/** the real one: the runtime's random number generator */
+class random_hal : random_source {
+    override def number(low: decimal, high: decimal) : decimal { return vm.random_double(low, high).value; }
+    override def whole(low: _int64, high: _int64) : _int64 { return vm.random_int(low, high).value; }
+    override def seed(value: _int64) { vm.random_seed(value); }
+}
+
+/**
+ * RANDOM NUMBERS FOR TESTS: the test says what they are.
+ *
+ *      dice := test_random();                  // std.testing
+ *
+ *      dice.always(4);                         // every number asked for is 4
+ *      dice.sequence({ 2, 3, 4, 5 });          // 2, 3, 4, 5, then 2 again, 3 ... round and round
+ *
+ *      rand_int(1, 6)                          // 2   (then 3, 4, 5, 2 ...)
+ *
+ * A number the test gave is handed out AS IT IS, whatever range was asked
+ * for: the test knows which call it is feeding. (So `always(9)` makes
+ * rand_int(1, 6) give 9 - useful for trying what the code does with a number
+ * it should never get, wrong when it was not meant.)
+ *
+ * With nothing given it is still not random: it gives one fixed sequence, the
+ * same on every machine and every run, inside the range asked for.
+ * `asked()` says how many numbers were asked for so far.
+ */
+class mock_random_hal : random_source {
+    private given : decimal[]? = null;
+    private next : _int64 = 0;
+    private count : _int64 = 0;
+    private fixed : seeded_random = new seeded_random(1);
+
+    /** every number asked for is `value` */
+    def always(value: decimal) : self {
+        given = new decimal[] { value };
+        next = 0;
+        return self;
+    }
+
+    /** the numbers asked for are these, in this order, starting again at the first after the last */
+    def sequence(values: decimal[]) : self {
+        if(sizeof(values) == 0) { throw new illegal_argument_exception("mock_random_hal.sequence: give at least one number"); }
+        given = values;
+        next = 0;
+        return self;
+    }
+
+    /** (whole numbers written out, `{ 2, 3, 4, 5 }`, are an array of whole numbers) */
+    def sequence(values: _int32[]) : self {
+        numbers := new decimal[sizeof(values)];
+        for(i : _int64 = 0; i < sizeof(values); i++) { numbers[i] = values[i]; }
+        return sequence(numbers);
+    }
+
+    def sequence(values: _int64[]) : self {
+        numbers := new decimal[sizeof(values)];
+        for(i : _int64 = 0; i < sizeof(values); i++) { numbers[i] = values[i]; }
+        return sequence(numbers);
+    }
+
+    /** back to the fixed sequence: what always() or sequence() gave is forgotten */
+    def fixed_sequence() : self {
+        given = null;
+        next = 0;
+        return self;
+    }
+
+    /** how many numbers were asked for so far */
+    def asked() : _int64 { return count; }
+
+    private def next_given() : decimal {
+        value : decimal = given!![next];
+        next = next + 1;
+        if(next >= sizeof(given)) { next = 0; }
+        return value;
+    }
+
+    override def number(low: decimal, high: decimal) : decimal {
+        count = count + 1;
+        if(given != null) { return next_given(); }
+        return fixed.next_double(low, high);
+    }
+
+    override def whole(low: _int64, high: _int64) : _int64 {
+        count = count + 1;
+        if(given != null) { return next_given(); }
+        return fixed.next_int(low, high);
+    }
+
+    override def seed(value: _int64) {
+        fixed.seed(value);
+        next = 0;
+    }
+}
+
+/** where a program's random numbers come from: the runtime's generator, unless a test decides them (test_random(), std.testing) */
+component chance {
+    single { replaceable<random_source>() { return new random_hal() as random_source; } }
+}

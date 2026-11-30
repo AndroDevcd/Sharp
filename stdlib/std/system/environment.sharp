@@ -1,6 +1,6 @@
 mod std.system;
 
-import ( std.c, platform )
+import ( std.c, std.di, platform )
 
 /**
  * THE ENVIRONMENT: the named texts every program is started with
@@ -18,19 +18,17 @@ import ( std.c, platform )
  *
  * The system is asked directly (getenv on Linux, GetEnvironmentVariable on
  * Windows): no shell is started.
+ *
+ * IN A TEST the variables can be the test's own (std.testing):
+ *
+ *      vars := test_environment();             // none is set
+ *      vars.put("HOME", "/home/ada");
+ *      environment.value("HOME")               // "/home/ada" - the real environment is not touched
+ *
+ * Each function here asks the program's system_environment (below): the real
+ * one, `environment_hal`, or the test's `mock_environment_hal`.
  */
 class environment {
-    extern "unix:c" {
-        static def getenv(name: string) : string;
-        static def setenv(name: string, value: string, replace: c_int) : c_int;
-        static def unsetenv(name: string) : c_int;
-    }
-
-    extern "windows:kernel32" {
-        static def GetEnvironmentVariableA(name: string, into: _int8[], size: c_uint) : c_uint;
-        static def SetEnvironmentVariableA(name: string, value: string) : c_int;
-    }
-
     /** a name is at least one character, none of them `=` or the 0 byte */
     private static def check(name: string) {
         count : _int64 = sizeof(name.data);
@@ -47,21 +45,7 @@ class environment {
      */
     static def value(name: string) : string? {
         check(name);
-        if(!build.is_windows()) {
-            value : string? = getenv(name);
-            if(value == null || sizeof(value!!.data) == 0) { return null; }
-            return value;
-        }
-        // Windows says how much room the value needs when it does not fit
-        room : _int64 = 512;
-        while(true) {
-            into := new _int8[room];
-            length : _int64 = GetEnvironmentVariableA(name, into, room);
-            if(length == 0) { return null; }
-            if(length < room) { return new string(into, 0, length); }
-            room = length + 1;
-        }
-        return null;
+        return get<system_environment>().value(name);
     }
 
     /** the value of `name`, or `otherwise` when it is not set */
@@ -82,21 +66,144 @@ class environment {
      */
     static def put(name: string, value: string) {
         check(name);
-        worked : bool = false;
-        if(build.is_windows()) { worked = SetEnvironmentVariableA(name, value) != 0; }
-        else { worked = setenv(name, value, 1) == 0; }
-        if(!worked) { throw new illegal_state_exception("environment: the system would not set `" + name + "`"); }
+        if(!get<system_environment>().put(name, value)) {
+            throw new illegal_state_exception("environment: the system would not set `" + name + "`");
+        }
     }
 
     /** take `name` out of the environment; nothing happens when it is not set */
     static def remove(name: string) {
         check(name);
+        get<system_environment>().remove(name);
+    }
+}
+
+/**
+ * What `environment` asks: the variables of the real system (environment_hal),
+ * or the ones a test made up (mock_environment_hal). The component below
+ * decides, as for files (std.io, file_system).
+ */
+interface system_environment {
+    /** the value of `name`, or null when it is not set (or set to nothing) */
+    def value(name: string) : string?;
+
+    /** set `name` to `value`; false when the system refuses */
+    def put(name: string, value: string) : bool;
+
+    /** take `name` out; nothing happens when it is not set */
+    def remove(name: string);
+}
+
+/** the real environment: the system is asked directly (HAL: the layer over the system) */
+class environment_hal : system_environment {
+    extern "unix:c" {
+        static def getenv(name: string) : string;
+        static def setenv(name: string, value: string, replace: c_int) : c_int;
+        static def unsetenv(name: string) : c_int;
+    }
+
+    extern "windows:kernel32" {
+        static def GetEnvironmentVariableA(name: string, into: _int8[], size: c_uint) : c_uint;
+        static def SetEnvironmentVariableA(name: string, value: string) : c_int;
+    }
+
+    override def value(name: string) : string? {
+        if(!build.is_windows()) {
+            value : string? = getenv(name);
+            if(value == null || sizeof(value!!.data) == 0) { return null; }
+            return value;
+        }
+        // Windows says how much room the value needs when it does not fit
+        room : _int64 = 512;
+        while(true) {
+            into := new _int8[room];
+            length : _int64 = GetEnvironmentVariableA(name, into, room);
+            if(length == 0) { return null; }
+            if(length < room) { return new string(into, 0, length); }
+            room = length + 1;
+        }
+        return null;
+    }
+
+    override def put(name: string, value: string) : bool {
+        if(build.is_windows()) { return SetEnvironmentVariableA(name, value) != 0; }
+        return setenv(name, value, 1) == 0;
+    }
+
+    override def remove(name: string) {
         if(build.is_windows()) {
             windows_environment_clear.SetEnvironmentVariableA(name, 0);
         } else {
             unsetenv(name);
         }
     }
+}
+
+/**
+ * AN ENVIRONMENT FOR TESTS: the variables are the test's own.
+ *
+ *      vars := test_environment();             // std.testing: NOTHING is set - the same on every machine
+ *      vars.put("HOME", "/home/ada");
+ *      vars.put("LOG_LEVEL", "debug");
+ *
+ *      environment.value("HOME")               // "/home/ada"
+ *      environment.put("MADE", "by the code"); // lands here too: vars.value("MADE")
+ *
+ * The real environment is neither read nor changed. To start from it instead
+ * of from nothing:
+ *
+ *      vars := test_environment().inherit();
+ *
+ * Then a name the test did not set is read from the real environment; what
+ * is set or taken out still stays with the test.
+ */
+class mock_environment_hal : system_environment {
+    private set_names : list<string> = new list<string>();
+    private values : list<string> = new list<string>();
+    private taken_out : list<string> = new list<string>();
+    private real : environment_hal? = null;
+
+    /** a name the test did not set is read from the real environment */
+    def inherit() : self {
+        real = new environment_hal();
+        return self;
+    }
+
+    /** the names that are set here (by the test or by the code under test), in the order they were first set */
+    def names() : list<string> {
+        all := new list<string>();
+        all.add_all(set_names);
+        return all;
+    }
+
+    override def value(name: string) : string? {
+        at : _int64 = set_names.index_of(name);
+        if(at >= 0) {
+            if(values.at(at).size() == 0) { return null; }
+            return values.at(at);
+        }
+        if(real != null && !taken_out.contains(name)) { return real!!.value(name); }
+        return null;
+    }
+
+    override def put(name: string, value: string) : bool {
+        at : _int64 = set_names.index_of(name);
+        if(at >= 0) { values.put(at, value); }
+        else { set_names.add(name); values.add(value); }
+        taken_out.remove(name);
+        return true;
+    }
+
+    override def remove(name: string) {
+        at : _int64 = set_names.index_of(name);
+        if(at >= 0) { set_names.remove_at(at); values.remove_at(at); }
+        if(!taken_out.contains(name)) { taken_out.add(name); }
+    }
+}
+
+/** the variables a program is started with: the system's, unless a test made up its own (test_environment(), std.testing) */
+component surroundings {
+    single { replaceable<system_environment>() { return new environment_hal() as system_environment; } }
 }
 
 /** SetEnvironmentVariableA with no text (C's NULL) for the value, which is how Windows takes a name out */

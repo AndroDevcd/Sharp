@@ -45,7 +45,7 @@ const N_CONSTRUCTOR     : _int64 = 23;  // name(...) { }     children: [N_MODIFI
 const N_INIT            : _int64 = 24;  // init { }          children: [N_MODIFIERS] [N_PARAMETERS] [N_BASE_CALL] body
 const N_PARAMETERS      : _int64 = 25;  // (a: int, b: int)  children: N_PARAMETER...
 const N_PARAMETER       : _int64 = 26;  // token: the name (or the first token of the type when unnamed). children: [type]
-const N_RETURN_TYPE     : _int64 = 27;  // : type  or  : nil children: [type]   (no child: nil)
+const N_RETURN_TYPE     : _int64 = 27;  // : type  or  : nil children: [type]   (no child: nil; N_SELF_RESULT: `: self`)
 const N_EXPRESSION_BODY : _int64 = 28;  // := e;  or  : t = e;       children: expression
 const N_BASE_CALL       : _int64 = 29;  // -> base(args)     children: N_ARGUMENTS
 const N_OPERATOR_NAME   : _int64 = 30;  // operator+         token: the operator
@@ -142,6 +142,7 @@ const N_NATIVE_LIBRARY  : _int64 = 131; // "sensors" of `native "sensors" { ... 
 const N_EXTERN_LIBRARY  : _int64 = 132; // "sdl" of `extern "sdl" { ... }`: a child of every N_FUNCTION declared in the block
 const N_VARIADIC        : _int64 = 133; // `...` in the parameters of an extern function: a child of N_PARAMETERS, where C's variable arguments begin
 const N_WITH            : _int64 = 134; // with(value) as name { } else { }    children: expression, N_PARAMETER (the name), N_BLOCK [N_BLOCK]
+const N_SELF_RESULT     : _int64 = 135; // `self` after the `:` of a function (def at(x: int) : self): a child of N_RETURN_TYPE, in place of the type
 const N_ERROR           : _int64 = 129; // where something could not be parsed (an error was reported)
 
 /** the name of a node kind, for tree dumps and messages about the tree itself */
@@ -256,6 +257,7 @@ def node_kind_name(kind: _int64) : string {
     if(kind == N_PAREN) { return "paren"; }
     if(kind == N_GET_COMPONENT) { return "get_component"; }
     if(kind == N_WITH) { return "with"; }
+    if(kind == N_SELF_RESULT) { return "self_result"; }
     if(kind == N_ERROR) { return "error"; }
     return "?";
 }

@@ -67,6 +67,7 @@ object decimal _int8 _int16 _int32 _int64 _uint8 _uint16 _uint32 _uint64
 Notes:
 
 - `goto` is reserved but has no statement. `nil` is only valid as a return type.
+- `self` as a return type (`def at(x: decimal) : self`) says the function returns the object it was called on: a call has the type of that object, so `a_flock.at(3)` is a flock although `at` is declared in the class above. Only for a function of a class or interface that is called on an object (not static, not an extension function, not a lambda or a function type), and it may return only `self` or what another `: self` function gives on the same object.
 - `bool` is a keyword: the built-in type of `true` and `false`, like `_int64` or `decimal`.
 - `int`, `string`, `var`, `boolean`, `long`, `char` and so on are NOT keywords. They are library classes and aliases.
 - `keep`, `keep_inclusive`, `inclusive` (obfuscate options) and `it` (implicit lambda parameter) are not keywords. `switch`, `case`, `default` are not keywords either (the predicates `isSwitchStatement` / `isSwitchDeclarator` exist but nothing calls them).
@@ -300,7 +301,7 @@ method_body = ":" method_return_type ( "=" expression ";" | ";" | block )
 <!-- Parser.cpp: parseMethodDecl, lines 262-290 -->
 infer_expr = ":=" expression ;
 <!-- Parser.cpp: parseMethodDecl, lines 278-281; parseVariableDecl, lines 2140-2142 -->
-method_return_type = "nil" | utype ;
+method_return_type = "nil" | "self" | utype ;
 <!-- Parser.cpp: parseMethodReturnType, line 3317 -->
 delegate_decl = "def" method_name utype_arg_list [ ":" method_return_type ] ";" ;
 <!-- Parser.cpp: parseMethodDecl, lines 270-272 and 282-284 (ast_delegate_decl) -->

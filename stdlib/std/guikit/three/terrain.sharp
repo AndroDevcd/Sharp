@@ -148,7 +148,7 @@ class terrain base thing {
      * every corner of the grid, given the height there and how steep it is
      * (as steep_at). Returns the land.
      */
-    def colored(paint: (decimal, decimal)(_int64)) : terrain {
+    def colored(paint: (decimal, decimal)(_int64)) : self {
         land := shape!!;
         step : decimal = side / squares;
         row : _int64 = squares + 1;
@@ -225,44 +225,33 @@ class scattering base thing {
         light = of.light;
     }
 
-    // ---- a thing's own settings again, handing back a `scattering`: so that they chain in any order -
-    //      scattering(...).at(1, 2, 3).on(land) - until Sharp has a way to say "returns what it was called on"
-    def at(px: decimal, py: decimal, pz: decimal) : scattering { x = px; y = py; z = pz; thing.changes = thing.changes + 1; return self; }
-    def turn(degrees: decimal) : scattering { heading = degrees; thing.changes = thing.changes + 1; return self; }
-    def color(packed: _int64) : scattering { tinted = packed; thing.changes = thing.changes + 1; return self; }
-    def glow(amount: decimal) : scattering { light = amount; thing.changes = thing.changes + 1; return self; }
-    def sway(amount: decimal) : scattering { sway_amount = amount; thing.changes = thing.changes + 1; return self; }
-    def rough(amount: decimal) : scattering { roughness = amount; thing.changes = thing.changes + 1; return self; }
-    def no_shadow() : scattering { shadowless = true; thing.changes = thing.changes + 1; return self; }
-    def circling(radius: decimal, seconds: decimal) : scattering { circle_radius = radius; circle_seconds = seconds; thing.changes = thing.changes + 1; return self; }
-
-    def on(ground: thing) : scattering {
+    def on(ground: thing) : self {
         land = ground;
         placed = false;
         return self;
     }
 
-    def between(low: decimal, high: decimal) : scattering {
+    def between(low: decimal, high: decimal) : self {
         lowest = low;
         highest = high;
         placed = false;
         return self;
     }
 
-    def slopes(most: decimal) : scattering {
+    def slopes(most: decimal) : self {
         steepest = most;
         placed = false;
         return self;
     }
 
     /** only where the land is at least this steep (as steep_at): what stands on a cliff's face */
-    def steeper(least: decimal) : scattering {
+    def steeper(least: decimal) : self {
         least_steep = least;
         placed = false;
         return self;
     }
 
-    def within(from_x: decimal, from_z: decimal, to_x: decimal, to_z: decimal) : scattering {
+    def within(from_x: decimal, from_z: decimal, to_x: decimal, to_z: decimal) : self {
         area_set = true;
         x0 = from_x;
         z0 = from_z;
@@ -273,7 +262,7 @@ class scattering base thing {
     }
 
     /** keep the ground within `radius` metres of (px, pz) clear (up to sixteen such places) */
-    def clear_of(px: decimal, pz: decimal, radius: decimal) : scattering {
+    def clear_of(px: decimal, pz: decimal, radius: decimal) : self {
         if(clearing_count < 16) {
             clearings[clearing_count * 3] = px;
             clearings[clearing_count * 3 + 1] = pz;
@@ -284,21 +273,21 @@ class scattering base thing {
         return self;
     }
 
-    def sizes(least: decimal, most: decimal) : scattering {
+    def sizes(least: decimal, most: decimal) : self {
         smallest = least;
         largest = most;
         placed = false;
         return self;
     }
 
-    def seed(n: decimal) : scattering {
+    def seed(n: decimal) : self {
         arrangement = n;
         placed = false;
         return self;
     }
 
     /** beyond `from` metres draw `simpler` in the original's place */
-    def far(simpler: thing, from: decimal) : scattering {
+    def far(simpler: thing, from: decimal) : self {
         cheaper = simpler;
         far_from = from;
         if(simpler.parent != null) { simpler.parent!!.remove(simpler); }

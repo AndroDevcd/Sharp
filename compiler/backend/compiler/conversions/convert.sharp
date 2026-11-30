@@ -77,7 +77,12 @@ def written_type_refused(value: bound_expression?) : _int64 {
 def apply_conversion(context: analysis_context, value: bound_expression, how: conversion) : bound_expression {
     if(how.kind == CONV_IDENTITY || how.kind == CONV_ERROR || how.kind == CONV_NONE) { return value; }
     if(how.kind == CONV_DOWNCAST) { warn_implicit_downcast(context, value, how); }
-    if(how.kind == CONV_RESULT_IGNORED) { warn_result_ignored(context, value, how); }
+    if(how.kind == CONV_RESULT_IGNORED && !result_is_safe(context, how)) {
+        report_unsafe_result(context, value, how);
+        failed := new bound_error(value.unit, value.node, context.session.types.error_type);
+        failed.inner = value;
+        return failed;
+    }
     if(how.kind == CONV_CONSTRUCT && how.function == null) {
         report_undecided_construction(context, value, how);
         failed := new bound_error(value.unit, value.node, context.session.types.error_type);

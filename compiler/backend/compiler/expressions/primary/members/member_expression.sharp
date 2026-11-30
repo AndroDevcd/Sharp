@@ -103,7 +103,7 @@ def analyse_member(context: analysis_context, node: _int64, is_called: _int64) :
     found := new lookup_result();
     find_class_member(context.prog, owner, name, found);
     if(found.kind == FOUND_NOTHING) {
-        report_no_member(context, owner, name, name_node, 0);
+        report_no_member(context, owner, name, name_node, 0, hidden_class_note(context, target));
         return new bound_error(context.unit, name_node, error_type);
     }
     return member_of_value(context, receiver_of(context, target, node, name), found, name, name_node);
@@ -157,7 +157,7 @@ def member_of_type(context: analysis_context, type: resolved_type, name: string,
     found := new lookup_result();
     find_class_member(context.prog, owner, name, found);
     if(found.kind == FOUND_NOTHING) {
-        report_no_member(context, owner, name, name_node, 1);
+        report_no_member(context, owner, name, name_node, 1, "");
         return new bound_error(context.unit, name_node, error_type);
     }
     if(found.kind == FOUND_FIELD) {

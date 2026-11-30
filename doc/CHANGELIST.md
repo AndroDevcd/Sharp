@@ -16,7 +16,7 @@ released (`##### Version 0.5.15 (<date>)`, with the version lines at its end) an
 version has no section here, or while "Current development" still holds lines.
 
 ##### Current development (not released)
-    Since 0.5.14. In the sources: compiler 0.5.15, runtime 4.0.15r19.
+    Since 0.5.14. In the sources: compiler 0.5.29, runtime 4.0.15r19.
 
     # The compiler
         * The standard library to build with is named outright: `-stdlib <folder>` on the command
@@ -74,6 +74,17 @@ version has no section here, or while "Current development" still holds lines.
           `single { }` / `factory { }`
         * `unsaved.txt` in the `-ide` folder: the editor's text of a file is checked in place of
           the file on disk, before it is saved
+        * W1001 is no longer given for a member of an OBJECT that has the name of a class of
+          its module (`a_file.path`, `today.day_of_week()`, `names.iterator()`): it is reached
+          through the object, where no class can be meant. A STATIC member with such a name
+          still gets it. Where the plain name inside the class is the field and the class was
+          meant, the error (E0402) now says so and how to name the class
+        * the bodies of the standard library are analysed only when the program needs them, in
+          place of all of them in every build (when the library's folder is given with `-stdlib`
+          or in a project). The executable is the same bytes; a small program builds in about a
+          third of the time. What the program writes is checked in full as before; a mistake
+          inside the library shows only in code the program uses. `-nolazylib` (short: `-nlzb`)
+          checks all of the library as before; so do `-wlib`, `-eager` and `-analysis-stats`
 
     # Standard library and testing (after the lines above)
         * ONE word for a definition a test can replace: `replaceable<t>() { ... }`, in a `single`
@@ -81,6 +92,9 @@ version has no section here, or while "Current development" still holds lines.
         * `expect(condition)` checks a yes / no at once: `expect(a == b);`. With words of your
           own: `expect(a == b, "the same object");`, `expect_false(a == b, "...")`
         * `expect_true` and `expect_false` take a `bool` (a number still works: not 0 / 0)
+        * 21 of the library's 100 hidden warnings are gone (`-wlib` shows them): statements that
+          were never reached, casts that did nothing, `?.` on a value that is never null. Nothing
+          behaves differently
 
     # NOT compatible (after the lines above)
         * `replaceable_single` is gone: write `single { replaceable<t>() { ... } }`
@@ -88,6 +102,146 @@ version has no section here, or while "Current development" still holds lines.
           back): write `expect(a == b);`, and `expect_false(a == b);` for `.should_be(0)`
         * `expect(a == b);` by itself used to check NOTHING; it is a check now, and fails when
           the condition does not hold
+        * A program that calls a `private` or `protected` function, constructor or setter
+          from where a field declared that way could not be used no longer compiles (it got
+          the warning W1022): make the member `public`, or call a public one
+        * A program that assigns a `const` (W1021 before), or builds an array of non-null
+          items with an item that may be null (W1026 before), no longer compiles
+        * Neither does one that passes a function with an unsafe result (W1029 before) or
+          makes an object of a class with a body-less function (W1033 before)
+
+    # The language (after the lines above)
+        * `: self` as the result of a function: it returns the object it was called on, and a
+          call has the type of that object. Settings then chain in any order through a class
+          and the classes below it, written once:
+              class thing { def at(x: decimal) : self { ...; return self; } }
+              class flock base thing { def spread(by: decimal) : self { ...; return self; } }
+              new flock().at(3).spread(9);
+          For a function of a class or an interface that is called on an object (E0347
+          otherwise); it may return only `self`, or what another `: self` function gives on
+          the same object (E0428). An override of a `: self` function says `: self` too
+        * `private` and `protected` mean what they say on a FUNCTION, a CONSTRUCTOR and a
+          SETTER, as they always did on a field: using one from outside is an error (E0700,
+          E0701; `local` on a function of a module: E0702). It was only a warning (W1022),
+          because the first compiler made every function public. `public` is what a
+          declaration is when it says nothing - no more
+        * A private setter is checked for `+=`, `-=` ... and `++` / `--` too (only `=` was)
+        * `const` means it: giving a `const` variable, field or global a new value is an error
+          (E0714; it was the warning W1021, and for a field or global with a value the
+          assignment was quietly lost). The variable is const, not the object it holds:
+          `const p : point = ...; p.x = 4;` is fine, `p = other;` is not. A `const` field
+          declared without a value is still given one in a constructor or `init`
+        * An item that may be null cannot go into a new array whose items cannot be null:
+          `{ sure, maybe }` and `new node[] { sure, maybe }` are an error (E0721, as
+          `nodes[1] = maybe;` always was; it was the warning W1026). Write `maybe!!` when it
+          is certainly there
+        * A function passed as an argument must return what the parameter's function type
+          gives back, or something safe to read as that: the same class, a class below it,
+          a class that has the interface, `t` where `t?` is wanted - or anything at all when
+          nothing is wanted. Otherwise it is an error (E0810). Only the parameters were
+          compared before (warning W1029), and a function returning a number where a string
+          was wanted crashed the program
+        * An object of a class that still has a function without a body cannot be made
+          (E0519; it was the warning W1033, and the program stopped when the function was
+          called). No word marks such a class: make an object of a class below it that
+          writes the function, or take the function out
+
+    # Standard library (after the lines above)
+        * std.testing `test_network()` covers sockets too, each with a pretend server of its own
+          and the same two sides in every block (`it.request`: what the program sent,
+          `it.respond`: what it gets back, or `.close()` / `.drop()`):
+          `radio := net.tcp("192.168.4.1", 9000); radio.on_connect { ... }; radio.on_line { ... };`
+          (`on_data`, `radio.respond.text(...)` unasked, `received_text()`, `received_lines()`,
+          `refuse()`) for `tcp_socket` and `tls_socket`;
+          `beacon := net.udp(host, port); beacon.on_datagram { ... }; beacon.to(9001).text(...)`
+          for `udp_socket`; `live := hub.socket("/room/{id}"); live.on_connect { ... };
+          live.on_message { ... };` for `web_socket` (the real protocol, in memory). A connection
+          or datagram the test said nothing about fails the test; this machine's own address
+          still connects for real (`mock_sockets.sharp`)
+        * `tcp_socket` and `udp_socket` ask the network for their socket (`network_system`:
+          `open_socket` / `socket_hal`, `open_datagrams` / `datagram_hal`), as `file_stream` asks
+          the file system. Nothing changes for a program
+        * examples: `examples/http_github.sharp` (requests to the real GitHub, one-line and as
+          an `http_service`) and `examples/testing/network` (HTTP, a connection, datagrams and
+          a web socket tested without the network)
+        * std.testing `test_network()`: no HTTP request leaves the program in a test. The test
+          plays the server: `hub := net.server("https://api.github.com");` is a `mock_http_server`,
+          and in `hub.GET("/users/{name}") { ... }` `it.request` is what the program sent
+          (`path("name")`, `query`, `header`, `body<t>()`) and `it.respond` what it gets back
+          (`status`, `text`, `json`, `bytes`, `redirect`, or `timeout()` / `drop()`). `http.GET(...)`
+          and every `http_service` are answered by it, here and now. `net.requests()`,
+          `net.requests("POST /session")`, `net.last()` say what was asked; `net.offline()` /
+          `online()`. A request the test said nothing about fails the test; this machine's own
+          address still goes out for real. These classes are for tests only: the real
+          `http_server` and `http_exchange` have none of their words (`network_hal` /
+          `mock_network_hal`; HTTP only so far, sockets still reach the network)
+        * REMOVED: `fake_http` - `test_network()` takes its place. `http.use(...)` and a
+          service's `use(...)` are for a client with other settings only; a test's network
+          always wins over them
+        * std.testing `test_signals()`: the test presses the key - `keys.interrupt()` runs
+          the hooks the program put on Ctrl+C here and now (`terminate()`, `hangup()` too);
+          the real signals are not touched (`signal_hal` / `mock_signal_hal`)
+        * `test_files()` covers `file_stream` as well: a stream is asked of the file system
+          (`open_file`: `disk_stream_hal`, the C library's stream, or a stream of a file in
+          memory). It went straight to the disk in a test before
+        * `test_time()` is followed by `system_clock.micros()` and `nanos()` too
+        * A command run for real (`process.run`) works in a test that has `test_files()`:
+          its temporary files stay on the real disk
+        * std.testing `note("...")`: a test says what it is doing, and shows a value
+          (`note("the total", total)`). The notes stand under the test's line in the order
+          written - for a failed test above what went wrong - and in an editor's test view
+          they are that test's output
+        * std.testing: the system for one test, with no change to the program's code -
+          `test_time()` (the time stands still until the test moves it: `set_millis`,
+          `advance_seconds` ...; `utc_mills()`, `nano_time()` and every `now()` of std.time
+          follow; a sleep still waits in real time), `test_random()` (a fixed sequence, or
+          `test_random(4)` - always that number - or `test_random({ 2, 3, 4, 5 })` - round and
+          round), `test_environment()` (no variable is set until the test sets one;
+          `.inherit()` starts from the real ones), `test_programs()`
+          (`programs.command("git status").prints("...").exits(0)`: process.run answers
+          without starting anything; a command the test did not name fails the test)
+        * The real ones and the stand-ins, each chosen by a component of the library:
+          `time_hal` / `mock_time_hal`, `random_hal` / `mock_random_hal`, `environment_hal` /
+          `mock_environment_hal`, `process_hal` / `mock_process_hal`; for files `disk_hal` /
+          `mock_disk_hal` (they were `disk_files` / `memory_files` for a day)
+        * std.testing `test_files()`: for one test, every `file` the program makes lives in
+          memory - nothing is read from or written to the disk, nothing is left behind, and
+          the program's code does not change for it. What comes back can be looked at
+          (`files.text(path)`, `has`, `paths()`), filled (`put`) and broken (`fail_writes()`,
+          `fail_reads()`): a full disk on demand. It behaves like the disk - writing into a
+          folder that does not exist fails
+        * std.io: the file functions ask a `file_system` (`disk_hal`, the real disk, or
+          `mock_disk_hal`), which the library's component `storage` decides; a test's
+          `provide<file_system>()` takes its place for that test
+        * std.time: `date_time.of_epoch_milli(n)` - a date and time straight from a number of
+          milliseconds since 1970 (UTC, like `now()`); `of_epoch_milli(n, offset)` for another
+          offset, such as `zone_offset.system_default()`
+        * std.util `data_size`: an amount of data, every unit 1024 of the one below it, from
+          bytes to yottabytes. Made in a unit (`data_size.of_gigabytes(2)`), read in any
+          (`.megabytes()` is 2048, `.bytes()`), set and changed in place (`set_megabytes(512)`,
+          `add`, `subtract`, `multiply` - they chain), compared (`<`, `==`, `holds`), added
+          with `+`, shown (`to_string()` is "1.5 GB") and read from text
+          (`data_size.parse("512 MB")`)
+        * std.testing: `-test-only` takes the END of a group's name as well as all of it -
+          the group `unit.common.system_clock` answers to `system_clock` and to
+          `common.system_clock`. A group can so be run from the file it is written in (the
+          CLion plugin's green arrow), whatever groups it is called inside; it said "no such
+          group" before. When several groups answer to one name the run fails, and the
+          summary lists them by their full names to choose from (the first was run). With
+          `-test-only`, a group that holds nothing that was asked for is looked into (its own
+          lines run) and nothing is said about it
+        * std.guikit.three: every setting of a `thing` (`at`, `turn`, `color`, `glow` ...) is
+          `: self`, so it chains in any order on every kind of thing - `terrain`, `plant` and
+          `endless` too, which lost their own words after one before. The copies of those
+          settings in `flock`, `motes` and `scattering` are gone (21 more hidden warnings gone)
+        * std.guikit.three: the settings of the other kinds say `: self` as well (`camera`, `sun`,
+          `lamp`, `mesh`, `scene`, `water`, and the own words of `flock`, `motes`, `scattering`,
+          `terrain`, `plant`, `endless`): one way of writing a chained setting in the 3D library
+        * `atomic<t>` no longer changes the number object it holds: every write stores a new
+          one. Before, `five : int = 5; a := new atomic<int>(five); a = 9;` made `five` 9 as
+          well, and a number handed out by `read()` changed with the next write
+        * `thread.interrupt()` marks the thread finished itself (the VM class reached into a
+          protected function of `thread` for it)
 
     # Tools
         * CLion plugin 0.4.3: New > Sharp File on a folder - a file with its module line (from the
@@ -138,6 +292,14 @@ version has no section here, or while "Current development" still holds lines.
           `build.sh install library`: only the standard library, in seconds
         * `build.sh` gives the compiler enough memory to compile itself on a machine with 1 GB
         * The test suite is one program of groups: `bash test.sh suite [group]`
+        * CLion plugin 0.5.2: the hint with a call's parameters (names and types, the one being
+          typed in bold, every overload) opens by itself - when `(` or `,` is typed, when
+          completion puts a function in, and when the caret comes BACK to a call that is not
+          finished (no `)` yet, or not as many arguments as any overload takes). It only opened
+          on Ctrl+P after a completion before
+        * CLion plugin 0.5.1: completion after a call of a `: self` function offers the members
+          of what it was called on (`a_flock.at(1, 2, 3).` lists `spread`); the editor's
+          declarations file marks such a function (`"self": true`) and its signature ends `: self`
 
     # Not compatible with earlier versions
         * `scroll { }` and `scroll_row { }` are gone: write `lazy_column { }` and `lazy_row { }`

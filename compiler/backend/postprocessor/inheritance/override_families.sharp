@@ -205,6 +205,7 @@ def same_resolved_parameters(a: sharp_function, b: sharp_function) : _int64 {
  */
 def keeps_promised_result(promise: sharp_function, definition: sharp_function) : _int64 {
     if(promise.result_type == null || definition.result_type == null) { return 1; }
+    if(promise.returns_self == 1 && definition.returns_self == 1) { return 1; }      // `: self` on both: each its own class
     wanted : resolved_type = promise.result_type!!;
     given : resolved_type = definition.result_type!!;
 

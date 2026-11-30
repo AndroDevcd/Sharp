@@ -8,7 +8,8 @@ import (
     backend.types.typed_tree.statements,
     backend.compiler.context,
     backend.compiler.conversions,
-    backend.compiler.expressions
+    backend.compiler.expressions,
+    backend.compiler.expressions.calls
 )
 
 /**
@@ -21,6 +22,7 @@ import (
  *      ------------------------------  ----------  -------------------------------------------
  *      def f() : t { }                 t           `return e;` - e must convert to t (E0410,
  *                                                  E0721 when only a `?` is in the way)
+ *      def f() : self { }              its class   `return self;` - only the object itself (E0428)
  *      def f() { }   def f() : nil     nothing     `return;` (`return e;` is E0606)
  *      constructor, init, setter       nothing     `return;`
  *      get { }                         the field's type, as `: t`
@@ -40,6 +42,7 @@ import (
  * driver handles it: driver/function_body.sharp).
  *
  *      E0410 / E0721   the value does not convert to the result (conversions/)
+ *      E0428           a `: self` function returning something other than the object itself
  *      E0604           leaving a finally block (jumps.sharp)
  *      E0606           a value returned from a function that returns nothing
  *      E0607           no value returned from a function that returns one
@@ -76,6 +79,7 @@ def analyse_return(context: analysis_context, node: _int64) : bound_statement {
         report_no_value(context, node, expected!!);
     } else {
         value = analyse_converted(context, value_node, expected!!, "the result of " + result_owner_text(context));
+        check_returns_the_object(context, value_node, value!!);
     }
 
     made := new bound_return(context.unit, node, value);
@@ -87,6 +91,29 @@ def analyse_return(context: analysis_context, node: _int64) : bound_statement {
         made.broken = 1;
     }
     return made;
+}
+
+/**
+ * E0428: a function declared `: self` promises the object it was called on, so
+ * that is all it may return - `self`, or what another `: self` function gives
+ * when it is called on this object:
+ *
+ *      def at(x: decimal) : self { self->x = x; return self; }
+ *      def home() : self { return at(0); }
+ *      def copy() : self { return new thing(); }       E0428: another object
+ *
+ * (A caller is told `a_flock.at(3)` is a flock; that holds only while the
+ * function hands back the very object.)
+ */
+def check_returns_the_object(context: analysis_context, node: _int64, value: bound_expression) {
+    if(context.function == null || context.function!!.returns_self == 0) { return; }
+    if(is_the_object_itself(value) == 1) { return; }
+    name : string = context.function!!.name;
+    d := problem_at(context, "E0428", "`" + name + "` is declared `: self`, so it can only return `self`", node);
+    d.with_label("this is not known to be the object `" + name + "` was called on");
+    d.with_note("a call of a `: self` function has the type of what it was called on, which is only right when the function hands that object back");
+    d.with_help("write `return self;`, or give `" + name + "` the type it really returns in place of `self`");
+    report(context, d);
 }
 
 /** "`area`", "the getter of `size`", "the constructor `shape`": whose result a returned value is, for messages */

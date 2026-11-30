@@ -63,12 +63,43 @@ import ( std.di, platform )
  *      sharp basket_tests -test-only shopping_basket
  *      sharp basket_tests -test-only "shopping_basket > a new basket is empty"
  *
+ * A group can be named by the END of its name as well as by all of it: the
+ * group `unit.common.system_clock` answers to `system_clock`, to
+ * `common.system_clock` and to its full name. So a group can be run from the
+ * file it is written in, without knowing which groups it is called inside.
+ * When several groups answer to one name the run FAILS: the first of them was
+ * run, the others were not, and the summary lists them all by their full
+ * names - give more of the name to say which one is meant.
+ *
+ * (The groups are only known as the program runs, so with `-test-only` every
+ * group is looked into for the one that is named: the lines of a group itself
+ * run, its tests do not, and nothing is said about a group that holds nothing
+ * that was asked for.)
+ *
  * The summary then says that only a part was run. A name that fits no group
  * or test is a failure: a misspelled name does not pass with nothing run.
  *
  * ONE TEST, ONE THING. Each test builds what it needs from scratch, does one
  * thing, and checks the result. Tests do not share objects and do not depend
  * on the order they run in - then a failing test points at exactly one thing.
+ *
+ * NOTES. A test can say what it is doing, and show a value, as it goes:
+ *
+ *      test("the basket adds up") {
+ *          note("three things go in");
+ *          basket.add(...);
+ *          note("the total", basket.total());
+ *          expect(basket.total()).should_be(12);
+ *      };
+ *
+ *      ok    the basket adds up
+ *              - three things go in
+ *              - the total: 12
+ *
+ * The notes of a test stand under its line, in the order they were written -
+ * for a test that failed, above what went wrong: the story up to the failure.
+ * In an editor's test view they are the output of that test. With
+ * show_only_failures() only the notes of failed tests are printed.
  *
  * WHAT A FAILURE LOOKS LIKE
  *
@@ -104,11 +135,14 @@ stable class test_run {
     private static failed : _int64 = 0;
     private static skipped : _int64 = 0;
     private static failures : list<string> = new list<string>();        // "group > test" of every test that failed
+    private static notes : list<string> = new list<string>();           // what the running test said about itself (note)
+    private static running : string = "";                               // the name of the running test, for an editor
 
     // -test-only: what to run ("group", "group.inner", or "group > test"); empty: everything
     private static only : list<string> = new list<string>();
     private static only_read : _int64 = 0;
-    private static only_met : list<string> = new list<string>();        // those of `only` that a group or test answered to
+    private static only_met : list<string> = new list<string>();        // those of `only` that a group or test answered to ...
+    private static only_met_by : list<string> = new list<string>();     // ... and the full name of the group that did (same position)
 
     // reporting for an editor (the argument -ide-tests): 0 not looked yet, 1 yes, 2 no
     private static for_editor : _int64 = 0;
@@ -161,30 +195,36 @@ stable class test_run {
         }
         full : string = new string(name);
         if(levels.size() > 0) { full = group_name + "." + name; }
-        if(!is_wanted(full, "")) { return; }       // -test-only names other tests: this group is passed by
+        wanted : _int64 = group_wanted(full);
+        if(wanted == 0) { return; }                 // a second group that answers to a name: not run (the summary says so)
 
         outer : string = group_name;
         group_name = full;
         inside_group = 1;
-        levels.add(new test_group());
+        level := new test_group();
+        level.name = name;
+        if(to_editor()) { level.place = written_at(); }
+        levels.add(level);
 
-        if(to_editor()) {
-            tell_editor("testSuiteStarted name='" + escaped(name) + "'" + written_at());
-        } else if(quiet == 0) {
-            println("");
-            println(moved_in(levels.size() - 1) + name);
-        }
+        // a group that was asked for says so now; one that is only looked into (-test-only names
+        // something that may be inside it) says so when a test of it runs - or never
+        if(wanted == 1) { announce_groups(); }
         try {
             body();
         } catch(left: test_skipped) {
+            if(level.announced == 0) {
+                // only looked into: nothing of it was asked for
+            } else {
             skipped = skipped + 1;
             if(to_editor()) {
                 tell_editor("testIgnored name='" + escaped("the rest of the group") + "' message='" + escaped(left.get_message()) + "'");
             } else if(quiet == 0) {
                 println(moved_in(levels.size() - 1) + "  " + painted("skip", yellow) + "  the rest of the group   (" + left.get_message() + ")");
             }
+            }
         } catch(broke: throwable) {
             // a line of the group itself threw: that is a failure with a name, not the end of the program
+            announce_groups();
             inside_test = 0;
             failed = failed + 1;
             failures.add(full + " > the group's own lines");
@@ -199,13 +239,28 @@ stable class test_run {
                 print_indented(problem);
             }
         }
-        if(to_editor()) {
+        if(level.announced == 1 && to_editor()) {
             tell_editor("testSuiteFinished name='" + escaped(name) + "'");
         }
 
         levels.pop_last();
         group_name = outer;
         if(levels.size() == 0) { inside_group = 0; }
+    }
+
+    /** say that the open groups have started - each once, the outermost first */
+    private static def announce_groups() {
+        for(i : _int64 = 0; i < levels.size(); i++) {
+            level := levels.at(i);
+            if(level.announced == 1) { continue; }
+            level.announced = 1;
+            if(to_editor()) {
+                tell_editor("testSuiteStarted name='" + escaped(level.name) + "'" + level.place);
+            } else if(quiet == 0) {
+                println("");
+                println(moved_in(i) + level.name);
+            }
+        }
     }
 
     private static def is_name_sign(c: _int64) : bool {
@@ -292,14 +347,17 @@ stable class test_run {
 
     static def one(name: string, body: ()()) {
         must_be_in_group("test(\"" + name + "\") { ... }");
-        if(!is_wanted(group_name, name)) { return; }
+        if(!test_wanted(group_name, name)) { return; }
+        announce_groups();
         inside_test = 1;
+        notes.clear();
+        running = name;
         problem : string = "";
         went_wrong : _int64 = 0;
         began : _int64 = 0;
         if(to_editor()) {
             tell_editor("testStarted name='" + escaped(name) + "'" + written_at());
-            began = utc_mills().value;
+            began = real_millis();
         }
 
         // the groups' preparation (the outermost group's first), the test itself, the groups'
@@ -358,68 +416,163 @@ stable class test_run {
                 failures.add(group_name + " > " + name);
                 tell_editor("testFailed name='" + escaped(name) + "'" + failure_for_editor(problem));
             }
-            tell_editor("testFinished name='" + escaped(name) + "' duration='" + (utc_mills().value - began) + "'");
+            tell_editor("testFinished name='" + escaped(name) + "' duration='" + (real_millis() - began) + "'");
         } else if(went_wrong == 0) {
             passed = passed + 1;
-            if(quiet == 0) { println(room + "  " + painted("ok", green) + "    " + name); }
+            if(quiet == 0) {
+                println(room + "  " + painted("ok", green) + "    " + name);
+                print_notes(room);
+            }
         } else {
             failed = failed + 1;
             failures.add(group_name + " > " + name);
             if(quiet == 1) { println("  " + painted("FAIL", red) + "  " + group_name + " > " + name); }
             else { println(room + "  " + painted("FAIL", red) + "  " + name); }
+            print_notes(room);
             print_indented(problem);
+        }
+        notes.clear();
+    }
+
+    // ------------------------------------------------------------ notes
+
+    /**
+     * What a test says about itself (the word `note`). For an editor it is
+     * the test's output, sent at once; for a person it is kept and printed
+     * under the test's line when the test has ended. Outside a test - among
+     * the lines of a group - it is printed where it stands.
+     */
+    static def add_note(words: string) {
+        if(inside_test == 0) {
+            if(to_editor()) { tell_editor("message text='" + escaped(words) + "' status='NORMAL'"); }
+            else if(quiet == 0) { println(moved_in(levels.size()) + "- " + words); }
+            return;
+        }
+        if(to_editor()) {
+            tell_editor("testStdOut name='" + escaped(running) + "' out='" + escaped(words) + "|n'");
+            return;
+        }
+        notes.add(words);
+    }
+
+    /** the notes of the test that just ended, under its line (a note of several lines keeps them) */
+    private static def print_notes(room: string) {
+        for(i : _int64 = 0; i < notes.size(); i++) {
+            words : string = notes.at(i);
+            start : _int64 = 0;
+            first : bool = true;
+            for(at : _int64 = 0; at <= words.size(); at++) {
+                if(at < words.size() && words.at(at).value != 10) { continue; }
+                if(first) { println(room + "          - " + part(words, start, at)); }
+                else { println(room + "            " + part(words, start, at)); }
+                first = false;
+                start = at + 1;
+            }
         }
     }
 
     // ------------------------------------------------------------ reporting for an editor
 
-    /**
-     * Is this group (`test` ""), or this test of it, to be run? Everything is,
-     * unless the program was started with `-test-only`: then a group that is
-     * named, is inside one that is named, or holds a group or test that is
-     * named; and in it every test when the group (or one around it) is named,
-     * else the tests named.
-     */
-    private static def is_wanted(group: string, test: string) : bool {
-        if(only_read == 0) {
-            only_read = 1;
-            given : string[] = program_arguments();
-            for(i : _int64 = 0; i + 1 < sizeof(given); i++) {
-                if(given[i] == "-test-only") { only.add(given[i + 1]); }
-            }
+    /** the names `-test-only` gave, read once */
+    private static def read_only_names() {
+        if(only_read == 1) { return; }
+        only_read = 1;
+        given : string[] = program_arguments();
+        for(i : _int64 = 0; i + 1 < sizeof(given); i++) {
+            if(given[i] == "-test-only") { only.add(given[i + 1]); }
         }
+    }
+
+    /** the group of a `-test-only` name: all of it, or what stands before " > " (a group's name holds no " > ") */
+    private static def group_of_name(named: string) : string {
+        arrow : _int64 = index_of(named, " > ");
+        if(arrow < 0) { return named; }
+        return part(named, 0, arrow);
+    }
+
+    /** the test of a `-test-only` name: what stands after " > "; "" when it names a group */
+    private static def test_of_name(named: string) : string {
+        arrow : _int64 = index_of(named, " > ");
+        if(arrow < 0) { return ""; }
+        return part(named, arrow + 3, named.size());
+    }
+
+    /**
+     * How the group `full` stands to a name a group was asked for by:
+     *
+     *      1   it IS that group: `named` is its full name or the end of it
+     *          (unit.common.system_clock answers to system_clock and to common.system_clock)
+     *      2   it is INSIDE such a group
+     *      0   neither
+     */
+    private static def fits(full: string, named: string) : _int64 {
+        whole : string = "." + full + ".";
+        piece : string = "." + named + ".";
+        if(whole.size() >= piece.size() && part(whole, whole.size() - piece.size(), whole.size()) == piece) { return 1; }
+        if(index_of(whole, piece) >= 0) { return 2; }
+        return 0;
+    }
+
+    /**
+     * Is this group to be run? Without `-test-only`, yes (1). With it:
+     *
+     *      1   it is a group that was named, or is inside one: all of it runs
+     *      2   it is only LOOKED INTO: what was named may be inside it. Which groups a
+     *          group holds is only known by running its lines, so every other group is.
+     *      0   it answers to a name ANOTHER group answered to before: the name does not
+     *          say which is meant, so this one is passed by and the run fails (summary)
+     */
+    private static def group_wanted(full: string) : _int64 {
+        read_only_names();
+        if(only.size() == 0) { return 1; }
+
+        wanted : _int64 = 2;
+        second : _int64 = 0;
+        for(i : _int64 = 0; i < only.size(); i++) {
+            named : string = only.at(i);
+            if(test_of_name(named).size() > 0) { continue; }            // one test: said when the test is met
+            how : _int64 = fits(full, group_of_name(named));
+            if(how == 1 && !met(named, full)) { second = 1; continue; }
+            if(how != 0) { wanted = 1; }
+        }
+        if(wanted != 1 && second == 1) { return 0; }
+        return wanted;
+    }
+
+    /** is this test of the group `full` to be run? */
+    private static def test_wanted(full: string, test: string) : bool {
+        read_only_names();
         if(only.size() == 0) { return true; }
 
         wanted : bool = false;
         for(i : _int64 = 0; i < only.size(); i++) {
             named : string = only.at(i);
-            // "group.inner > the test's sentence": a group's name holds no " > ", so the first one ends it
-            named_group : string = named;
-            named_test : string = "";
-            arrow : _int64 = index_of(named, " > ");
-            if(arrow >= 0) {
-                named_group = part(named, 0, arrow);
-                named_test = part(named, arrow + 3, named.size());
-            }
-
-            if(named_group == group) {
-                if(named_test.size() == 0 || named_test == test) { met(named); }
-                if(named_test.size() == 0 || test.size() == 0 || named_test == test) { wanted = true; }
-            } else if(named_test.size() == 0 && index_of(group, named_group + ".") == 0) {
-                wanted = true;                                          // inside a group that is named
-            } else if(test.size() == 0 && index_of(named_group, group + ".") == 0) {
-                wanted = true;                                          // what is named is inside this group
+            named_test : string = test_of_name(named);
+            how : _int64 = fits(full, group_of_name(named));
+            if(named_test.size() == 0) {
+                if(how != 0) { wanted = true; }                         // its group, or a group around it, was named
+            } else if(how == 1 && named_test == test) {
+                if(met(named, full)) { wanted = true; }                 // (in a second group of that name: not run)
             }
         }
         return wanted;
     }
 
-    /** a group or test answered to this -test-only name */
-    private static def met(named: string) {
+    /**
+     * A group answered to this -test-only name (for a test: the group it is in).
+     * Is it the FIRST group that did? A later one with another full name is kept
+     * for the summary and gives false: the name fits two groups.
+     */
+    private static def met(named: string, full: string) : bool {
+        first : bool = true;
         for(i : _int64 = 0; i < only_met.size(); i++) {
-            if(only_met.at(i) == named) { return; }
+            if(only_met.at(i) != named) { continue; }
+            if(only_met_by.at(i) == full) { return first; }
+            first = false;
         }
         only_met.add(named);
+        only_met_by.add(full);
+        return first;
     }
 
     /** the -test-only names no group or test answered to, one a line ("" when each found its own) */
@@ -433,6 +586,28 @@ stable class test_run {
             if(found == 0) { missing = missing + only.at(i) + "\n"; }
         }
         return missing;
+    }
+
+    /** the -test-only names several groups answered to, each with those groups: "name: one, other" a line ("" when none) */
+    private static def names_met_by_several() : string {
+        several : string = "";
+        for(i : _int64 = 0; i < only.size(); i++) {
+            groups : string = "";
+            count : _int64 = 0;
+            for(j : _int64 = 0; j < only_met.size(); j++) {
+                if(only_met.at(j) != only.at(i)) { continue; }
+                if(count > 0) { groups = groups + ", "; }
+                groups = groups + only_met_by.at(j);
+                count = count + 1;
+            }
+            if(count > 1) { several = several + only.at(i) + ": " + groups + "\n"; }
+        }
+        return several;
+    }
+
+    /** the real time in milliseconds: how long a test took is real time, whatever a test did to the clock (test_time()) */
+    private static def real_millis() : _int64 {
+        return new time_hal().nanos() / 1000000;
     }
 
     /** was the program started with -ide-tests? (looked up once) */
@@ -660,7 +835,7 @@ stable class test_run {
 
     /** print the summary. Gives how many tests failed (and -test-only names that fit nothing). */
     static def summary() : _int64 {
-        is_wanted("", "");                          // (reads -test-only, when no group ever asked)
+        read_only_names();                          // (when no group ever asked)
         println("");
         missing : string = names_not_met();
         wrong_names : _int64 = 0;
@@ -669,7 +844,16 @@ stable class test_run {
             wrong_names = 1;
             println("-test-only: no such group or test:");
             print_indented(missing);
-            println("(a group is named with dots, `shop.basket`; one test as \"shop.basket > the test's sentence\")");
+            println("(a group is named with dots, `shop.basket`, or by the end of that, `basket`; one test as \"basket > the test's sentence\")");
+            println("");
+        }
+        several : string = names_met_by_several();
+        if(several.size() > 0) {
+            // a name that does not say which group is meant must not pass: it counts as a failure
+            wrong_names = 1;
+            println("-test-only: more than one group has this name (only the first was run):");
+            print_indented(several);
+            println("(say which one by giving more of its name, as it is listed here)");
             println("");
         }
         if(only.size() > 0) {
@@ -695,6 +879,9 @@ stable class test_run {
 local stable class test_group {
     before : list<test_step> = new list<test_step>();
     after : list<test_step> = new list<test_step>();
+    name : string = "";             // its own name, without the groups around it
+    place : string = "";            // for an editor: where it is written (` locationHint='...'`), taken when it started
+    announced : _int64 = 0;         // 1: it was said that the group started (0: only looked into so far, -test-only)
 }
 
 /** a block of before_each / after_each, wrapped so it can be kept in a list */
@@ -799,6 +986,32 @@ def finish_tests(name: string) {
     }
     println("RESULT PASS " + name + " (" + total + " tests)");
     exit(new int(0));
+}
+
+/**
+ * Say what the test is doing, in your own words. The note stands under the
+ * test's line (in an editor: in the test's output), with the others in the
+ * order they were written - whether the test passes or fails.
+ *
+ *      note("the link goes down");
+ *      note("lines written: " + count);
+ */
+def note(words: string) {
+    test_run.add_note(words);
+}
+
+/** a value with its name: note("the total", 12) is "the total: 12" */
+def note(what: string, value: string) {
+    test_run.add_note(what + ": " + value);
+}
+
+def note(what: string, value: decimal) {
+    test_run.add_note(what + ": " + value);
+}
+
+def note(what: string, value: bool) {
+    if(value) { test_run.add_note(what + ": true"); }
+    else { test_run.add_note(what + ": false"); }
 }
 
 /** fail the test here, with your own words (for a check none of the expect forms can say) */

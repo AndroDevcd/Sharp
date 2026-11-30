@@ -87,6 +87,7 @@ import (
  *      user_main_method and static_init_method.
  */
 class kept_walk {
+    late : late_analysis?;                      // makes ready what analysis left for later (analysed_program.sharp); null: nothing was
     waiting : list<sharp_declaration>;
     functions : list<sharp_function>;
     classes : list<sharp_class>;
@@ -163,6 +164,7 @@ class kept_walk {
         if(type == null || type!!.kind != RT_CLASS || type!!.class_of == null) { return; }
         needed : sharp_class = type!!.class_of!!;
         if(needed.is_open()) { return; }
+        if(late != null) { late!!.settle(needed); }      // (the types of its fields are read below)
         for(i : _int64 = 0; i < reflected.size(); i++) {
             if(reflected.at(i) == needed) { return; }
         }
@@ -214,6 +216,7 @@ class kept_walk {
 
     /** what keeping one declaration keeps in turn (the rules at the top of this file) */
     def follow(declared: sharp_declaration) {
+        if(late != null) { late!!.settle(declared); }
         keep_all(declared.uses);
         keep(declared.owner);
 
@@ -282,6 +285,7 @@ class kept_walk {
 /** Walk the program from its roots. `eager` keeps everything analysis has. */
 def walk_kept(analysed: analysed_program, eager: _int64) : kept_walk {
     walk := new kept_walk();
+    walk.late = analysed.late;
     walk.keep(analysed.startup_function);
     walk.keep(analysed.main_function);
     if(analysed.platform_class != null) {
@@ -308,8 +312,11 @@ def walk_kept(analysed: analysed_program, eager: _int64) : kept_walk {
         walk.keep_whole_object(analysed.required_classes.at(i));
     }
     named := vm_named_classes();
-    for(i : _int64 = 0; i < analysed.classes.size(); i++) {
-        made := analysed.classes.at(i);
+    // (every written class, in the order analysis lists them: one whose bodies were left for
+    //  later is not in `analysed.classes` yet, and the order must not depend on that)
+    written : list<sharp_class> = analysed.prog.all_classes;
+    for(i : _int64 = 0; i < written.size(); i++) {
+        made := written.at(i);
         if(made.is_open() == 0 && named.at(class_key(made)) != null) { walk.keep_whole_object(made); }
     }
     walk.follow_until_done();

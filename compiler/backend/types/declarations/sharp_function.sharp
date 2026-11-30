@@ -24,6 +24,7 @@ import (
  *      parameters      in order, each with its name and type
  *      return_type     the type after the `:`; null when none is written
  *      returns_nil     1 for `: nil` (says outright that nothing is returned)
+ *      returns_self    1 for `: self`: it returns the object it was called on (below)
  *      body            the tree node of the { } block; -1 when there is none
  *      expression      the tree node of the value for the one-line forms
  *                      (`def f() : t = value;`, `def f() := value;`); -1 otherwise
@@ -32,16 +33,30 @@ import (
  * of an interface, or a `native` function the runtime provides.
  *
  * WHAT IT RETURNS, in the order the cases are decided:
+ *      returns_self            the object it was called on
  *      a return_type           that type
  *      returns_nil             nothing
  *      an expression, no type  the type of the expression (worked out later)
  *      none of them            nothing
+ *
+ * `: self` is for functions that are chained:
+ *
+ *      class thing { def at(x: decimal) : self { ...; return self; } }
+ *      class flock base thing { def spread(by: decimal) : self { ...; return self; } }
+ *
+ *      new flock().at(3).spread(9);        `at` on a flock gives a flock
+ *
+ * Inside its class the result is the class (`result_type`: thing); a CALL has
+ * the type of what it was called on (expressions/calls/bind_call.sharp). The
+ * function may return only the object itself (statements/jumps/return_statement.sharp),
+ * which is what makes that true. Nothing differs when the program runs.
  */
 class sharp_function base sharp_declaration {
     type_parameters := new list<sharp_type_parameter>();    // def first<T>(...)
     parameters := new list<sharp_parameter>();
     return_type : sharp_type?;
     returns_nil : _int64 = 0;
+    returns_self : _int64 = 0;
 
     body : _int64 = 0 - 1;
     expression : _int64 = 0 - 1;

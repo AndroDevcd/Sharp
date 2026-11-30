@@ -128,14 +128,33 @@ def warn_implicit_downcast(context: analysis_context, value: bound_expression, h
 
 
 /**
- * W1029: a function value passed as an argument whose parameters fit and
- * whose result does not: `new thread("w", worker)` with `worker` returning a
- * `decimal` where `(object[])(int)` is expected. The C++ compiler compares
- * only the parameters of an argument of a function type, and programs rely on
- * it (the thread ignores the result); whoever calls the value must not use
- * its result as the type promised.
+ * A function value passed as an argument whose parameters fit and whose
+ * result is ANOTHER type than the parameter's function type says. Whoever
+ * calls it reads the result as the type promised, so it is passed only when
+ * that is true whatever the function returns:
+ *
+ *      wanted          given
+ *      ()(animal)      returns a dog           fine: a dog is an animal (a class below, or one that
+ *                                              has the interface; `t` where `t?` is wanted)
+ *      (int)()         returns anything        fine: the result is not used
+ *      ()(dog)         returns an animal       E0810: may be an animal that is no dog
+ *      ()(string)      returns a number        E0810: read as a string, the program crashes
+ *      ()(string)      returns nothing         E0810: there is no value to read
+ *
+ * (The C++ compiler compares only the parameters of such an argument; until
+ * 0.5.16 every one of these was passed with the warning W1029.)
  */
-def warn_result_ignored(context: analysis_context, value: bound_expression, how: conversion) {
+def result_is_safe(context: analysis_context, how: conversion) : bool {
+    given : resolved_type = how.from.as_non_null().result!!;
+    wanted : resolved_type = how.to.as_non_null().result!!;
+    if(wanted.kind == RT_NIL || given.kind == RT_ERROR || wanted.kind == RT_ERROR) { return true; }
+    if(given.kind == RT_NIL) { return false; }
+    fit := find_conversion(context.session, given, wanted, 0);
+    return fit.kind == CONV_IDENTITY || fit.kind == CONV_UPCAST || fit.kind == CONV_TO_NULLABLE || fit.kind == CONV_TO_OBJECT;
+}
+
+/** E0810: the result of a function passed as an argument is not what the parameter's function type gives back */
+def report_unsafe_result(context: analysis_context, value: bound_expression, how: conversion) {
     given : resolved_type = how.from.as_non_null();
     wanted : resolved_type = how.to.as_non_null();
     what := "this function";
@@ -143,12 +162,11 @@ def warn_result_ignored(context: analysis_context, value: bound_expression, how:
     if(value.kind == BX_LAMBDA) { what = "this lambda"; }
     returns := "returns `" + given.result!!.to_text() + "`";
     if(given.result!!.kind == RT_NIL) { returns = "returns nothing"; }
-    d := problem_over(context, "W1029", what + " " + returns + ", but `" + wanted.to_text() + "` gives back "
+    d := problem_over(context, "E0810", what + " " + returns + ", but `" + wanted.to_text() + "` gives back "
                       + result_words(wanted.result!!), value.node);
     d.with_label("the parameters fit; the result does not");
-    d.with_note("accepted as the old compiler accepts it (it compares only the parameters of a function passed as an argument): whoever calls it must not rely on its result");
-    if(wanted.result!!.kind == RT_NIL) { d.with_help("make it return nothing"); }
-    else { d.with_help("make it return `" + wanted.result!!.to_text() + "`"); }
+    d.with_note("whoever calls it reads the result as " + result_words(wanted.result!!) + ": the same class, a class below it, or one that has the interface would do");
+    d.with_help("make it return `" + wanted.result!!.to_text() + "`");
     report(context, d);
 }
 
@@ -160,7 +178,7 @@ def result_words(result: resolved_type) : string {
 
 /**
  * The conversion of a function value given as an ARGUMENT where only the
- * parameters of the two function types agree (W1029, see above). Null when
+ * parameters of the two function types agree (see above: passed when the result is safe, E0810 otherwise). Null when
  * they do not: then it is not an argument this rule lets through.
  */
 def result_ignored_conversion(from: resolved_type, to: resolved_type) : conversion? {
@@ -196,7 +214,7 @@ def is_call_of_function_missing_its_result_type(value: bound_expression) : _int6
     function : sharp_function = (value as bound_call).function;
     if(function.returns_unwritten_value >= 0) { return function.returns_unwritten_value; }
     function.returns_unwritten_value = 0;
-    if(function.kind != D_FUNCTION || function.is_lambda == 1 || function.return_type != null || function.returns_nil == 1) { return 0; }
+    if(function.kind != D_FUNCTION || function.is_lambda == 1 || function.return_type != null || function.returns_nil == 1 || function.returns_self == 1) { return 0; }
     if(function.body < 0 || function.unit.parsed == null) { return 0; }
 
     tree : syntax_tree = function.unit.parsed!!.tree;

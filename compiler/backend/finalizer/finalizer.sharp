@@ -145,6 +145,15 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
     started : decimal = clock_ms();
     layout := lay_out_program(analysed, request.eager, request.file_order);
     result.layout_ms = clock_ms() - started;
+    // (a body of the library that was left for later turned out to have an error: analysed_program.sharp)
+    if(analysed.late != null) {
+        late : list<diagnostic> = analysed.late!!.late_errors();
+        if(late.size() > 0) {
+            for(i : _int64 = 0; i < late.size(); i++) { result.problems.add(late.at(i)); }
+            result.plain_errors.add("the standard library has " + late.size() + " error(s) in code this program uses\n");
+            return result;
+        }
+    }
     result.functions = layout.functions.size();
     result.classes = layout.classes.size();
     if(layout.entry == null) {

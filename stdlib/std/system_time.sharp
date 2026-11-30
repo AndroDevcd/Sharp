@@ -1,0 +1,91 @@
+mod std;
+
+import (
+    platform.kernel,
+    std.di
+)
+
+/**
+ * WHAT TIME IT IS: the one place the library reads the time from.
+ *
+ * `utc_mills()`, `nano_time()` and the system clock of std.time (and with it
+ * `date_time.now()`, `instant.now()`, `date.today()`, a stopwatch, a
+ * deadline ...) all ask a time_source. There are two:
+ *
+ *      time_hal        the real time (HAL: the layer over the hardware) - the
+ *                      runtime's clock. What a program gets.
+ *      mock_time_hal   a time a test sets and moves by hand. What a test puts
+ *                      in its place:  time := test_time();   (std.testing)
+ *
+ * Which one is decided by the component below (std.di): the definition is
+ * `replaceable`, so a test's stand-in holds for that test and the real time
+ * is back after it. Nothing in a program has to change for code that asks
+ * "what time is it?" to be tested.
+ *
+ * IT IS THE TIME THAT IS SHOWN, NOT THE TIME THAT PASSES. A stand-in changes
+ * what `now()` answers; a `sleep`, a delay or a timer still waits as long as
+ * it says, in real time.
+ */
+interface time_source {
+    /** nanoseconds since 1970-01-01T00:00:00Z */
+    def nanos() : decimal;
+}
+
+/** the real time: the runtime's nanosecond clock */
+class time_hal : time_source {
+    override def nanos() : decimal {
+        return vm.time_in_nanoseconds().value;
+    }
+}
+
+/**
+ * A TIME FOR TESTS: it stands still until the test moves it.
+ *
+ *      time := test_time();                    // std.testing: it is 2000-01-01T00:00:00Z
+ *      time.set_millis(1764547509123);         // now it is 2025-12-01T00:05:09.123Z
+ *
+ *      utc_mills()                             // 1764547509123
+ *      date_time.now()                         // 2025-12-01T00:05:09.123 (std.time)
+ *
+ *      time.advance_seconds(60);               // a minute later
+ *      time.advance_millis(250);
+ *
+ * It starts at midnight UTC on 1 January 2000 - the same on every machine and
+ * on every run, which is the point - unless the test says another time.
+ */
+class mock_time_hal : time_source {
+    /** 2000-01-01T00:00:00Z, in milliseconds since 1970 */
+    static const start_millis : decimal = 946684800000;
+
+    private now_nanos : decimal = 946684800000 * 1000000;
+
+    /** it is 2000-01-01T00:00:00Z */
+    mock_time_hal() { }
+
+    /** it is `millis` milliseconds after 1970-01-01T00:00:00Z */
+    mock_time_hal(millis: decimal) {
+        now_nanos = millis * 1000000;
+    }
+
+    override def nanos() : decimal {
+        return now_nanos;
+    }
+
+    /** what time it is, in milliseconds since 1970 */
+    def millis() : decimal { return now_nanos / 1000000; }
+
+    /** from now on it is `millis` milliseconds after 1970-01-01T00:00:00Z */
+    def set_millis(millis: decimal) : self { now_nanos = millis * 1000000; return self; }
+
+    /** it is that much later (a negative amount: earlier) */
+    def advance_millis(amount: decimal) : self { now_nanos = now_nanos + amount * 1000000; return self; }
+    def advance_seconds(amount: decimal) : self { return advance_millis(amount * 1000); }
+    def advance_minutes(amount: decimal) : self { return advance_millis(amount * 60000); }
+    def advance_hours(amount: decimal) : self { return advance_millis(amount * 3600000); }
+    def advance_days(amount: decimal) : self { return advance_millis(amount * 86400000); }
+}
+
+/** where a program's time comes from: the real clock, unless a test put a time of its own in its place (test_time(), std.testing) */
+component timekeeping {
+    single { replaceable<time_source>() { return new time_hal() as time_source; } }
+}

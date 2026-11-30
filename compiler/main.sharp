@@ -60,6 +60,7 @@ import (
  *      left_out_modules.sharp      a module that is missing because -ignoredir left its files out
  *      parsing.sharp               every file parsed, several at a time
  *      broken_declarations.sharp   the body stages on a program whose declarations have errors
+ *      library_trust.sharp         when the bodies of the standard library are left for later
  *      executable.sharp            the options handed to the backend: the executable, the warnings
  *      project.sharp               --new-project, where the output goes, -run
  *      watch.sharp                 -watch: build again whenever a file changes
@@ -258,6 +259,8 @@ def exec_runtime(files: list<string>) : int {
     whole_program.tests_folder = options.tests_dir;
     for(i := 0; i < options.libraries.size(); i++) { whole_program.library_folders.add(options.libraries.at(i)); }
     if(options.standard_library.size() > 0) { whole_program.library_folders.add(options.standard_library); }
+    // a build that trusts the standard library leaves its bodies for later (library_trust.sharp)
+    if(leaves_library_for_later()) { mark_library_on_demand(whole_program, units); }
     // (no standard library at all: said once, alone, before its missing names set off
     //  a message each - backend/compiler/program/required_declarations.sharp)
     in_project : _int64 = options.compile_mode == compilation_mode.project_mode ? 1 : 0;

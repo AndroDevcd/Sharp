@@ -84,6 +84,8 @@ class FunctionInfo(
     val isConstructor: Boolean,
     /** Declared without a body in a class or an interface: the classes below must write it (doc/ide.md 4.6). */
     val isAbstract: Boolean = false,
+    /** Declared `: self`: a call gives the object it was called on, so its type is the receiver's, not [result]. */
+    val returnsSelf: Boolean = false,
 ) : Declaration()
 
 class EnumValueInfo(

@@ -1,6 +1,6 @@
 mod std.net;
 
-import ( std.io, std.data, std.reflect )
+import ( std.io, std.data, std.reflect, std.di )
 
 /**
  * A SERVER YOU TALK TO, DESCRIBED ONCE
@@ -53,7 +53,7 @@ import ( std.io, std.data, std.reflect )
  *      before { ... }          runs on every request before it is sent (`it` is the request): add a token
  *      after { ... }           runs on every answer (`it` is the response): notice a 401
  *      log(http_log.basic)     print each request and answer: basic (one line each), headers, body
- *      use(engine)             send through another engine: a client with other settings, a fake_http in a test
+ *      use(engine)             send through another engine: a client with other settings
  *
  * WHAT COMES BACK
  *      GET<t>(route) { }           an object of t. A status that is not 200 to 299 throws http_status_exception.
@@ -61,6 +61,16 @@ import ( std.io, std.data, std.reflect )
  *      GET(route) { }              the http_response itself (text(), bytes(), save_to(file)), also only for 200 to 299
  *   and the same for POST, PUT, PATCH and DELETE. A request that gets no
  *   answer throws http_exception (http_response.sharp).
+ *
+ * IN A TEST the service is not touched: the test plays the server and says
+ * what it answers (std.testing; mock_network_hal.sharp):
+ *
+ *      net := test_network();
+ *      hub := net.server("https://api.github.com");
+ *      hub.GET("/users/{name}") { it.respond.json(new user(it.request.path("name"), "The Octocat")); };
+ *
+ *      new github().user("octocat").name           // "The Octocat": nothing left the program
+ *      net.last().header("Accept")                 // what the service sent
  *
  * A service may be used by several threads at once.
  *
@@ -237,7 +247,9 @@ class http_service {
             run(asked);
         }
 
-        through : http_engine = engine ?: http.engine();
+        // the program's network sends through the service's own engine when it has one; a test's network always answers itself
+        through : http_engine = http.engine();
+        if(engine != null && through is network_hal) { through = engine!!; }
         method : string = io_strings.to_upper(asked.method);
         repeatable : bool = method == "GET" || method == "HEAD" || method == "PUT" || method == "DELETE";
         attempt : _int64 = 0;

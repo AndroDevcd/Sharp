@@ -35,6 +35,9 @@ class sharp_module {
     global_initializers : list<sharp_declaration>?;
     fiber_initializers : list<sharp_declaration>?;
     reached : _int64 = 0;                       // 1 once the whole-program walk found something of it is used from main (backend/compiler/program/usage)
+    // 1 once the globals of its library files that were left for later have their values and
+    // their order (backend/compiler/program/library_on_demand.sharp)
+    globals_settled : _int64 = 0;
 
     sharp_module(name: string) {
         self->name = name;
@@ -195,6 +198,14 @@ class sharp_program {
     // library): a `main` in one of them belongs to that library and is never where THIS program
     // starts (side_of, below; backend/compiler/program/main_function.sharp)
     library_folders := new list<string>();
+
+    // 1: the bodies of the standard library are not analysed up front. The library is known
+    // to be sound, so a body of it is analysed when the program needs it - for a type, or
+    // because code generation keeps it (backend/compiler/driver/left_for_later.sharp)
+    library_on_demand : _int64 = 0;
+    // 1: the build writes an editor's files (-ide), which show the type of every declaration:
+    // the library's declarations written without a type are analysed although the rest is left
+    types_for_editor : _int64 = 0;
 
     /**
      * WHOSE CODE IS THIS FILE? What decides which `main` the program starts at, and which of two

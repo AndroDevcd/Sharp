@@ -30,6 +30,9 @@ class source_unit {
     unchanged : decimal = 0;    // 1 when the build cache says the file is the same as in the last build
     size : decimal = 0 - 1;     // the file's size and last-change time when it was read (the build cache
     modified : decimal = 0 - 1; //   stores them; -1: not looked at)
+    // 1: a file of the standard library in a build that leaves the library's bodies for later -
+    // what it declares is analysed only when something needs it (backend/compiler/driver/left_for_later.sharp)
+    on_demand : _int64 = 0;
 
     source_unit(file: string) {
         self->file = file;

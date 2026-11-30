@@ -180,7 +180,7 @@ object IndexLoader {
             result = o.get("result")?.takeIf { it.isJsonPrimitive }?.asInt?.let { r.types.typeOf(it) },
             typeParameters = array(o, "tparams").map { readTypeParameter(it.asJsonObject, owner, module, file, r) },
             isOperator = flag(o, "operator"), isExtension = flag(o, "extension"), isConstructor = constructor,
-            isAbstract = flag(o, "abstract"),
+            isAbstract = flag(o, "abstract"), returnsSelf = flag(o, "self"),
         )
         r.register(function)
         function.typeParameters.forEach(r::register)

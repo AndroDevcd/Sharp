@@ -82,7 +82,7 @@ def main(args: string[]) {
         ran := sdb_says(new string[] { "-run", "-b", "app#fill", built + "/notebook.dbg" }, "continue\n");
         test("-run with -b stops at the breakpoint, not at main") {
             expect(ran).should_contain("breakpoint 1: app#fill  notebook.sharp:35");
-            expect(ran.contains("at the start of the program")).should_be(false);
+            expect(!ran.contains("at the start of the program"));
         };
         test("the program's output and its end are reported") {
             expect(ran).should_contain("2 notes added");
@@ -136,7 +136,7 @@ def main(args: string[]) {
         test("a breakpoint switched off is kept and does not stop the program") {
             expect(switched).should_contain("  1  app#fill  notebook.sharp:35   (off)");
             expect(switched).should_contain("breakpoint 2: app#notebook.holds");
-            expect(switched.contains("breakpoint 1: app#fill")).should_be(false);
+            expect(!switched.contains("breakpoint 1: app#fill"));
         };
         test("enable switches it on again; an unknown number is said") {
             expect(switched).should_contain("breakpoint 1 is switched on");

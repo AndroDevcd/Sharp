@@ -638,7 +638,10 @@ def function_generics_follow(p: parse_state, ahead: _int64) : _int64 {
 def parse_function_body(p: parse_state, function: _int64) {
     if(p.accept(P_COLON) == 1) {
         result : _int64 = p.child(function, N_RETURN_TYPE);
-        if(p.accept(K_NIL) == 0) {
+        if(p.at(K_SELF)) {
+            p.child(result, N_SELF_RESULT);     // `: self` - it returns the object it was called on
+            p.advance();
+        } else if(p.accept(K_NIL) == 0) {
             parse_type(p, result);
         }
 

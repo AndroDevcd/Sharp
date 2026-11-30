@@ -1,0 +1,338 @@
+mod std.io;
+
+import (
+    platform,
+    std.di
+)
+
+/**
+ * THE FILE SYSTEM: what the file functions ask of the system.
+ *
+ * `file`, `file_utils`, `temp_files` and the rest never call the runtime
+ * themselves: they ask a file_system (through file_natives). There are two:
+ *
+ *      disk_hal        the real disk (HAL: the layer over the hardware) - the runtime's calls. What a program gets.
+ *      mock_disk_hal   files kept in memory (mock_disk_hal.sharp). What a test puts
+ *                      in its place:  files := test_files();   (std.testing)
+ *
+ * Which one is decided by the component below, the way a program decides its
+ * own edges (std.di): the definition is `replaceable`, so a test's
+ * provide<file_system>() takes its place for that test and the real disk is
+ * back after it. Nothing in a program has to change for its file code to be
+ * tested without a disk.
+ *
+ * The functions take a path as it is given and follow the operating system
+ * in what they give back: 0 means it worked. file_natives says what each one
+ * does, in the same words.
+ */
+interface file_system {
+    def read(file_path: string) : string?;
+    def write(file_path: string, text: string) : decimal;
+    def create(file_path: string);
+    def delete_file(file_path: string) : decimal;
+    def delete_directory(file_path: string) : decimal;
+    def rename(from_path: string, to_path: string) : decimal;
+    def size(file_path: string) : decimal;
+    def absolute(file_path: string) : string;
+    def tree_files(dir_path: string) : string[]?;
+    def disk_space(which: decimal) : decimal;
+    def attributes(file_path: string) : _int64;
+    def can_access(file_path: string, access: _int64) : bool;
+    def set_permission(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64;
+    def time_of(file_path: string, which: _int64) : _int64;
+    def set_modified_time(file_path: string, time: _int64) : _int64;
+    def create_directory(file_path: string) : _int64;
+    def current_directory() : string;
+
+    /** open the file for a file_stream: "r", "w", "a", "r+", "w+", "a+"; null when it cannot be opened */
+    def open(file_path: string, mode: string) : open_file?;
+}
+
+/**
+ * The real disk: the file system calls of the runtime. This is the one place
+ * of the library that holds them.
+ *
+ * What the runtime offers: read a whole file, write a whole file, create an
+ * empty file or a directory, delete a file, delete an empty directory,
+ * rename, the size, kind, times and permissions of a file, the absolute
+ * form of an existing path, the current directory, the space on the disk,
+ * and a list of the regular files in a directory tree. There are no file
+ * handles here: a file is read or written in one piece.
+ */
+class disk_hal : file_system {
+    override def read(file_path: string) : string? {
+        raw := file_path.data;
+        data : string?;
+
+        /*
+        * This will perform the os call to request the
+        * file to be read
+        */
+        asm {
+            pushl [raw]
+            int 0x2f
+            popl [data]
+        };
+
+        return data;
+    }
+
+    override def write(file_path: string, text: string) : decimal {
+        raw_path := file_path.data;
+        raw_text := text.data;
+        result : _int64 = 0;
+
+        if(raw_text == null || sizeof(raw_text) == 0) {
+            /*
+            * The write call of the runtime needs at least one character.
+            * Creating the file anew leaves it empty, which is what writing
+            * nothing means.
+            */
+            create(file_path);
+            if(size(file_path) == 0) {
+                return 0;
+            }
+            return 1;
+        }
+
+        /*
+        * This will perform the os call to request the
+        * file to be written
+        */
+        asm {
+            pushl [raw_text]
+            pushl [raw_path]
+            int 0x31
+            smovr2 [result], ebx
+        };
+
+        return result;
+    }
+
+    override def create(file_path: string) {
+        raw := file_path.data;
+
+        asm {
+            pushl [raw]
+            int 0x28
+        };
+    }
+
+    override def delete_file(file_path: string) : decimal {
+        raw := file_path.data;
+        result : _int64 = 0;
+
+        asm {
+            pushl [raw]
+            int 0x29
+            smovr2 [result], ebx
+        };
+
+        return result;
+    }
+
+    override def delete_directory(file_path: string) : decimal {
+        raw := file_path.data;
+        result : _int64 = 0;
+
+        asm {
+            pushl [raw]
+            int 0x2c
+            smovr2 [result], ebx
+        };
+
+        return result;
+    }
+
+    override def rename(from_path: string, to_path: string) : decimal {
+        raw_from := from_path.data;
+        raw_to := to_path.data;
+        result : _int64 = 0;
+
+        asm {
+            pushl [raw_to]
+            pushl [raw_from]
+            int 0x30
+            smovr2 [result], ebx
+        };
+
+        return result;
+    }
+
+    override def size(file_path: string) : decimal {
+        raw := file_path.data;
+        result : _int64 = 0;
+
+        asm {
+            pushl [raw]
+            int 0x27
+            smovr2 [result], ebx
+        };
+
+        return result;
+    }
+
+    override def absolute(file_path: string) : string {
+        raw := file_path.data;
+
+        asm {
+            pushl [raw]
+            int 0x20
+            popl [raw]
+        };
+
+        if(raw != null && sizeof(raw) > 0) {
+            return new string(raw);
+        }
+        if(path.is_absolute(file_path)) {
+            return file_path;
+        }
+        return file_natives.join(current_directory(), file_path);
+    }
+
+    override def tree_files(dir_path: string) : string[]? {
+        raw := dir_path.data;
+        files: string[];
+
+        asm {
+            pushl [raw]
+            int 0x2a
+            popl [files]
+        };
+
+        return files;
+    }
+
+    override def disk_space(which: decimal) : decimal {
+        request : _int64 = which;
+        result : _int64 = 0;
+
+        asm {
+            loadl ebx, [request]
+            int 0x32
+            smovr2 [result], ebx
+        };
+
+        return result;
+    }
+
+    override def attributes(file_path: string) : _int64 {
+        raw := file_path.data;
+        attrs : _int64 = 0;
+        asm {
+            pushl [raw]
+            int 0x25
+            smovr2 [attrs], ebx
+        };
+        if(attrs != 0 && !build.is_windows()) {
+            name_start : _int64 = 0;
+            for(i : _int64 = sizeof(raw) - 1; i >= 0; i--) {
+                if(raw[i] == '/') {
+                    name_start = i + 1;
+                    break;
+                }
+            }
+            if(name_start < sizeof(raw) && raw[name_start] == '.') {
+                attrs = attrs | file_natives.hidden_bit;
+            }
+        }
+        return attrs;
+    }
+
+    override def can_access(file_path: string, access: _int64) : bool {
+        if(build.is_windows() && access == file_natives.access_execute) {
+            return false;
+        }
+        raw := file_path.data;
+        kind : _int64 = access;
+        result : _int64 = 0;
+        asm {
+            pushl [raw]
+            loadl ebx, [kind]
+            int 0x24
+            smovr2 [result], ebx
+        };
+        return result == 0;
+    }
+
+    override def set_permission(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64 {
+        if(build.is_windows() && access == file_natives.access_execute) {
+            return 0 - 1;
+        }
+        raw := file_path.data;
+        kind : _int64 = access;
+        on : _int64 = enable;
+        owner : _int64 = owner_only;
+        result : _int64 = 0;
+        asm {
+            pushl [raw]
+            loadl ebx, [kind]
+            loadl egx, [on]
+            loadl ecx, [owner]
+            int 0x2e
+            smovr2 [result], ebx
+        };
+        return result;
+    }
+
+    override def time_of(file_path: string, which: _int64) : _int64 {
+        raw := file_path.data;
+        kind : _int64 = which;
+        time : _int64 = 0;
+        asm {
+            pushl [raw]
+            loadl ebx, [kind]
+            int 0x26
+            smovr2 [time], ebx
+        }
+        return time;
+    }
+
+    override def set_modified_time(file_path: string, time: _int64) : _int64 {
+        raw := file_path.data;
+        seconds : _int64 = time;
+        result : _int64 = 0;
+        asm {
+            pushl [raw]
+            loadl ebx, [seconds]
+            int 0x2d
+            smovr2 [result], ebx
+        }
+        return result;
+    }
+
+    override def create_directory(file_path: string) : _int64 {
+        raw := file_path.data;
+        result : _int64 = 0;
+        asm {
+            pushl [raw]
+            int 0x2b
+            smovr2 [result], ebx
+        };
+        return result;
+    }
+
+    override def current_directory() : string {
+        raw : _int8[];
+        asm {
+            int 0x4f
+            popl [raw]
+        };
+        if(raw == null) {
+            throw new io_exception("could not retrieve current directory");
+        }
+        return new string(raw);
+    }
+
+    override def open(file_path: string, mode: string) : open_file? {
+        return disk_stream_hal.open(file_path, mode);       // (file_stream.sharp: the C library's stream)
+    }
+}
+
+/**
+ * Where a program's files are kept: the real disk, unless a test put files
+ * in memory in its place (test_files(), std.testing).
+ */
+component storage {
+    single { replaceable<file_system>() { return new disk_hal() as file_system; } }
+}

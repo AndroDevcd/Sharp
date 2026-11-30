@@ -184,7 +184,7 @@ stable class mesh {
     }
 
     /** every corner and triangle of another mesh, added to this one (the other is not changed). Returns this mesh. */
-    def add(other: mesh) : mesh {
+    def add(other: mesh) : self {
         first : _int64 = corner_count;
         was_faced : bool = faced;
         for(i : _int64 = 0; i < other.corner_count; i++) {
@@ -207,7 +207,7 @@ stable class mesh {
      * surface then looks rounded. Corners made without a facing get this by
      * themselves; call it yourself after moving corners by hand.
      */
-    def smooth() : mesh {
+    def smooth() : self {
         for(i : _int64 = 0; i < corner_count * 3; i++) {
             normals[i] = 0;
         }
@@ -248,7 +248,7 @@ stable class mesh {
      * give every triangle corners of its own, all facing the way the triangle
      * does: the surface then shows its facets - the cut-gem, "low-poly" look.
      */
-    def faceted() : mesh {
+    def faceted() : self {
         old_points := points;
         old_uvs := uvs;
         old_tints := tints;
@@ -292,7 +292,7 @@ stable class mesh {
     }
 
     /** move every corner */
-    def moved(dx: decimal, dy: decimal, dz: decimal) : mesh {
+    def moved(dx: decimal, dy: decimal, dz: decimal) : self {
         for(i : _int64 = 0; i < corner_count; i++) {
             points[i * 3] = points[i * 3] + dx;
             points[i * 3 + 1] = points[i * 3 + 1] + dy;
@@ -303,7 +303,7 @@ stable class mesh {
     }
 
     /** stretch along each axis (1: unchanged). Facings are worked out again by smooth() when the stretch is uneven. */
-    def stretched(sx: decimal, sy: decimal, sz: decimal) : mesh {
+    def stretched(sx: decimal, sy: decimal, sz: decimal) : self {
         for(i : _int64 = 0; i < corner_count; i++) {
             points[i * 3] = points[i * 3] * sx;
             points[i * 3 + 1] = points[i * 3 + 1] * sy;
@@ -314,7 +314,7 @@ stable class mesh {
     }
 
     /** turn round (0, 0, 0), in degrees, as a thing is turned: heading, then nose up, then rolled */
-    def turned(yaw: decimal, pitch: decimal, roll: decimal) : mesh {
+    def turned(yaw: decimal, pitch: decimal, roll: decimal) : self {
         cy : decimal = cos(0 - yaw * PI_VALUE / 180);
         sy : decimal = sin(0 - yaw * PI_VALUE / 180);
         cp : decimal = cos(pitch * PI_VALUE / 180);
@@ -353,49 +353,49 @@ stable class mesh {
     // ---------------------------------------------------------------- what it is made of (each returns the mesh)
 
     /** its colour, 0xRRGGBBAA; with a texture, the colour the texture is tinted with (white: as it is) */
-    def color(packed: _int64) : mesh {
+    def color(packed: _int64) : self {
         paint = packed;
         look_stale = true;
         return self;
     }
 
     /** a picture laid over it by the corners' texture points */
-    def texture(path: string) : mesh {
+    def texture(path: string) : self {
         picture = g3_texture(path);
         look_stale = true;
         return self;
     }
 
     /** a texture that is already loaded or made (texture ids come from three.texture_of and three.make_texture) */
-    def texture(id: _int64) : mesh {
+    def texture(id: _int64) : self {
         picture = id;
         look_stale = true;
         return self;
     }
 
     /** how strongly it shows the sun's glint: 0 chalk .. 1 polished */
-    def shiny(amount: decimal) : mesh {
+    def shiny(amount: decimal) : self {
         shine = amount;
         look_stale = true;
         return self;
     }
 
     /** how much of its own colour it gives off whatever the light: 0 none, 1 fully (a lamp, a screen, lava) */
-    def glow(amount: decimal) : mesh {
+    def glow(amount: decimal) : self {
         light = amount;
         look_stale = true;
         return self;
     }
 
     /** seen from the back too (a leaf, a flag, a sheet of paper) */
-    def two_sided() : mesh {
+    def two_sided() : self {
         both_sides = true;
         look_stale = true;
         return self;
     }
 
     /** the see-through pixels of its texture are holes: leaves, a fence, a grate. (Also seen from both sides.) */
-    def cut_out() : mesh {
+    def cut_out() : self {
         holes = true;
         both_sides = true;
         look_stale = true;
@@ -403,14 +403,14 @@ stable class mesh {
     }
 
     /** see-through, mixed with what is behind it: glass, water, smoke */
-    def see_through() : mesh {
+    def see_through() : self {
         blended = true;
         look_stale = true;
         return self;
     }
 
     /** its own colour whatever the light */
-    def unlit() : mesh {
+    def unlit() : self {
         plain = true;
         look_stale = true;
         return self;
@@ -427,7 +427,7 @@ stable class mesh {
     }
 
     /** one more part of the same model, with a material of its own: trunk.also(leaves). Returns this mesh. */
-    def also(other: mesh) : mesh {
+    def also(other: mesh) : self {
         if(more == null) { more = new list<mesh>(); }
         more!!.add(other);
         stale = true;

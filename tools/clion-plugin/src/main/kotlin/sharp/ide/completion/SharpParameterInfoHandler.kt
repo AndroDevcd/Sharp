@@ -17,6 +17,10 @@
  *   completion finds a receiver (CallSite, ReceiverResolver.calleesOf). The PSI is flat, so the
  *   "owner" element is the token `(`.
  *
+ *   WHEN IT OPENS: when `(` or `,` is typed (SharpTypedHandler), when completion puts in a function and
+ *   leaves the caret between its parentheses (SharpInsertHandler), when the caret comes back to a call
+ *   that is not finished (CallHintOnReturn), and on Ctrl+P.
+ *
  *   Never throws: nothing found means no hint.
  */
 package sharp.ide.completion
@@ -47,6 +51,13 @@ object ParameterHints {
             ParameterHint(parametersOf(callee.signature), callee.function.isConstructor)
         }
     }
+
+    /**
+     * Is the call not finished: its `)` is missing, or no overload takes as many arguments as are written?
+     * (`names.add(` and `names.add(1, )` are not; `names.add(1, "x")` is, when an `add` takes two.)
+     */
+    fun isUnfinished(shape: CallShape, overloads: List<ParameterHint>): Boolean =
+        !shape.closed || overloads.none { it.parameters.size == shape.arguments }
 
     /** `add(index: int, element: string) : x` -> [`index: int`, `element: string`]. */
     fun parametersOf(signature: String): List<String> {

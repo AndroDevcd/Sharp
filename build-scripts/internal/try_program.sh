@@ -23,7 +23,7 @@ if [ -d "$what" ]; then
     timeout -s KILL 300 "$VM" "$COMPILER" -P "$what" -j 1 -stdlib "$STDLIB" "${options[@]}" > "$OUT/project.compile.txt" 2>&1
     grep -vE "^(time:|unknown)" "$OUT/project.compile.txt" | head -60
     program=$(ls -t "$what"/build/outputs/* 2>/dev/null | grep -v "\.names$\|/sni$" | head -1)
-    [ -f "$program" ] || { echo "DID NOT COMPILE"; exit 1; }
+    [ -f "$program" ] || { grep -a -A8 "^error" "$OUT/project.compile.txt" | head -40 | cut -c1-200; echo "DID NOT COMPILE"; exit 1; }   # (the errors again: the 60 lines above may be all warnings)
     echo "built: build/outputs/$(basename "$program")"
     ( cd "$what" && timeout -s KILL 150 "$VM" "$program" "$@" ); code=$?
 else

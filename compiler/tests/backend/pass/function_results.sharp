@@ -1,0 +1,34 @@
+mod function_result_forms;
+
+import ( std.io )
+
+/*
+ * A function passed as an argument whose result is another type than the
+ * parameter's function type gives back: passed when the result is safe to
+ * read as the one wanted.
+ */
+
+interface named { def name() : string; }
+class animal : named { override def name() : string { return "animal"; } }
+class dog base animal { def fetch() : string { return "fetching"; } }
+
+def use(make: ()(animal)) : string { return make().name(); }
+def call(make: ()(named)) : string { return make().name(); }
+def maybe(make: ()(animal?)) : animal? { return make(); }
+def each(times: _int64, work: (_int64)()) { for(i : _int64 = 0; i < times; i++) { work(i); } }
+
+def make_animal() : animal { return new animal(); }
+def make_dog() : dog { return new dog(); }
+def doubled(n: _int64) : _int64 { return n * 2; }
+def text_of(n: _int64) : string { return "" + n; }
+
+def passes() {
+    use(make_dog);                  // a class below the one wanted
+    call(make_dog);                 // a class that has the interface
+    call(make_animal);
+    maybe(make_animal);             // `animal` where `animal?` is wanted
+    maybe(make_dog);
+    each(3, doubled);               // nothing is wanted: the result is not used
+    each(3, text_of);
+    each(2, { n: _int64 -> (_int64) return n + 1; });
+}

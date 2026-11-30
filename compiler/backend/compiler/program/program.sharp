@@ -42,6 +42,8 @@ import (
  *      required_values.sharp   a field of a class type that nothing gives a value (W1032)
  *      first_uses.sharp        ... the walk it rests on: what a constructor does first with each field
  *      warning_options.sharp   -w, -w<kind>, -wextra, -werror and -errlmt applied to the diagnostics
+ *      library_on_demand.sharp what the driver left for later (a build that trusts the standard library),
+ *                              made ready when code generation keeps it
  *      completeness.sharp      the self-check run just before this pass (its own `completeness` entry on
  *                              the time: line): no expression without a type and without a message (E0991)
  *      usage/                  what the program uses and reaches from main; unused locals and
@@ -64,6 +66,8 @@ def check_program(session: analysis_session) : analysed_program {
     check_required_values(session, analysed);
     report_unused(session, analysed);
     count_problems(analysed, session.problems);
+    // what the driver left for later is made ready when code generation keeps it (library_on_demand.sharp)
+    if(session.prog.library_on_demand == 1) { analysed.late = new library_on_demand(session, analysed); }
     return analysed;
 }
 

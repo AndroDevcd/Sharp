@@ -39,4 +39,12 @@ class SharpTypedHandler : TypedHandlerDelegate() {
         AutoPopupController.getInstance(project).scheduleAutoPopup(editor)
         return Result.STOP
     }
+
+    /** `(` opens the hint with the call's parameters, `,` keeps it (or brings it back) - SharpParameterInfoHandler. */
+    override fun charTyped(c: Char, project: Project, editor: Editor, file: PsiFile): Result {
+        if (file.language == SharpLanguage && (c == '(' || c == ',')) {
+            AutoPopupController.getInstance(project).autoPopupParameterInfo(editor, null)
+        }
+        return Result.CONTINUE
+    }
 }

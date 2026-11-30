@@ -150,6 +150,31 @@ def resolve_field_type(prog: sharp_program, field: sharp_field, environment: typ
     }
 }
 
+/**
+ * `def at(x: decimal) : self`: inside its class the result is the class. Only a
+ * function that is called on an object of its class can say it (E0347):
+ *
+ *      def start() : self              outside a class: there is no object
+ *      static def make() : self        no object either
+ *      def string.twice() : self       an extension function: write the type
+ */
+def self_result_type(prog: sharp_program, function: sharp_function, problems: list<diagnostic>) : resolved_type {
+    why : string = "";
+    if(function.extends != null) { why = "an extension function"; }
+    else if(function.owner == null) { why = "a function outside a class"; }
+    else if(function.has(FLAG_STATIC)) { why = "a static function"; }
+    else if(function.kind != D_FUNCTION) { why = "this"; }
+    if(sizeof(why.data) == 0) { return type_of_class(function.owner!!); }
+
+    if(function.origin == null) {
+        problems.add(error_at_node("E0347", "`" + function.name + "` cannot return `self`: " + why + " is not called on an object of its class",
+                                   function.unit, function.node)
+            .with_label("`: self` means: the object this was called on")
+            .with_help("write the type it returns, for example:  def " + function.name + "(...) : string"));
+    }
+    return prog.types.error_type;
+}
+
 /** the types of the parameters and of the result of one function, constructor or init block */
 def resolve_function_types(prog: sharp_program, function: sharp_function, environment: type_environment?,
                            class_is_open: _int64, problems: list<diagnostic>) {
@@ -168,7 +193,10 @@ def resolve_function_types(prog: sharp_program, function: sharp_function, enviro
         }
     }
 
-    if(function.return_type != null) {
+    if(function.returns_self == 1) {
+        function.result_type = self_result_type(prog, function, problems);
+        function.type_state = TYPE_KNOWN;
+    } else if(function.return_type != null) {
         function.result_type = member_type(prog, function.return_type!!, environment, may_be_open, problems);
         function.type_state = TYPE_KNOWN;
     } else if(function.expression >= 0 && function.returns_nil == 0 && function.kind == D_FUNCTION) {

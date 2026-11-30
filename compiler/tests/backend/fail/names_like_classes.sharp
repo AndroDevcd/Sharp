@@ -1,0 +1,29 @@
+// expect: W1001 W1001 E0402
+mod app;
+
+// A member named like a class of its module. On an OBJECT it is reached
+// through the object and nothing is said; a STATIC one is reached the way
+// a class is, and gets W1001.
+
+class path {
+    static sep : string = "/";
+}
+class weekday { }
+class painter { }
+class counter { }
+
+class file {
+    path : string = "a";                            // an instance field: nothing
+    def weekday() : weekday { return new weekday(); }      // an instance function: nothing
+    static painter : _int64 = 0;                    // W1001: a static field
+    static def counter() : _int64 { return 1; }     // W1001: a static function
+
+    def sep() : string { return path.sep; }         // E0402: `path` is the field here (the note names the class)
+    def typed() : path { return new path(); }       // as a type it is the class
+}
+
+def main() {
+    f := new file();
+    t : string = f.path;
+    d := f.weekday();
+}

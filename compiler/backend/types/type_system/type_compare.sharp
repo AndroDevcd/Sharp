@@ -185,6 +185,9 @@ def same_parameters(a: sharp_function, b: sharp_function, bindings: type_binding
  * overrides it; `b` may return `string` where `a` says `string?`.
  */
 def same_result(a: sharp_function, b: sharp_function, bindings: type_bindings?) : _int64 {
+    // `: self` on one of them: on both, or the results differ
+    if(a.returns_self == 1 || b.returns_self == 1) { return a.returns_self == b.returns_self; }
+
     // `def f() := value;` - the type is the type of the value, which is not worked out yet
     if(a.return_type == null && a.expression >= 0) { return 1; }
     if(b.return_type == null && b.expression >= 0) { return 1; }

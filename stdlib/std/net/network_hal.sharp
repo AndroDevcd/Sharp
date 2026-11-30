@@ -1,0 +1,49 @@
+mod std.net;
+
+import ( std.di )
+
+/**
+ * What the sockets ask of the network: a connection to somewhere
+ * (tcp_socket.connect, and with it tls_socket and web_socket), a socket for
+ * datagrams (udp_socket). The real network gives sockets of the system
+ * (network_hal); a test's network gives ones that talk to the test's pretend
+ * servers (std.testing, test_network(): mock_network_hal). The component
+ * below decides, as for files (std.io, file_system).
+ *
+ * (HTTP requests are asked one level up, of an http_engine: http_response.sharp.)
+ */
+interface network_system {
+    /** a connection to `port` of `host`. Throws socket_exception when nothing accepts it. */
+    def connect(host: string, port: _int64) : open_socket;
+
+    /** a socket for datagrams on `port` of this machine (0: any free port) */
+    def datagrams(port: _int64, local_only: bool) : open_datagrams;
+}
+
+/**
+ * The real network (HAL: the layer over the system): sockets are the
+ * system's, and an HTTP request goes out through the program's client - the
+ * shared http_client, or the one http.use(...) put in its place.
+ *
+ * In a test, test_network() (std.testing) puts a mock_network_hal here
+ * instead, and nothing leaves the program.
+ */
+class network_hal : http_engine, network_system {
+    override def send(asked: http_request) : http_response {
+        return http.client().send(asked);
+    }
+
+    override def connect(host: string, port: _int64) : open_socket {
+        return socket_hal.connect(host, port);
+    }
+
+    override def datagrams(port: _int64, local_only: bool) : open_datagrams {
+        return new datagram_hal(port, local_only) as open_datagrams;
+    }
+}
+
+/** how a program reaches the network: for real, unless a test answers for it (test_network(), std.testing) */
+component networking {
+    single { replaceable<http_engine>() { return new network_hal() as http_engine; } }
+    single { replaceable<network_system>() { return new network_hal() as network_system; } }
+}

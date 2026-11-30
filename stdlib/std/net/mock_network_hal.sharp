@@ -1,0 +1,525 @@
+mod std.net;
+
+import ( std.io, std.data )
+
+/**
+ * THE NETWORK FOR TESTS: the test plays the server the program talks to.
+ *
+ *      test("create sends the name, with the token") {
+ *          net := test_network();                              // std.testing
+ *          hub := net.server("https://api.github.com");        // a pretend GitHub: a mock_http_server
+ *
+ *          hub.POST("/user/repos") {
+ *              wanted := it.request.body<new_repo>();          // what the program sent
+ *              it.respond.status(201).json(new repo(99, wanted.name));     // what it gets back
+ *          };
+ *
+ *          made := new github("t0ken").create("my-repo");      // the program's own code, unchanged
+ *
+ *          expect(made.id).should_be(99);
+ *          expect(net.last().header("Authorization")!!).should_be("Bearer t0ken");
+ *      };
+ *
+ * The program under test is not changed: http.GET(...) and every
+ * http_service are answered here for the length of the test. A route runs
+ * here and now, on the thread that sent the request, so the next line of the
+ * test can check what came of it; what a route throws comes out of the
+ * request.
+ *
+ * IN A ROUTE `it` has two sides (the classes below say every word):
+ *      it.request      what the program sent:  .method() .path() .path("name") .number("id") .query("q")
+ *                                               .header("x") .body_text() .body_json() .body<t>()
+ *      it.respond      what it gets back:       .status(201) .header("X", "y") .text("...") .json(object)
+ *                                               .bytes(data, type) .redirect("/there")
+ *                      or what goes wrong:      .timeout()     silence: http_timeout, at once (nobody waits)
+ *                                               .drop()        the connection breaks: http_exception
+ *      (nothing said at all answers 204, "done, no content")
+ *
+ * The same method and route written again replaces the one before: a
+ * before_each gives the usual answers, and one test changes one of them.
+ *
+ * WHAT WAS ASKED
+ *      net.requests()                      every request, in order (each a mock_http_request)
+ *      net.requests("POST /session")       those of one route ("GET /users/{name}" takes every name)
+ *      net.last()                          the last one
+ *
+ * NO NETWORK AT ALL
+ *      net.offline();                      no request gets anywhere: http_exception
+ *      net.online();                       ... and back
+ *
+ * A REQUEST THE TEST SAID NOTHING ABOUT fails the test, with the line to
+ * write: a program that asks for something the test did not expect should
+ * not pass on a made-up answer. (To answer 404, say so: it.respond.status(404).)
+ *
+ * THIS MACHINE'S OWN ADDRESS (127.0.0.1, localhost) goes out for real unless
+ * the test made a pretend server there: a program that is a server itself
+ * is started on a free port and asked by the test as ever, while what it
+ * asks of others is answered here.
+ *
+ * Redirects are followed as the client follows them. An address may carry
+ * the first part of every path - net.server("https://shop.example/v2") -
+ * and its routes are then written without it.
+ *
+ * SOCKETS have pretend servers too (mock_sockets.sharp says all of it):
+ *      radio := net.tcp("192.168.4.1", 9000);      radio.on_line { it.respond.text("OK\n"); };
+ *      beacon := net.udp("192.168.1.20", 9000);    beacon.on_datagram { it.respond.text("pong"); };
+ *      live := hub.socket("/room/{id}");           live.on_message { it.respond.text("..."); };
+ *
+ * These classes are for tests only. The real server (http_server, and its
+ * http_exchange) has none of their words and knows nothing of them.
+ */
+class mock_network_hal : http_engine, network_system {
+    private origins : list<string> = new list<string>();        // "https://api.github.com" ...
+    private prefixes : list<string> = new list<string>();       // ... "/v2", or "" ...
+    private servers : list<mock_http_server> = new list<mock_http_server>();    // ... the pretend server there ...
+    private routes : list<list<mock_http_route> > = new list<list<mock_http_route> >();     // ... and its routes
+    private asked : list<mock_http_request> = new list<mock_http_request>();
+    private down : bool = false;
+    private sockets : mock_socket_registry = new mock_socket_registry();
+
+    private static const MOST_REDIRECTS : _int64 = 10;
+
+    /** the pretend server at `address` ("https://api.github.com"); the same one each time it is asked for */
+    def server(address: string) : mock_http_server {
+        // (a server of web sockets may be written ws:// or wss://: the same server as http:// and https://)
+        if(io_strings.starts_with(address, "ws://")) { address = "http://" + io_strings.slice_from(address, 5); }
+        else if(io_strings.starts_with(address, "wss://")) { address = "https://" + io_strings.slice_from(address, 6); }
+        where : url = url.parse(address);
+        prefix : string = prefix_of(where.path);
+        for(i : _int64 = 0; i < servers.size(); i++) {
+            if(origins.at(i) == where.origin() && prefixes.at(i) == prefix) { return servers.at(i); }
+        }
+        its_routes := new list<mock_http_route>();
+        made := new mock_http_server(its_routes, sockets, where.host, where.port, prefix);
+        origins.add(where.origin());
+        prefixes.add(prefix);
+        servers.add(made);
+        routes.add(its_routes);
+        return made;
+    }
+
+    /** the pretend server for connections at `port` of `host` (tcp_socket.connect, tls_socket.connect); the same one each time */
+    def tcp(host: string, port: _int64) : mock_tcp_server {
+        return sockets.tcp(host, port);
+    }
+
+    /** the pretend server for datagrams at `port` of `host` (udp_socket.send); the same one each time */
+    def udp(host: string, port: _int64) : mock_udp_server {
+        return sockets.udp(host, port);
+    }
+
+    /** from now on nothing gets anywhere: a request throws http_exception, a connection or a datagram socket_exception */
+    def offline() : self { down = true; sockets.down = true; return self; }
+
+    /** the network is back */
+    def online() : self { down = false; sockets.down = false; return self; }
+
+    /** every request that was sent, in order - also those that got no answer */
+    def requests() : list<mock_http_request> {
+        all := new list<mock_http_request>();
+        lock(self) { all.add_all(asked); }
+        return all;
+    }
+
+    /** the requests of one route: "POST /session", "GET /users/{name}" */
+    def requests(route: string) : list<mock_http_request> {
+        space : _int64 = io_strings.index_of(route, ' ') as _int64;
+        if(space <= 0) {
+            throw new illegal_argument_exception("requests(\"" + route + "\"): a route is a method and a path, \"GET /users/{name}\"");
+        }
+        wanted := new mock_http_route(io_strings.slice(route, 0, space), io_strings.trim(io_strings.slice_from(route, space + 1)));
+        found := new list<mock_http_request>();
+        lock(self) {
+            for(i : _int64 = 0; i < asked.size(); i++) {
+                one := asked.at(i);
+                if(one.method() == wanted.method && wanted.fits(mock_http_route.parts_of(one.path()))) { found.add(one); }
+            }
+        }
+        return found;
+    }
+
+    /** the request that was sent last. Throws illegal_state_exception when none was. */
+    def last() : mock_http_request {
+        lock(self) {
+            if(asked.size() == 0) { throw new illegal_state_exception("net.last(): no request was sent yet"); }
+            return asked.at(asked.size() - 1);
+        }
+    }
+
+    // ================================================================ the program's sockets (network_system)
+
+    override def connect(host: string, port: _int64) : open_socket {
+        return sockets.connect(host, port);
+    }
+
+    override def datagrams(port: _int64, local_only: bool) : open_datagrams {
+        return sockets.datagrams(port, local_only);
+    }
+
+    // ================================================================ a request comes
+
+    override def send(request: http_request) : http_response {
+        where : url = url.parse(request.resolved_address());
+        // this machine's own address, and no pretend server there: the program's own server, asked for real
+        if((where.host == "127.0.0.1" || where.host == "localhost") && place_of(where) < 0) { return http.client().send(request); }
+        body : _int8[]? = request.resolved_body();
+        // (a string of its own: `method = ...` below must not change the request's)
+        method : string = new string(io_strings.to_upper(request.method));
+        headers : http_headers = request.headers.copy_all();
+
+        // redirects, as http_client follows them
+        hops : _int64 = 0;
+        while(true) {
+            answer : http_response = answer_one(where, method, headers, body);
+            answer.address = where.to_string()!!;
+            status : _int64 = answer.status;
+            is_redirect : bool = status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+            link : string? = answer.header("Location");
+            if(!request.redirects || !is_redirect || link == null) { return answer; }
+
+            hops++;
+            if(hops > MOST_REDIRECTS) {
+                throw new http_exception("" + request.method + " " + request.address + ": more than " + MOST_REDIRECTS
+                    + " redirects (the last one to " + link!! + ")");
+            }
+            next : url = where.resolve(link!!);
+            if(status == 303 || ((status == 301 || status == 302) && method != "GET" && method != "HEAD")) {
+                method = new string("GET");
+                body = null;
+                headers.remove("Content-Type");
+            }
+            if(next.origin() != where.origin()) { headers.remove("Authorization"); }
+            where = next;
+        }
+        return new http_response(0, "");
+    }
+
+    /** one request, one answer: the route of the pretend server at that address runs */
+    private def answer_one(where: url, method: string, headers: http_headers, body: _int8[]?) : http_response {
+        said : string = method + " " + where.to_string()!!;
+
+        // the headers the client adds on the way out
+        sent : http_headers = headers.copy_all();
+        if(!sent.has("Host")) { sent.put("Host", where.host_and_port()); }
+        if(!sent.has("Accept")) { sent.put("Accept", "*/*"); }
+        if(body != null || method == "POST" || method == "PUT" || method == "PATCH") { sent.put("Content-Length", "" + sizeof(body)); }
+        data : _int8[] = new _int8[0];
+        if(body != null) { data = body!!; }
+
+        at : _int64 = place_of(where);
+        path : string = where.path;
+        if(at >= 0 && sizeof(prefixes.at(at).data) > 0) {
+            path = io_strings.slice_from(path, sizeof(prefixes.at(at).data));
+            if(sizeof(path.data) == 0) { path = new string("/"); }
+        }
+        names := new list<string>();
+        values := new list<string>();
+        request := new mock_http_request(method, path, where.query, sent, data, names, values);
+        lock(self) { asked.add(request); }
+
+        if(down) { throw new http_exception(said + ": there is no network (the test said net.offline())"); }
+        if(at < 0) {
+            throw new illegal_state_exception("the test did not say what `" + said + "` answers: it has no server at " + where.origin()
+                + ". Write, before the request is sent:  hub := net.server(\"" + where.origin() + "\");  hub."
+                + method + "(\"" + where.path + "\") { it.respond.text(\"...\"); };");
+        }
+
+        // HEAD is GET without the body
+        wanted : string = method;
+        if(method == "HEAD") { wanted = new string("GET"); }
+        parts : list<string> = mock_http_route.parts_of(path);
+        route : mock_http_route? = null;
+        for(i : _int64 = 0; i < routes.at(at).size(); i++) {
+            candidate := routes.at(at).at(i);
+            if(candidate.method == wanted && candidate.fits(parts)) { route = candidate; break; }
+        }
+        if(route == null) {
+            throw new illegal_state_exception("the test did not say what `" + said + "` answers: the server at " + origins.at(at) + prefixes.at(at)
+                + " has no route for it. Write, before the request is sent:  hub." + wanted + "(\"" + path + "\") { it.respond.text(\"...\"); };");
+        }
+        route!!.capture(parts, names, values);
+
+        outcome := new mock_http_outcome();
+        run := route!!.handler;
+        run(new mock_http_exchange(request, new mock_http_response(outcome)));
+        if(outcome.silent) { throw new http_timeout(said + ": the server did not answer (the route said it.respond.timeout())"); }
+        if(outcome.dropped) { throw new http_exception(said + ": the server closed the connection without answering"); }
+
+        status : _int64 = outcome.status;
+        if(status == 0) { status = 204; }                   // (as a real server: nothing said is "done, no content")
+        made := new http_response(status, http_types.reason(status));
+        made.headers = outcome.headers.copy_all();
+        has_body : bool = status != 204 && status != 304;
+        if(has_body) { made.headers.put("Content-Length", "" + sizeof(outcome.body)); }
+        if(has_body && method != "HEAD") { made.set_body(outcome.body); }
+        return made;
+    }
+
+    /** which server answers that address: the one there whose first part of the path fits best; -1: none */
+    private def place_of(where: url) : _int64 {
+        best : _int64 = 0 - 1;
+        for(i : _int64 = 0; i < servers.size(); i++) {
+            if(origins.at(i) != where.origin()) { continue; }
+            prefix : string = prefixes.at(i);
+            fits : bool = sizeof(prefix.data) == 0 || where.path == prefix || io_strings.starts_with(where.path, prefix + "/");
+            if(fits && (best < 0 || sizeof(prefix.data) > sizeof(prefixes.at(best).data))) { best = i; }
+        }
+        return best;
+    }
+
+    /** "/v2/" -> "/v2"; "/" -> "" */
+    private static def prefix_of(path: string) : string {
+        text : string = path;
+        while(sizeof(text.data) > 0 && io_strings.ends_with(text, "/")) { text = io_strings.slice(text, 0, sizeof(text.data) - 1); }
+        return text;
+    }
+}
+
+/**
+ * A PRETEND SERVER of a test: net.server(address) gives it (mock_network_hal
+ * above). A route is a method and a path - a part in braces takes whatever
+ * stands there - and the block says what the program gets back:
+ *
+ *      hub.GET("/users/{name}") { it.respond.json(new user(it.request.path("name"))); };
+ *
+ * The same method and route written again replaces the one before.
+ */
+class mock_http_server {
+    private routes : list<mock_http_route>;
+    private sockets : mock_socket_registry;
+    private host : string;
+    private port : _int64;
+    private prefix : string;
+
+    /** (made by net.server(...): the network reads the routes that are written here) */
+    mock_http_server(routes: list<mock_http_route>, sockets: mock_socket_registry, host: string, port: _int64, prefix: string) {
+        self->routes = routes;
+        self->sockets = sockets;
+        self->host = host;
+        self->port = port;
+        self->prefix = prefix;
+    }
+
+    /**
+     * A web socket at that path (mock_sockets.sharp): what comes back takes
+     * the blocks - on_connect, on_message - and says what the program sent.
+     *
+     *      live := hub.socket("/room/{id}");
+     *      live.on_message { it.respond.text("you said: " + it.request.text()); };
+     */
+    def socket(route: string) : mock_web_socket_server {
+        return sockets.web(host, port, prefix, route);
+    }
+
+    def GET(route: string, handler: (mock_http_exchange)()) { add("GET", route, handler); }
+    def POST(route: string, handler: (mock_http_exchange)()) { add("POST", route, handler); }
+    def PUT(route: string, handler: (mock_http_exchange)()) { add("PUT", route, handler); }
+    def PATCH(route: string, handler: (mock_http_exchange)()) { add("PATCH", route, handler); }
+    def DELETE(route: string, handler: (mock_http_exchange)()) { add("DELETE", route, handler); }
+
+    private def add(method: string, route: string, handler: (mock_http_exchange)()) {
+        made := new mock_http_route(method, route);
+        made.handler = handler;
+        for(i : _int64 = 0; i < routes.size(); i++) {
+            if(routes.at(i).method == made.method && routes.at(i).written == made.written) { routes.put(i, made); return; }
+        }
+        routes.add(made);
+    }
+}
+
+/** `it` in a route of a pretend server: what the program sent, and what it gets back */
+class mock_http_exchange {
+    request : mock_http_request;
+    respond : mock_http_response;
+
+    mock_http_exchange(request: mock_http_request, respond: mock_http_response) {
+        self->request = request;
+        self->respond = respond;
+    }
+}
+
+/**
+ * WHAT THE PROGRAM SENT to a pretend server: `it.request` in a route, and
+ * what net.last() and net.requests() give after.
+ */
+class mock_http_request {
+    private verb : string;
+    private where : string;
+    private asked : string;                             // the query, as it was sent
+    private sent_headers : http_headers;
+    private sent_body : _int8[];
+    private names : list<string>;                       // the route's parts in braces ...
+    private values : list<string>;                      // ... and what stood there
+
+    mock_http_request(verb: string, where: string, asked: string, headers: http_headers, body: _int8[], names: list<string>, values: list<string>) {
+        self->verb = verb;
+        self->where = where;
+        self->asked = asked;
+        sent_headers = headers;
+        sent_body = body;
+        self->names = names;
+        self->values = values;
+    }
+
+    def method() : string { return verb; }
+
+    /** the path that was asked for, without the query: "/users/7" */
+    def path() : string { return where; }
+
+    /** what stood at {name} of the route. Throws illegal_argument_exception when the route has no such part. */
+    def path(name: string) : string {
+        for(i : _int64 = 0; i < names.size(); i++) {
+            if(names.at(i) == name) { return values.at(i); }
+        }
+        throw new illegal_argument_exception("path(\"" + name + "\"): the route has no {" + name + "}");
+    }
+
+    /** {name} of the route as a number. Throws illegal_argument_exception when it is not one. */
+    def number(name: string) : decimal {
+        text : string = path(name);
+        if(!io_strings.is_number(text)) { throw new illegal_argument_exception("number(\"" + name + "\"): `" + text + "` is not a number"); }
+        return io_strings.parse_number(text);
+    }
+
+    /** ?name=value of the address; null when it has none */
+    def query(name: string) : string? {
+        return url_codec.query_value(asked, name);
+    }
+
+    def query_or(name: string, fallback: string) : string {
+        return url_codec.query_value(asked, name) ?: fallback;
+    }
+
+    /** a header the program sent; null when it sent none of that name */
+    def header(name: string) : string? { return sent_headers.find(name); }
+
+    def body_text() : string {
+        if(sizeof(sent_body) == 0) { return ""; }
+        return new string(sent_body, 0, sizeof(sent_body));
+    }
+
+    /** the body as json. Throws json_exception when it is not json. */
+    def body_json() : json_value {
+        return json_parser.parse(body_text());
+    }
+
+    /** the json body as an object of t (json.sharp). Throws json_exception when it does not fit. */
+    def body<t>() : t {
+        return json.value_to<t>(body_json());
+    }
+
+    override def to_string() : string? {
+        return verb + " " + where;
+    }
+}
+
+/**
+ * WHAT THE PROGRAM GETS BACK from a pretend server: `it.respond` in a route.
+ *
+ *      it.respond.json(found);                         200, the object as json
+ *      it.respond.status(201).json(made);              a status first, when it is not 200
+ *      it.respond.status(401).text("log in first");
+ *      it.respond.status(503);                         a status alone
+ *      it.respond.timeout();                           no answer: the program gets http_timeout
+ *      it.respond.drop();                              the connection breaks: http_exception
+ */
+class mock_http_response {
+    private into : mock_http_outcome;
+
+    mock_http_response(into: mock_http_outcome) {
+        self->into = into;
+    }
+
+    def status(number: _int64) : self {
+        into.status = number;
+        return self;
+    }
+
+    def header(name: string, value: string) : self {
+        into.headers.put(name, value);
+        return self;
+    }
+
+    private def answer(data: _int8[]?, type: string) {
+        if(into.status == 0) { into.status = 200; }
+        if(data == null) { into.body = new _int8[0]; } else { into.body = data!!; }
+        into.headers.put("Content-Type", type);
+    }
+
+    def text(value: string) { answer(value.data, "text/plain; charset=utf-8"); }
+    def bytes(data: _int8[]?, type: string) { answer(data, type); }
+
+    /** an object of yours, a list, an array or a json_value, as json */
+    def json(source: object?) {
+        answer(json_objects.value_of(source, 0).to_string()!!.data, "application/json");
+    }
+
+    /** "go there instead" (302): the client follows it */
+    def redirect(to: string) {
+        into.status = 302;
+        into.headers.put("Location", to);
+    }
+
+    /** the server is silent: the program gets http_timeout, at once - nobody waits */
+    def timeout() { into.silent = true; }
+
+    /** the connection breaks without an answer: the program gets http_exception */
+    def drop() { into.dropped = true; }
+}
+
+/** (between a mock_http_response and the network) what a route said the program gets back */
+class mock_http_outcome {
+    status : _int64 = 0;                                // 0: nothing was said
+    headers : http_headers = new http_headers();
+    body : _int8[] = new _int8[0];
+    silent : bool = false;
+    dropped : bool = false;
+}
+
+/** (between a mock_http_server and the network) one route: a method, its path and what runs for it */
+class mock_http_route {
+    method : string;
+    written : string;                                   // the path as the test wrote it, "/users/{name}"
+    parts : list<string>;
+    handler : (mock_http_exchange)();
+
+    mock_http_route(method: string, written: string) {
+        self->method = io_strings.to_upper(method);
+        self->written = written;
+        parts = parts_of(written);
+    }
+
+    /** "/users/{id}/" -> [users, {id}] */
+    static def parts_of(path: string) : list<string> {
+        parts := new list<string>();
+        pieces := io_strings.split(path, '/');
+        for(i : _int64 = 0; i < pieces.size(); i++) {
+            if(sizeof(pieces.at(i).data) > 0) { parts.add(url_codec.decode(pieces.at(i))); }
+        }
+        return parts;
+    }
+
+    private static def is_slot(part: string) : bool {
+        return sizeof(part.data) > 1 && part.data!![0] == '{';
+    }
+
+    /** does the path (in parts) fit? */
+    def fits(path: list<string>) : bool {
+        if(path.size() != parts.size()) { return false; }
+        for(i : _int64 = 0; i < parts.size(); i++) {
+            if(!is_slot(parts.at(i)) && parts.at(i) != path.at(i)) { return false; }
+        }
+        return true;
+    }
+
+    /** what stood at the braces of a path that fits */
+    def capture(path: list<string>, names: list<string>, values: list<string>) {
+        for(i : _int64 = 0; i < parts.size(); i++) {
+            part : string = parts.at(i);
+            if(is_slot(part)) {
+                names.add(io_strings.slice(part, 1, sizeof(part.data) - 1));
+                values.add(path.at(i));
+            }
+        }
+    }
+}

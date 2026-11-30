@@ -1,0 +1,122 @@
+mod suite.library.testing.files;
+
+import ( std.testing, std.io )
+
+/**
+ * std.testing - test_files(): for one test, every `file` lives in memory
+ * (std.io mock_disk_hal in place of the real disk, through provide).
+ */
+def files_tests() {
+    tests("files") {
+        tests("in_memory") {
+            files : mock_disk_hal;
+            before_each { files = test_files(); };
+
+            test("what a file writes can be read back, by the file and by the test") {
+                new file("note.txt").write_text("milk");
+                expect(new file("note.txt").read_text()).should_be("milk");
+                expect(files.text("note.txt")).should_be("milk");
+            };
+            test("appending adds to the end") {
+                note := new file("note.txt");
+                note.append_line("one");
+                note.append_line("two");
+                expect(files.text("note.txt")).should_be("one\ntwo\n");
+            };
+            test("exists, is_file, is_directory") {
+                new file("data").mkdirs();
+                new file("data/a.bin").write_text("12345");
+                expect(new file("data").is_directory());
+                expect(new file("data/a.bin").is_file());
+                expect(new file("data/a.bin").exists());
+                expect_false(new file("data/b.bin").exists());
+                expect(files.has_folder("data"));
+            };
+            test("deleting takes it away") {
+                note := new file("note.txt");
+                note.write_text("x");
+                note.remove();
+                expect_false(files.has("note.txt"));
+            };
+            test("paths: the files in the order they were first written, as the test wrote them") {
+                new file("b.txt").write_text("1");
+                new file("a.txt").write_text("2");
+                new file("b.txt").write_text("3");
+                expect(files.paths().size() == 2);
+                expect(files.paths().at(0)).should_be("b.txt");
+                expect(files.paths().at(1)).should_be("a.txt");
+            };
+            test("one file however its path is written") {
+                files.put("logs/a.log", "x");
+                expect(files.has("logs\\a.log"));
+                expect(files.has("/memory/logs/a.log"));
+            };
+            test("put: a file that is already there, with the folders on the way") {
+                files.put("settings/deep/app.json", "{ }");
+                expect(new file("settings/deep/app.json").read_text()).should_be("{ }");
+                expect(new file("settings/deep").is_directory());
+            };
+            test("text of a file that was never written says which files there are") {
+                files.put("a.txt", "x");
+                said : string = "";
+                try { files.text("b.txt"); } catch(none: io_exception) { said = none.get_message(); }
+                expect(said).should_contain("no file `b.txt` was written");
+                expect(said).should_contain("a.txt");
+            };
+        };
+
+        tests("like_the_disk") {
+            files : mock_disk_hal;
+            before_each { files = test_files(); };
+
+            test("writing into a folder that does not exist fails") {
+                threw : bool = false;
+                try { new file("nowhere/a.txt").write_text("x"); } catch(no: io_exception) { threw = true; }
+                expect(threw);
+                expect_false(files.has("nowhere/a.txt"));
+            };
+            test("after mkdirs it works") {
+                new file("made/here").mkdirs();
+                new file("made/here/a.txt").write_text("x");
+                expect(files.has("made/here/a.txt"));
+            };
+            test("reading a file that is not there gives nothing, as on the disk") {
+                expect(file_natives.read("missing.txt") == null);
+            };
+        };
+
+        tests("going_wrong") {
+            files : mock_disk_hal;
+            before_each { files = test_files(); };
+
+            test("fail_writes: writing throws, and nothing is written") {
+                files.fail_writes();
+                threw : bool = false;
+                try { new file("a.txt").write_text("x"); } catch(full: io_exception) { threw = true; }
+                expect(threw);
+                expect_false(files.has("a.txt"));
+            };
+            test("work_again turns it off") {
+                files.fail_writes().work_again();
+                new file("a.txt").write_text("x");
+                expect(files.has("a.txt"));
+            };
+            test("fail_reads: what is there cannot be read") {
+                files.put("a.txt", "x");
+                files.fail_reads();
+                expect(file_natives.read("a.txt") == null);
+            };
+        };
+
+        tests("one_test_only") {
+            test("a test that asks gets files in memory") {
+                files := test_files();
+                new file("only_in_memory_7f3a.txt").write_text("x");
+                expect(files.has("only_in_memory_7f3a.txt"));
+            };
+            test("the next test has the real disk again, and nothing was left on it") {
+                expect_false(new file("only_in_memory_7f3a.txt").exists());
+            };
+        };
+    };
+}

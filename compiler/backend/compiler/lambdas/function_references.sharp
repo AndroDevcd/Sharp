@@ -69,7 +69,7 @@ def function_value_of(context: analysis_context, named: bound_functions, wanted:
         return new bound_error(named.unit, named.node, error_type);
     }
     if(expected == null && candidates.size() > 1) { warn_first_overload_taken(context, named, chosen); }
-    check_function_access(context, chosen, named.node);         // `local` / `private` (W1022)
+    check_function_access(context, chosen, named.node);         // `local` / `private` (E0700 - E0702)
 
     context.session.counters.function_values++;
     return new bound_function_reference(named.unit, named.node, chosen, type_of_function(context, chosen, named.node));

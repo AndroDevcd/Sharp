@@ -42,7 +42,7 @@ class flock base thing {
     }
 
     /** how far from the middle the outermost swim, in metres */
-    def spread(metres: decimal) : flock {
+    def spread(metres: decimal) : self {
         reach = metres;
         placed = false;
         thing.changes = thing.changes + 1;
@@ -50,7 +50,7 @@ class flock base thing {
     }
 
     /** how fast they go, in metres a second (below 0: the other way round) */
-    def speed(metres_a_second: decimal) : flock {
+    def speed(metres_a_second: decimal) : self {
         flock_speed = metres_a_second;
         thing.changes = thing.changes + 1;
         return self;
@@ -82,17 +82,6 @@ class flock base thing {
         keys.add(key);
         ids.add(new long(copies));
     }
-
-    // ---- a thing's own settings again, handing back a `flock`: so that they chain in any order -
-    //      flock(...).at(1, 2, 3).spread(9) - until Sharp has a way to say "returns what it was called on"
-    def at(px: decimal, py: decimal, pz: decimal) : flock { x = px; y = py; z = pz; thing.changes = thing.changes + 1; return self; }
-    def turn(degrees: decimal) : flock { heading = degrees; thing.changes = thing.changes + 1; return self; }
-    def color(packed: _int64) : flock { tinted = packed; thing.changes = thing.changes + 1; return self; }
-    def glow(amount: decimal) : flock { light = amount; thing.changes = thing.changes + 1; return self; }
-    def sway(amount: decimal) : flock { sway_amount = amount; thing.changes = thing.changes + 1; return self; }
-    def rough(amount: decimal) : flock { roughness = amount; thing.changes = thing.changes + 1; return self; }
-    def no_shadow() : flock { shadowless = true; thing.changes = thing.changes + 1; return self; }
-    def circling(radius: decimal, seconds: decimal) : flock { circle_radius = radius; circle_seconds = seconds; thing.changes = thing.changes + 1; return self; }
 }
 
 /**
@@ -119,50 +108,39 @@ class motes base thing {
     }
 
     /** how large one is, in metres (they vary a little) */
-    def size(metres: decimal) : motes {
+    def size(metres: decimal) : self {
         size_x = metres;
         thing.changes = thing.changes + 1;
         return self;
     }
 
     /** how far from the eye they reach, in metres */
-    def within(metres: decimal) : motes {
+    def within(metres: decimal) : self {
         size_y = metres * 2;
         thing.changes = thing.changes + 1;
         return self;
     }
 
     /** drifting up at so many metres a second (below 0: falling) */
-    def rising(metres_a_second: decimal) : motes {
+    def rising(metres_a_second: decimal) : self {
         bob_height = metres_a_second;
         thing.changes = thing.changes + 1;
         return self;
     }
 
     /** how far one wanders about as it goes, in metres */
-    def wander(metres: decimal) : motes {
+    def wander(metres: decimal) : self {
         size_z = metres;
         thing.changes = thing.changes + 1;
         return self;
     }
 
     /** bubbles: a bright rim and a glint, instead of a soft speck */
-    def bubbles() : motes {
+    def bubbles() : self {
         bubble_look = true;
         thing.changes = thing.changes + 1;
         return self;
     }
-
-    // ---- a thing's own settings again, handing back a `motes`: so that they chain in any order -
-    //      motes(...).at(1, 2, 3).size(0.03) - until Sharp has a way to say "returns what it was called on"
-    def at(px: decimal, py: decimal, pz: decimal) : motes { x = px; y = py; z = pz; thing.changes = thing.changes + 1; return self; }
-    def turn(degrees: decimal) : motes { heading = degrees; thing.changes = thing.changes + 1; return self; }
-    def color(packed: _int64) : motes { tinted = packed; thing.changes = thing.changes + 1; return self; }
-    def glow(amount: decimal) : motes { light = amount; thing.changes = thing.changes + 1; return self; }
-    def sway(amount: decimal) : motes { sway_amount = amount; thing.changes = thing.changes + 1; return self; }
-    def rough(amount: decimal) : motes { roughness = amount; thing.changes = thing.changes + 1; return self; }
-    def no_shadow() : motes { shadowless = true; thing.changes = thing.changes + 1; return self; }
-    def circling(radius: decimal, seconds: decimal) : motes { circle_radius = radius; circle_seconds = seconds; thing.changes = thing.changes + 1; return self; }
 }
 
 local def flock_chance(n: decimal) : decimal {

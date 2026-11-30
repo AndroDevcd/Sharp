@@ -27,6 +27,8 @@ class StartupRun : ProjectActivity {
         if (ApplicationManager.getApplication().isUnitTestMode) return
         // from now on, a pause in typing saves the edited Sharp files, which starts a check
         TypingPauseSaver.getInstance(project).start()
+        // and the parameter hint comes back when the caret returns to a call that is not finished
+        sharp.ide.completion.CallHintOnReturn.getInstance(project).start()
         val service = AnalysisService.getInstance(project)
         // Reading a few megabytes of JSON blocks its thread, so it goes to the dispatcher meant for file work.
         withContext(Dispatchers.IO) { service.loadLastRunFromDisk() }

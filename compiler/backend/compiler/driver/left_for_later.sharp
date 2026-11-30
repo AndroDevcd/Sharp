@@ -1,0 +1,178 @@
+mod backend.compiler.driver;
+
+import (
+    std.io,
+    frontend.lexer,
+    frontend.syntax.tree,
+    frontend.diagnostics,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system,
+    backend.types.typed_tree,
+    backend.postprocessor.generics,
+    backend.compiler.context
+)
+
+/**
+ * THE LIBRARY'S BODIES, LEFT FOR LATER
+ *
+ * A program of five lines is compiled together with the whole standard
+ * library: 400 files, thousands of functions. Every one of those bodies was
+ * analysed in every build, although the library is the same text every time
+ * and a program uses a small part of it (hello world keeps 127 functions).
+ *
+ * With `sharp_program.library_on_demand` the driver leaves out what is
+ * declared in a file of the standard library (`source_unit.on_demand`):
+ *
+ *      class file { def read() : string { ... } }      in std.io: not analysed now
+ *      list<string>                                    an instance of a library class with
+ *                                                      library types: not analysed now
+ *      list<shape>                                     `shape` is the program's: analysed
+ *                                                      in full, as before - a mistake that
+ *                                                      only this instance shows is reported
+ *
+ * Nothing the program writes is left out, so every message about the
+ * program is the one a full build gives.
+ *
+ * A body that was left out is analysed the moment something needs it:
+ *
+ *   - its TYPE is asked for (`total := price * 2;`, `def twice() := ...`):
+ *     lazy_types.sharp analyses that one declaration on the spot, as it always did;
+ *   - code generation KEEPS it: backend/compiler/program/library_on_demand.sharp
+ *     makes it what the full analysis would have left, so the executable is
+ *     the same bytes.
+ *
+ * What is NOT left out although it is library text:
+ *
+ *   - a function the PROGRAM wrote for a library class (`def string.shout()`
+ *     in the program's file): `analyse_what_the_program_added`;
+ *   - `platform.static_init` and `tls_init`, which a later check reads
+ *     (program/platform_functions.sharp): `analyse_functions_the_compiler_fills`.
+ *
+ *      C++ comparison: lazy_functions.cpp of the old compiler decides the
+ *      same way which library bodies to compile at all.
+ */
+
+/** is this declaration left for later: library text, with nothing of the program in its type arguments? */
+def left_for_later(prog: sharp_program, declared: sharp_declaration) : _int64 {
+    if(prog.library_on_demand == 0 || declared.unit.on_demand == 0) { return 0; }
+    kind : _int64 = declared.kind;
+    if(kind == D_CLASS || kind == D_INTERFACE || kind == D_ENUM) {
+        return environment_is_library_only((declared as sharp_class).environment, 0);
+    }
+    if(kind == D_FUNCTION || kind == D_CONSTRUCTOR || kind == D_INIT || kind == D_GETTER || kind == D_SETTER) {
+        function := declared as sharp_function;
+        if(function.environment != null) { return environment_is_library_only(function.environment, 0); }
+    }
+    if(declared.owner != null) { return environment_is_library_only(declared.owner!!.environment, 0); }
+    return 1;
+}
+
+/** does every type argument around this place name only library and built-in types? (no environment: yes) */
+def environment_is_library_only(environment: type_environment?, depth: _int64) : _int64 {
+    current : type_environment? = environment;
+    while(current != null) {
+        for(i : _int64 = 0; i < current!!.arguments.size(); i++) {
+            if(type_is_library_only(current!!.arguments.at(i), depth) == 0) { return 0; }
+        }
+        current = current!!.outer;
+    }
+    return 1;
+}
+
+/** `list<string>[]?`: yes. `list<shape>`, a type that is not known, a type parameter: no */
+def type_is_library_only(type: resolved_type, depth: _int64) : _int64 {
+    if(depth > 32) { return 0; }
+    kind : _int64 = type.kind;
+    if(kind == RT_ERROR || kind == RT_TYPE_PARAMETER || type.is_open_type == 1) { return 0; }
+    if(kind == RT_CLASS) {
+        if(type.class_of == null) { return 0; }
+        made : sharp_class = type.class_of!!;
+        if(made.unit.on_demand == 0) { return 0; }
+        return environment_is_library_only(made.environment, depth + 1);
+    }
+    if(kind == RT_FUNCTION) {
+        if(type.parameters != null) {
+            for(i : _int64 = 0; i < type.parameters!!.size(); i++) {
+                if(type_is_library_only(type.parameters!!.at(i), depth + 1) == 0) { return 0; }
+            }
+        }
+        if(type.result != null) { return type_is_library_only(type.result!!, depth + 1); }
+    }
+    return 1;
+}
+
+/**
+ * A class that is left for later may still hold functions the program wrote
+ * for it - `def string.shout()` is a member of `string`. Those are the
+ * program's text and are analysed now, in this class and the classes inside it.
+ */
+def analyse_what_the_program_added(session: analysis_session, declared: sharp_class) {
+    if(declared.is_open()) { return; }
+    for(i : _int64 = 0; i < declared.functions.size(); i++) {
+        function := declared.functions.at(i);
+        if(function.unit.on_demand == 0 && !function.is_generic()) { analyse_function_body(session, function); }
+    }
+    for(i : _int64 = 0; i < declared.classes.size(); i++) {
+        inner := declared.classes.at(i);
+        if(inner.bodies_analysed == 0) { analyse_what_the_program_added(session, inner); }
+    }
+}
+
+/**
+ * `platform.static_init` and `platform.tls_init` must stay empty - the code
+ * generator writes their bodies - and the check that says so reads their
+ * typed bodies (E0961, program/platform_functions.sharp). So these two are
+ * analysed with the program whatever is left for later.
+ */
+def analyse_functions_the_compiler_fills(session: analysis_session) {
+    if(session.prog.library_on_demand == 0) { return; }
+    kernel := session.prog.find_module("platform.kernel");
+    if(kernel == null) { return; }
+    found := kernel!!.declared.find_type("platform");
+    if(found == null || found!!.kind != D_CLASS) { return; }
+    declared : sharp_declaration = found!!;
+    platform := declared as sharp_class;
+    for(i : _int64 = 0; i < platform.functions.size(); i++) {
+        function := platform.functions.at(i);
+        if(function.name == "static_init" || function.name == "tls_init") { analyse_function_body(session, function); }
+    }
+}
+
+/**
+ * AN EDITOR IS SHOWN THE TYPE OF EVERY DECLARATION (backend/ide): of
+ * `total := price * 2;` and of `def twice() := total * 2;` too, whose type
+ * is the type of a value. So for an editor the library's declarations
+ * written without a type are analysed now, the way a use of them would
+ * (lazy_types.sharp); everything else of the library stays left for later.
+ */
+def analyse_inferred_library_types(session: analysis_session) {
+    prog : sharp_program = session.prog;
+    if(prog.library_on_demand == 0 || prog.types_for_editor == 0) { return; }
+    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+        module := prog.module_list.at(i);
+        for(j : _int64 = 0; j < module.fields.size(); j++) { analyse_if_type_is_inferred(session, module.fields.at(j)); }
+        for(j : _int64 = 0; j < module.functions.size(); j++) {
+            if(module.functions.at(j).owner == null) { analyse_if_result_is_inferred(session, module.functions.at(j)); }
+        }
+    }
+    classes : _int64 = prog.all_classes.size();         // (fixed: analysing may make instances)
+    for(i : _int64 = 0; i < classes; i++) {
+        declared := prog.all_classes.at(i);
+        if(declared.unit.on_demand == 0 || declared.bodies_analysed == 1 || declared.is_open()) { continue; }
+        for(j : _int64 = 0; j < declared.fields.size(); j++) { analyse_if_type_is_inferred(session, declared.fields.at(j)); }
+        for(j : _int64 = 0; j < declared.functions.size(); j++) { analyse_if_result_is_inferred(session, declared.functions.at(j)); }
+    }
+}
+
+/** `name := value;` in a library file: its value is analysed, which gives its type */
+def analyse_if_type_is_inferred(session: analysis_session, field: sharp_field) {
+    if(field.unit.on_demand == 1 && field.value_type == null && field.has_initializer()) { analyse_field_value(session, field); }
+}
+
+/** `def name() := value;` in a library file: its body is analysed, which gives its result type */
+def analyse_if_result_is_inferred(session: analysis_session, function: sharp_function) {
+    if(function.unit.on_demand == 1 && function.result_type == null && function.expression >= 0 && !function.is_generic()) {
+        analyse_function_body(session, function);
+    }
+}

@@ -95,6 +95,7 @@ Options and files may be mixed. An option nobody knows is an error.
 | `--new-project <folder>` | make a new project |
 | `--clean`, `-cache <folder>`, `-cacheoff` | the build cache: forget it, keep it elsewhere, do not use it |
 | `-eager` | keep every function and class in the executable, also what the program never reaches |
+| `-nolazylib`, `-nlzb` | check every body of the standard library, not only what the program uses (the default leaves the rest unchecked; the executable is the same) |
 | `-timings` | print how long each stage took |
 | `-listing`, `-d` | also write `<output>.listing`: the executable as readable text |
 | `-ir`, `-analysis`, `-declarations`, `-parsetree` | print what a stage made of the last file given (`-ir` and `-analysis`: the last file of the program, never a library file `-L` added) |

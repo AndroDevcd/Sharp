@@ -37,8 +37,9 @@ import (
  * E0402: `owner` has no member called `name`.
  *
  * @param through_type  1: written `point.z` (through the class name); 0: through a value
+ * @param also          one more note for the message; "" for none (`hidden_class_note`)
  */
-def report_no_member(context: analysis_context, owner: sharp_class, name: string, node: _int64, through_type: _int64) {
+def report_no_member(context: analysis_context, owner: sharp_class, name: string, node: _int64, through_type: _int64, also: string) {
     if(already_reported(context, "E0402", node)) { return; }
     if(members_are_uncertain(owner)) { return; }
     // `base->f()` in a class whose base was not found: `base` is only `_object_` for want of the real one
@@ -66,7 +67,25 @@ def report_no_member(context: analysis_context, owner: sharp_class, name: string
     if(name == "length" || name == "len" || name == "count") {
         d.with_help("the number of items of a collection is `size()`; of an array, `sizeof(the_array)`");
     }
+    if(sizeof(also.data) > 0) { d.with_note(also); }
     report(context, d);
+}
+
+/**
+ * `path.sep` inside a class that has a FIELD called `path`, where the class
+ * `path` of the module was meant: the plain name is the field. The note that
+ * says so, for E0402; "" when `value` is not such a field.
+ */
+def hidden_class_note(context: analysis_context, value: bound_expression) : string {
+    if(value.kind != BX_FIELD) { return ""; }
+    field : sharp_field = (value as bound_field).field;
+    if(field.owner == null) { return ""; }
+    same := field.module.declared.find_type(field.name);
+    if(same == null || same == field.owner!!.written) { return ""; }
+    kind : _int64 = same!!.kind;
+    if(kind != D_CLASS && kind != D_INTERFACE && kind != D_ENUM) { return ""; }
+    return "`" + field.name + "` here is the field of `" + field.owner!!.written.name + "`; the " + declaration_kind_name(kind)
+           + " `" + field.name + "` is written `" + field.module.name + "#" + field.name + "` inside `" + field.owner!!.written.name + "`";
 }
 
 /**

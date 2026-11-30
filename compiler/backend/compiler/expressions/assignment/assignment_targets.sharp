@@ -152,22 +152,29 @@ def target_of(context: analysis_context, read: bound_expression) : assign_target
 }
 
 /**
- * W1021: the target is `const` and this is not where it may be given its
+ * E0714: the target is `const` and this is not where it may be given its
  * value. Called for every assignment, compound assignment and `++`.
+ *
+ *      const limit : _int64 = 10;      limit = 11;         E0714
+ *      const origin : point = ...;     origin = other;     E0714
+ *                                      origin.x = 4;       fine: the VARIABLE is const, not the object
+ *      const start : _int64;           given its value in a constructor or `init` of its class
+ *
+ * (Until 0.5.16 the warning W1021: the C++ compiler does not check `const`.)
  */
 def check_const(context: analysis_context, target: assign_target, node: _int64) {
     storage := target.storage;
     if(storage == null) { return; }
     if(storage!!.kind == BX_LOCAL) {
         variable : local_variable = (storage as bound_local).variable;
-        if(variable.is_const == 1) { warn_const(context, variable.name, variable.unit, variable.node, node); }
+        if(variable.is_const == 1) { report_const(context, variable.name, variable.unit, variable.node, node); }
         return;
     }
     if(target.field == null) { return; }
     field : sharp_field = target.field!!;
     if(!field.has(FLAG_CONST)) { return; }
     if(field.initializer < 0 && is_initializing_code_of(context, field)) { return; }
-    warn_const(context, field.name, field.unit, field.node, node);
+    report_const(context, field.name, field.unit, field.node, node);
 }
 
 /** is this a constructor or `init` of the field's class - the code that gives a `const` field without a value its value? */
@@ -179,12 +186,12 @@ def is_initializing_code_of(context: analysis_context, field: sharp_field) : _in
     return field.has(FLAG_STATIC) == context.function!!.has(FLAG_STATIC);
 }
 
-/** the W1021 message itself */
-def warn_const(context: analysis_context, name: string, unit: source_unit, declared_at: _int64, node: _int64) {
-    d := problem_over(context, "W1021", "`" + name + "` is `const`, but it is given a new value here", node);
+/** the E0714 message itself */
+def report_const(context: analysis_context, name: string, unit: source_unit, declared_at: _int64, node: _int64) {
+    d := problem_over(context, "E0714", "`" + name + "` is `const`: it cannot be given a new value", node);
     d.with_label("assigns a `const`");
     d.with_related_place(place_of_node(unit, declared_at, "`" + name + "` is declared `const` here"));
-    d.with_note("`const` says the variable keeps the value it was declared with; the old compiler does not check it, so this is a warning");
+    d.with_note("`const` says the variable keeps the value it was declared with (an object it holds can still change inside)");
     d.with_help("remove `const` from the declaration, or give the new value to another variable");
     report(context, d);
 }

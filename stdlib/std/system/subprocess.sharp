@@ -1,6 +1,6 @@
 mod std.system;
 
-import ( std.c, std.io, platform )
+import ( std.c, std.io, std.di, platform )
 
 /**
  * A PROGRAM THIS PROGRAM STARTS AND TALKS TO WHILE IT RUNS
@@ -117,6 +117,10 @@ class subprocess {
     }
 
     private static def begin(command: string, merge_errors: bool, direct: bool) : subprocess {
+        if(!get<program_runner>().starts_live_programs()) {
+            throw new illegal_state_exception("a program that is talked to while it runs cannot be stood in for yet: with test_programs() "
+                + "in place only process.run / run_with_input / run_merged / execute work. It was asked to start: " + command);
+        }
         child := new subprocess(command);
         child.merged = merge_errors;
         child.direct = direct;

@@ -106,6 +106,7 @@ class tls_socket : connection {
     private open : bool = false;
     private ended : bool = false;                           // the other side has said it is done
     private checked : bool = true;
+    private bare : bool = false;                            // the wire is not a socket of the system: its bytes go as they are
 
     // ---- OpenSSL
     private ssl : pointer = 0;
@@ -150,6 +151,12 @@ class tls_socket : connection {
      */
     static def over(wire: tcp_socket, host: string) : tls_socket {
         made := new tls_socket(wire, host);
+        // a connection that is not a socket of the system (a test's pretend server) has nothing to encrypt for
+        if(wire.system_handle() < 0) {
+            made.bare = true;
+            made.open = true;
+            return made;
+        }
         try {
             if(socket_system.is_windows()) { made.start_schannel(); }
             else { made.start_openssl(); }
@@ -201,6 +208,7 @@ class tls_socket : connection {
         usable();
         if(count > sizeof(data)) { count = sizeof(data); }
         if(count <= 0) { return 0; }
+        if(bare) { return wire.write(data, count); }
         if(socket_system.is_windows()) { return write_schannel(data, count); }
         sent : _int64 = 0;
         while(sent < count) {
@@ -227,6 +235,7 @@ class tls_socket : connection {
     override def read(most: _int64) : _int8[] {
         usable();
         if(most < 1) { return new _int8[0]; }
+        if(bare) { return wire.read(most); }
         if(socket_system.is_windows()) { return read_schannel(most); }
         if(ended) { return new _int8[0]; }
         if(most > sizeof(chunk)) { most = sizeof(chunk); }
@@ -282,6 +291,7 @@ class tls_socket : connection {
     override def close() {
         if(!open) { return; }
         open = false;
+        if(bare) { wire.close(); return; }
         try {
             if(socket_system.is_windows()) { goodbye_schannel(); }
             else if(ssl != 0) { openssl.SSL_shutdown(ssl); }

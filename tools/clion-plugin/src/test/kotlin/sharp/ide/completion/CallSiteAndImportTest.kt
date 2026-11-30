@@ -33,6 +33,36 @@ class CallSiteAndImportTest {
 
     private fun site(text: String, caret: Int = text.length) = CallSite.at(CodeTokens.scan(text), caret)
 
+    /** How far the call around `caret` is written (the caret is where `|` stands in `text`). */
+    private fun shape(marked: String): CallShape {
+        val caret = marked.indexOf('|')
+        val text = marked.replace("|", "")
+        val tokens = CodeTokens.scan(text)
+        return CallSite.shapeOf(tokens, CallSite.at(tokens, caret)!!)
+    }
+
+    @Test
+    fun testHowFarACallIsWritten() {
+        shape("add(first, |second);").let { assertTrue(it.closed); assertEquals(2, it.arguments) }
+        shape("add(first, |);").let { assertTrue(it.closed); assertEquals(1, it.arguments) }
+        shape("add(|);").let { assertTrue(it.closed); assertEquals(0, it.arguments) }
+        shape("add(first, |").let { assertTrue(!it.closed); assertEquals(1, it.arguments) }
+        shape("add(first, |;\n}").let { assertTrue(!it.closed); assertEquals(1, it.arguments) }
+        shape("run(|{ x -> f(x, 1); }, 2);").let { assertTrue(it.closed); assertEquals(2, it.arguments) }
+        shape("add(at(1, 2), |list[0, 1]);").let { assertTrue(it.closed); assertEquals(2, it.arguments) }
+    }
+
+    @Test
+    fun testACallIsUnfinishedUntilAnOverloadTakesItsArguments() {
+        val two = listOf(ParameterHint(listOf("a: int", "b: int"), false))
+        val oneOrTwo = two + ParameterHint(listOf("a: int"), false)
+        assertTrue(ParameterHints.isUnfinished(CallShape(false, 2), two))        // no `)` yet
+        assertTrue(ParameterHints.isUnfinished(CallShape(true, 1), two))         // an argument is missing
+        assertTrue(ParameterHints.isUnfinished(CallShape(true, 3), two))         // one too many
+        assertTrue(!ParameterHints.isUnfinished(CallShape(true, 2), two))
+        assertTrue(!ParameterHints.isUnfinished(CallShape(true, 1), oneOrTwo))   // another overload takes one
+    }
+
     /** Types `code` before `return count;` of the sample and asks for parameter info at its end. */
     private fun hints(code: String): Pair<CallSiteInfo, List<ParameterHint>>? {
         val at = saved.indexOf("    return count;")

@@ -1,4 +1,4 @@
-// expect: E0501 E0503 E0504 E0505 E0505 E0506 E0507 E0507 E0704 E0515 E0516 E0517 E0400 E0500 W1022 E0402 E0508 E0518 E0501 E0501 E0704 E0509 E0509 E0509
+// expect: E0501 E0503 E0504 E0505 E0505 E0506 E0507 E0507 E0704 E0515 E0516 E0517 E0400 E0500 E0700 E0402 E0508 E0518 E0501 E0501 E0704 E0509 E0509 E0509
 mod call_mistakes;
 
 import ( std.io )
@@ -40,7 +40,7 @@ def mistakes(an_animal: animal, handler: (_int64)(nil)) {
     j := empty();                               // E0517: T cannot be worked out
     k := prnt(1);                               // E0400: did you mean `print`?
     m := num(5);                                // E0500: an alias of a number cannot be called
-    n : _int64 = an_animal.secret();            // W1022: private to animal
+    n : _int64 = an_animal.secret();            // E0700: private to animal
     o := an_animal.bark();                      // E0402: animal has no `bark`
     p := an_animal.animal();                    // E0508: the constructor is not a function of the object
     q := only_animals(5);                       // E0518: T must be an animal

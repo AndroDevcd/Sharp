@@ -113,11 +113,14 @@ def write_type_parameters(w: json_writer, job: declaration_job, parameters: list
 
 /**
  * What a function returns, as a type id: -2 when it returns nothing (`result` is then left out),
- * -1 when the type is not known. The rule, in the order it is decided: a written result type;
- * `: nil` or nothing at all - nothing; `def f() := value` - the type the value turned out to have.
+ * -1 when the type is not known. The rule, in the order it is decided: `: self` - the class the
+ * function is declared in (a call has the type of what it was called on: the record says `self`);
+ * a written result type; `: nil` or nothing at all - nothing; `def f() := value` - the type the
+ * value turned out to have.
  */
 def result_id_of(job: declaration_job, function: sharp_function) : _int64 {
     if(function.kind == D_CONSTRUCTOR) { return 0 - 2; }
+    if(function.returns_self == 1) { return resolved_type_id(job.types, function.result_type); }
     if(function.return_type != null) {
         if(function.return_type!!.form == TYPE_NIL) { return 0 - 2; }
         return written_type_id(job.types, function.return_type);
@@ -149,7 +152,10 @@ def write_signature(w: json_writer, job: declaration_job, function: sharp_functi
         }
     }
     w.put(')');
-    if(result_id >= 0) {
+    if(function.returns_self == 1) {
+        w.put(' ');  w.put(':');  w.put(' ');
+        w.put('s');  w.put('e');  w.put('l');  w.put('f');
+    } else if(result_id >= 0) {
         w.put(' ');  w.put(':');  w.put(' ');
         w.put_escaped(job.types.text_of(result_id));
     } else if(result_id == 0 - 1 && function.return_type != null) {
@@ -187,6 +193,8 @@ def write_function(w: json_writer, job: declaration_job, class_file: _int64, fun
 
     // `result`: absent = returns nothing, -1 = unknown
     if(result_id != 0 - 2) { w.key(KEY_RESULT);  w.number(result_id); }
+    // `: self`: on an object of a class below, the result is that class
+    if(function.returns_self == 1) { w.key(KEY_RETURNS_SELF);  w.flag(1); }
 
     write_type_parameters(w, job, function.type_parameters, 0);
     w.key(KEY_OPERATOR);  w.flag(function.is_operator);

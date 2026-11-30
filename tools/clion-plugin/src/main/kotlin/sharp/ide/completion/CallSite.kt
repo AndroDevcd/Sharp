@@ -10,6 +10,9 @@
  *
  *       owner.add(first, sec|ond)      the call `add`, argument 1
  *       new book(|                     the call `book` (a constructor), argument 0
+ *
+ *   And how far the call has got (`shapeOf`): is its `)` written, and how many arguments are there?
+ *   That says whether a call is finished - the hint comes back to one that is not (CallHintOnReturn).
  */
 package sharp.ide.completion
 
@@ -18,6 +21,9 @@ import sharp.ide.lexer.SharpTokenKinds
 
 /** The call the caret is in: `code[parenIndex]` is its `(`, `code[nameIndex]` the name before it. */
 class CallSiteInfo(val parenIndex: Int, val nameIndex: Int, val argumentIndex: Int, val parenOffset: Int)
+
+/** How far a call is written: is its `)` there, and how many arguments stand between the parentheses (an empty place is none). */
+class CallShape(val closed: Boolean, val arguments: Int)
 
 object CallSite {
     private val notCalls = setOf("if", "while", "for", "foreach", "catch", "switch", "when", "lock", "return", "sizeof", "asm")
@@ -44,6 +50,40 @@ object CallSite {
             i--
         }
         return null
+    }
+
+    /**
+     * Reads on from the call's `(`: to its `)`, or to where the statement ends without one (a `;`, the `}` of
+     * the block around it, the end of the file).
+     *
+     *      add(first, second)      closed, 2 arguments
+     *      add(first, )            closed, 1
+     *      add(first,              not closed, 1
+     *      run({ x -> f(x); })     closed, 1 (what is inside the lambda's braces is not looked at)
+     */
+    fun shapeOf(tokens: CodeTokens, site: CallSiteInfo): CallShape {
+        val code = tokens.code
+        var depth = 0
+        var arguments = 0
+        var inArgument = false           // something was written since the last comma
+        var i = site.parenIndex + 1
+        while (i < code.size) {
+            val t = code[i]
+            when (t.type) {
+                SharpTokenKinds.LPAREN, SharpTokenKinds.LBRACKET, SharpTokenKinds.LBRACE -> { depth++; inArgument = true }
+                SharpTokenKinds.RBRACKET -> { if (depth > 0) depth-- }
+                SharpTokenKinds.RBRACE -> { if (depth == 0) return CallShape(false, arguments + if (inArgument) 1 else 0); depth-- }
+                SharpTokenKinds.RPAREN -> {
+                    if (depth == 0) return CallShape(true, arguments + if (inArgument) 1 else 0)
+                    depth--
+                }
+                SharpTokenKinds.SEMICOLON -> if (depth == 0) return CallShape(false, arguments + if (inArgument) 1 else 0)
+                SharpTokenKinds.COMMA -> if (depth == 0) { if (inArgument) arguments++; inArgument = false } else inArgument = true
+                else -> inArgument = true
+            }
+            i++
+        }
+        return CallShape(false, arguments + if (inArgument) 1 else 0)
     }
 
     private fun callBefore(code: List<sharp.ide.lexer.Tok>, paren: Int, commas: Int): CallSiteInfo? {

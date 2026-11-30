@@ -1,0 +1,204 @@
+mod std.testing;
+
+import (
+    std,
+    std.di,
+    std.io,
+    std.net,
+    std.system
+)
+
+/**
+ * THE SYSTEM, FOR ONE TEST: stand-ins for what a program reaches outside
+ * itself - the disk, the time, random numbers, the environment, other
+ * programs. The program's own code does not change for any of them: it calls
+ * `new file(...)`, `utc_mills()`, `rand_int(...)`, `environment.value(...)`,
+ * `process.run(...)` as it always did, and for the length of the test those
+ * are answered by what the test put in place.
+ *
+ *      files := test_files();              every `file` lives in memory            mock_disk_hal
+ *      time := test_time();                the time stands still until moved       mock_time_hal
+ *      dice := test_random();              the numbers are the test's              mock_random_hal
+ *      vars := test_environment();         the variables are the test's            mock_environment_hal
+ *      programs := test_programs();        commands answer without being run       mock_process_hal
+ *      keys := test_signals();             Ctrl+C when the test says so            mock_signal_hal
+ *      net := test_network();              servers answer what the test says       mock_network_hal
+ *
+ * Each is a provide<...>() of the library's own stand-in (std.di): it ends
+ * with the test like any other, and the real thing is back for the next test
+ * unless it asks too. Written in before_each, it holds for every test of the
+ * group. Outside a test they are refused.
+ *
+ * What the real ones and the stand-ins are, and how they are chosen: std.io
+ * file_system; std time_source, random_source; std.system system_environment,
+ * program_runner, signal_source; std.net http_engine.
+ */
+
+local def only_in_a_test(written: string) {
+    if(!test_run.in_a_test()) {
+        throw new illegal_state_exception("`" + written + "` only works inside a `test(\"...\") { ... }` (or its before_each): a stand-in lasts for one test");
+    }
+}
+
+/**
+ * From here to the end of this test, every `file` the program makes lives in
+ * memory: nothing is read from the disk, nothing is written to it, nothing is
+ * left behind. What comes back is those files, to look at and to break:
+ *
+ *      test("a line has the tag in it") {
+ *          files := test_files();
+ *
+ *          log := new logger("logs");              // the program's own code, unchanged
+ *          log.event("radio", "link up");
+ *
+ *          expect(files.text("logs/today.log")).should_contain("[radio] link up");
+ *      };
+ *
+ *      files.fail_writes();                        // a full disk: does the code survive it?
+ *      files.put("settings.json", "{ }");          // a file that is already there
+ */
+def test_files() : mock_disk_hal {
+    only_in_a_test("test_files()");
+    files := new mock_disk_hal();
+    provide<file_system>() { return files as file_system; };
+    return files;
+}
+
+/**
+ * From here to the end of this test the time is the test's: it is
+ * 2000-01-01T00:00:00Z and stands still until the test moves it.
+ *
+ *      time := test_time();
+ *      time.set_millis(1764547509123);
+ *      utc_mills()                                 // 1764547509123; date_time.now() agrees
+ *      time.advance_seconds(60);
+ *
+ * It is the time that is SHOWN: a sleep or a delay still waits in real time.
+ */
+def test_time() : mock_time_hal {
+    only_in_a_test("test_time()");
+    time := new mock_time_hal();
+    provide<time_source>() { return time as time_source; };
+    return time;
+}
+
+/** ... starting at `millis` milliseconds after 1970-01-01T00:00:00Z */
+def test_time(millis: decimal) : mock_time_hal {
+    return test_time().set_millis(millis);
+}
+
+/**
+ * From here to the end of this test, random numbers are not random: one
+ * fixed sequence, the same on every run - or the numbers the test gives.
+ *
+ *      dice := test_random();                      // a fixed sequence, inside the range asked for
+ *      dice := test_random(4);                     // every number is 4
+ *      dice := test_random({ 2, 3, 4, 5 });        // 2, 3, 4, 5, 2, 3 ... round and round
+ */
+def test_random() : mock_random_hal {
+    only_in_a_test("test_random()");
+    dice := new mock_random_hal();
+    provide<random_source>() { return dice as random_source; };
+    return dice;
+}
+
+/** ... where every number asked for is `value` */
+def test_random(value: decimal) : mock_random_hal {
+    return test_random().always(value);
+}
+
+/** ... where the numbers asked for are these, in order, starting again at the first after the last */
+def test_random(values: decimal[]) : mock_random_hal {
+    return test_random().sequence(values);
+}
+
+def test_random(values: _int32[]) : mock_random_hal {
+    return test_random().sequence(values);
+}
+
+def test_random(values: _int64[]) : mock_random_hal {
+    return test_random().sequence(values);
+}
+
+/**
+ * From here to the end of this test the environment is the test's: no
+ * variable is set until the test (or the code under test) sets one, and the
+ * real environment is neither read nor changed.
+ *
+ *      vars := test_environment();
+ *      vars.put("HOME", "/home/ada");
+ *
+ *      vars := test_environment().inherit();    // start from the real ones instead
+ */
+def test_environment() : mock_environment_hal {
+    only_in_a_test("test_environment()");
+    vars := new mock_environment_hal();
+    provide<system_environment>() { return vars as system_environment; };
+    return vars;
+}
+
+/**
+ * From here to the end of this test, a command the program runs to its end
+ * (process.run and its kin) is answered by the test and nothing is started.
+ *
+ *      programs := test_programs();
+ *      programs.command("git status --short").prints(" M main.sharp").exits(0);
+ *
+ * A command the test said nothing about fails the test.
+ */
+def test_programs() : mock_process_hal {
+    only_in_a_test("test_programs()");
+    programs := new mock_process_hal();
+    provide<program_runner>() { return programs as program_runner; };
+    return programs;
+}
+
+/**
+ * From here to the end of this test, nothing leaves the program for the
+ * network: the test plays the server and says what it answers (std.net,
+ * mock_network_hal for HTTP, mock_sockets for the rest).
+ *
+ *      net := test_network();
+ *      hub := net.server("https://api.github.com");
+ *      hub.GET("/users/{name}") { it.respond.json(new user(it.request.path("name"), "The Octocat")); };
+ *
+ *      screen.load("octocat");             // the program's own code: http.GET(...) or an http_service
+ *
+ *      net.last().header("Accept")         // what was asked
+ *      net.offline();                      // no network from here on
+ *
+ *      radio := net.tcp("192.168.4.1", 9000);          // a connection (tcp_socket)
+ *      radio.on_line { it.respond.text("OK " + it.request.text() + "\n"); };
+ *      beacon := net.udp("192.168.1.20", 9000);        // datagrams (udp_socket)
+ *      beacon.on_datagram { it.respond.text("pong"); };
+ *      live := hub.socket("/room/{id}");               // a web socket (web_socket)
+ *      live.on_message { it.respond.text("you said: " + it.request.text()); };
+ *
+ * A request, a connection or a datagram the test said nothing about fails
+ * the test. This machine's own address still goes out for real.
+ */
+def test_network() : mock_network_hal {
+    only_in_a_test("test_network()");
+    net := new mock_network_hal();
+    provide<http_engine>() { return net as http_engine; };
+    provide<network_system>() { return net as network_system; };
+    return net;
+}
+
+/**
+ * From here to the end of this test, the hooks the program puts on Ctrl+C
+ * and the other signals are the test's to set off - nobody presses a key:
+ *
+ *      keys := test_signals();
+ *      server.start();                 // the program's own code: signals.on_interrupt({ -> ... })
+ *      keys.interrupt();               // as if Ctrl+C was pressed: the hooks run here and now
+ *      expect(server.is_stopped());
+ *
+ * The real signals are not touched.
+ */
+def test_signals() : mock_signal_hal {
+    only_in_a_test("test_signals()");
+    keys := new mock_signal_hal();
+    provide<signal_source>() { return keys as signal_source; };
+    return keys;
+}

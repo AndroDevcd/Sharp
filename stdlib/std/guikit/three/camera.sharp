@@ -72,7 +72,7 @@ stable class camera {
     eye_height : decimal = 1.7;
     ground : thing? = null;
 
-    def at(px: decimal, py: decimal, pz: decimal) : camera {
+    def at(px: decimal, py: decimal, pz: decimal) : self {
         x = px;
         y = py;
         z = pz;
@@ -81,7 +81,7 @@ stable class camera {
     }
 
     /** look at this point, wherever the camera stands */
-    def look_at(px: decimal, py: decimal, pz: decimal) : camera {
+    def look_at(px: decimal, py: decimal, pz: decimal) : self {
         aimed = true;
         aim_x = px;
         aim_y = py;
@@ -90,7 +90,7 @@ stable class camera {
     }
 
     /** look this way: degrees round (0 along -z, 90 along +x), and degrees down */
-    def facing(degrees: decimal, down: decimal) : camera {
+    def facing(degrees: decimal, down: decimal) : self {
         aimed = false;
         heading = degrees;
         tilt = down;
@@ -98,26 +98,26 @@ stable class camera {
     }
 
     /** how much it takes in, top to bottom, in degrees: 60 is natural, 30 a long lens, 90 a wide one */
-    def lens(degrees: decimal) : camera {
+    def lens(degrees: decimal) : self {
         wide = degrees;
         return self;
     }
 
     /** draw only what is between `near` and `far` metres from the eye */
-    def sees(near: decimal, far: decimal) : camera {
+    def sees(near: decimal, far: decimal) : self {
         nearest = near;
         furthest = far;
         return self;
     }
 
     /** drag to look round the middle of the scene, wheel to come closer */
-    def orbit() : camera {
+    def orbit() : self {
         mode = CAMERA_ORBIT;
         return self;
     }
 
     /** the same round a point of your own, starting `distance` metres from it */
-    def orbit(px: decimal, py: decimal, pz: decimal, distance: decimal) : camera {
+    def orbit(px: decimal, py: decimal, pz: decimal, distance: decimal) : self {
         mode = CAMERA_ORBIT;
         round_x = px;
         round_y = py;
@@ -128,20 +128,20 @@ stable class camera {
     }
 
     /** walk with the keys, look with the mouse, at the height the camera was put */
-    def walk() : camera {
+    def walk() : self {
         mode = CAMERA_WALK;
         return self;
     }
 
     /** the same with the eye a person's height above this land */
-    def walk(land: thing) : camera {
+    def walk(land: thing) : self {
         mode = CAMERA_WALK;
         ground = land;
         return self;
     }
 
     /** like walk, but forward is wherever it looks */
-    def fly() : camera {
+    def fly() : self {
         mode = CAMERA_FLY;
         return self;
     }
@@ -154,25 +154,25 @@ stable class camera {
      *
      *      camera().at(60, 12, 60).swim().speed(7).above(seabed);
      */
-    def swim() : camera {
+    def swim() : self {
         mode = CAMERA_SWIM;
         return self;
     }
 
     /** swimming: never nearer the land than 0.8 metres */
-    def above(land: thing) : camera {
+    def above(land: thing) : self {
         ground = land;
         return self;
     }
 
     /** how fast it walks or flies, in metres a second */
-    def speed(metres_a_second: decimal) : camera {
+    def speed(metres_a_second: decimal) : self {
         pace = metres_a_second;
         return self;
     }
 
     /** how high the eye is above the land when walking */
-    def height(metres: decimal) : camera {
+    def height(metres: decimal) : self {
         eye_height = metres;
         return self;
     }

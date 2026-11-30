@@ -1,6 +1,6 @@
 mod std.net;
 
-import ( std.c, std.io, platform )
+import ( std.c, std.io, std.di, platform )
 
 /**
  * NETWORKING WITHOUT CONNECTIONS (UDP), and looking up names (DNS)
@@ -34,6 +34,12 @@ import ( std.c, std.io, platform )
  *
  *      dns.lookup("example.com")           every address (version 4) the name has, as texts
  *      dns.first("example.com")            the first of them
+ *
+ * IN A TEST the other side is the test's (std.testing; mock_sockets.sharp):
+ *
+ *      net := test_network();
+ *      beacon := net.udp("192.168.1.20", 9000);
+ *      beacon.on_datagram { it.respond.text("pong"); };
  *
  *      Java comparison: DatagramSocket / DatagramPacket, InetAddress.getAllByName.
  */
@@ -73,13 +79,97 @@ class udp_windows {
 }
 
 class udp_socket {
+    private wire : open_datagrams;
+    private live : bool = false;
+
+    private udp_socket(port: _int64, local_only: bool) {
+        if(port < 0 || port > 65535) { throw new illegal_argument_exception("udp_socket: a port is 0 to 65535, not " + port); }
+        wire = get<network_system>().datagrams(port, local_only);
+        live = true;
+    }
+
+    static def open() : udp_socket { return new udp_socket(0, false); }
+    static def bind(port: _int64) : udp_socket { return new udp_socket(port, false); }
+    static def bind(port: _int64, local_only: bool) : udp_socket { return new udp_socket(port, local_only); }
+
+    def is_open() : bool { return live; }
+    def port() : _int64 { return wire.port(); }
+
+    private def usable() {
+        if(!live) { throw new socket_exception("the socket is closed"); }
+    }
+
+    /** receive() gives up after this long (0: waits for as long as it takes) */
+    def set_timeout(milliseconds: _int64) : udp_socket {
+        usable();
+        if(milliseconds < 0) { milliseconds = 0; }
+        wire.set_timeout(milliseconds);
+        return self;
+    }
+
+    /** let this socket send to a broadcast address ("255.255.255.255": every machine of the local network) */
+    def allow_broadcast() : udp_socket {
+        usable();
+        wire.allow_broadcast();
+        return self;
+    }
+
+    /** send one datagram to `port` of `host`; returns the bytes sent. Throws socket_exception when the system refuses it. */
+    def send(host: string, port: _int64, data: _int8[]?) : _int64 {
+        usable();
+        if(port < 1 || port > 65535) { throw new illegal_argument_exception("udp_socket.send: a port is 1 to 65535, not " + port); }
+        return wire.send(host, port, data);
+    }
+
+    def send_text(host: string, port: _int64, text: string) : _int64 {
+        return send(host, port, text.data);
+    }
+
+    /** wait for the next datagram. Throws socket_timeout when a timeout is set and none came. */
+    def receive() : datagram {
+        usable();
+        return wire.receive();
+    }
+
+    def close() {
+        if(!live) { return; }
+        live = false;
+        wire.close();
+    }
+}
+
+/**
+ * ONE OPEN DATAGRAM SOCKET, as udp_socket asks it of the network
+ * (network_hal.sharp, `network_system`). The real network gives a socket of
+ * the system (datagram_hal); a test's network gives one whose datagrams go to
+ * the test's pretend servers (std.testing, test_network()).
+ */
+interface open_datagrams {
+    /** the port it has */
+    def port() : _int64;
+
+    /** receive() gives up after this long (0: waits as long as it takes) */
+    def set_timeout(milliseconds: _int64);
+
+    def allow_broadcast();
+
+    /** send one datagram to `port` of `host`; the bytes sent */
+    def send(host: string, port: _int64, data: _int8[]?) : _int64;
+
+    /** wait for the next datagram */
+    def receive() : datagram;
+
+    def close();
+}
+
+/** a datagram socket of the system: its calls, made directly (HAL: the layer over the system) */
+class datagram_hal : open_datagrams {
     private handle : _int64 = 0 - 1;
     private live : bool = false;
     private bound_port : _int64 = 0;
     private chunk := new _int8[65536];
 
-    private udp_socket(port: _int64, local_only: bool) {
-        if(port < 0 || port > 65535) { throw new illegal_argument_exception("udp_socket: a port is 0 to 65535, not " + port); }
+    datagram_hal(port: _int64, local_only: bool) {
         socket_system.start();
         // 2: the internet (version 4), 2: datagrams, 17: UDP
         if(socket_system.is_windows()) { handle = windows_sockets.socket(2, 2, 17); }
@@ -106,48 +196,29 @@ class udp_socket {
         live = true;
     }
 
-    static def open() : udp_socket { return new udp_socket(0, false); }
-    static def bind(port: _int64) : udp_socket { return new udp_socket(port, false); }
-    static def bind(port: _int64, local_only: bool) : udp_socket { return new udp_socket(port, local_only); }
+    override def port() : _int64 { return bound_port; }
 
-    def is_open() : bool { return live; }
-    def port() : _int64 { return bound_port; }
-
-    private def usable() {
-        if(!live) { throw new socket_exception("the socket is closed"); }
-    }
-
-    /** receive() gives up after this long (0: waits for as long as it takes) */
-    def set_timeout(milliseconds: _int64) : udp_socket {
-        usable();
-        if(milliseconds < 0) { milliseconds = 0; }
+    override def set_timeout(milliseconds: _int64) {
         if(socket_system.is_windows()) {
             value := new _int32[1];
             value[0] = milliseconds;
             windows_sockets.setsockopt(handle, 0xFFFF, 0x1006, value, 4);
         } else {
             time := new socket_time();
-            time.seconds = (milliseconds / 1000) as _int64;
+            time.seconds = milliseconds / 1000;
             time.microseconds = (milliseconds % 1000) * 1000;
             posix_sockets.setsockopt(handle, 1, 20, time, 2 * c_memory.pointer_size());
         }
-        return self;
     }
 
-    /** let this socket send to a broadcast address ("255.255.255.255": every machine of the local network) */
-    def allow_broadcast() : udp_socket {
-        usable();
+    override def allow_broadcast() {
         yes := new _int32[1];
         yes[0] = 1;
         if(socket_system.is_windows()) { windows_sockets.setsockopt(handle, 0xFFFF, 0x0020, yes, 4); }
         else { posix_sockets.setsockopt(handle, 1, 6, yes, 4); }
-        return self;
     }
 
-    /** send one datagram to `port` of `host`; returns the bytes sent. Throws socket_exception when the system refuses it. */
-    def send(host: string, port: _int64, data: _int8[]?) : _int64 {
-        usable();
-        if(port < 1 || port > 65535) { throw new illegal_argument_exception("udp_socket.send: a port is 1 to 65535, not " + port); }
+    override def send(host: string, port: _int64, data: _int8[]?) : _int64 {
         to := socket_system.address(socket_system.address_of(host), port);
         bytes : _int8[] = data ?: new _int8[1];
         sent : _int64 = 0;
@@ -157,13 +228,7 @@ class udp_socket {
         return sent;
     }
 
-    def send_text(host: string, port: _int64, text: string) : _int64 {
-        return send(host, port, text.data);
-    }
-
-    /** wait for the next datagram. Throws socket_timeout when a timeout is set and none came. */
-    def receive() : datagram {
-        usable();
+    override def receive() : datagram {
         from := new socket_address();
         length := new _int32[1];
         length[0] = 16;
@@ -181,7 +246,7 @@ class udp_socket {
         return new datagram(data, socket_system.address_text(from.address), socket_system.network_port(from.port));
     }
 
-    def close() {
+    override def close() {
         if(!live) { return; }
         live = false;
         socket_system.close(handle);

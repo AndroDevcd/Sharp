@@ -1,6 +1,6 @@
 mod std.system;
 
-import ( std.io )
+import ( std.io, std.di )
 
 /**
  * SIGNALS: being told when someone asks the program to stop, instead of
@@ -41,14 +41,25 @@ import ( std.io )
  * An exception a hook throws ends that hook, is printed, and the hooks after
  * it still run.
  *
+ * IN A TEST nobody has to press a key (std.testing):
+ *
+ *      keys := test_signals();
+ *      start_the_server();                 // the program's own code: it calls signals.on_interrupt(...)
+ *      keys.interrupt();                   // as if Ctrl+C was pressed: its hooks run, here and now
+ *      expect(server.is_stopped());
+ *
+ * on_interrupt and the others hand the hook to the program's signal_source
+ * (below): the real one, `signal_hal`, or the test's `mock_signal_hal`.
+ *
  *      C comparison: signal() / sigaction(), whose handler runs inside the
  *      interrupted code and may call almost nothing. Go: signal.Notify, a
  *      channel read by a goroutine - the same idea as here.
  */
 class signals {
-    private static const INTERRUPT : _int64 = 1;
-    private static const TERMINATE : _int64 = 2;
-    private static const HANGUP : _int64 = 3;
+    /** which signal: Ctrl+C; being asked to end; the terminal was closed */
+    static const INTERRUPT : _int64 = 1;
+    static const TERMINATE : _int64 = 2;
+    static const HANGUP : _int64 = 3;
 
     private static interrupt_hooks : list<signal_hook> = new list<signal_hook>();
     private static terminate_hooks : list<signal_hook> = new list<signal_hook>();
@@ -58,21 +69,33 @@ class signals {
 
     /** run `hook` when Ctrl+C is pressed, instead of ending the program */
     static def on_interrupt(hook: ()()) {
-        add(INTERRUPT, interrupt_hooks, hook);
+        get<signal_source>().add(INTERRUPT, hook);
     }
 
     /** run `hook` when the program is asked to end (`kill`, the system shutting down), instead of ending it */
     static def on_terminate(hook: ()()) {
-        add(TERMINATE, terminate_hooks, hook);
+        get<signal_source>().add(TERMINATE, hook);
     }
 
     /** run `hook` when the program's terminal is closed, instead of ending the program (never happens on Windows) */
     static def on_hangup(hook: ()()) {
-        add(HANGUP, hangup_hooks, hook);
+        get<signal_source>().add(HANGUP, hook);
     }
 
     /** take every hook away: Ctrl+C and the others end the program again */
     static def forget_hooks() {
+        get<signal_source>().forget();
+    }
+
+    /** (signal_hal) a hook for the REAL signal: the VM is told to hand it over, and the watcher thread runs the hook */
+    static def listen(which: _int64, hook: ()()) {
+        if(which == INTERRUPT) { add(INTERRUPT, interrupt_hooks, hook); }
+        else if(which == TERMINATE) { add(TERMINATE, terminate_hooks, hook); }
+        else if(which == HANGUP) { add(HANGUP, hangup_hooks, hook); }
+    }
+
+    /** (signal_hal) every real hook taken away: the signals end the program again */
+    static def stop_listening() {
         lock(guard) {
             interrupt_hooks.clear();
             terminate_hooks.clear();
@@ -158,4 +181,88 @@ class signal_hook {
         todo : ()() = work;
         todo();
     }
+}
+
+/**
+ * What `signals` hands a hook to: the real signals of the system
+ * (signal_hal), or a test that sends them by hand (mock_signal_hal). The
+ * component below decides, as for files (std.io, file_system).
+ */
+interface signal_source {
+    /** run `hook` when the signal `which` comes (signals.INTERRUPT, TERMINATE, HANGUP) */
+    def add(which: _int64, hook: ()());
+
+    /** take every hook away */
+    def forget();
+}
+
+/** the real signals: the VM hands them over and a watcher thread runs the hooks (HAL: the layer over the system) */
+class signal_hal : signal_source {
+    override def add(which: _int64, hook: ()()) { signals.listen(which, hook); }
+    override def forget() { signals.stop_listening(); }
+}
+
+/**
+ * SIGNALS FOR TESTS: the test presses the key.
+ *
+ *      keys := test_signals();                     // std.testing
+ *      app.start();                                // the program's code hooks Ctrl+C as it always does
+ *
+ *      keys.interrupt();                           // as if Ctrl+C was pressed
+ *      keys.terminate();                           // as if the program was asked to end
+ *      keys.hangup();                              // as if its terminal was closed
+ *
+ *      keys.interrupt_hooks()                      // how many hooks the program put on Ctrl+C
+ *
+ * The hooks run HERE AND NOW, on the test's own thread, in the order they
+ * were added - not a moment later on a watcher thread - so the next line of
+ * the test can check what they did. An exception a hook throws comes out of
+ * `interrupt()` and fails the test. The real signals are not touched:
+ * pressing Ctrl+C during the test run still stops it.
+ *
+ * (A hook that ends the program with exit() ends the test run too: there is
+ * no stand-in for exit yet.)
+ */
+class mock_signal_hal : signal_source {
+    private on_interrupt : list<signal_hook> = new list<signal_hook>();
+    private on_terminate : list<signal_hook> = new list<signal_hook>();
+    private on_hangup : list<signal_hook> = new list<signal_hook>();
+
+    override def add(which: _int64, hook: ()()) {
+        if(which == signals.INTERRUPT) { on_interrupt.add(new signal_hook(hook)); }
+        else if(which == signals.TERMINATE) { on_terminate.add(new signal_hook(hook)); }
+        else if(which == signals.HANGUP) { on_hangup.add(new signal_hook(hook)); }
+    }
+
+    override def forget() {
+        on_interrupt.clear();
+        on_terminate.clear();
+        on_hangup.clear();
+    }
+
+    /** as if Ctrl+C was pressed: the program's interrupt hooks run now */
+    def interrupt() : self { run(on_interrupt); return self; }
+
+    /** as if the program was asked to end (`kill`, the system shutting down) */
+    def terminate() : self { run(on_terminate); return self; }
+
+    /** as if the program's terminal was closed */
+    def hangup() : self { run(on_hangup); return self; }
+
+    /** how many hooks the program put on each */
+    def interrupt_hooks() : _int64 { return on_interrupt.size(); }
+    def terminate_hooks() : _int64 { return on_terminate.size(); }
+    def hangup_hooks() : _int64 { return on_hangup.size(); }
+
+    private def run(hooks: list<signal_hook>) {
+        // (a copy: a hook may add or forget hooks)
+        waiting := new list<signal_hook>();
+        waiting.add_all(hooks);
+        for(i : _int64 = 0; i < waiting.size(); i++) { waiting.at(i).run(); }
+    }
+}
+
+/** where a program's signals come from: the system, unless a test sends them by hand (test_signals(), std.testing) */
+component interruptions {
+    single { replaceable<signal_source>() { return new signal_hal() as signal_source; } }
 }

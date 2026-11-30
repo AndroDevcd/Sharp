@@ -903,7 +903,7 @@ file, or make sure the names in the messages differ.
 | D5 | user conversions | which of constructor / `init(x)` / `operator=` is tried depends on the place (argument, declaration, assignment ...); in a declaration with a value an `init(x)` runs even when a constructor takes the value too (checked by running) | one rule everywhere (section 7.5.4), except that a DECLARATION with a value prefers an `init(x)` that takes it, as there (10.10), so a program both accept runs the same code | wider |
 | D6 | base to derived | accepted silently EVERYWHERE a value is given to a typed place - `d : dog = an_animal;` and also `takes_dog(an_animal)` (`is_implicit_class_type_match` in `sharp_class.cpp` is symmetric); nothing is checked | accepted: a conversion of its own (`CONV_DOWNCAST`, ranked below every safe conversion), marked as needing a run-time check, with the warning `W1017` ("write `an_animal as dog`") | same language, plus a warning |
 | D7 | `const` | parsed and stored, never enforced (assigning a const field, global or local compiles and runs) | the assignment is accepted with the warning `W1021` (section 7.10) | same language, plus a warning |
-| D8 | private functions and constructors | `private` is checked for fields and for classes, not for a function (instance or static) or a constructor | accepted with the warning `W1022`; private fields and classes are errors as in the C++ compiler (`E0700`) | same language, plus a warning |
+| D8 | private functions and constructors | `private` is checked for fields and for classes, not for a function (instance or static) or a constructor | refused like a field: `E0700` / `E0701` (until 0.5.16 the warning `W1022`). `public` is only the default; a function that says `private` or `protected` is that. A setter is checked for `=`, for `+=` and the like, and for `++` / `--` | **stricter**: the word means what it says |
 | D9 | operator on a class without that operator | a BINARY operator (`a + b`, `a < b`) compiles and the expression has no type: using its value is an error somewhere else, not using it is silent. `==` `!=` fall back to "same object". Unary `-a`, `!a` and `a += 1` are errors | `==` / `!=` fall back to "same object"; every other operator is an error where it stands (`E0511`) | stricter: the C++ result has no type |
 | D10 | captures | numbers cannot be captured by a lambda | anything can (4.3) | wider |
 | D11 | lambda result | a lambda without a written `(t)` is "not fully qualified" unless the place it is used gives the type | also inferred from its `return` statements when neither is there | wider |
@@ -987,7 +987,7 @@ file, or make sure the names in the messages differ.
 | D89 | the modules and classes the VM needs (`std#throwable`, `std.io#thread` ...; `validate_required_dependencies`) | one fatal line per missing name, without a place, when the executable is written; a class the program does not USE counts as missing; a name an `obfuscate` block renamed counts as missing | one `E0962` at `main` listing everything missing, in the whole-program checks; the classes are made roots of the reachability walk instead of being required to be used; the obfuscation half is left to code generation | design; same programs accepted |
 | D90 | two parameters with one name (`def f(a: _int64, a: string)`) | accepted; the body's `a` is the last one (checked) | `E0600` at the second | stricter: the first parameter could never be read |
 | D91 | `==` / `!=` between two arrays | number arrays of different types and `_int64[] == object` refused; EVERY two class arrays refused ("mismatched array types", even `k[] == k[]`) - checked | refused only when no array can be both (`E0511`): different number types, a number and a class, unrelated classes. `k[] == dog[]` with `dog` below `k`, and an array against `object`, are accepted | same language where C++ has a meaning; wider for related class arrays |
-| D92 | `local` / `private` / `protected` on a function declared in a module, called from another file or module | not checked (checked) | `W1022`, as for the functions of a class | same language, plus a warning |
+| D92 | `local` / `private` / `protected` on a function declared in a module, called from another file or module | not checked (checked) | `E0700` - `E0702`, as for a global variable (until 0.5.16 the warning `W1022`) | **stricter** |
 | D93 | `o as T[]` in a generic instance where `T` is a function type (`list<(decimal)(decimal)>.to_array()`) | refused when that function is compiled ("cast expression of type `*(decimal)(decimal)[]` not allowed"); written directly (`o as fn[]`) refused too | written directly: `E0412` as in C++. In an instance body, where the cast names a type parameter: accepted, tested when the program runs - every body of every instance is analysed (decision 2), so refusing it would make every list of lambdas an error, used or not | wider in instances |
 | D94 | a mistake in a declaration (stages 1-5) | reports everything it finds, bodies included | the members and body stages, flow and the unused-generics pass run as well; everything they report is kept except a repeat (same code, same place); a class declared twice or with a base that was not found is `members_uncertain` and gets no `E0402` / `E0341`; components, initializers and program checks wait for a sound program | design: one compile shows the mistakes of the bodies too |
 | D95 | a lambda item without types in `new t[] { ... }` | "lambda must be fully qualified" | the item type gives it its types (the same rule as any place that expects a function type, D11) | wider |
@@ -2220,7 +2220,7 @@ the program once.
 |---|---|---|
 | `public` (the default for everything) | anywhere | |
 | `private` on a field, a class, an alias, an enum INSIDE A CLASS | code of the SAME class (a class declared inside it does not count, nor does a class below it - both checked) | `E0700` |
-| `private` on a function or a constructor | the same rule | `W1022`: the C++ compiler does not check these at all - `obj.secret()`, `counter.hidden_helper()`, `new thing(3)` with a private constructor and a derived class calling a private function of its base all compile and run (checked) **[D8]** |
+| `private` on a function or a constructor | the same rule | `E0700` (`protected`: `E0701`), also for a setter written through `=`, `+=` ... and `++` / `--`; until 0.5.16 the warning `W1022`. The C++ compiler does not check these at all - `obj.secret()`, `counter.hidden_helper()`, `new thing(3)` with a private constructor and a derived class calling a private function of its base all compile and run (checked) **[D8]** |
 | `protected` on a member of a class | code of the same class; of a class above or below it; and any code in a file of the same MODULE as the code's class | `E0701` |
 | `private` on something declared in a MODULE (a global variable, a class, an alias, an enum outside any class) | the module's own GLOBAL code only: its global functions and the values of its globals, in any file of the module. NOT the classes of the module (checked in the review of stage 6: a private global read inside a class of its own module is "cannot access private field `m#__srt_global.x`"; from a global function in another file of the module it compiles). The globals of a module behave like the members of one hidden class per module | `E0700` |
 | `protected` on something declared in a module | any code of the same module, classes included; no other module (checked) | `E0701` |
@@ -2234,8 +2234,9 @@ may not name it when it is private (both checked in the review of stage 6).
 Getters and setters have their own modifiers; a getter's must equal its
 field's (7.17). An enum value has its enum's access.
 
-`leniency_severity(code)` (section 5) is the one place that says `W1022` is a
-warning; the check itself is written once, for every kind of member.
+The check is written once, for every kind of member, and it is an error for
+every kind (functions, constructors and setters were the warning `W1022`
+until 0.5.16).
 
 **Static against instance.**
 
@@ -3541,7 +3542,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0617` | an injected local (`inject x : t = v;`) given a value as well [SF] |
 | `E0618` | a local with neither type nor value (`inject x;`) [SF] |
 | `E0619` | a clause after the `else` of a `when`, or a second `else` (D68) [SF] |
-| `E0700` | private field, class, alias or enum used outside its class; a private global, class, alias or enum of a module used outside the global code of that module (a private function or constructor: `W1022`). Reported for names in expressions by the body stages and for type names by stage 3 (`type_access.sharp`) [EF, stage 3] |
+| `E0700` | private field, class, alias or enum used outside its class; a private global, class, alias or enum of a module used outside the global code of that module (a private function, constructor or setter too, D8). Reported for names in expressions by the body stages and for type names by stage 3 (`type_access.sharp`) [EF, stage 3] |
 | `E0701` | protected member used outside its class, its subclasses and its module; something protected in a module used from another module [EF, stage 3] |
 | `E0702` | `local` declaration used outside its file [EF, stage 3] |
 | `E0703` | instance field used without an object [EF] |
@@ -3595,7 +3596,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0103` | (parser) the code nests deeper than the parser follows: more than 256 statements and expressions open inside one another (`PARSER_NESTING_LIMIT`, frontend/syntax/tree/parse_state.sharp; counted in `parse_statement` and `parse_expression`), or - with the VM's default stack - deeper than the stack holds (about 120 parentheses in the compiler the C++ compiler built, fewer in the compiler built by itself: doc/codegen.md 11.8). Reported at the token reached, the rest of the file is not read; when it was the stack, a note says how to start the compiler with more (`sharp -istack 1mb`) |
 | `E0992` | a body nests deeper than the analysis follows: more than 150 statements inside one another (`ANALYSIS_NESTING_LIMIT`, backend/compiler/context/reporting.sharp; counted in `analyse_statement`), or deeper than a pass over it can follow on the VM's stack (with the default stack: about 110 `if` blocks one inside the other, or 100 calls inside each other's arguments). A limit of the compiler, reported at the function, never a crash; when it was the stack, a note says how to start the compiler with more |
 | `E0991` | internal: an expression the analysis left with the error type although nothing was reported about it; the first of each file is reported, so such a program never ends "analysis complete: no errors" (10.8) [CP] |
-| `W1001` | one name for two different kinds of thing in one place [GM] |
+| `W1001` | one name for two different kinds of thing in one place; also a STATIC member with the name of a class of its module (a member of an object with such a name gets nothing since 0.5.16: it is reached through the object) [GM] |
 | `W1002` | unreachable statement (not for the `return` the C++ compiler demands after an endless loop, 7.13) [SF] |
 | `W1003` | redundant cast: to the type the value has, or from `t` to `t?` [EF] |
 | `W1004` | redundant `!!` [EF] |
@@ -3615,19 +3616,19 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `W1018` | an expression statement, or the start expression / step of a `for`, with no effect [SF] |
 | `W1019` | a `catch` that an earlier `catch` already covers [SF] |
 | `W1020` | the same `when` value twice [SF] |
-| `W1021` | a `const` assigned after its declaration (D7) [CO] |
-| `W1022` | a private function or constructor used outside its class (D8); also a `local` / `private` / `protected` function of a module used where a variable declared so would be refused (D92) [CO, CP] |
+| `W1021` | RETIRED in 0.5.16, the number is kept: assigning a `const` is the error `E0714` (D7) |
+| `W1022` | RETIRED in 0.5.16, the number is kept: a private or protected function, constructor or setter used from outside is `E0700` / `E0701`, a `local` function from another file `E0702` (D8, D92) |
 | `W1023` | `x := <whole number>` where the number does not fit the `int` it becomes [EF] |
 | `W1024` | a `-> base(...)` argument reads a field of the object before it has its value [LI] |
 | `W1025` | an operator function with a number of parameters the operator can never be used with [GM] |
-| `W1026` | an item that may be null written into a new array (`{ sure, maybe }`, `new node[] { sure, maybe }`): accepted as in the C++ compiler, the array is a `node[]` [EF] |
+| `W1026` | RETIRED in 0.5.16, the number is kept: an item that may be null written into a new array of items that cannot be (`{ sure, maybe }`, `new node[] { sure, maybe }`) is the error `E0721`, as `nodes[1] = maybe;` always was |
 | `W1027` | `p?.x` read as a plain number: there is no "number or null", so it reads like `p!!.x` and the program throws when `p` is null (D54); as the value of a `?:` it says that the `?:` never runs, and no `W1006` follows (D100) [CO] |
 | `W1028` | a `bool?` used as the condition of a statement: it is read like `flag!!` and the program throws when it is null (D66) [SF] |
-| `W1029` | a function value passed as an argument whose parameters fit and whose result differs from the parameter's function type: accepted as in the C++ compiler, which compares only the parameters there (D69) [LI] |
+| `W1029` | RETIRED in 0.5.16, the number is kept: a function value passed as an argument whose result is another type than the parameter's function type gives back is passed without a word when that is safe (the same class, a class below it, one that has the interface, `t` for `t?`, or nothing is wanted), and is the error `E0810` otherwise (D69) |
 | `W1030` | two values of one enum have the same number (D73) [LI] |
 | `W1031` | field values that read each other in a circle, or a value that reads its own field: the first to run reads a start value (D70, D79) [LI] |
 | `W1032` | a non-nullable object field nothing gives a value (D82); off unless -wextra [WP] |
-| `W1033` | `new` of a class that still has a function without a body (D84) [WP, reported where the object is made] |
+| `W1033` | RETIRED in 0.5.16, the number is kept: `new` of a class that still has a function without a body is the error `E0519` (D84) |
 | `W1034` | a local variable never used after its declaration; off unless -wextra [WP] |
 | `W1035` | a private field or function nothing uses; off unless -wextra [WP] |
 | `W1036` | a local variable with the name of a field of its class: the field is hidden [WP] |

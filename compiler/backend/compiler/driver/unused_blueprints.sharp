@@ -100,6 +100,9 @@ def analyse_unused_blueprints(session: analysis_session) : stand_in_marks {
         declared := prog.all_classes.at(i);
         if(!declared.is_generic() || has_instances(declared)) { continue; }
         if(declared.owner != null && declared.owner!!.is_open()) { continue; }
+        // (a library class whose bodies are left for later has fewer instances than it would
+        //  have had, and its text is not this build's to check)
+        if(prog.library_on_demand == 1 && declared.unit.on_demand == 1) { continue; }
         nowhere := new sharp_type(TYPE_NAMED, declared.unit, 0 - 1);    // (no place names it: -1)
         instantiate(prog, declared, unknown_types(session, declared.type_parameters.size()), nowhere, null, session.problems);
     }
@@ -111,6 +114,7 @@ def analyse_unused_blueprints(session: analysis_session) : stand_in_marks {
     before : _int64 = prog.pending_functions.size();
     blueprints : _int64 = prog.generic_functions.size();
     for(i : _int64 = 0; i < blueprints; i++) {
+        if(prog.library_on_demand == 1 && prog.generic_functions.at(i).unit.on_demand == 1) { continue; }
         function : sharp_function? = copy_to_stand_in_for(prog.generic_functions.at(i));
         if(function == null) { continue; }
         instantiate_function(prog, function!!, unknown_types(session, function!!.type_parameters.size()));

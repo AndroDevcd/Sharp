@@ -395,6 +395,7 @@ def declare_function(file: sharp_file, node: _int64, owner: sharp_class?, extra_
         } else if(kind == N_RETURN_TYPE) {
             type_node : _int64 = tree.child_of_kind(child, N_TYPE);
             if(type_node >= 0) { declared.return_type = make_type(unit, type_node); }
+            else if(tree.child_of_kind(child, N_SELF_RESULT) >= 0) { declared.returns_self = 1; }
             else { declared.returns_nil = 1; }
         } else if(kind == N_BLOCK) {
             declared.body = child;

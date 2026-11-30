@@ -1,4 +1,4 @@
-// expect: E0510 W1036 W1015 W1033 E0510 E0930
+// expect: E0510 W1036 W1015 E0519 E0510 E0930
 mod app;
 
 // Whole-program checks (stage 10): the entry point, functions without a body,
@@ -26,7 +26,7 @@ class tool {
 
 def main(n: int) { println("not run"); }                           // W1015: not a form a program starts at
 def main() {
-    a := new animal();                                              // W1033: `speak` has no body
+    a := new animal();                                              // E0519: `speak` has no body
     d := new dog();
     d.speak();
     tool.promise();                                                 // E0510: ... has nothing to run when called

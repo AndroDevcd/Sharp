@@ -1,0 +1,50 @@
+// expect: E0700 E0700 E0700 E0700 E0700 E0700 E0700
+mod app;
+
+// `private` and `protected` on a function, a constructor and a setter are
+// refused like on a field: `public` is only what a declaration is when it
+// says nothing.
+
+class account {
+    balance : _int64 = 0;
+        private set amount -> { self->balance = amount; }
+
+    private account(start: _int64) { balance = start; }
+    account() { }
+
+    private def audit() : _int64 { return balance; }
+    protected def close() { balance = 0; }
+
+    def fine() : _int64 {
+        balance = 5;                // the class itself: its own setter, its own functions
+        balance += 1;
+        balance++;
+        close();
+        return audit();
+    }
+}
+
+class savings base account {
+    def year_end() {
+        close();                    // protected: a class below may
+        audit();                    // E0700: private does not reach a class below
+    }
+}
+
+private def module_secret() : _int64 { return 1; }
+
+class reader {
+    def read() : _int64 { return module_secret(); }      // E0700: private to the module's global code
+}
+
+def main() {
+    a := new account();
+    b := new account(5);            // E0700: a private constructor
+    a.audit();                      // E0700
+    a.close();                      // protected: the same module may
+    a.balance = 3;                  // E0700: the setter is private
+    a.balance += 1;                 // E0700: `+=` writes too
+    a.balance++;                    // E0700: and `++`
+    n : _int64 = a.balance;         // reading is public
+    m : _int64 = module_secret();   // the module's global code may
+}

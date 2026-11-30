@@ -1,13 +1,20 @@
 mod std.io;
 
-import ( platform )
+import (
+    platform,
+    std.di
+)
 
 /**
- * The file system calls of the runtime, as plain static functions that take
- * a path string. This is the lowest layer of the newer file functions
+ * What the file functions ask of the system, as plain static functions that
+ * take a path string. This is the lowest layer of the newer file functions
  * (file.read_text, file.mkdirs, file.walk, file_utils, temp_files, ...);
- * programs use those, not this class. It is the one place of the library
- * that holds these calls.
+ * programs use those, not this class.
+ *
+ * Each of them asks the `file_system` of the program (file_system.sharp):
+ * the real disk, `disk_hal`, where the runtime's calls are - or, in a
+ * test, the files in memory that test_files() put in its place (std.testing).
+ * It asks EVERY time, so a `file` made before a test began is redirected too.
  *
  * Every function here hands the path to the runtime exactly as it is given.
  * A path may be relative to the current directory, and it may name
@@ -27,6 +34,32 @@ import ( platform )
  * A path must not be empty (the runtime throws nullptr_exception for that).
  */
 class file_natives {
+    private static real : file_system? = null;
+    private static real_only : _int64 = 0;
+
+    /** the file system every function here asks: the program's (the real disk, or a test's) */
+    static def system() : file_system {
+        if(real_only > 0) {
+            if(real == null) { real = new disk_hal(); }
+            return real!!;
+        }
+        return get<file_system>();
+    }
+
+    /**
+     * From here to real_disk_done(): the REAL disk, whatever a test put in
+     * its place. For the library's own plumbing that the system outside has
+     * to see - the files a command's output is sent to (process_hal) - not
+     * for a program's files. The two are written as try / finally.
+     */
+    static def real_disk_wanted() { real_only = real_only + 1; }
+    static def real_disk_done() { if(real_only > 0) { real_only = real_only - 1; } }
+
+    /** open the file for a file_stream ("r", "w", "a", "r+", "w+", "a+"); null when it cannot be opened */
+    static def open(file_path: string, mode: string) : open_file? {
+        return system().open(file_path, mode);
+    }
+
 
     /**
      * `name` behind `dir`, with one separator between them. Nothing else
@@ -51,20 +84,7 @@ class file_natives {
      * does not tell these apart).
      */
     static def read(file_path: string) : string? {
-        raw := file_path.data;
-        data : string?;
-
-        /*
-        * This will perform the os call to request the
-        * file to be read
-        */
-        asm {
-            pushl [raw]
-            int 0x2f
-            popl [data]
-        };
-
-        return data;
+        return system().read(file_path);
     }
 
     /**
@@ -74,35 +94,7 @@ class file_natives {
      * when it could not be (e.g. its directory does not exist).
      */
     static def write(file_path: string, text: string) : decimal {
-        raw_path := file_path.data;
-        raw_text := text.data;
-        result : _int64 = 0;
-
-        if(raw_text == null || sizeof(raw_text) == 0) {
-            /*
-            * The write call of the runtime needs at least one character.
-            * Creating the file anew leaves it empty, which is what writing
-            * nothing means.
-            */
-            create(file_path);
-            if(size(file_path) == 0) {
-                return 0;
-            }
-            return 1;
-        }
-
-        /*
-        * This will perform the os call to request the
-        * file to be written
-        */
-        asm {
-            pushl [raw_text]
-            pushl [raw_path]
-            int 0x31
-            smovr2 [result], ebx
-        };
-
-        return result;
+        return system().write(file_path, text);
     }
 
     /**
@@ -110,12 +102,7 @@ class file_natives {
      * Nothing happens when the file cannot be created; check afterwards.
      */
     static def create(file_path: string) {
-        raw := file_path.data;
-
-        asm {
-            pushl [raw]
-            int 0x28
-        };
+        system().create(file_path);
     }
 
     /**
@@ -123,30 +110,12 @@ class file_natives {
      * when it was removed.
      */
     static def delete_file(file_path: string) : decimal {
-        raw := file_path.data;
-        result : _int64 = 0;
-
-        asm {
-            pushl [raw]
-            int 0x29
-            smovr2 [result], ebx
-        };
-
-        return result;
+        return system().delete_file(file_path);
     }
 
     /** delete an empty directory. Returns 0 when it was removed. */
     static def delete_directory(file_path: string) : decimal {
-        raw := file_path.data;
-        result : _int64 = 0;
-
-        asm {
-            pushl [raw]
-            int 0x2c
-            smovr2 [result], ebx
-        };
-
-        return result;
+        return system().delete_directory(file_path);
     }
 
     /**
@@ -155,32 +124,12 @@ class file_natives {
      * not exist, or when the directory of the destination does not exist.
      */
     static def rename(from_path: string, to_path: string) : decimal {
-        raw_from := from_path.data;
-        raw_to := to_path.data;
-        result : _int64 = 0;
-
-        asm {
-            pushl [raw_to]
-            pushl [raw_from]
-            int 0x30
-            smovr2 [result], ebx
-        };
-
-        return result;
+        return system().rename(from_path, to_path);
     }
 
     /** the size of the file in bytes, or -1 when it does not exist (for a directory the number means nothing) */
     static def size(file_path: string) : decimal {
-        raw := file_path.data;
-        result : _int64 = 0;
-
-        asm {
-            pushl [raw]
-            int 0x27
-            smovr2 [result], ebx
-        };
-
-        return result;
+        return system().size(file_path);
     }
 
     /**
@@ -191,21 +140,7 @@ class file_natives {
      * unchanged).
      */
     static def absolute(file_path: string) : string {
-        raw := file_path.data;
-
-        asm {
-            pushl [raw]
-            int 0x20
-            popl [raw]
-        };
-
-        if(raw != null && sizeof(raw) > 0) {
-            return new string(raw);
-        }
-        if(path.is_absolute(file_path)) {
-            return file_path;
-        }
-        return join(current_directory(), file_path);
+        return system().absolute(file_path);
     }
 
     /**
@@ -219,16 +154,7 @@ class file_natives {
      * around that.
      */
     static def tree_files(dir_path: string) : string[]? {
-        raw := dir_path.data;
-        files: string[];
-
-        asm {
-            pushl [raw]
-            int 0x2a
-            popl [files]
-        };
-
-        return files;
+        return system().tree_files(dir_path);
     }
 
     /**
@@ -237,16 +163,7 @@ class file_natives {
      * may use. -1 when the operating system does not tell.
      */
     static def disk_space(which: decimal) : decimal {
-        request : _int64 = which;
-        result : _int64 = 0;
-
-        asm {
-            loadl ebx, [request]
-            int 0x32
-            smovr2 [result], ebx
-        };
-
-        return result;
+        return system().disk_space(which);
     }
 
     /* ------------------------------------------------------------------ */
@@ -265,26 +182,7 @@ class file_natives {
      * starts with '.' is hidden - the runtime's call does not report that.
      */
     static def attributes(file_path: string) : _int64 {
-        raw := file_path.data;
-        attrs : _int64 = 0;
-        asm {
-            pushl [raw]
-            int 0x25
-            smovr2 [attrs], ebx
-        };
-        if(attrs != 0 && !build.is_windows()) {
-            name_start : _int64 = 0;
-            for(i : _int64 = sizeof(raw) - 1; i >= 0; i--) {
-                if(raw[i] == '/') {
-                    name_start = i + 1;
-                    break;
-                }
-            }
-            if(name_start < sizeof(raw) && raw[name_start] == '.') {
-                attrs = attrs | hidden_bit;
-            }
-        }
-        return attrs;
+        return system().attributes(file_path);
     }
 
     /** the kinds of access can_access() and set_permission() take */
@@ -294,19 +192,7 @@ class file_natives {
 
     /** true when this program may read, write or run what the path names (windows has no "may run": false) */
     static def can_access(file_path: string, access: _int64) : bool {
-        if(build.is_windows() && access == access_execute) {
-            return false;
-        }
-        raw := file_path.data;
-        kind : _int64 = access;
-        result : _int64 = 0;
-        asm {
-            pushl [raw]
-            loadl ebx, [kind]
-            int 0x24
-            smovr2 [result], ebx
-        };
-        return result == 0;
+        return system().can_access(file_path, access);
     }
 
     /**
@@ -314,23 +200,7 @@ class file_natives {
      * everybody. 0 when it worked (windows has no "may run": -1).
      */
     static def set_permission(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64 {
-        if(build.is_windows() && access == access_execute) {
-            return 0 - 1;
-        }
-        raw := file_path.data;
-        kind : _int64 = access;
-        on : _int64 = enable;
-        owner : _int64 = owner_only;
-        result : _int64 = 0;
-        asm {
-            pushl [raw]
-            loadl ebx, [kind]
-            loadl egx, [on]
-            loadl ecx, [owner]
-            int 0x2e
-            smovr2 [result], ebx
-        };
-        return result;
+        return system().set_permission(file_path, access, enable, owner_only);
     }
 
     /** the times time_of() knows */
@@ -340,55 +210,22 @@ class file_natives {
 
     /** one of the times of a file, in seconds since 1970 */
     static def time_of(file_path: string, which: _int64) : _int64 {
-        raw := file_path.data;
-        kind : _int64 = which;
-        time : _int64 = 0;
-        asm {
-            pushl [raw]
-            loadl ebx, [kind]
-            int 0x26
-            smovr2 [time], ebx
-        }
-        return time;
+        return system().time_of(file_path, which);
     }
 
     /** set the time a file was last changed (seconds since 1970); answers that time when it worked, -1 when not */
     static def set_modified_time(file_path: string, time: _int64) : _int64 {
-        raw := file_path.data;
-        seconds : _int64 = time;
-        result : _int64 = 0;
-        asm {
-            pushl [raw]
-            loadl ebx, [seconds]
-            int 0x2d
-            smovr2 [result], ebx
-        }
-        return result;
+        return system().set_modified_time(file_path, time);
     }
 
     /** make one directory (the one above it has to exist); 0 when it worked */
     static def create_directory(file_path: string) : _int64 {
-        raw := file_path.data;
-        result : _int64 = 0;
-        asm {
-            pushl [raw]
-            int 0x2b
-            smovr2 [result], ebx
-        };
-        return result;
+        return system().create_directory(file_path);
     }
 
     /** the directory relative paths start from; throws io_exception when the system does not say */
     static def current_directory() : string {
-        raw : _int8[];
-        asm {
-            int 0x4f
-            popl [raw]
-        };
-        if(raw == null) {
-            throw new io_exception("could not retrieve current directory");
-        }
-        return new string(raw);
+        return system().current_directory();
     }
 
     /**

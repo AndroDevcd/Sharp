@@ -257,6 +257,9 @@ def read_command_line(args: string[]) {
         else if(arg == "-eager") {
             options.keep_everything = true;     // keep every analysed function and class in the executable
         }
+        else if(arg == "-nolazylib" || arg == "-nlzb") {
+            options.library_on_demand = false;  // analyse every body of the standard library, also what the program never uses
+        }
         else if(arg == "-listing" || arg == "-d") {
             options.write_listing_file = true;  // write <output>.listing: the executable as readable text
         }
@@ -475,6 +478,7 @@ def help_warning() {
     println(               "    -wdep             disable dependency injection warnings"                    );
     println(               "    -wextra           also the warnings that are off by default (unused names ...)");
     println(               "    -wlib             also the warnings located in the standard library");
+    println(               "    -nolazylib, -nlzb check all of the standard library, not only what the program uses");
     println(               "    -werror           enable warnings as errors"                                );
     println(               "    --hw               display this help message"                               );
 }

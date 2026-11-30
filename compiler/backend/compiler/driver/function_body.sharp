@@ -15,6 +15,7 @@ import (
     backend.compiler.expressions,
     backend.compiler.expressions.calls,
     backend.compiler.statements,
+    backend.compiler.statements.jumps,
     backend.compiler.initializers
 )
 
@@ -214,5 +215,7 @@ def analyse_expression_body(context: analysis_context, function: sharp_function)
         // a function that returns nothing, written with `:=`: the expression is carried out for what it does
         return new bound_expression_statement(context.unit, node, analyse_expression(context, node, null));
     }
-    return new bound_return(context.unit, node, analyse_converted(context, node, result, "the result of `" + function.name + "`"));
+    value := analyse_converted(context, node, result, "the result of `" + function.name + "`");
+    check_returns_the_object(context, node, value);     // def at(x: int) : self = self;
+    return new bound_return(context.unit, node, value);
 }

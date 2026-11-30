@@ -28,8 +28,8 @@ import (
  *     (`a_list.of(...)` - the object only said which class);
  *   - the rules of using the function from HERE:
  *         an instance function needs an object                  E0704
- *         a private / protected function outside its class      W1022 (the C++ compiler does
- *                                                               not check this at all, D8)
+ *         a private / protected function outside its class      E0700 / E0701 (the C++ compiler
+ *                                                               does not check this at all, D8)
  *         `base->f()` where `f` has no body                     E0510
  *         `c.f()` where `f` is static and has no body           E0510
  *   - `dispatch`: which body runs (doc/backend.md 7.7.3).
@@ -52,7 +52,9 @@ def bind_call(context: analysis_context, chosen: call_candidate, on: bound_expre
     receiver : bound_expression? = on;
     if(is_static == 1) { receiver = null; }
 
-    call := new bound_call(context.unit, node, function, receiver, result_type_of(context, function, name_node));
+    result : resolved_type = result_type_of(context, function, name_node);
+    if(function.returns_self == 1 && receiver != null) { result = type_called_on(context, receiver!!, result); }
+    call := new bound_call(context.unit, node, function, receiver, result);
     for(i : _int64 = 0; i < arguments.size(); i++) {
         argument := arguments.at(i);
         call.add_argument(argument_for(context, argument, chosen.conversions.at(i), chosen.function.parameters.at(i).value_type,
@@ -69,6 +71,34 @@ def bind_call(context: analysis_context, chosen: call_candidate, on: bound_expre
 def result_type_of(context: analysis_context, function: sharp_function, node: _int64) : resolved_type {
     if(function.result_type != null) { return function.result_type!!; }
     return result_of_function(context, function, node);
+}
+
+/**
+ * A function declared `: self` gives back the object it was called on, so the
+ * call has the type of that object - not of the class that declares the function:
+ *
+ *      class thing { def at(x: decimal) : self { ... } }
+ *      class flock base thing { def spread(by: decimal) : self { ... } }
+ *
+ *      a_flock.at(3)           a flock:  a_flock.at(3).spread(9)  works
+ *      at(3)                   inside flock: a flock (the object is `self`)
+ *      base->at(3)             a flock too: `base` is the same object
+ */
+def type_called_on(context: analysis_context, receiver: bound_expression, declared: resolved_type) : resolved_type {
+    if(receiver.kind == BX_BASE) { return context.self_type(); }
+    on : resolved_type = receiver.type;
+    if(on.kind != RT_CLASS || on.is_array == 1) { return declared; }
+    return on.as_non_null();
+}
+
+/** is this value the object the function runs on: `self`, or a `: self` function called on it? (what a `: self` function may return) */
+def is_the_object_itself(value: bound_expression) : _int64 {
+    if(value.kind == BX_SELF || value.kind == BX_ERROR) { return 1; }
+    if(value.kind == BX_CONVERSION) { return is_the_object_itself((value as bound_conversion).operand); }
+    if(value.kind != BX_CALL) { return 0; }
+    call := value as bound_call;
+    if(call.function.returns_self == 0 || call.on == null) { return 0; }
+    return call.on!!.kind == BX_BASE || is_the_object_itself(call.on!!);
 }
 
 /**
@@ -96,10 +126,17 @@ def dispatch_of(function: sharp_function, receiver: bound_expression?) : _int64 
 }
 
 /**
- * W1022: a private or protected function or constructor used where it could
- * not be if it were a field. The C++ compiler checks neither (it gives every
- * function the `public` flag, D37), and programs rely on that, so it is a
- * warning; the rule is the same as for fields (names/access_rules.sharp).
+ * E0700 / E0701: a private or protected function, constructor, getter or
+ * setter used where a field declared that way could not be - the rule is the
+ * one for fields (names/access_rules.sharp):
+ *
+ *      private         code of the same class
+ *      protected       the same class, a class above or below it, the same module
+ *
+ * `public` is only the default: a function that says `private` or
+ * `protected` is that. (The C++ compiler gave every function the `public`
+ * flag, D37, and so checked none of this; until 0.5.16 it was the warning
+ * W1022 here.)
  */
 def check_function_access(context: analysis_context, function: sharp_function, node: _int64) {
     owner : sharp_class? = function.owner;
@@ -126,35 +163,41 @@ def check_function_access(context: analysis_context, function: sharp_function, n
         if(user != null && (class_is_below(context, user!!, owner!!) || class_is_below(context, owner!!, user!!))) { return; }
     }
     word := "private";
-    if(function.has(FLAG_PROTECTED)) { word = "protected"; }
-    d := problem_at(context, "W1022", what + " is " + word + " to `"
+    code := "E0700";
+    allowed := "only the code of `" + owner!!.written.name + "` itself may use it";
+    if(function.has(FLAG_PROTECTED)) {
+        word = "protected";
+        code = "E0701";
+        allowed = "only `" + owner!!.written.name + "`, the classes above and below it, and module `" + function.module.name + "` may use it";
+    }
+    d := problem_at(context, code, what + " is " + word + " to `"
                     + owner!!.written.qualified_name() + "`", node);
     d.with_label("used outside `" + owner!!.written.name + "`");
     d.with_related_place(place_of_declaration(function, "declared `" + word + "` here"));
-    d.with_note("the old compiler does not check `" + word + "` on functions and constructors, so this is accepted; a field would be refused");
+    d.with_note(allowed);
     d.with_help("declare it `public`, or call a public function of `" + owner!!.written.name + "` instead");
     report(context, d);
 }
 
 /**
- * W1022 for a function declared in a MODULE, outside any class: the same
- * table as for a global variable (`check_access_to_global` and the `local`
- * rule in names/access_rules.sharp), which refuses a variable with E0700 -
- * E0702. A function only gets the warning, because the C++ compiler accepts
- * the call and runs it:
+ * E0700 - E0702 for a function declared in a MODULE, outside any class: the
+ * same table as for a global variable (`check_access_to_global` and the
+ * `local` rule in names/access_rules.sharp):
  *
- *      local       only the file that declares it
- *      private     only the module's global code (its functions outside any class)
- *      protected   only code of the same module
+ *      local       only the file that declares it                                      E0702
+ *      private     only the module's global code (its functions outside any class)     E0700
+ *      protected   only code of the same module                                        E0701
  */
 def warn_global_function_access(context: analysis_context, function: sharp_function, node: _int64, word: string) {
-    d := problem_at(context, "W1022", "the function `" + signature_of(function) + "` is " + word + " to "
+    code := "E0700";
+    if(word == "protected") { code = "E0701"; }
+    if(word == "local") { code = "E0702"; }
+    d := problem_at(context, code, "the function `" + signature_of(function) + "` is " + word + " to "
                     + global_place_words(function, word), node);
     if(word == "local") { d.with_label("used from another file"); }
     else if(context.file.module == function.module) { d.with_label("used inside class `" + context.class_of!!.written.name + "`"); }
     else { d.with_label("used from module `" + context.file.module.name + "`"); }
     d.with_related_place(place_of_declaration(function, "declared `" + word + "` here"));
-    d.with_note("the old compiler does not check `" + word + "` on functions, so this is accepted; a global variable declared this way would be refused");
     d.with_help("remove `" + word + "` from the declaration of `" + function.name + "` to use it from here");
     report(context, d);
 }
