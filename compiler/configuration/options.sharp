@@ -176,6 +176,14 @@ class options {
      */
     static debug_file : decimal = false;
     static keep_everything : decimal = false;     // -eager: keep every analysed function and class, reached or not
+    // -coverage: build the program, run it, and say which lines of its OWN files ran (project.sharp,
+    // run_program: the run is `sdb -coverage`, the debugger counting instead of stopping). Every function
+    // of the program's own files is kept, reached or not: code no test comes to must be in the
+    // executable to be counted as not run (backend/finalizer/layout/kept.sharp)
+    static coverage : decimal = false;
+    static coverage_minimum : string = "";        // -coverage-min <percent>: the run fails under it ("80", "80%"); "": no minimum
+    static coverage_folder : string = "";         // -coverage-out <folder>: where the report goes; "": coverage (a project: build/coverage)
+    static coverage_build : decimal = false;      // -coverage-build: the build of -coverage without the run (an editor starts sdb itself)
     // the bodies of the standard library are analysed only when the program needs them
     // (backend/compiler/driver/left_for_later.sharp); -nolazylib / -nlzb: all of them, as in a full check
     static library_on_demand : decimal = true;
@@ -251,7 +259,7 @@ class options {
      * installed one of that number is added to the sources when it is there
      * ("target_api" in settings.json; main.sharp, add_library_files).
      */
-    static library_version : string = "0.5.39";
+    static library_version : string = "0.5.44";
 
     /*
      * List of user defined library paths
@@ -364,7 +372,12 @@ supported_versions := new string[] {
     "0.5.36",
     "0.5.37",
     "0.5.38",
-    "0.5.39"
+    "0.5.39",
+    "0.5.40",
+    "0.5.41",
+    "0.5.42",
+    "0.5.43",
+    "0.5.44"
 };
 
 // WARNING SWITCHES

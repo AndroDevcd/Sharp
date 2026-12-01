@@ -36,7 +36,7 @@ import (
  *
  *      files.fail_writes();        // from now on nothing can be written, created, renamed or deleted
  *      files.fail_reads();         // from now on every read gives nothing
- *      files.work_again();         // both off
+ *      files.stop_failing();       // both off
  *
  * A path is the same file however it is written: "logs/a.log", "logs\\a.log"
  * and "/memory/logs/a.log" name one file.
@@ -109,8 +109,8 @@ class mock_disk_hal : file_system {
     /** from now on every read gives nothing */
     def fail_reads() : self { reads_fail = true; return self; }
 
-    /** reading and writing work again */
-    def work_again() : self { writes_fail = false; reads_fail = false; return self; }
+    /** fail_writes and fail_reads are both off again: reading and writing go through */
+    def stop_failing() : self { writes_fail = false; reads_fail = false; return self; }
 
     // ------------------------------------------------------------------
     //  the file system (what each one means: file_natives)

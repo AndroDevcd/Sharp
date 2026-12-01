@@ -39,6 +39,23 @@ void init_struct(sharp_function *sf) {
     sf->localCount = 0;
 }
 
+// The name of a function as a reader knows it. A function written outside any class belongs to its
+// module's hidden class: `main#__srt_global.main` is `main#main` to whoever wrote it.
+static string name_for_a_reader(const string &fullName) {
+    static const string hidden = "__srt_global.";
+    string name = fullName;
+    size_t at = name.find(hidden);
+    if(at != string::npos) name.erase(at, hidden.size());
+    return name;
+}
+
+// One call of an exception's list of calls:
+//
+//      Source "/shop/src/till.sharp", line 17, in shop#till.sell()
+//
+// The file, the line and the function: what a reader goes to. (The function's address and the
+// instruction it was at used to follow, `[294] $17`, from the days a crash was looked into by
+// hand in the bytecode; sdb and the editor's debugger show all of that now.)
 string get_info(sharp_function *sf, Int pc) {
     stringstream ss;
     ss << "\tSource ";
@@ -70,13 +87,7 @@ string get_info(sharp_function *sf, Int pc) {
     } else
         ss << ", line ?";
 
-    ss << ", in "; ss << sf->fullName << "(" << (sf->nativeFunc ? "native" : "") << ")";
-
-    if(c_options.debugMode) {
-        ss << " ["
-           << sf->address << "] $" << pc;
-        ss << " " << (sf->nativeFunc ? "(jit)" : "");
-    }
+    ss << ", in "; ss << name_for_a_reader(sf->fullName) << "(" << (sf->nativeFunc ? "native" : "") << ")";
 
     if(sf->sourceFile != -1 && line != -1 && vm.mdata.files.size > 0 && vm.mdata.files.node_at(sf->sourceFile)) {
         auto info = get_info(vm.mdata.files.node_at(sf->sourceFile)->data, line);

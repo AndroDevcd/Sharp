@@ -152,6 +152,23 @@ class AnalysisServiceTest : BasePlatformTestCase() {
         assertSame(before, service.latest)
     }
 
+    fun testAFailedRunAskedForByHandTakesTheOldErrorsAway() {
+        service.runOnce(EmptyProgressIndicator())
+        assertNotNull(service.latest)
+        behaviour = { _, _ -> LaunchResult.CouldNotStart("wsl.exe is not installed") }
+        service.requestRun(RunReason.MANUAL)                                     // sets the manual flag for the next run
+        assertTrue(service.runOnce(EmptyProgressIndicator()) is RunReport.Failed)
+        assertNull("the marks of the run before must not stay after a recompile that gave no answer", service.latest)
+        assertNotNull(service.lastFailure)
+        assertTrue("the project still counts as one with a Sharp program", service.hasSharpProgram())
+
+        // the next run that answers shows its errors again, and the failure is forgotten
+        behaviour = { _, folder -> fixture.writeRunFolder(folder, sourcePath); LaunchResult.Finished(0, "") }
+        service.runOnce(EmptyProgressIndicator())
+        assertNotNull(service.latest)
+        assertNull(service.lastFailure)
+    }
+
     fun testASuccessfulRunMakesTheNextFailureNewsAgain() {
         behaviour = { _, _ -> LaunchResult.TimedOut("") }
         service.runOnce(EmptyProgressIndicator()); service.runOnce(EmptyProgressIndicator())

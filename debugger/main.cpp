@@ -10,6 +10,9 @@
 // options, starts the prompt on a thread of its own, and hands everything else
 // (the VM's options, the program, its arguments) to the VM's own start.
 //
+//      sdb -coverage program               no prompt at all: the program runs to its end and sdb
+//                                          says which lines of it ran (coverage/coverage.h)
+//
 // The machine-code compiler is not part of sdb: every instruction is run by the
 // interpreter, where the hooks are.
 //
@@ -21,10 +24,11 @@
 #include "settings/settings.h"
 #include "view/view.h"
 #include "machine/machine.h"
+#include "coverage/coverage.h"
 #include <thread>
 
 #define SDB_NAME "sdb"
-#define SDB_VERSION "0.1.0"
+#define SDB_VERSION "0.2.1"
 
 static void sdb_help() {
     cout << "Usage: " << SDB_NAME << " [options] program [the program's arguments]" << endl;
@@ -38,6 +42,11 @@ static void sdb_help() {
     cout << "    -settings <file>       the settings file (default: sdb.json in this folder, when it is there)" << endl;
     cout << "    -plain                 text that scrolls, not the full-screen view (which a terminal gets by itself)" << endl;
     cout << "    -machine <port>        be driven by an editor's debugger: JSON lines over this port of this computer" << endl;
+    cout << "    -coverage              no prompt: run the program and report which lines of its own files ran" << endl;
+    cout << "                           (what `sharpc -coverage` starts; build the program with it, so all its code is counted)" << endl;
+    cout << "    -coverage-min <n>      ... and end with exit code 1 when less than n percent ran (80 or 80%)" << endl;
+    cout << "    -coverage-out <dir>    where the report goes: lcov.info, cobertura.xml, index.html (default: coverage)" << endl;
+    cout << "    -coverage-root <dir>   the folder the report's file names start from (default: this folder)" << endl;
     cout << "    -V                     print the version number and exit" << endl;
     cout << "    -h -?                  display this help message" << endl;
     cout << "\nThe VM's own options (-mem, -stack, -istack, -gclog, -gcstress) may be given too." << endl;
@@ -71,6 +80,9 @@ int main(int argc, const char* argv[]) {
     options.mapFile = settings().mapFile;
     bool plain = settings().plainView;
     bool scripted = false;
+    bool coverage = false;                  // -coverage: no prompt - run the program and count the lines (coverage/coverage.h)
+    double coverageMinimum = -1;
+    string coverageFolder, coverageRoot;
 
     int i = 1;
     for(; i < argc; i++) {
@@ -110,6 +122,27 @@ int main(int argc, const char* argv[]) {
             options.machinePort = atoi(argv[++i]);
             if(options.machinePort <= 0) sdb_error("`" + string(argv[i]) + "` is not a port: -machine takes a number");
         }
+        else if(opt("-coverage")) {
+            coverage = true;
+        }
+        else if(opt("-coverage-min")) {
+            if(i + 1 >= argc) sdb_error("a percentage is required after option `-coverage-min` (80 or 80%)");
+            char *rest = nullptr;
+            coverageMinimum = strtod(argv[++i], &rest);
+            if(rest == argv[i] || (*rest != 0 && strcmp(rest, "%") != 0) || coverageMinimum < 0 || coverageMinimum > 100) {
+                sdb_error("`" + string(argv[i]) + "` is not a percentage: -coverage-min takes 0 to 100 (80 or 80%)");
+            }
+            coverage = true;
+        }
+        else if(opt("-coverage-out")) {
+            if(i + 1 >= argc) sdb_error("a folder is required after option `-coverage-out`");
+            coverageFolder = argv[++i];
+            coverage = true;
+        }
+        else if(opt("-coverage-root")) {
+            if(i + 1 >= argc) sdb_error("a folder is required after option `-coverage-root`");
+            coverageRoot = argv[++i];
+        }
         else if(opt("-nojit")) {
             // sdb never compiles to machine code
         }
@@ -137,6 +170,13 @@ int main(int argc, const char* argv[]) {
         return 1;
     }
     if(!File::exists(options.program.c_str())) sdb_error("the program `" + options.program + "` does not exist");
+
+    if(coverage) {
+        // a coverage run: the program from start to end, as `sharp` runs it - nobody is asked anything
+        c_options.jit = false;
+        coverage_wanted(coverageFolder, coverageRoot, coverageMinimum);
+        return coverage_report(str_start((int)forVm.size(), forVm.data()));
+    }
 
     // the full-screen view, where there is a terminal to draw it on and a person to look at it
     // (commands from a file are for reading back: they get the plain view)

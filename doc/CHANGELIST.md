@@ -16,7 +16,45 @@ released (`##### Version 0.5.15 (<date>)`, with the version lines at its end) an
 version has no section here, or while "Current development" still holds lines.
 
 ##### Current development (not released)
-    Since 0.5.14. In the sources: compiler 0.5.39, runtime 4.0.17r19.
+    Since 0.5.14. In the sources: compiler 0.5.44, runtime 4.0.19r19.
+
+    # Code coverage (0.5.42, VM 4.0.19, sdb 0.2.0, CLion plugin 0.5.11)
+        * `sharpc -P shop -tests -coverage` builds the tests, runs them, and says which lines of
+          the program's OWN files ran:
+              coverage: 56.2% of lines (9 of 16) in 1 file
+                  src/till.sharp   56.2%   9 of 16    not run: 19, 27, 30, 36-43
+          The standard library, tests and the classes written for mock<t>() / subject<t>()
+          are not counted. Works for a build of single files too
+        * 0.5.43 (sdb 0.2.1, plugin 0.5.12): a folder the project adds with "extern_lib" or -L
+          COUNTS. It is the programmer's own code kept beside the project (a `common` folder
+          two programs share) and often most of what the tests test; in 0.5.42 it was taken
+          for a library and left out, so such a project's report showed its `main` alone. The
+          report names those files from the project's folder: `../common/util/logger.sharp`
+        * `-coverage-min 80%` (or `80`): the run ends with exit code 1 under that percentage
+        * The report folder (`coverage`; a project: `build/coverage`; `-coverage-out <folder>`):
+          `lcov.info` (Codecov, Coveralls, genhtml, editors), `cobertura.xml` (GitLab, Jenkins,
+          Azure DevOps, Codecov, Coveralls), and pages - `index.html`, with every file's source
+          in green and red
+        * The run is sdb's: `sdb -coverage <program>` runs a program without a prompt and counts
+          the instructions it already sees. The plain `sharp` holds none of it and is no slower.
+          Coverage runs on the interpreter, so it is slower than an ordinary run
+        * 0.5.44: the line `class logger {` no longer shows as "not run" in a class that is only
+          ever made with a constructor it writes. That line stood for the constructor without
+          parameters the compiler adds, which a coverage build kept although nothing used it;
+          it is nobody's code and is kept only when something makes an object with it
+        * A coverage build keeps EVERY function of the program's own files (`-coverage`, or
+          `-coverage-build` for the build alone): code no test reaches is in the program and
+          counts as not run. A coverage run of an ordinary build says its number may be too high
+        * The executable says whose each source file is (the program's, a test's, a library's,
+          the compiler's): program file version 6. The VM reads 5 and 6; a program built by
+          this compiler does not run on an older VM
+        * CLion plugin 0.5.11: "Run with Sharp Coverage" in the menu of the green arrows of a
+          test file, and "Measure coverage" in a Sharp run configuration. The "SHARP COVERAGE"
+          panel lists the files with their percentages and the lines not run, the least
+          covered first; a double click opens the file at its first line that did not run. In
+          the editor a green or a red bar stands beside every line with code. Buttons: run
+          again, the report's pages in the browser, hide the bars
+        * Not there yet: branches, which test ran a line
 
     # The compiler
         * E0715, A NEW RULE THAT CAN REFUSE CODE THAT COMPILED: an injected field or variable
@@ -228,6 +266,62 @@ version has no section here, or while "Current development" still holds lines.
             - the columns of messages on a line with `mock<...>` are the file's own again
           The cost: a program that asks for a mock or a subject has its DECLARATIONS worked
           out twice (the bodies once, as ever). A program that asks for neither is untouched
+        * std.testing: AN EXCEPTION A TEST DID NOT EXPECT IS SHOWN, written the way the runtime
+          writes an exception nobody caught: "Unhandled exception in this test (most recent
+          call last):", the calls, then `its_class: what it said`. It used to be the
+          message alone - an empty line for the many exceptions that say nothing themselves
+          (an object that was null, a cast that failed). The calls start at the test's own
+          lines: what ran the test is left off. The tests after it run as before
+        * VM 4.0.18, A CLEAN LIST OF CALLS for an exception (`stack_trace`, and what the runtime
+          prints for one nobody caught):
+            - a call is `Source "<file>", line <n>, in <function>()` and nothing more. The
+              function's address and instruction (`[294] $17`) are gone - sdb and the
+              editor's debugger show those
+            - the list ENDS AT THE LINE THAT THREW: the calls in which the exception made
+              itself (its constructors, `throwable.init`, `vm.get_frame_info`) are left off
+            - a function written outside a class is `main#sell()`, not
+              `main#__srt_global.sell()`
+            - the last line is `illegal_state_exception: the till is closed` - the class
+              alone when the exception says nothing (it was `class (message)`, with empty
+              brackets). Python and Java end theirs the same way
+        * CLion plugin 0.5.5: each call an exception lists in the run console is a link to its line
+        * CLion plugin 0.5.13: FROM AN INTERFACE DOWN TO WHAT IMPLEMENTS IT. Arrows in the gutter:
+          on an interface, to every class that implements it; on a function of it, to the
+          functions that write it; on such a function, back up to the one it implements. The
+          same for a class with classes based on it ("overridden in", "overrides"). A click
+          goes there; several places open as a list. From the compiler's index, so it reaches
+          classes in files that are not open
+        * CLion plugin 0.5.10: a check that reported its end twice could end the check after it
+          early (since 0.5.7), so two checks could run side by side and the older answer could
+          be the one shown. Each check's end now counts for that check only
+        * CLion plugin 0.5.9: after "Recompile Sharp Program" the marks in the editor are the new
+          run's or none. When that run gave no answer (the compiler did not start, ran out of
+          time, wrote nothing) the marks of the run before used to stay, looking like errors
+          of the code as it is now; they are taken away, and the panel says why there is no
+          answer. A run that started by itself still keeps them, so a hiccup does not make
+          every mark blink
+        * CLion plugin 0.5.8: "SHARP PROBLEMS", a panel at the bottom that lists every error and
+          warning of the last compiler run - of the whole program, not only of the files that
+          are open - errors first, each with its file and line. A double click opens the
+          place; the side shows the notes and what to do. It follows every run, and comes up
+          by itself after "Recompile Sharp Program" found errors or the run failed
+        * CLion plugin 0.5.7: "RECOMPILE SHARP PROGRAM", a button in the main toolbar (and the
+          Tools menu, where it was "Run Sharp Check Now"): it starts the compiler over on the
+          program - a run that is going is ended and forgotten - for when the errors in the
+          editor no longer follow the code. Fixed with it: a check that was cancelled before
+          it started left the plugin waiting for it for ever, so no check ran again until the
+          project was reopened
+        * CLion plugin 0.5.6: A GREEN ARROW BESIDE A PROGRAM'S `def main`, as beside a test: Run
+          or Debug builds the program the file belongs to and runs it. A project (a folder
+          with a settings.json) is built as one; a file in no project is built with its folder
+        * std.testing, CAN REFUSE CODE THAT COMPILED: `expect_true` and `expect_false` take a
+          `bool` and nothing else. The forms that took a number ("anything but 0", "it must
+          be 0") are gone - they were from before the language had `bool`. Write the
+          question: `expect_true(count != 0)`
+        * `f == g` and `f != g` between two function values are a `bool` (they were an `_int8`,
+          which only the number forms of `expect_true` / `expect_false` took)
+        * test_files(): `work_again()` is now `stop_failing()` - it turns `fail_writes()` and
+          `fail_reads()` off again
         * `mock<t>()` of a number, an enum, an array or a function type: E0717 (it was "no
           class or interface named ...", or an error inside a written file)
         * WHAT DOES NOT CHANGE when a class is mocked: every real object. A class below the

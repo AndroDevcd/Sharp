@@ -257,6 +257,22 @@ def read_command_line(args: string[]) {
         else if(arg == "-eager") {
             options.keep_everything = true;     // keep every analysed function and class in the executable
         }
+        else if(arg == "-coverage") {
+            options.coverage = true;            // build, run, and report which lines of the program's own files ran
+        }
+        else if(arg == "-coverage-build") {
+            options.coverage_build = true;      // only the build of -coverage: whoever runs it starts `sdb -coverage` itself (an editor)
+        }
+        else if(arg == "-coverage-min") {
+            options.coverage = true;
+            options.coverage_minimum = value_after(args, i, "the least coverage the run may have, in percent (80 or 80%)");
+            i++;
+        }
+        else if(arg == "-coverage-out") {
+            options.coverage = true;
+            options.coverage_folder = value_after(args, i, "the folder the coverage report goes to");
+            i++;
+        }
         else if(arg == "-nolazylib" || arg == "-nlzb") {
             options.library_on_demand = false;  // analyse every body of the standard library, also what the program never uses
         }
@@ -424,6 +440,10 @@ def help() {
     println(              "    -g -green         run compiler in \"green\" mode to consume less power"      );
     println(              "    -dbg -debug       keep the source text in the executable (stack traces print the lines)" );
     println(              "    -release -R       generate a release build exe (no source text)"            );
+    println(              "    -coverage         build, run, and report which lines of the program's own files ran (with -tests: by the tests)" );
+    println(              "    -coverage-min <n> ... and fail when less than n percent of them ran (80 or 80%)" );
+    println(              "    -coverage-out <dir> where the report goes (default: coverage; in a project: build/coverage)" );
+    println(              "    -coverage-build   only build for a coverage run; run it later with  sdb -coverage <program>" );
     println(              "    -obf              obfuscate the names in the executable (map: <output>.names)" );
     println(              "    -O                optimize the generated code (every optimization; -O1 .. -O3 mean the same)" );
     println(              "    -O0               do not optimize (the default)"                             );

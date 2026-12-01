@@ -1,6 +1,6 @@
 mod std.testing;
 
-import ( std.di, platform )
+import ( std.di, std.reflect, platform )
 
 /**
  * TESTING - small programs that check that your code does what you meant.
@@ -695,12 +695,21 @@ stable class test_run {
      * A failure as the editor takes it: the first line as the message, all of
      * it as the details. A failed comparison ("expected ...", "but was  ...")
      * also hands over the two values, for the editor to show side by side.
+     * (An exception nobody expected is written calls first, as the runtime
+     * writes one: its message for the editor is its LAST line, the
+     * exception's class and what it said.)
      */
     private static def failure_for_editor(problem: string) : string {
         first_end : _int64 = 0;
         while(first_end < problem.size() && problem.at(first_end).value != 10) { first_end = first_end + 1; }
         first : string = part(problem, 0, first_end);
-        text : string = " message='" + escaped(first) + "' details='" + escaped(problem) + "'";
+        said : string = first;
+        if(index_of(problem, UNHANDLED) == 0) {
+            last_from : _int64 = problem.size();
+            while(last_from > 0 && problem.at(last_from - 1).value != 10) { last_from = last_from - 1; }
+            said = part(problem, last_from, problem.size());
+        }
+        text : string = " message='" + escaped(said) + "' details='" + escaped(problem) + "'";
         if(first_end < problem.size() && index_of(first, "expected ") == 0) {
             second_end : _int64 = first_end + 1;
             while(second_end < problem.size() && problem.at(second_end).value != 10) { second_end = second_end + 1; }
@@ -713,9 +722,102 @@ stable class test_run {
         return text;
     }
 
-    /** an exception the test did not ask for, as words: what it said, and where in YOUR code it came from */
+    /**
+     * An exception the test did not ask for, as words - written the way the
+     * runtime writes an exception nobody caught, so that it reads the same
+     * in a test as when the program is run:
+     *
+     *      Unhandled exception in this test (most recent call last):
+     *          Source "/shop/tests/till.sharp", line 41, in shop#@anonymous_fun_3()
+     *          Source "/shop/src/till.sharp", line 17, in shop#till.sell()
+     *
+     *      illegal_state_exception: the till is closed
+     *
+     * The calls come first, the last one being where it was thrown; then the
+     * exception's class and what it said. Many say nothing themselves (an
+     * object that was null, a cast that failed): then the class stands alone.
+     *
+     * THE CALLS ARE THE TEST'S. What led to the test's own lines - the
+     * program's start, `tests(...)`, this framework running the test - is
+     * the same for every test and says nothing about the mistake, so it is
+     * left off the front. And when the exception was thrown INSIDE this
+     * framework - a `verify { }` block that called no mock - its own calls
+     * are left off the end: the last call shown is the line of the test
+     * that asked. (Python's unittest does both with its own calls.)
+     */
+    private static const UNHANDLED : string = "Unhandled exception in this test";
+
     private static def unexpected(thrown: throwable) : string {
-        return "an exception nobody expected was thrown:\n" + thrown.get_message() + place_of(thrown);
+        words : string = UNHANDLED + " (most recent call last):" + calls_of(thrown);
+        said : string = "";
+        try { said = thrown.get_message(); } catch(none: throwable) { }
+        words = words + "\n\n" + class_name_of(thrown);
+        if(said.size() > 0) { words = words + ": " + said; }
+        return words;
+    }
+
+    /**
+     * The calls an exception remembers that are the TEST's (see `unexpected`),
+     * with a line end in front of each. A call is its `Source "...", line n,
+     * in ...` line and whatever lines follow it up to the next call (the
+     * runtime shows the source lines around the place when the program
+     * carries them). "" when the exception remembers none.
+     *
+     *      left off the front      everything up to the last call in this file:
+     *                              the framework running the group and the test
+     *      left off the end        the calls in std/testing the exception was
+     *                              thrown in (mock.sharp, expect.sharp ...)
+     *
+     * When that leaves nothing - the exception came from the framework and
+     * no line of the test is on the way - every call is shown.
+     */
+    private static def calls_of(thrown: throwable) : string {
+        trail : string? = thrown.stack_trace;
+        if(trail == null) { return ""; }
+        text : string = trail!!;
+        length : _int64 = text.size();
+        while(length > 0 && (text.at(length - 1).value == 10 || text.at(length - 1).value == 13)) { length = length - 1; }
+        if(length == 0) { return ""; }
+
+        // where each call starts, and whether it is one of this framework's
+        starts := new list<long>();
+        framework := new list<bool>();
+        runner : _int64 = 0 - 1;                // the last call in THIS file: what ran the test
+        start : _int64 = 0;
+        for(i : _int64 = 0; i <= length; i++) {
+            if(i == length || text.at(i).value == 10) {
+                step : string = part(text, start, i);
+                if(holds(step, "Source \"")) {
+                    ours : bool = holds(step, "/std/testing/") || holds(step, "\\std\\testing\\");
+                    if(ours && (holds(step, "/testing.sharp\"") || holds(step, "\\testing.sharp\""))) { runner = starts.size(); }
+                    starts.add(new long(start));
+                    framework.add(ours);
+                }
+                start = i + 1;
+            }
+        }
+        if(starts.size() == 0) { return "\n" + part(text, 0, length); }
+
+        first : _int64 = runner + 1;
+        last : _int64 = starts.size() - 1;
+        while(last >= first && framework.at(last)) { last = last - 1; }
+        if(last < first) {
+            first = 0;
+            last = starts.size() - 1;
+        }
+        from : _int64 = starts.at(first).value;
+        to : _int64 = length;
+        if(last + 1 < starts.size()) { to = starts.at(last + 1).value - 1; }
+        return "\n" + part(text, from, to);
+    }
+
+    /** the class of what was thrown: "nullptr_exception" */
+    private static def class_name_of(thrown: throwable) : string {
+        try {
+            found := reflect.of(thrown);
+            if(found != null) { return found!!.name; }
+        } catch(none: throwable) { }
+        return "exception";
     }
 
     /**

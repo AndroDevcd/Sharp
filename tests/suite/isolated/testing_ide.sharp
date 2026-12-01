@@ -116,7 +116,11 @@ def testing_ide_program(args: string[]) {
             };
             test("an exception is a failure with its words, a bar doubled") {
                 expect(ran!!.said).should_contain("##teamcity[testFailed name='something throws'");
-                expect(ran!!.said).should_contain("|nno || milk|nat ");
+                // written as the runtime writes one nobody caught: the calls, then the class and what it said -
+                // and that last line is the message the editor shows in its tree
+                expect(ran!!.said).should_contain("message='illegal_state_exception: no || milk'");
+                expect(ran!!.said).should_contain("details='Unhandled exception in this test (most recent call last):|n");
+                expect(ran!!.said).should_contain("|n|nillegal_state_exception: no || milk'");
             };
             test("no line for a person about a test") {
                 expect_false(ran!!.said.find("  ok    "));

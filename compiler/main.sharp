@@ -268,6 +268,7 @@ def exec_runtime(files: list<string>) : int {
                 if(!stand_in_unit.is_good()) {
                     stand_in_problems += print_within_limit(stand_in_unit.parsed!!.errors, options.max_errors as _int64);
                 }
+                stand_in_unit.written_by_compiler = 1;
                 units.add(stand_in_unit);
             }
             if(stand_in_problems > 0) {
@@ -460,6 +461,7 @@ def exec_runtime(files: list<string>) : int {
     if(!generate_executable(analysed!!, files, written)) { return 1; }
 
     // ---- -run: the program that was just written, on the runtime
-    if(options.run_source) { return run_program(written); }
+    // ---- -coverage: the same, on the debugger, which counts the lines that run
+    if(options.run_source || options.coverage) { return run_program(written); }
     return 0;
 }

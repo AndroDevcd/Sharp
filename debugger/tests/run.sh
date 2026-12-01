@@ -40,4 +40,66 @@ compile values_obf "$P/values.sharp" -dbg -obf
 # ---- 3. the tests
 compile sdb_tests "$HERE/sdb_tests.sharp"
 "$VM" "$OUT/sdb_tests" "$SDB" "$OUT" 2>&1 | tee "$OUT/result.txt" | tail -40
-if grep -q "RESULT PASS" "$OUT/result.txt"; then echo "sdb tests: PASS"; else echo "sdb tests: FAIL   (everything it printed: $OUT/result.txt)"; exit 1; fi
+grep -q "RESULT PASS" "$OUT/result.txt" || { echo "sdb tests: FAIL   (everything it printed: $OUT/result.txt)"; exit 1; }
+
+# ---- 4. coverage: `sdb -coverage` on programs/coverage (till.sharp says which of its lines the tests run)
+C="$P/coverage"
+wrong() { echo "coverage: $1"; echo "sdb tests: FAIL   (the coverage run printed: $OUT/coverage.txt)"; exit 1; }
+has()   { grep -qF -- "$2" "$1" || wrong "expected in $(basename "$1"): $2"; }
+lacks() { grep -qF -- "$2" "$1" && wrong "must not be in $(basename "$1"): $2"; true; }
+
+# built for coverage: the two functions nothing calls are in the program, and count as not run
+compile till_cov "$C/till.sharp" "$C/till_tests.sharp" -coverage-build
+(cd "$C" && "$SDB" -coverage -coverage-out "$OUT/cov" "$OUT/till_cov") > "$OUT/coverage.txt" 2>&1 || wrong "the run failed"
+has "$OUT/coverage.txt" "all 2 tests passed"
+has "$OUT/coverage.txt" "coverage: 56.2% of lines (9 of 16) in 1 file"
+has "$OUT/coverage.txt" "not run: 19, 27, 30, 36-43"
+lacks "$OUT/coverage.txt" "built without -coverage"
+# only the program's own file: no test file, nothing of the library
+has "$OUT/cov/lcov.info" "SF:till.sharp"
+[ "$(grep -c '^SF:' "$OUT/cov/lcov.info")" = 1 ] || wrong "lcov.info lists more than the program's own file"
+has "$OUT/cov/lcov.info" "DA:18,3"          # add()'s first line ran three times
+has "$OUT/cov/lcov.info" "DA:19,0"          # its throw never
+has "$OUT/cov/lcov.info" "FNDA:0,shop#tax_of"
+has "$OUT/cov/lcov.info" "LF:16"
+has "$OUT/cov/lcov.info" "LH:9"
+has "$OUT/cov/cobertura.xml" 'lines-covered="9" lines-valid="16"'
+has "$OUT/cov/cobertura.xml" 'filename="till.sharp"'
+has "$OUT/cov/cobertura.xml" '<line number="19" hits="0" branch="false"/>'
+has "$OUT/cov/index.html" "56.2% of lines"
+has "$OUT/cov/files/0.html" 'class="missed"'
+
+# a minimum: under it the run fails with exit code 1, at or over it it does not; the percent sign is optional
+(cd "$C" && "$SDB" -coverage -coverage-out "$OUT/cov" -coverage-min 80% "$OUT/till_cov") > "$OUT/coverage_min.txt" 2>&1
+[ $? = 1 ] || wrong "under the minimum of 80% the exit code must be 1"
+has "$OUT/coverage_min.txt" "coverage: 56.2% is under the minimum of 80%"
+(cd "$C" && "$SDB" -coverage -coverage-out "$OUT/cov" -coverage-min 50 "$OUT/till_cov") > "$OUT/coverage_min.txt" 2>&1 || wrong "over the minimum of 50 the run must not fail"
+lacks "$OUT/coverage_min.txt" "under the minimum"
+
+# an ordinary build: the functions nothing calls are not in it, and the run says the number may be too high
+compile till_plain "$C/till.sharp" "$C/till_tests.sharp"
+(cd "$C" && "$SDB" -coverage -coverage-out "$OUT/cov_plain" "$OUT/till_plain") > "$OUT/coverage_plain.txt" 2>&1 || wrong "the run of the ordinary build failed"
+has "$OUT/coverage_plain.txt" "coverage: 75% of lines (9 of 12) in 1 file"
+has "$OUT/coverage_plain.txt" "built without -coverage"
+
+# a folder the program is built with (-L, "extern_lib") is the programmer's own code: it counts, the
+# standard library does not. Named from the root on - with ../ when it lies beside the root
+compile till_beside "$C/till.sharp" "$C/till_tests.sharp" -coverage-build -L "$C/beside"
+(cd "$C" && "$SDB" -coverage -coverage-out "$OUT/cov_beside" "$OUT/till_beside") > "$OUT/coverage_beside.txt" 2>&1 || wrong "the run with a folder beside the program failed"
+has "$OUT/coverage_beside.txt" "coverage: 47.3% of lines (9 of 19) in 2 files"
+has "$OUT/cov_beside/lcov.info" "SF:beside/rates.sharp"
+has "$OUT/cov_beside/lcov.info" "DA:10,0"
+# a class nobody makes: its written constructor counts as not run; the line `class rate {` (the
+# constructor the compiler adds) is no line of code at all
+has "$OUT/cov_beside/lcov.info" "FNDA:0,rates#rate.rate"
+has "$OUT/cov_beside/lcov.info" "DA:22,0"
+awk '/^SF:/ { on = ($0 == "SF:beside/rates.sharp") } on' "$OUT/cov_beside/lcov.info" > "$OUT/cov_beside/rates.txt"
+lacks "$OUT/cov_beside/rates.txt" "DA:18,"
+has "$OUT/cov_beside/rates.txt" "LF:3"
+[ "$(grep -c '^SF:' "$OUT/cov_beside/lcov.info")" = 2 ] || wrong "lcov.info must list the program's file and the one beside it, nothing else"
+(cd "$C" && "$SDB" -coverage -coverage-out "$OUT/cov_beside" -coverage-root "$C/beside" "$OUT/till_beside") > "$OUT/coverage_beside.txt" 2>&1
+has "$OUT/cov_beside/lcov.info" "SF:../till.sharp"
+has "$OUT/cov_beside/lcov.info" "SF:rates.sharp"
+echo "coverage: ok"
+
+echo "sdb tests: PASS"

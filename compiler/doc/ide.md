@@ -2496,9 +2496,9 @@ text, mapping every range onto the current document with `OffsetMap`.
   (`GeneralColorsPage <clinit> requests ExperimentalUI instance`) before any code of this plugin
   runs. Only the Settings search box is affected; the page is in its menu place as usual.
 - **Notification group** `Sharp` is a quiet BALLOON; a failure is shown once per reason
-  (`FailureTracker`) and always after "Run Sharp Check Now"; a manual run that works says
+  (`FailureTracker`) and always after "Recompile Sharp Program"; a manual run that works says
   "N error(s), M warning(s)" once.
-- **The action** is "Run Sharp Check Now" in the Tools menu (id `Sharp.RunCheckNow`); it runs at
+- **The action** is "Recompile Sharp Program" in the Tools menu (id `Sharp.RunCheckNow`); it runs at
   once (no debounce) and also when checking on save is switched off.
 
 **Tests** (`./gradlew test`: 172 tests in 20 classes, none skipped, all green; `buildPlugin` and `verifyPlugin`:

@@ -85,6 +85,17 @@ class AnalysisService(private val project: Project) : Disposable {
     val snapshots = Snapshots()
     val failures = FailureTracker()
 
+    /** Why the newest run gave no diagnostics at all (the compiler did not start, ran out of time ...); null after a run that answered. */
+    @Volatile
+    var lastFailure: RunFailure? = null
+        private set
+
+    /** Told when a run has ended, and asked to bring the "Sharp Problems" panel up; a test replaces them. */
+    @Volatile
+    var problemsChanged: (Project) -> Unit = sharp.ide.problems.SharpProblems::announce
+    @Volatile
+    var problemsShown: (Project) -> Unit = sharp.ide.problems.SharpProblems::reveal
+
     /** The process starter; a test replaces it with a fake. */
     @Volatile
     var launcher: ProcessLauncher = PlatformProcessLauncher()
@@ -132,7 +143,11 @@ class AnalysisService(private val project: Project) : Disposable {
     // ---------------------------------------------------------------- asking for a run
 
     /** Has the compiler answered for this project at least once (so: the project holds a Sharp program)? */
-    fun hasSharpProgram(): Boolean = latest != null
+    fun hasSharpProgram(): Boolean = latest != null || answeredOnce
+
+    /** A run gave diagnostics at some point: stays true when `latest` is forgotten after a failed run by hand. */
+    @Volatile
+    private var answeredOnce = false
 
     /** No run is going and none is waiting to start (a test waits for this before it counts runs). */
     fun isQuiet(): Boolean = scheduler.currentState() == RunScheduler.State.IDLE
@@ -144,6 +159,18 @@ class AnalysisService(private val project: Project) : Disposable {
         // newer text makes the answer of the run that is going out of date: end it, the next one starts at once
         if (reason == RunReason.TYPING) running?.cancel()
         scheduler.request(immediate = reason == RunReason.MANUAL || reason == RunReason.TYPING)
+    }
+
+    /**
+     * START OVER: end the run that is going, forget what the last run was given, and run the
+     * compiler now - also when the checks have been quiet for longer than they should ("Recompile
+     * Sharp Program"). The result is always shown, as for any run asked for by hand.
+     */
+    fun recompile() {
+        manualRequested.set(true)
+        running?.cancel()
+        givenUnsaved = emptyMap()
+        scheduler.restart()
     }
 
     /**
@@ -212,6 +239,13 @@ class AnalysisService(private val project: Project) : Disposable {
                         finished()
                     }
                 }
+
+                // A task that is cancelled BEFORE it starts never reaches `run`. The scheduler must hear of
+                // its end all the same, or it waits for this run for ever and no check starts again.
+                // (`finished` twice does no harm: the scheduler takes the first.)
+                override fun onCancel() = finished()
+                override fun onThrowable(error: Throwable) { finished(); super.onThrowable(error) }
+                override fun onFinished() = finished()
             }
             try {
                 ProgressManager.getInstance().run(task)
@@ -314,6 +348,8 @@ class AnalysisService(private val project: Project) : Disposable {
                 loadIndex(run, folder)
                 pruneKeepingNewest(folder)
                 if (manual) infoSink(project, describe(run))
+                // a run asked for by hand that found errors: the list of them is brought up (sharp.ide.problems)
+                if (manual && run.manifest.errors > 0) problemsShown(project)
                 RunReport.Done(run)
             }
         }
@@ -326,8 +362,11 @@ class AnalysisService(private val project: Project) : Disposable {
     fun publish(run: DiagnosticsRun, snapshotsByCompilerPath: Map<String, Snapshot>) {
         snapshots.keep(run.run, snapshotsByCompilerPath, run.manifest.hashByPath)
         latest = run
+        answeredOnce = true
+        lastFailure = null
         failures.clear()
         restartHighlighting()
+        problemsChanged(project)
     }
 
     /**
@@ -416,8 +455,27 @@ class AnalysisService(private val project: Project) : Disposable {
         DaemonCodeAnalyzer.getInstance(project).restart()
     }
 
+    /**
+     * A run that gave no answer. WHAT HAPPENS TO THE MARKS OF THE RUN BEFORE IT:
+     *
+     *     a run that started by itself (a save, a pause in typing)    they stay. A compiler that is
+     *         out of reach for a moment must not make every mark in the editor blink away and back.
+     *     a run asked for BY HAND ("Recompile Sharp Program")         they go. Whoever starts the
+     *         compiler over is saying "what is shown may be wrong", and without a new answer nothing
+     *         is known: old marks in the editor would be exactly the stale ones that were asked
+     *         about. The "Sharp Problems" panel comes up and says why there is no answer.
+     *
+     * The index (completion, go to declaration) is kept either way: it is the last program that parsed.
+     */
     private fun fail(failure: RunFailure, manual: Boolean): RunReport {
         if (manual || failures.shouldReport(failure.reason)) failureSink(project, failure)
+        lastFailure = failure
+        if (manual && latest != null) {
+            latest = null
+            restartHighlighting()
+        }
+        problemsChanged(project)
+        if (manual) problemsShown(project)
         return RunReport.Failed(failure)
     }
 

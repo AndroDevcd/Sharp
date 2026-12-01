@@ -29,7 +29,7 @@ stable class function_value {
     captured : object?;
 
     /**
-     * `f == g`: 1 when both are the same function with the same captured
+     * `f == g`: true when both are the same function with the same captured
      * variables (or both are null). The compiler calls this for `==` between
      * two function values; using the name of a function makes a new
      * function_value every time, so "the same object" would be the wrong test:
@@ -37,23 +37,18 @@ stable class function_value {
      *      f := twice;
      *      f == twice      // true: same function, nothing captured
      */
-    static def same(a: object?, b: object?) : _int8 {
-        if(a == null) {
-            if(b == null) { return 1; }
-            return 0;
-        }
-        if(b == null) { return 0; }
+    static def same(a: object?, b: object?) : bool {
+        if(a == null) { return b == null; }
+        if(b == null) { return false; }
 
         x := a as function_value;
         y := b as function_value;
-        if(x.address != y.address) { return 0; }
-        if(x.captured == y.captured) { return 1; }
-        return 0;
+        if(x.address != y.address) { return false; }
+        return x.captured == y.captured;
     }
 
     /** `f != g`: the opposite of same() */
-    static def different(a: object?, b: object?) : _int8 {
-        if(same(a, b) == 1) { return 0; }
-        return 1;
+    static def different(a: object?, b: object?) : bool {
+        return !same(a, b);
     }
 }

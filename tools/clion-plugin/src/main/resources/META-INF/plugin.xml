@@ -76,6 +76,8 @@
         <configurationType implementation="sharp.ide.execution.SharpRunConfigurationType"/>
         <runConfigurationProducer implementation="sharp.ide.execution.SharpRunConfigurationProducer"/>
         <projectViewNodeDecorator implementation="sharp.ide.execution.SharpProgramFolderDecorator"/>
+        <!-- the green arrow beside a program's `def main`: builds and runs the program the file belongs to -->
+        <runLineMarkerContributor language="Sharp" implementationClass="sharp.ide.execution.SharpMainRunLineMarker"/>
 
         <!-- a project's tests: the green arrows beside tests, groups and functions in its tests folder, and what they run (sharp.ide.testing) -->
         <runLineMarkerContributor language="Sharp" implementationClass="sharp.ide.testing.SharpTestRunLineMarker"/>
@@ -110,6 +112,9 @@
         <!-- components: gutter arrows between `get<t>()` / `inject` / `provide<t>()` and the `single` / `factory` that answers (sharp.ide.components) -->
         <codeInsight.lineMarkerProvider language="Sharp" implementationClass="sharp.ide.components.SharpComponentLineMarker"/>
 
+        <!-- inheritance: gutter arrows from an interface or a class down to what implements / overrides it, and back up (sharp.ide.inheritance) -->
+        <codeInsight.lineMarkerProvider language="Sharp" implementationClass="sharp.ide.inheritance.SharpInheritanceLineMarker"/>
+
         <!-- inlay hints: the type of a `:=` variable, the parameter name in front of a bare value (sharp.ide.hints) -->
         <codeInsight.declarativeInlayProvider language="Sharp" implementationClass="sharp.ide.hints.SharpTypeHints"
                                               isEnabledByDefault="true" group="TYPES_GROUP" providerId="sharp.hints.types"
@@ -122,6 +127,14 @@
         <projectConfigurable parentId="language" instance="sharp.ide.settings.SharpConfigurable"
                              id="sharp.settings" displayName="Sharp"/>
         <notificationGroup id="Sharp" displayType="BALLOON"/>
+
+        <!-- every error and warning of the last compiler run, in one list at the bottom (sharp.ide.problems) -->
+        <toolWindow id="Sharp Problems" anchor="bottom" icon="AllIcons.Toolwindows.ToolWindowProblems"
+                    factoryClass="sharp.ide.problems.SharpProblemsWindowFactory" canCloseContents="false"/>
+
+        <!-- what the last coverage run found, file by file, in a panel of its own (sharp.ide.coverage) -->
+        <toolWindow id="Sharp Coverage" anchor="bottom" icon="AllIcons.General.RunWithCoverage"
+                    factoryClass="sharp.ide.coverage.SharpCoverageWindowFactory" canCloseContents="false"/>
     </extensions>
 
     <!-- every file change in the IDE reaches this listener; it only asks for a run when a .sharp file of the program changed -->
@@ -150,9 +163,11 @@
                 text="New Sharp Project Here" description="Make this folder a Sharp project: settings.json, src/main.sharp, build/">
             <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
         </action>
-        <action id="Sharp.RunCheckNow" class="sharp.ide.run.RunSharpCheckNowAction"
-                text="Run Sharp Check Now" description="Run the Sharp compiler on the program now and show its errors">
+        <action id="Sharp.RunCheckNow" class="sharp.ide.run.RunSharpCheckNowAction" icon="AllIcons.Actions.Refresh"
+                text="Recompile Sharp Program"
+                description="Start the Sharp compiler over on the program now and show its errors (when the checks seem stuck)">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
+            <add-to-group group-id="MainToolbarRight" anchor="first"/>
         </action>
     </actions>
 </idea-plugin>

@@ -1,0 +1,25 @@
+mod shop_tests;
+
+import (
+    std.testing,
+    shop
+)
+
+/** the tests the coverage of till.sharp is measured with: they leave part of it out on purpose */
+def main() {
+    tests("till") {
+        test("prices add up") {
+            t := new till();
+            t.add(4);
+            t.add(6);
+            expect(t.total).should_be(10);
+        };
+        test("a discount comes off") {
+            t := new till();
+            t.add(200);
+            expect(t.discounted(10)).should_be(180);
+        };
+    };
+
+    finish_tests();
+}

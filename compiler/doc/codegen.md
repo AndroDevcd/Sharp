@@ -408,7 +408,7 @@ in any order but each exactly once (the loader counts them: `HEADER_SIZE` is
 | `06` | int32 | entry function: the address of `platform.kernel#platform.srt_init` | (until stage 4 a test could name another with `-entry f`) |
 | `07` | int32 | number of functions (records in the data section) | |
 | `08` | int32 | number of classes | |
-| `09` | number text | file version; must be 5 (`min_file_vers` .. `file_vers`) | `5` |
+| `09` | number text | file version; 5 or 6 (`min_file_vers` .. `file_vers`); this compiler writes 6 (3.9) | `6` |
 | `0C` | int32 | number of strings | |
 | `0E` | number text | target platform; must be at most 3 (`alpha_cr4`) | `2` (`alpha`, the C++ default) or what `-target` says |
 | `0F` | int32 | number of source files (records in the meta section) | |
@@ -639,8 +639,14 @@ Meta: `06`, then one record per source file, then `0A 1D`:
 
 ```
 2C  text file name       the absolute path, as the stack traces print it
+    byte whose           file version 6 on: `p` the program's own, `P` the same in a build that kept every
+                         function of the program (-coverage), `t` a test's, `l` the standard library's,
+                         `w` written by the compiler (mock<t>(), subject<t>())
     [int32 length  <the file's text>  00]      only when the manifest's debug flag is '1'
 ```
+
+"Whose" is what a coverage report goes by (`sdb -coverage`, debugger/coverage): only
+the program's own files are counted. A file of version 5 has no such byte.
 
 A function's "source file" is the file its body is written in; for a function
 of a generic instance, the blueprint's file; for a synthesized function, the

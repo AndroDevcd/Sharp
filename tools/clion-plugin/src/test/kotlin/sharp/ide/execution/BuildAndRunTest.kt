@@ -264,6 +264,40 @@ class BuildAndRunTest {
     }
 
     @Test
+    fun aCoveragePlanBuildsForCoverageAndRunsOnTheDebuggerWhichCounts() {
+        val base = temp.newFolder("measured")
+        touch(base, "app/main.sharp")
+        val home = temp.newFolder("with coverage")
+        touch(home, "bin/sharp.exe")
+        touch(home, "bin/sdb.exe")
+        touch(home, "lib/std/list.sharp")
+        touch(home, "compiler/sharpc-v0.5.42")
+        val toolchain = SharpToolchains.at(home.path)!!
+        val folder = ProgramFiles.normalise(File(base, "app").path)
+
+        val unix = SharpRunState.plan(toolchain, folder, base.path, emptyList(), "", listOf("-O"), listOf("one"), "", false, false, false, coverage = true)
+        assertTrue(unix.scriptText, unix.scriptText.contains("'-O' '-coverage-build' > "))
+        assertTrue(unix.scriptText, unix.scriptText.contains("/bin/sdb.exe' '-coverage' '-coverage-out' '$folder/build/coverage' '-coverage-root' '$folder' '"))
+        // the build's stamp knows it is a coverage build: a plain run after it builds again
+        val plain = SharpRunState.plan(toolchain, folder, base.path, emptyList(), "", listOf("-O"), listOf("one"), "", false, false, false)
+        assertTrue(plain.stampText != unix.stampText)
+        assertTrue(!plain.scriptText.contains("sdb") && !plain.scriptText.contains("-coverage"))
+
+        // "build only" and a debug run are not measured
+        val built = SharpRunState.plan(toolchain, folder, base.path, emptyList(), "", emptyList(), emptyList(), "", true, false, false, coverage = true)
+        assertTrue(built.scriptText, !built.scriptText.contains("-coverage"))
+        val debugged = SharpRunState.plan(toolchain, folder, base.path, emptyList(), "", emptyList(), emptyList(), "", false, false, false, debugPort = 7, coverage = true)
+        assertTrue(debugged.scriptText, debugged.scriptText.contains("'-machine' '7'") && !debugged.scriptText.contains("-coverage"))
+
+        // an older Sharp says what it takes
+        val message = try {
+            SharpRunState.plan(fakeToolchain(), folder, base.path, emptyList(), "", emptyList(), emptyList(), "", false, false, false, coverage = true)
+            ""
+        } catch (e: com.intellij.execution.ExecutionException) { e.message ?: "" }
+        assertTrue(message, message.contains("Coverage needs Sharp") || message.contains("has no sdb"))
+    }
+
+    @Test
     fun aPlanForAProjectsTestsBuildsWithTestsAndRunsTheTestsProgram() {
         val base = temp.newFolder("workspace")
         touch(base, "shop/settings.json", "{ \"name\": \"shop\", \"output\": \"shop\" }")

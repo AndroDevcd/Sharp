@@ -21,6 +21,8 @@
  *                          with the program by `sharpc -P -tests`), shown as that tree
  *     only                 ... and of them only these: a group, or `group > test`; several with ` || `
  *                          between them. The arrows in the gutter of a test file fill this in.
+ *     measure coverage     the run also says which lines of the program's own files ran: the program is
+ *                          built with `-coverage-build` and run on sdb (sharp.ide.coverage shows the result)
  *
  * The pieces, in the platform's terms:
  *
@@ -102,6 +104,7 @@ class SharpRunOptions : RunConfigurationOptions() {
     var testProgram by property(false)
     var projectTests by property(false)
     var testFilter by string("")
+    var coverage by property(false)
 }
 
 class SharpRunConfiguration(project: Project, factory: ConfigurationFactory, name: String) :
@@ -155,6 +158,7 @@ class SharpRunSettingsEditor(private val project: Project) : SettingsEditor<Shar
     private val testProgram = JBCheckBox("Test program (std.testing): show the groups and their tests as a tree")
     private val projectTests = JBCheckBox("Run the project's tests (its tests folder) instead of the program")
     private val testFilter = JBTextField()
+    private val coverage = JBCheckBox("Measure coverage: which lines of the program's own files ran (shown in the Sharp Coverage panel)")
 
     override fun createEditor(): JComponent {
         programFolder.addBrowseFolderListener(project, FileChooserDescriptorFactory.createSingleFolderDescriptor().withTitle("Sharp Program Folder"))
@@ -172,6 +176,7 @@ class SharpRunSettingsEditor(private val project: Project) : SettingsEditor<Shar
             .addLabeledComponent("Only:", testFilter)
             .addTooltip("With the project's tests: a group, or `group > test`; several with ` || ` between them. Empty: every test.")
             .addComponent(testProgram)
+            .addComponent(coverage)
             .addComponent(buildOnly)
             .addComponent(alwaysRebuild)
             .addComponent(unoptimized)
@@ -190,6 +195,7 @@ class SharpRunSettingsEditor(private val project: Project) : SettingsEditor<Shar
         testProgram.isSelected = fields.testProgram
         projectTests.isSelected = fields.projectTests
         testFilter.text = fields.testFilter ?: ""
+        coverage.isSelected = fields.coverage
     }
 
     override fun applyEditorTo(configuration: SharpRunConfiguration) {
@@ -204,5 +210,6 @@ class SharpRunSettingsEditor(private val project: Project) : SettingsEditor<Shar
         fields.testProgram = testProgram.isSelected
         fields.projectTests = projectTests.isSelected
         fields.testFilter = testFilter.text.trim()
+        fields.coverage = coverage.isSelected
     }
 }

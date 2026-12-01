@@ -124,4 +124,63 @@ class RunSchedulerTest {
         Thread.sleep(100)
         assertEquals(0, runs.started.get())
     }
+
+    /** "Recompile Sharp Program": a run that never reports back must not keep every later run waiting. */
+    @Test fun restartStartsANewRunAlthoughTheOneGoingNeverEnds() {
+        val started = AtomicInteger()
+        val ends = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+        val scheduler = RunScheduler(executor, { delay }) { finished -> started.incrementAndGet(); ends += finished }
+
+        scheduler.request(immediate = true)
+        waitUntil("the first run") { started.get() == 1 }
+        // it never reports back: a request only queues behind it, for ever
+        scheduler.request(immediate = true)
+        Thread.sleep(delay * 3)
+        assertEquals(1, started.get())
+        assertEquals(RunScheduler.State.RUNNING, scheduler.currentState())
+
+        scheduler.restart()
+        waitUntil("the run after restart") { started.get() == 2 }
+
+        // the forgotten run ends late: it is ignored - the second run is still the one that is going
+        ends[0]()
+        assertEquals(RunScheduler.State.RUNNING, scheduler.currentState())
+        ends[1]()
+        waitUntil("idle") { scheduler.currentState() == RunScheduler.State.IDLE }
+        Thread.sleep(delay * 3)
+        assertEquals(2, started.get())
+    }
+
+    @Test fun restartFromIdleIsOneRunAtOnce() {
+        val runs = FakeRuns()
+        val scheduler = RunScheduler(executor, { 5000L }, runs::start)        // (the debounce would be five seconds)
+        scheduler.restart()
+        waitUntil("the run") { runs.started.get() == 1 }
+        waitUntil("idle") { scheduler.currentState() == RunScheduler.State.IDLE }
+        assertEquals(1, runs.started.get())
+    }
+
+    /** A run that reports its end a second time, late, must not end the run that came after it. */
+    @Test fun aLateSecondReportOfAnEndedRunDoesNotEndTheNextOne() {
+        val started = AtomicInteger()
+        val ends = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+        val scheduler = RunScheduler(executor, { delay }) { finished -> started.incrementAndGet(); ends += finished }
+
+        scheduler.request(immediate = true)
+        waitUntil("the first run") { started.get() == 1 }
+        ends[0]()                                                    // the first run ends
+        waitUntil("idle") { scheduler.currentState() == RunScheduler.State.IDLE }
+
+        scheduler.request(immediate = true)
+        waitUntil("the second run") { started.get() == 2 }
+        ends[0]()                                                    // ... and the first reports its end AGAIN
+        assertEquals(RunScheduler.State.RUNNING, scheduler.currentState())
+
+        // a request now only queues behind the second run: no third run beside it
+        scheduler.request(immediate = true)
+        Thread.sleep(delay * 3)
+        assertEquals(2, started.get())
+        ends[1]()
+        waitUntil("the queued run") { started.get() == 3 }
+    }
 }

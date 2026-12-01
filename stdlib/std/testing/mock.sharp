@@ -668,7 +668,10 @@ stable class mock_recorder {
         if(word == "given") { purpose = "set up"; }
         if(count == 0) {
             throw new illegal_state_exception("this `" + word + " { ... }` block did not call a mock, so there is nothing to " + purpose
-                + "\nwrite the call itself in the block:  " + word + " { the_mock.some_function(...); }");
+                + "\nwrite the call itself in the block:  " + word + " { the_mock.some_function(...); }"
+                + "\nif the block does call something, that object is not a mock: a real object, `test_files()` and the other"
+                + "\ntest_...() stand-ins, a field of a subject that keeps its definition, or a function a mock does not"
+                + "\nstand in for (static, an operator, a property)");
         }
         if(count > 1) {
             throw new illegal_state_exception("a `" + word + " { ... }` block is about ONE call, but this one made " + count + ":" + found

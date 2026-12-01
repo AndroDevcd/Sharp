@@ -15,6 +15,10 @@
  *
  *         at C:/work/shapes/tests.sharp, line 12
  *
+ * And so is each call an exception lists, when the program or a test ends with one:
+ *
+ *         Source "C:/work/shapes/area.sharp", line 17, in shapes#circle.area()
+ *
  * `placeIn` is the part without IDE classes: the test asks it directly.
  */
 package sharp.ide.execution
@@ -47,9 +51,18 @@ class SharpConsoleFilter(private val project: Project) : Filter {
         // where a test failed, as std.testing says it:     at C:/work/app/tests.sharp, line 12
         private val TEST_PLACE = Regex("""^\s*at (.+\.sharp), line (\d+)\s*$""")
 
+        // one call of an exception's list, as the runtime and std.testing write it:
+        //     Source "C:/work/app/till.sharp", line 17, in app#till.sell()
+        private val CALL_PLACE = Regex("""^\s*Source "(.+\.sharp)", line (\d+), in """)
+
         /** The place this line of compiler output names, or null. */
         fun placeIn(line: String): ConsolePlace? {
             val text = line.trimEnd('\n', '\r')
+            CALL_PLACE.find(text)?.let { call ->
+                val row = call.groupValues[2].toIntOrNull() ?: return null
+                if (row < 1) return null
+                return ConsolePlace(call.groups[1]!!.range.first, call.groups[2]!!.range.last + 1, call.groupValues[1], row, 1)
+            }
             TEST_PLACE.find(text)?.let { test ->
                 val row = test.groupValues[2].toIntOrNull() ?: return null
                 if (row < 1) return null

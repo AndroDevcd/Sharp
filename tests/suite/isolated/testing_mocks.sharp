@@ -218,11 +218,11 @@ def testing_mocks_program(args: string[]) {
                 expect(said).should_be("the two ends\nexpected false\nbut was  true");
             };
 
-            test("a number used as yes / no still works with expect_true and expect_false") {
+            test("expect_true and expect_false take a question: a number is asked about, not handed over") {
                 flag : _int64 = 1;
-                expect_true(flag);
-                expect_false(flag - 1);
-                expect_throws<test_failure>() { expect_true(flag - 1); };
+                expect_true(flag != 0);
+                expect_false(flag - 1 != 0);
+                expect_throws<test_failure>() { expect_true(flag - 1 != 0); };
             };
         };
     };

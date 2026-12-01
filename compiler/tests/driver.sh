@@ -549,5 +549,76 @@ compile mock_cached_2.txt src/mock_cached.sharp -j 1 -stdlib "$LIBRARY" -cache m
 if [ -f mock_cached.exe ] && "$SHARP" mock_cached.exe 2>&1 | grep -q "all 1 tests passed"; then pass
 else fail "mock_cached" "a mock in a file read back from the build cache was not written:" "$(grep -m1 -A3 "error" mock_cached_2.txt | head -4)"; fi
 
+# ---- std.testing: an exception a test did not expect is SHOWN, written as the runtime writes one nobody
+# caught - the calls, then its class and what it said - and the tests after it still run
+cat > src/unexpected.sharp <<'EOF'
+mod main;
+import ( std.io, std.testing )
+class till {
+    open : bool = false;
+    helper : till? = null;
+    def sell() : _int64 { if(!open) { throw new illegal_state_exception("the till is closed"); } return 1; }
+    def ask_helper() : _int64 { return helper!!.sell(); }
+}
+def main(args: string[]) {
+    tests("m") {
+        test("says something") { new till().sell(); };
+        test("says nothing") { new till().ask_helper(); };
+        test("after them") { expect(1 + 1).should_be(2); };
+    };
+    finish_tests();
+}
+EOF
+compile unexpected.txt src/unexpected.sharp -j 1 -stdlib "$LIBRARY" -o unexpected.exe
+"$SHARP" unexpected.exe > unexpected_run.txt 2>&1
+if grep -q "Unhandled exception in this test (most recent call last):" unexpected_run.txt \
+   && grep -q "illegal_state_exception: the till is closed" unexpected_run.txt \
+   && grep -q 'unexpected.sharp", line 6, in main#till.sell()$' unexpected_run.txt; then pass
+else fail "unexpected" "an unexpected exception is not shown with its calls, class and message:" "$(grep -A6 "Unhandled exception" unexpected_run.txt | head -8)"; fi
+# an exception that says nothing itself: its class stands alone
+grep -q "^ *nullptr_exception$" unexpected_run.txt && pass \
+    || fail "unexpected_silent" "an exception without a message is not named:" "$(grep -A8 "says nothing" unexpected_run.txt | head -9)"
+# the calls are clean: no address and instruction behind a function, nothing of the framework or of the
+# exception making itself, and the last call of the list is the line that threw
+if grep -q '\] \$[0-9]' unexpected_run.txt || grep -q "std/testing/\|std/exceptions.sharp\|__srt_global" unexpected_run.txt; then
+    fail "unexpected_clean" "the calls of an exception in a test are not clean:" "$(grep -A8 "says something" unexpected_run.txt | head -9)"
+else pass; fi
+# an exception thrown INSIDE the framework (a verify block that calls no mock): the calls shown end at the
+# line of the test that asked - never an empty list
+cat > src/verify_nothing.sharp <<'EOF'
+mod main;
+import ( std.io, std.testing )
+interface clock { def now() : _int64; }
+def check_nothing() {
+    verify { }.once();
+}
+def main(args: string[]) {
+    tests("m") { test("t") { c := mock<clock>(); check_nothing(); }; };
+    finish_tests();
+}
+EOF
+compile verify_nothing.txt src/verify_nothing.sharp -j 1 -stdlib "$LIBRARY" -o verify_nothing.exe
+"$SHARP" verify_nothing.exe > verify_nothing_run.txt 2>&1
+if grep -q 'verify_nothing.sharp", line 8, in ' verify_nothing_run.txt \
+   && grep -q 'verify_nothing.sharp", line 5, in main#check_nothing()' verify_nothing_run.txt \
+   && grep -q "block did not call a mock" verify_nothing_run.txt && ! grep -q "std/testing/" verify_nothing_run.txt; then pass
+else fail "verify_nothing" "an exception thrown inside the framework does not show the line of the test:" "$(grep -A8 "Unhandled" verify_nothing_run.txt | head -10)"; fi
+# ... and the same for an exception nobody catches at all, as the runtime writes it
+cat > src/uncaught.sharp <<'EOF'
+mod main;
+import ( std.io )
+def sell() : _int64 { throw new illegal_state_exception("the till is closed"); }
+def main(args: string[]) { sell(); }
+EOF
+compile uncaught.txt src/uncaught.sharp -j 1 -stdlib "$LIBRARY" -o uncaught.exe
+"$SHARP" uncaught.exe > uncaught_run.txt 2>&1
+if grep -q "Unhandled exception on thread Main (most recent call last):" uncaught_run.txt \
+   && grep -q 'uncaught.sharp", line 3, in main#sell()$' uncaught_run.txt \
+   && [ "$(tail -1 uncaught_run.txt)" = "illegal_state_exception: the till is closed" ] \
+   && ! grep -q '\] \$[0-9]\|std/exceptions.sharp\|__srt_global' uncaught_run.txt; then pass
+else fail "uncaught" "an exception nobody caught is not written cleanly:" "$(cat uncaught_run.txt | head -8)"; fi
+grep -q "ok    after them" unexpected_run.txt && grep -q "2 failed, 1 passed" unexpected_run.txt && pass \
+    || fail "unexpected_goes_on" "the tests after an exception did not run:" "$(tail -4 unexpected_run.txt)"
+
 echo "driver tests: $passed passed, $failed failed   (work folder: $WORK)"
 [ "$failed" -eq 0 ]

@@ -54,7 +54,8 @@ struct sharp_thread;
 class fiber;
 
 // not 0 while the debugger wants to see every instruction: a breakpoint is set,
-// a fiber is being stepped, or the program is being held (control/control.cpp keeps it)
+// a fiber is being stepped, the program is being held (control/control.cpp keeps it) -
+// or the run counts which lines run (sdb -coverage: coverage/coverage.h)
 extern volatile int sdb_attention;
 
 void sdb_before_instruction(sharp_thread *thread, fiber *task);

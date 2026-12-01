@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <csignal>
 #include "../../runtime/multitasking/thread/thread_controller.h"
+#include "../coverage/coverage.h"
 
 volatile int sdb_attention = 0;
 
@@ -120,7 +121,7 @@ static void refresh_watching() {
     const armed_places *before = armed.exchange(places);
     if(before != nullptr) old_armed.push_back(before);
 
-    sdb_attention = (holding.load() || !places->empty() || stepping.load() != nullptr) ? 1 : 0;
+    sdb_attention = (holding.load() || !places->empty() || stepping.load() != nullptr || coverage_is_wanted()) ? 1 : 0;
 }
 
 // ---------------------------------------------------------------------------------
@@ -207,6 +208,12 @@ static void wait_until_let_go(sharp_thread *thread, fiber *task, stop_reason why
 }
 
 void sdb_before_instruction(sharp_thread *thread, fiber *task) {
+    // a coverage run (sdb -coverage) has no prompt and nothing to stop for: the instruction is counted
+    if(coverage_is_wanted()) {
+        coverage_count(task);
+        return;
+    }
+
     stop_reason why = STOP_NONE;
     int hit = 0;
 

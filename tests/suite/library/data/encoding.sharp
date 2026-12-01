@@ -24,16 +24,16 @@ def all_bytes(): string {
 }
 
 /** true when both strings hold the same bytes (compared as 0..255) */
-def same_bytes(a: string, b: string): decimal {
+def same_bytes(a: string, b: string): bool {
     if(io_strings.length(a) != io_strings.length(b)) {
-        return 0;
+        return false;
     }
     for(i : decimal = 0; i < io_strings.length(a); i++) {
         if((a.data[i] & 0xff) != (b.data[i] & 0xff)) {
-            return 0;
+            return false;
         }
     }
-    return 1;
+    return true;
 }
 
 /** the bytes "hi" */

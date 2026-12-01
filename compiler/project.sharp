@@ -218,6 +218,25 @@ def run_program(executable: string) : _int64 {
     // the runtime is the one that is running this compiler (the compiler is a Sharp program):
     // it is there, it fits the program just written, and nothing has to be found on the PATH
     command := io_strings.shell_quote(runtime_path()) + " " + io_strings.shell_quote(executable);
+    if(options.coverage) {
+        // -coverage: the program runs on sdb, the debugger, which is the runtime with a hook before
+        // every instruction (debugger/coverage). It is installed beside the runtime.
+        debugger : string = runtime_folder() + (build.is_windows() ? "/sdb.exe" : "/sdb");
+        if(!new file(debugger).exists()) {
+            println("sharpc: -coverage needs sdb, the debugger, beside the runtime; there is none at " + debugger);
+            return 1;
+        }
+        folder : string = options.coverage_folder;
+        command = io_strings.shell_quote(debugger) + " -coverage";
+        if(options.compile_mode == compilation_mode.project_mode) {
+            // the report names files from the project's folder on, wherever the build was started
+            if(folder == "") { folder = options.project_dir + "/build/coverage"; }
+            command = command + " -coverage-root " + io_strings.shell_quote(options.project_dir);
+        }
+        if(folder != "") { command = command + " -coverage-out " + io_strings.shell_quote(folder); }
+        if(options.coverage_minimum != "") { command = command + " -coverage-min " + io_strings.shell_quote(options.coverage_minimum); }
+        command = command + " " + io_strings.shell_quote(executable);
+    }
     // the tests of a project, started for a person: which of them, when that was said
     if(options.tests) {
         foreach(which in options.tests_only) {

@@ -362,12 +362,12 @@ def basics_tests() {
             prepared := new parse_error("prepared", 5);
             prepared.line = 6;
             line : decimal = 0;
-            same : decimal = 0;
+            same : bool = false;
             try {
                 throw prepared;
             } catch(e: parse_error) {
                 line = e.line;
-                if(e == prepared) { same = 1; }
+                if(e == prepared) { same = true; }
             }
             expect(line).named("thrown later: field changed before the throw").should_be(6);
             expect_true(same);

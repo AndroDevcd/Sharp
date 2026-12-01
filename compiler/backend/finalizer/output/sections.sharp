@@ -58,7 +58,7 @@ const EXE_EXTERNS        : _int64 = 0x3d;   // the section after the meta sectio
 const EXE_EXTERN         : _int64 = 0x3f;
 const EXE_EXTERN_PLACE   : _int64 = 0x3e;   // where the project says a C library is, on one system
 const EXE_EXTERN_PROJECT : _int64 = 0x3c;   // the project's folder
-const EXE_FILE_VERSION   : _int64 = 5;      // the loader takes 5 only (min_file_vers .. file_vers)
+const EXE_FILE_VERSION   : _int64 = 6;      // the loader takes 5 and 6 (min_file_vers .. file_vers); 6: each source file says whose it is (write_meta)
 
 /** what the manifest says about the program (options of the command line) */
 class executable_options {
@@ -67,6 +67,7 @@ class executable_options {
     target : _int64 = 2;                // -target; 2 is `alpha`, the C++ default
     debug : _int64 = 0;                 // -dbg: the meta section carries the source text, and the debugger's section is written
     optimized : _int64 = 0;             // -O: the optimizer ran (the debugger's section then carries no variables: debug_locals.sharp)
+    whole_program_kept : _int64 = 0;    // -coverage (or -eager): every function of the program's own files is in the executable (write_meta)
     obfuscated : _int64 = 0;            // names were replaced (-obf, or an `obfuscate` block): the debugger's section says so
     c_library_places : list<string>?;   // settings.json "c_libraries": triples of library, system, place
     project_folder : string = "";       // the project's folder: a place that is not absolute is looked for there too
@@ -390,11 +391,43 @@ def write_code(out: byte_buffer, layout: program_layout) {
     out.byte(EXE_END);
 }
 
+/** the letter that says whose code a source file is (write_meta has the list) */
+def whose_file(layout: program_layout, unit: source_unit, options: executable_options) : _int64 {
+    if(unit.written_by_compiler == 1) { return 'w'; }
+    if(layout.analysed.prog.side_of(unit.file) == SIDE_TESTS) { return 't'; }
+    // THE library is the standard library, by its modules (`std`, `platform`). A folder the project
+    // adds with "extern_lib" or -L is the programmer's own code kept beside the project - a `common`
+    // folder two programs share - and it is what the tests test: it counts as the program's.
+    file : sharp_file? = layout.analysed.prog.files_by_path.at(unit.file);
+    if(file != null && file!!.module.is_library() == 1) { return 'l'; }
+    // a file that imports the testing library is a test wherever it lies (a build of single files
+    // has no tests folder)
+    if(file != null) {
+        for(i : _int64 = 0; i < file!!.imports.size(); i++) {
+            name : string = file!!.imports.at(i).name;
+            if(name == "std.testing" || name == "std.guikit.testing") { return 't'; }
+        }
+    }
+    return options.whole_program_kept == 1 ? 'P' : 'p';
+}
+
 /**
  * The meta section: the source files functions name, by number. With -dbg
  * (the manifest's debug flag is then '1') each is followed by its whole text
  * - a length, the characters, 00 - which the VM cuts into lines and prints
  * under each line of a stack trace (codegen.md 3.9).
+ *
+ * After its name each file says WHOSE CODE IT IS, in one letter - what a
+ * coverage report goes by (`sdb -coverage`: only the program's own files
+ * count):
+ *
+ *      p   the program's own: its files, and the folders it adds with "extern_lib" / -L
+ *      P   the program's own, in a build that kept ALL of the program's
+ *          functions (-coverage): a line that is not in the executable has
+ *          no code, and was not merely left out because nothing reaches it
+ *      t   a test's                                (the tests folder of a tests build, or a file that imports std.testing)
+ *      l   the standard library's                  (the modules `std` and `platform`)
+ *      w   written by the compiler                 (the classes of mock<t>() and subject<t>())
  */
 def write_meta(out: byte_buffer, layout: program_layout, options: executable_options) {
     out.byte(EXE_META);
@@ -402,6 +435,7 @@ def write_meta(out: byte_buffer, layout: program_layout, options: executable_opt
     for(i : _int64 = 0; i < files.size(); i++) {
         out.byte(EXE_FILE);
         out.text(files.at(i));
+        out.byte(whose_file(layout, layout.file_units.at(i), options));
         if(options.debug != 0) { write_source_text(out, layout.file_units.at(i)); }
     }
     out.byte(0x0a);

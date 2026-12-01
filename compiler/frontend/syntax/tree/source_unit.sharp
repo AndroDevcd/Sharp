@@ -36,6 +36,9 @@ class source_unit {
     // 1: the class in it was written by the compiler to stand in for a CLASS (`mock<t>()` of a class):
     // its `override` functions may name functions that have a body (backend/postprocessor/inheritance/class_stand_ins.sharp)
     stands_in_for_class : _int64 = 0;
+    // 1: the compiler wrote this unit itself (the classes of `mock<t>()` and `subject<t>()`): nobody's
+    // source file, so a coverage report leaves it out (backend/finalizer/output/sections.sharp, write_meta)
+    written_by_compiler : _int64 = 0;
 
     source_unit(file: string) {
         self->file = file;

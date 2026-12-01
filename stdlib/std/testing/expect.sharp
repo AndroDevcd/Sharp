@@ -129,24 +129,10 @@ def expect_true(condition: bool) {
     }
 }
 
-/** a number used as yes / no: anything but 0 */
-def expect_true(condition: decimal) {
-    if(condition == 0) {
-        throw new test_failure("expected a number that is not 0\nbut was  0");
-    }
-}
-
 /** the condition must not hold */
 def expect_false(condition: bool) {
     if(condition) {
         throw new test_failure("expected false\nbut was  true");
-    }
-}
-
-/** a number used as yes / no: it must be 0 */
-def expect_false(condition: decimal) {
-    if(condition != 0) {
-        throw new test_failure("expected 0\nbut was  " + condition);
     }
 }
 
@@ -283,15 +269,15 @@ stable class text_check {
     }
 
     /** where `piece` first appears in the text, or -1 */
-    private def find(piece: string) : decimal {
-        length : decimal = value.size();
-        wide : decimal = piece.size();
-        for(at : decimal = 0; at + wide <= length; at++) {
-            same : decimal = 1;
-            for(i : decimal = 0; i < wide && same == 1; i++) {
-                if(value.at(at + i).value != piece.at(i).value) { same = 0; }
+    private def find(piece: string) : _int64 {
+        length : _int64 = value.size();
+        wide : _int64 = piece.size();
+        for(at : _int64 = 0; at + wide <= length; at++) {
+            same : bool = true;
+            for(i : _int64 = 0; i < wide && same; i++) {
+                if(value.at(at + i).value != piece.at(i).value) { same = false; }
             }
-            if(same == 1) { return at; }
+            if(same) { return at; }
         }
         return 0 - 1;
     }
