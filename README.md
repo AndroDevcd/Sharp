@@ -1,6 +1,10 @@
 <div align="center">
 
-<img src="doc/logo-transparent-bg.png" alt="Sharp" width="340">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="doc/logo-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="doc/logo-light.png">
+  <img src="doc/logo-light.png" alt="Sharp" width="340">
+</picture>
 
 # The Sharp Programming Language
 
