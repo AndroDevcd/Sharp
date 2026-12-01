@@ -139,6 +139,7 @@ public:
 
     static bool endswith(string ext, string f);
 
+    static int write(const char *f, const char *bytes, size_t count);
     static int write(const char *f, string data);
 
     static uInt getFileAttrs(string& path);

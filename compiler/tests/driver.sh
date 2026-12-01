@@ -453,5 +453,75 @@ compile one_library.txt -P one_library -j 1 -stdlib "$LIBRARY"
 if [ "$("$SHARP" one_library/build/outputs/one_library 2>&1 | head -1)" = "built with the second one" ]; then pass
 else fail "one_library" "settings.json's standard_library did not take the place of the command line's:" "$(head -3 one_library.txt)"; fi
 
+# ---- mock<t>() OF A CLASS and subject<t>() (frontend/syntax/tree/class_mocks.sharp, subjects.sharp): what cannot
+# be written is SAID, with the name of what stands in the way - never skipped, never a wrong class.
+# (what CAN be written - a class with type parameters, a function without a written result type, a class
+#  of one name in two modules - is run in the suite: tests/suite/library/testing/subject_edges.sharp)
+cat > src/subject_generic.sharp <<'EOF'
+mod main;
+import ( std.testing )
+class holder<t> { def held() : _int64 { return 1; } }
+def main(args: string[]) { tests("m") { test("t") { made := subject<holder<string>>(); }; }; finish_tests(); }
+EOF
+refused subject_generic "is a class with type parameters, and subject<...>() cannot" src/subject_generic.sharp -j 1 -stdlib "$LIBRARY"
+# a function without a written result type whose value is nothing a mock can answer with: E0716, at the function
+cat > src/mock_no_answer.sharp <<'EOF'
+mod main;
+import ( std.testing )
+class gauge { level : _int64? = null; def read() := level; }
+def main(args: string[]) { tests("m") { test("t") { made := mock<gauge>(); }; }; finish_tests(); }
+EOF
+refused mock_no_answer "E0716" src/mock_no_answer.sharp -j 1 -stdlib "$LIBRARY"
+grep -q "cannot stand in for .gauge.read." mock_no_answer.txt && pass || fail "mock_no_answer" "E0716 does not name the function:" "$(head -3 mock_no_answer.txt)"
+cat > src/mock_generic_parent.sharp <<'EOF'
+mod main;
+import ( std.testing )
+interface source<t> { def next() : t?; }
+interface texts : source<string> { def left() : _int64; }
+def main(args: string[]) { tests("m") { test("t") { made := mock<texts>(); }; }; finish_tests(); }
+EOF
+refused mock_generic_parent "an interface with type arguments" src/mock_generic_parent.sharp -j 1 -stdlib "$LIBRARY"
+cat > src/mock_generic_function.sharp <<'EOF'
+mod main;
+import ( std.testing )
+class gauge { def read<t>(x: t) : _int64 { return 12; } }
+def main(args: string[]) { tests("m") { test("t") { made := mock<gauge>(); }; }; finish_tests(); }
+EOF
+refused mock_generic_function "gauge.read. has type parameters" src/mock_generic_function.sharp -j 1 -stdlib "$LIBRARY"
+cat > src/mock_nothing.sharp <<'EOF'
+mod main;
+import ( std.testing )
+def main(args: string[]) { tests("m") { test("t") { made := mock<nowhere>(); }; }; finish_tests(); }
+EOF
+refused mock_nothing "no class or interface named .nowhere." src/mock_nothing.sharp -j 1 -stdlib "$LIBRARY"
+cat > src/subject_nothing.sharp <<'EOF'
+mod main;
+import ( std.testing )
+interface clock { def now() : _int64; }
+def main(args: string[]) { tests("m") { test("t") { made := subject<clock>(); }; }; finish_tests(); }
+EOF
+refused subject_nothing "subject<...>() makes a CLASS" src/subject_nothing.sharp -j 1 -stdlib "$LIBRARY"
+cat > src/subject_field.sharp <<'EOF'
+mod main;
+import ( std.testing )
+class gauge { def read<t>(x: t) : _int64 { return 12; } }
+class car { inject dial : gauge; }
+component parts { factory { new gauge() } }
+def main(args: string[]) { tests("m") { test("t") { made := subject<car>(); }; }; finish_tests(); }
+EOF
+refused subject_field "its field .car.dial. injects a .gauge., and a mock cannot be written for that class" src/subject_field.sharp -j 1 -stdlib "$LIBRARY"
+# a class of the program that is NAMED subject or mock is still a class: `new subject<...>(...)` is not the built-in
+cat > src/subject_named.sharp <<'EOF'
+mod main;
+class subject<t> { held : _int64 = 0; subject(held: _int64) { self->held = held; } }
+class mock<t> { held : _int64 = 5; }
+def main(args: string[]) {
+    one := new subject<string>(37);
+    other := new mock<string>();
+    println("held " + (one.held + other.held));
+}
+EOF
+builds_and_prints subject_named "held 42" src/subject_named.sharp -j 1 -stdlib "$LIBRARY"
+
 echo "driver tests: $passed passed, $failed failed   (work folder: $WORK)"
 [ "$failed" -eq 0 ]

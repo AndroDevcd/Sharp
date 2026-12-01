@@ -272,7 +272,10 @@ def note_what_the_file_names(layout: program_layout) {
     for(i : _int64 = 0; i < layout.functions.size(); i++) {
         made := layout.functions.at(i);
         root := made.of.family_root;
-        if(root != null && root!! != made.of && made.kind != FUNCTION_DELEGATE && root!!.kept == 1) {
+        // (a function WITH a body at the top of a family - one a class mock stands in for,
+        //  class_stand_ins.sharp - answers for itself: its own address, so that the real class and the
+        //  classes below it are found to have this body when the call is decided at run time)
+        if(root != null && (root!! != made.of || made.of.has_body()) && made.kind != FUNCTION_DELEGATE && root!!.kept == 1) {
             made.delegate_address = root!!.address;
         }
         made.file_index = layout.files.number_of(made.of.unit.file);

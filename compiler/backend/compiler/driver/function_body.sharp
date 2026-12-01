@@ -195,6 +195,8 @@ def analyse_expression_body(context: analysis_context, function: sharp_function)
     node : _int64 = function.expression;
 
     if(function.type_state == TYPE_UNKNOWN) {
+        // (the function mock<t>() wrote for one of a class whose result type is not written: stand_in_results.sharp)
+        if(holds_stand_in_answers(context, function)) { return analyse_stand_in_result(context, function); }
         found := analyse_expression(context, node, null);
         if(found.type.kind == RT_NIL) {
             // `def sleep(ms: decimal) := thread.sleep(ms);` - the call returns nothing, and so does the function

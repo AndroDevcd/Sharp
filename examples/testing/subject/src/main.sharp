@@ -1,0 +1,125 @@
+mod app;
+
+import (
+    std.testing,
+    std.di
+)
+
+/**
+ * THE CLASS UNDER TEST, WITH WHAT IT INJECTS MOCKED - subject<t>()
+ *
+ * A checkout takes money through a payment gateway, changes the stock and
+ * sends a receipt. All three are ordinary CLASSES that it injects. A test of
+ * the checkout wants none of them to do anything real - and wants to say
+ * what each one answers.
+ *
+ *      desk := subject<checkout>("EUR");
+ *
+ * makes a real checkout (its own constructor, with that argument) whose
+ * injected fields are mocks: `desk.gateway`, `desk.shelf`, `desk.mail`.
+ * Nothing else is written - no interface for each class, no mock<...>() for
+ * each field, no provide, nothing in the component.
+ *
+ *      given { desk.gateway.charge(30, "EUR"); }.returns(true);
+ *      verify { desk.mail.receipt("ada", 30); }.once();
+ *
+ * Each subject has mocks of its own, so two checkouts in one test are told
+ * apart by the object: `first.gateway`, `second.gateway`.
+ *
+ * A mock of a class is made WITHOUT the class's constructor and none of its
+ * bodies run: the gateway below would open a connection, and never does.
+ */
+
+// ============================================================================ the program
+
+class payment_gateway {
+    payment_gateway() { println("    (a real connection to the bank is opened)"); }
+    def charge(amount: _int64, currency: string) : bool { return true; }
+}
+
+class stock {
+    def left(item: string) : _int64 { return 100; }
+    def take(item: string, count: _int64) { }
+}
+
+class mailer {
+    def receipt(to: string, amount: _int64) { }
+}
+
+class checkout {
+    inject gateway : payment_gateway;
+    inject shelf : stock;
+    inject mail : mailer;
+    currency : string = "";
+
+    checkout(currency: string) { self->currency = currency; }
+
+    /** sell `count` of `item` at `price` each; false when there are too few, or the payment fails */
+    def sell(to: string, item: string, count: _int64, price: _int64) : bool {
+        if(shelf.left(item) < count) { return false; }
+        if(!gateway.charge(count * price, currency)) { return false; }
+        shelf.take(item, count);
+        mail.receipt(to, count * price);
+        return true;
+    }
+}
+
+component app {
+    factory { new payment_gateway() }
+    factory { new stock() }
+    factory { new mailer() }
+}
+
+// ============================================================================ the tests
+
+def main() {
+    tests("checkout") {
+        test("a sale charges, takes from the shelf and sends a receipt") {
+            desk := subject<checkout>("EUR");
+            given { desk.shelf.left("tea"); }.returns(10);
+            given { desk.gateway.charge(30, "EUR"); }.returns(true);
+
+            expect_true(desk.sell("ada", "tea", 3, 10));
+
+            verify { desk.shelf.take("tea", 3); }.once();
+            verify { desk.mail.receipt("ada", 30); }.once();
+        };
+
+        test("too few on the shelf: nothing is charged") {
+            desk := subject<checkout>("EUR");
+            given { desk.shelf.left("tea"); }.returns(2);
+
+            expect_false(desk.sell("ada", "tea", 3, 10));
+
+            verify { desk.gateway.charge(30, "EUR"); }.never();
+            verify { desk.mail.receipt("ada", 30); }.never();
+        };
+
+        test("the payment fails: the shelf is left alone") {
+            desk := subject<checkout>("EUR");
+            given { desk.shelf.left("tea"); }.returns(10);
+            // (charge(...) answers false unless a given says otherwise)
+
+            expect_false(desk.sell("ada", "tea", 3, 10));
+
+            verify { desk.shelf.take("tea", 3); }.never();
+        };
+
+        test("two checkouts: each has its own gateway") {
+            euros := subject<checkout>("EUR");
+            dollars := subject<checkout>("USD");
+            given { euros.shelf.left("tea"); }.returns(10);
+            given { dollars.shelf.left("tea"); }.returns(10);
+            given { euros.gateway.charge(30, "EUR"); }.returns(true);
+
+            expect_true(euros.sell("ada", "tea", 3, 10));
+            expect_false(dollars.sell("bob", "tea", 3, 10));
+        };
+
+        test("a checkout made the ordinary way gets the real classes") {
+            real := new checkout("EUR");
+            expect_true(real.sell("ada", "tea", 3, 10));
+        };
+    };
+    finish_tests();
+}

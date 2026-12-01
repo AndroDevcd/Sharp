@@ -187,4 +187,11 @@ void op_text_plus_whole(Int interrupt);
 void op_text_plus_decimal(Int interrupt);
 void op_parse_whole(Int interrupt);
 
+// text_bytes.cpp - the bytes of a text compared, searched, hashed, changed in case
+void op_text_same(Int interrupt);
+void op_text_find_char(Int interrupt);
+void op_text_find_text(Int interrupt);
+void op_text_hash(Int interrupt);
+void op_text_case(Int interrupt);
+
 #endif //SHARP_INTERRUPT_INTERNAL_H

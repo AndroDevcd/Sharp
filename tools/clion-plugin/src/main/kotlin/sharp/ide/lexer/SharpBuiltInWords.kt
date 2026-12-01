@@ -9,13 +9,17 @@ import com.intellij.psi.tree.IElementType
  * ordinary names - a program may have a variable called `test` - that mean
  * something special only WHERE THEY STAND:
  *
- *   built-in calls   `mock<note_store>()` - the compiler writes a class for it
- *                    (compiler/frontend/syntax/tree/mocks.sharp). Only `mock`
- *                    directly followed by `<` counts: `class x base mock` and a
- *                    variable named mock stay plain names.
+ *   built-in calls   `mock<note_store>()`, `subject<car>("red")` - the compiler
+ *                    writes classes for them (compiler/frontend/syntax/tree/
+ *                    mocks.sharp, subjects.sharp). Only the word directly
+ *                    followed by `<name>(` counts, and not after `new`:
+ *                    `class x base mock`, a variable named mock and a class of
+ *                    the program named subject (`new subject<int>()`) stay
+ *                    plain names - exactly where the compiler reads them so.
  *
  *   testing words    the vocabulary of std.testing: `tests("...") { }`,
- *                    `expect(x)`, `given { }`, `verify { }`, `provide<t>() { }` ...
+ *                    `expect(x)`, `given { }`, `verify { }`, `provide<t>() { }`,
+ *                    `mocked<t>(subject)` ...
  *                    They count when they are CALLED - followed by `(`, `<` or
  *                    `{` - and are not a member (`x.test(...)`) and not being
  *                    declared (`def test(...)`).
@@ -34,13 +38,13 @@ import com.intellij.psi.tree.IElementType
  * a keyword.
  */
 object SharpBuiltInWords {
-    private val builtInCalls = setOf("mock")
+    private val builtInCalls = setOf("mock", "subject")
 
     private val testingWords = setOf(
         "tests", "test", "before_each", "after_each", "finish_tests", "fail_test",
         "expect", "expect_true", "expect_false", "expect_same", "expect_null", "expect_not_null", "expect_throws",
-        "given", "verify", "verify_nothing_else", "provide", "any_text", "any_number",
-        "replaceable",
+        "given", "verify", "verify_nothing_else", "verify_order", "provide", "any_text", "any_number",
+        "replaceable", "mocked",
     )
 
     /** the C types of std.c (stdlib/std/c/types.sharp): a type wherever they stand */
@@ -126,10 +130,47 @@ object SharpBuiltInWords {
         ) return null
 
         if (isCall) {
-            // `mock<` and nothing else: the `<` must touch the word
-            return if (end < bufferEnd && buffer[end] == '<') SharpTokenKinds.BUILT_IN_CALL else null
+            // `mock<name>(` and nothing else: the `<` must touch the word, and it is not a class being made
+            return if (isBuiltInCallAt(buffer, start, end, bufferEnd)) SharpTokenKinds.BUILT_IN_CALL else null
         }
         return if (next == '(' || next == '<' || next == '{') SharpTokenKinds.TESTING_WORD else null
+    }
+
+    /**
+     * Does `word<name>(` stand here, and not behind `new`? That is what the compiler takes for the
+     * built-in (expand_mock_calls, mocks.sharp): `new subject<int>()` makes a class of the program.
+     * The name may have its module in front (`shop#gateway`) and type arguments of its own
+     * (`store<order>`).
+     */
+    private fun isBuiltInCallAt(buffer: CharSequence, start: Int, end: Int, bufferEnd: Int): Boolean {
+        if (end >= bufferEnd || buffer[end] != '<') return false
+        var at = end + 1
+        while (at < bufferEnd && (buffer[at] == ' ' || buffer[at] == '\t')) at++
+        val nameFrom = at
+        while (at < bufferEnd && (isNameChar(buffer[at]) || buffer[at] == '.' || buffer[at] == '#')) at++
+        if (at == nameFrom) return false
+        if (at < bufferEnd && buffer[at] == '<') {
+            // the type arguments of the name itself, up to the `>` that closes them
+            var depth = 0
+            while (at < bufferEnd) {
+                val c = buffer[at]
+                if (c == ';' || c == '{' || c == '}' || c == '\n') return false
+                if (c == '<') depth++
+                at++
+                if (c == '>' && --depth == 0) break
+            }
+        }
+        while (at < bufferEnd && (buffer[at] == ' ' || buffer[at] == '\t')) at++
+        if (at >= bufferEnd || buffer[at] != '>') return false
+        at++
+        while (at < bufferEnd && (buffer[at] == ' ' || buffer[at] == '\t')) at++
+        if (at >= bufferEnd || buffer[at] != '(') return false
+
+        var before = start - 1
+        while (before >= 0 && (buffer[before] == ' ' || buffer[before] == '\t')) before--
+        val afterNew = before >= 2 && buffer.subSequence(before - 2, before + 1).toString() == "new" &&
+            (before - 3 < 0 || !isNameChar(buffer[before - 3]))
+        return !afterNew
     }
 
     private fun isNameChar(c: Char) = c == '_' || c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9'

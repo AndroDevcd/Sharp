@@ -1,6 +1,6 @@
 mod std.testing;
 
-import ( std.di )
+import ( std.di, std.io )
 
 /**
  * MOCKS - stand-ins that do no real work, remember how they were used, and
@@ -42,9 +42,46 @@ import ( std.di )
  * illegal_state_exception: a mock silently answers 0 and "", which a running
  * program must never get by mistake.
  *
- * t must be an INTERFACE. An ordinary class's functions have bodies, and a
- * function with a body cannot be replaced in Sharp - so the edges of a
- * program that tests want to stand in for are written as interfaces.
+ * t IS AN INTERFACE OR A CLASS.
+ *
+ *      interface   the compiler writes a class that implements it.
+ *      class       the compiler writes a class BELOW it that stands in for
+ *                  every function of it (and of the classes above it) that
+ *                  code outside can call - nothing of the class itself runs:
+ *
+ *          tires := mock<wheel_set>();         wheel_set is an ordinary class
+ *          given { tires.grip(); }.returns(0.9);
+ *
+ *                  The object is made WITHOUT the class's constructor: its
+ *                  fields hold 0 and null, nothing it injects is asked for.
+ *                  (Mockito and MockK do the same.) What is NOT stood in for:
+ *                  `static` functions, operators and the get / set of a
+ *                  property - those run as written. A function with type
+ *                  parameters of its own (`def pick<t>(...)`) cannot be
+ *                  stood in for; the compiler says which.
+ *
+ *                  A class or interface WITH TYPE PARAMETERS is mocked with
+ *                  its type arguments: mock<store<order>>(). A function
+ *                  without a written result type (`def total() := a + b;`)
+ *                  gives what its type's kind gives: 0, false, "", null for
+ *                  a type that may be null - any other object needs a given.
+ *
+ *                  Nothing else in the program changes: a real object of the
+ *                  class - or of a class below it that has a function of the
+ *                  same name - runs exactly the bodies it runs in a program
+ *                  without the mock.
+ *
+ * WHICH t IS MEANT when two modules have one of that name: the one the
+ * place that writes mock<t>() would mean by `t` - its own module's, else an
+ * imported one's. mock<shop#gateway>() names the module.
+ *
+ * subject<t>() makes the class under test with every field it injects
+ * mocked this way: subject.sharp.
+ *
+ * ANY THREAD may call a mock, and several may at once: every call is
+ * written down whole. A given { } or verify { } block notes the calls of
+ * the thread that runs it; a call another thread makes meanwhile is an
+ * ordinary call. Two threads that each run a block take turns.
  *
  * ------------------------------------------------------------------------
  * given { ONE CALL }.returns(value)
@@ -101,13 +138,18 @@ import ( std.di )
  * top of `mock` whose functions call called("name", argument) or
  * answer("name"). mock<t>() makes exactly such a class for you.
  */
-class mock {
+class mock : mock_holder {
     private calls : list<mock_call> = new list<mock_call>();
     private stubs : list<mock_stub> = new list<mock_stub>();
 
     /** a mock is made inside a group of tests (in one of its tests, or beside them); anywhere else it is refused */
     mock() {
         test_run.only_in_tests("mock<...>()");
+    }
+
+    /** the mock itself (a mock of a CLASS is another object that holds one: mock_holder) */
+    override def mock_held() : mock {
+        return self;
     }
 
     // ========================================================================
@@ -123,23 +165,28 @@ class mock {
      */
     def mock_call(function: string, args: mock_args) : object? {
         arrived := new mock_call(self, function, args);
-        if(mock_recorder.noting == 1) {
+        if(mock_recorder.is_noting()) {
             mock_recorder.noted.add(arrived);
             return null;
         }
-        mock_recorder.made = mock_recorder.made + 1;
-        arrived.number = mock_recorder.made;        // which call of the whole program this is: the order across mocks
-        calls.add(arrived);
-        for(i : _int64 = stubs.size() - 1; i >= 0; i--) {
-            stub : mock_stub = stubs.at(i);
-            if(stub.fits(arrived)) {
-                if(stub.failure != null) {
-                    throw stub.failure!!;
+        arrived.number = mock_recorder.next_number();       // which call of the whole program this is: the order across mocks
+        answer : mock_stub? = null;
+        lock(self) {
+            calls.add(arrived);
+            for(i : _int64 = stubs.size() - 1; i >= 0; i--) {
+                if(stubs.at(i).fits(arrived)) {
+                    answer = stubs.at(i);
+                    break;
                 }
-                return stub.value;
             }
         }
-        return null;
+        if(answer == null) {
+            return null;
+        }
+        if(answer!!.failure != null) {
+            throw answer!!.failure!!;
+        }
+        return answer!!.value;
     }
 
     /** the same for a function that gives back a number: 0 when nothing was set up */
@@ -149,6 +196,27 @@ class mock {
             return 0;
         }
         return number_in(function, found!!);
+    }
+
+    /** the same for a function that gives back a text: "" when nothing was set up */
+    def mock_text(function: string, args: mock_args) : string {
+        found : object? = mock_call(function, args);
+        if(found == null) {
+            return "";
+        }
+        if(!(found is string)) {
+            throw new test_failure("`" + function + "` gives back a text, but its given { } was told to return something that is not one");
+        }
+        return (found as string);
+    }
+
+    /** the same for a function that must give back an object: what a given { } says, or mock_missing */
+    def mock_object(function: string, args: mock_args) : object {
+        found : object? = mock_call(function, args);
+        if(found == null) {
+            mock_missing(function, "value");
+        }
+        return found!!;
     }
 
     /**
@@ -176,7 +244,7 @@ class mock {
      * to write.
      */
     def mock_missing(function: string, gives: string) {
-        if(mock_recorder.noting == 1) {
+        if(mock_recorder.is_noting()) {
             throw new mock_noted();
         }
         throw new test_failure("the mock's `" + function + "(...)` was called, and nothing says what it gives back"
@@ -225,7 +293,7 @@ class mock {
         stub := new mock_stub(new mock_call(self, function, new mock_args()));
         stub.any_arguments = 1;
         stub.value = value;
-        stubs.add(stub);
+        add_stub(stub);
         return self;
     }
 
@@ -236,64 +304,85 @@ class mock {
     /** how many times a function of this name was called */
     def times_called(function: string) : _int64 {
         count : _int64 = 0;
-        for(i : _int64 = 0; i < calls.size(); i++) {
-            if(calls.at(i).function == function) { count = count + 1; }
+        lock(self) {
+            for(i : _int64 = 0; i < calls.size(); i++) {
+                if(calls.at(i).function == function) { count = count + 1; }
+            }
         }
         return count;
     }
 
     /** the first argument of the last call of `function` (null when never called, or called with none) */
     def last_argument(function: string) : object? {
-        for(i : _int64 = calls.size() - 1; i >= 0; i--) {
-            if(calls.at(i).function == function) {
-                return calls.at(i).args.first();
+        found : object? = null;
+        lock(self) {
+            for(i : _int64 = calls.size() - 1; i >= 0; i--) {
+                if(calls.at(i).function == function) {
+                    found = calls.at(i).args.first();
+                    break;
+                }
             }
         }
-        return null;
+        return found;
     }
 
     /** every call that was made, in order: `load(), save("milk")` */
     def story() : string {
-        if(calls.size() == 0) {
-            return "nothing was called";
-        }
         words : string = "";
-        for(i : _int64 = 0; i < calls.size(); i++) {
-            if(i > 0) { words = words + ", "; }
-            words = words + calls.at(i).words();
+        lock(self) {
+            for(i : _int64 = 0; i < calls.size(); i++) {
+                if(i > 0) { words = words + ", "; }
+                words = words + calls.at(i).words();
+            }
+        }
+        if(words.size() == 0) {
+            return "nothing was called";
         }
         return words;
     }
 
     /** forget every call so far (what was set up stays): to check only what happens from here on */
     def forget_calls() {
-        calls.clear();
+        lock(self) {
+            calls.clear();
+        }
     }
 
     // ---- FRAMEWORK USE (the checks below)
 
     def add_stub(stub: mock_stub) {
-        stubs.add(stub);
+        lock(self) {
+            stubs.add(stub);
+        }
     }
 
     /** how many calls fit `wanted`; each one that does is marked as checked */
     /** the number of the first call that fits and was made after call number `after`; -1: there is none */
     def first_fitting_after(wanted: mock_stub, after: _int64) : _int64 {
-        for(i : _int64 = 0; i < calls.size(); i++) {
-            if(calls.at(i).number > after && wanted.fits(calls.at(i))) {
-                calls.at(i).checked = 1;
-                return calls.at(i).number;
+        // (calls are in the order they were written down, which two threads may make differ from
+        //  the order of their numbers: the earliest that fits is looked for, not the first met)
+        found : _int64 = 0 - 1;
+        lock(self) {
+            at : _int64 = 0 - 1;
+            for(i : _int64 = 0; i < calls.size(); i++) {
+                if(calls.at(i).number > after && wanted.fits(calls.at(i)) && (found < 0 || calls.at(i).number < found)) {
+                    found = calls.at(i).number;
+                    at = i;
+                }
             }
+            if(at >= 0) { calls.at(at).checked = 1; }
         }
-        return 0 - 1;
+        return found;
     }
 
     def count_fitting(wanted: mock_stub) : _int64 {
         count : _int64 = 0;
-        for(i : _int64 = 0; i < calls.size(); i++) {
-            if(wanted.fits(calls.at(i))) {
-                calls.at(i).checked = 1;
-                count = count + 1;
+        lock(self) {
+            for(i : _int64 = 0; i < calls.size(); i++) {
+                if(wanted.fits(calls.at(i))) {
+                    calls.at(i).checked = 1;
+                    count = count + 1;
+                }
             }
         }
         return count;
@@ -302,14 +391,26 @@ class mock {
     /** the calls no verify has covered, as words ("" when there are none) */
     def unchecked_story() : string {
         words : string = "";
-        for(i : _int64 = 0; i < calls.size(); i++) {
-            if(calls.at(i).checked == 0) {
-                if(words.size() > 0) { words = words + ", "; }
-                words = words + calls.at(i).words();
+        lock(self) {
+            for(i : _int64 = 0; i < calls.size(); i++) {
+                if(calls.at(i).checked == 0) {
+                    if(words.size() > 0) { words = words + ", "; }
+                    words = words + calls.at(i).words();
+                }
             }
         }
         return words;
     }
+}
+
+/**
+ * AN OBJECT THAT HAS A MOCK. A mock of an interface is a `mock` itself (the
+ * class the compiler writes is on top of `mock`). A mock of a CLASS cannot
+ * be: it is a class below the one it stands in for, and keeps its `mock` in
+ * a field. Both answer here, so the checks can take either.
+ */
+interface mock_holder {
+    def mock_held() : mock;
 }
 
 // ============================================================================ arguments
@@ -483,11 +584,37 @@ stable class mock_noted base exception {
 /**
  * While a given { } or verify { } block runs, mocks do not act: they add the
  * call to `noted`. FRAMEWORK USE.
+ *
+ * That holds for the THREAD THAT RUNS THE BLOCK. A mock another thread calls
+ * meanwhile - the program under test working in the background - acts as
+ * ever. One block runs at a time (`turn`): `noted` is that block's.
  */
 stable class mock_recorder {
     static noting : _int64 = 0;
+    static noting_on : thread? = null;          // the thread whose block is running
     static noted : list<mock_call> = new list<mock_call>();
     static made : _int64 = 0;       // how many calls every mock together has been asked so far
+    private static turn : object = new _object_();          // held while a block runs
+    private static counting : object = new _object_();      // protects `made`
+
+    /** is the thread that asks inside a given / verify block? */
+    static def is_noting() : bool {
+        if(noting == 0) {
+            return false;
+        }
+        on : thread? = noting_on;
+        return on != null && on!! == thread.current();
+    }
+
+    /** the number of the next call: one count over every mock and every thread */
+    static def next_number() : _int64 {
+        number : _int64 = 0;
+        lock(counting) {
+            made = made + 1;
+            number = made;
+        }
+        return number;
+    }
 
     /** what any_number() gives: a number no test would write, recognised as "any" */
     // (a WHOLE number: it must come through a parameter of a whole-number type unchanged)
@@ -498,39 +625,48 @@ stable class mock_recorder {
 
     /** run `block` and give back the ONE call it made on a mock; `word` is "given" or "verify", for the messages */
     static def the_call_of(block: ()(), word: string) : mock_call {
-        if(noting == 1) {
+        if(is_noting()) {
             throw new illegal_state_exception("a `" + word + " { ... }` was written inside another given / verify block");
         }
-        noted.clear();
-        noting = 1;
         failed : throwable? = null;
-        try {
-            block();
-        } catch(done: mock_noted) {
-            // the call was noted and the block left early: nothing more to do
-        } catch(other: throwable) {
-            failed = other;
+        count : _int64 = 0;
+        first : mock_call? = null;
+        found : string = "";
+        lock(turn) {
+            noted.clear();
+            noting_on = thread.current();
+            noting = 1;
+            try {
+                block();
+            } catch(done: mock_noted) {
+                // the call was noted and the block left early: nothing more to do
+            } catch(other: throwable) {
+                failed = other;
+            }
+            noting = 0;
+            noting_on = null;
+
+            count = noted.size();
+            if(count > 0) { first = noted.at(0); }
+            for(i : _int64 = 0; i < count; i++) {
+                found = found + "\n    " + noted.at(i).words();
+            }
         }
-        noting = 0;
         if(failed != null) {
             throw failed!!;
         }
 
         purpose : string = "check";
         if(word == "given") { purpose = "set up"; }
-        if(noted.size() == 0) {
+        if(count == 0) {
             throw new illegal_state_exception("this `" + word + " { ... }` block did not call a mock, so there is nothing to " + purpose
                 + "\nwrite the call itself in the block:  " + word + " { the_mock.some_function(...); }");
         }
-        if(noted.size() > 1) {
-            found : string = "";
-            for(i : _int64 = 0; i < noted.size(); i++) {
-                found = found + "\n    " + noted.at(i).words();
-            }
-            throw new illegal_state_exception("a `" + word + " { ... }` block is about ONE call, but this one made " + noted.size() + ":" + found
+        if(count > 1) {
+            throw new illegal_state_exception("a `" + word + " { ... }` block is about ONE call, but this one made " + count + ":" + found
                 + "\nwrite one `" + word + " { ... }` for each");
         }
-        return noted.at(0);
+        return first!!;
     }
 }
 
@@ -678,10 +814,10 @@ def verify(on: mock, function: string) : call_check {
 
 /** the mock must not have been asked anything that no verify has covered */
 def verify_nothing_else(stand_in: object) {
-    if(!(stand_in is mock)) {
+    if(!(stand_in is mock_holder)) {
         throw new illegal_argument_exception("verify_nothing_else(...) takes a mock: an object made with mock<...>(), or of a class written on top of `mock`");
     }
-    left : string = (stand_in as mock).unchecked_story();
+    left : string = (stand_in as mock_holder).mock_held().unchecked_story();
     if(left.size() > 0) {
         throw new test_failure("expected nothing else to be asked of the mock\nbut it was also asked: " + left);
     }

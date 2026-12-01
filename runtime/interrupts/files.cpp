@@ -10,6 +10,7 @@
 // See interrupt_internal.h for what a handler is.
 //
 #include "interrupt_internal.h"
+#include <cstring>
 
 //
 // abs_path(relative): resolve a relative path to an absolute one, in place on
@@ -111,7 +112,9 @@ void op_file_path_op(Int interrupt) {
                 auto strObject = create_object(str.size(), type_int8);
 
                 copy_object(dataField, strObject);
-                assign_string_field(strObject, str);
+                // the bytes of the file in one block (a text is an array of 1-byte characters;
+                // it was one store, with a look at the array's type, for every byte)
+                memcpy(strObject->data, str.data(), str.size());
             } else {
                 copy_object(arry, (sharp_object*) nullptr);
             }
@@ -134,10 +137,15 @@ void op_file_two_paths(Int interrupt) {
         string path, rename;
 
         populate_string(path, pathObj);
-        populate_string(rename, newNameObj);
+        if(interrupt != OP_WRITE_FILE || element_size(newNameObj->type) != 1) populate_string(rename, newNameObj);
 
         if(interrupt==OP_RENAME_FILE)
             registers[EBX].i = rename_file(path, rename);
+        else if(interrupt==OP_WRITE_FILE && element_size(newNameObj->type) == 1) {
+            // the text is an array of bytes: they go to the file as they lie, in one block. (They
+            // were copied into a string, from there into a buffer, and written a byte at a time.)
+            registers[EBX].i = File::write(path.c_str(), (const char*) newNameObj->data, (size_t) newNameObj->size);
+        }
         else if(interrupt==OP_WRITE_FILE) {
             File::buffer buf;
             buf.operator<<(rename); // rename will contain our actual unicode data

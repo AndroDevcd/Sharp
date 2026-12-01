@@ -33,6 +33,9 @@ class source_unit {
     // 1: a file of the standard library in a build that leaves the library's bodies for later -
     // what it declares is analysed only when something needs it (backend/compiler/driver/left_for_later.sharp)
     on_demand : _int64 = 0;
+    // 1: the class in it was written by the compiler to stand in for a CLASS (`mock<t>()` of a class):
+    // its `override` functions may name functions that have a body (backend/postprocessor/inheritance/class_stand_ins.sharp)
+    stands_in_for_class : _int64 = 0;
 
     source_unit(file: string) {
         self->file = file;
@@ -78,7 +81,7 @@ def parse_file_unit(path: string) : source_unit {
             text = "";
         }
 
-        // `mock<T>()` is a built-in that writes a class: here it becomes `new mock_of_T()` (mocks.sharp)
+        // `mock<T>()` and `subject<T>(...)` are built-ins that write classes: here they become calls of what will be written (mocks.sharp)
         unit.text = expand_mock_calls(text!!);
         characters : _int8[]? = unit.text.data;
         if(characters == null) {

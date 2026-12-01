@@ -20,7 +20,8 @@ This repository contains the compiler, the VM, the standard library, and the doc
 ## Why Sharp?
 
 - **Dependency injection built-in:** Write `inject`, bind it in a `component`, and you're done. No framework, no container.
-- **Mocks without the boilerplate:** `mock<mailer>()` is all it takes. The compiler writes the class.
+- **Mocks without the boilerplate:** `mock<mailer>()` is all it takes, for an interface or an ordinary class. The compiler writes the class.
+- **The class under test in one line:** `subject<checkout>()` makes it with everything it injects already mocked.
 - **Testing out of the box:** `std.testing` comes with the language, so there's nothing to install or configure.
 - **Tests without the outside world:** one line puts the disk, the clock or the network in the test's hands. The code under test doesn't change.
 - **GUI apps in about 30 lines:** `std.guikit` is ready when you are. Change the state and the screen follows.
@@ -104,7 +105,7 @@ def main() {
 
 ### Mocks written for you
 
-Ask for a mock of any interface, then verify exactly how your code used it.
+Ask for a mock of any interface or class, then verify exactly how your code used it.
 
 ```javascript
 mod app;
@@ -275,6 +276,73 @@ def main() {
     finish_tests();
 }
 ```
+
+### Test a class with everything it injects mocked
+
+Most of what a class depends on is other classes. `subject<checkout>()` makes the class under test and mocks every field it injects. There is no interface to extract, no mock to declare per field and nothing to change in the component.
+
+```javascript
+mod app;
+
+import ( std.testing, std.di )
+
+class payment_gateway {
+    def charge(amount: _int64) : bool { return true; }     // talks to the bank
+}
+
+class mailer {
+    def receipt(to: string, amount: _int64) { }             // sends a mail
+}
+
+class checkout {
+    inject gateway : payment_gateway;
+    inject mail : mailer;
+
+    def sell(to: string, amount: _int64) : bool {
+        if(!gateway.charge(amount)) { return false; }
+        mail.receipt(to, amount);
+        return true;
+    }
+}
+
+component app {
+    factory { new payment_gateway() }
+    factory { new mailer() }
+}
+
+def main() {
+    tests("checkout") {
+        test("a sale that is paid sends a receipt") {
+            desk := subject<checkout>();                    // gateway and mail are mocks
+
+            given { desk.gateway.charge(30); }.returns(true);
+
+            expect_true(desk.sell("ada", 30));
+            verify { desk.mail.receipt("ada", 30); }.once();
+        };
+
+        test("a payment that fails sends nothing") {
+            desk := subject<checkout>();                    // charge(...) answers false until told otherwise
+
+            expect_false(desk.sell("ada", 30));
+            verify { desk.mail.receipt("ada", 30); }.never();
+        };
+    };
+    finish_tests();
+}
+```
+
+```
+checkout
+  ok    a sale that is paid sends a receipt
+  ok    a payment that fails sends nothing
+
+all 2 tests passed
+```
+
+The field is the handle: `desk.gateway` is this checkout's gateway and no other, so two subjects in one test never share a mock. A mocked class is made without its constructor and none of its code runs. A `checkout` made the ordinary way still gets the real classes, and so does one that the subject itself makes while it is built.
+
+A field is mocked when its type is a class or an interface, also written `gateway?`, `shop#gateway` or `store<order>`. A value keeps what the component gives: text, numbers, a `list`, a `hash_map`, an enum, an array. Mocks and subjects may be used from any thread.
 
 ### A GUI app in 30 lines
 

@@ -10,11 +10,10 @@ mod std.io;
  *     f.append_line("second line");
  *     foreach(line in f.read_lines()) { println(line); }
  *
- * The runtime reads and writes a file in one piece, so every function here
- * handles the whole file. Appending reads the file, adds to the text and
- * writes everything back: fine for small files and occasional appends; to
- * write many pieces use a file_writer, which collects them in memory and
- * writes once.
+ * Reading and writing take or make the whole file. Appending writes at the
+ * end of the file and touches nothing that is in it; to write many pieces
+ * keep a file_stream open, or use a file_writer, which collects them in
+ * memory and writes once.
  *
  * Unlike the older read() / write() these functions work for files that do
  * not exist yet, can write an empty file, and throw io_exception when
@@ -89,8 +88,7 @@ mutate file {
 
     /**
      * Add `text` at the end of the file, creating the file when it does not
-     * exist. The file is read and written back as a whole (see the comment
-     * at the top).
+     * exist. Only `text` is written, however large the file is.
      *
      * Throws io_exception when the file cannot be written.
      */
@@ -99,16 +97,18 @@ mutate file {
             throw new io_exception("cannot write to a directory: " + path);
         }
 
-        old := file_natives.read(path);
-        if(io_strings.is_null(old)) {
-            write_text(text);
-            return;
+        // the file is opened to be written at its end: what is in it is neither read nor written again
+        end : open_file? = file_natives.open(path, "a");
+        if(end == null) {
+            throw new io_exception("could not write file: " + path);
         }
-
-        buf := new char_buffer(sizeof(old!!.data) + sizeof(text.data));
-        buf.append(old!!);
-        buf.append(text);
-        write_text(buf.build());
+        count : _int64 = sizeof(text.data);
+        written : _int64 = count;
+        if(count > 0) { written = end!!.write(text.data!!, count); }
+        end!!.close();
+        if(written != count) {
+            throw new io_exception("could not write file: " + path);
+        }
     }
 
     /**

@@ -1,0 +1,55 @@
+// expect: E0715 E0715 E0715 E0715 E0715 E0715 E0715
+mod app;
+
+/*
+ * An injected field or variable is never assigned (E0715): its value is the
+ * component's, from the moment the object is set up. Wherever the assignment
+ * stands - a constructor of the class, another function, code outside - and
+ * whatever is injected: a field, a static field, a global, a local.
+ *
+ * What stays fine: changing the OBJECT an injected field holds, and assigning
+ * a field of the same class that is not injected.
+ */
+
+class gateway {
+    limit : _int64 = 0;
+    gateway(limit: _int64) { self->limit = limit; }
+}
+
+class checkout {
+    inject pay : gateway;
+    static inject shared : gateway;
+    own : gateway = new gateway(1);
+
+    checkout() {
+        pay = new gateway(2);                   // E0715: in a constructor
+        own = new gateway(3);                   // fine: not injected
+    }
+
+    def swap() {
+        pay = new gateway(4);                   // E0715: in a function
+        self->pay = new gateway(5);             // E0715: written with self
+        pay.limit = 6;                          // fine: the object changes, the field does not
+    }
+
+    static def swap_shared() {
+        shared = new gateway(7);                // E0715: a static field
+    }
+}
+
+inject everywhere : gateway;
+
+component app {
+    factory { new gateway(0) }
+}
+
+def main() {
+    desk := new checkout();
+    desk.pay = new gateway(8);                  // E0715: from outside
+    desk.pay.limit = 9;                         // fine
+    everywhere = new gateway(10);               // E0715: a global
+
+    inject here : gateway;
+    here = new gateway(11);                     // E0715: a local
+    here.limit = 12;                            // fine
+}

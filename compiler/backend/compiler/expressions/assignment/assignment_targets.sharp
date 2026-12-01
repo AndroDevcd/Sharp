@@ -37,6 +37,9 @@ import (
  * which says where the value goes. Inside a getter or setter of its own the
  * field's name is the stored value (the access rule of reading applies).
  *
+ * `inject`: a field or variable that is injected is never assigned, anywhere
+ * (E0715, below).
+ *
  * `const` (doc/backend.md 7.10): a `const` variable is assigned only by its
  * declaration, a `const` field without a value also by a constructor or
  * `init` of its class (static: a `static init`). Any other assignment, `++`
@@ -167,11 +170,13 @@ def check_const(context: analysis_context, target: assign_target, node: _int64) 
     if(storage == null) { return; }
     if(storage!!.kind == BX_LOCAL) {
         variable : local_variable = (storage as bound_local).variable;
+        if(variable.is_injected == 1) { report_injected(context, variable.name, "variable", variable.unit, variable.node, node); return; }
         if(variable.is_const == 1) { report_const(context, variable.name, variable.unit, variable.node, node); }
         return;
     }
     if(target.field == null) { return; }
     field : sharp_field = target.field!!;
+    if(field.inject_node >= 0) { report_injected(context, field.name, "field", field.unit, field.node, node); return; }
     if(!field.has(FLAG_CONST)) { return; }
     if(field.initializer < 0 && is_initializing_code_of(context, field)) { return; }
     report_const(context, field.name, field.unit, field.node, node);
@@ -184,6 +189,36 @@ def is_initializing_code_of(context: analysis_context, field: sharp_field) : _in
     if(kind != D_CONSTRUCTOR && kind != D_INIT) { return 0; }
     if(context.class_of!!.written != field.owner!!.written) { return 0; }
     return field.has(FLAG_STATIC) == context.function!!.has(FLAG_STATIC);
+}
+
+/**
+ * E0715: the target is INJECTED - `inject pay : gateway;` - and something
+ * assigns it. Checked with `const`, for every assignment, compound
+ * assignment and `++`, wherever it stands: a constructor of the class, any
+ * other function, code outside.
+ *
+ *      class checkout {
+ *          inject pay : gateway;
+ *          checkout() { pay = new gateway(); }         E0715
+ *      }
+ *      desk.pay = other;                               E0715
+ *      desk.pay.limit = 5;                             fine: the FIELD is the component's, not the object in it
+ *
+ * `inject` says the value comes from a component's definition, taken when
+ * the object is set up. An assignment throws that away - the definition's
+ * object was made for nothing - and it breaks what rests on the promise: a
+ * test's `subject<checkout>()` hands the field a mock, the constructor would
+ * put the real thing over it, and every check on the mock would then fail
+ * for no reason anyone can see.
+ */
+def report_injected(context: analysis_context, name: string, what: string, unit: source_unit, declared_at: _int64, node: _int64) {
+    d := problem_over(context, "E0715", "`" + name + "` is injected: it cannot be given another value", node);
+    d.with_label("assigns an injected " + what);
+    d.with_related_place(place_of_node(unit, declared_at, "`" + name + "` is declared with `inject` here"));
+    d.with_note("`inject` says the value comes from a component: it is what the component's definition gives, from the moment the object is set up");
+    d.with_help("to choose the value yourself, declare it without `inject` (and hand it over in the constructor); to change what is injected, change the component's definition");
+    d.with_help("in a test: `subject<...>()` gives every injected field a mock, and `provide<...>() { ... }` replaces a `replaceable` definition");
+    report(context, d);
 }
 
 /** the E0714 message itself */

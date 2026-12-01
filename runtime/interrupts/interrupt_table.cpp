@@ -170,6 +170,13 @@ static const interrupt_row interrupt_rows[] = {
     { OP_TEXT_PLUS_WHOLE,       "text_plus_whole",      op_text_plus_whole },
     { OP_TEXT_PLUS_DECIMAL,     "text_plus_decimal",    op_text_plus_decimal },
     { OP_PARSE_WHOLE,           "parse_whole",          op_parse_whole },
+
+    // ---- text_bytes.cpp
+    { OP_TEXT_SAME,             "text_same",            op_text_same },
+    { OP_TEXT_FIND_CHAR,        "text_find_char",       op_text_find_char },
+    { OP_TEXT_FIND_TEXT,        "text_find_text",       op_text_find_text },
+    { OP_TEXT_HASH,             "text_hash",            op_text_hash },
+    { OP_TEXT_CASE,             "text_case",            op_text_case },
 };
 
 //

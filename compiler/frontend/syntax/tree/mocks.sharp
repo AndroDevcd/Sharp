@@ -15,12 +15,18 @@ import (
  * called and gives back what a test set up (stdlib/std/testing/mock.sharp
  * is the other half - the class `mock` that does the noting).
  *
- * The compiler does it in two small steps, both HERE, both on source text,
- * before any other stage sees the program:
+ * T may be a CLASS as well: the class written then stands in for it from
+ * below (class_mocks.sharp). And `subject<T>(...)` makes the class under
+ * test with every field it injects mocked (subjects.sharp). All three are
+ * the same two steps, and this file holds the steps and the interface's half.
+ *
+ * The compiler does it in two small steps, both on source text, before any
+ * other stage sees the program:
  *
  *   1. WHILE A FILE IS READ (expand_mock_calls): every `mock<T>()` in its
- *      text becomes `new mock_of_T()`. From then on it is an ordinary
- *      expression; the parser and everything after it know nothing of mocks.
+ *      text becomes `mock_of_T.mock_made()`, every `subject<T>(` becomes
+ *      `subject_of_T.subject_made(`. From then on they are ordinary
+ *      expressions; the parser and everything after it know nothing of mocks.
  *
  *   2. WHEN ALL FILES ARE PARSED (make_mock_units): for every T that was
  *      asked for, the interface T is looked up and a class is written out as
@@ -31,6 +37,7 @@ import (
  *          import ( std.testing )
  *
  *          stable class mock_of_T base mock : T {
+ *              static def mock_made() : mock_of_T { return new mock_of_T(); }
  *              override def load() : list<string> {
  *                  args := new mock_args();
  *                  r : object? = mock_call("load", args);
@@ -65,10 +72,22 @@ import (
  *      T? (may be null)                        null
  *      any other object                        mock_missing(...): there is no harmless value
  *
- * LIMITS, said plainly: T must be an interface that is not generic, found by
- * its plain name among the files being compiled. Its functions are read from
- * its text (`def name(parameters) : type;`); inherited interfaces are followed.
- * Anything else gives a message that says so instead of a wrong class.
+ * WHICH T IS MEANT. Two modules may each declare a `store`. The name is
+ * looked up as the compiler would for the place that wrote `mock<store>()`
+ * - its own module's first, then the modules it imports - and a module in
+ * front names it outright: `mock<shop#store>()` (class_mocks.sharp,
+ * `mock_index`). The class written has the same name in each module
+ * (`mock_of_store`), in the module of its T.
+ *
+ * T WITH TYPE ARGUMENTS: `mock<source<order>>()` becomes
+ * `mock_of_source<order>.mock_made()`, and the class written has the type
+ * parameters of T: `mock_of_source<t> base mock : source<t>`.
+ *
+ * LIMITS, said plainly: T is an interface or a class (class_mocks.sharp)
+ * among the files being compiled. Its functions are read from its text
+ * (`def name(parameters) : type;`); inherited interfaces are followed, one
+ * written with type arguments (`: source<order>`) is not yet. Anything else
+ * gives a message that says so instead of a wrong class.
  */
 
 // ------------------------------------------------------------------ small text helpers (on the raw characters: fast)
@@ -151,12 +170,24 @@ def mock_in_comment_or_text(chars: _int8[], at: _int64) : _int64 {
     return in_quotes;
 }
 
-// ------------------------------------------------------------------ step 1: mock<T>() becomes new mock_of_T()
+// ------------------------------------------------------------------ step 1: mock<T>() becomes mock_of_T.mock_made()
+
+/** is what stands in front of `at` the word `new` (so `mock<...>` there is a class of that name being made)? */
+def mock_follows_new(chars: _int8[], at: _int64) : _int64 {
+    before : _int64 = at;
+    while(before > 0 && mock_is_space(chars[before - 1]) == 1) { before--; }
+    if(before == at || before < 3) { return 0; }
+    if(mock_word_at(chars, before - 3, "new") == 0) { return 0; }
+    if(before - 3 > 0 && mock_is_name_char(chars[before - 4]) == 1) { return 0; }
+    return 1;
+}
 
 /**
- * The text of a file with every `mock<T>()` written as `new mock_of_T()`
- * (a T with a module in front, `app#store`, keeps it: `new app#mock_of_store()`).
- * A text without one comes back as it is, untouched and uncopied.
+ * The text of a file with every `mock<T>()` written as `mock_of_T.mock_made()`
+ * and every `subject<T>(` as `subject_of_T.subject_made(` (a T with a module
+ * in front, `app#store`, keeps it: `app#mock_of_store.mock_made()`; one with
+ * type arguments keeps those: `mock_of_source<order>.mock_made()`). A text
+ * without one comes back as it is, untouched and uncopied.
  */
 def expand_mock_calls(text: string) : string {
     chars : _int8[] = mock_chars(text);
@@ -166,23 +197,31 @@ def expand_mock_calls(text: string) : string {
 
     i : _int64 = 0;
     while(i + 7 < length) {
-        // `mock<`, not as the end of a longer name and not as a member (`x.mock<`)
-        found : _int64 = 0;
+        // `mock<` or `subject<`, not as the end of a longer name, not as a member (`x.mock<`), not after `new`
+        word_size : _int64 = 0;
+        is_subject : _int64 = 0;
         if(chars[i] == 'm' && chars[i + 4] == '<' && mock_word_at(chars, i, "mock<") == 1) {
-            found = 1;
-            if(i > 0 && (mock_is_name_char(chars[i - 1]) == 1 || chars[i - 1] == '.')) { found = 0; }
+            word_size = 5;
+        } else if(chars[i] == 's' && chars[i + 7] == '<' && mock_word_at(chars, i, "subject<") == 1) {
+            word_size = 8;
+            is_subject = 1;
         }
-        if(found == 0) {
+        if(word_size > 0 && i > 0 && (mock_is_name_char(chars[i - 1]) == 1 || chars[i - 1] == '.')) { word_size = 0; }
+        if(word_size > 0 && mock_follows_new(chars, i) == 1) { word_size = 0; }
+        if(word_size == 0) {
             i++;
             continue;
         }
 
-        // the type, then `>`, `(`, `)` with any spaces between
-        at : _int64 = i + 5;
+        // the type, then `>` and `(` with any spaces between; a mock closes the bracket at once
+        at : _int64 = i + word_size;
         while(at < length && mock_is_space(chars[at]) == 1) { at++; }
         name_from : _int64 = at;
         while(at < length && (mock_is_name_char(chars[at]) == 1 || chars[at] == '.' || chars[at] == '#')) { at++; }
         name_to : _int64 = at;
+        // the type arguments of T itself: mock<source<order>>()
+        if(name_to > name_from && at < length && chars[at] == '<') { at = mock_behind_angle(chars, at, length); }
+        arguments_to : _int64 = at;
         while(at < length && mock_is_space(chars[at]) == 1) { at++; }
 
         whole : _int64 = 0;
@@ -190,9 +229,13 @@ def expand_mock_calls(text: string) : string {
             at++;
             while(at < length && mock_is_space(chars[at]) == 1) { at++; }
             if(at < length && chars[at] == '(') {
-                at++;
-                while(at < length && mock_is_space(chars[at]) == 1) { at++; }
-                if(at < length && chars[at] == ')') { whole = 1; }
+                if(is_subject == 1) {
+                    whole = 1;              // (the constructor's arguments follow, and stay as written)
+                } else {
+                    closing : _int64 = at + 1;
+                    while(closing < length && mock_is_space(chars[closing]) == 1) { closing++; }
+                    if(closing < length && chars[closing] == ')') { whole = 1; }
+                }
             }
         }
         if(whole == 0 || mock_in_comment_or_text(chars, i) == 1) {
@@ -208,12 +251,17 @@ def expand_mock_calls(text: string) : string {
 
         if(made == null) { made = new string_builder(); }
         made!!.append(mock_piece(chars, copied, i));
-        made!!.append("new ");
         made!!.append(mock_piece(chars, name_from, plain_from));
-        made!!.append("mock_of_");
-        made!!.append(mock_piece(chars, plain_from, name_to));
-        made!!.append("()");
-        copied = at + 1;
+        if(is_subject == 1) {
+            made!!.append("subject_of_");
+            made!!.append(mock_piece(chars, plain_from, arguments_to));
+            made!!.append(".subject_made(");
+        } else {
+            made!!.append("mock_of_");
+            made!!.append(mock_piece(chars, plain_from, arguments_to));
+            made!!.append(".mock_made(");
+        }
+        copied = at + 1;                    // behind the `(`: what follows it is still to be copied
         i = at + 1;
     }
 
@@ -233,77 +281,128 @@ class mock_function {
     gives : string = "";                    // the return type, as written ("" for none)
     names : list<string> = new list<string>();          // each parameter's name ...
     types : list<string> = new list<string>();          // ... and its type
+    is_protected : _int64 = 0;              // a function of a class: written `protected`
+    inferred : _int64 = 0;                  // a function of a class: `def f() := value;` - its result type is not written
+}
+
+/** one `mock<T>()` or `subject<T>(...)` found in the text: the name asked for, and where from */
+class mock_ask {
+    name : string = "";
+    module : string = "";                   // `shop#store`: shop ("" when no module is written)
+    unit : _int64 = 0;                      // the unit that asks: its place in `units`
 }
 
 /**
- * A unit for every interface a `mock<T>()` asked for: the class mock_of_T,
- * written as source and parsed. Add them to the program's units.
+ * What the text of `units` asks for: every `<front><name><back>` outside
+ * comments and quotes (`mock_of_store.mock_made(` gives `store`; type
+ * arguments between the name and the back are stepped over). A name is kept
+ * once for each unit and module it is asked with: the same name may mean
+ * another class from another file.
+ */
+def mock_asks_in(units: list<source_unit>, front: string, back: string) : list<mock_ask> {
+    asks := new list<mock_ask>();
+    front_chars : _int8[] = mock_chars(front);
+    front_size : _int64 = sizeof(front_chars);
+    for(u : _int64 = 0; u < units.size(); u++) {
+        chars : _int8[] = mock_chars(units.at(u).text);
+        length : _int64 = sizeof(chars);
+        for(i : _int64 = 0; i + front_size < length; i++) {
+            if(chars[i] != front_chars[0] || mock_word_at(chars, i, front) == 0) { continue; }
+            if(i > 0 && mock_is_name_char(chars[i - 1]) == 1) { continue; }
+            from : _int64 = i + front_size;
+            to : _int64 = from;
+            while(to < length && mock_is_name_char(chars[to]) == 1) { to++; }
+            if(to == from) { continue; }
+            behind : _int64 = to;
+            if(behind < length && chars[behind] == '<') { behind = mock_behind_angle(chars, behind, length); }
+            if(mock_word_at(chars, behind, back) == 0) { continue; }
+            if(mock_in_comment_or_text(chars, i) == 1) { continue; }      // (not the ones a comment or a text only talks about)
+
+            ask := new mock_ask();
+            ask.name = mock_piece(chars, from, to);
+            ask.unit = u;
+            if(i > 0 && chars[i - 1] == '#') {
+                start : _int64 = i - 1;
+                while(start > 0 && (mock_is_name_char(chars[start - 1]) == 1 || chars[start - 1] == '.')) { start--; }
+                ask.module = mock_piece(chars, start, i - 1);
+            }
+            known : _int64 = 0;
+            for(k : _int64 = 0; k < asks.size(); k++) {
+                if(asks.at(k).unit == u && asks.at(k).name == ask.name && asks.at(k).module == ask.module) { known = 1; }
+            }
+            if(known == 0) { asks.add(ask); }
+        }
+    }
+    return asks;
+}
+
+/** has `name` been said to be missing already? (noted in `said` when not) */
+def mock_said_before(said: list<string>, name: string) : _int64 {
+    for(i : _int64 = 0; i < said.size(); i++) {
+        if(said.at(i) == name) { return 1; }
+    }
+    said.add(name);
+    return 0;
+}
+
+/**
+ * A unit for everything a `mock<T>()` or a `subject<T>(...)` asked for: the
+ * classes written as source and parsed. Add them to the program's units.
  *
- * A T that cannot be mocked (not found, generic) gives a unit with its
- * `problem` set, which the driver prints like a file that could not be read.
+ * The subjects come first: what they write asks for mocks of its own (one
+ * for each injected field), which are then written with the program's.
+ *
+ * Each name asked for is looked up FROM THE FILE THAT ASKS (`mock_index`,
+ * class_mocks.sharp): one class is written for each T that file can mean.
+ *
+ * A T that cannot be mocked or made (not found, a function that cannot be
+ * stood in for ...) gives a unit with its `problem` set, which the driver
+ * prints like a file that could not be read.
  */
 def make_mock_units(units: list<source_unit>) : list<source_unit> {
     made := new list<source_unit>();
+    subjects : list<mock_ask> = mock_asks_in(units, "subject_of_", ".subject_made(");
+    mocks : list<mock_ask> = mock_asks_in(units, "mock_of_", ".mock_made(");
+    if(subjects.size() == 0 && mocks.size() == 0) { return made; }
 
-    // which interfaces were asked for: every `new mock_of_<name>(` in any file
-    wanted := new list<string>();
-    for(u : _int64 = 0; u < units.size(); u++) {
-        chars : _int8[] = mock_chars(units.at(u).text);
-        length : _int64 = sizeof(chars);
-        for(i : _int64 = 0; i + 12 < length; i++) {
-            if(chars[i] == 'n' && chars[i + 4] == 'm' && mock_word_at(chars, i, "new mock_of_") == 1
-               && mock_in_comment_or_text(chars, i) == 0) {      // (not the ones a comment or a text only talks about)
-                from : _int64 = i + 12;
-                to : _int64 = from;
-                while(to < length && mock_is_name_char(chars[to]) == 1) { to++; }
-                name : string = mock_piece(chars, from, to);
-                known : _int64 = 0;
-                for(k : _int64 = 0; k < wanted.size(); k++) {
-                    if(wanted.at(k) == name) { known = 1; }
-                }
-                if(known == 0 && to > from) { wanted.add(name); }
-            }
+    index := new mock_index(units);
+    wanted := new list<mock_found>();           // the classes and interfaces to write a mock for
+    missing := new list<string>();
+
+    made_subjects := new list<mock_found>();
+    fills_written := new list<mock_found>();
+    for(w : _int64 = 0; w < subjects.size(); w++) {
+        ask : mock_ask = subjects.at(w);
+        seen : list<mock_found> = index.seen_from(ask.name, ask.module, ask.unit);
+        classes : _int64 = 0;
+        for(k : _int64 = 0; k < seen.size(); k++) {
+            if(seen.at(k).is_interface == 1) { continue; }
+            classes++;
+            if(mock_is_among(made_subjects, seen.at(k)) == 1) { continue; }
+            made_subjects.add(seen.at(k));
+            written := subject_units_for(index, seen.at(k), fills_written, wanted);
+            for(n : _int64 = 0; n < written.size(); n++) { made.add(written.at(n)); }
+        }
+        if(classes == 0 && mock_said_before(missing, "subject " + ask.name) == 0) {
+            made.add(subject_problem(ask.name, "no class named `" + ask.name
+                + "` was found among the files being compiled. subject<...>() makes a CLASS, the one under test"));
         }
     }
 
+    for(w : _int64 = 0; w < mocks.size(); w++) {
+        ask : mock_ask = mocks.at(w);
+        seen : list<mock_found> = index.seen_from(ask.name, ask.module, ask.unit);
+        for(k : _int64 = 0; k < seen.size(); k++) {
+            if(mock_is_among(wanted, seen.at(k)) == 0) { wanted.add(seen.at(k)); }
+        }
+        if(seen.size() == 0 && mock_said_before(missing, "mock " + ask.name) == 0) {
+            made.add(mock_problem(ask.name, "no class or interface named `" + ask.name + "` was found among the files being compiled"));
+        }
+    }
     for(w : _int64 = 0; w < wanted.size(); w++) {
-        made.add(mock_unit_for(units, wanted.at(w)));
+        made.add(mock_unit_for(index, wanted.at(w)));
     }
     return made;
-}
-
-/** where `interface <name>` is declared: the unit's place in `units` (-1: nowhere); `found_at` gets the place of the name */
-def mock_find_interface(units: list<source_unit>, name: string, found_at: list<string>) : _int64 {
-    letters : _int8[] = mock_chars(name);
-    count : _int64 = sizeof(letters);
-    for(u : _int64 = 0; u < units.size(); u++) {
-        chars : _int8[] = mock_chars(units.at(u).text);
-        length : _int64 = sizeof(chars);
-        for(i : _int64 = 0; i + 10 + count <= length; i++) {
-            if(chars[i] != 'i' || mock_word_at(chars, i, "interface") == 0) { continue; }
-            if(i > 0 && mock_is_name_char(chars[i - 1]) == 1) { continue; }
-            at : _int64 = i + 9;
-            if(mock_is_space(chars[at]) == 0) { continue; }
-            while(at < length && mock_is_space(chars[at]) == 1) { at++; }
-            if(mock_word_at(chars, at, name) == 0) { continue; }
-            after : _int64 = at + count;
-            if(after < length && mock_is_name_char(chars[after]) == 1) { continue; }
-            if(mock_in_comment_or_text(chars, i) == 1) { continue; }
-            found_at.add("" + after);
-            return u;
-        }
-    }
-    return 0 - 1;
-}
-
-/** a whole number from its digits */
-def mock_number_of(digits: string) : _int64 {
-    chars : _int8[] = mock_chars(digits);
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < sizeof(chars); i++) {
-        if(chars[i] >= '0' && chars[i] <= '9') { total = total * 10 + (chars[i] - '0'); }
-    }
-    return total;
 }
 
 /** a unit that only carries a message: why this mock could not be written */
@@ -313,22 +412,22 @@ def mock_problem(name: string, why: string) : source_unit {
     return unit;
 }
 
-/** the unit with the class mock_of_<name> */
-def mock_unit_for(units: list<source_unit>, name: string) : source_unit {
-    place := new list<string>();
-    home : _int64 = mock_find_interface(units, name, place);
-    if(home < 0) {
-        return mock_problem(name, "no interface named `" + name + "` was found. mock<...>() stands in for an INTERFACE: "
-            + "a class's functions have bodies and cannot be replaced, so write what the test should stand in for as an interface");
+/** the unit with the class mock_of_<name> for what is declared at `place` */
+def mock_unit_for(index: mock_index, place: mock_found) : source_unit {
+    if(place.is_interface == 0) {
+        return mock_class_unit_for(index, place);       // a class (class_mocks.sharp)
     }
-    home_text : string = units.at(home).text;
+    name : string = place.name;
+    home_text : string = index.units.at(place.unit).text;
 
     functions := new list<mock_function>();
-    visited := new list<string>();
-    why : string = mock_read_interface(units, name, functions, visited);
+    visited := new list<mock_found>();
+    why : string = mock_read_interface(index, place, functions, visited);
     if(why != "") {
         return mock_problem(name, why);
     }
+    parameters : string = mock_type_parameters_at(mock_chars(home_text), place.after);      // interface source<t>: <t>
+    arguments : string = mock_type_arguments(parameters);
 
     text := new string_builder();
     text.append(mock_module_line(home_text));
@@ -336,36 +435,32 @@ def mock_unit_for(units: list<source_unit>, name: string) : source_unit {
     text.append(mock_imports(home_text));
     text.append("import ( std.testing )\n\n");
     text.append("/** written by the compiler for mock<" + name + ">() (frontend/syntax/tree/mocks.sharp) */\n");
-    text.append("stable class mock_of_" + name + " base mock : " + name + " {\n");
+    text.append("stable class mock_of_" + name + parameters + " base mock : " + name + arguments + " {\n");
+    text.append("    static def mock_made() : mock_of_" + name + arguments + " { return new mock_of_" + name + arguments + "(); }\n");
     for(f : _int64 = 0; f < functions.size(); f++) {
-        mock_write_function(text, functions.at(f));
+        mock_write_function(text, functions.at(f), "");
     }
     text.append("}\n");
 
-    unit := new source_unit("mock<" + name + "> written for " + units.at(home).file);
+    unit := new source_unit("mock<" + name + "> written for " + index.units.at(place.unit).file);
     unit.text = text.build();
     unit.parsed = parse_source(unit.file, mock_chars(unit.text));
     return unit;
 }
 
 /**
- * Read the functions of interface `name` (and of the interfaces it extends)
- * into `functions`. Gives "" when all went well, or why it cannot be mocked.
+ * Read the functions of the interface declared at `place` (and of the
+ * interfaces it extends) into `functions`. Gives "" when all went well, or
+ * why it cannot be mocked.
  */
-def mock_read_interface(units: list<source_unit>, name: string, functions: list<mock_function>, visited: list<string>) : string {
-    for(v : _int64 = 0; v < visited.size(); v++) {
-        if(visited.at(v) == name) { return ""; }
-    }
-    visited.add(name);
+def mock_read_interface(index: mock_index, place: mock_found, functions: list<mock_function>, visited: list<mock_found>) : string {
+    if(mock_is_among(visited, place) == 1) { return ""; }
+    visited.add(place);
 
-    place := new list<string>();
-    home : _int64 = mock_find_interface(units, name, place);
-    if(home < 0) {
-        return "the interface `" + name + "` (which a mocked interface extends) was not found among the files being compiled";
-    }
-    chars : _int8[] = mock_chars(units.at(home).text);
+    name : string = place.name;
+    chars : _int8[] = mock_chars(index.units.at(place.unit).text);
     length : _int64 = sizeof(chars);
-    at : _int64 = mock_number_of(place.at(0));
+    at : _int64 = place.after;
 
     // the head: from the name to the `{` - type parameters, and the interfaces it extends
     head_from : _int64 = at;
@@ -373,11 +468,13 @@ def mock_read_interface(units: list<source_unit>, name: string, functions: list<
     if(at >= length) {
         return "the interface `" + name + "` has no body to read";
     }
+    parameters : string = mock_type_parameters_at(chars, head_from);
+    if(parameters != "") {
+        while(head_from < at && chars[head_from] != '<') { head_from++; }
+        head_from = mock_behind_angle(chars, head_from, at);
+    }
     head : string = mock_trimmed(mock_piece(chars, head_from, at));
     head_chars : _int8[] = mock_chars(head);
-    if(sizeof(head_chars) > 0 && head_chars[0] == '<') {
-        return "`" + name + "` is a generic interface, and mock<...>() cannot write a class for one yet: write the mock class by hand, on top of `mock`";
-    }
 
     // the body, without its comments
     body := new string_builder();
@@ -405,14 +502,17 @@ def mock_read_interface(units: list<source_unit>, name: string, functions: list<
     }
     mock_read_functions(body.build(), functions);
 
-    // the interfaces it extends: `: a, b`
+    // the interfaces it extends: `: a, shop#b`
     if(sizeof(head_chars) > 0 && head_chars[0] == ':') {
         from : _int64 = 1;
+        nesting : _int64 = 0;
         for(i : _int64 = 1; i <= sizeof(head_chars); i++) {
-            if(i == sizeof(head_chars) || head_chars[i] == ',') {
+            if(i < sizeof(head_chars) && head_chars[i] == '<') { nesting++; }
+            if(i < sizeof(head_chars) && head_chars[i] == '>') { nesting--; }
+            if(i == sizeof(head_chars) || (head_chars[i] == ',' && nesting == 0)) {
                 parent : string = mock_trimmed(mock_piece(head_chars, from, i));
                 if(parent != "") {
-                    why : string = mock_read_interface(units, parent, functions, visited);
+                    why : string = mock_read_parent(index, place, parent, functions, visited);
                     if(why != "") { return why; }
                 }
                 from = i + 1;
@@ -420,6 +520,28 @@ def mock_read_interface(units: list<source_unit>, name: string, functions: list<
         }
     }
     return "";
+}
+
+/** one interface that the interface at `place` extends, written `parent` there */
+def mock_read_parent(index: mock_index, place: mock_found, parent: string, functions: list<mock_function>, visited: list<mock_found>) : string {
+    chars : _int8[] = mock_chars(parent);
+    plain_from : _int64 = 0;
+    for(i : _int64 = 0; i < sizeof(chars); i++) {
+        if(chars[i] == '<') {
+            return "`" + place.name + "` extends `" + parent + "`, an interface with type arguments, and mock<...>() does not follow those yet: "
+                + "write the mock class by hand, on top of `mock`";
+        }
+        if(chars[i] == '#') { plain_from = i + 1; }
+    }
+    module : string = "";
+    if(plain_from > 0) { module = mock_piece(chars, 0, plain_from - 1); }
+    plain : string = mock_piece(chars, plain_from, sizeof(chars));
+
+    seen : list<mock_found> = index.seen_from(plain, module, place.unit);
+    for(i : _int64 = 0; i < seen.size(); i++) {
+        if(seen.at(i).is_interface == 1) { return mock_read_interface(index, seen.at(i), functions, visited); }
+    }
+    return "the interface `" + parent + "` (which a mocked interface extends) was not found among the files being compiled";
 }
 
 /** every `def name(parameters) : type;` of an interface's body (comments already gone) */
@@ -504,8 +626,13 @@ def mock_read_parameters(function: mock_function) {
                 if(one[k] == ':') { colon = k; }
             }
             if(colon > 0) {
+                // (`name: type = value`: the value a parameter has when none is handed over is not its type)
+                type_to : _int64 = sizeof(one);
+                for(k : _int64 = colon + 1; k < sizeof(one); k++) {
+                    if(one[k] == '=') { type_to = k; break; }
+                }
                 function.names.add(mock_trimmed(mock_piece(one, 0, colon)));
-                function.types.add(mock_trimmed(mock_piece(one, colon + 1, sizeof(one))));
+                function.types.add(mock_trimmed(mock_piece(one, colon + 1, type_to)));
             }
             from = i + 1;
         }
@@ -528,9 +655,20 @@ def mock_is_number_class(type_name: string) : _int64 {
     return 0;
 }
 
-/** one function of the mock class (the table at the top of this file says what each kind gives back) */
-def mock_write_function(text: string_builder, function: mock_function) {
-    text.append("    override def " + function.name + "(" + function.parameters + ")");
+/**
+ * One function of the mock class (the table at the top of this file says
+ * what each kind gives back). `through` is what stands in front of the
+ * mock's own functions: nothing for an interface's mock, which IS a mock;
+ * `mock_state!!.` for a class's, which holds one (class_mocks.sharp).
+ */
+def mock_write_function(text: string_builder, function: mock_function, through: string) {
+    text.append("    ");
+    if(function.is_protected == 1) { text.append("protected "); }
+    text.append("override def " + function.name + "(" + function.parameters + ")");
+    if(function.inferred == 1) {
+        mock_write_inferred(text, function, through);
+        return;
+    }
     if(function.gives != "") { text.append(" : " + function.gives); }
     text.append(" {\n");
 
@@ -546,15 +684,19 @@ def mock_write_function(text: string_builder, function: mock_function) {
     gives : string = function.gives;
     call : string = "(\"" + function.name + "\", args)";
     if(gives == "") {
-        text.append("        mock_call" + call + ";\n");
+        text.append("        " + through + "mock_call" + call + ";\n");
+    } else if(gives == "self") {
+        // `: self` - the object itself, so that calls can be chained on a mock as on the real thing
+        text.append("        " + through + "mock_call" + call + ";\n");
+        text.append("        return self;\n");
     } else if(mock_is_number_type(gives) == 1) {
-        text.append("        return mock_number" + call + ";\n");
+        text.append("        return " + through + "mock_number" + call + ";\n");
     } else if(gives == "bool") {
-        text.append("        return mock_number" + call + " != 0;\n");
+        text.append("        return " + through + "mock_number" + call + " != 0;\n");
     } else {
         gives_chars : _int8[] = mock_chars(gives);
         last : _int64 = sizeof(gives_chars) - 1;
-        text.append("        r : object? = mock_call" + call + ";\n");
+        text.append("        r : object? = " + through + "mock_call" + call + ";\n");
         may_be_null : _int64 = last >= 0 && gives_chars[last] == '?';
         class_name : string = gives;
         if(may_be_null == 1) { class_name = mock_piece(gives_chars, 0, last); }
@@ -566,7 +708,7 @@ def mock_write_function(text: string_builder, function: mock_function) {
             } else {
                 text.append("        if(r == null) { return new " + class_name + "(0); }\n");
             }
-            text.append("        return new " + class_name + "(number_in(\"" + function.name + "\", r!!));\n");
+            text.append("        return new " + class_name + "(" + through + "number_in(\"" + function.name + "\", r!!));\n");
         } else if(may_be_null == 1) {
             // may be null: null is the answer when nothing was set up
             text.append("        if(r == null) { return null; }\n");
@@ -577,12 +719,97 @@ def mock_write_function(text: string_builder, function: mock_function) {
             } else if(mock_word_at(gives_chars, 0, "list<") == 1 || mock_word_at(gives_chars, 0, "hash_map<") == 1) {
                 text.append("        if(r == null) { return new " + gives + "(); }\n");
             } else {
-                text.append("        if(r == null) { mock_missing(\"" + function.name + "\", \"" + gives + "\"); }\n");
+                text.append("        if(r == null) { " + through + "mock_missing(\"" + function.name + "\", \"" + gives + "\"); }\n");
             }
             text.append("        return (r as " + gives + ");\n");
         }
     }
     text.append("    }\n");
+}
+
+/**
+ * The rest of a function whose result type is NOT WRITTEN in the class
+ * (`def total() := a + b;`). Its type is the type of a value, which only the
+ * analysis knows - so the stand-in's function is written the same way,
+ * without a type, and its value is every possible answer side by side:
+ *
+ *      := mock_inferred(mock_call(...),            nothing, or an object that may be null
+ *                       mock_number(...),          a plain number
+ *                       mock_number(...) != 0,     true or false
+ *                       mock_text(...),            a text
+ *                       mock_object(...),          any other object: what a given { } says, or a failure
+ *                       new int(mock_number(...)), new long(mock_number(...)), ...);
+ *                                                  a number object, one for each number class
+ *
+ * (`def total() := count * 2;` gives a `long`: a number without a written
+ * type is carried as its number object. So the number classes are the
+ * common case here, each made from the number a given { } said - or 0.)
+ *
+ * `mock_inferred` is no function. The compiler takes the one answer that
+ * fits the real function's result and analyses that alone
+ * (backend/compiler/driver/stand_in_results.sharp); the order here - and
+ * the order of `mock_number_classes` - is the order it counts on.
+ */
+def mock_write_inferred(text: string_builder, function: mock_function, through: string) {
+    args := new string_builder();
+    args.append("new mock_args()");
+    for(p : _int64 = 0; p < function.names.size(); p++) {
+        if(mock_is_number_type(function.types.at(p)) == 1) {
+            args.append(".number(" + function.names.at(p) + ")");
+        } else {
+            args.append(".thing(" + function.names.at(p) + ")");
+        }
+    }
+    call : string = "(\"" + function.name + "\", " + args.build() + ")";
+    text.append(" := mock_inferred(\n");
+    text.append("        " + through + "mock_call" + call + ",\n");
+    text.append("        " + through + "mock_number" + call + ",\n");
+    text.append("        " + through + "mock_number" + call + " != 0,\n");
+    text.append("        " + through + "mock_text" + call + ",\n");
+    text.append("        " + through + "mock_object" + call);
+    classes : list<string> = mock_number_classes();
+    for(k : _int64 = 0; k < classes.size(); k++) {
+        text.append(",\n        new " + classes.at(k) + "(" + through + "mock_number" + call + ")");
+    }
+    text.append(");\n");
+}
+
+/** the number classes of the library, in the order their answers are written for a function without a result type */
+def mock_number_classes() : list<string> {
+    classes := new list<string>();
+    classes.add("int");     classes.add("long");    classes.add("short");   classes.add("double");
+    classes.add("uint");    classes.add("ulong");   classes.add("ushort");
+    classes.add("char");    classes.add("uchar");   classes.add("byte");
+    return classes;
+}
+
+/** the name in the `mod name;` line of a file ("" when it has none) */
+def mock_module_of(text: string) : string {
+    chars : _int8[] = mock_chars(mock_module_line(text));
+    length : _int64 = sizeof(chars);
+    if(length < 4) { return ""; }
+    from : _int64 = 3;
+    while(from < length && mock_is_space(chars[from]) == 1) { from++; }
+    to : _int64 = from;
+    while(to < length && (mock_is_name_char(chars[to]) == 1 || chars[to] == '.')) { to++; }
+    return mock_piece(chars, from, to);
+}
+
+/** the modules a file imports: `import ( std.io, shop )` gives std.io and shop */
+def mock_modules_imported(text: string) : list<string> {
+    listed := new list<string>();
+    chars : _int8[] = mock_chars(mock_imports(text));
+    length : _int64 = sizeof(chars);
+    at : _int64 = 0;
+    while(at < length) {
+        if(mock_is_name_char(chars[at]) == 0) { at++; continue; }
+        to : _int64 = at;
+        while(to < length && (mock_is_name_char(chars[to]) == 1 || chars[to] == '.')) { to++; }
+        word : string = mock_piece(chars, at, to);
+        if(word != "import") { listed.add(word); }
+        at = to;
+    }
+    return listed;
 }
 
 /** the `mod name;` line of a file ("" when it has none) */

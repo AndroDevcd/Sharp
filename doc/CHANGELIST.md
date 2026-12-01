@@ -16,9 +16,16 @@ released (`##### Version 0.5.15 (<date>)`, with the version lines at its end) an
 version has no section here, or while "Current development" still holds lines.
 
 ##### Current development (not released)
-    Since 0.5.14. In the sources: compiler 0.5.33, runtime 4.0.16r19.
+    Since 0.5.14. In the sources: compiler 0.5.38, runtime 4.0.17r19.
 
     # The compiler
+        * E0715, A NEW RULE THAT CAN REFUSE CODE THAT COMPILED: an injected field or variable
+          (`inject pay : gateway;`) is never assigned - not in a constructor of its class,
+          not in another function, not from outside; a field, a static field, a global or a
+          local alike. Its value is the component's. (The assignment used to compile and
+          win: the definition's object was made for nothing, and a test's
+          `subject<...>()` had its mock overwritten by the constructor.) Changing the object
+          the field holds (`pay.limit = 5`) is as fine as ever
         * The standard library to build with is named outright: `-stdlib <folder>` on the command
           line, `"standard_library"` in settings.json. Without either, the installed one is used
         * `-L` and `"extern_lib"` only ADD libraries. Two standard libraries is one clear error
@@ -147,6 +154,93 @@ version has no section here, or while "Current development" still holds lines.
           writes the function, or take the function out
 
     # Standard library (after the lines above)
+        * `subject<t>(...)` (std.testing): the class under test, made by its own constructor - the
+          arguments are the constructor's - with EVERY FIELD IT INJECTS A MOCK of its own.
+          `desk := subject<checkout>("EUR");  given { desk.gateway.charge(30); }.returns(true);`
+          Nothing else is written: no interface for each class, no `mock<...>()` for each
+          field, no `provide`, no `replaceable` in the component. Each subject and each field
+          has its own mock (the field is the handle); `mocked<t>(subject)` reaches a field
+          the test cannot name. A class made the ordinary way is filled from the component
+          as ever. `examples/testing/subject`
+        * A `private inject` field of a subject is mocked like any other. The test cannot name
+          it, so it asks the subject: `mocked<t>(subject)` by the type, and - when the subject
+          has two fields of that type - `mocked<t>(subject, "field")` by the field's name (a
+          name it has no mocked field of is refused, with the names it has)
+        * CLion plugin 0.5.3: `subject<t>(...)` is coloured as the built-in it is and `mocked`,
+          `verify_order` as testing words - only where the compiler reads them so: a class
+          of the program named `subject` or `mock` (`new subject<int>()`) stays a plain name
+        * `mock<t>()` OF A CLASS. t may be an ordinary class now, not only an interface: the
+          compiler writes a class below it that stands in for every function code outside
+          can call (those of the classes above it too). The object is made WITHOUT the
+          class's constructor - fields hold 0 and null, nothing it injects is asked for - and
+          none of its bodies run. Not stood in for: `static` functions, operators, the get /
+          set of a property. Refused, with the name of what is in the way: a function with
+          type parameters of its own
+        * `mock<t>()` OF A CLASS OR INTERFACE WITH TYPE PARAMETERS: `mock<store<order>>()`. The
+          class written has the same type parameters (`mock_of_store<t> base store<t>`). (An
+          interface that EXTENDS one written with type arguments is not followed yet, and says so)
+        * `mock<t>()` of a class with A FUNCTION WITHOUT A WRITTEN RESULT TYPE
+          (`def total() := count * 2;`): it was refused. The stand-in now takes the result type
+          the compiler works out, and answers by its kind: 0, false, "", a number object that
+          holds 0, null for a type that may be null; any other object needs a given { }.
+          E0716 when the type is one no mock can answer with (a number that may be null, a
+          function value)
+        * WHICH CLASS A NAME MEANS, for `mock<t>()`, `subject<t>()` and the type of an injected
+          field: two modules may each have a `gateway`. It was the first one found anywhere in
+          the program. Now it is the one the place that wrote the name means - its own
+          module's, else an imported module's - and `mock<shop#gateway>()` names the module
+        * `subject<t>()` MOCKS MORE KINDS OF INJECTED FIELD: one that may be null (`gateway?`),
+          one written with its module (`shop#gateway`), one with type arguments
+          (`store<order>`). They kept their definition before, silently. What still does, by
+          rule: a VALUE - a type of the module `std` itself (text, the number classes, `list`,
+          `hash_map`), an enum, an array, a function value
+        * FIXED, `subject<t>()`: another object of the subject's class made WHILE the subject is
+          made (by its constructor, by a field value between its injected fields) could take
+          the subject's mocks. A field now says which object asks, and the mocks go to the
+          subject alone. The one case that cannot be told apart - such an object made BEFORE
+          the subject's first injected field is filled - throws and says what to change
+        * THREADS, std.testing: a mock may be called from any thread (every call is written down
+          whole, `verify` counts them all); a given { } / verify { } block notes only the calls
+          of the thread that runs it, so a call the program makes in the background meanwhile
+          is an ordinary call; subjects may be made on several threads at once, each with its
+          own mocks; `note(...)` and the stand-ins of `provide<t>()` are safe from any thread
+        * CLion plugin 0.5.4: `mock<store<order>>()` and `mock<shop#gateway>()` are coloured as
+          the built-in
+        * WHAT DOES NOT CHANGE when a class is mocked: every real object. A class below the
+          mocked one that has a function of the same name (without `override`) still only
+          stands beside it: called through the upper class it runs the upper body, exactly
+          as in a program without the mock. Only the class the compiler wrote is linked as
+          an override (compiler backend/postprocessor/inheritance/class_stand_ins.sharp);
+          a program with no mock of a class compiles as before, call for call
+        * `mock<t>()` becomes `mock_of_t.mock_made()` (it was `new mock_of_t()`), for both kinds;
+          a class of the program named `mock` or `subject` is still made with `new`
+        * FIXED, VM: "out of memory" with next to nothing alive. Every time an array of objects
+          grew (a `list` of strings, of any class), 7/8 of its old bytes stayed counted as in
+          use for good; a program that grew lists long enough - reading a file's lines a few
+          hundred times - ended in `out_of_memory_exception`. The count is right now
+        * `list` doubles its storage when it is full (it grew by a sixteenth: 100,000 elements
+          were moved some 150 times over)
+        * FASTER, VM: `file.write_text` and `file.read_text` hand the bytes over in one block.
+          Writing went through two copies and then to the file a byte at a time: 2 MB took
+          27 ms and take 0.4; reading them took 2 ms and takes 0.6
+        * `file.append_text` / `append_line` write at the end of the file and no longer read and
+          write back all of it: a line added to a 12 KB file took 123 us and takes 7, and the
+          cost no longer grows with the file
+        * FASTER: `file_stream.read_line` reads the file in blocks of 64 KB and cuts the lines
+          out of the block (it asked the C library twice for every line): 245 ns a line to 47.
+          A line with a 0 byte in it is no longer cut short there. `position`, `seek`, `skip`,
+          `read` and writes after a `read_line` are where the program has read up to
+        * FASTER, VM: a call of a C function (`extern "c"`) that hands over no text and no
+          struct allocates nothing (every call made two deques: four allocations)
+        * FASTER: the VM compares, searches, hashes and changes the case of a text's bytes
+          (interrupts 0x70 to 0x74; runtime interrupts/text_bytes.cpp): string `==`,
+          `io_strings.equals`, `index_of`, `index_of_text`, `contains`, `string.find`,
+          `string.hash` (the same numbers as before), `to_upper`, `to_lower`. Looking for a
+          word in 1,000 characters took 1,700 ns and takes 50
+        * FASTER: the loops of `io_strings` and `string` count in whole numbers, not decimals
+          (`slice`, `trim`, `split`, `split_lines`, `starts_with`, `ends_with`, `compare`,
+          `replace_char`, `is_int`, `is_number` ...), and `slice` makes no `int` objects for
+          its two positions
         * FASTER, VM: a lock (`lock(x) { }`) finds its object in a hash table. It walked a list
           of every object that had ever been locked: 45 ns for the only one, 38,000 ns with
           20,000 others alive, 174,000 ns when each lock was of a new object - now 45 to 140 ns

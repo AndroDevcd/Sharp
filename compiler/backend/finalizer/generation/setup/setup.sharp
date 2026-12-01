@@ -106,6 +106,7 @@ def generate_object_init(g: generator) {
  */
 def field_start_value(g: generator, field: sharp_field) : _int64 {
     g.line_of_node(field.unit, field.node);
+    if(field.filled_by != null) { return subject_field_value(g, field); }
     if(field.injected_from != null) { return component_value(g, field.injected_from!!, field.unit, field.node); }
     if(field.bound_initializer != null) { return value_of(g, field.bound_initializer!!); }
     if(field.default_constructor != null) {

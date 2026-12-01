@@ -3551,7 +3551,9 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0711` | the target cannot be assigned to (a call, a literal, `self`, a type, an enum value ...) [CO] |
 | `E0712` | compound assignment not available for this type [CO] |
 | `E0713` | a setter cannot be used where `operator=` is needed [CO] |
-| `E0714` | (not used: a property without a setter is assigned directly, 7.10) |
+| `E0714` | a `const` variable or field is assigned outside the place that gives it its value (0.5.16; it was W1021) |
+| `E0715` | an injected field or variable (`inject x : t;`) is assigned: its value is the component's (assignment_targets.sharp) |
+| `E0716` | `mock<t>()` of a class: a function written without a result type (`def f() := value;`) gives something no mock can answer with - a number that may be null, a function value (driver/stand_in_results.sharp) |
 | `E0720` | `null` given to a non-nullable type [EF] |
 | `E0721` | a value that may be null given to a non-nullable type [EF] |
 | `E0722` | `.member` or `.call()` on a value that may be null [EF, CO] |

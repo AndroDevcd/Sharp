@@ -100,6 +100,7 @@ def declare_locals(context: analysis_context, node: _int64, into: list<bound_sta
     flags : _int64 = shared_flags & FLAG_CONST;
     if(tree.child_of_kind(node, N_MODIFIERS) >= 0 || tree.child_of_kind(node, N_MODIFIER) >= 0) { flags = flags | flags_of(context.unit, node); }
     variable.is_const = (flags & FLAG_CONST) != 0;
+    variable.is_injected = injected;
     variable.is_localized = (flags & FLAG_LOCALIZED) != 0;
     variable.value_refused = written_type_refused(value);
     if(value != null) { variable.writes++; }

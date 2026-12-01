@@ -1,0 +1,58 @@
+mod backend.compiler.components;
+
+import (
+    std.io,
+    backend.types.declarations,
+    backend.types.program
+)
+
+/**
+ * THE INJECTED FIELDS OF A CLASS THAT A TEST MAKES WITH subject<t>()
+ *
+ *      class car {
+ *          inject motor : engine;
+ *      }
+ *      ride := subject<car>();             // in a test: `motor` is a mock
+ *
+ * An `inject` is tied to its definition while the program is compiled, so
+ * nothing can hand a field another object while the program runs - unless
+ * the field itself asks. For a class named in a `subject<...>()` the
+ * compiler writes, as source (frontend/syntax/tree/subjects.sharp), one
+ * function for each injected field:
+ *
+ *      stable class subject_fill_of_car {
+ *          static def fill_motor(owner: object) : engine {
+ *              ... the stand-in of the subject being made, when there is one ...
+ *              return get<engine>();       ... or what the definition gives
+ *          }
+ *      }
+ *
+ * All this file does is find that function. When it is there, the field
+ * starts with a call of it (`sharp_field.filled_by`) where it would start
+ * with a call of its definition; when it is not - every program that has no
+ * `subject<car>()` - nothing changes at all.
+ *
+ * It is found BY NAME, among the classes of the field's own module: the
+ * class `subject_fill_of_<class>` and its static function `fill_<field>`,
+ * which takes the object being set up. Both names are the generator's; a
+ * class of that name written by hand would be found too, and would have to
+ * do the same job.
+ */
+def subject_fill_of(field: sharp_field) : sharp_function? {
+    if(field.owner == null || field.has(FLAG_STATIC)) { return null; }
+    wanted_class : string = "subject_fill_of_" + field.owner!!.name;
+    wanted_function : string = "fill_" + field.name;
+
+    classes := field.module.classes;
+    for(i : _int64 = 0; i < classes.size(); i++) {
+        holder := classes.at(i);
+        if(holder.name != wanted_class || holder.owner != null) { continue; }
+        for(j : _int64 = 0; j < holder.functions.size(); j++) {
+            function := holder.functions.at(j);
+            if(function.name == wanted_function && function.has(FLAG_STATIC) && function.parameters.size() == 1) {
+                return function;
+            }
+        }
+    }
+    return null;
+}

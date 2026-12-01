@@ -397,6 +397,7 @@ stable class test_run {
         }
         inside_test = 0;
         replacements.clear();                   // the stand-ins a test provided end with it (mock.sharp)
+        subject_parts.forget();                 // ... and so do its subjects (subject.sharp)
 
         room : string = moved_in(levels.size() - 1);
         if(left_out == 1 && went_wrong == 0) {
@@ -452,7 +453,9 @@ stable class test_run {
             tell_editor("testStdOut name='" + escaped(running) + "' out='" + escaped(words) + "|n'");
             return;
         }
-        notes.add(words);
+        lock(notes) {
+            notes.add(words);       // (a note may come from any thread the test started)
+        }
     }
 
     /** the notes of the test that just ended, under its line (a note of several lines keeps them) */

@@ -394,7 +394,10 @@ void realloc_object(sharp_object *o, Int size, bool unsafe) {
                 memset((char*)o->data + oldBytes, 0, newBytes - oldBytes);
 
         } else {
-            o->node = realloc_mem<object>(o->node, sizeof(object) * size, o->size, unsafe);
+            // (both in BYTES. The old size was handed over as a number of ITEMS: every array of
+            //  objects that grew left 7/8 of its old bytes counted as in use for good, and a program
+            //  that grew lists long enough ended with "out of memory" while nothing was alive.)
+            o->node = realloc_mem<object>(o->node, sizeof(object) * size, sizeof(object) * o->size, unsafe);
 
             if(size > o->size) {
                 for(Int i = o->size; i < size; i++) {

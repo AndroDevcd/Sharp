@@ -36,7 +36,17 @@ import ( std.c, platform )
 class file_stream {
     private stream : open_file? = null;
     private name : string = "";
-    private line := new _int8[4096];
+    // read_line() reads the file a block at a time: ahead_bytes[ahead_at .. ahead_count - 1] is what was
+    // read and not yet handed out. Writes are NOT held back here: the C library's stream holds them and
+    // writes what is left when the program ends, also when it never closed the stream.
+    private static const ahead_size : _int64 = 65536;
+    private ahead_bytes : _int8[]? = null;
+    private ahead_at : _int64 = 0;
+    private ahead_count : _int64 = 0;
+    /** the last thing done with the file was a read */
+    private was_reading : bool = false;
+    /** a read wanted more than the file had left */
+    private ended : bool = false;
 
     private file_stream(stream: open_file, name: string) {
         self->stream = stream;
@@ -87,9 +97,28 @@ class file_stream {
         from : open_file = usable();
         if(most < 1) { return new _int8[0]; }
         into := new _int8[most];
-        got : _int64 = from.read(into, most);
-        if(got < 0) { throw new io_exception("reading failed: " + name); }
+        got : _int64 = 0;
+
+        // what read_line() read ahead comes first
+        ahead : _int64 = ahead_count - ahead_at;
+        if(ahead > 0) {
+            got = ahead;
+            if(got > most) { got = most; }
+            memcopy(ahead_bytes!!, into, 0, ahead_at, ahead_at + got);
+            ahead_at = ahead_at + got;
+        }
+        if(got < most) {
+            rest : _int8[] = into;
+            if(got > 0) { rest = new _int8[most - got]; }
+            more : _int64 = from.read(rest, most - got);
+            if(more < 0) { throw new io_exception("reading failed: " + name); }
+            if(got > 0 && more > 0) { memcopy(rest, into, got, 0, more); }
+            got = got + more;
+            was_reading = true;
+        }
+
         if(got == most) { return into; }
+        ended = true;
         if(got == 0) { return new _int8[0]; }
         return copy(into, 0, got)!!;
     }
@@ -104,29 +133,87 @@ class file_stream {
     /**
      * Read one line: the text up to the next line end, which is not part of
      * it ("\n" and "\r\n" both end a line). Null at the end of the file.
+     * Throws io_exception when reading fails.
+     *
+     * The file is read in blocks of 64 KB and the lines are cut out of the
+     * block: the system is asked once for thousands of lines, not for each.
      */
     def read_line() : string? {
         from : open_file = usable();
         whole : char_buffer? = null;
+        by_line_end : bool = false;
         while(true) {
-            count : _int64 = from.read_line_piece(line);
-            if(count == 0) {
-                if(whole == null) { return null; }
-                break;
+            if(ahead_at >= ahead_count) {
+                if(ahead_bytes == null) { ahead_bytes = new _int8[ahead_size]; }
+                ahead_at = 0;
+                ahead_count = from.read(ahead_bytes!!, ahead_size);
+                was_reading = true;
+                if(ahead_count < 0) {
+                    ahead_count = 0;
+                    throw new io_exception("reading failed: " + name);
+                }
+                if(ahead_count == 0) {
+                    ended = true;
+                    if(whole == null) { return null; }
+                    break;
+                }
             }
-            ended : bool = count > 0 && line[count - 1] == '\n';
-            if(ended) { count--; }
-            if(ended && count > 0 && line[count - 1] == '\r') { count--; }
 
-            if(ended && whole == null) {
-                if(count == 0) { return ""; }
-                return new string(line, 0, count);         // the usual case: the line fits
+            block : _int8[] = ahead_bytes!!;
+            start : _int64 = ahead_at;
+            end : _int64 = line_end(block, start, ahead_count);
+            if(end < 0) {
+                // no line end in what is left of the block: the line goes on in the next one
+                if(whole == null) { whole = new char_buffer(); }
+                whole!!.append_range(block, start, ahead_count);
+                ahead_at = ahead_count;
+                continue;
             }
-            if(whole == null) { whole = new char_buffer(); }
-            for(i : _int64 = 0; i < count; i++) { whole!!.append_char(line[i]); }
-            if(ended) { break; }
+
+            ahead_at = end + 1;
+            if(whole == null) {
+                // the usual case: the whole line lies in the block
+                if(end > start && block[end - 1] == '\r') { end--; }
+                if(end == start) { return ""; }
+                return new string(block, start, end);
+            }
+            whole!!.append_range(block, start, end);
+            by_line_end = true;
+            break;
         }
-        return whole!!.to_string() ?: "";
+        if(by_line_end && whole!!.last() == '\r') { whole!!.drop_last(); }
+        return whole!!.build();
+    }
+
+    /** where the next "\n" is in block[from .. to - 1], or -1 (the VM looks: runtime interrupts/text_bytes.cpp) */
+    private def line_end(block: _int8[], from: _int64, to: _int64) : _int64 {
+        characters : _int8[] = block;
+        wanted : _int64 = '\n';
+        first : _int64 = from;
+        before : _int64 = to;
+        found : _int64 = 0;
+        asm {
+            pushl [characters]
+            loadl ebx, [wanted]
+            loadl ecx, [first]
+            loadl egx, [before]
+            int 0x71
+            smovr2 [found], ebx
+        }
+        return found;
+    }
+
+    /**
+     * What read_line() read ahead is given back: the stream stands again
+     * where the program has read up to. Before every write and every move.
+     * (A move is also what the C library wants between a read and a write.)
+     */
+    private def give_back_ahead() {
+        if(!was_reading) { return; }
+        usable().move(ahead_at - ahead_count, 1);
+        ahead_at = 0;
+        ahead_count = 0;
+        was_reading = false;
     }
 
     /** write all of `data` where the stream stands. Throws io_exception when it fails (the disk is full). */
@@ -139,6 +226,7 @@ class file_stream {
         to : open_file = usable();
         if(count > sizeof(data)) { count = sizeof(data); }
         if(count < 1) { return self; }
+        give_back_ahead();
         if(to.write(data, count) != count) { throw new io_exception("writing failed: " + name); }
         return self;
     }
@@ -157,10 +245,12 @@ class file_stream {
 
     /** where the stream stands: how many bytes from the beginning of the file */
     def position() : _int64 {
-        return usable().position();
+        return usable().position() - (ahead_count - ahead_at);
     }
 
     private def move(offset: _int64, from: _int64) {
+        give_back_ahead();
+        ended = false;
         if(!usable().move(offset, from)) {
             throw new io_exception("the stream cannot be moved there (" + offset + "): " + name);
         }
@@ -196,7 +286,8 @@ class file_stream {
 
     /** has a read run into the end of the file? (true only AFTER a read came back short) */
     def at_end() : bool {
-        return usable().at_end();
+        usable();
+        return ended;
     }
 
     /** write what is left and let go of the file. Closing twice does nothing. */
@@ -216,13 +307,6 @@ class file_stream {
 interface open_file {
     /** read up to `most` bytes into `into`; how many came (fewer at the end of the file), -1 when reading failed */
     def read(into: _int8[], most: _int64) : _int64;
-
-    /**
-     * Read on up to and with the next "\n", or until `into` is full; how many
-     * bytes came (0: the end of the file). A line longer than `into` comes in
-     * pieces, the last of which ends with the "\n".
-     */
-    def read_line_piece(into: _int8[]) : _int64;
 
     /** write the first `count` bytes of `from`; how many were written (fewer: it failed) */
     def write(from: _int8[], count: _int64) : _int64;
@@ -248,11 +332,9 @@ class disk_stream_hal : open_file {
         static def fclose(stream: pointer) : c_int;
         static def fread(into: _int8[], size: c_size, count: c_size, stream: pointer) : c_size;
         static def fwrite(from: _int8[], size: c_size, count: c_size, stream: pointer) : c_size;
-        static def fgets(into: _int8[], size: c_int, stream: pointer) : pointer;
         static def fflush(stream: pointer) : c_int;
         static def feof(stream: pointer) : c_int;
         static def ferror(stream: pointer) : c_int;
-        static def strlen(text: _int8[]) : c_size;
     }
 
     // where the stream stands, as a 64-bit number on every system (files over 2 GB)
@@ -283,11 +365,6 @@ class disk_stream_hal : open_file {
         got : _int64 = fread(into, 1, most, stream);
         if(got < most && ferror(stream) != 0) { return 0 - 1; }
         return got;
-    }
-
-    override def read_line_piece(into: _int8[]) : _int64 {
-        if(fgets(into, sizeof(into), stream) == 0) { return 0; }
-        return strlen(into);
     }
 
     override def write(from: _int8[], count: _int64) : _int64 {

@@ -449,21 +449,6 @@ class mock_disk_stream_hal : open_file {
         return got;
     }
 
-    override def read_line_piece(into: _int8[]) : _int64 {
-        if(closed || !reads || files.reading_fails()) { return 0; }
-        content : string = files.held(name);
-        got : _int64 = 0;
-        while(got < sizeof(into) - 1 && place < content.size()) {
-            ch : _int64 = content.data[place];
-            into[got] = ch;
-            got = got + 1;
-            place = place + 1;
-            if(ch == 10) { break; }
-        }
-        if(got == 0) { ended = true; }
-        return got;
-    }
-
     override def write(from: _int8[], count: _int64) : _int64 {
         if(closed || !writes) { return 0; }
         content : string = files.held(name);

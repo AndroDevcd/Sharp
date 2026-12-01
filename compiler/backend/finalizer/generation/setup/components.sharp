@@ -92,6 +92,26 @@ def component_value(g: generator, definition: type_definition, unit: source_unit
     return target;
 }
 
+/**
+ * The value of an injected field of a class that a test makes with
+ * `subject<t>()`: a call of the function the compiler wrote for the field
+ * (`sharp_field.filled_by`, compiler/components/subject_fields.sharp), which
+ * gives the stand-in of the subject being made - or, when none is being
+ * made, what the field's definition gives, as for any injected field. The
+ * function is handed the object being set up (`self` of init<C>): that is
+ * how it tells the subject from another object of the class made meanwhile.
+ */
+def subject_field_value(g: generator, field: sharp_field) : _int64 {
+    fill : sharp_function = field.filled_by!!;
+    if(fill.address < 0) { g.stop("the function that fills an injected field of a subject is not in the executable", field.unit, field.node); }
+    target : _int64 = g.temp_for(field.value_type!!);
+    g.line_of_node(field.unit, field.node);
+    arguments := new number_list();
+    arguments.add(g.self_slot);
+    g.b.call(target, fill, arguments, CALL_HOW_DIRECT);
+    return target;
+}
+
 /** `get<t>()`, `get("name", app)`: the object its definition gives */
 def get_component_value(g: generator, e: bound_get_component) : _int64 {
     return component_value(g, e.definition, e.unit, e.node);

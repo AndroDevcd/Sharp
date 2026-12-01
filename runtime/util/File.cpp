@@ -360,6 +360,19 @@ uInt File::getFileAttrs(string& path) {
     return 0;
 }
 
+/** `count` bytes as the whole content of the file `f`, written in one block; 0 when it worked */
+int File::write(const char *f, const char *bytes, size_t count)
+{
+    remove( f );
+    FILE *fp = fopen(f, "wb+");
+    if(fp == nullptr)
+        return 1;  // could not open file
+
+    size_t written = count > 0 ? fwrite(bytes, 1, count, fp) : 0;
+    bool closed = fclose(fp) == 0;
+    return written == count && closed ? 0 : 1;
+}
+
 int File::write(const char *f, string data)
 {
     try {

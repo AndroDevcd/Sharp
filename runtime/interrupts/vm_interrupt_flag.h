@@ -113,6 +113,11 @@ enum interrupt_flag
     OP_TEXT_PLUS_WHOLE = 0x6d,       // pop: a text; ebx: a whole number, ecx: 1 when it is unsigned; push: the text with its digits behind it (text_numbers.cpp)
     OP_TEXT_PLUS_DECIMAL = 0x6e,     // pop: a text; ebx: a decimal; push: the text with the number behind it, written the shortest way
     OP_PARSE_WHOLE = 0x6f,           // pop: a text; ecx: 1 it is a whole number (ebx), 2 one of more than 18 digits, 0 it is none
+    OP_TEXT_SAME = 0x70,             // pop: two texts; ecx: 1 when they hold the same characters (text_bytes.cpp)
+    OP_TEXT_FIND_CHAR = 0x71,        // pop: a text; ebx: a character, ecx: from, egx: up to (below 0: the end); ebx: where it is, or -1
+    OP_TEXT_FIND_TEXT = 0x72,        // pop: the text looked for, the text; ecx: from; ebx: where it is, or -1
+    OP_TEXT_HASH = 0x73,             // pop: a text; ebx: the number string.hash() gives
+    OP_TEXT_CASE = 0x74,             // top: a text, replaced by a copy (a string); ecx: 1 a-z become A-Z, 0 A-Z become a-z
     OP_ATOMIC_REFERENCE = 0x6c,      // pop: the objects of the operation, then the cell (an array of one object); ebx: the operation; push / ebx: the answer
 };
 

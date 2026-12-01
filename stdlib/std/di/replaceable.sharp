@@ -48,15 +48,20 @@ stable class replacements {
     // stand-ins a test has provided, newest last; and the one real object of each replaceable single
     private static given : list<object> = new list<object>();
     private static kept : list<object> = new list<object>();
+    private static guard : object = new _object_();     // protects both lists: the program asks from any thread
 
     /** put a stand-in in place: every replaceable<t> gives it from now on, until clear() */
     static def put(stand_in: object) {
-        given.add(stand_in);
+        lock(guard) {
+            given.add(stand_in);
+        }
     }
 
     /** take every stand-in away again (std.testing does this after each test) */
     static def clear() {
-        given.clear();
+        lock(guard) {
+            given.clear();
+        }
     }
 
     /** how many stand-ins are in place */
@@ -66,31 +71,43 @@ stable class replacements {
 
     /** the newest stand-in that is a t, or null */
     static def find<t>() : t? {
-        for(i : _int64 = given.size() - 1; i >= 0; i--) {
-            if(given.at(i) is t) {
-                return given.at(i) as t;
+        found : t? = null;
+        lock(guard) {
+            for(i : _int64 = given.size() - 1; i >= 0; i--) {
+                if(given.at(i) is t) {
+                    found = given.at(i) as t;
+                    break;
+                }
             }
         }
-        return null;
+        return found;
     }
 
     /** the real object of type t that a replaceable single made earlier, or null */
     static def kept_one<t>() : t? {
-        for(i : _int64 = 0; i < kept.size(); i++) {
-            if(kept.at(i) is t) {
-                return kept.at(i) as t;
+        found : t? = null;
+        lock(guard) {
+            for(i : _int64 = 0; i < kept.size(); i++) {
+                if(kept.at(i) is t) {
+                    found = kept.at(i) as t;
+                    break;
+                }
             }
         }
-        return null;
+        return found;
     }
 
     static def keep(real: object) {
-        kept.add(real);
+        lock(guard) {
+            kept.add(real);
+        }
     }
 
     /** forget the real objects too: the next request of a replaceable single makes a fresh one (a test that wants a clean start) */
     static def forget_kept() {
-        kept.clear();
+        lock(guard) {
+            kept.clear();
+        }
     }
 }
 
