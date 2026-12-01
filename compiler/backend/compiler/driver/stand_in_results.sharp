@@ -11,6 +11,7 @@ import (
     backend.types.typed_tree,
     backend.types.typed_tree.statements,
     backend.postprocessor.inheritance,
+    backend.stand_ins,
     backend.compiler.context,
     backend.compiler.conversions,
     backend.compiler.expressions
@@ -25,7 +26,7 @@ import (
  *      desk := mock<till>();
  *
  * The class the compiler writes for `mock<till>()` is source text
- * (frontend/syntax/tree/class_mocks.sharp), written before anything is
+ * (backend/stand_ins/mock_writer.sharp), written before anything is
  * analysed - and what `total` gives back is known only after. So that
  * function is written without a type too, with every answer a mock can give
  * side by side:
@@ -37,7 +38,7 @@ import (
  *          mock_state!!.mock_text("total", ...),           3   a text
  *          mock_state!!.mock_object("total", ...),         4   any other object
  *          new int(mock_state!!.mock_number("total", ...)),        5 ...   a number object, one for each
- *          new long(mock_state!!.mock_number("total", ...)), ...);         number class (mock_number_classes)
+ *          new long(mock_state!!.mock_number("total", ...)), ...);         number class (number_classes)
  *
  * `mock_inferred` is no function: it only holds the five. Here, when the
  * body of that function is analysed, the real `total` is analysed first
@@ -61,7 +62,7 @@ import (
  *              (a number that may be null, a function value)
  */
 
-/** the name that holds the answers (class_mocks.sharp writes it) */
+/** the name that holds the answers (mock_writer.sharp writes it) */
 const STAND_IN_ANSWERS : string = "mock_inferred";
 
 /** is `function` a stand-in's function written with its answers side by side? */
@@ -139,7 +140,7 @@ def analyse_stand_in_result(context: analysis_context, function: sharp_function)
 
     if(result.kind == RT_CLASS && result.is_array == 0 && result.is_nullable == 0 && result.class_of!!.module.name == "std") {
         // `def total() := count * 2;` is a `long`: the number object is made from the number the mock answers with
-        classes : list<string> = mock_number_classes();
+        classes : list<string> = number_classes();
         for(k : _int64 = 0; k < classes.size(); k++) {
             if(classes.at(k) == result.class_of!!.name) {
                 return new bound_return(context.unit, node, analyse_converted(context, stand_in_answer(context, function, 5 + k), result, purpose));

@@ -71,9 +71,17 @@ import ( std.di, std.io )
  *                  same name - runs exactly the bodies it runs in a program
  *                  without the mock.
  *
- * WHICH t IS MEANT when two modules have one of that name: the one the
- * place that writes mock<t>() would mean by `t` - its own module's, else an
- * imported one's. mock<shop#gateway>() names the module.
+ * WHICH t IS MEANT: exactly what the name means where mock<t>() is written,
+ * as for any other use of a type there - the file's own module before the
+ * modules it imports, a module named in front (mock<shop#gateway>()), an
+ * alias, a class inside a class (mock<outer.inner>()).
+ *
+ * WHAT IS ABOVE t IS FOLLOWED with its type arguments: a class
+ * `label base holder<string>` is stood in for with holder's functions taking
+ * a string, an interface `texts : source<string>` with source's. (Not
+ * followed: what is above a class that has type parameters itself and
+ * hands them on, `class a<t> base holder<t>` - those functions run as
+ * written.)
  *
  * subject<t>() makes the class under test with every field it injects
  * mocked this way: subject.sharp.

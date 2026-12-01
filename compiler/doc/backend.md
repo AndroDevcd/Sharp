@@ -3554,6 +3554,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0714` | a `const` variable or field is assigned outside the place that gives it its value (0.5.16; it was W1021) |
 | `E0715` | an injected field or variable (`inject x : t;`) is assigned: its value is the component's (assignment_targets.sharp) |
 | `E0716` | `mock<t>()` of a class: a function written without a result type (`def f() := value;`) gives something no mock can answer with - a number that may be null, a function value (driver/stand_in_results.sharp) |
+| `E0717` | `mock<t>()` / `subject<t>()`: the class for it cannot be written - t is no class or interface (a subject: no class, or no constructor to call), a function of t has type parameters or gives back a function value, or t is only known inside an instance of a generic function (backend/stand_ins/stand_ins.sharp, expressions/calls/stand_in_calls.sharp) |
 | `E0720` | `null` given to a non-nullable type [EF] |
 | `E0721` | a value that may be null given to a non-nullable type [EF] |
 | `E0722` | `.member` or `.call()` on a value that may be null [EF, CO] |

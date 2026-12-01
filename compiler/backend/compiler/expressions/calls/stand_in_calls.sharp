@@ -1,0 +1,117 @@
+mod backend.compiler.expressions.calls;
+
+import (
+    std.io,
+    frontend.lexer,
+    frontend.syntax.tree,
+    frontend.diagnostics,
+    backend.stand_ins,
+    backend.postprocessor.generics,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system,
+    backend.types.typed_tree,
+    backend.compiler.context,
+    backend.compiler.conversions,
+    backend.compiler.names,
+    backend.compiler.overloads,
+    backend.compiler.expressions
+)
+
+/**
+ * mock<T>() AND subject<T>(...) WHERE THEY ARE CALLED
+ *
+ *      store := mock<note_store>();
+ *      ride := subject<car>("red");
+ *
+ * Both are built-ins, like `get<t>()`: no function of that name is declared
+ * anywhere. The class that makes the object was written before the program
+ * was declared (backend/stand_ins/stand_ins.sharp), in the module of T,
+ * under a name made from T's:
+ *
+ *      mock<note_store>()          mock_of_note_store.mock_made()
+ *      mock<store<order>>()        mock_of_store<order>.mock_made()
+ *      subject<car>("red")         subject_of_car.subject_made("red")
+ *
+ * Here T is a resolved type - the same one every other use of the name in
+ * that place has, whatever module, alias or type argument it took to get
+ * there - and the call becomes an ordinary call of that static function.
+ * The arguments of `subject<T>(...)` are the constructor's: the function is
+ * chosen among the `subject_made` of the class, one for each constructor.
+ *
+ * `mock<T>(x)` with an argument is not the built-in (a mock is made from
+ * nothing), and neither is `x.mock<T>()` or `new mock<T>()`: those are a
+ * function and a class of the program.
+ *
+ *      E0717   T is no class or interface, or no class was written for it
+ *              (a T that is only known in an instance of a generic function)
+ */
+
+/** is this call written like one of the two built-ins? */
+def is_stand_in_call(name: string, type_arguments: list<resolved_type>?, arguments: list<call_argument>) : _int64 {
+    if(type_arguments == null || type_arguments!!.size() != 1) { return 0; }
+    if(name == SUBJECT_WORD) { return 1; }
+    return name == MOCK_WORD && arguments.size() == 0;
+}
+
+/** the class written for `mock<T>()` or `subject<T>()` of `declared`; null when none was */
+def written_stand_in_of(declared: sharp_class, is_subject: _int64) : sharp_class? {
+    wanted : string = is_subject == 1 ? subject_class_name(declared) : mock_class_name(declared);
+    classes := declared.module.classes;
+    for(i : _int64 = 0; i < classes.size(); i++) {
+        if(classes.at(i).owner == null && classes.at(i).name == wanted) { return classes.at(i); }
+    }
+    return null;
+}
+
+/** `mock<T>()` / `subject<T>(arguments)` at `node`, with T resolved */
+def call_stand_in_maker(context: analysis_context, name: string, type: resolved_type, arguments: list<call_argument>,
+                        node: _int64, name_node: _int64) : bound_expression {
+    is_subject : _int64 = name == SUBJECT_WORD;
+    if(type.kind == RT_ERROR) { return failed_call(context, node, null, arguments); }
+
+    named : sharp_class? = null;
+    if(type.kind == RT_CLASS && type.is_array == 0) { named = type.class_of; }
+    if(named == null || (named!!.kind != D_CLASS && named!!.kind != D_INTERFACE)) {
+        d := problem_over(context, "E0717", "`" + name + "<...>()` takes a class or an interface, and `" + type.to_text() + "` is neither", name_node);
+        d.with_label("not a class or an interface");
+        d.with_note("the compiler writes a class that stands in for the one named; a number, an enum, an array or a function value has no functions to stand in for");
+        report(context, d);
+        return failed_call(context, node, null, arguments);
+    }
+
+    holder : sharp_class? = written_stand_in_of(named!!.written, is_subject);
+    if(holder == null) {
+        // (the declarations had mistakes, so nothing was written: those mistakes are the message)
+        if(context.prog.stand_ins_not_written == 0) {
+            d := problem_over(context, "E0717", "no class was written for `" + name + "<" + type.to_text() + ">()`", name_node);
+            d.with_label("the type is only known here, in an instance of a generic class or function");
+            d.with_note("the class is written from the places that NAME the type: `" + name + "<" + named!!.written.name + ">()`");
+            d.with_help("ask for it once with the class named, or hand the " + (is_subject == 1 ? "subject" : "mock") + " in from the code that knows the type");
+            report(context, d);
+        }
+        return failed_call(context, node, null, arguments);
+    }
+
+    made : sharp_class = holder!!;
+    if(holder!!.type_parameters.size() > 0) {
+        type_node : _int64 = only_type_argument(context.tree, name_node);
+        if(named!!.type_arguments == null || type_node < 0) { return failed_call(context, node, null, arguments); }
+        instance := instantiate(context.prog, holder!!, named!!.type_arguments!!, written_type_at(context, type_node),
+                                context.environment, context.session.problems);
+        if(instance == null) { return failed_call(context, node, null, arguments); }
+        made = instance!!;
+    }
+
+    member := new lookup_result();
+    find_class_member(context.prog, made, is_subject == 1 ? "subject_made" : "mock_made", member);
+    if(member.kind != FOUND_FUNCTIONS) { return failed_call(context, node, null, arguments); }
+
+    search := new call_search();
+    bound := call_in_scope(context, member.functions!!, arguments, null, made, null, 0, node, name_node, name, search);
+    if(bound != null) { return bound!!; }
+
+    // subject<car>(...) with arguments that no constructor of car takes
+    report_rejected(context, search, name + "<" + named!!.written.name + ">", name_node, arguments);
+    return failed_call(context, node, null, arguments);
+}

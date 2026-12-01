@@ -25,6 +25,7 @@ import (
     backend.compiler.obfuscation,
     backend.compiler.program,
     backend.preprocessor,
+    backend.stand_ins,
     std.io.coroutines,
     backend.types.declarations,
     backend.types.program,
@@ -233,27 +234,54 @@ def exec_runtime(files: list<string>) : int {
         progress("parsed " + units.size() + " file(s), no errors");
     }
 
-    // ---- mock<T>(): the classes it asked for are written out and join the program as units of
-    //      their own (frontend/syntax/tree/mocks.sharp). One that cannot be written says why.
-    mock_units := make_mock_units(units);
-    mock_problems : decimal = 0;
-    foreach(mock_unit in mock_units) {
-        if(mock_unit.parsed == null) {
-            mock_problems += print_unit_errors(mock_unit);
-        } else if(!mock_unit.is_good()) {
-            mock_problems += print_within_limit(mock_unit.parsed!!.errors, options.max_errors as _int64);
+    // ---- mock<T>() and subject<T>(...): built-ins that need a class written for them, FROM the
+    //      program's declarations. So a program that asks for one is declared a first time here,
+    //      without those classes; they are written out and join the program as units of their own
+    //      (backend/stand_ins/stand_ins.sharp). A program that asks for neither skips all of this.
+    stand_ins_missing : _int64 = 0;
+    asks := find_stand_in_asks(units);
+    if(asks.size() > 0) {
+        first_found := new list<diagnostic>();
+        declared_first := pre_process(units, first_found);
+        process_imports(declared_first, first_found);
+        resolve_type_names(declared_first, first_found);
+        check_classes(declared_first, first_found);
+        if(count_errors(first_found) == 0) { resolve_members(declared_first, first_found); }
+
+        if(count_errors(first_found) > 0) {
+            // mistakes in the declarations: the compile proper below reports them, and nothing is written
+            stand_ins_missing = 1;
+        } else {
+            stand_in_units := write_stand_ins(declared_first, asks, first_found);
+            if(count_errors(first_found) > 0) {
+                // (only what could not be written: every warning of this first time is given again below)
+                not_written := new list<diagnostic>();
+                foreach(problem in first_found) {
+                    if(problem.code == "E0717") { not_written.add(problem); }
+                }
+                print_within_limit(not_written, options.max_errors as _int64);
+                println("" + (count_errors(not_written) as _int64) + " error(s)");
+                return 1;
+            }
+            stand_in_problems : decimal = 0;
+            foreach(stand_in_unit in stand_in_units) {
+                if(!stand_in_unit.is_good()) {
+                    stand_in_problems += print_within_limit(stand_in_unit.parsed!!.errors, options.max_errors as _int64);
+                }
+                units.add(stand_in_unit);
+            }
+            if(stand_in_problems > 0) {
+                println("" + (stand_in_problems as _int64) + " error(s)");
+                return 1;
+            }
         }
-        units.add(mock_unit);
-    }
-    if(mock_problems > 0) {
-        println("" + (mock_problems as _int64) + " error(s)");
-        return 1;
     }
 
     // ---- names: what every file declares, and what every type name means
     found := new list<diagnostic>();
     stage_started = now_ms();
     whole_program := pre_process(units, found);
+    whole_program.stand_ins_not_written = stand_ins_missing;
     // whose code each file is - the program's, its tests', a library's: which `main` the program
     // starts at (backend/compiler/program/main_function.sharp)
     whole_program.tests_folder = options.tests_dir;

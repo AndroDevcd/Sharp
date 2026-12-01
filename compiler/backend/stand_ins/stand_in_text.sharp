@@ -1,0 +1,249 @@
+mod backend.stand_ins;
+
+import (
+    std.io,
+    frontend.syntax.tree,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system
+)
+
+/**
+ * THE TEXT OF NAMES AND TYPES IN A CLASS THE COMPILER WRITES
+ *
+ * A class written for mock<T>() or subject<T>() is source text that is
+ * parsed like a file (stand_ins.sharp). Everything it names is read from the
+ * compiler's DECLARATIONS, and written so that it means the same wherever it
+ * stands: every class with its module in front.
+ *
+ *      std#string      std#list<std#string>?       shop#store<shop#order>
+ *
+ * So the written class needs no import and cannot take one name for
+ * another - also when a function it stands in for comes from a class above,
+ * declared in another module with other imports.
+ *
+ * TWO SOURCES FOR A TYPE, and which one is used:
+ *
+ *   - the RESOLVED type, for a member of a real class (one without type
+ *     parameters, or an instance such as `holder<money>` above the class): it
+ *     is what the member is there, with every type parameter filled in. Its
+ *     canonical text (`resolved_type.key`) is the source text wanted.
+ *   - the WRITTEN type, for a member of a class as written WITH type
+ *     parameters: nothing is filled in there (`list<t>` is "some list"), so
+ *     the written type is printed, each name by what it was found to mean.
+ */
+
+// ------------------------------------------------------------------ names
+
+/** `mock_of_` or `subject_of_` and the class's name; a class inside another is `outer_inner` */
+def stand_in_class_name(front: string, declared: sharp_class) : string {
+    made := new string_builder(front);
+    chars : _int8[]? = declared.written.qualified_name().data;
+    if(chars != null) {
+        for(i : _int64 = 0; i < sizeof(chars!!); i++) {
+            if(chars!![i] == '.') { made.append_char('_'); }
+            else { made.append_char(chars!![i]); }
+        }
+    }
+    return made.build();
+}
+
+/** the class as written by the compiler for mock<T>() of `declared` */
+def mock_class_name(declared: sharp_class) : string { return stand_in_class_name("mock_of_", declared); }
+
+/** ... for subject<T>() of `declared` */
+def subject_class_name(declared: sharp_class) : string { return stand_in_class_name("subject_of_", declared); }
+
+/** ... and the class with the functions that fill the injected fields of `declared` */
+def fill_class_name(declared: sharp_class) : string { return stand_in_class_name("subject_fill_of_", declared); }
+
+/** `module#name` - or the name alone for a file that names no module */
+def in_module(module: sharp_module, name: string) : string {
+    if(sizeof(module.name.data) == 0) { return name; }
+    return module.name + "#" + name;
+}
+
+/** the `mod name;` line of the unit a class of `module` is written in */
+def module_line(module: sharp_module) : string {
+    if(sizeof(module.name.data) == 0) { return ""; }
+    return "mod " + module.name + ";\n\n";
+}
+
+// ------------------------------------------------------------------ type parameters
+
+/** `<t, u base shape>`: the type parameters of a class as its stand-in declares them ("" when it has none) */
+def type_parameters_declared(declared: sharp_class) : string {
+    if(declared.type_parameters.size() == 0) { return ""; }
+    text := new string_builder("<");
+    for(i : _int64 = 0; i < declared.type_parameters.size(); i++) {
+        parameter := declared.type_parameters.at(i);
+        if(i > 0) { text.append(", "); }
+        text.append(parameter.name);
+        if(parameter.constraint != null) { text.append(" base " + written_source(parameter.constraint!!)); }
+    }
+    text.append(">");
+    return text.build();
+}
+
+/** `<t, u>`: the same parameters handed on as type arguments ("" when there are none) */
+def type_parameters_handed_on(declared: sharp_class) : string {
+    if(declared.type_parameters.size() == 0) { return ""; }
+    text := new string_builder("<");
+    for(i : _int64 = 0; i < declared.type_parameters.size(); i++) {
+        if(i > 0) { text.append(", "); }
+        text.append(declared.type_parameters.at(i).name);
+    }
+    text.append(">");
+    return text.build();
+}
+
+/** the class itself as a type, inside its own stand-in: `shop#store<t>` */
+def class_as_written(declared: sharp_class) : string {
+    return declared.full_name() + type_parameters_handed_on(declared);
+}
+
+// ------------------------------------------------------------------ types
+
+/** a WRITTEN type as source that means the same in every file */
+def written_source(type: sharp_type) : string {
+    text := new string_builder("");
+    if(type.form == TYPE_NIL) {
+        text.append("nil");
+    } else if(type.form == TYPE_NATIVE) {
+        text.append(native_name(type.native_kind));
+    } else if(type.form == TYPE_FUNCTION) {
+        text.append("(");
+        for(i : _int64 = 0; i < type.parameters.size(); i++) {
+            if(i > 0) { text.append(", "); }
+            text.append(written_source(type.parameters.at(i)));
+        }
+        text.append(")(");
+        if(type.result != null) { text.append(written_source(type.result!!)); }
+        text.append(")");
+    } else {
+        if(type.declaration != null && type.declaration!!.kind == D_TYPE_PARAMETER) {
+            text.append(type.declaration!!.name);
+        } else if(type.declaration != null) {
+            text.append(type.declaration!!.full_name());
+        } else if(type.node >= 0) {
+            text.append(written_name(type.unit, type.node));
+        } else {
+            text.append("object");
+        }
+        if(type.arguments.size() > 0) {
+            text.append("<");
+            for(i : _int64 = 0; i < type.arguments.size(); i++) {
+                if(i > 0) { text.append(", "); }
+                text.append(written_source(type.arguments.at(i)));
+            }
+            text.append(">");
+        }
+    }
+    if(type.is_array == 1) { text.append("[]"); }
+    if(type.is_nullable == 1) { text.append("?"); }
+    if(type.has_nullable_items == 1) { text.append("?"); }
+    return text.build();
+}
+
+/** is every part of a resolved type known - no type parameter in it? */
+def is_known_type(type: resolved_type?) : _int64 {
+    if(type == null) { return 0; }
+    return type!!.kind != RT_TYPE_PARAMETER && type!!.kind != RT_ERROR && type!!.is_open_type == 0;
+}
+
+/**
+ * A type as source: the resolved one when it is known, else the written
+ * one (the top of this file). "object" when there is neither.
+ */
+def type_source(resolved: resolved_type?, written: sharp_type?) : string {
+    if(is_known_type(resolved) == 1) { return resolved!!.key(); }
+    if(written != null) { return written_source(written!!); }
+    if(resolved != null && resolved!!.kind == RT_TYPE_PARAMETER && resolved!!.parameter != null) { return resolved!!.key(); }
+    return "object";
+}
+
+/** a type's text without the `?` that says it may be null: what a cast and a `new` name */
+def without_null_mark(text: string) : string {
+    chars : _int8[]? = text.data;
+    if(chars == null) { return text; }
+    length : _int64 = sizeof(chars!!);
+    if(length == 0 || chars!![length - 1] != '?') { return text; }
+    // (`t[]??`: the last `?` is the items'; the one for the array itself is taken)
+    made := new string_builder("");
+    for(i : _int64 = 0; i < length - 1; i++) { made.append_char(chars!![i]); }
+    return made.build();
+}
+
+/** `name: type, name: type` - the parameters of a function as a stand-in declares them */
+def parameters_source(function: sharp_function) : string {
+    text := new string_builder("");
+    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+        parameter := function.parameters.at(i);
+        if(i > 0) { text.append(", "); }
+        text.append(parameter.name + ": " + type_source(parameter.value_type, parameter.type));
+    }
+    return text.build();
+}
+
+/** `name, name` - the same parameters handed on in a call */
+def parameters_handed_on(function: sharp_function) : string {
+    text := new string_builder("");
+    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+        if(i > 0) { text.append(", "); }
+        text.append(function.parameters.at(i).name);
+    }
+    return text.build();
+}
+
+/**
+ * A name for a local of a written function that none of its parameters has:
+ * `wanted`, with an underscore added for as long as a parameter is called
+ * that. (The written body must not hide a parameter it is about to hand on.)
+ */
+def name_no_parameter_has(function: sharp_function, wanted: string) : string {
+    name : string = wanted;
+    taken : _int64 = 1;
+    while(taken == 1) {
+        taken = 0;
+        for(i : _int64 = 0; i < function.parameters.size(); i++) {
+            if(function.parameters.at(i).name == name) { taken = 1; }
+        }
+        if(taken == 1) { name = name + "_"; }
+    }
+    return name;
+}
+
+// ------------------------------------------------------------------ what a type is, for a mock's answer
+
+/** the class a type names, with or without type arguments known; null for everything else */
+def class_named_by(type: resolved_type) : sharp_class? {
+    if(type.is_array == 1) { return null; }
+    if(type.kind == RT_CLASS) { return type.class_of!!.written; }
+    // `list<t>` in a class as written: "some list"
+    if(type.kind == RT_TYPE_PARAMETER && type.parameter == null && type.class_of != null) { return type.class_of!!.written; }
+    return null;
+}
+
+/** is `declared` the class `name` of the module `std` itself? */
+def is_std_class(declared: sharp_class?, name: string) : _int64 {
+    return declared != null && declared!!.owner == null && declared!!.module.name == "std" && declared!!.name == name;
+}
+
+/** the number classes of the library (an object that holds a number) */
+def number_classes() : list<string> {
+    classes := new list<string>();
+    classes.add("int");     classes.add("long");    classes.add("short");   classes.add("double");
+    classes.add("uint");    classes.add("ulong");   classes.add("ushort");
+    classes.add("char");    classes.add("uchar");   classes.add("byte");
+    return classes;
+}
+
+/** is `declared` one of the number classes of the module `std`? */
+def is_number_class(declared: sharp_class?) : _int64 {
+    if(declared == null || declared!!.owner != null || declared!!.module.name != "std") { return 0; }
+    classes : list<string> = number_classes();
+    for(i : _int64 = 0; i < classes.size(); i++) {
+        if(classes.at(i) == declared!!.name) { return 1; }
+    }
+    return 0;
+}

@@ -1,0 +1,249 @@
+mod suite.library.testing.subject_typed;
+
+import (
+    std.io,
+    std.testing,
+    std.di,
+    suite.library.testing.edge_shop
+)
+
+/**
+ * std.testing: what mock<t>() and subject<t>() can do because the compiler
+ * writes their classes from its DECLARATIONS (compiler backend/stand_ins) -
+ * each a case the earlier writer, which read source text, refused or got
+ * wrong.
+ *
+ *      above           the class above has type arguments; the interface
+ *                      extended has; the class above is in another module
+ *      names           T through an alias, T a class inside a class
+ *      subjects        subject<t>() of a class with type parameters
+ *      signatures      parameters named like the writer's own words; a bool
+ *                      and a number that may be null
+ */
+
+class typed_work {
+    static boxes_made : _int64 = 0;
+    static parts_made : _int64 = 0;
+}
+
+// ---------------------------------------------------------------- above
+
+class typed_holder<t> {
+    private kept : t? = null;
+    def keep(item: t) { kept = item; }
+    def held() : t? { return kept; }
+    def filled() : bool { return kept != null; }
+}
+
+/** its functions `keep` and `held` are the holder's, with `string` for t */
+class typed_label base typed_holder<string> {
+    def shown() : string { return "label"; }
+}
+
+interface typed_source<t> {
+    def next() : t?;
+    def left() : _int64;
+}
+
+/** extends an interface WITH a type argument */
+interface typed_texts : typed_source<string> {
+    def language() : string;
+}
+
+/** a class of this module on top of a class of another: `sell` takes what the shop's file says */
+class typed_stall base suite.library.testing.edge_shop#shop_till {
+    def open() : bool { return true; }
+}
+
+// ---------------------------------------------------------------- names
+
+alias typed_label as typed_tag;
+
+class typed_outer {
+    class typed_inner {
+        def depth() : _int64 { return 2; }
+    }
+    def inner() : typed_inner { return new typed_inner(); }
+}
+
+// ---------------------------------------------------------------- subjects
+
+class typed_part {
+    typed_part() { typed_work.parts_made = typed_work.parts_made + 1; }
+    def weight() : _int64 { return 5; }
+}
+
+/** a class with a type parameter that injects - one field's type uses the parameter */
+class typed_box<t> {
+    inject part : typed_part;
+    inject inside : typed_holder<t>;
+    label : string = "";
+
+    typed_box(label: string) {
+        self->label = label;
+        typed_work.boxes_made = typed_work.boxes_made + 1;
+    }
+
+    def weighs() : _int64 { return part.weight() + (inside.filled() ? 1 : 0); }
+    def put(item: t) { inside.keep(item); }
+}
+
+component typed_parts {
+    factory { new typed_part() }
+    factory { new typed_holder<string>() }
+    factory { new typed_holder<typed_part>() }
+}
+
+// ---------------------------------------------------------------- signatures
+
+class typed_desk {
+    /** parameters with the names the written class uses for its own locals */
+    def take(args: string, sharp_mock_args: _int64, made: string) : string { return args + made; }
+    def turn(on: bool) : bool { return on; }
+    def level() : _int64? { return 4; }
+    def ready() : bool? { return true; }
+    def anything() : object { return "real"; }
+}
+
+/** a constructor whose parameters are named like the maker's locals */
+class typed_crate {
+    inject part : typed_part;
+    made : string = "";
+    parts : _int64 = 0;
+
+    typed_crate(made: string, parts: _int64, sharp_subject_made: _int64) {
+        self->made = made;
+        self->parts = parts;
+    }
+}
+
+def subject_typed_tests() {
+    tests("subject_typed") {
+        tests("above") {
+            test("the class above has a type argument: its functions take and give that type") {
+                tag := mock<typed_label>();
+                tag.keep("price");
+                verify { tag.keep("price"); }.once();
+                expect_null(tag.held());
+                given { tag.held(); }.returns("sale");
+                expect(tag.held()!!).should_be("sale");
+                expect_false(tag.filled());
+                expect(tag.shown()).should_be("");
+            };
+            test("... and the real class is as it was") {
+                tag := new typed_label();
+                tag.keep("price");
+                expect(tag.held()!!).should_be("price");
+                expect_true(tag.filled());
+            };
+            test("an interface that extends one with a type argument: every function is there") {
+                feed := mock<typed_texts>();
+                expect_null(feed.next());
+                given { feed.next(); }.returns("word");
+                given { feed.left(); }.returns(2);
+                given { feed.language(); }.returns("en");
+                expect(feed.next()!!).should_be("word");
+                expect(feed.left()).should_be(2);
+                expect(feed.language()).should_be("en");
+            };
+            test("the class above is in another module: its functions are stood in for with its own types") {
+                stall := mock<typed_stall>();
+                expect_false(stall.sell(30));
+                expect(stall.pays_through()).should_be("");
+                given { stall.sell(30); }.returns(true);
+                expect_true(stall.sell(30));
+                expect_false(stall.open());
+                expect_true(new typed_stall().open());
+            };
+        };
+
+        tests("names") {
+            test("T through an alias is the class the alias stands for") {
+                tag := mock<typed_tag>();
+                expect_true(tag is typed_label);
+                given { tag.shown(); }.returns("aliased");
+                expect(tag.shown()).should_be("aliased");
+            };
+            test("T a class inside a class") {
+                nested := mock<typed_outer.typed_inner>();
+                expect(nested.depth()).should_be(0);
+                given { nested.depth(); }.returns(9);
+                expect(nested.depth()).should_be(9);
+                expect(new typed_outer().inner().depth()).should_be(2);
+            };
+        };
+
+        tests("subjects") {
+            test("a class with a type parameter: made by its constructor, its injected fields mocks") {
+                before_boxes : _int64 = typed_work.boxes_made;
+                before_parts : _int64 = typed_work.parts_made;
+                box := subject<typed_box<string>>("fragile");
+                expect(box.label).should_be("fragile");
+                expect(typed_work.boxes_made - before_boxes).should_be(1);
+                expect(typed_work.parts_made - before_parts).named("no real part was made").should_be(0);
+                expect_true(box.part is mock_holder);
+                expect_true(box.inside is mock_holder);
+            };
+            test("the field whose type uses the parameter is a mock of that instance") {
+                box := subject<typed_box<string>>("fragile");
+                given { box.part.weight(); }.returns(10);
+                given { box.inside.filled(); }.returns(true);
+                expect(box.weighs()).should_be(11);
+                box.put("glass");
+                verify { box.inside.keep("glass"); }.once();
+            };
+            test("another type argument is another subject, with mocks of its own types") {
+                box := subject<typed_box<typed_part>>("spare");
+                expect_true(box.inside is typed_holder<typed_part>);
+                expect_true(box.inside is mock_holder);
+                expect(box.weighs()).should_be(0);
+            };
+            test("made the ordinary way it is filled from the component") {
+                box := new typed_box<string>("plain");
+                expect_false(box.part is mock_holder);
+                expect(box.weighs()).should_be(5);
+                box.put("x");
+                expect(box.weighs()).should_be(6);
+            };
+            test("constructor parameters named like the maker's own words") {
+                crate := subject<typed_crate>("oak", 3, 0);
+                expect(crate.made).should_be("oak");
+                expect(crate.parts).should_be(3);
+                expect_true(crate.part is mock_holder);
+            };
+        };
+
+        tests("signatures") {
+            test("parameters named like the written class's own words") {
+                desk := mock<typed_desk>();
+                given { desk.take("a", 1, "b"); }.returns("taken");
+                expect(desk.take("a", 1, "b")).should_be("taken");
+                expect(desk.take("a", 2, "b")).should_be("");
+                verify { desk.take("a", 1, "b"); }.once();
+            };
+            test("a bool as an argument is told apart") {
+                desk := mock<typed_desk>();
+                given { desk.turn(true); }.returns(true);
+                expect_true(desk.turn(true));
+                expect_false(desk.turn(false));
+                verify { desk.turn(true); }.once();
+                verify { desk.turn(false); }.once();
+            };
+            test("a number and a bool that may be null: null, or what a given says") {
+                desk := mock<typed_desk>();
+                expect_true(desk.level() == null);
+                expect_true(desk.ready() == null);
+                given { desk.level(); }.returns(7);
+                given { desk.ready(); }.returns(1);
+                expect(desk.level()!!).should_be(7);
+                expect_true(desk.ready()!!);
+            };
+            test("`object` as a result: null, or the object given") {
+                desk := mock<typed_desk>();
+                expect_null(desk.anything());
+                given { desk.anything(); }.returns("given");
+                expect_true(desk.anything() is string);
+            };
+        };
+    };
+}

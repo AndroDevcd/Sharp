@@ -10,8 +10,8 @@ import com.intellij.psi.tree.IElementType
  * something special only WHERE THEY STAND:
  *
  *   built-in calls   `mock<note_store>()`, `subject<car>("red")` - the compiler
- *                    writes classes for them (compiler/frontend/syntax/tree/
- *                    mocks.sharp, subjects.sharp). Only the word directly
+ *                    writes classes for them (compiler/backend/stand_ins/
+ *                    stand_ins.sharp). Only the word directly
  *                    followed by `<name>(` counts, and not after `new`:
  *                    `class x base mock`, a variable named mock and a class of
  *                    the program named subject (`new subject<int>()`) stay
@@ -138,7 +138,7 @@ object SharpBuiltInWords {
 
     /**
      * Does `word<name>(` stand here, and not behind `new`? That is what the compiler takes for the
-     * built-in (expand_mock_calls, mocks.sharp): `new subject<int>()` makes a class of the program.
+     * built-in (find_stand_in_asks, backend/stand_ins): `new subject<int>()` makes a class of the program.
      * The name may have its module in front (`shop#gateway`) and type arguments of its own
      * (`store<order>`).
      */

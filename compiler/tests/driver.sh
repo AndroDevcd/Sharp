@@ -453,17 +453,25 @@ compile one_library.txt -P one_library -j 1 -stdlib "$LIBRARY"
 if [ "$("$SHARP" one_library/build/outputs/one_library 2>&1 | head -1)" = "built with the second one" ]; then pass
 else fail "one_library" "settings.json's standard_library did not take the place of the command line's:" "$(head -3 one_library.txt)"; fi
 
-# ---- mock<t>() OF A CLASS and subject<t>() (frontend/syntax/tree/class_mocks.sharp, subjects.sharp): what cannot
-# be written is SAID, with the name of what stands in the way - never skipped, never a wrong class.
+# ---- mock<t>() and subject<t>() (backend/stand_ins): what cannot be written is SAID, as an error at the
+# place that asks, with the name of what stands in the way - never skipped, never a wrong class.
 # (what CAN be written - a class with type parameters, a function without a written result type, a class
 #  of one name in two modules - is run in the suite: tests/suite/library/testing/subject_edges.sharp)
-cat > src/subject_generic.sharp <<'EOF'
+# what a mock is asked of must be a class or an interface
+cat > src/mock_enum.sharp <<'EOF'
 mod main;
 import ( std.testing )
-class holder<t> { def held() : _int64 { return 1; } }
-def main(args: string[]) { tests("m") { test("t") { made := subject<holder<string>>(); }; }; finish_tests(); }
+enum colour { red, green }
+def main(args: string[]) { tests("m") { test("t") { made := mock<colour>(); }; }; finish_tests(); }
 EOF
-refused subject_generic "is a class with type parameters, and subject<...>() cannot" src/subject_generic.sharp -j 1 -stdlib "$LIBRARY"
+refused mock_enum "E0717" src/mock_enum.sharp -j 1 -stdlib "$LIBRARY"
+grep -q "takes a class or an interface" mock_enum.txt && pass || fail "mock_enum" "E0717 does not say what mock<...>() takes:" "$(head -3 mock_enum.txt)"
+cat > src/mock_number.sharp <<'EOF'
+mod main;
+import ( std.testing )
+def main(args: string[]) { tests("m") { test("t") { made := mock<_int64>(); }; }; finish_tests(); }
+EOF
+refused mock_number "takes a class or an interface" src/mock_number.sharp -j 1 -stdlib "$LIBRARY"
 # a function without a written result type whose value is nothing a mock can answer with: E0716, at the function
 cat > src/mock_no_answer.sharp <<'EOF'
 mod main;
@@ -473,14 +481,14 @@ def main(args: string[]) { tests("m") { test("t") { made := mock<gauge>(); }; };
 EOF
 refused mock_no_answer "E0716" src/mock_no_answer.sharp -j 1 -stdlib "$LIBRARY"
 grep -q "cannot stand in for .gauge.read." mock_no_answer.txt && pass || fail "mock_no_answer" "E0716 does not name the function:" "$(head -3 mock_no_answer.txt)"
-cat > src/mock_generic_parent.sharp <<'EOF'
+# a function that gives back a function value: a mock has nothing it could cast to one
+cat > src/mock_function_value.sharp <<'EOF'
 mod main;
 import ( std.testing )
-interface source<t> { def next() : t?; }
-interface texts : source<string> { def left() : _int64; }
-def main(args: string[]) { tests("m") { test("t") { made := mock<texts>(); }; }; finish_tests(); }
+class gauge { def reader() : ()(_int64) { return { -> (_int64) return 1; }; } }
+def main(args: string[]) { tests("m") { test("t") { made := mock<gauge>(); }; }; finish_tests(); }
 EOF
-refused mock_generic_parent "an interface with type arguments" src/mock_generic_parent.sharp -j 1 -stdlib "$LIBRARY"
+refused mock_function_value "gives back a function value" src/mock_function_value.sharp -j 1 -stdlib "$LIBRARY"
 cat > src/mock_generic_function.sharp <<'EOF'
 mod main;
 import ( std.testing )
@@ -488,12 +496,14 @@ class gauge { def read<t>(x: t) : _int64 { return 12; } }
 def main(args: string[]) { tests("m") { test("t") { made := mock<gauge>(); }; }; finish_tests(); }
 EOF
 refused mock_generic_function "gauge.read. has type parameters" src/mock_generic_function.sharp -j 1 -stdlib "$LIBRARY"
+grep -q "mock_generic_function.sharp:4:" mock_generic_function.txt && pass || fail "mock_generic_function" "the error is not at the line that asks for the mock:" "$(head -3 mock_generic_function.txt)"
 cat > src/mock_nothing.sharp <<'EOF'
 mod main;
 import ( std.testing )
 def main(args: string[]) { tests("m") { test("t") { made := mock<nowhere>(); }; }; finish_tests(); }
 EOF
-refused mock_nothing "no class or interface named .nowhere." src/mock_nothing.sharp -j 1 -stdlib "$LIBRARY"
+refused mock_nothing "there is no type named .nowhere." src/mock_nothing.sharp -j 1 -stdlib "$LIBRARY"
+[ "$(grep -c "^error" mock_nothing.txt)" = 1 ] && pass || fail "mock_nothing" "a type that does not exist gave more than its one error:" "$(grep "^error" mock_nothing.txt | head -3)"
 cat > src/subject_nothing.sharp <<'EOF'
 mod main;
 import ( std.testing )
@@ -522,6 +532,22 @@ def main(args: string[]) {
 }
 EOF
 builds_and_prints subject_named "held 42" src/subject_named.sharp -j 1 -stdlib "$LIBRARY"
+# the asks are found in a syntax tree read back from the build cache too: the second build, with every
+# file unchanged, still writes the class
+cat > src/mock_cached.sharp <<'EOF'
+mod main;
+import ( std.io, std.testing )
+interface clock { def now() : _int64; }
+def main(args: string[]) {
+    tests("m") { test("t") { c := mock<clock>(); given { c.now(); }.returns(5); expect(c.now()).should_be(5); }; };
+    finish_tests();
+}
+EOF
+compile mock_cached_1.txt src/mock_cached.sharp -j 1 -stdlib "$LIBRARY" -cache mock_cache -o mock_cached.exe
+rm -f mock_cached.exe
+compile mock_cached_2.txt src/mock_cached.sharp -j 1 -stdlib "$LIBRARY" -cache mock_cache -o mock_cached.exe
+if [ -f mock_cached.exe ] && "$SHARP" mock_cached.exe 2>&1 | grep -q "all 1 tests passed"; then pass
+else fail "mock_cached" "a mock in a file read back from the build cache was not written:" "$(grep -m1 -A3 "error" mock_cached_2.txt | head -4)"; fi
 
 echo "driver tests: $passed passed, $failed failed   (work folder: $WORK)"
 [ "$failed" -eq 0 ]

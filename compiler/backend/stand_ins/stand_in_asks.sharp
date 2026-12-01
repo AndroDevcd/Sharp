@@ -1,0 +1,104 @@
+mod backend.stand_ins;
+
+import (
+    std.io,
+    frontend.syntax.tree,
+    frontend.diagnostics,
+    backend.preprocessor,
+    backend.postprocessor.names,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system
+)
+
+/**
+ * mock<T>() AND subject<T>(...): WHERE THE PROGRAM ASKS FOR THEM
+ *
+ *      store := mock<note_store>();
+ *      ride := subject<car>("red");
+ *
+ * Both are built-ins that need a class written for them (stand_ins.sharp
+ * says how). They are found in the syntax trees: a call of the plain name
+ * `mock` or `subject` with ONE type argument. `x.mock<t>()` is a function
+ * of x and `new subject<t>()` makes an object of a class of that name -
+ * neither is a call of a plain name, so neither is found.
+ *
+ * WHICH CLASS T MEANS is asked of the compiler's own name lookup
+ * (postprocessor/names/type_names.sharp), from the place that wrote it: the
+ * classes around it, its file's module, the modules the file imports, an
+ * alias, a module written in front. Nothing here has rules of its own.
+ */
+
+/** one `mock<T>()` or `subject<T>(...)` in the source */
+class stand_in_ask {
+    unit : source_unit;
+    name_node : _int64;                 // the `mock` / `subject`
+    type_node : _int64;                 // the T
+    is_subject : _int64;
+
+    stand_in_ask(unit: source_unit, name_node: _int64, type_node: _int64, is_subject: _int64) {
+        self->unit = unit;
+        self->name_node = name_node;
+        self->type_node = type_node;
+        self->is_subject = is_subject;
+    }
+}
+
+/** the word in front of `<T>` that asks for a mock, and the one that asks for a subject */
+const MOCK_WORD : string = "mock";
+const SUBJECT_WORD : string = "subject";
+
+/** every place in `units` that asks for a mock or a subject (read from the syntax alone) */
+def find_stand_in_asks(units: list<source_unit>) : list<stand_in_ask> {
+    asks := new list<stand_in_ask>();
+    for(u : _int64 = 0; u < units.size(); u++) {
+        unit := units.at(u);
+        if(unit.parsed == null) { continue; }
+        // (most files name neither word: those are not walked)
+        if(!unit.text.find("mock") && !unit.text.find("subject")) { continue; }
+
+        tree : syntax_tree = unit.parsed!!.tree;
+        for(node : _int64 = 0; node < tree.count; node++) {
+            if(tree.kinds!![node] != N_CALL) { continue; }
+            callee : _int64 = tree.first_child!![node];
+            if(callee < 0 || tree.kinds!![callee] != N_IDENTIFIER) { continue; }
+            type_node : _int64 = only_type_argument(tree, callee);
+            if(type_node < 0) { continue; }
+            name : string = node_text(unit, callee);
+            if(name == MOCK_WORD) { asks.add(new stand_in_ask(unit, callee, type_node, 0)); }
+            else if(name == SUBJECT_WORD) { asks.add(new stand_in_ask(unit, callee, type_node, 1)); }
+        }
+    }
+    return asks;
+}
+
+/** the one type argument written after a name (`mock<T>`); -1 when there is none, or more than one */
+def only_type_argument(tree: syntax_tree, name_node: _int64) : _int64 {
+    found : _int64 = 0 - 1;
+    child : _int64 = tree.first_child!![name_node];
+    while(child >= 0) {
+        if(tree.kinds!![child] == N_TYPE) {
+            if(found >= 0) { return 0 - 1; }
+            found = child;
+        }
+        child = tree.next_sibling!![child];
+    }
+    return found;
+}
+
+/**
+ * The class, interface or enum the T of an ask means; null when its name
+ * means none (not found, a type parameter, a function type - the analysis
+ * of the call says what is wrong, where it stands).
+ */
+def class_asked_for(prog: sharp_program, ask: stand_in_ask) : sharp_class? {
+    file := prog.file_of(ask.unit);
+    if(file == null) { return null; }
+    written : sharp_type = make_type(ask.unit, ask.type_node);
+    if(written.form != TYPE_NAMED || written.is_array == 1) { return null; }
+    name_node : _int64 = name_node_of(written);
+    if(name_node < 0) { return null; }
+    written.declaration = resolve_type_name(prog, file!!, name_node, null, 1, null);
+    if(written.declaration == null) { return null; }
+    return written.class_or_null();         // (an alias counts as the class it stands for)
+}

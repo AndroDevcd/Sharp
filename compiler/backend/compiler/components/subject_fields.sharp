@@ -2,6 +2,7 @@ mod backend.compiler.components;
 
 import (
     std.io,
+    backend.stand_ins,
     backend.types.declarations,
     backend.types.program
 )
@@ -17,33 +18,33 @@ import (
  * An `inject` is tied to its definition while the program is compiled, so
  * nothing can hand a field another object while the program runs - unless
  * the field itself asks. For a class named in a `subject<...>()` the
- * compiler writes, as source (frontend/syntax/tree/subjects.sharp), one
- * function for each injected field:
+ * compiler writes, as source (backend/stand_ins/subject_writer.sharp), one
+ * function for each injected field that gets a mock:
  *
  *      stable class subject_fill_of_car {
- *          static def fill_motor(owner: object) : engine {
- *              ... the stand-in of the subject being made, when there is one ...
- *              return get<engine>();       ... or what the definition gives
+ *          static def fill_motor(owner: object) : object? {
+ *              return ... the stand-in of the subject being made, or null ...
  *          }
  *      }
  *
  * All this file does is find that function. When it is there, the field
- * starts with a call of it (`sharp_field.filled_by`) where it would start
- * with a call of its definition; when it is not - every program that has no
- * `subject<car>()` - nothing changes at all.
+ * starts with a call of it (`sharp_field.filled_by`), and with a call of its
+ * definition only when the function gave nothing; when it is not there -
+ * every program that has no `subject<car>()` - nothing changes at all.
  *
- * It is found BY NAME, among the classes of the field's own module: the
- * class `subject_fill_of_<class>` and its static function `fill_<field>`,
- * which takes the object being set up. Both names are the generator's; a
- * class of that name written by hand would be found too, and would have to
- * do the same job.
+ * It is found BY NAME, among the classes of the module the field's class is
+ * written in: the class `subject_fill_of_<class>` (stand_in_text.sharp
+ * makes the name) and its static function `fill_<field>`, which takes the
+ * object being set up. For a class with type parameters there is one such
+ * class, used by every instance: the function names no type of the field.
  */
 def subject_fill_of(field: sharp_field) : sharp_function? {
     if(field.owner == null || field.has(FLAG_STATIC)) { return null; }
-    wanted_class : string = "subject_fill_of_" + field.owner!!.name;
+    owner : sharp_class = field.owner!!.written;
+    wanted_class : string = fill_class_name(owner);
     wanted_function : string = "fill_" + field.name;
 
-    classes := field.module.classes;
+    classes := owner.module.classes;
     for(i : _int64 = 0; i < classes.size(); i++) {
         holder := classes.at(i);
         if(holder.name != wanted_class || holder.owner != null) { continue; }

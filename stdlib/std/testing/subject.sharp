@@ -26,7 +26,7 @@ import ( std.io )
  * subject<t>(arguments)
  * ------------------------------------------------------------------------
  * A built-in, like mock<t>(): the compiler writes what it needs (compiler
- * frontend/syntax/tree/subjects.sharp). It makes a t with t's own
+ * backend/stand_ins/subject_writer.sharp). It makes a t with t's own
  * constructor - the arguments are the constructor's - and every field t
  * INJECTS starts as a mock of its own:
  *
@@ -61,6 +61,10 @@ import ( std.io )
  * WHAT IS MOCKED: an injected field whose type is an interface or a class -
  * also one that may be null (`gateway?`), one written with its module
  * (`shop#gateway`), one with type arguments (`store<order>`).
+ *
+ * t MAY HAVE TYPE ARGUMENTS ITSELF: subject<crate<order>>() makes a
+ * crate<order>, and a field of it written `store<t>` is a mock of a
+ * store<order>.
  *
  * WHAT IS NOT, and keeps what its definition gives, as in the program: a
  * VALUE. That is every type of the module `std` itself - text, the number

@@ -16,7 +16,7 @@ released (`##### Version 0.5.15 (<date>)`, with the version lines at its end) an
 version has no section here, or while "Current development" still holds lines.
 
 ##### Current development (not released)
-    Since 0.5.14. In the sources: compiler 0.5.38, runtime 4.0.17r19.
+    Since 0.5.14. In the sources: compiler 0.5.39, runtime 4.0.17r19.
 
     # The compiler
         * E0715, A NEW RULE THAT CAN REFUSE CODE THAT COMPILED: an injected field or variable
@@ -206,6 +206,30 @@ version has no section here, or while "Current development" still holds lines.
           own mocks; `note(...)` and the stand-ins of `provide<t>()` are safe from any thread
         * CLion plugin 0.5.4: `mock<store<order>>()` and `mock<shop#gateway>()` are coloured as
           the built-in
+        * THE CLASSES FOR `mock<t>()` AND `subject<t>()` ARE WRITTEN FROM THE COMPILER'S
+          DECLARATIONS, no longer from the text of the source files (compiler
+          backend/stand_ins; it was frontend/syntax/tree/mocks.sharp and two more). A file's
+          text is not changed any more: `mock<t>()` is a built-in call the analysis answers,
+          as `get<t>()` is. What that brings:
+            - t is what the name means where it is written, by the compiler's own lookup: an
+              alias (`mock<tag>()`), a class inside a class (`mock<outer.inner>()`), modules
+            - what is above t is followed with its type arguments: `class label base
+              holder<string>`, `interface texts : source<string>` (both were refused or left
+              as written)
+            - `subject<t>()` of a class with type parameters: `subject<crate<order>>()`
+            - a function of a class above, declared in another module, is stood in for with
+              the types that module's file means
+            - a parameter named like a local of the written class no longer breaks it; a
+              `bool` argument is noted as true / false; a result written `_int64?` or
+              `bool?` answers null, or the number a given { } says
+            - what cannot be written is an ordinary error at the `mock<...>` that asks
+              (E0717), with the place of the function in the way; a t that does not exist is
+              the one E0301 every unknown type gets
+            - the columns of messages on a line with `mock<...>` are the file's own again
+          The cost: a program that asks for a mock or a subject has its DECLARATIONS worked
+          out twice (the bodies once, as ever). A program that asks for neither is untouched
+        * `mock<t>()` of a number, an enum, an array or a function type: E0717 (it was "no
+          class or interface named ...", or an error inside a written file)
         * WHAT DOES NOT CHANGE when a class is mocked: every real object. A class below the
           mocked one that has a function of the same name (without `override`) still only
           stands beside it: called through the upper class it runs the upper body, exactly
