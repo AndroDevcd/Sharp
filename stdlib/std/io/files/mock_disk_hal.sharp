@@ -38,8 +38,8 @@ import (
  *      files.fail_reads();         // from now on every read gives nothing
  *      files.stop_failing();       // both off
  *
- * A path is the same file however it is written: "logs/a.log", "logs\\a.log"
- * and "/memory/logs/a.log" name one file.
+ * A path is the same file however it is written: "logs/a.log", "logs\\a.log",
+ * "./logs/a.log", "logs/../logs/a.log" and "/memory/logs/a.log" name one file.
  */
 class mock_disk_hal : file_system {
     private static const start_folder : string = "/memory";
@@ -292,25 +292,43 @@ class mock_disk_hal : file_system {
     //  inside
     // ------------------------------------------------------------------
 
-    /** one spelling for every path: forward slashes, rooted, no slash at the end ("logs\\a.log" -> "/memory/logs/a.log") */
+    /**
+     * One spelling for every path: forward slashes, rooted, no slash at the
+     * end, and no "." or ".." on the way ("logs\\a.log" and "./logs/../logs/a.log"
+     * -> "/memory/logs/a.log"). A ".." takes the part before it away; at the
+     * top there is nothing to take, and it stays at the top.
+     */
     private def key(file_path: string) : string {
         letters : _int8[]? = file_path.data;
         size : _int64 = sizeof(letters);
-        buf := new char_buffer(size + 16);
         rooted : bool = size >= 1 && (letters!![0] == '/' || letters!![0] == 92);
         drive : bool = size >= 2 && letters!![1] == ':';
-        if(!rooted && !drive) { buf.append(start_folder); buf.append_char('/'); }
-        last_was_slash : bool = false;
-        for(i : _int64 = 0; i < size; i++) {
-            ch : _int64 = letters!![i];
-            if(ch == 92) { ch = '/'; }
-            if(ch == '/' && last_was_slash) { continue; }
-            last_was_slash = ch == '/';
-            buf.append_char(ch);
+
+        // the parts between the slashes; a path that is not rooted starts in the start folder
+        parts := new list<string>();
+        if(!rooted && !drive) { parts.add(part_of(start_folder, 1, start_folder.size())); }
+        kept : _int64 = 0;              // how many parts a ".." cannot take away: the drive
+        if(drive) { kept = 1; }
+        start : _int64 = 0;
+        for(i : _int64 = 0; i <= size; i++) {
+            if(i < size && letters!![i] != '/' && letters!![i] != 92) { continue; }
+            part : string = part_of(file_path, start, i);
+            start = i + 1;
+            if(part.size() == 0 || part == ".") { continue; }
+            if(part == "..") {
+                if(parts.size() > kept) { parts.pop_last(); }
+                continue;
+            }
+            parts.add(part);
         }
-        made : string = buf.build();
-        if(made.size() > 1 && made.data[made.size() - 1] == '/') { made = part_of(made, 0, made.size() - 1); }
-        return made;
+        if(parts.size() == 0) { return "/"; }
+
+        buf := new char_buffer(size + 16);
+        for(i : _int64 = 0; i < parts.size(); i++) {
+            if(i > 0 || !drive) { buf.append_char('/'); }
+            buf.append(parts.at(i));
+        }
+        return buf.build();
     }
 
     /** a key as this system writes paths (its separator) */
@@ -325,6 +343,7 @@ class mock_disk_hal : file_system {
     }
 
     private def part_of(words: string, from: _int64, to: _int64) : string {
+        if(to <= from) { return ""; }
         return new string(words.data!!, from, to);
     }
 

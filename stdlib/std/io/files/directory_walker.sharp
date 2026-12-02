@@ -50,9 +50,9 @@ class directory_walker {
     private want_directories : decimal = 1;
 
     private has_filter : decimal = 0;
-    private filter : (file)(bool);
+    private filter : (file)(bool)?;             // null until set_filter()
     private has_enter_filter : decimal = 0;
-    private enter_filter : (file)(bool);
+    private enter_filter : (file)(bool)?;       // null until set_enter_filter()
 
     /** the next entry to return once it has been found, and its depth */
     private upcoming : file?;
@@ -199,7 +199,7 @@ class directory_walker {
             if(is_dir && depth < max_depth) {
                 enter : decimal = 1;
                 if(has_enter_filter && depth > 0) {
-                    enter = enter_filter(entry);
+                    enter = enter_filter!!(entry);
                 }
                 if(enter) {
                     names := directory_listing.names(entry.path);
@@ -228,7 +228,7 @@ class directory_walker {
             } else if(!is_dir && !want_files) {
                 report = 0;
             } else if(has_filter) {
-                report = filter(entry);
+                report = filter!!(entry);
             }
 
             if(report) {

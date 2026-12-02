@@ -42,7 +42,9 @@ The suite is always built with the standard library of the repository, not the i
 `settings.json` says so (`"standard_library": "../../stdlib"`). The installed compiler and VM are
 the ones that build and run it here; `bash test.sh suite` uses the repository's for those too.
 
-Run it with `tests/suite` as the current folder. `-test-only` may be given more than once; a name
+Run it with `tests/suite` as the current folder. `-test-only` may be given more than once, and a
+group may be named by the end of its name (`queues` for `suite.library.collections.queues`; when
+several groups end that way the run fails and lists them by their full names). A name
 that matches no group makes the run fail, so a typing mistake never passes with nothing run.
 
 The program prints a line for every test (`  ok    ...`, `  FAIL  ...` with what went wrong), then

@@ -52,5 +52,22 @@ def literals_big_tests() {
             i : decimal = -2147483649;
             expect(i).should_be(0 - id(2147483649));
         };
+        // (once each of these `_uint64` was stored as 9223372036854775807)
+        test("the largest _uint64, written in digits, is the 64 bits it means") {
+            top : _uint64 = 18446744073709551615;
+            bits : _uint64 = 0xFFFFFFFFFFFFFFFF;
+            expect_true(top == bits);
+            expect("" + top).should_be("18446744073709551615");
+            middle : _uint64 = 9223372036854775808;
+            expect_true(middle == 0x8000000000000000);
+            expect("" + middle).should_be("9223372036854775808");
+        };
+        test("the smallest and the largest _int64, written in digits") {
+            low : _int64 = -9223372036854775808;
+            high : _int64 = 9223372036854775807;
+            expect("" + low).should_be("-9223372036854775808");
+            expect("" + high).should_be("9223372036854775807");
+            expect_true(low + 1 == 0 - high);
+        };
     };
 }

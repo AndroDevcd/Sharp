@@ -48,8 +48,35 @@ def talking_child() : subprocess {
     return subprocess.run(program_path(), { "isolated", "subprocess", "child" });
 }
 
-/** `suite isolated subprocess [child | id | limit]`: the tests, or one of the three children */
+/**
+ * This program started with `arguments`: "" when each of them reached it
+ * exactly as it is written here, or what arrived in their place.
+ */
+def lost_on_the_way(arguments: string[]) : string {
+    all := new string[sizeof(arguments) + 3];
+    all[0] = "isolated";
+    all[1] = "subprocess";
+    all[2] = "arguments";
+    for(i : _int64 = 0; i < sizeof(arguments); i++) { all[i + 3] = arguments[i]; }
+    started := subprocess.run(program_path(), all);
+    got := io_strings.split_lines(started.read_all_text());
+    code := started.wait();
+    started.close();
+    if(code != 0) { return "the program ended with " + code; }
+    if(got.size() != sizeof(arguments)) { return "" + got.size() + " arguments arrived, not " + sizeof(arguments); }
+    for(i : _int64 = 0; i < sizeof(arguments); i++) {
+        if(got.at(i) != "[" + arguments[i] + "]") { return "argument " + i + " arrived as " + got.at(i) + ", not [" + arguments[i] + "]"; }
+    }
+    return "";
+}
+
+/** `suite isolated subprocess [child | id | limit | arguments ...]`: the tests, or one of the four children */
 def subprocess_program(args: string[]) {
+    if(sizeof(args) > 0 && args[0] == "arguments") {
+        // (started to say what arguments reached it: each on a line of its own, in brackets)
+        for(i : _int64 = 1; i < sizeof(args); i++) { println("[" + args[i] + "]"); }
+        return;
+    }
     if(sizeof(args) > 0 && args[0] == "child") {
         be_the_child();
         return;
@@ -196,6 +223,43 @@ def subprocess_program(args: string[]) {
             expect(io_strings.trim(spaced.read_line()!!)).should_be("child got: an argument with spaces & signs");
             spaced.close_input();
             spaced.wait();
+        };
+
+        // ---- the arguments of a started program arrive exactly as they are, on both systems
+        // (none with * or ? here: on Windows the started `sharp` itself still makes file names of those)
+        tests("arguments") {
+            test("plain, and none") {
+                expect(lost_on_the_way({ "one", "two" })).should_be("");
+                expect(lost_on_the_way(new string[0])).should_be("");
+            };
+            test("spaces") { expect(lost_on_the_way({ "a b", " lead", "trail ", "  ", "a\tb" })).should_be(""); };
+            test("empty ones") { expect(lost_on_the_way({ "", "between", "", "" })).should_be(""); };
+            test("double quotes") {
+                expect(lost_on_the_way({ "say \"hi\"", "\"", "a\"b", "\"\"", "\"quoted\"", "a \"b\" c" })).should_be("");
+            };
+            test("single quotes") { expect(lost_on_the_way({ "it's", "'", "'quoted'" })).should_be(""); };
+            test("back slashes") {
+                expect(lost_on_the_way({ "a\\b", "end\\", "\\\\", "C:\\dir\\", "\\" })).should_be("");
+            };
+            test("back slashes before a quote") {
+                expect(lost_on_the_way({ "a\\\"b", "a\\\\\"b", "\\\"", "\\\\\\\"x", "a b\\\"c\\\\" })).should_be("");
+            };
+            test("back slashes at the end, with spaces") {
+                expect(lost_on_the_way({ "C:\\my dir\\", "a b\\\\", " \\" })).should_be("");
+            };
+            test("the signs of the shells") {
+                expect(lost_on_the_way({ "a&b", "a|b", "a;b", "a>b", "a<b", "^", "a^b", "(x)", "!x!", "%PATH%", "100%", "%1" })).should_be("");
+                expect(lost_on_the_way({ "& | ; < > ^ % ! ( )", "a&b \"c|d\" e>f", "$$HOME", "`ls`", "~", "#c" })).should_be("");
+            };
+            test("5,000 characters") {
+                expect(lost_on_the_way({ io_strings.repeat("y", 5000) })).should_be("");
+                expect(lost_on_the_way({ io_strings.repeat("y \"z\\\" ", 700) })).should_be("");
+            };
+            test("300 arguments") {
+                many := new string[300];
+                for(i : _int64 = 0; i < 300; i++) { many[i] = "a \"" + i + "\" \\"; }
+                expect(lost_on_the_way(many)).should_be("");
+            };
         };
 
         // ---- the error output: apart, and merged

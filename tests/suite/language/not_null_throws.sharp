@@ -1,0 +1,114 @@
+mod suite.language.not_null_throws;
+
+import ( std.testing )
+
+/**
+ * `x!!` on null throws nullptr_exception AT the `!!`.
+ *
+ * THE BUG THIS GUARDS (fixed; it was in the C++ compiler too): `!!` tested
+ * nothing. `u := t!!;` with a null `t` went on as if `u` were an object, and
+ * `u.hello()` ran on null - only the first read of a FIELD threw, somewhere
+ * else. Now the `!!` itself throws, built plain and with -O, with the JIT
+ * and without. (An array is the one thing not tested: an array of no
+ * elements is a null reference on this VM, so `items!!` cannot tell "none"
+ * from "empty".)
+ */
+class desk {
+    open : bool = false;
+    beside : desk? = null;
+    def hello() : string { return "hello"; }
+}
+
+def no_desk() : desk? { return null; }
+def a_desk() : desk? { return new desk(); }
+def name_of(d: desk) : string { return d.hello(); }
+
+/** "nullptr" when the block throws nullptr_exception, "other" for anything else, "nothing" when it throws nothing */
+def thrown_by(body: ()()) : string {
+    try { body(); }
+    catch(none: nullptr_exception) { return "nullptr"; }
+    catch(other: throwable) { return "other"; }
+    return "nothing";
+}
+
+class not_null_marks {
+    static reached : _int64 = 0;
+}
+
+def not_null_throws_tests() {
+    tests("not_null_throws") {
+        test("a local given `t!!`: thrown there, the next line does not run") {
+            not_null_marks.reached = 0;
+            said := thrown_by() { t := no_desk(); u := t!!; not_null_marks.reached = 1; };
+            expect(said).should_be("nullptr");
+            expect(not_null_marks.reached).should_be(0);
+        };
+        test("in front of a call that reads no field, and as an argument") {
+            not_null_marks.reached = 0;
+            expect(thrown_by() { t := no_desk(); if(t!!.hello() == "hello") { not_null_marks.reached = 1; } }).should_be("nullptr");
+            expect(thrown_by() { t := no_desk(); if(name_of(t!!) == "hello") { not_null_marks.reached = 1; } }).should_be("nullptr");
+            expect(not_null_marks.reached).should_be(0);
+        };
+        test("on a field, an item of an array, what a call gives, a function value") {
+            expect(thrown_by() { t := a_desk(); u := t!!.beside!!; not_null_marks.reached = 1; }).should_be("nullptr");
+            desks : desk[]?? = new desk[2];
+            expect(thrown_by() { u := desks[1]!!; not_null_marks.reached = 1; }).should_be("nullptr");
+            expect(thrown_by() { u := no_desk()!!; not_null_marks.reached = 1; }).should_be("nullptr");
+            action : ()()? = null;
+            expect(thrown_by() { kept := action!!; not_null_marks.reached = 1; }).should_be("nullptr");
+            expect(not_null_marks.reached).should_be(0);
+        };
+        test("a number that may be null") {
+            count : _int64? = null;
+            ratio : decimal? = null;
+            expect(thrown_by() { n := count!!; not_null_marks.reached = 1; }).should_be("nullptr");
+            expect(thrown_by() { r := ratio!!; not_null_marks.reached = 1; }).should_be("nullptr");
+            expect(not_null_marks.reached).should_be(0);
+        };
+        test("a value that is there goes through, as itself") {
+            t := a_desk();
+            u := t!!;
+            expect(u.hello()).should_be("hello");
+            expect_true(u == t);
+            expect(thrown_by() { v := a_desk()!!; w := v.beside; }).should_be("nothing");
+        };
+        test("an empty array is not null to `!!`") {
+            empty : _int8[]? = new _int8[0];
+            expect(thrown_by() { kept := empty!!; }).should_be("nothing");
+        };
+        test("a hot loop keeps the test: null after many rounds still throws, at that round") {
+            t : desk? = a_desk();
+            rounds : _int64 = 0;
+            said := thrown_by() {
+                for(i : _int64 = 0; i < 400000; i++) {
+                    if(i == 300000) { t = null; }
+                    u := t!!;
+                    rounds++;
+                }
+            };
+            expect(said).should_be("nullptr");
+            expect(rounds).should_be(300000);
+        };
+        test("a hot loop over a value that is tested first: nothing thrown, every round counted") {
+            t : desk? = a_desk();
+            total : _int64 = 0;
+            for(i : _int64 = 0; i < 400000; i++) {
+                if(t != null) {
+                    if(!t!!.open) { total++; }
+                }
+            }
+            expect(total).should_be(400000);
+        };
+        test("the stack trace names the line of the `!!`") {
+            line : string = "";
+            try {
+                t := no_desk();
+                u := t!!;                   // the line looked for below
+                line = u.hello();
+            } catch(none: nullptr_exception) {
+                line = none.stack_trace ?: "";
+            }
+            expect(line).should_contain("not_null_throws.sharp\", line 106,");      // (the number of that line in this file)
+        };
+    };
+}

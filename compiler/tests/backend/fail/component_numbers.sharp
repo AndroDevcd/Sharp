@@ -1,0 +1,25 @@
+// expect: E0906 E0903
+mod app;
+
+import ( std.di )
+
+// A definition that gives a plain number does not answer a request for a
+// number that may be null: the value is handed over as it is, and an
+// `_int64?` is a reference where an `_int64` is the number itself. (Once
+// accepted, and an internal error when the code was made.)
+
+def count() : _int64 { return 7; }
+
+component parts {
+    factory { count() }
+}
+
+class user {
+    inject n : _int64?;                     // E0906
+    inject plain : _int64;                  // the definition's own type: fine
+}
+
+def main() {
+    a : _int64? = get<_int64?>();           // E0903
+    b : _int64 = get<_int64>();
+}

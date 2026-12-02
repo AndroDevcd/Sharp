@@ -165,10 +165,11 @@ def add_library_path(libpath: string) {
  *      sharpc main.sharp -stdlib ../Sharp/stdlib   that one instead
  *      "standard_library": "../../stdlib"          that one instead, whatever the command line says
  *
- * There is one. The installed `sharpc` names the installed library with a
- * -stdlib of its own at the END of the command line, so the FIRST one on the
- * line is the one that counts; and settings.json is read after the command
- * line and wins over it, as for every setting.
+ * There is one. The installed `sharpc` names the installed library with
+ * `-installed-stdlib <folder>` at the start of the command line: it is used
+ * when the line has no -stdlib. Of several -stdlib the FIRST one counts (a
+ * starter from before 0.6.0 put its own at the end); and settings.json is
+ * read after the command line and wins over it, as for every setting.
  *
  * -L is not a way to say this: a library added with -L is read as well as the
  * standard library. (A program that is started without any -stdlib - the

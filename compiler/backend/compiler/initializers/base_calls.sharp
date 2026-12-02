@@ -7,7 +7,8 @@ import (
     backend.types.typed_tree.statements,
     backend.postprocessor.inheritance,
     backend.postprocessor.generics,
-    backend.compiler.context
+    backend.compiler.context,
+    backend.compiler.expressions.calls
 )
 
 /**
@@ -25,8 +26,10 @@ import (
  * `-> base(...)` - and the constructor the compiler adds to a class that
  * has none without parameters - calls the constructor WITHOUT parameters of
  * the class above, which every class has (the compiler adds one where none
- * is written, members/constructors.sharp). So there is nothing to check,
- * only the call to record: `sharp_function.bound_base_call`, the same
+ * is written, members/constructors.sharp). So there is one thing to check -
+ * a constructor written `private` is not the class below's to run (E0700,
+ * as for a written `-> base()`) - and the call to record:
+ * `sharp_function.bound_base_call`, the same
  * bound_call (dispatch CALL_CONSTRUCTOR, no arguments) a written
  * `-> base()` gives. An `init(x)` conversion function makes an object too
  * and gets the same call. Only `_object_`, the class above every class, has
@@ -51,6 +54,8 @@ def implied_base_call(context: analysis_context, function: sharp_function) : bou
     ensure_members(context.prog, above!!);
     constructor : sharp_function? = above!!.default_constructor;
     if(constructor == null) { return null; }
+    // (not for the class written for `mock<t>()` of a class: its object is made without any constructor)
+    if(function.unit.stands_in_for_class == 0) { check_function_access(context, constructor!!, function.node); }
 
     call := new bound_call(context.unit, function.node, constructor!!, null, context.session.types.nil_type);
     call.dispatch = CALL_CONSTRUCTOR;

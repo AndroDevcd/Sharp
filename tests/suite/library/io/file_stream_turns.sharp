@@ -1,0 +1,316 @@
+mod suite.library.io.file_stream_turns;
+
+import ( std.testing, std.io )
+
+/**
+ * std.io file_stream opened to read AND write ("r+", "w+", "a+"): reading and
+ * writing in turns, with no flush and no seek in between. A read after a
+ * write sees what was written, a write after a read goes where the reading
+ * stopped, and the position is right all the way.
+ *
+ * Every case runs on the disk (a folder of its own in the temporary
+ * directory) and on files in memory (test_files()).
+ */
+
+const five_lines : string = "line one\nline two\nline three\nline four\nline five\n";
+
+def content_of(path: string) : string {
+    return new file(path).read_text();
+}
+
+def write_then_read_line(path: string) {
+    new file(path).write_text(five_lines);
+    s := file_stream.open(path, "r+");
+    s.write_text("LINE");
+    expect(s.read_line()!!).should_be(" one");
+    expect(s.position()).should_be(9);
+    s.close();
+    expect(content_of(path)).should_be("LINE one\nline two\nline three\nline four\nline five\n");
+}
+
+def write_then_read(path: string) {
+    new file(path).write_text(five_lines);
+    s := file_stream.open(path, "r+");
+    s.write_text("LINE");
+    expect(s.read_text(4)).should_be(" one");
+    expect(s.position()).should_be(8);
+    s.close();
+    expect(content_of(path)).should_be("LINE one\nline two\nline three\nline four\nline five\n");
+}
+
+def write_then_ask_and_move(path: string) {
+    new file(path).write_text(five_lines);
+    s := file_stream.open(path, "r+");
+    s.write_text("LINE");
+    expect(s.position()).should_be(4);
+    expect(s.size()).should_be(49);
+    expect(s.position()).should_be(4);
+    s.write_text("-");
+    s.skip(4);
+    expect(s.read_line()!!).should_be("line two");
+    s.write_text("3");
+    s.seek(0);
+    expect(s.read_line()!!).should_be("LINE-one");
+    s.close();
+    expect(content_of(path)).should_be("LINE-one\nline two\n3ine three\nline four\nline five\n");
+}
+
+def read_line_then_write(path: string) {
+    new file(path).write_text(five_lines);
+    s := file_stream.open(path, "r+");
+    expect(s.read_line()!!).should_be("line one");
+    s.write_text("LINE");
+    expect(s.position()).should_be(13);
+    expect(s.read_line()!!).should_be(" two");
+    expect(s.read_line()!!).should_be("line three");
+    expect(s.position()).should_be(29);
+    s.close();
+    expect(content_of(path)).should_be("line one\nLINE two\nline three\nline four\nline five\n");
+}
+
+def read_then_write(path: string) {
+    new file(path).write_text(five_lines);
+    s := file_stream.open(path, "r+");
+    expect(s.read_text(5)).should_be("line ");
+    s.write_text("ONE");
+    expect(s.read_text(6)).should_be("\nline ");
+    s.write_text("TWO");
+    expect(s.read_line()!!).should_be("");
+    expect(s.position()).should_be(18);
+    s.close();
+    expect(content_of(path)).should_be("line ONE\nline TWO\nline three\nline four\nline five\n");
+}
+
+def many_turns(path: string) {
+    new file(path).write_text(five_lines);
+    s := file_stream.open(path, "r+");
+    expect(s.read_line()!!).should_be("line one");
+    expect(s.read_text(5)).should_be("line ");
+    s.write_text("2");
+    expect(s.read_line()!!).should_be("wo");
+    s.write_text("3");
+    expect(s.read_line()!!).should_be("ine three");
+    expect(s.position()).should_be(29);
+    s.close();
+    expect(content_of(path)).should_be("line one\nline 2wo\n3ine three\nline four\nline five\n");
+}
+
+def at_the_end_of_the_file(path: string) {
+    new file(path).write_text(five_lines);
+    s := file_stream.open(path, "r+");
+    while(!io_strings.is_null(s.read_line())) { }
+    expect_true(s.at_end());
+    expect(s.position()).should_be(49);
+    s.write_text("six\n");
+    expect(s.position()).should_be(53);
+    expect(s.read_text(10)).should_be("");
+    expect_true(s.at_end());
+    s.write_text("seven\n");
+    expect(s.size()).should_be(59);
+    s.skip(0 - 10);
+    expect(s.read_line()!!).should_be("six");
+    expect(s.read_line()!!).should_be("seven");
+    expect_true(io_strings.is_null(s.read_line()));
+    s.close();
+    expect(content_of(path)).should_be(five_lines + "six\nseven\n");
+}
+
+def made_anew(path: string) {
+    s := file_stream.open(path, "w+");
+    s.write_text("alpha\nbeta\n");
+    expect(s.read_text(10)).should_be("");
+    expect_true(s.at_end());
+    s.seek(0);
+    expect(s.read_line()!!).should_be("alpha");
+    s.write_text("BETA");
+    expect(s.read_line()!!).should_be("");
+    expect_true(io_strings.is_null(s.read_line()));
+    s.write_text("gamma\n");
+    s.seek(6);
+    expect(s.read_line()!!).should_be("BETA");
+    expect(s.read_line()!!).should_be("gamma");
+    s.close();
+    expect(content_of(path)).should_be("alpha\nBETA\ngamma\n");
+}
+
+def added_at_the_end(path: string) {
+    new file(path).write_text(five_lines);
+    s := file_stream.open(path, "a+");
+    expect(s.read_line()!!).should_be("line one");
+    s.write_text("appended\n");
+    expect(s.position()).should_be(58);
+    expect(s.read_text(5)).should_be("");
+    s.seek(39);
+    expect(s.read_line()!!).should_be("line five");
+    expect(s.read_line()!!).should_be("appended");
+    s.seek(0);
+    s.write_text("again\n");
+    expect(s.position()).should_be(64);
+    s.seek(49);
+    expect(s.read_text(100)).should_be("appended\nagain\n");
+    s.close();
+    expect(content_of(path)).should_be(five_lines + "appended\nagain\n");
+}
+
+/** a file as plain bytes and a place in it: what a stream has to agree with after every step */
+class stream_model {
+    data : _int8[] = new _int8[400000];
+    size : _int64 = 0;
+    place : _int64 = 0;
+    at_the_end : bool = false;      // "a+": every write goes to the end
+    private seed : _int64 = 12345;
+
+    def random(below: _int64) : _int64 {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        return (seed / 65536) % below;
+    }
+
+    def read_line() : string? {
+        if(place >= size) { return null; }
+        end : _int64 = place;
+        while(end < size && data[end] != '\n') { end++; }
+        to : _int64 = end;
+        if(end < size && to > place && data[to - 1] == '\r') { to--; }
+        line : string = "";
+        if(to > place) { line = new string(data, place, to); }
+        place = end < size ? end + 1 : size;
+        return line;
+    }
+
+    def read(most: _int64) : string {
+        if(place >= size) { return ""; }
+        to : _int64 = place + most;
+        if(to > size) { to = size; }
+        text : string = "";
+        if(to > place) { text = new string(data, place, to); }
+        place = to;
+        return text;
+    }
+
+    /** (a place beyond the end: 0 bytes in between, as the systems do it) */
+    def write(bytes: _int8[]) {
+        if(at_the_end) { place = size; }
+        for(i : _int64 = 0; i < sizeof(bytes); i++) { data[place + i] = bytes[i]; }
+        place = place + sizeof(bytes);
+        if(place > size) { size = place; }
+    }
+
+    def content() : string {
+        if(size == 0) { return ""; }
+        return new string(data, 0, size);
+    }
+}
+
+def same_text(a: string?, b: string?) : bool {
+    if(io_strings.is_null(a) || io_strings.is_null(b)) { return io_strings.is_null(a) && io_strings.is_null(b); }
+    return a!!.size() == b!!.size() && io_strings.equals(a!!, b!!);
+}
+
+/**
+ * `steps` reads, writes, moves and questions picked at random, each compared
+ * with the model; "" when all agreed, or what differed first.
+ */
+def walk(path: string, mode: string, start_size: _int64, steps: _int64) : string {
+    model := new stream_model();
+    model.at_the_end = mode == "a+";
+    if(mode != "w+") {
+        start := new _int8[start_size];
+        for(i : _int64 = 0; i < start_size; i++) {
+            r := model.random(100);
+            if(r < 6) { start[i] = '\n'; }
+            else if(r < 9) { start[i] = '\r'; }
+            else { start[i] = 'a' + model.random(26); }
+        }
+        model.write(start);
+        model.place = 0;
+        new file(path).write_bytes(start);
+    }
+
+    s := file_stream.open(path, mode);
+    wrong : string = "";
+    for(i : _int64 = 0; i < steps && wrong == ""; i++) {
+        op := model.random(10);
+        if(op < 2) {
+            if(!same_text(model.read_line(), s.read_line())) { wrong = "read_line"; }
+        } else if(op == 2) {
+            most := model.random(4) == 0 ? model.random(140000) : model.random(300);
+            if(!same_text(model.read(most), s.read_text(most))) { wrong = "read(" + most + ")"; }
+        } else if(op == 3) {
+            to := model.random(model.size + 10);
+            if(model.random(3) == 0) { to = 65536 * model.random(3) + model.random(5); }
+            s.seek(to);
+            model.place = to;
+        } else if(op == 4) {
+            by := model.random(2000) - 1000;
+            if(model.place + by < 0) { by = 0 - model.place; }
+            s.skip(by);
+            model.place = model.place + by;
+        } else if(op == 5) {
+            if(s.size() != model.size) { wrong = "size " + s.size() + ", not " + model.size; }
+        } else if(op == 6) {
+            // nothing: the position is compared below
+        } else if(model.size < 300000) {
+            bytes := new _int8[model.random(50) + 1];
+            for(j : _int64 = 0; j < sizeof(bytes); j++) {
+                bytes[j] = 'A' + model.random(26);
+                if(model.random(15) == 0) { bytes[j] = '\n'; }
+            }
+            s.write(bytes);
+            model.write(bytes);
+        }
+        if(wrong == "" && s.position() != model.place) { wrong = "position " + s.position() + ", not " + model.place; }
+        if(wrong != "") { wrong = mode + " step " + i + " (kind " + op + "): " + wrong; }
+    }
+    s.close();
+    if(wrong == "" && !same_text(content_of(path), model.content())) { wrong = mode + ": the file is not what was written"; }
+    return wrong;
+}
+
+def walks(path: string) {
+    expect(walk(path, "r+", 150000, 3000)).should_be("");
+    expect(walk(path, "w+", 0, 3000)).should_be("");
+    expect(walk(path, "a+", 70000, 3000)).should_be("");
+    expect(walk(path, "r+", 40, 1500)).should_be("");
+}
+
+def file_stream_turns_tests() {
+    tests("file_stream_turns") {
+        cases := new list<(string)()>();
+        names := new list<string>();
+        names.add("write, then read_line");                 cases.add(write_then_read_line);
+        names.add("write, then read");                      cases.add(write_then_read);
+        names.add("write, then position, size, skip, seek"); cases.add(write_then_ask_and_move);
+        names.add("read_line, then write");                 cases.add(read_line_then_write);
+        names.add("read, then write");                      cases.add(read_then_write);
+        names.add("many turns");                            cases.add(many_turns);
+        names.add("at the end of the file");                cases.add(at_the_end_of_the_file);
+        names.add("\"w+\": a file made anew");              cases.add(made_anew);
+        names.add("\"a+\": every write goes to the end");   cases.add(added_at_the_end);
+        names.add("a random walk against plain bytes");     cases.add(walks);
+
+        tests("on_disk") {
+            folder : file;
+            before_each {
+                folder = new file(temp_files.directory() + "/sharp_suite_io_stream_turns");
+                folder.delete_recursively();
+                folder.mkdirs();
+            };
+            after_each { folder.delete_recursively(); };
+
+            for(i : _int64 = 0; i < cases.size(); i++) {
+                body := cases.at(i);
+                test(names.at(i)) { body(folder.path + "/stream.txt"); };
+            }
+        };
+
+        tests("in_memory") {
+            for(i : _int64 = 0; i < cases.size(); i++) {
+                body := cases.at(i);
+                test(names.at(i)) {
+                    files := test_files();
+                    body("stream.txt");
+                };
+            }
+        };
+    };
+}

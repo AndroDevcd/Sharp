@@ -50,6 +50,35 @@ def files_tests() {
                 files.put("logs/a.log", "x");
                 expect(files.has("logs\\a.log"));
                 expect(files.has("/memory/logs/a.log"));
+                expect(files.has("logs//a.log"));
+            };
+            test("... with `.` and `..` on the way too") {
+                files.put("logs/a.log", "x");
+                expect(files.has("./logs/a.log"));
+                expect(files.has("logs/./a.log"));
+                expect(files.has("logs/../logs/a.log"));
+                expect(files.has("other/../logs/a.log"));
+                expect(files.has("/memory/../memory/logs/a.log"));
+                expect(new file("./logs/a.log").exists());
+                expect(new file("logs/../logs/a.log").read_text()).should_be("x");
+                expect_false(files.has("../logs/a.log"));               // one folder up from the start folder: another place
+                expect_false(files.has("logs/../a.log"));
+            };
+            test("a file written with ./ in front is the file without it") {
+                new file("./config.json").write_text("{ }");
+                expect(files.text("config.json")).should_be("{ }");
+                expect(files.paths().size()).should_be(1);
+                expect(files.paths().at(0)).should_be("config.json");
+                new file("logs").mkdirs();
+                expect(new file("logs/../config.json").exists());
+                new file("logs/../config.json").write_text("[ ]");
+                expect(files.text("./config.json")).should_be("[ ]");
+            };
+            test("`..` at the top stays at the top") {
+                files.put("/top.txt", "t");
+                expect(files.has("/../top.txt"));
+                expect(files.has("../../../top.txt"));
+                expect(files.has_folder("/.."));
             };
             test("put: a file that is already there, with the folders on the way") {
                 files.put("settings/deep/app.json", "{ }");

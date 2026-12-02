@@ -16,9 +16,9 @@ mod std.time;
  *     nano           nanoseconds within that second, 0 .. 999,999,999           (exact)
  *
  * All arithmetic and comparison work on the pair and are exact to the
- * nanosecond. Only `now()` is limited by the runtime: vm.time_in_nanoseconds
- * hands the system clock over as one `decimal`, so the reading itself is already
- * rounded to a multiple of 256 ns (and Windows clocks tick in 100 ns steps).
+ * nanosecond. `now()` is as fine as the system clock: its reading is split
+ * into the pair while it still is a whole number (Windows clocks tick in
+ * 100 ns steps).
  *
  * The clock behind `now()` is the SYSTEM clock: it can jump when the
  * operating system corrects the time. The runtime offers no monotonic clock.

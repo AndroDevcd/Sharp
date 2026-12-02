@@ -47,7 +47,8 @@
 #  13. `-sni <folder>` writes the native interface header there (sni.h), also for a program
 #      without native functions
 #  14. an option given an empty value, or an option where its value should be, is refused with a
-#      message naming the option; `-j 00`, a too large `-errlmt` and an unknown `-target` too
+#      message naming the option; `-j 00`, a too large `-errlmt` and an unknown `-target` too;
+#      two options that compete (-run with -coverage, -c with -profile ...) are refused as well
 #  15. an empty argument reaches the PROGRAM as "" (the runtime used to die with SIGSEGV)
 #  16. `-o` naming a source file is refused and the source kept; a folder named x.sharp is refused;
 #      a missing source file gets did-you-mean
@@ -246,6 +247,27 @@ refused threads_zeros    "option \`-j\`" src/hello.sharp -L "$LIBRARY" -j 00
 refused errlmt_huge      "above 100000" src/hello.sharp -L "$LIBRARY" -errlmt 99999999999999999999
 refused target_unknown   "the platforms are \`alpha\`" src/hello.sharp -L "$LIBRARY" -target bad
 exits_with empty_argument 1 "" src/hello.sharp -L "$LIBRARY"
+#     ... and options that compete: one of -run / -coverage / -profile, -watch with -run only, none of the runs
+#     with an option that writes no program, -coverage-build not with -coverage, -args only with a run
+refused run_and_coverage   "\`-run\` and \`-coverage\` were given together" src/hello.sharp -L "$LIBRARY" -run -coverage
+refused run_and_profile    "\`-run\` and \`-profile\` were given together" src/hello.sharp -L "$LIBRARY" -profile -run
+refused coverage_and_profile "\`-coverage\` and \`-profile\` were given together" src/hello.sharp -L "$LIBRARY" -coverage-min 50 -profile-out there
+refused watch_and_coverage "\`-watch\` and \`-coverage\` were given together" src/hello.sharp -L "$LIBRARY" -watch -coverage
+refused watch_and_profile  "\`-watch\` and \`-profile\` were given together" src/hello.sharp -L "$LIBRARY" -profile -watch
+refused only_compile_and_run "\`-c\` writes no program" src/hello.sharp -L "$LIBRARY" -c -run
+refused only_compile_and_profile "\`-c\` writes no program" src/hello.sharp -L "$LIBRARY" -profile -c
+refused tree_and_run       "\`-parsetree\` writes no program" src/hello.sharp -L "$LIBRARY" -parsetree -run
+refused build_and_coverage "\`-coverage-build\` and \`-coverage\` were given together" src/hello.sharp -L "$LIBRARY" -coverage-build -coverage
+refused arguments_no_run   "\`-args\` was given without" src/hello.sharp -L "$LIBRARY" -args "one two"
+#     ... the installed starter names its library FIRST on the line (-installed-stdlib): it is the
+#     library when no -stdlib is given, a -stdlib wins over it, and an option that lost its value at
+#     the end of the line says so (the starter's own word stood there, and was taken for the value)
+builds_and_prints starter_library "sum 123" -installed-stdlib "$LIBRARY" src/prog.sharp -j 1 -L "my lib"
+builds_and_prints starter_library_second "sum 123" -installed-stdlib "no such folder" src/prog.sharp -j 1 -L "my lib" -stdlib "$LIBRARY"
+compile lost_value.txt -installed-stdlib "$LIBRARY" src/prog.sharp -L "my lib" -run -args
+if grep -q "option \`-args\` needs the arguments of the program after it, and nothing follows" lost_value.txt; then pass; else fail "lost_value" "the message is not about -args:" "$(head -2 lost_value.txt)"; fi
+compile lost_folder.txt -installed-stdlib "$LIBRARY" src/prog.sharp -L "my lib" -profile-out
+if grep -q "option \`-profile-out\` needs .* after it, and nothing follows" lost_folder.txt; then pass; else fail "lost_folder" "the message is not about -profile-out:" "$(head -2 lost_folder.txt)"; fi
 # 15. the runtime hands an empty argument to the program as "" (it died with SIGSEGV before main)
 printf 'mod main;\ndef main(args: string[]) { foreach(a in args) { print("[" + a + "]"); } println(""); }\n' > src/args.sharp
 compile args.txt src/args.sharp -j 1 -L "$LIBRARY" -o args.exe
@@ -481,6 +503,56 @@ def main(args: string[]) { tests("m") { test("t") { made := mock<gauge>(); }; };
 EOF
 refused mock_no_answer "E0716" src/mock_no_answer.sharp -j 1 -stdlib "$LIBRARY"
 grep -q "cannot stand in for .gauge.read." mock_no_answer.txt && pass || fail "mock_no_answer" "E0716 does not name the function:" "$(head -3 mock_no_answer.txt)"
+# ... and it is the ONE message: the text the compiler wrote for the mock is not called a gap of the compiler as well
+if grep -q "E0991" mock_no_answer.txt || ! grep -q "^1 error(s)" mock_no_answer.txt; then
+    fail "mock_no_answer_alone" "E0716 is not the only message:" "$(grep "^error" mock_no_answer.txt | head -3)"
+else pass; fi
+# a class that has the names the written class uses itself (a field `made`, a function `mock_state()`) is mocked
+# like any other, and no warning is given about text the compiler wrote
+cat > src/mock_names.sharp <<'EOF'
+mod main;
+import ( std.io, std.testing )
+class engine {
+    made : _int64 = 4;
+    def mock_state() : _int64 { return 1; }
+    def mock_made() : _int64 { return 2; }
+}
+def main(args: string[]) {
+    tests("m") { test("t") { e := mock<engine>(); given { e.mock_state(); }.returns(7); expect(e.mock_state() + e.mock_made()).should_be(7); }; };
+    finish_tests();
+}
+EOF
+compile mock_names.txt src/mock_names.sharp -j 1 -stdlib "$LIBRARY" -o mock_names.exe
+if [ ! -f mock_names.exe ]; then fail "mock_names" "nothing was written:" "$(grep -m1 -A3 "^error" mock_names.txt | head -4)"
+elif grep -q "^warning" mock_names.txt; then fail "mock_names" "a warning about the written class:" "$(grep -m1 -A2 "^warning" mock_names.txt)"
+elif ! "$SHARP" mock_names.exe 2>&1 | grep -q "all 1 tests passed"; then fail "mock_names" "the test in it does not pass:" "$("$SHARP" mock_names.exe 2>&1 | tail -3)"
+else pass; fi
+# a function that takes no null, handed where the function type passes a value that may be null: the refusal
+# says which parameter is in the way (and the safe way round - it takes more than it is handed - is accepted)
+cat > src/function_fit.sharp <<'EOF'
+mod main;
+import ( std.io )
+class animal { tag : string = "a"; }
+def hand_maybe(f: (animal?)(string)) : string { return f(null); }
+def hand(f: (animal)(string)) : string { return f(new animal()); }
+def name_of(a: animal) : string { return a.tag; }
+def name_of_maybe(a: animal?) : string { return "m"; }
+def main(args: string[]) { println(hand(name_of_maybe)); println(hand_maybe(name_of)); }
+EOF
+refused function_fit "takes .animal. as parameter 1, but .(animal?)(string). passes .animal?. there, which may be null" src/function_fit.sharp -j 1 -stdlib "$LIBRARY"
+grep -q "^1 error(s)" function_fit.txt && pass || fail "function_fit" "the safe direction was refused too:" "$(grep "^error" function_fit.txt | head -3)"
+# a field whose type cannot be null and that one constructor leaves out: E0727 names the field, its class, the
+# constructor, and says what to write
+cat > src/field_value.sharp <<'EOF'
+mod main;
+class wheel { size : _int64 = 0; }
+class cart { front : wheel; cart() { front = new wheel(); } cart(n: _int64) { } }
+def main(args: string[]) { c := new cart(1); }
+EOF
+refused field_value "E0727.: the field .front. of .cart. is not given a value" src/field_value.sharp -j 1 -stdlib "$LIBRARY"
+if grep -q "the constructor .cart(_int64). does not assign it on every path" field_value.txt && grep -q "front : wheel = ...;" field_value.txt \
+   && grep -q "front : wheel?;" field_value.txt; then pass
+else fail "field_value_words" "E0727 does not name the constructor or say what to write:" "$(grep "= note\|= help" field_value.txt | head -4)"; fi
 # a function that gives back a function value: a mock has nothing it could cast to one
 cat > src/mock_function_value.sharp <<'EOF'
 mod main;

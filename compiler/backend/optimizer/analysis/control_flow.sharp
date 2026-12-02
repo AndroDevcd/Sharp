@@ -51,18 +51,19 @@ import (
 class flow_graph {
     code : ir_function;
     blocks : _int64 = 0;
-    starts : _int64[];                  // per block: the index of its first instruction
-    ends : _int64[];                    // per block: one past its last instruction
-    falls_to : _int64[];                // per block: the block it falls into, -1 when its last instruction does not go on
-    jumps_to : _int64[];                // per block: the block its last instruction jumps to, -1 when none
-    first_predecessor : _int64[];       // per block (and one more): where its predecessors begin in `predecessors`
-    predecessors : _int64[];
+    // (the arrays are filled by `build_flow_graph`, the one place that makes a graph: `excuse`)
+    excuse starts : _int64[];           // per block: the index of its first instruction
+    excuse ends : _int64[];             // per block: one past its last instruction
+    excuse falls_to : _int64[];         // per block: the block it falls into, -1 when its last instruction does not go on
+    excuse jumps_to : _int64[];         // per block: the block its last instruction jumps to, -1 when none
+    excuse first_predecessor : _int64[];        // per block (and one more): where its predecessors begin in `predecessors`
+    excuse predecessors : _int64[];
     first_handler : _int64[]?;          // per block (and one more): where its handlers begin in `handler_blocks`;
     handler_blocks : _int64[]?;         //     both null when the function has no `try`
-    entry_slot : _int64[];              // per block: the slot the VM writes when it enters it for an exception, else -1
-    is_handler : _int64[];              // per block: 1 for a block the VM enters for an exception
-    block_of_label : _int64[];          // per label: the block it begins (-1 when it is not placed)
-    block_of : _int64[];                // per instruction: its block
+    excuse entry_slot : _int64[];       // per block: the slot the VM writes when it enters it for an exception, else -1
+    excuse is_handler : _int64[];       // per block: 1 for a block the VM enters for an exception
+    excuse block_of_label : _int64[];   // per label: the block it begins (-1 when it is not placed)
+    excuse block_of : _int64[];         // per instruction: its block
 
     flow_graph(code: ir_function) {
         self->code = code;

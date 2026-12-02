@@ -43,6 +43,35 @@ def system_tests() {
                 time := test_time(5);
                 expect(nano_time().value).should_be(5000000);
             };
+            test("a present-day time is read back to the millisecond") {
+                // (its nanoseconds are beyond what a decimal holds exactly: counted in whole numbers)
+                time := test_time();
+                time.set_millis(1764547509042);
+                expect(utc_mills().value).should_be(1764547509042);
+                expect(time.millis()).should_be(1764547509042);
+                expect(instant.now().to_epoch_milli()).should_be(1764547509042);
+                expect(nano_time().value == 1764547509042000000);
+                wrong : _int64 = 0;
+                for(i : _int64 = 0; i < 3000; i++) {
+                    time.set_millis(1764547509000 + i * 7);
+                    if(utc_mills().value != 1764547509000 + i * 7) { wrong++; }
+                }
+                expect(wrong).should_be(0);
+            };
+            test("a thousand steps of one millisecond are one second") {
+                time := test_time(1764547509000);
+                for(i : _int64 = 0; i < 1000; i++) { time.advance_millis(1); }
+                expect(utc_mills().value).should_be(1764547510000);
+                expect(instant.now().to_epoch_milli()).should_be(1764547510000);
+            };
+            test("a part of a millisecond, and going back") {
+                time := test_time(10);
+                time.advance_millis(0.5);
+                expect(nano_time().value).should_be(10500000);
+                expect(time.millis()).should_be(10.5);
+                time.advance_millis(0 - 0.5).advance_seconds(0 - 1);
+                expect(utc_mills().value).should_be(0 - 990);
+            };
             test("a stopwatch measures the test's time, not the real one") {
                 time := test_time();
                 watch := new stopwatch();

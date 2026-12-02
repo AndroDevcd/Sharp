@@ -1,0 +1,65 @@
+// expect: E0727 E0727 E0727 E0727 E0727 E0727 E0727 E0727 E0727 E0727 E0727 E0727 E0727 E0727 E0727
+mod app;
+
+// A field whose type cannot be null - a class, an interface, an enum, an
+// array, a function type - must be given its value for certain: where it is
+// declared, in an `init { }` block, or on every path through every
+// constructor; and it is not read before that. A static field: where it is
+// declared or in a `static init { }` block; a global: where it is declared.
+// (What is right, and what is left alone: pass/field_values.sharp.)
+
+class node { n : _int64 = 0; }
+interface shape { def area() : decimal; }
+enum colour { red, green }
+
+class only_one_path {
+    item : node;                                    // E0727
+    only_one_path(n: _int64) { if(n > 0) { item = new node(); } }
+}
+class one_constructor_forgets {
+    item : node;                                    // E0727: the second constructor
+    one_constructor_forgets() { item = new node(); }
+    one_constructor_forgets(n: _int64) { }
+}
+class returns_early {
+    item : node;                                    // E0727
+    returns_early(n: _int64) { if(n > 0) { return; } item = new node(); }
+}
+class in_a_loop {
+    item : node;                                    // E0727: the body of a loop may not run
+    in_a_loop(n: _int64) { while(n > 0) { item = new node(); n--; } }
+}
+class in_a_try {
+    item : node;                                    // E0727: the catch goes on without it
+    in_a_try() { try { item = new node(); } catch(t: throwable) { } }
+}
+class read_first {
+    item : node;                                    // E0727: read before it is assigned
+    read_first() { n := item.n; item = new node(); }
+}
+class read_in_init {
+    item : node;                                    // E0727: the init block reads it
+    count : _int64 = 0;
+    init { count = item.n; }
+    read_in_init() { item = new node(); }
+}
+class no_constructor { item : node; }               // E0727: the constructor the compiler adds assigns nothing
+class every_kind {
+    action : ()();                                  // E0727
+    drawn : shape;                                  // E0727
+    paint : colour;                                 // E0727
+    cells : _int64[];                               // E0727
+}
+class static_field { static shared : node; }        // E0727
+class helper_is_public {
+    item : node;                                    // E0727: only a PRIVATE function of the class is looked into
+    helper_is_public() { set_up(); }
+    def set_up() { item = new node(); }
+}
+
+lonely : node;                                      // E0727: a global is given its value where it is declared
+
+def main() {
+    a := new no_constructor();
+    b := new every_kind();
+}

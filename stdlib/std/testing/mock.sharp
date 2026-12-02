@@ -1,6 +1,6 @@
 mod std.testing;
 
-import ( std.di, std.io )
+import ( std.di, std.io, std.reflect )
 
 /**
  * MOCKS - stand-ins that do no real work, remember how they were used, and
@@ -102,6 +102,12 @@ import ( std.di, std.io )
  *      given { store.find(any_text()); }.returns(0);           for any text there
  *      given { store.rename("a", "b"); }.with_any_arguments().returns(1);
  *      given { store.load(); }.throws(io_exception("disk is full"));
+ *
+ * any_number() stands for ONE WHOLE ARGUMENT that is a number, of any number
+ * type (`_int8` ... `_uint64`, `decimal`, and the number classes: `int`,
+ * `char` ...). Whole numbers are compared
+ * as whole numbers - two ids that differ by one are two ids, however large -
+ * and decimals as decimals.
  *
  * The block must make exactly ONE call on a mock. None, or more than one, is
  * an error that lists what was found - so it is never a guess which call the
@@ -206,6 +212,24 @@ class mock : mock_holder {
         return number_in(function, found!!);
     }
 
+    /** the same for a function that gives back a WHOLE number (`_int8` ... `_uint64`): it arrives whole, however large */
+    def mock_whole(function: string, args: mock_args) : _int64 {
+        found : object? = mock_call(function, args);
+        if(found == null) {
+            return 0;
+        }
+        return whole_in(function, found!!);
+    }
+
+    /** the same for a function that gives back true or false: false when nothing was set up */
+    def mock_truth(function: string, args: mock_args) : bool {
+        found : object? = mock_call(function, args);
+        if(found == null) {
+            return false;
+        }
+        return truth_in(function, found!!);
+    }
+
     /** the same for a function that gives back a text: "" when nothing was set up */
     def mock_text(function: string, args: mock_args) : string {
         found : object? = mock_call(function, args);
@@ -229,20 +253,75 @@ class mock : mock_holder {
 
     /**
      * The number in what a given { } was told to return: returns(4) keeps it
-     * as a `double`, returns(new int(4)) as that object. (A function that
-     * gives back a number OBJECT - `int`, `long` ... - makes its object from this.)
+     * as a `long`, returns(0.5) as a `double`, returns(new int(4)) as that
+     * object. (A function that gives back a number OBJECT - `int`, `long`
+     * ... - makes its object from this.)
      */
     def number_in(function: string, found: object) : decimal {
-        if(found is double) {
-            return (found as double).value;
+        held := new held_number(found);
+        if(!held.is_one) {
+            throw new test_failure("`" + function + "` gives back a number, but its given { } was told to return something that is not one");
         }
-        if(found is int) {
-            return (found as int).value;
+        return held.number;
+    }
+
+    /** the same as a WHOLE number: one that was given whole arrives whole, a decimal without what follows its point */
+    def whole_in(function: string, found: object) : _int64 {
+        held := new held_number(found);
+        if(!held.is_one) {
+            throw new test_failure("`" + function + "` gives back a number, but its given { } was told to return something that is not one");
         }
-        if(found is long) {
-            return (found as long).value;
+        return held.whole;
+    }
+
+    /** true or false in what a given { } was told to return: returns(true), or a number (0 is false, any other true) */
+    def truth_in(function: string, found: object) : bool {
+        held := new held_number(found);
+        if(!held.is_one) {
+            throw new test_failure("`" + function + "` gives back true or false, but its given { } was told to return something that is not one");
         }
-        throw new test_failure("`" + function + "` gives back a number, but its given { } was told to return something that is not one");
+        return held.whole != 0 || held.number != 0;
+    }
+
+    /**
+     * What a given { } was told to return, as the type t the function gives
+     * back. An object that is a t is given as it is; a number goes into the
+     * number object t asks for (returns(5) for a function that gives an
+     * `int`, also where the `int` is the type argument of a class with type
+     * parameters); anything else fails the test, saying what it was.
+     */
+    def answer_as<t>(function: string, found: object) : t {
+        if(found is t) {
+            return found as t;
+        }
+        held := new held_number(found);
+        if(held.is_one) {
+            // (which number class t is can only be asked of an object: one of each, the first that is a t)
+            made : object = new int(held.whole);
+            if(!(made is t)) { made = new long(held.whole); }
+            if(!(made is t)) { made = new double(held.number); }
+            if(!(made is t)) { made = new short(held.whole); }
+            if(!(made is t)) { made = new uint(held.whole); }
+            if(!(made is t)) { made = new ulong(held.whole); }
+            if(!(made is t)) { made = new ushort(held.whole); }
+            if(!(made is t)) { made = new char(held.whole); }
+            if(!(made is t)) { made = new uchar(held.whole); }
+            if(!(made is t)) { made = new byte(held.whole); }
+            if(made is t) {
+                return made as t;
+            }
+        }
+        kind : string = "an object";
+        if(held.is_one) {
+            kind = "a number";
+        } else {
+            try {
+                known := reflect.of(found);
+                if(known != null) { kind = "a `" + known!!.name + "`"; }
+            } catch(none: throwable) { }
+        }
+        throw new test_failure("`" + function + "` cannot give back what its given { } was told to return: " + kind
+            + " is not what the function gives back");
     }
 
     /**
@@ -425,8 +504,8 @@ interface mock_holder {
 
 /**
  * The arguments of one call, in order. FRAMEWORK USE: the generated class
- * fills one per call - number(...) for a plain number, thing(...) for
- * everything else (text and every other object).
+ * fills one per call - number(...) for a plain number, truth(...) for a
+ * bool, thing(...) for everything else (text and every other object).
  */
 stable class mock_args {
     private items : list<mock_arg> = new list<mock_arg>();
@@ -436,8 +515,44 @@ stable class mock_args {
         return self;
     }
 
+    /** a WHOLE number (what a parameter of `_int8` ... `_uint64` hands over): kept whole, so that it is exact however large */
+    def number(value: _int64) : mock_args {
+        items.add(new mock_arg(value));
+        return self;
+    }
+
+    /** true or false */
+    def truth(value: bool) : mock_args {
+        items.add(new mock_arg(value));
+        return self;
+    }
+
     def thing(value: object?) : mock_args {
         items.add(new mock_arg(0, 0, value));
+        return self;
+    }
+
+    /** a number that may be null (`_int64?`, `decimal?`, `bool?`): the number it is, or null */
+    def thing(value: _int64?) : mock_args {
+        if(value == null) { return nothing(); }
+        whole : _int64 = value!!;
+        return number(whole);
+    }
+
+    def thing(value: decimal?) : mock_args {
+        if(value == null) { return nothing(); }
+        fraction : decimal = value!!;
+        return number(fraction);
+    }
+
+    def thing(value: bool?) : mock_args {
+        if(value == null) { return nothing(); }
+        yes : bool = value!!;
+        return truth(yes);
+    }
+
+    private def nothing() : mock_args {
+        items.add(new mock_arg(0, 0, null));
         return self;
     }
 
@@ -445,16 +560,55 @@ stable class mock_args {
         return items.size();
     }
 
-    /** the first argument as an object (a number comes boxed); null when there is none */
+    /**
+     * The first argument as an object; null when there is none. A number
+     * comes boxed - a whole number as a `long`, a decimal as a `double` -
+     * and true or false as a `boolean`.
+     */
     def first() : object? {
         if(items.size() == 0) {
             return null;
         }
         one : mock_arg = items.at(0);
+        if(one.is_truth == 1) {
+            return new boolean(one.whole != 0);
+        }
+        if(one.is_whole == 1) {
+            return new long(one.whole);
+        }
         if(one.is_number == 1) {
             return new double(one.number);
         }
         return one.thing;
+    }
+
+    /**
+     * any_number() was written `written` times in the block that made this
+     * call: say WHICH arguments it stands for. Its value comes through the
+     * parameter it is written for, which may be narrower than the value
+     * (`_int8`), so an argument is told by holding that value as some number
+     * type carries it - and the count must come out, or the block is refused
+     * with what was found.
+     */
+    def mark_any_numbers(written: _int64, call: string) {
+        found : _int64 = 0;
+        for(i : _int64 = 0; i < items.size(); i++) {
+            if(items.at(i).may_be_any_number()) { found = found + 1; }
+        }
+        if(found < written) {
+            throw new illegal_state_exception("any_number() was written " + written + " time(s) in this block, but only " + found
+                + " argument(s) of " + call + " came from it"
+                + "\nany_number() stands for one whole argument that is a number: write it as the argument itself,"
+                + "\nnot inside a calculation, and not for a parameter that takes something else");
+        }
+        if(found > written) {
+            throw new illegal_state_exception("any_number() was written " + written + " time(s) in this block, but " + found
+                + " arguments of " + call + " could be it: another argument has the very value any_number() hands over"
+                + "\nwrite another number there, or any_number() for each of them");
+        }
+        for(i : _int64 = 0; i < items.size(); i++) {
+            if(items.at(i).may_be_any_number()) { items.at(i).is_any_number = 1; }
+        }
     }
 
     /**
@@ -484,10 +638,14 @@ stable class mock_args {
     }
 }
 
-/** one argument of a call: a plain number, or an object (text included) */
+/** one argument of a call: a plain number, true or false, or an object (text and number objects included) */
 stable class mock_arg {
     is_number : _int64 = 0;
     number : decimal = 0;
+    whole : _int64 = 0;             // a whole number - and true (1) or false (0) - as it is: a decimal is exact up to 2^53 only
+    is_whole : _int64 = 0;          // 1: a whole number, `whole` is its value (and `number` the nearest decimal)
+    is_truth : _int64 = 0;          // 1: true or false, in `whole`
+    is_any_number : _int64 = 0;     // 1, in a PATTERN: any_number() was written here
     thing : object?;
 
     mock_arg(as_number: _int64, value: decimal, other: object?) {
@@ -496,18 +654,70 @@ stable class mock_arg {
         thing = other;
     }
 
-    /** as a PATTERN: does it accept the argument a real call had? */
-    def accepts(real: mock_arg) : bool {
-        if(is_number != real.is_number) {
+    mock_arg(value: _int64) {
+        is_number = 1;
+        is_whole = 1;
+        whole = value;
+        number = value;
+    }
+
+    mock_arg(value: bool) {
+        is_truth = 1;
+        if(value) { whole = 1; }
+    }
+
+    /**
+     * Could this be what any_number() handed over? Its value as it is, or as
+     * a narrower number type carries it: the low 8, 16 or 32 bits, read with
+     * a sign or without. (A number object - the parameter is an `int`, a
+     * `char` ... - was made from that value.)
+     */
+    def may_be_any_number() : bool {
+        mark : _int64 = mock_recorder.ANY_NUMBER;
+        value : _int64 = whole;
+        if(is_truth == 1) {
             return false;
         }
-        if(is_number == 1) {
-            if(number == mock_recorder.ANY_NUMBER || number == real.number) { return true; }
+        if(is_number == 0) {
+            if(thing == null) { return false; }
+            held := new held_number(thing!!);
+            if(!held.is_one || thing is boolean) { return false; }
+            if(thing is double) { return held.number == mark; }
+            value = held.whole;
+        } else if(is_whole == 0) {
+            return number == mark;
+        }
+        if(value == mark) {
+            return true;
+        }
+        size : _int64 = 256;
+        for(bits : _int64 = 8; bits <= 32; bits = bits * 2) {
+            low : _int64 = ((mark % size) + size) % size;
+            if(value == low || value == low - size) { return true; }
+            size = size * size;
+        }
+        return false;
+    }
+
+    /** as a PATTERN: does it accept the argument a real call had? */
+    def accepts(real: mock_arg) : bool {
+        if(is_number != real.is_number || is_truth != real.is_truth) {
             return false;
+        }
+        if(is_truth == 1) {
+            return whole == real.whole;
+        }
+        if(is_number == 1) {
+            if(is_any_number == 1) { return true; }
+            if(is_whole == 1 && real.is_whole == 1) { return whole == real.whole; }
+            return number == real.number;
         }
         if(thing == null || real.thing == null) {
             if(thing == null && real.thing == null) { return true; }
             return false;
+        }
+        if(is_any_number == 1) {
+            return true;                                   // any_number() for a number object: whatever is there
         }
         if(thing!! == mock_recorder.any_text_mark) {
             return true;                                   // any_text(): whatever is there
@@ -518,23 +728,44 @@ stable class mock_arg {
             if(mine == theirs) { return true; }
             return false;
         }
+        wanted := new held_number(thing!!);
+        had := new held_number(real.thing!!);
+        if(wanted.is_one && had.is_one) {                  // number objects (`int`, `char` ...) are equal when they hold the same number
+            return wanted.whole == had.whole && wanted.number == had.number;
+        }
         if(thing!! == real.thing!!) { return true; }       // any other object: the very same one
         return false;
     }
 
     def words() : string {
+        if(is_truth == 1) {
+            if(whole != 0) { return "true"; }
+            return "false";
+        }
         if(is_number == 1) {
-            if(number == mock_recorder.ANY_NUMBER) { return "<any number>"; }
+            if(is_any_number == 1) { return "<any number>"; }
+            if(is_whole == 1) { return "" + whole; }
             return "" + number;
         }
         if(thing == null) {
             return "null";
+        }
+        if(is_any_number == 1) {
+            return "<any number>";
         }
         if(thing!! == mock_recorder.any_text_mark) {
             return "<any text>";
         }
         if(thing is string) {
             return "\"" + (thing as string) + "\"";
+        }
+        if(thing is boolean) {
+            return (thing as boolean).to_string();
+        }
+        held := new held_number(thing!!);
+        if(held.is_one) {
+            if(thing is double) { return "" + held.number; }
+            return "" + held.whole;
         }
         return "<an object>";
     }
@@ -582,6 +813,33 @@ stable class mock_stub {
     }
 }
 
+/**
+ * The number in an object that holds one: the number classes (`int`, `long`,
+ * `double` ...) and `boolean` (1 or 0). FRAMEWORK USE: what returns(...)
+ * was given, read as the number a function gives back.
+ */
+local stable class held_number {
+    is_one : bool = false;
+    whole : _int64 = 0;         // as a whole number (a decimal: without what follows its point)
+    number : decimal = 0;       // as a decimal (a whole number beyond 2^53: the nearest one)
+
+    held_number(found: object) {
+        is_one = true;
+        if(found is double) { number = (found as double).value; whole = number; return; }
+        if(found is long) { whole = (found as long).value; }
+        else if(found is int) { whole = (found as int).value; }
+        else if(found is short) { whole = (found as short).value; }
+        else if(found is ulong) { whole = (found as ulong).value; }
+        else if(found is uint) { whole = (found as uint).value; }
+        else if(found is ushort) { whole = (found as ushort).value; }
+        else if(found is uchar) { whole = (found as uchar).value; }
+        else if(found is char) { whole = (found as char).value; }
+        else if(found is boolean) { if((found as boolean).value) { whole = 1; } }
+        else { is_one = false; }
+        number = whole;
+    }
+}
+
 // ============================================================================ given / verify: noting the one call of a block
 
 /** thrown inside a given / verify block to leave it once its call is noted (never seen by a test) */
@@ -601,6 +859,7 @@ stable class mock_recorder {
     static noting : _int64 = 0;
     static noting_on : thread? = null;          // the thread whose block is running
     static noted : list<mock_call> = new list<mock_call>();
+    static any_numbers : _int64 = 0;            // how many times the running block has asked for any_number() so far
     static made : _int64 = 0;       // how many calls every mock together has been asked so far
     private static turn : object = new _object_();          // held while a block runs
     private static counting : object = new _object_();      // protects `made`
@@ -624,9 +883,21 @@ stable class mock_recorder {
         return number;
     }
 
-    /** what any_number() gives: a number no test would write, recognised as "any" */
-    // (a WHOLE number: it must come through a parameter of a whole-number type unchanged)
+    /**
+     * What any_number() gives: a number no test would write. It is not the
+     * value that says "any" - a parameter narrower than it (`_int8`) cuts it
+     * on the way - but that any_number() was ASKED FOR in the block: the
+     * block's call is then told which of its arguments came from it
+     * (mock_args.mark_any_numbers).
+     */
     static const ANY_NUMBER : decimal = 0 - 918273645;
+
+    /** any_number() was written: counted when the thread that asks is inside a given / verify block */
+    static def note_any_number() {
+        if(is_noting()) {
+            any_numbers = any_numbers + 1;
+        }
+    }
 
     /** what any_text() gives: one particular text object, recognised by being that very object */
     static any_text_mark : string = new string("<any text>");
@@ -638,10 +909,12 @@ stable class mock_recorder {
         }
         failed : throwable? = null;
         count : _int64 = 0;
+        any : _int64 = 0;
         first : mock_call? = null;
         found : string = "";
         lock(turn) {
             noted.clear();
+            any_numbers = 0;
             noting_on = thread.current();
             noting = 1;
             try {
@@ -654,6 +927,7 @@ stable class mock_recorder {
             noting = 0;
             noting_on = null;
 
+            any = any_numbers;
             count = noted.size();
             if(count > 0) { first = noted.at(0); }
             for(i : _int64 = 0; i < count; i++) {
@@ -677,6 +951,9 @@ stable class mock_recorder {
             throw new illegal_state_exception("a `" + word + " { ... }` block is about ONE call, but this one made " + count + ":" + found
                 + "\nwrite one `" + word + " { ... }` for each");
         }
+        if(any > 0) {
+            first!!.args.mark_any_numbers(any, first!!.words());
+        }
         return first!!;
     }
 }
@@ -698,6 +975,18 @@ stable class stubbing {
     /** the call gives back this number */
     def returns(value: decimal) {
         stub.value = new double(value);
+        stub.pattern.owner.add_stub(stub);
+    }
+
+    /** the same for a whole number: kept whole, so that it arrives exact however large */
+    def returns(value: _int64) {
+        stub.value = new long(value);
+        stub.pattern.owner.add_stub(stub);
+    }
+
+    /** the call gives back true or false */
+    def returns(value: bool) {
+        stub.value = new boolean(value);
         stub.pattern.owner.add_stub(stub);
     }
 
@@ -839,8 +1128,9 @@ def any_text() : string {
     return mock_recorder.any_text_mark;
 }
 
-/** in a given / verify block: "any number here" */
+/** in a given / verify block: "any number here" - for a parameter of any number type */
 def any_number() : decimal {
+    mock_recorder.note_any_number();
     return mock_recorder.ANY_NUMBER;
 }
 
@@ -853,5 +1143,5 @@ def provide<t>(make: ()(t)) {
     if(!test_run.in_a_test()) {
         throw new illegal_state_exception("`provide<...>() { ... }` only works inside a `test(\"...\") { ... }`: a stand-in lasts for one test");
     }
-    replacements.put(make() as object);
+    replacements.put<t>(make());
 }

@@ -153,6 +153,68 @@ def result_is_safe(context: analysis_context, how: conversion) : bool {
     return fit.kind == CONV_IDENTITY || fit.kind == CONV_UPCAST || fit.kind == CONV_TO_NULLABLE || fit.kind == CONV_TO_OBJECT;
 }
 
+/**
+ * THE FUNCTION THAT DROPS A RESULT
+ *
+ *      def each(action: (item)()) ...      each(count_one);        count_one returns a number
+ *
+ * Whoever calls `action` takes nothing back. But on the VM a call leaves a
+ * result where the function CALLED says it has one, so every such call would
+ * leave one slot of the caller's stack behind: a loop of them ends in
+ * stack_overflow_exception. So what is handed over is not `count_one` itself
+ * but a function value of a small function the compiler writes, which calls
+ * it, takes the result off and returns nothing:
+ *
+ *      @drop_result_<shape>(a, b, ..., wrapped)        { wrapped(a, b, ...); }
+ *
+ * One per shape of parameters - how many, and of each whether it is a whole
+ * number (i), a decimal (d) or a reference (r): that is all its code depends
+ * on. The function value it wraps arrives the way a lambda's closure record
+ * does, as the hidden last argument (`takes_record`); the functions are
+ * static functions of platform.kernel#function_value, kept in
+ * `sharp_program.result_droppers` for code generation (layout:
+ * program_functions.sharp; the code: generation/setup/components.sharp).
+ * Null when the conversion `how` drops no result, or the program has no
+ * function_value class (a program without the library).
+ */
+def result_dropper_for(session: analysis_session, how: conversion) : sharp_function? {
+    given : resolved_type = how.from.as_non_null();
+    wanted : resolved_type = how.to.as_non_null();
+    if(wanted.result!!.kind != RT_NIL || given.result!!.kind == RT_NIL || given.result!!.kind == RT_ERROR) { return null; }
+    holder : sharp_class? = session.known.function_value_class;
+    if(holder == null) { return null; }
+
+    shape := new string_builder("");
+    for(i : _int64 = 0; i < wanted.parameters!!.size(); i++) {
+        type : resolved_type = wanted.parameters!!.at(i);
+        if(type.kind == RT_ERROR) { return null; }
+        if(type.is_number() && type.kind == RT_DECIMAL) { shape.append("d"); }
+        else if(type.is_number()) { shape.append("i"); }
+        else { shape.append("r"); }
+    }
+    kinds : string = shape.build();
+    name := "@drop_result_" + kinds;
+    droppers : list<sharp_function> = session.prog.result_droppers;
+    for(i : _int64 = 0; i < droppers.size(); i++) {
+        if(droppers.at(i).name == name) { return droppers.at(i); }
+    }
+
+    made := new sharp_function(D_FUNCTION, name, holder!!.unit, holder!!.node, holder, holder!!.module);
+    made.flags = FLAG_PRIVATE | FLAG_STATIC;
+    made.result_type = session.types.nil_type;
+    made.takes_record = 1;
+    made.kept = 1;
+    for(i : _int64 = 0; i < sizeof(kinds.data); i++) {
+        parameter := new sharp_parameter("p" + (i + 1), null, holder!!.node);
+        parameter.value_type = session.types.object_type;
+        if(kinds.at(i) == 'd') { parameter.value_type = session.types.decimal_type; }
+        if(kinds.at(i) == 'i') { parameter.value_type = session.types.int64; }
+        made.parameters.add(parameter);
+    }
+    droppers.add(made);
+    return made;
+}
+
 /** E0810: the result of a function passed as an argument is not what the parameter's function type gives back */
 def report_unsafe_result(context: analysis_context, value: bound_expression, how: conversion) {
     given : resolved_type = how.from.as_non_null();
@@ -165,8 +227,14 @@ def report_unsafe_result(context: analysis_context, value: bound_expression, how
     d := problem_over(context, "E0810", what + " " + returns + ", but `" + wanted.to_text() + "` gives back "
                       + result_words(wanted.result!!), value.node);
     d.with_label("the parameters fit; the result does not");
-    d.with_note("whoever calls it reads the result as " + result_words(wanted.result!!) + ": the same class, a class below it, or one that has the interface would do");
-    d.with_help("make it return `" + wanted.result!!.to_text() + "`");
+    if(wanted.result!!.is_nullable_number() && given.result!!.is_number()) {
+        // `()(_int64?)` given a function that returns an `_int64`
+        d.with_note("whoever calls it reads the result as " + result_words(wanted.result!!) + ", and a number that may be null is carried differently from a plain number: the one is not read as the other");
+        d.with_help("make it return `" + wanted.result!!.to_text() + "`, or pass a lambda that calls it and leaves its result type out");
+    } else {
+        d.with_note("whoever calls it reads the result as " + result_words(wanted.result!!) + ": the same class, a class below it, or one that has the interface would do");
+        d.with_help("make it return `" + wanted.result!!.to_text() + "`");
+    }
     report(context, d);
 }
 
@@ -188,7 +256,7 @@ def result_ignored_conversion(from: resolved_type, to: resolved_type) : conversi
     wanted : resolved_type = to.as_non_null();
     if(given.parameters!!.size() != wanted.parameters!!.size()) { return null; }
     for(i : _int64 = 0; i < given.parameters!!.size(); i++) {
-        if(!same_or_nullable_of(given.parameters!!.at(i), wanted.parameters!!.at(i))) { return null; }
+        if(!parameter_takes(given.parameters!!.at(i), wanted.parameters!!.at(i))) { return null; }
     }
     made := new conversion(CONV_RESULT_IGNORED, from, to);
     made.rank = 4;

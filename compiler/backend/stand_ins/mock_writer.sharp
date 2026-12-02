@@ -26,6 +26,13 @@ import (
  *          }
  *      }
  *
+ * THE NAMES IT ADDS - the function that makes it (`mock_made`), the field
+ * that holds the mock, the locals of its bodies - are the ones shown here
+ * unless the class mocked (or one above it) has a field or a function of
+ * that name: then an underscore is added until nothing has it
+ * (`name_nothing_has`, stand_in_text.sharp). A class with a field `made` or
+ * a function `mock_state()` is mocked like any other.
+ *
  * For a CLASS it stands in for it from below, and three things differ:
  *
  *      stable class mock_of_wheel_set base cars#wheel_set : std.testing#mock_holder {
@@ -142,6 +149,27 @@ def interface_and_above(prog: sharp_program, declared: sharp_class, found: list<
     }
 }
 
+/** the classes a mock of `declared` is written over: a class and those above it, an interface and those it extends */
+def levels_mocked(prog: sharp_program, declared: sharp_class) : list<sharp_class> {
+    if(declared.kind == D_INTERFACE) {
+        levels := new list<sharp_class>();
+        interface_and_above(prog, declared, levels);
+        return levels;
+    }
+    return class_and_above(prog, declared);
+}
+
+/**
+ * The name of the static function of the written class that makes a mock:
+ * `mock_made`, unless `declared` has something of that name (the top of this
+ * file). Asked by everything that calls it: the call of `mock<t>()`
+ * (backend/compiler/expressions/calls/stand_in_calls.sharp) and the class
+ * written for a subject (subject_writer.sharp).
+ */
+def mock_maker_name(prog: sharp_program, declared: sharp_class) : string {
+    return name_nothing_has(levels_mocked(prog, declared.written), null, "mock_made");
+}
+
 /** is a function with this name and these parameters among `functions` already? */
 def is_stood_in_for(functions: list<sharp_function>, wanted: sharp_function) : _int64 {
     for(i : _int64 = 0; i < functions.size(); i++) {
@@ -218,7 +246,7 @@ def noted_arguments(function: sharp_function, into: string) : string {
         parameter := function.parameters.at(i);
         type := parameter.value_type;
         call : string = ".thing(" + parameter.name + ")";
-        if(type != null && type!!.is_boolean()) { call = ".number(" + parameter.name + " ? 1 : 0)"; }
+        if(type != null && type!!.is_boolean()) { call = ".truth(" + parameter.name + ")"; }
         else if(type != null && type!!.is_number()) { call = ".number(" + parameter.name + ")"; }
         if(into != "") { text.append("        " + into + call + ";\n"); }
         else { text.append(call); }
@@ -230,9 +258,11 @@ def noted_arguments(function: sharp_function, into: string) : string {
  * One function of the class (the table at the top of this file says what
  * each kind gives back). `through` is what stands in front of the mock's
  * own functions: nothing for an interface's mock, which IS a mock;
- * `mock_state!!.` for a class's, which holds one.
+ * `mock_state!!.` for a class's, which holds one. `levels`: the classes the
+ * mock is written over, whose names its locals must not have.
  */
-def write_stand_in_function(text: string_builder, function: sharp_function, through: string, problem: stand_in_problem) {
+def write_stand_in_function(text: string_builder, function: sharp_function, through: string, levels: list<sharp_class>,
+                            problem: stand_in_problem) {
     text.append("    ");
     if(function.has(FLAG_PROTECTED)) { text.append("protected "); }
     text.append("override def " + function.name + "(" + parameters_source(function) + ")");
@@ -251,9 +281,9 @@ def write_stand_in_function(text: string_builder, function: sharp_function, thro
     else if(gives_nothing == 0) { gives = type_source(result, function.return_type); }
     if(gives != "") { text.append(" : " + gives); }
     text.append(" {\n");
-    // (the body's two locals have names no parameter has)
-    noted : string = name_no_parameter_has(function, "sharp_mock_args");
-    given : string = name_no_parameter_has(function, "sharp_mock_answer");
+    // (the body's two locals have names no parameter has, and no field or function of the class)
+    noted : string = name_nothing_has(levels, function, "sharp_mock_args");
+    given : string = name_nothing_has(levels, function, "sharp_mock_answer");
     text.append("        " + noted + " := new " + TESTING + "mock_args();\n");
     text.append(noted_arguments(function, noted));
 
@@ -271,14 +301,19 @@ def write_stand_in_function(text: string_builder, function: sharp_function, thro
         text.append(answer);
         text.append("        return (" + given + " as " + plain + ");\n");
     } else if(result!!.is_boolean()) {
-        text.append("        return " + through + "mock_number" + call + " != 0;\n");
+        text.append("        return " + through + "mock_truth" + call + ";\n");
+    } else if(result!!.is_number() && result!!.kind == RT_INTEGER) {
+        // a whole number arrives whole, however large (a decimal holds one exactly only up to 2^53)
+        text.append("        return " + through + "mock_whole" + call + ";\n");
     } else if(result!!.is_number()) {
         text.append("        return " + through + "mock_number" + call + ";\n");
     } else if(result!!.is_nullable_number()) {
         text.append(answer);
         text.append("        if(" + given + " == null) { return null; }\n");
         if(result!!.is_bool_type == 1) {
-            text.append("        return " + through + "number_in(\"" + function.name + "\", " + given + "!!) != 0;\n");
+            text.append("        return " + through + "truth_in(\"" + function.name + "\", " + given + "!!);\n");
+        } else if(result!!.kind == RT_INTEGER) {
+            text.append("        return " + through + "whole_in(\"" + function.name + "\", " + given + "!!);\n");
         } else {
             text.append("        return " + through + "number_in(\"" + function.name + "\", " + given + "!!);\n");
         }
@@ -293,15 +328,22 @@ def write_stand_in_function(text: string_builder, function: sharp_function, thro
         text.append("        return " + through + "mock_call" + call + ";\n");
     } else {
         named : sharp_class? = class_named_by(result!!);
+        // what a given { } said, as the class the function gives back: the library casts it, puts a
+        // number into the number object asked for (also where that is a type argument: `t` of
+        // `store<int>`), and fails the test with words when it is neither
+        as_asked : string = through + "answer_as<" + plain + ">(\"" + function.name + "\", " + given + "!!)";
         text.append(answer);
         if(is_number_class(named) == 1) {
-            // a number object: returns(4) keeps its number as a `double`, so the object is made here from the number
+            // a number object: returns(4) keeps the number, so the object is made here from it -
+            // a whole one from the whole number, a `double` from the decimal
+            in_given : string = "whole_in";
+            if(named!!.name == "double") { in_given = "number_in"; }
             if(result!!.is_nullable == 1) { text.append("        if(" + given + " == null) { return null; }\n"); }
             else { text.append("        if(" + given + " == null) { return new " + plain + "(0); }\n"); }
-            text.append("        return new " + plain + "(" + through + "number_in(\"" + function.name + "\", " + given + "!!));\n");
+            text.append("        return new " + plain + "(" + through + in_given + "(\"" + function.name + "\", " + given + "!!));\n");
         } else if(result!!.is_nullable == 1) {
             text.append("        if(" + given + " == null) { return null; }\n");
-            text.append("        return (" + given + " as " + plain + ");\n");
+            text.append("        return " + as_asked + ";\n");
         } else {
             if(is_std_class(named, "string") == 1) {
                 text.append("        if(" + given + " == null) { return \"\"; }\n");
@@ -311,7 +353,7 @@ def write_stand_in_function(text: string_builder, function: sharp_function, thro
                 text.append("        if(" + given + " == null) { " + through + "mock_missing(\"" + function.name + "\", \""
                             + result!!.to_text() + "\"); }\n");
             }
-            text.append("        return (" + given + " as " + plain + ");\n");
+            text.append("        return " + as_asked + ";\n");
         }
     }
     text.append("    }\n");
@@ -323,10 +365,10 @@ def write_stand_in_function(text: string_builder, function: sharp_function, thro
  *
  *      := mock_inferred(mock_call(...),            nothing, or an object that may be null
  *                       mock_number(...),          a plain number
- *                       mock_number(...) != 0,     true or false
+ *                       mock_truth(...),          true or false
  *                       mock_text(...),            a text
  *                       mock_object(...),          any other object: what a given { } says, or a failure
- *                       new std#int(mock_number(...)), new std#long(mock_number(...)), ...);
+ *                       new std#int(mock_whole(...)), new std#long(mock_whole(...)), ...);
  *                                                  a number object, one for each number class
  *
  * (`def total() := count * 2;` gives a `long`: a number without a written
@@ -341,17 +383,42 @@ def write_answers_side_by_side(text: string_builder, function: sharp_function, t
     text.append(" := mock_inferred(\n");
     text.append("        " + through + "mock_call" + call + ",\n");
     text.append("        " + through + "mock_number" + call + ",\n");
-    text.append("        " + through + "mock_number" + call + " != 0,\n");
+    text.append("        " + through + "mock_truth" + call + ",\n");
     text.append("        " + through + "mock_text" + call + ",\n");
     text.append("        " + through + "mock_object" + call);
     classes : list<string> = number_classes();
     for(k : _int64 = 0; k < classes.size(); k++) {
-        text.append(",\n        new std#" + classes.at(k) + "(" + through + "mock_number" + call + ")");
+        // (a whole number class from the whole number, `double` from the decimal)
+        from : string = "mock_whole";
+        if(classes.at(k) == "double") { from = "mock_number"; }
+        text.append(",\n        new std#" + classes.at(k) + "(" + through + from + call + ")");
     }
     text.append(");\n");
 }
 
 // ------------------------------------------------------------------ the class
+
+/**
+ * The one name that cannot be moved out of the way: `mock_held()`, the
+ * function of the library's `mock_holder` every class's mock has (it is how
+ * the library finds the mock in the object). A class that has a function
+ * `mock_held()` of its own cannot be mocked: `problem` says so.
+ */
+def report_if_named_mock_held(levels: list<sharp_class>, problem: stand_in_problem) {
+    if(problem.is_one()) { return; }
+    for(i : _int64 = 0; i < levels.size(); i++) {
+        functions := levels.at(i).functions;
+        for(j : _int64 = 0; j < functions.size(); j++) {
+            function := functions.at(j);
+            if(function.name == "mock_held" && function.parameters.size() == 0) {
+                problem.function = function;
+                problem.why = "`" + levels.at(i).written.name + ".mock_held()` has the name of the function every mock of a class"
+                    + " has itself (`std.testing#mock_holder.mock_held()`), and one object cannot have both";
+                return;
+            }
+        }
+    }
+}
 
 /** a unit of source the compiler wrote, parsed like a file */
 def written_unit(label: string, text: string) : source_unit {
@@ -371,6 +438,8 @@ def mock_unit_for(prog: sharp_program, declared: sharp_class, problem: stand_in_
     name : string = mock_class_name(declared);
     parameters : string = type_parameters_declared(declared);
     itself : string = name + type_parameters_handed_on(declared);
+    levels : list<sharp_class> = levels_mocked(prog, declared);
+    maker : string = mock_maker_name(prog, declared);
 
     text := new string_builder("");
     text.append(module_line(declared.module));
@@ -379,9 +448,9 @@ def mock_unit_for(prog: sharp_program, declared: sharp_class, problem: stand_in_
     if(declared.kind == D_INTERFACE) {
         functions : list<sharp_function> = interface_functions_to_define(prog, declared);
         text.append("stable class " + name + parameters + " base " + TESTING + "mock : " + class_as_written(declared) + " {\n");
-        text.append("    static def mock_made() : " + itself + " { return new " + itself + "(); }\n");
+        text.append("    static def " + maker + "() : " + itself + " { return new " + itself + "(); }\n");
         for(i : _int64 = 0; i < functions.size(); i++) {
-            write_stand_in_function(text, functions.at(i), "", problem);
+            write_stand_in_function(text, functions.at(i), "", levels, problem);
         }
         text.append("}\n");
         if(problem.is_one()) { return null; }
@@ -389,23 +458,27 @@ def mock_unit_for(prog: sharp_program, declared: sharp_class, problem: stand_in_
     }
 
     functions : list<sharp_function> = class_functions_to_stand_in_for(prog, declared, problem);
+    // the field that holds the mock, and the local of the function that makes the object
+    state : string = name_nothing_has(levels, null, "mock_state");
+    made : string = name_nothing_has(levels, null, "sharp_mock_made");
+    report_if_named_mock_held(levels, problem);
     text.append("stable class " + name + parameters + " base " + class_as_written(declared) + " : " + TESTING + "mock_holder {\n");
-    text.append("    mock_state : " + TESTING + "mock?;\n\n");
-    text.append("    static def mock_made() : " + itself + " {\n");
-    text.append("        made : " + itself + "? = null;\n");
+    text.append("    " + state + " : " + TESTING + "mock?;\n\n");
+    text.append("    static def " + maker + "() : " + itself + " {\n");
+    text.append("        " + made + " : " + itself + "? = null;\n");
     text.append("        asm {\n");
     text.append("            newClass ");
     text.append_char(36);                   // 36: the dollar sign that names a class in an asm block
     text.append(itself + "\n");
-    text.append("            movl [made]\n");
+    text.append("            movl [" + made + "]\n");
     text.append("            popObj\n");
     text.append("        }\n");
-    text.append("        made!!.mock_state = new " + TESTING + "mock();\n");
-    text.append("        return made!!;\n");
+    text.append("        " + made + "!!." + state + " = new " + TESTING + "mock();\n");
+    text.append("        return " + made + "!!;\n");
     text.append("    }\n\n");
-    text.append("    override def mock_held() : " + TESTING + "mock { return mock_state!!; }\n");
+    text.append("    override def mock_held() : " + TESTING + "mock { return " + state + "!!; }\n");
     for(i : _int64 = 0; i < functions.size(); i++) {
-        write_stand_in_function(text, functions.at(i), "mock_state!!.", problem);
+        write_stand_in_function(text, functions.at(i), state + "!!.", levels, problem);
     }
     text.append("}\n");
     if(problem.is_one()) { return null; }

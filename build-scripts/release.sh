@@ -11,7 +11,7 @@
 # THE VERSION NUMBER is the language version (the compiler and the standard library); the zip is
 # named after it. Given a number, this script writes it into the three places of the sources that
 # hold it (set_version below). Given none, it uses the number that is already there.
-# (The VM has its own number, runtime/main.h `#define rev`: change it by hand when the VM changed.)
+# (The VM has its own number, runtime/main.h `#define progvers`: change it by hand when the VM changed.)
 #
 # THE CHANGE LIST COMES FIRST. doc/CHANGELIST.md must have a section for the version being
 # released, and nothing left under "Current development"; else this script stops before anything

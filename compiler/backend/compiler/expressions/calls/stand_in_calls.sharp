@@ -103,8 +103,11 @@ def call_stand_in_maker(context: analysis_context, name: string, type: resolved_
         made = instance!!;
     }
 
+    // (`mock_made`, unless the class mocked has something of that name itself: mock_writer.sharp)
+    maker : string = "subject_made";
+    if(is_subject == 0) { maker = mock_maker_name(context.prog, named!!); }
     member := new lookup_result();
-    find_class_member(context.prog, made, is_subject == 1 ? "subject_made" : "mock_made", member);
+    find_class_member(context.prog, made, maker, member);
     if(member.kind != FOUND_FUNCTIONS) { return failed_call(context, node, null, arguments); }
 
     search := new call_search();

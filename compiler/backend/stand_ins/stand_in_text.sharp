@@ -213,6 +213,38 @@ def name_no_parameter_has(function: sharp_function, wanted: string) : string {
     return name;
 }
 
+/** is a field or a function of one of `levels` called `name`? */
+def is_member_name(levels: list<sharp_class>, name: string) : _int64 {
+    for(i : _int64 = 0; i < levels.size(); i++) {
+        level := levels.at(i);
+        for(f : _int64 = 0; f < level.fields.size(); f++) {
+            if(level.fields.at(f).name == name) { return 1; }
+        }
+        for(f : _int64 = 0; f < level.functions.size(); f++) {
+            if(level.functions.at(f).name == name) { return 1; }
+        }
+    }
+    return 0;
+}
+
+/**
+ * A name for what a written class adds of its own - a field, a function, a
+ * local - that nothing of the program's has there: no field and no function
+ * of the classes it is written over (`levels`), and no parameter of
+ * `function` (null: it is not inside one). `wanted`, with an underscore added
+ * for as long as something is called that. The written text must never hide
+ * a name of the program's, be taken for one, or be warned about because of one.
+ */
+def name_nothing_has(levels: list<sharp_class>, function: sharp_function?, wanted: string) : string {
+    name : string = wanted;
+    if(function != null) { name = name_no_parameter_has(function!!, name); }
+    while(is_member_name(levels, name) == 1) {
+        name = name + "_";
+        if(function != null) { name = name_no_parameter_has(function!!, name); }
+    }
+    return name;
+}
+
 // ------------------------------------------------------------------ what a type is, for a mock's answer
 
 /** the class a type names, with or without type arguments known; null for everything else */

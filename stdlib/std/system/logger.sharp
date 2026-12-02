@@ -69,7 +69,7 @@ class logger {
     private closed : decimal = 0;
 
     private has_clock : decimal = 0;
-    private clock : ()(decimal);
+    private clock : ()(decimal)?;       // null until set_clock(): the clock of the machine
 
     /** how many messages were written (passed the level) */
     private written : decimal = 0;
@@ -359,7 +359,7 @@ class logger {
     /** the current time in milliseconds since 1970, from the injected clock or the machine */
     private def now() : decimal {
         if(has_clock) {
-            return clock();
+            return clock!!();
         }
         return utc_mills().value;
     }

@@ -1,0 +1,40 @@
+// expect: E0714 E0714 E0714 E0714 E0714 E0714
+mod app;
+
+// A `const` field without a value is given its value by a constructor or an
+// `init` of its class - the field of the object BEING SET UP, written by its
+// plain name or through `self`. The field of another object of the class is
+// that object's, and it has its value already.
+
+class tally {
+    const start : _int64;
+    const label : string;
+    count : _int64 = 0;
+
+    tally() { start = 1; self.label = "a"; }                // the object's own: fine, both ways of writing it
+    tally(from: tally) {
+        start = from.start;                                 // reading the other's is fine
+        self->label = "copy";
+        from.start = 5;                                     // E0714: another object's const
+        from.label = "x";                                   // E0714
+        from.start++;                                       // E0714: `++` writes too
+        from.count = 2;                                     // an ordinary field: fine
+    }
+    tally(a: _int64, b: tally) {
+        start = a;
+        label = "b";
+        other := new tally();
+        other.start = a;                                    // E0714: one made right here is another object too
+    }
+
+    init { count = 0; }
+
+    def later(other: tally) {
+        other.start = 3;                                    // E0714: not a constructor at all
+        start = 4;                                          // E0714
+    }
+}
+
+def main() {
+    t := new tally();
+}

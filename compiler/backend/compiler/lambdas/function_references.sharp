@@ -92,11 +92,11 @@ def overload_of_type(context: analysis_context, named: bound_functions, expected
     return null;
 }
 
-/** the same number of parameters, each the type expected (or that type without a `?` the expected side has) */
+/** the same number of parameters, each taking what the expected type hands it (that type, or that type with a `?`) */
 def parameters_fit(given: resolved_type, expected: resolved_type) : _int64 {
     if(given.parameters!!.size() != expected.parameters!!.size()) { return 0; }
     for(i : _int64 = 0; i < given.parameters!!.size(); i++) {
-        if(!same_or_nullable_of(given.parameters!!.at(i), expected.parameters!!.at(i))) { return 0; }
+        if(!parameter_takes(given.parameters!!.at(i), expected.parameters!!.at(i))) { return 0; }
     }
     return 1;
 }

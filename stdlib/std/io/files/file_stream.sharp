@@ -31,6 +31,10 @@ import ( std.c, platform )
  * with test_files() it is a file in memory like every other. An open stream
  * holds the file: close it.
  *
+ * A stream opened to read AND write ("r+", "w+", "a+") may do either at any
+ * time: a read after a write sees what was written, a write after a read goes
+ * where the reading stopped. Nothing has to be flushed or moved in between.
+ *
  *      Java comparison: RandomAccessFile; Python: open(path, "rb").
  */
 class file_stream {
@@ -45,6 +49,8 @@ class file_stream {
     private ahead_count : _int64 = 0;
     /** the last thing done with the file was a read */
     private was_reading : bool = false;
+    /** the last thing done with the file was a write */
+    private was_writing : bool = false;
     /** a read wanted more than the file had left */
     private ended : bool = false;
 
@@ -110,6 +116,7 @@ class file_stream {
         if(got < most) {
             rest : _int8[] = into;
             if(got > 0) { rest = new _int8[most - got]; }
+            hand_over_written();
             more : _int64 = from.read(rest, most - got);
             if(more < 0) { throw new io_exception("reading failed: " + name); }
             if(got > 0 && more > 0) { memcopy(rest, into, got, 0, more); }
@@ -146,6 +153,7 @@ class file_stream {
             if(ahead_at >= ahead_count) {
                 if(ahead_bytes == null) { ahead_bytes = new _int8[ahead_size]; }
                 ahead_at = 0;
+                hand_over_written();
                 ahead_count = from.read(ahead_bytes!!, ahead_size);
                 was_reading = true;
                 if(ahead_count < 0) {
@@ -216,6 +224,18 @@ class file_stream {
         was_reading = false;
     }
 
+    /**
+     * What was written is handed on and the stream stands behind it. Before
+     * every read that follows a write: the C library wants a move between a
+     * write and a read (without one the read misses what was written), and a
+     * program does not have to know that.
+     */
+    private def hand_over_written() {
+        if(!was_writing) { return; }
+        was_writing = false;
+        usable().move(0, 1);
+    }
+
     /** write all of `data` where the stream stands. Throws io_exception when it fails (the disk is full). */
     def write(data: _int8[]) : file_stream {
         return write(data, sizeof(data));
@@ -227,6 +247,7 @@ class file_stream {
         if(count > sizeof(data)) { count = sizeof(data); }
         if(count < 1) { return self; }
         give_back_ahead();
+        was_writing = true;
         if(to.write(data, count) != count) { throw new io_exception("writing failed: " + name); }
         return self;
     }
@@ -251,6 +272,7 @@ class file_stream {
     private def move(offset: _int64, from: _int64) {
         give_back_ahead();
         ended = false;
+        was_writing = false;
         if(!usable().move(offset, from)) {
             throw new io_exception("the stream cannot be moved there (" + offset + "): " + name);
         }

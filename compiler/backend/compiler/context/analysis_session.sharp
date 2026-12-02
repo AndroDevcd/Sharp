@@ -56,6 +56,9 @@ class analysis_session {
     // definitions analysed too early and put back (`type_definition.put_back`): made
     // ready to be analysed again when the outermost definition in progress is done
     put_back_definitions : list<type_definition>;
+    // how many `single { replaceable<t>() { ... } }` definitions were handed to the library so
+    // far: each gets the next number, by which the library keeps its object (components/definitions.sharp)
+    singles_kept_by_library : _int64 = 0;
 
     // made once because nearly every conversion asked for is one of these two
     // 1: report the warnings that are off by default because the library has places that

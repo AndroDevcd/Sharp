@@ -1,13 +1,15 @@
 # Where the new parser differs from the C++ parser
 
-The self-hosted parser (`frontend/syntax/`) follows conventional rules. This is
+The self-hosted parser (`compiler/frontend/syntax/`) follows conventional rules. This is
 every place where a program is read differently, or accepted / rejected
-differently, from the C++ compiler (`lib/grammar/frontend/parser/Parser.cpp`).
+differently, from the C++ compiler (`lib/grammar/frontend/parser/Parser.cpp`, which
+is no longer in the tree: it is archived in `legacy/sharpc++.zip`).
 `grammar.md` in this folder describes what the C++ parser does.
 
 Checked on 2026-11-12: the new parser reads all 270 files of the standard
 library, the 176 files of `tests/suite`, and the bootstrap project and
-benchmarks with no syntax error.
+benchmarks with no syntax error. The last section, "Added since", was written on
+2026-12-01 from the parser's source; nothing in it was compared with the C++ parser.
 
 ## The meaning of an expression changes
 
@@ -32,10 +34,11 @@ Neither form appears in the library, the tests or the benchmarks.
   `a as x as y`.
 - Calling a parenthesised value: `(f)(3)`.
 - `g(a < b, c > d)`: `<` is a generic list only when the text up to the
-  matching `>` can only be types AND a `(` or a `.` follows.
+  matching `>` can only be types AND one of `(` `.` `?.` `!!.` `;` `)` `,` follows.
 - An array or dictionary literal as an operand: `{1, 2}.size()`, `a == {1, 2}`.
 - `for (i = 0; i < n; i++)`: the first part may be an expression.
-- A comma after the last item of an array literal or an enum.
+- A comma after the last item of an array literal, a dictionary literal, an enum,
+  an import list or a parameter list.
 - `list<list<int>>` everywhere a type is written, including dictionary types.
 
 ## Rejected now, was accepted
@@ -101,3 +104,23 @@ Neither form appears in the library, the tests or the benchmarks.
 - The body of `def` needs braces; the bodies of constructors, `init`, `get`,
   `set`, `if`, loops and clauses may be one statement.
 - Keywords cannot be used as names.
+
+## Added since
+
+What the parser reads today that the lists above do not have. The files named are in
+`compiler/frontend/syntax/parser/`.
+
+- An interface takes `base` and a `: list` like a class (`parse_declarations.sharp`).
+- An expression statement needs no `;` when the block's `}` comes next (`parse_statements.sharp`).
+- A trailing block after any call of a chain, not only the first (`parse_expressions.sharp`).
+- `with(value) as name { } else { }` and `apply(value) { } else { }`.
+- `native "group" { }` and `extern "library" { }` blocks, at the top of a file and inside a
+  class; `...` as the last parameter of an extern function (`sni.md`, `extern.md`).
+- `: self` as a result type.
+- `bool` as a native type; a `?` after a number type (`_int64?`, `decimal?`, `bool?`).
+- The built-in generic calls `mock<t>()`, `subject<t>()`, `mocked<t>()`, `provide<t>() { }`, and
+  `replaceable<t>() { }` inside `single { }` / `factory { }`.
+- `goto` has an error of its own: it is not part of the language.
+- Habits (`habits/`): forms of other languages are reported with the Sharp form and then read
+  as it, so one mistake gives one error: `for(x in xs)`, `a and b`, `===`, `&&=`, `(string) o`,
+  `extends` / `implements`, a keyword spelt wrong.

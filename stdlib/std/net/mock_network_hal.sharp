@@ -240,7 +240,7 @@ class mock_network_hal : http_engine, network_system {
         route!!.capture(parts, names, values);
 
         outcome := new mock_http_outcome();
-        run := route!!.handler;
+        run := route!!.handler!!;
         run(new mock_http_exchange(request, new mock_http_response(outcome)));
         if(outcome.silent) { throw new http_timeout(said + ": the server did not answer (the route said it.respond.timeout())"); }
         if(outcome.dropped) { throw new http_exception(said + ": the server closed the connection without answering"); }
@@ -481,7 +481,7 @@ class mock_http_route {
     method : string;
     written : string;                                   // the path as the test wrote it, "/users/{name}"
     parts : list<string>;
-    handler : (mock_http_exchange)();
+    handler : (mock_http_exchange)()?;                  // null in a route made only to look another one up
 
     mock_http_route(method: string, written: string) {
         self->method = io_strings.to_upper(method);

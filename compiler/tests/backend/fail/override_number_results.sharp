@@ -1,0 +1,54 @@
+// expect: E0343 E0343 E0343 E0343 E0343 E0343
+mod app;
+
+// An overriding function may return `t` where `t?` is promised - a string
+// where a `string?` is - but not when `t` is a number: `_int64?` is carried
+// as a reference to a small object and `_int64` as the number itself, and
+// whoever calls through the interface reads what the interface says. (The
+// other direction - `_int64?` where `_int64` is promised - is E0343 like for
+// any type: class_checks.sharp.)
+
+interface source {
+    def next() : _int64?;
+    def ratio() : decimal?;
+    def flag() : bool?;
+    def text() : string?;
+    def count() : _int64;
+}
+
+class plain_source : source {
+    override def next() : _int64 { return 5; }              // E0343
+    override def ratio() : decimal { return 0.5; }          // E0343
+    override def flag() : bool { return true; }             // E0343
+    override def text() : string { return "t"; }            // fine: a text keeps the promise of a text that may be null
+    override def count() : _int64 { return 1; }
+}
+
+class kept_source : source {
+    override def next() : _int64? { return 5; }
+    override def ratio() : decimal? { return null; }
+    override def flag() : bool? { return true; }
+    override def text() : string? { return null; }
+    override def count() : _int64 { return 1; }
+}
+
+// the same through a type parameter the class names
+interface giver<T> { def give() : T?; }
+class number_giver : giver<_int64> { override def give() : _int64 { return 6; } }      // E0343
+class text_giver : giver<string> { override def give() : string { return "s"; } }      // fine
+
+// a base class that leaves the function to the classes below
+class counter { def last() : _int64?; }
+class fixed_counter base counter { override def last() : _int64 { return 7; } }        // E0343
+
+// only known with the real types: `U` is fine for a text, not for a number
+class holder<U> : giver<U> {
+    item : U;
+    holder(item: U) { self->item = item; }
+    override def give() : U { return item; }                                            // E0343, checking holder<_int64>
+}
+
+def main() {
+    words := new holder<string>("a");
+    numbers := new holder<_int64>(4);
+}

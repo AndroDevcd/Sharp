@@ -19,6 +19,30 @@ Where the C++ compiler does something because the VM requires it, the bootstrap
 does the same. Where it is an accident of how that compiler grew, the bootstrap
 does the textbook thing and section 10 records the difference.
 
+**Read this first (1 Dec 2026).** The C++ compiler is no longer in the tree (`lib/grammar` and the
+`.cpp` names of it below are in `legacy/sharpc++.zip`), `gates.sh` / `bootc.sh` are `test.sh` and
+`build-scripts/build.sh` now, and the suite is one project (`tests/suite/main.sharp`). The stage
+records of section 13 are history. A few lines below were corrected on this date; the rest was
+not gone through. What this document does not say yet (the sources are right):
+
+- **The file (section 3.2):** two more sections follow the meta section: the externs (`3D`, when
+  the program has extern functions) and the debugger's (`3B`, with `-dbg` or `-obf`). A number
+  that may be null is written as an object type (3.4).
+- **The instructions (4.9, 4.10):** after `f1 dsqrt` come `dfloor` (f2), `dceil` (f3), `dabs` (f4),
+  `dmath` (f5), `dmath_s` (f6) and `wdiv` (f7, the division of two whole numbers);
+  `runtime/opcode/opcode.h` has them.
+- **Conversions (6.3):** `CONV_BOX`, a plain number to a number that may be null; a cast to a
+  type that may be null lets null through.
+- **What is kept (5.5):** a coverage build keeps every function of the program's own files, and
+  a constructor the compiler added only when it is used (`backend/finalizer/layout/kept.sharp`).
+- **The options (8.2, 9.5):** `-stdlib` names the standard library (`-L` only adds libraries);
+  `-coverage`, `-coverage-build`, `-coverage-min`, `-coverage-out`, `-tests`, `-test-only`,
+  `-testdir`, `-watch`, `-ide`, `-files`, `-cxx`, `-nolazylib` are not in the table; the options
+  that look inside the compiler belong to the debug compiler only (`configuration/build_kind.sharp`).
+- **The map of the source (section 0):** newer files are missing, among them `backend/finalizer/sni/`,
+  `backend/stand_ins/`, `backend/ide/`, `native_build.sharp`, `watch.sharp` and the optimizer
+  passes added after 15 Nov 2026 (`optimizations.md` lists those).
+
 Contents
 
 0. Map of the source (planned; every stage keeps it true)
@@ -757,8 +781,9 @@ reachable by `ldc` at most 262,143; field slots for `getf` / `putf` at most
 - Moving a cell (register <-> slot <-> stack <-> number field) is the same
   instruction for both kinds.
 - Arithmetic and comparison are not: the plain instruction (`add`, `lt`) works
-  on integers, the `d` twin (`dadd`, `dlt`) on decimals. `/` and `**` exist for
-  decimals only (`ddiv`, `dexp`); `%`, shifts and bit operators for integers
+  on integers, the `d` twin (`dadd`, `dlt`) on decimals. `**` exists for
+  decimals only (`dexp`); `/` is `ddiv` for decimals and `wdiv` for two whole numbers
+  (toward zero; by zero it raises); `%`, shifts and bit operators for integers
   only.
 - `i2d a, b`: `regs[a] = (double)regs[b]`. `d2i a, b`: the fraction dropped, NaN
   becomes 0, a value out of range the nearest end (`decimal_to_integer`).
@@ -1654,7 +1679,7 @@ ebx; not ebx, ebx`. `-0.0` is false that way, as in the C++-built program
 | `bound_binary`, `OPERANDS_INTEGER`: `+ - * % & \| ^ << >>` | `int_binary op %d, %l, %r` | `loadl ebx, l; loadl ecx, r; add ebx, ecx -> ebx; smovr_2 ebx, d` (`%`: `mod`; `&`: `uand ebx, ecx` then `smovr_2 bmr, d`; `\|`: `or`; `^`: `xor`; `<<`: `shl`; `>>`: `shr`) |
 | `OPERANDS_INTEGER` comparisons `< > <= >=` | `int_compare` | `lt ebx, ecx; smovr_2 cmt, d` (gt, lte, gte) |
 | `OPERANDS_INTEGER` `== !=` | `int_compare eq/ne` | `test ebx, ecx` / `tne`; `smovr_2 bmr, d` |
-| `OPERANDS_DECIMAL` (also every `/` and `**`) | `decimal_binary` / `decimal_compare` | the `d` twins: `dadd dsub dmul ddiv dexp dlt dgt dlte dgte dtest dtne` |
+| `OPERANDS_DECIMAL` (also every `**`, and `/` unless both sides are whole numbers: that is `wdiv`) | `decimal_binary` / `decimal_compare` | the `d` twins: `dadd dsub dmul ddiv dexp dlt dgt dlte dgte dtest dtne` |
 | `**` of two WHOLE numbers (`count ** 2`: `OPERANDS_DECIMAL`, but the node's type is a whole number - backend.md 7.8.1, "calculated with pow and cut back") | `decimal_binary pow %t, %l, %r` into a decimal slot of its own, then `convert decimal_to_int %d, %t` | `dexp`, then `d2i`: `7 ** 2` is the whole number 49, as in the C++-built program |
 | `OPERANDS_REFERENCE` `==` / `!=` | `same_object %d, %l, %r` (then `not` for `!=`) | `pushl l; pushl r; itest ebx; smovr_2 ebx, d` |
 | `OPERANDS_NULL_TEST` | `is_null %d, %x` (then `not` for `!=`) | `movl x; checknull ebx; smovr_2 ebx, d` |

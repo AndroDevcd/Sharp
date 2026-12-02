@@ -1,0 +1,42 @@
+// expect: E0700 E0700 E0700 E0700
+mod app;
+
+// A `private` constructor is the class's alone: a class below may not run it,
+// neither written (`-> base(5)`) nor implied (a constructor without
+// `-> base(...)`, and the constructor the compiler adds, run the base class's
+// constructor without parameters). `protected` lets the classes below in.
+// (`new account(5)` from outside: function_access.sharp.)
+
+class account {
+    balance : _int64 = 0;
+
+    private account(start: _int64) { balance = start; }
+    protected account(name: string) { }
+    account() { }
+
+    static def opened(start: _int64) : account { return new account(start); }      // the class itself may
+}
+
+class savings base account {
+    savings() -> base(5) { }                // E0700: the private constructor of the class above
+    savings(name: string) -> base(name) { } // protected: a class below may
+    savings(a: _int64, b: _int64) { }       // the public constructor without parameters
+}
+
+class sealed {
+    private sealed() { }
+    static def only() : sealed { return new sealed(); }
+}
+
+class below_added base sealed { }           // E0700: the constructor the compiler adds runs sealed()
+
+class below_written base sealed {
+    below_written() { }                     // E0700: so does a constructor that writes no `-> base(...)`
+    below_written(a: _int64) -> base() { }  // E0700: and one that writes it
+}
+
+def main() {
+    a := account.opened(3);
+    s := new savings("x");
+    o := sealed.only();
+}

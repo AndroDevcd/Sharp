@@ -124,6 +124,8 @@ suite_cover() {
     local project=$1 group=$2 path entry
     path="$project/$(echo "${group#suite.}" | tr . /)"
     if [ -f "$path.sharp" ]; then
+        # a file without a group of its own (classes other files' tests use) is no group to name
+        grep -q 'tests("' "$path.sharp" || return
         if suite_starts_itself "$path.sharp"; then echo "left out: $group" >&2; else echo "$group"; fi
         return
     fi

@@ -15,67 +15,18 @@
 //
 
 #include "coverage.h"
+#include "../reports/report_text.h"
 #include "../../runtime/main.h"
 #include "../../runtime/virtual_machine.h"
 #include "../../runtime/util/File.h"
 #include <algorithm>
 #include <cmath>
 #include <ctime>
-#ifdef _WIN32
-#include <direct.h>
-#define make_one_folder(path) _mkdir(path)
-#else
-#include <sys/stat.h>
-#define make_one_folder(path) mkdir(path, 0755)
-#endif
-
-/** make `folder` and every folder above it that is not there yet */
-static void make_folders(const string &folder) {
-    for(size_t at = 1; at <= folder.size(); at++) {
-        if(at == folder.size() || folder[at] == '/' || folder[at] == '\\') {
-            string part = folder.substr(0, at);
-            if(!part.empty() && part.back() != ':') make_one_folder(part.c_str());
-        }
-    }
-}
-
-static bool write_file(const string &path, const string &text, string &problem) {
-    if(File::write(path.c_str(), text) != 0) {
-        problem = "`" + path + "` cannot be written";
-        return false;
-    }
-    return true;
-}
-
 /** a rate as the formats want it: 0.8125 */
 static string rate(int ran, int lines) {
     char text[32];
     snprintf(text, sizeof(text), "%.4f", lines == 0 ? 1.0 : ran / (double) lines);
     return text;
-}
-
-/** "81.3%": cut, not rounded up (as on the console) */
-static string percent_text(double percent) {
-    double cut = floor(percent * 10.0) / 10.0;
-    char text[32];
-    if(cut == floor(cut)) snprintf(text, sizeof(text), "%.0f%%", cut);
-    else snprintf(text, sizeof(text), "%.1f%%", cut);
-    return text;
-}
-
-/** text as it may stand in XML and HTML */
-static string escaped(const string &text) {
-    string out;
-    for(char c : text) {
-        switch(c) {
-            case '&': out += "&amp;"; break;
-            case '<': out += "&lt;"; break;
-            case '>': out += "&gt;"; break;
-            case '"': out += "&quot;"; break;
-            default:  out += c;
-        }
-    }
-    return out;
 }
 
 // ---------------------------------------------------------------------------------
@@ -216,26 +167,6 @@ static string index_page(const coverage_result &result) {
     return out.str();
 }
 
-/** the lines of a source file: from the executable when it carries them (-dbg), else from the disk; empty when neither */
-static std::vector<string> source_lines(const covered_file &file) {
-    std::vector<string> lines;
-    file_data *carried = vm.mdata.files.node_at(file.number)->data;
-    if(carried->lines.size > 1) {
-        for(auto *line = carried->lines.node_at(0); line != nullptr; line = line->next) lines.push_back(line->data);
-        return lines;
-    }
-    if(!File::exists(file.path.c_str())) return lines;
-    string text;
-    File::read_alltext(file.path.c_str(), text);
-    string line;
-    for(char c : text) {
-        if(c == '\n') { lines.push_back(line); line.clear(); }
-        else if(c != '\r') line += c;
-    }
-    if(!line.empty()) lines.push_back(line);
-    return lines;
-}
-
 static string file_page(const covered_file &file) {
     stringstream out;
     out << page_head(file.shown);
@@ -247,7 +178,7 @@ static string file_page(const covered_file &file) {
     if(!missed.empty()) out << " Not run: " << missed << ".";
     out << "</p>\n";
 
-    std::vector<string> lines = source_lines(file);
+    std::vector<string> lines = source_lines(file.number, file.path);
     if(lines.empty()) {
         out << "<p>The source text is not at <code>" << escaped(file.path) << "</code> on this computer, and the program was built "
                "without -dbg, so it is not shown.</p>\n";

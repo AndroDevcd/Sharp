@@ -1,0 +1,99 @@
+mod bakery;
+
+import ( std.io, std.io.coroutines, std.io.coroutines.sync )
+
+/**
+ * The program a profile run is tested on (debugger/tests/run.sh, step 5).
+ * THE CALL COUNTS ARE WHAT THE TEST EXPECTS: change this file and the
+ * expected numbers there change with it.
+ *
+ *      knead           called 300 times, from bake: a loop in a function
+ *      bake            called 3 times, from main
+ *      count_down      calls itself: entered 21 times, the first from main
+ *      weigh           throws 5 times out of 10; the exception goes through sift to main
+ *      rest            3 coroutines, each waits in a delay and takes one lock 20 times
+ *      crumbs          makes 400,000 objects: the collector runs in the middle of it, and the
+ *                      time after a collection is still time crumbs RAN
+ */
+class counter {
+    value : _int64 = 0;
+}
+
+def knead(turns: _int64) : _int64 {
+    sum : _int64 = 0;
+    for(i : _int64 = 0; i < turns; i++) {
+        sum += i;
+    }
+    return sum;
+}
+
+def bake(loaves: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < loaves; i++) {
+        total += knead(25);
+    }
+    return total;
+}
+
+def count_down(from: _int64) : _int64 {
+    if(from == 0) {
+        return 0;
+    }
+    return 1 + count_down(from - 1);
+}
+
+def weigh(grams: _int64) : _int64 {
+    if(grams % 2 == 1) {
+        throw new exception("an odd weight");
+    }
+    return grams;
+}
+
+def sift(grams: _int64) : _int64 {
+    return weigh(grams) + 1;
+}
+
+def rest(shared: counter, guard: mutex) {
+    delay(30);
+    for(i : _int64 = 0; i < 20; i++) {
+        guard.with_lock({ -> shared.value++; });
+    }
+}
+
+def crumbs(amount: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < amount; i++) {
+        crumb := new counter();
+        crumb.value = i % 7;
+        total += crumb.value;
+    }
+    return total;
+}
+
+def main() {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < 3; i++) {
+        total += bake(100);
+    }
+    total += count_down(20);
+
+    odd : _int64 = 0;
+    for(i : _int64 = 0; i < 10; i++) {
+        try {
+            total += sift(i);
+        } catch(e: exception) {
+            odd++;
+        }
+    }
+
+    shared := new counter();
+    guard := new mutex();
+    pool := dispatchers.default_pool();
+    run_blocking({ ->
+        for(i : _int64 = 0; i < 3; i++) {
+            launch_on(pool, { -> rest(shared, guard); });
+        }
+    });
+
+    println("baked " + total + ", odd " + odd + ", rested " + shared.value + ", crumbs " + crumbs(400000));
+}

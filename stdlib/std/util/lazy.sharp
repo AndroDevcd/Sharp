@@ -24,7 +24,7 @@ mod std.util;
  * object: value() throws for a null.
  */
 class lazy<T> {
-    private supplier : ()(T);
+    private supplier : ()(T)?;          // null for a lazy made with of_value()
     private item : T?;
     private computed : decimal = 0;
     private has_supplier : decimal = 1;
@@ -57,7 +57,7 @@ class lazy<T> {
      */
     def value(): T {
         if(!computed) {
-            item = supplier();
+            item = supplier!!();
             computed = 1;
         }
         return item!!;

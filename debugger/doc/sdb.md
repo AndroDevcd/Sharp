@@ -16,8 +16,12 @@ sdb notebook                                 debug it
 - [Settings: sdb.json](#settings-sdbjson)
 - [What the build of a program decides](#what-the-build-of-a-program-decides)
 - [Driving sdb from a script or a test](#driving-sdb-from-a-script-or-a-test)
+- [Code coverage: which lines ran](#code-coverage-which-lines-ran)
+- [Where the time goes: the profile](#where-the-time-goes-the-profile)
+- [Driving sdb from an editor: the machine mode](#driving-sdb-from-an-editor-the-machine-mode)
 - [How sdb is built](#how-sdb-is-built)
 - [Building and testing sdb](#building-and-testing-sdb)
+- [Not there yet](#not-there-yet)
 
 ## Starting
 
@@ -35,11 +39,16 @@ sdb [options]                                       the program that sdb.json na
 | `-map <file>` | The name map of a program built with `-obf` (default: `<program>.names` beside it) |
 | `-settings <file>` | The settings file (default: `sdb.json` in the folder sdb is started in) |
 | `-plain` | Text that scrolls, not the full-screen view |
+| `-machine <port>` | Be driven by an editor: see [the machine mode](#driving-sdb-from-an-editor-the-machine-mode) |
 | `-V`, `-h` | The version; this list |
 
-The VM's own options (`-mem`, `-stack`, `-istack`, `-gclog`, `-gcstress`) may be given too.
+The VM's own options (`-mem`, `-stack`, `-istack`, `-maxlmt`, `-gclog`, `-gcstress`) may be given too.
 
-`sdb -V` says which VM it is: `sdb 0.1.0 (sharp 4.0.6r19)`. A program is loaded by the VM inside
+Two runs have no prompt at all: [code coverage](#code-coverage-which-lines-ran) and
+[where the time goes](#where-the-time-goes-the-profile). They are started with `sharpc -coverage` and
+`sharpc -profile`, and `sharpc --h` is where their options are listed; `sdb -h` is about debugging.
+
+`sdb -V` says which VM it is: `sdb 0.3.3 (sharp 4.0.21r19)`. A program is loaded by the VM inside
 sdb, so sdb and the compiler that built the program must be of the same release.
 
 ## The two views
@@ -126,7 +135,7 @@ fiber that stopped; every other thread runs freely meanwhile.
 
 | Command | Does |
 |---|---|
-| `break <function>` | Stop when the function is entered: `break app#notebook.add` |
+| `break <function>` | Stop when the function is entered: `break app#notebook.add`. `b` is short for `break` |
 | `break <file>:<line>` | Stop when the line is reached: `break notebook.sharp:41`. `.sharp` may be left out, and a function may stand for its file: `break notebook.add:41` |
 | `break <line>` | The number alone: that line of the file in view |
 | `breaks` | List them, with their numbers |
@@ -202,7 +211,7 @@ other; a `localized` one is the looked-at fiber's own.
 
 ### Help
 
-`help`, `help <topic>`, `help <command>`, and `keys` for the keys of the full-screen view.
+`help` (or `h`), `help <topic>`, `help <command>`, and `keys` for the keys of the full-screen view.
 
 ## Naming things
 
@@ -249,7 +258,8 @@ that moment - holding the program writes nothing into them:
 
 ## Settings: sdb.json
 
-In the folder sdb is started in (or the file `-settings` names). It need not be there.
+In the folder sdb is started in (or the file `-settings` names). It need not be there. `program`
+and `map_file` are read from the folder the settings file is in.
 
 ```json
 {
@@ -335,6 +345,9 @@ sharpc ... -coverage-build                            only build for coverage
 sdb -coverage [-coverage-min 80%] [-coverage-out <folder>] [-coverage-root <folder>] program
 ```
 
+`-coverage-root` is the folder the report's file names start from (`src/till.sharp`): the folder
+sdb is started in when it is not given; `sharpc -P` gives the project's folder.
+
 What it prints, after the program's own output:
 
 ```
@@ -369,6 +382,78 @@ generic function nobody uses with any type (it has no code to count).
 
 The code is `debugger/coverage`; `debugger/tests/run.sh` (step 4) tests it on
 `debugger/tests/programs/coverage`.
+
+## Where the time goes: the profile
+
+A profile run has no prompt either: the program runs from start to end, and at the end sdb says
+which functions and lines it spent its time and its instructions in.
+
+```
+sharpc -P shop -profile                               build, run, report
+sharpc -P shop -tests -profile                        the same for the project's tests
+sharpc shop.sharp -o shop -profile                    the same for single files
+sharpc ... -profile -profile-out <folder>             where the report goes
+sharpc ... -profile -args "orders.json 100000"        the program's own arguments, in one text
+```
+
+`sharpc -profile` builds as always and then starts `sdb -profile [-profile-out <folder>]
+[-profile-root <folder>] program`, which also works alone on a program that is already built. No
+special build is needed.
+
+What it prints, after the program's own output:
+
+```
+profile: ran 3.28 ms, waited 436.67 ms (the run lasted 108.69 ms); 135,023 instructions, 2,321 calls
+      own time           with calls     waiting         calls     instructions   function
+     649.18 us  19.7%     649.18 us        0 ns           300          100,800   bakery#knead
+     513.66 us  15.6%     634.59 us    90.29 ms             3               96   std.io.coroutines#delay
+     ...
+report: build/profile/index.html   (for other tools: callgrind.out, stacks.folded)
+```
+
+- **Calls** are counted when a function is entered, with who called it: the report holds the whole
+  call tree, and a function called from two places is two places in it.
+- **Own time** is the time a function ran itself; **with calls** adds everything it called. A
+  function that calls itself is not counted once per level.
+- **Waiting** is kept apart from running: the time a coroutine was on no thread (a `delay`, waiting
+  for a channel or a lock, ready with no thread free) and the time a thread slept or waited (a
+  thread's sleep, a join, a key, a stop for the collector). It goes to the function that waited.
+  Waiting is added up over everything that waits: a thousand coroutines that each wait a second
+  waited a thousand seconds. C and C++ the program calls is not waiting: that time is the caller's.
+- **Instructions** are exact, for each function and each line, without counting each one. sdb looks
+  only where a function is entered or left and where a jump is taken; between two such places the
+  program runs straight on, so every instruction from the last place to this one ran once.
+- **The time is the interpreter's**, with the measuring in it: a function called a million times
+  carries a million readings of the clock. Compare the rows of one report with each other, not with
+  a run under `sharp`. Calls and instructions are what the program does on any VM.
+
+The report folder (`profile`, in a project `build/profile`):
+
+- `index.html`: one page with everything in it.
+  - **Functions**: a table to sort by any column and to search. A click on a function shows who
+    calls it, what it calls, and its source with the instructions run on each line.
+  - **Call tree**: who called whom, the heaviest path opened.
+  - **Flame graph**: every function as a box as wide as its share, what it called under it. A
+    click looks closer.
+  - **Lines**: the lines that ran the most instructions.
+  - The tree and the flame graph show time running, time waiting or instructions.
+  - Every function that ran is there, the library's and the C and C++ ones the program calls
+    too: time in a library function is often about how it is used. "Fold library functions into
+    their callers" puts their time on the function of the program that called them instead.
+- `callgrind.out`: the Callgrind format, with three costs (instructions, nanoseconds running,
+  nanoseconds waiting). KCachegrind / QCachegrind and `callgrind_annotate` read it.
+- `stacks.folded`: collapsed stacks (`main;load;parse 81234`, weighed in nanoseconds running).
+  A function that calls itself is one frame however deep it goes, and a stack ends at 500 frames.
+  [speedscope.app](https://www.speedscope.app), `flamegraph.pl` and inferno read it.
+
+The exit code is the program's own.
+
+Not there yet: time per line (it is measured per function), the time of the machine-code compiler's
+code (sdb has none), and a view in the CLion plugin.
+
+The code is `debugger/profile`; `debugger/tests/run.sh` (step 5) tests it on
+`debugger/tests/programs/profile`. In that test sdb also counts every instruction one by one
+(`sdb -profile-check`) and the two counts must be the same.
 
 ## Driving sdb from an editor: the machine mode
 
@@ -435,7 +520,8 @@ sdb is not a second VM. It is **the VM's own sources with `debugger` compiled in
   with `-DSHARP_DEBUGGER_` they call into the debugger, built without they are empty. The plain
   `sharp` holds no debugger code.
 - The hooks: before every instruction of the interpreter; the scheduler's clock; whether a thread
-  must keep its fiber.
+  must keep its fiber; before the program ends. For the profile: a function is entered or left, a
+  jump is taken, a fiber is taken up or put down by a thread, a thread goes to sleep or comes back.
 - sdb is built without the machine-code compiler: the interpreter runs everything, which is where
   the hooks are.
 
@@ -451,6 +537,9 @@ sdb is not a second VM. It is **the VM's own sources with `debugger` compiled in
 | `view/` | The full-screen view |
 | `settings/` | `sdb.json` |
 | `machine/` | The machine mode: an editor drives sdb |
+| `coverage/` | Code coverage: the counting and the report files |
+| `profile/` | Where the time goes: the measuring and the report files |
+| `reports/` | What both reports are written with: folders, paths, source lines |
 | `tests/` | The test programs and `sdb_tests.sharp` |
 
 A thread that must stop waits inside the hook, between two instructions. Nothing in the thread or
@@ -462,7 +551,7 @@ The prompt runs on a thread of its own.
 | | Linux / WSL | Windows (Git Bash) |
 |---|---|---|
 | Build | `bash build-scripts/linux/build_sdb.sh` | `bash build-scripts/windows/build_sdb.sh` |
-| Test | `bash debugger/tests/run.sh` (test 16 of `test.sh`) | `bash build-scripts/windows/sdb_tests.sh` |
+| Test | `bash test.sh debugger` (it runs `debugger/tests/run.sh`) | `bash build-scripts/windows/sdb_tests.sh` |
 
 A release builds sdb for both systems and installs it beside `sharp` (`build-scripts/release.sh`).
 

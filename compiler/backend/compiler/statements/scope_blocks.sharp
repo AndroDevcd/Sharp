@@ -149,6 +149,8 @@ def scope_block_from(context: analysis_context, node: _int64, value: bound_expre
     made := new bound_with(context.unit, node, subject, holder, inside!!, then_part, type);
     made.applies = applies;
     made.may_be_null = may_be_null;
+    // `with(count) as n` where count is an `_int64?`: `n` is the number itself, read out of what carries it
+    if(type.is_nullable_number()) { made.number_field = nullable_value_field(context.session, type); }
 
     if(else_node >= 0) {
         if(may_be_null == 0) {

@@ -18,6 +18,7 @@
 #include <csignal>
 #include "../../runtime/multitasking/thread/thread_controller.h"
 #include "../coverage/coverage.h"
+#include "../profile/profile.h"
 
 volatile int sdb_attention = 0;
 
@@ -121,7 +122,7 @@ static void refresh_watching() {
     const armed_places *before = armed.exchange(places);
     if(before != nullptr) old_armed.push_back(before);
 
-    sdb_attention = (holding.load() || !places->empty() || stepping.load() != nullptr || coverage_is_wanted()) ? 1 : 0;
+    sdb_attention = (holding.load() || !places->empty() || stepping.load() != nullptr || coverage_is_wanted() || profile_is_checked()) ? 1 : 0;
 }
 
 // ---------------------------------------------------------------------------------
@@ -213,6 +214,11 @@ void sdb_before_instruction(sharp_thread *thread, fiber *task) {
         coverage_count(task);
         return;
     }
+    // a profile run that checks itself (sdb -profile-check): the instruction is counted the slow way
+    if(profile_is_checked()) {
+        profile_check_count(task);
+        return;
+    }
 
     stop_reason why = STOP_NONE;
     int hit = 0;
@@ -235,6 +241,8 @@ void sdb_before_instruction(sharp_thread *thread, fiber *task) {
 }
 
 void sdb_before_program_end(sharp_thread *thread) {
+    // (a profile run: what the thread ran up to here is counted before the program is taken down)
+    profile_program_ends(thread);
     // (a thread that waits here touches no objects: the collector need not wait for it)
     if(thread != nullptr) tgc_enter_safe(thread);
     {

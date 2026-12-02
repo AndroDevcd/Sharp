@@ -743,7 +743,8 @@ The UI words sit on top of `std.testing`, and everything there works in a UI tes
 - Groups can hold groups: `tests("a") { tests("b") { test(...) }; };`. `before_each { }` and
   `after_each { }` of every group around a test run for it.
 - `skip_test("why")` leaves a test, counted as skipped.
-- `mock<store>()` makes a stand-in for an interface; `given { }`, `verify { }` and
+- `mock<store>()` makes a stand-in for an interface or a class, and `subject<car>()` builds a `car` with
+  every injected field mocked; `given { }`, `verify { }` and
   `verify_order { }.then { }` set it up and check how it was used.
 
 See [std.guikit.testing](std/std.guikit.testing.html) and [std.testing](std/std.testing.html) for

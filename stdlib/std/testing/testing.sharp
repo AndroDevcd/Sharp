@@ -69,7 +69,11 @@ import ( std.di, std.reflect, platform )
  * file it is written in, without knowing which groups it is called inside.
  * When several groups answer to one name the run FAILS: the first of them was
  * run, the others were not, and the summary lists them all by their full
- * names - give more of the name to say which one is meant.
+ * names - give more of the name to say which one is meant. Two cases are not
+ * such a doubt: a name that is a group's FULL name means that group alone
+ * (`basket` is the group `basket`, not `shop.basket` as well), and a group
+ * inside the group that answered belongs to it (with `shop.basket` and
+ * `shop.basket.basket`, `basket` is the outer one and everything in it).
  *
  * (The groups are only known as the program runs, so with `-test-only` every
  * group is looked into for the one that is named: the lines of a group itself
@@ -203,6 +207,7 @@ stable class test_run {
         inside_group = 1;
         level := new test_group();
         level.name = name;
+        level.wanted = wanted;
         if(to_editor()) { level.place = written_at(); }
         levels.add(level);
 
@@ -501,64 +506,92 @@ stable class test_run {
     }
 
     /**
-     * How the group `full` stands to a name a group was asked for by:
-     *
-     *      1   it IS that group: `named` is its full name or the end of it
-     *          (unit.common.system_clock answers to system_clock and to common.system_clock)
-     *      2   it is INSIDE such a group
-     *      0   neither
+     * Does the group `full` answer to a name a group was asked for by:
+     * is `named` its full name or the end of it? (unit.common.system_clock
+     * answers to system_clock and to common.system_clock)
      */
-    private static def fits(full: string, named: string) : _int64 {
-        whole : string = "." + full + ".";
-        piece : string = "." + named + ".";
-        if(whole.size() >= piece.size() && part(whole, whole.size() - piece.size(), whole.size()) == piece) { return 1; }
-        if(index_of(whole, piece) >= 0) { return 2; }
-        return 0;
+    private static def fits(full: string, named: string) : bool {
+        whole : string = "." + full;
+        piece : string = "." + named;
+        return whole.size() >= piece.size() && part(whole, whole.size() - piece.size(), whole.size()) == piece;
     }
 
     /**
      * Is this group to be run? Without `-test-only`, yes (1). With it:
      *
-     *      1   it is a group that was named, or is inside one: all of it runs
+     *      1   it is a group that was named, or is inside one that runs: all of it runs
      *      2   it is only LOOKED INTO: what was named may be inside it. Which groups a
      *          group holds is only known by running its lines, so every other group is.
      *      0   it answers to a name ANOTHER group answered to before: the name does not
      *          say which is meant, so this one is passed by and the run fails (summary)
+     *
+     * A group that answers to a name by the END of its own is not in doubt,
+     * and not written down for the name, in two cases:
+     *
+     *      - it lies inside a group that answered to the name: it is a part of
+     *        that group (`basket` with shop.basket and shop.basket.basket)
+     *      - the name is the FULL name of a group that was met: that group
+     *        alone is meant (`a` with the groups a and x.a), and this one is
+     *        only looked into
      */
     private static def group_wanted(full: string) : _int64 {
         read_only_names();
         if(only.size() == 0) { return 1; }
 
         wanted : _int64 = 2;
+        if(levels.size() > 0 && levels.last().wanted == 1) { wanted = 1; }     // inside a group that runs
         second : _int64 = 0;
         for(i : _int64 = 0; i < only.size(); i++) {
             named : string = only.at(i);
             if(test_of_name(named).size() > 0) { continue; }            // one test: said when the test is met
-            how : _int64 = fits(full, group_of_name(named));
-            if(how == 1 && !met(named, full)) { second = 1; continue; }
-            if(how != 0) { wanted = 1; }
+            if(!fits(full, named)) { continue; }
+            if(full == named) {
+                met(named, full);
+                wanted = 1;
+            } else if(inside_one_that_met(named, full) || met_by(named, named)) {
+                // a part of the group that was meant, or not the one that was
+            } else if(met(named, full)) {
+                wanted = 1;
+            } else {
+                second = 1;
+            }
         }
         if(wanted != 1 && second == 1) { return 0; }
         return wanted;
     }
 
-    /** is this test of the group `full` to be run? */
+    /** is this test of the group `full` (the open group) to be run? */
     private static def test_wanted(full: string, test: string) : bool {
         read_only_names();
         if(only.size() == 0) { return true; }
 
-        wanted : bool = false;
+        wanted : bool = levels.last().wanted == 1;                      // its group, or a group around it, was named
         for(i : _int64 = 0; i < only.size(); i++) {
             named : string = only.at(i);
             named_test : string = test_of_name(named);
-            how : _int64 = fits(full, group_of_name(named));
-            if(named_test.size() == 0) {
-                if(how != 0) { wanted = true; }                         // its group, or a group around it, was named
-            } else if(how == 1 && named_test == test) {
+            if(named_test.size() > 0 && named_test == test && fits(full, group_of_name(named))) {
                 if(met(named, full)) { wanted = true; }                 // (in a second group of that name: not run)
             }
         }
         return wanted;
+    }
+
+    /** did the group `full` answer to this -test-only name? */
+    private static def met_by(named: string, full: string) : bool {
+        for(i : _int64 = 0; i < only_met.size(); i++) {
+            if(only_met.at(i) == named && only_met_by.at(i) == full) { return true; }
+        }
+        return false;
+    }
+
+    /** does the group `full` lie inside a group that answered to this -test-only name? */
+    private static def inside_one_that_met(named: string, full: string) : bool {
+        for(i : _int64 = 0; i < only_met.size(); i++) {
+            if(only_met.at(i) != named) { continue; }
+            around : string = only_met_by.at(i) + ".";
+            if(full.size() > around.size() && part(full, 0, around.size()) == around) { return true; }
+        }
+        return false;
     }
 
     /**
@@ -591,10 +624,15 @@ stable class test_run {
         return missing;
     }
 
-    /** the -test-only names several groups answered to, each with those groups: "name: one, other" a line ("" when none) */
+    /**
+     * The -test-only names several groups answered to, each with those groups:
+     * "name: one, other" a line ("" when none). A name that is the full name
+     * of a group that was met is not among them: it means that group.
+     */
     private static def names_met_by_several() : string {
         several : string = "";
         for(i : _int64 = 0; i < only.size(); i++) {
+            if(met_by(only.at(i), only.at(i))) { continue; }
             groups : string = "";
             count : _int64 = 0;
             for(j : _int64 = 0; j < only_met.size(); j++) {
@@ -606,6 +644,25 @@ stable class test_run {
             if(count > 1) { several = several + only.at(i) + ": " + groups + "\n"; }
         }
         return several;
+    }
+
+    /**
+     * The -test-only names that are the full name of a group, where a group
+     * that only ENDS that way stands before it in the program: that one was
+     * met first and run, when nothing could say yet that it was not the one
+     * meant. "name: the group that ran too" a line ("" when none).
+     */
+    private static def names_met_too_early() : string {
+        early : string = "";
+        for(i : _int64 = 0; i < only.size(); i++) {
+            if(!met_by(only.at(i), only.at(i))) { continue; }
+            for(j : _int64 = 0; j < only_met.size(); j++) {
+                if(only_met.at(j) != only.at(i)) { continue; }
+                if(only_met_by.at(j) != only.at(i)) { early = early + only.at(i) + ": " + only_met_by.at(j) + "\n"; }
+                break;                              // (the first that answered: the one that ran)
+            }
+        }
+        return early;
     }
 
     /** the real time in milliseconds: how long a test took is real time, whatever a test did to the clock (test_time()) */
@@ -763,8 +820,9 @@ stable class test_run {
      * runtime shows the source lines around the place when the program
      * carries them). "" when the exception remembers none.
      *
-     *      left off the front      everything up to the last call in this file:
-     *                              the framework running the group and the test
+     *      left off the front      everything up to the last call in this file that
+     *                              stands before a line of the test: the framework
+     *                              running the group and the test
      *      left off the end        the calls in std/testing the exception was
      *                              thrown in (mock.sharp, expect.sharp ...)
      *
@@ -782,26 +840,30 @@ stable class test_run {
         // where each call starts, and whether it is one of this framework's
         starts := new list<long>();
         framework := new list<bool>();
-        runner : _int64 = 0 - 1;                // the last call in THIS file: what ran the test
+        runs_tests := new list<bool>();         // a call in THIS file: what runs the groups and the tests
         start : _int64 = 0;
         for(i : _int64 = 0; i <= length; i++) {
             if(i == length || text.at(i).value == 10) {
                 step : string = part(text, start, i);
                 if(holds(step, "Source \"")) {
                     ours : bool = holds(step, "/std/testing/") || holds(step, "\\std\\testing\\");
-                    if(ours && (holds(step, "/testing.sharp\"") || holds(step, "\\testing.sharp\""))) { runner = starts.size(); }
                     starts.add(new long(start));
                     framework.add(ours);
+                    runs_tests.add(ours && (holds(step, "/testing.sharp\"") || holds(step, "\\testing.sharp\"")));
                 }
                 start = i + 1;
             }
         }
         if(starts.size() == 0) { return "\n" + part(text, 0, length); }
 
-        first : _int64 = runner + 1;
+        // the end first: the last call that is not the framework's. Then the front: what ran the
+        // test is the last call in this file BEFORE that one (a call in this file after it is where
+        // the exception was thrown - a `test` written inside a test - and belongs to the end)
         last : _int64 = starts.size() - 1;
-        while(last >= first && framework.at(last)) { last = last - 1; }
-        if(last < first) {
+        while(last >= 0 && framework.at(last)) { last = last - 1; }
+        first : _int64 = last;
+        while(first > 0 && !runs_tests.at(first - 1)) { first = first - 1; }
+        if(last < 0) {
             first = 0;
             last = starts.size() - 1;
         }
@@ -961,6 +1023,14 @@ stable class test_run {
             println("(say which one by giving more of its name, as it is listed here)");
             println("");
         }
+        early : string = names_met_too_early();
+        if(early.size() > 0) {
+            // the group that was named ran, whole: said, and no failure
+            println("-test-only: a group was run that the name does not mean:");
+            print_indented(early);
+            println("(the name is the full name of a group, which ran; the other one ends that way and stands before it in the program)");
+            println("");
+        }
         if(only.size() > 0) {
             println("only a part of the tests was run (-test-only)");
         }
@@ -987,6 +1057,7 @@ local stable class test_group {
     name : string = "";             // its own name, without the groups around it
     place : string = "";            // for an editor: where it is written (` locationHint='...'`), taken when it started
     announced : _int64 = 0;         // 1: it was said that the group started (0: only looked into so far, -test-only)
+    wanted : _int64 = 1;            // 1: all of it runs; 2: only looked into for what -test-only named (group_wanted)
 }
 
 /** a block of before_each / after_each, wrapped so it can be kept in a list */
@@ -1111,6 +1182,11 @@ def note(what: string, value: string) {
 }
 
 def note(what: string, value: decimal) {
+    test_run.add_note(what + ": " + value);
+}
+
+/** (a whole number is shown whole, however large) */
+def note(what: string, value: _int64) {
     test_run.add_note(what + ": " + value);
 }
 

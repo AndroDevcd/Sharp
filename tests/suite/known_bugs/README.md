@@ -8,7 +8,12 @@ leaves this folder out); when the bug is fixed, its checks move into the group t
 
 Status below was checked on 2026-11-25 with Sharp 0.5.13 (VM 4.0.13), each entry by a small
 program, on Linux with the JIT and on Windows ("Checked on 2026-11-25" at the end says what left
-the list).
+the list). Nothing was checked again since; the sources are at 0.5.44 (VM 4.0.19) now.
+
+Paths below that end in `.cpp` or `.h` and are not under `runtime/` (`backend/dependency/...`,
+`compiler/expressions/expression.cpp`, `lib/grammar/...`) are files of the C++ compiler that fixed
+the bug at the time. That compiler is archived in `legacy/sharpc++.zip`; `compiler/` is the
+Sharp-written one now.
 
 To try something by hand, with what is in the repository now:
 

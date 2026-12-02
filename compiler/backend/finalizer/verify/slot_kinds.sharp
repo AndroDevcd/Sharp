@@ -96,7 +96,7 @@ def kinds_fit(code: ir_function, made: ir_instruction) : _int64 {
     if(kind == IR_IS_NULL || kind == IR_LENGTH || kind == IR_IS) {
         return holds(code, made.first, SLOT_REF) && holds(code, made.target, SLOT_INT);
     }
-    if(kind == IR_CAST || kind == IR_THROW || kind == IR_LOCK || kind == IR_UNLOCK) { return holds(code, made.first, SLOT_REF); }
+    if(kind == IR_CAST || kind == IR_THROW || kind == IR_LOCK || kind == IR_UNLOCK || kind == IR_NOT_NULL) { return holds(code, made.first, SLOT_REF); }
     if(kind == IR_GET_FIELD) {
         return holds(code, made.first, SLOT_REF) && holds(code, made.target, kind_a_field_holds(made.declaration));
     }

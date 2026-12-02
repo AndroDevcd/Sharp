@@ -20,7 +20,8 @@ import (
  *      B                                       (the else block; nothing when there is none)
  *      jump end
  *   present:
- *      inside = %holder                        (the name of the `with`, the hidden variable of the `apply`)
+ *      inside = %holder                        (the name of the `with`, the hidden variable of the `apply`;
+ *                                               of a number that may be null: get_field inside, %holder.value)
  *      A
  *   end:
  *      the value of the expression is %holder
@@ -49,7 +50,16 @@ def with_value(g: generator, e: bound_with) : _int64 {
         g.b.jump(finish);
         g.b.place(present);
     }
-    store_local(g, e.inside, holder, e.unit, e.node);
+    if(e.type.is_nullable_number()) {
+        // the name is a plain number: the number the holder's object carries
+        if(e.number_field == null) { g.stop("a `with` on a number that may be null", e.unit, e.node); }
+        number : _int64 = g.temp_for(e.inside.type);
+        g.b.get_field(number, holder, e.number_field!!);
+        store_local(g, e.inside, number, e.unit, e.node);
+        g.b.release(number);
+    } else {
+        store_local(g, e.inside, holder, e.unit, e.node);
+    }
     generate_statement(g, e.then_part);
     g.b.place(finish);
     return holder;

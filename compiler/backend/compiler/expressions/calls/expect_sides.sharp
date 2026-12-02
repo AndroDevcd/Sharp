@@ -9,6 +9,7 @@ import (
     backend.types.type_system,
     backend.types.typed_tree,
     backend.compiler.context,
+    backend.compiler.conversions,
     backend.compiler.overloads,
     backend.compiler.expressions,
     backend.compiler.expressions.arithmetic
@@ -33,6 +34,13 @@ import (
  * instead, which makes the same comparison and has both sides for its
  * message. The two sides are the ones already analysed: nothing is analysed
  * or run twice.
+ *
+ * Two numbers are handed over as the plain comparison takes them, so that
+ * the library's verdict is the plain comparison's: two whole numbers as
+ * `_int64` (two `_uint64` as they are), and as `decimal` only when the
+ * comparison itself is one of decimals (either side is one). A whole number
+ * never goes through a decimal: two different `_int64` past 2^53 would be
+ * the same decimal.
  *
  * Every other condition - a call, `a && b`, a comparison of objects, of a
  * value with null - stays the call it was written as. So does a comparison
@@ -82,6 +90,14 @@ def expect_with_both_sides(context: analysis_context, node: _int64, callee_node:
         number = comparison_number(compared.operation);
         left = compared.left;
         right = compared.right;
+        if(number != 0 && !left!!.type.is_boolean()) {
+            types : type_table = context.session.types;
+            as_type : resolved_type = types.int64;
+            if(compared.operands == OPERANDS_DECIMAL) { as_type = types.decimal_type; }
+            else if(left!!.type == types.uint64 && right!!.type == types.uint64) { as_type = types.uint64; }
+            left = convert(context, left!!, as_type, "a side of the comparison");
+            right = convert(context, right!!, as_type, "a side of the comparison");
+        }
     } else if(condition.kind == BX_CALL) {
         // an object's own `==` or `!=`: a text's (the library has an expect_compared for no other)
         through := condition as bound_call;

@@ -132,6 +132,9 @@ class sharp_function base sharp_declaration {
     // 1: the lambda is handed the closure record of the function around it, as
     // a hidden last argument (it, or a lambda inside it, uses something from out there)
     takes_record : _int64 = 0;
+    // A constructor: 1 when code somebody wrote runs it - not only another constructor the
+    // compiler added (backend/compiler/program: usage/usage.sharp, required_values.sharp)
+    run_by_written_code : _int64 = 0;
     native_library : string = "";       // for a `native` function: the library a `native "name" { }` block names;
                                         // "" for one declared alone (its library is then named after its module)
     variadic_from : _int64 = 0 - 1;     // `...` in the parameters: how many parameters stand in front of it (-1: no `...`)

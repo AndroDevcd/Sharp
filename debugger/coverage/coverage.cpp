@@ -12,6 +12,7 @@
 
 #include "coverage.h"
 #include "../hooks.h"
+#include "../reports/report_text.h"
 #include "../symbols/symbols.h"
 #include "../symbols/names.h"
 #include "../../runtime/virtual_machine.h"
@@ -92,42 +93,9 @@ void coverage_count(fiber *task) {
 // Collecting
 // ---------------------------------------------------------------------------------
 
-/** `path` with `/` between folders, and a WSL path of a Windows drive (`/mnt/c/x`) written as that drive (`c:/x`) */
-static string plain_path(string path) {
-    std::replace(path.begin(), path.end(), '\\', '/');
-    if(path.size() > 6 && path.compare(0, 5, "/mnt/") == 0 && path[6] == '/') {
-        path = string(1, path[5]) + ":" + path.substr(6);
-    }
-    if(path.size() > 1 && path[1] == ':') path[0] = (char) tolower(path[0]);
-    return path;
-}
-
-/**
- * `path` from `root` on when it lies in it. A file beside the project - a
- * `common` folder it adds with "extern_lib" - is named from the root too,
- * with `../` for each folder up (at most three); else the path as it is.
- */
-static string from_root(const string &path, const string &root) {
-    string plain = plain_path(path);
-    string folder = root, up;
-    for(int level = 0; level <= 3 && !folder.empty(); level++) {
-        if(plain.size() > folder.size() + 1 && plain.compare(0, folder.size(), folder) == 0 && plain[folder.size()] == '/') {
-            return up + plain.substr(folder.size() + 1);
-        }
-        size_t slash = folder.find_last_of('/');
-        if(slash == string::npos || slash == 0) break;
-        folder = folder.substr(0, slash);
-        up += "../";
-    }
-    return plain;
-}
-
 static coverage_result collect() {
     coverage_result result;
-    string here = names_from;
-    if(here.empty()) current_directory(here);
-    result.root = plain_path(here);
-    while(result.root.size() > 1 && result.root.back() == '/') result.root.pop_back();
+    result.root = report_root(names_from);
 
     uint32_t **all = counters.load();
     std::map<Int, covered_file> files;
@@ -222,15 +190,6 @@ string lines_not_run(const covered_file &file, int most) {
 // ---------------------------------------------------------------------------------
 // The report
 // ---------------------------------------------------------------------------------
-
-/** 81.3 -> "81.3%"; 100 -> "100%" (a percentage is cut, not rounded up: 99.96% is not "100%") */
-static string percent_text(double percent) {
-    double cut = floor(percent * 10.0) / 10.0;
-    char text[32];
-    if(cut == floor(cut)) snprintf(text, sizeof(text), "%.0f%%", cut);
-    else snprintf(text, sizeof(text), "%.1f%%", cut);
-    return text;
-}
 
 int coverage_report(int exitCode) {
     bool said = false, whole = true;

@@ -461,5 +461,64 @@ def list_tests() {
             test("first of empty") { expect_throws<no_such_element_exception>() { nothing.first(); }; };
             test("last of empty") { expect_throws<no_such_element_exception>() { nothing.last(); }; };
         };
+
+        // a list made with room for nothing grows like any other; room for less than nothing is refused
+        tests("room_for_nothing") {
+            test("add") {
+                names := new list<string>(0);
+                names.add("a");
+                names.add("b");
+                expect(names.size()).should_be(2);
+                expect(names.at(1)).should_be("b");
+            };
+            test("insert") {
+                names := new list<string>(0);
+                names.insert(0, "b");
+                names.insert(0, "a");
+                names.insert(2, "c");
+                expect(names.at(0) + names.at(1) + names.at(2)).should_be("abc");
+            };
+            test("add_all") {
+                numbers := new list<int>(0);
+                numbers.add_all(list_of(new int[] { 1, 2, 3 }));
+                expect(join(numbers)).should_be("1,2,3");
+            };
+            test("plain numbers") {
+                numbers := new list<_int64>(0);
+                for(i : _int64 = 0; i < 1000; i++) { numbers.add(i); }
+                expect(numbers.size()).should_be(1000);
+                expect(numbers.at(999)).should_be(999);
+            };
+            test("an array of no elements") {
+                names := new list<string>(new string[0]);
+                names.add("a");
+                expect(names.size()).should_be(1);
+                expect(names.first()).should_be("a");
+            };
+            test("emptied and filled again") {
+                names := new list<string>(0);
+                names.clear();
+                names.add("a");
+                names.clear();
+                names.add("b");
+                expect(names.size()).should_be(1);
+                expect(names.first()).should_be("b");
+            };
+            test("a synced_list") {
+                names := new synced_list<string>(0);
+                names.add("a");
+                expect(names.size()).should_be(1);
+            };
+            test("room for less than nothing is refused") {
+                expect_throws<illegal_argument_exception>() { new list<string>(0 - 1); };
+                expect_throws<illegal_argument_exception>() { new list<_int64>(0 - 5); };
+                expect_throws<illegal_argument_exception>() { new synced_list<string>(0 - 1); };
+            };
+            test("what the refusal says") {
+                said := "";
+                try { new list<string>(0 - 3); } catch(e: illegal_argument_exception) { said = e.get_message(); }
+                expect(said).should_be("list: room for -3 elements was asked for; it is 0 or more");
+            };
+        };
     };
 }

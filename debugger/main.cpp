@@ -12,6 +12,10 @@
 //
 //      sdb -coverage program               no prompt at all: the program runs to its end and sdb
 //                                          says which lines of it ran (coverage/coverage.h)
+//      sdb -profile program                the same, and sdb says where the time went (profile/profile.h)
+//
+// Those two runs are what `sharpc -coverage` and `sharpc -profile` start, and `sharpc --h` is where
+// their options are listed: sdb's own help is about debugging.
 //
 // The machine-code compiler is not part of sdb: every instruction is run by the
 // interpreter, where the hooks are.
@@ -25,10 +29,11 @@
 #include "view/view.h"
 #include "machine/machine.h"
 #include "coverage/coverage.h"
+#include "profile/profile.h"
 #include <thread>
 
 #define SDB_NAME "sdb"
-#define SDB_VERSION "0.2.1"
+#define SDB_VERSION "0.3.3"
 
 static void sdb_help() {
     cout << "Usage: " << SDB_NAME << " [options] program [the program's arguments]" << endl;
@@ -42,11 +47,6 @@ static void sdb_help() {
     cout << "    -settings <file>       the settings file (default: sdb.json in this folder, when it is there)" << endl;
     cout << "    -plain                 text that scrolls, not the full-screen view (which a terminal gets by itself)" << endl;
     cout << "    -machine <port>        be driven by an editor's debugger: JSON lines over this port of this computer" << endl;
-    cout << "    -coverage              no prompt: run the program and report which lines of its own files ran" << endl;
-    cout << "                           (what `sharpc -coverage` starts; build the program with it, so all its code is counted)" << endl;
-    cout << "    -coverage-min <n>      ... and end with exit code 1 when less than n percent ran (80 or 80%)" << endl;
-    cout << "    -coverage-out <dir>    where the report goes: lcov.info, cobertura.xml, index.html (default: coverage)" << endl;
-    cout << "    -coverage-root <dir>   the folder the report's file names start from (default: this folder)" << endl;
     cout << "    -V                     print the version number and exit" << endl;
     cout << "    -h -?                  display this help message" << endl;
     cout << "\nThe VM's own options (-mem, -stack, -istack, -gclog, -gcstress) may be given too." << endl;
@@ -83,6 +83,8 @@ int main(int argc, const char* argv[]) {
     bool coverage = false;                  // -coverage: no prompt - run the program and count the lines (coverage/coverage.h)
     double coverageMinimum = -1;
     string coverageFolder, coverageRoot;
+    bool profile = false, profileChecked = false;   // -profile: no prompt - run the program and measure where the time goes (profile/profile.h)
+    string profileFolder, profileRoot;
 
     int i = 1;
     for(; i < argc; i++) {
@@ -143,6 +145,22 @@ int main(int argc, const char* argv[]) {
             if(i + 1 >= argc) sdb_error("a folder is required after option `-coverage-root`");
             coverageRoot = argv[++i];
         }
+        else if(opt("-profile")) {
+            profile = true;
+        }
+        else if(opt("-profile-out")) {
+            if(i + 1 >= argc) sdb_error("a folder is required after option `-profile-out`");
+            profileFolder = argv[++i];
+            profile = true;
+        }
+        else if(opt("-profile-root")) {
+            if(i + 1 >= argc) sdb_error("a folder is required after option `-profile-root`");
+            profileRoot = argv[++i];
+        }
+        else if(opt("-profile-check")) {
+            // (for sdb's own tests: every instruction is counted the slow way too, and the run says whether the counts agree)
+            profile = profileChecked = true;
+        }
         else if(opt("-nojit")) {
             // sdb never compiles to machine code
         }
@@ -172,10 +190,18 @@ int main(int argc, const char* argv[]) {
     if(!File::exists(options.program.c_str())) sdb_error("the program `" + options.program + "` does not exist");
 
     if(coverage) {
+        if(profile) sdb_error("-coverage and -profile are two runs: give one of them");
         // a coverage run: the program from start to end, as `sharp` runs it - nobody is asked anything
         c_options.jit = false;
         coverage_wanted(coverageFolder, coverageRoot, coverageMinimum);
         return coverage_report(str_start((int)forVm.size(), forVm.data()));
+    }
+
+    if(profile) {
+        // a profile run: the same, measured
+        c_options.jit = false;
+        profile_wanted(options.program, profileFolder, profileRoot, profileChecked);
+        return profile_report(str_start((int)forVm.size(), forVm.data()));
     }
 
     // the full-screen view, where there is a terminal to draw it on and a person to look at it

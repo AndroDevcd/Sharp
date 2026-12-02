@@ -1,0 +1,27 @@
+// expect: E0425 E0425 E0425 E0425 W1043
+mod app;
+
+// A whole number written in decimal digits must fit the whole-number type it
+// is given to. 9223372036854775807 is the largest `_int64`; above it only a
+// `_uint64` holds a number, up to 18446744073709551615. (Until 0.5.47 each of
+// the four below was stored as 9223372036854775807, with a warning.)
+
+def take(n: _int64) : _int64 { return n; }
+def take_unsigned(n: _uint64) : _uint64 { return n; }
+
+def main() {
+    a : _int64 = 9223372036854775808;               // E0425: one more than an `_int64` holds
+    b : _uint64 = 18446744073709551616;             // E0425: one more than 64 bits hold
+    c := take(18446744073709551615);                // E0425: fits a `_uint64` only
+    d : _int32 = 9223372036854775808;               // E0425
+
+    // ---- what is right
+    e : _int64 = 9223372036854775807;
+    f : _int64 = -9223372036854775808;              // the smallest `_int64`
+    g : _int64 = 0 - 9223372036854775808;
+    h : _uint64 = 18446744073709551615;             // the largest `_uint64`, in digits
+    i : _uint64 = 9223372036854775808;
+    j := take_unsigned(18446744073709551615);
+    k : decimal = 18446744073709551616;             // a decimal holds it (to about 16 digits)
+    l : _int8 = 300;                                // W1043: a narrower type still cuts with a warning
+}

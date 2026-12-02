@@ -24,7 +24,12 @@ import (
  *
  * In Sharp's source these are `x == null`, `x != null`, and what `?.` and
  * `?:` test; a second test of what was tested before is the common case.
- * (`x!!` makes no test of its own: the use that follows raises for null.)
+ *
+ * `x!!` is a test of its own (`not_null %x`: nullptr_exception when x is
+ * null). Where the slot is known not to hold null the instruction is taken
+ * out - `if(x != null) { x!!.f(); }`, a second `x!!`, a `!!` behind a field
+ * read of x - and nowhere else: a `!!` on a value that MAY be null always
+ * keeps its test.
  *
  * The VM's OWN check inside every field read stays: it is part of the
  * instruction, not an instruction, and costs a compare the processor
@@ -43,13 +48,14 @@ def eliminate_null_checks(analyses: function_analyses) : _int64 {
     total : _int64 = code.instructions.size();
     any : _int64 = 0;
     for(i : _int64 = 0; i < total && any == 0; i++) {
-        if(code.instructions.at(i).kind == IR_IS_NULL) { any = 1; }
+        if(code.instructions.at(i).kind == IR_IS_NULL || code.instructions.at(i).kind == IR_NOT_NULL) { any = 1; }
     }
     if(any == 0) { return 0; }
     graph := analyses.graph();
     facts := find_not_null(graph);
     if(facts.valid == 0) { return 0; }
     known := new slot_set(facts.slots);
+    removed := new number_list();           // the `not_null` instructions that are not needed
     found : _int64 = 0;
     for(b : _int64 = 0; b < graph.blocks; b++) {
         facts.load_before_block(b, known);
@@ -66,10 +72,20 @@ def eliminate_null_checks(analyses: function_analyses) : _int64 {
                 found++;
                 continue;
             }
+            if(made.kind == IR_NOT_NULL && made.first >= 0 && made.first < facts.slots && known.has(made.first)) {
+                removed.add(i);
+                found++;
+                continue;
+            }
             facts.step(i, known);
         }
     }
-    // (an instruction now reads one slot fewer: the blocks stand, liveness does not)
-    if(found > 0) { analyses.changed_reads(); }
+    if(removed.count > 0) {
+        remove_instructions(code, removed);
+        analyses.changed();
+    } else if(found > 0) {
+        // (an instruction now reads one slot fewer: the blocks stand, liveness does not)
+        analyses.changed_reads();
+    }
     return found;
 }

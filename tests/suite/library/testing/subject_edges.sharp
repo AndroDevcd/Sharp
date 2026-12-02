@@ -22,6 +22,7 @@ import (
  *      type_arguments  mock<t>() of a class and an interface with type parameters
  *      no_result_type  a function written `def f() := value;`
  *      set_up          what a mock and a subject run of the class: nothing, and its constructor
+ *      names           a class that has the names the class written for its mock uses itself
  */
 
 /** counts what the real classes do: a mock must leave these alone */
@@ -502,7 +503,54 @@ def subject_edges_tests() {
                 expect_true(pulled.wheels is mock_holder);
             };
         };
+
+        tests("names") {
+            test("a class with the written class's own names is mocked like any other") {
+                named := mock<edge_named>();
+                given { named.mock_state(); }.returns(7);
+                given { named.mock_made(); }.returns(8);
+                given { named.found(1, "x"); }.returns("given");
+                expect(named.mock_state()).should_be(7);
+                expect(named.mock_made()).should_be(8);
+                expect(named.found(1, "x")).should_be("given");
+                expect(named.found(2, "y")).should_be("");
+                expect(named.made).should_be(0);
+                verify { named.mock_state(); }.once();
+                expect_true(named is mock_holder);
+            };
+            test("an interface with functions called mock_made and mock_state") {
+                maker := mock<edge_maker>();
+                given { maker.mock_made(); }.returns(3);
+                given { maker.mock_state(); }.returns("s");
+                expect(maker.mock_made()).should_be(3);
+                expect(maker.mock_state()).should_be("s");
+            };
+            test("the real class answers as written") {
+                real := new edge_named();
+                expect(real.mock_state()).should_be(1);
+                expect(real.mock_made()).should_be(2);
+                expect(real.found(1, "x")).should_be("x");
+            };
+        };
     };
+}
+
+/**
+ * Fields, functions and parameters called what the class written for a mock
+ * calls its own (names): once a warning about text the compiler wrote, and an
+ * error where `mock_state()` was called.
+ */
+class edge_named {
+    made : _int64 = 4;
+    sharp_mock_args : string = "a";
+    def mock_state() : _int64 { return 1; }
+    def mock_made() : _int64 { return 2; }
+    def found(made: _int64, sharp_mock_answer: string) : string { return sharp_mock_answer; }
+}
+
+interface edge_maker {
+    def mock_made() : _int64;
+    def mock_state() : string;
 }
 
 /** injects the class that injects (set_up) */

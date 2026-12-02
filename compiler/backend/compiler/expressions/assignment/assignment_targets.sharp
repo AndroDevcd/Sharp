@@ -161,7 +161,9 @@ def target_of(context: analysis_context, read: bound_expression) : assign_target
  *      const limit : _int64 = 10;      limit = 11;         E0714
  *      const origin : point = ...;     origin = other;     E0714
  *                                      origin.x = 4;       fine: the VARIABLE is const, not the object
- *      const start : _int64;           given its value in a constructor or `init` of its class
+ *      const start : _int64;           given its value in a constructor or `init` of its class -
+ *                                      the object's OWN field (`start = 1;`, `self.start = 1;`), not
+ *                                      that of another object of the class (`other.start = 1;`: E0714)
  *
  * (Until 0.5.16 the warning W1021: the C++ compiler does not check `const`.)
  */
@@ -178,8 +180,20 @@ def check_const(context: analysis_context, target: assign_target, node: _int64) 
     field : sharp_field = target.field!!;
     if(field.inject_node >= 0) { report_injected(context, field.name, "field", field.unit, field.node, node); return; }
     if(!field.has(FLAG_CONST)) { return; }
-    if(field.initializer < 0 && is_initializing_code_of(context, field)) { return; }
+    if(field.initializer < 0 && is_initializing_code_of(context, field) && is_field_of_own_object(storage!!, field)) { return; }
     report_const(context, field.name, field.unit, field.node, node);
+}
+
+/**
+ * Is the field written as that of the object being set up - by its plain
+ * name, or through `self` - and not as that of another object (`other.b`)?
+ * A static field belongs to no object: always yes.
+ */
+def is_field_of_own_object(storage: bound_expression, field: sharp_field) : _int64 {
+    if(field.has(FLAG_STATIC)) { return 1; }
+    if(storage.kind != BX_FIELD) { return 0; }
+    on : bound_expression? = (storage as bound_field).on;
+    return on != null && on!!.kind == BX_SELF;
 }
 
 /** is this a constructor or `init` of the field's class - the code that gives a `const` field without a value its value? */

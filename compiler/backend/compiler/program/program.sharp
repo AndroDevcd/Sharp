@@ -21,7 +21,7 @@ import (
  *      def main(args: string[]) : int { ... }      the entry point: one of four forms, only one of them
  *      def main() { ... }                          E0930: a second entry point
  *
- *      class holder { item : node; holder() { } } W1032: `item` is never given a value
+ *      class holder { item : node; holder() { } } E0727: `item` is not given a value
  *
  *      class platform { static def tls_init() { x(); } }   E0961: the compiler writes this body itself
  *
@@ -39,7 +39,8 @@ import (
  *      main_function.sharp     which global `main` is the entry point (E0930, W1015)
  *      platform_functions.sharp  `static_init` / `tls_init` of the platform class stay empty (E0961)
  *      required_declarations.sharp  the modules and classes the VM itself needs in a program (E0962)
- *      required_values.sharp   a field of a class type that nothing gives a value (W1032)
+ *      required_values.sharp   a field of a class type that is not given a value for certain (E0727)
+ *      definite_fields.sharp   ... the walk it rests on: what a constructor assigns on every path
  *      first_uses.sharp        ... the walk it rests on: what a constructor does first with each field
  *      warning_options.sharp   -w, -w<kind>, -wextra, -werror and -errlmt applied to the diagnostics
  *      library_on_demand.sharp what the driver left for later (a build that trusts the standard library),

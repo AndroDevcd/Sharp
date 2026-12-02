@@ -33,7 +33,7 @@
 //
 // ADDING AN INSTRUCTION: add its case to the opcode/ file of its kind (create a
 // new file + emit_<kind>() for a new kind and list it in emit_instruction()).
-// If it takes two words, add it to instruction_length(). Each case shows the
+// If it takes two words, add it to instruction_length() (opcode/opcode.h). Each case shows the
 // interpreter's statement it stands for - when the interpreter's handler
 // changes (virtual_machine.cpp, main_vm_loop) change the case too.
 //
@@ -159,7 +159,7 @@ struct slow_path_request {
     Int objectSlot = -1;    // slow_null, slow_bounds of a slot form: the frame slot whose object it was
 };
 
-/** how many words an instruction takes (1 or 2) */
+/** how many words an instruction takes (1 or 2): opcode/opcode.h keeps the list */
 int instruction_length(int op);
 
 /** the 64 bits of a decimal, to load it as an immediate */

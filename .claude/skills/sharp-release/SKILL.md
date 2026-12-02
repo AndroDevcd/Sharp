@@ -1,6 +1,6 @@
 ---
 name: sharp-release
-description: Build, version-bump, package and install the latest Sharp (VM, compiler, standard library) so the user's machine runs what is in the repository. Use when the user asks to "release", "build and install", "package it", "ship the latest", "update my install", "get me the latest changes", or after a batch of edits to runtime, compiler or stdlib that they want to use. Does NOT cover the CLion plugin (tools/clion-plugin) - that is built and installed separately, by hand.
+description: Build, version-bump, package and install the latest Sharp (VM, compiler, standard library) so the user's machine runs what is in the repository. Use when the user asks to "release", "build and install", "package it", "ship the latest", "update my install", "get me the latest changes", or after a batch of edits to runtime, compiler or stdlib that they want to use. The release builds the CLion plugin zip and ships it; installing the plugin in the IDE is done by hand.
 ---
 
 # Sharp release: build, bump, package, install
@@ -66,9 +66,16 @@ the user asks for it - never on your own judgment, also when a change does break
 If the current version was never installed or handed to the user (it was bumped earlier in this same
 piece of work), keep it - do not bump twice for one release.
 
+**Not a release: the development install.** When the user wants what is in the repository on their
+machine ("update my install", "get me the latest changes") and did not ask for a release, do not
+release: `bash build-scripts/build.sh install` (in WSL for Linux AND from Git Bash for Windows)
+installs the branch as `<version>-dev`, with no zip. Give it the next number when the compiler or the
+library changed (`build.sh install 0.7.1`); the VM's number is changed by hand (step 2).
+
 **Library-only shortcut.** When ONLY `stdlib/**` changed and the user wants it quickly, skip the
-build: copy the changed `.sharp` files to the same relative path under `%LOCALAPPDATA%\Sharp\lib\`
-(and `~/.sharp/lib/` in WSL if that exists), say which files were copied, and say that the installed
+build: `bash build-scripts/build.sh install library` puts the repository's library in place of the
+installed one (it refuses when the VM or the compiler changed, and proves itself with the hello
+example). Say that the installed
 version number did not move. Do the full release when they ask for a release or a version.
 
 ### 2. Bump the versions
@@ -88,7 +95,12 @@ From Git Bash, at the repository root:
 bash build-scripts/release.sh <new version> install 2>&1 | grep -v "ld.exe\|^time:\|^unknown" | cut -c1-200 | tail -70
 ```
 
-Leave the number out only when the version in the sources was never released (step 1).
+Leave the number out when the sources already say the version to release (the usual case: the numbers
+move during development, with `build.sh <version>`). `notests` after the number leaves the tests out:
+only for a release that changed nothing but the standard library, and only when the user says so.
+
+`release.sh` stops before building when `doc/CHANGELIST.md` has no `##### Version <version> (` section or
+still has lines under "Current development": update the change list first.
 
 **The overwrite question.** When `releases/sharp-<version>.zip` already exists the script asks
 `Replace it? [Y/n]` and stops without a typed Y - so a background run stops right there
@@ -102,8 +114,8 @@ the Linux GUI library, the Linux sdb, the Windows VM, the Windows GUI library, t
 `RELEASE STOPPED at step N (<script>)`; fix the cause and run it again.
 
 It must show, in order: `built: Sharp X (VM Y)`, `TESTS: PASS (tests 1 2 4 5 12 14 15 16)`,
-`release compilers: OK`, both `built: ...sharpgui...` lines, `release: .../sharp-X.zip`, `installed: sharp <VM version> ..., Sharp X`, `the GUI library is installed`, `the debugger is installed: sdb ...`,
-`built: ...sharp-clion-plugin-<version>.zip`,
+`release compilers: OK`, both `built: ...sharpgui...` lines, `built: ...sharp-clion-plugin-<version>.zip`,
+`release: .../sharp-X.zip`, `installed: sharp <VM version> ..., Sharp X`, `the GUI library is installed`, `the debugger is installed: sdb ...`,
 `RELEASE DONE`, and no `WARNING: no ...` line.
 
 Extra tests by what changed: ALWAYS through the repository's own `test.sh` (Git Bash, at the root), never a private helper -
@@ -118,7 +130,7 @@ If it cannot run something, add that to `test.sh`. Say when `full` was not run.
 bash build-scripts/windows/install_release.sh
 ```
 
-It unpacks the newest zip and runs the release's own installer, which proves itself by compiling and
+It unpacks the zip of the version the sources say (the newest when that one is missing) and runs the release's own installer, which proves itself by compiling and
 running the hello example. It must end `installed: sharp <VM version> ..., Sharp <version>` and
 `the GUI library is installed`.
 

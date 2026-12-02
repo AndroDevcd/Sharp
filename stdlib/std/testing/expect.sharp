@@ -71,7 +71,36 @@ def expect(condition: bool) {
  *      right:  3
  *
  * `operation`: 1 ==, 2 !=, 3 <, 4 <=, 5 >, 6 >=.
+ *
+ * One function for each way two numbers are compared - two whole numbers,
+ * two unsigned 64-bit ones, two decimals - and the compiler hands the two
+ * sides over as the plain comparison would take them. So the verdict here is
+ * always the plain comparison's, and a whole number is compared and shown
+ * as a whole number however large it is (never through a decimal, which
+ * holds a whole number exactly only up to 2^53).
  */
+def expect_compared(left: _int64, right: _int64, operation: _int64) {
+    held : bool = false;
+    if(operation == 1) { held = left == right; }
+    else if(operation == 2) { held = left != right; }
+    else if(operation == 3) { held = left < right; }
+    else if(operation == 4) { held = left <= right; }
+    else if(operation == 5) { held = left > right; }
+    else if(operation == 6) { held = left >= right; }
+    if(!held) { throw new test_failure(compared_message(operation, "" + left, "" + right)); }
+}
+
+def expect_compared(left: _uint64, right: _uint64, operation: _int64) {
+    held : bool = false;
+    if(operation == 1) { held = left == right; }
+    else if(operation == 2) { held = left != right; }
+    else if(operation == 3) { held = left < right; }
+    else if(operation == 4) { held = left <= right; }
+    else if(operation == 5) { held = left > right; }
+    else if(operation == 6) { held = left >= right; }
+    if(!held) { throw new test_failure(compared_message(operation, "" + left, "" + right)); }
+}
+
 def expect_compared(left: decimal, right: decimal, operation: _int64) {
     held : bool = false;
     if(operation == 1) { held = left == right; }

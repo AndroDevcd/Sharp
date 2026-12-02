@@ -40,6 +40,24 @@ def expects_tests() {
             price : decimal = 9.5;
             expect(failure_of() { expect(price == 10); }).should_be("expected left == right\nleft:   9.5\nright:  10");
         };
+        test("whole numbers past 2^53 are compared and shown as whole numbers") {      // (once carried in a decimal: these two were equal)
+            big : _int64 = 9007199254740993;
+            near : _int64 = 9007199254740992;
+            expect(big != near);
+            expect(big > near);
+            expect(failure_of() { expect(big != near); }).should_be("");
+            expect(failure_of() { expect(big == near); }).should_be("expected left == right\nleft:   9007199254740993\nright:  9007199254740992");
+            low : _int64 = 0 - 9223372036854775807;
+            lowest : _int64 = low - 1;
+            expect(lowest < low);
+            expect(failure_of() { expect(lowest >= low); }).should_be("expected left >= right\nleft:   -9223372036854775808\nright:  -9223372036854775807");
+        };
+        test("a whole number with a decimal is compared as the comparison itself does: as decimals") {
+            count : _int64 = 2;
+            small : _int8 = 100;
+            expect(failure_of() { expect(count == 2.5); }).should_be("expected left == right\nleft:   2\nright:  2.5");
+            expect(failure_of() { expect(small == 101); }).should_be("expected left == right\nleft:   100\nright:  101");
+        };
         test("two texts, in quotes") {
             name : string = "Ada";
             expect(failure_of() { expect(name == "Bob"); }).should_be("expected left == right\nleft:   \"Ada\"\nright:  \"Bob\"");

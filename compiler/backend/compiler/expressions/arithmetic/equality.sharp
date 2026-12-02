@@ -40,13 +40,17 @@ import (
  * A NUMBER THAT MAY BE NULL (`_int64?`, `decimal?`, `bool?`) on one side or both:
  *
  *      found == null       is there a number?            (a null test, like any other)
- *      found == 3          the same VALUE: false when found is null
+ *      found == 3          the same VALUE: false when found is null; otherwise what the two
+ *                          plain numbers give (`found == 3.5` is false for 3, `tiny == 255`
+ *                          is false for an `_int8?` of -1): the plain side is never cut down
+ *                          to the other's type first
  *      found == other      both null, or the same number
  *
  * Never "the same object": what carries the number is not the program's to
  * see, so two numbers that may be null are equal exactly when a reader would
  * say so. The comparison is the library's (std nullable_whole.same / differ;
- * nullable_decimal's), with both sides as the type of the one that may be null.
+ * nullable_decimal's): two numbers that may be null as the type of the left
+ * one, a plain number as an `_int64` - or as a `decimal`, when either side is one.
  *
  * Nothing else is defined on it - `found + 1`, `found < 3` are refused
  * (E0511) with the way out: take the number first (`found!!`, `found ?: 0`).
@@ -67,21 +71,63 @@ def nullable_number_operation(context: analysis_context, node: _int64, operation
 
     compared_as : resolved_type = left.type;
     if(!compared_as.is_nullable_number()) { compared_as = right.type; }
-    first := convert(context, left, compared_as, "a `" + compared_as.to_text() + "`");
-    second := convert(context, right, compared_as, "a `" + compared_as.to_text() + "`");
+    first : bound_expression = left;
+    second : bound_expression = right;
+    plain_at : _int64 = 0 - 1;              // which side is a plain number: 0 the left, 1 the right, -1 neither
+    plain_kind : _int64 = RT_INTEGER;
+    if(left.type.is_number() || right.type.is_number()) {
+        plain : bound_expression = right;
+        plain_at = 1;
+        if(left.type.is_number()) { plain = left; plain_at = 0; }
+        // a number that could not be given to it is not compared with it either (5 with a `bool?`): reported as that
+        if(!find_conversion(context.session, plain.type, compared_as, 0).converts()) {
+            convert(context, plain, compared_as, "a `" + compared_as.to_text() + "`");
+            return new bound_error(context.unit, node, error_type);
+        }
+        plain_type : resolved_type = context.session.types.int64;
+        if(plain.type.kind == RT_DECIMAL || compared_as.kind == RT_DECIMAL) { plain_type = context.session.types.decimal_type; }
+        plain_kind = plain_type.kind;
+        plain = convert(context, plain, plain_type, "a `" + plain_type.to_text() + "`");
+        if(plain_at == 0) { first = plain; } else { second = plain; }
+    } else {
+        first = convert(context, left, compared_as, "a `" + compared_as.to_text() + "`");
+        second = convert(context, right, compared_as, "a `" + compared_as.to_text() + "`");
+    }
     if(first.type.kind == RT_ERROR || second.type.kind == RT_ERROR) { return new bound_error(context.unit, node, error_type); }
 
     name : string = "same";
     if(operation == P_NOTEQ) { name = new string("differ"); }
     box : sharp_class? = context.session.known.nullable_box_of(compared_as);
     if(box == null) { return new bound_error(context.unit, node, error_type); }
-    functions := operator_functions(context, box!!, name);
-    if(functions.size() == 0) { return new bound_error(context.unit, node, error_type); }
+    function := comparison_taking(operator_functions(context, box!!, name), plain_at, plain_kind);
+    if(function == null) { return new bound_error(context.unit, node, error_type); }
 
-    call := new bound_call(context.unit, node, functions.at(0), null, context.session.types.bool_type);
+    call := new bound_call(context.unit, node, function!!, null, context.session.types.bool_type);
     call.add_argument(first);
     call.add_argument(second);
     return call;
+}
+
+/**
+ * Of the library's `same` / `differ` functions, the one for these two sides:
+ * a plain number of `plain_kind` (RT_INTEGER, RT_DECIMAL) at `plain_at` (0,
+ * 1), and what carries a number that may be null everywhere else. Null when
+ * the library has none.
+ */
+def comparison_taking(functions: list<sharp_function>, plain_at: _int64, plain_kind: _int64) : sharp_function? {
+    for(i : _int64 = 0; i < functions.size(); i++) {
+        function := functions.at(i);
+        if(function.parameters.size() != 2) { continue; }
+        fits : _int64 = 1;
+        for(j : _int64 = 0; j < 2; j++) {
+            type := function.parameters.at(j).value_type;
+            if(type == null) { fits = 0; }
+            else if(j == plain_at) { if(!type!!.is_number() || type!!.kind != plain_kind) { fits = 0; } }
+            else if(type!!.is_number()) { fits = 0; }
+        }
+        if(fits == 1) { return function; }
+    }
+    return null;
 }
 
 /** `left == null` / `left != null` */

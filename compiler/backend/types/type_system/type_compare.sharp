@@ -2,6 +2,7 @@ mod backend.types.type_system;
 
 import (
     std.io,
+    frontend.lexer,
     backend.types.declarations,
     backend.types.program
 )
@@ -139,6 +140,9 @@ def compare_types(a: sharp_type?, b: sharp_type?, bindings: type_bindings?, leni
     if(left.is_array != right.is_array) { return 0; }
     if(left.is_nullable != right.is_nullable) {
         if(!(may_promise_more == 1 && left.is_nullable == 1)) { return 0; }
+        // (not a number: `_int64?` is a reference to a small object, `_int64` the number itself -
+        // a caller that expects the one cannot be handed the other)
+        if(left.type.form == TYPE_NATIVE && left.type.native_kind != K_OBJECT && left.is_array == 0) { return 0; }
     }
 
     x : sharp_type = left.type;

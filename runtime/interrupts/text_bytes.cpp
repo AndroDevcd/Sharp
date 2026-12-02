@@ -109,7 +109,9 @@ void op_text_hash(Int interrupt) {
 
     int64_t hash = 0, power = 1;
     for(size_t i = 0; i < count; i++) {
-        int32_t sum = (int32_t)(uint32_t)((uint64_t) hash + (uint64_t)((int64_t)(text[i] - 'a' + 1) * power));
+        // (a character is a signed byte in the library; a plain `char` is unsigned on ARM, where a
+        //  byte above 127 gave another number than on x64)
+        int32_t sum = (int32_t)(uint32_t)((uint64_t) hash + (uint64_t)((int64_t)((signed char) text[i] - 'a' + 1) * power));
         hash = sum % 1000000009;
         power = (power * 31) % 1000000009;
     }

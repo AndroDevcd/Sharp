@@ -130,6 +130,7 @@
 #define slot_jump(condition) \
 if((condition) == (triple_arg3 != 0)) { \
     loop_back_edge(raw_arg2) \
+    SDB_BEFORE_JUMP(task, task->rom + raw_arg2) \
     task->pc = task->rom + raw_arg2; \
     check_state(0) \
 } else { branch_for(2) }

@@ -569,37 +569,38 @@ void cast_object(object *from, Int toClass) {
             ss << "invalid cast from: "
                   + vm.classes[CLASS(from->o->info)].fullName + " to: " + vm.classes[toClass].fullName;
         } else {
-            auto clazz = vm.classes[CLASS(from->o->info)].fullName;
+            // (the class asked for: what is cast is no object of a class, so it names none itself)
+            auto clazz = vm.classes[toClass].fullName;
             switch(from->o->type) {
                 case type_int8:
-                    ss << "casting from _int8" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: _int8" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_int16:
-                    ss << "casting from _int16" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: _int16" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_int32:
-                    ss << "casting from _int32" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: _int32" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_int64:
-                    ss << "casting from _int64" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: _int64" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_uint8:
-                    ss << "casting from _uint8" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: _uint8" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_uint16:
-                    ss << "casting from _uint16" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: _uint16" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_uint32:
-                    ss << "casting from _uint32" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: _uint32" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_uint64:
-                    ss << "casting from _uint64" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: _uint64" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_function_ptr:
-                    ss << "casting from func_ptr*" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: func_ptr*" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_object:
-                    ss << "casting from object" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: object" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 default:
                     ss << "casted object does not match expected type";

@@ -9,6 +9,8 @@
 #      without -dbg (values_plain) and with -obf (values_obf)
 #   3. builds tests/sdb_tests.sharp and runs it with `sharp`: the tests are a Sharp program
 #      that starts sdb on those programs and reads what it says
+#   4. runs `sdb -coverage` on tests/programs/coverage and reads the report
+#   5. runs `sdb -profile` on tests/programs/profile and reads the report
 #
 # Its last line is  sdb tests: PASS  or  sdb tests: FAIL.
 #     SDB=<an sdb that is already built>      skips step 1
@@ -101,5 +103,54 @@ has "$OUT/cov_beside/rates.txt" "LF:3"
 has "$OUT/cov_beside/lcov.info" "SF:../till.sharp"
 has "$OUT/cov_beside/lcov.info" "SF:rates.sharp"
 echo "coverage: ok"
+
+# ---- 5. where the time goes: `sdb -profile` on programs/profile (bakery.sharp says how often each function is called)
+B="$P/profile"
+wrong() { echo "profile: $1"; echo "sdb tests: FAIL   (the profile run printed: $OUT/profile.txt)"; exit 1; }
+# the call of <caller> to <callee> in callgrind.out: its `calls=` line and the line of costs after it
+call_of() { awk -v caller="fn=$1" -v callee="cfn=$2" '/^fn=/ { on = ($0 == caller) } on && $0 == callee { take = 2; next } take > 0 { print; take-- }' "$OUT/prof/callgrind.out"; }
+calls() { [ "$(call_of "$1" "$2" | head -1 | cut -d' ' -f1)" = "calls=$3" ] || wrong "$1 must call $2 $3 times: $(call_of "$1" "$2" | head -1)"; }
+
+compile bakery "$B/bakery.sharp"
+# checked: every instruction is counted the slow way too, and the two counts must be the same
+(cd "$B" && "$SDB" -profile-check -profile-out "$OUT/prof" "$OUT/bakery") > "$OUT/profile.txt" 2>&1 || wrong "the run failed, or its instruction counts are not exact"
+has "$OUT/profile.txt" "baked 90045, odd 5, rested 60"
+has "$OUT/profile.txt" "profile check: exact"
+has "$OUT/profile.txt" "bakery#knead"
+has "$OUT/profile.txt" "report: $OUT/prof/index.html"
+# who called whom, how often: a loop, a function that calls itself, an exception through two functions, coroutines
+calls bakery#main bakery#bake 3
+calls bakery#bake bakery#knead 300
+calls bakery#main bakery#count_down 1
+calls bakery#count_down bakery#count_down 20
+calls bakery#sift bakery#weigh 10
+calls bakery#@anonymous_fun_4 bakery#rest 3
+# three coroutines each waited 30 ms in delay: waiting is kept apart from running, and is the larger by far
+waited=$(call_of bakery#rest "std.io.coroutines#delay" | tail -1)
+[ "$(echo "$waited" | cut -d' ' -f4)" -ge 80000000 ] || wrong "rest waited 3 x 30 ms in delay: $waited"
+[ "$(echo "$waited" | cut -d' ' -f3)" -lt 40000000 ] || wrong "the delays must count as waiting, not as running: $waited"
+# crumbs makes 400,000 objects, so the collector runs while it does: what crumbs does after a
+# collection is time it RAN (a thread that stopped for the collector once was taken for waiting from then on)
+crumbs=$(call_of bakery#main bakery#crumbs | tail -1)
+[ "$(( $(echo "$crumbs" | cut -d' ' -f4) * 4 ))" -lt "$(echo "$crumbs" | cut -d' ' -f3)" ] || wrong "crumbs runs, it does not wait: $crumbs"
+# the files
+has "$OUT/prof/callgrind.out" "# callgrind format"
+has "$OUT/prof/callgrind.out" "events: Instructions Nanoseconds Waiting"
+has "$OUT/prof/callgrind.out" "fl=bakery.sharp"
+has "$OUT/prof/stacks.folded" "bakery#main;bakery#bake;bakery#knead "
+# a function that calls itself is one frame of a stack (a line for every level made a deep recursion gigabytes)
+has "$OUT/prof/stacks.folded" "bakery#main;bakery#count_down "
+lacks "$OUT/prof/stacks.folded" "bakery#count_down;bakery#count_down"
+has "$OUT/prof/index.html" "Profile of"
+has "$OUT/prof/index.html" '"n":"bakery#knead"'
+has "$OUT/prof/index.html" "def knead(turns: _int64)"
+# an ordinary profile run (not checked) ends with the program's exit code
+(cd "$B" && "$SDB" -profile -profile-out "$OUT/prof2" "$OUT/bakery") > "$OUT/profile2.txt" 2>&1 || wrong "the plain run failed"
+lacks "$OUT/profile2.txt" "profile check"
+# the measuring runs are sharpc's to list: sdb's own help is about debugging
+"$SDB" -h > "$OUT/help.txt" 2>&1
+lacks "$OUT/help.txt" "-coverage"
+lacks "$OUT/help.txt" "-profile"
+echo "profile: ok"
 
 echo "sdb tests: PASS"

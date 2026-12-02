@@ -84,6 +84,8 @@ class not_null_facts {
         // what it proves about a slot it uses, by not raising
         if((kind == IR_GET_FIELD || kind == IR_SET_FIELD || kind == IR_GET_ELEMENT || kind == IR_SET_ELEMENT) && made.first >= 0) {
             note(known, made.first);
+        } else if(kind == IR_NOT_NULL) {
+            note(known, made.first);        // `a!!` came back: a is not null
         } else if(kind == IR_CALL && made.number == CALL_HOW_VIRTUAL && made.arguments != null && made.arguments!!.count > 0) {
             note(known, made.arguments!!.at(0));
         }

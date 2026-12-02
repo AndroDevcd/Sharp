@@ -59,11 +59,16 @@ class list<T> : loopable<T> {
     }
 
     /**
-     * Create an empty list with room for `starting_capacity` elements.
+     * Create an empty list with room for `starting_capacity` elements. Room
+     * for 0 is fine: the list grows from it like any other.
      * (Pass an `int` object: a bare number literal is ambiguous with the
      * array constructor.)
+     *
+     * @throws illegal_argument_exception when starting_capacity is negative
      */
     list(starting_capacity: int) {
+        if(starting_capacity.value < 0)
+            throw new illegal_argument_exception("list: room for " + starting_capacity.value + " elements was asked for; it is 0 or more");
         data = new T[starting_capacity.value];
     }
 
@@ -152,10 +157,17 @@ class list<T> : loopable<T> {
      * more. Doubling is what keeps a long row of add() cheap - the elements
      * are moved about once each in all. (It grew by a sixteenth: 100,000
      * elements were moved some 150 times over.)
+     *
+     * A list made with room for nothing has no storage yet (an array of 0
+     * places is no array): it gets its first one here.
      */
     private def expand() {
         more : _int64 = sizeof(data);
         if(more < min_capacity.value) { more = min_capacity.value; }
+        if(sizeof(data) == 0) {
+            data = new T[more];
+            return;
+        }
         realloc(data!!, sizeof(data) + more);
     }
 

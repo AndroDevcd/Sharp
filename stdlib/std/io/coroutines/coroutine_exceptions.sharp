@@ -2,7 +2,8 @@ mod std.io.coroutines;
 
 import (
     std.io,
-    std.io.fiber
+    std.io.fiber,
+    std.reflect
 )
 
 /**
@@ -23,7 +24,10 @@ import (
  *   - cancellation_exception: never reported, being cancelled is not an error.
  *
  * Without a handler the exception is printed, like an uncaught exception of a
- * thread. Kotlin equivalent: the default handler that calls
+ * thread: a headline, the calls that led to it, its class and what it said.
+ * It is printed as one piece and BEFORE the coroutine counts as finished: a
+ * join() on it goes on after the report, so a program that ends right after
+ * the join has not lost it. Kotlin equivalent: the default handler that calls
  * Thread.uncaughtExceptionHandler.
  *
  * The handler is called on a fiber of its own, never inside the library code
@@ -64,7 +68,12 @@ class coroutine_exceptions {
         }
 
         if(target == null) {
-            println("Exception in coroutine: ${error.get_message()}");
+            // one text, handed to the console whole: a line of another thread cannot land inside it
+            try {
+                print(as_printed(error));
+            } catch(t: throwable) {
+                // nothing to print it with: there is nobody left to tell
+            }
             return;
         }
 
@@ -75,6 +84,45 @@ class coroutine_exceptions {
 
         runner := new fiber("coroutine-exception-handler", thread.current(), coroutine_exceptions.handler_entry);
         runner.start(args);
+    }
+
+    /**
+     * An uncaught exception as it is printed - the way the runtime writes one
+     * that nobody caught on a thread:
+     *
+     *      Unhandled exception in a coroutine (most recent call last):
+     *          Source "/shop/src/main.sharp", line 12, in shop#@anonymous_fun_0()
+     *          Source "/shop/src/till.sharp", line 17, in shop#till.sell()
+     *
+     *      illegal_state_exception: the till is closed
+     *
+     * The calls come first, the last one being where it was thrown; then the
+     * exception's class and what it said - the class alone for one that says
+     * nothing (an object that was null, a place outside an array).
+     */
+    private static def as_printed(error: throwable) : string {
+        text := new char_buffer(512);
+        text.append("Unhandled exception in a coroutine (most recent call last):\n");
+
+        calls : string? = null;
+        try { calls = error.stack_trace; } catch(none: throwable) { }
+        if(calls != null && calls!!.size() > 0) {
+            text.append(calls!!);
+            if(text.last() != '\n') { text.append_char('\n'); }
+        }
+
+        name : string = "exception";
+        try {
+            found := reflect.of(error);
+            if(found != null) { name = found!!.name; }
+        } catch(none: throwable) { }
+        said : string = "";
+        try { said = error.get_message(); } catch(none: throwable) { }
+
+        text.append_char('\n').append(name);
+        if(said.size() > 0) { text.append(": ").append(said); }
+        text.append_char('\n');
+        return text.build();
     }
 
     /** the function of the fiber that calls the handler */

@@ -76,7 +76,7 @@ def class_to_mock_for(field: sharp_field) : sharp_class? {
 }
 
 /** `cars#mock_of_wheel_set.mock_made()`, with the type arguments the field's type has */
-def mock_made_for(field: sharp_field, named: sharp_class) : string {
+def mock_made_for(prog: sharp_program, field: sharp_field, named: sharp_class) : string {
     text := new string_builder(in_module(named.module, mock_class_name(named)));
     type : resolved_type = field.value_type!!;
     if(type.kind == RT_CLASS && type.class_of!!.is_instance()) {
@@ -90,7 +90,7 @@ def mock_made_for(field: sharp_field, named: sharp_class) : string {
         }
         text.append(">");
     }
-    text.append(".mock_made()");
+    text.append("." + mock_maker_name(prog, named) + "()");
     return text.build();
 }
 
@@ -134,7 +134,7 @@ def subject_units_for(prog: sharp_program, declared: sharp_class, fills_written:
             wants.fields.add("`" + owner.name + "." + field.name + "` injects a `" + field.value_type!!.to_text() + "`");
 
             key : string = "\"" + owner.full_name() + "." + field.name + "\"";
-            puts.add(".put(" + key + ", " + mock_made_for(field, named!!) + ");\n");
+            puts.add(".put(" + key + ", " + mock_made_for(prog, field, named!!) + ");\n");
             fill.append("    static def fill_" + field.name + "(owner: object) : object? {\n");
             fill.append("        return " + TESTING + "subject_parts.take(" + key + ", owner);\n");
             fill.append("    }\n");

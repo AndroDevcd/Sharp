@@ -15,6 +15,7 @@
 #     bash test.sh try app/main.sharp   any one file - or a project folder - compiled with what is in the
 #                                       repository now, and run   (a folder: try shop -tests  builds its tests)
 #                                       (what follows the file goes to the program: try a.sharp --port 80)
+#                                       (compiler options go before the file: try -O a.sharp)
 #     bash test.sh list                 the parts, what each one runs, how long it takes
 #     bash test.sh help                 this text
 #
@@ -78,8 +79,11 @@ list() {
 # ---- `try <file> [arguments]`: everything after the file belongs to the program, not to this script
 TRY_FILE=""
 if [ "$1" = try ]; then
-    [ -n "$2" ] || { echo "test.sh try <file.sharp> [the program's arguments]   the file's path from the top of the repository"; exit 2; }
-    TRY_FILE=$2; shift 2; TRY_ARGUMENTS=("$@"); set --
+    shift
+    # (what starts with - before the file is for the compiler: try -O a.sharp)
+    TRY_OPTIONS=(); while [ $# -gt 0 ] && [ "${1#-}" != "$1" ]; do TRY_OPTIONS+=("$1"); shift; done
+    [ -n "$1" ] || { echo "test.sh try [compiler options] <file.sharp> [the program's arguments]   the file's path from the top of the repository"; exit 2; }
+    TRY_FILE=$1; shift; TRY_ARGUMENTS=("$@"); set --
 fi
 
 # ---- the words of the command line
@@ -125,7 +129,7 @@ mkdir -p "$LOGS"
 
 # ---- one file, compiled with the compiler and library as they are now, and run
 if [ -n "$TRY_FILE" ] && [ $MODE != suite ]; then
-    linux internal/try_program.sh "$TRY_FILE" "${TRY_ARGUMENTS[@]}"
+    linux internal/try_program.sh "${TRY_OPTIONS[@]}" "$TRY_FILE" "${TRY_ARGUMENTS[@]}"
     exit $?
 fi
 

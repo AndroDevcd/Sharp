@@ -1,10 +1,19 @@
 # Hello, Window — the smallest Sharp GUI program
 
 ```sharp
-import ( gui )
+mod app;
+
+import (
+    std.guikit.*
+)
 
 def main(args: string[]) {
     w := gui.window("Sharp GUI - hello", 640, 400);
+    if(!w.is_open()) {
+        println("the window would not open");
+        return;
+    }
+
     while(w.is_open()) {
         e := w.next_event();
         while(e.kind != EVENT_NONE) {
@@ -18,25 +27,21 @@ def main(args: string[]) {
 }
 ```
 
-That is the whole program. Notice what is **not** here: no `native` block, no
-`load_library`, no `settings.json`, no mention of SDL2. The GUI is a library that
-ships with Sharp — you just `import gui` and build from `gui.`. A program that
-never imports it carries none of it.
+That is the whole program (`src/main.sharp`, without its comments). Notice what is
+**not** here: no `native` block, no `load_library`, no `settings.json`, no mention
+of SDL2. The GUI is a library that ships with Sharp — you just import `std.guikit`
+and build from `gui.`. A program that never imports it carries none of it.
 
 ```
-your program  ->  import gui  ->  the sharpgui native backend  ->  SDL2  ->  a window
+your program  ->  import std.guikit  ->  the sharpgui native backend  ->  SDL2  ->  a window
 ```
 
-## Install SDL2 (once, per machine)
+## SDL2
 
-The GUI's native backend draws through SDL2, so that one system package must be
-present:
+The GUI's native backend draws through SDL2:
 
-| Platform              | Command                                  |
-|-----------------------|------------------------------------------|
-| Raspberry Pi / Debian | `sudo apt install libsdl2-dev`           |
-| macOS (Homebrew)      | `brew install sdl2`                      |
-| Windows (MSYS2)       | `pacman -S mingw-w64-ucrt-x86_64-SDL2`   |
+- **Windows** — nothing to install: SDL2 is inside the `sharpgui.dll` that came with Sharp.
+- **Raspberry Pi / Debian / Ubuntu** — `sudo apt install libsdl2-dev`
 
 ## Build and run
 
@@ -52,17 +57,17 @@ Click the X and the program prints `window closed. bye.` and ends.
 The first `gui.window(...)` quietly loads the `sharpgui` native backend that was
 installed beside the `sharp` runtime — you never load it yourself.
 
-## Where this sits in the plan
+## Where to go from here
 
-This is **M1** — the base the rest is built on:
+This is the bare window everything else is drawn on:
 
-- **M2** — drawing on the window: boxes, lines, circles, pictures, text, and mouse/keyboard input. Done: see `examples/gui/shapes`.
-- **M3** — the declarative framework: `gui.column()`, `gui.row()`, `gui.button()`, `gui.text()`, `gui.state(...)`, nested with `.add(...)`, rendered onto this window.
-- **M5** — games: a `canvas` escape hatch, sprites, audio, gamepad, over this same surface.
+- **Drawing on the window** — boxes, lines, circles, pictures, text, and mouse/keyboard input: `examples/gui/shapes`.
+- **Screens made of widgets** — `column { }`, `row { }`, `button(...)`, `text(...)`, state that redraws the screen: [the GUI guide](../../../doc/gui_guide.md).
+- **A small 3D game** — a scene with models, light and a walking camera: `examples/gui/lantern_hunt`.
 
 ## The event codes
 
 `window.next_event()` returns an `event`; its `kind` is one of the `EVENT_*`
-constants. Those constants (`stdlib/gui/event.sharp`) and the `EVT_*`
-enum in `stdlib/gui/native/sharpgui.cpp` are the **same numbers** and
+constants. Those constants (`stdlib/std/guikit/platform/event.sharp`) and the `EVT_*`
+enum in `stdlib/std/guikit/platform/native/sharpgui.cpp` are the **same numbers** and
 must stay in step.

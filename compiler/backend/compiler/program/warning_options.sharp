@@ -12,7 +12,7 @@ import (
  *      sharpc app.sharp -w             no warnings at all
  *      sharpc app.sharp -wcast         no warnings of the kind "cast" (W1003, W1004, W1017)
  *      sharpc app.sharp -werror        every warning is an error: the build fails on it
- *      sharpc app.sharp -wextra        also the warnings that are off by default (W1032, W1034, W1035)
+ *      sharpc app.sharp -wextra        also the warnings that are off by default (W1034, W1035)
  *      sharpc app.sharp -wlib          also the warnings located in the standard library (hidden by
  *                                      default and counted in one line: is_in_library)
  *      sharpc app.sharp -errlmt 20     print at most 20 errors
@@ -30,7 +30,7 @@ import (
  *      decl     W1001                                  (-wdecl)
  *      main     W1015                                  (-wmain)
  *      cast     W1003 W1004 W1017 W1043                (-wcast)
- *      init     W1024 W1031 W1032                      (-winit)
+ *      init     W1024 W1031                            (-winit)
  *      null     W1006 W1027 W1028                      (-wnull)
  *      dep      W1013 W1014                            (-wdep)
  *
@@ -92,6 +92,7 @@ def apply_warning_settings(found: list<diagnostic>, settings: warning_settings, 
         d := found.at(i);
         if(d.severity == SEVERITY_WARNING) {
             if(settings.enabled == 0 || settings.kinds[warning_kind_of(d.code)] == 0) { continue; }
+            if(is_in_written_text(prog, d)) { continue; }
             if(settings.library == 0 && is_in_library(prog, d)) {
                 settings.hidden_in_library++;
                 continue;
@@ -117,6 +118,17 @@ def apply_warning_settings(found: list<diagnostic>, settings: warning_settings, 
 def is_in_library(prog: sharp_program, d: diagnostic) : _int64 {
     file := prog.files_by_path.at(d.file);
     return file != null && file!!.module.is_library();
+}
+
+/**
+ * Is the diagnostic located in text the compiler wrote itself (the classes
+ * of `mock<t>()` and `subject<t>()`, backend/stand_ins)? A warning there is
+ * about code nobody wrote and nobody can change: it is never shown. (An
+ * error there is: it would stop the build.)
+ */
+def is_in_written_text(prog: sharp_program, d: diagnostic) : _int64 {
+    file := prog.files_by_path.at(d.file);
+    return file != null && file!!.unit.written_by_compiler == 1;
 }
 
 /** "(51 warnings in the standard library not shown; -wlib shows them)"; "" when none was left out */

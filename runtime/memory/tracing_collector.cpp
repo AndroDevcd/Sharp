@@ -23,6 +23,7 @@
 #include "../multitasking/fiber/fiber.h"
 #include "../multitasking/scheduler/scheduler.h"
 #include "../multitasking/thread_state.h"
+#include "../../debugger/hooks.h"       // what the debugger build (sdb) adds; empty in the plain VM
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
@@ -133,15 +134,20 @@ void tgc_unregister_thread(sharp_thread *thread) {
 }
 
 void tgc_enter_safe(sharp_thread *thread) {
+    // (SDB_THREAD_OUTSIDE, and SDB_THREAD_BACK below: nothing in the plain VM, debugger/hooks.h)
+    SDB_THREAD_OUTSIDE(thread)
     if(thread) __atomic_store_n(&thread->gcSafe, 1, __ATOMIC_SEQ_CST);
 }
 
 void tgc_leave_safe(sharp_thread *thread) {
     if(thread == nullptr) return;
 
-    // waits here for as long as a collection is running (rule c)
-    std::lock_guard<std::mutex> world(world_mut);
-    __atomic_store_n(&thread->gcSafe, 0, __ATOMIC_SEQ_CST);
+    {
+        // waits here for as long as a collection is running (rule c)
+        std::lock_guard<std::mutex> world(world_mut);
+        __atomic_store_n(&thread->gcSafe, 0, __ATOMIC_SEQ_CST);
+    }
+    SDB_THREAD_BACK(thread)
 }
 
 gc_safe_region::gc_safe_region() {
@@ -1083,6 +1089,7 @@ void tgc_safepoint() {
     tgc_enter_safe(self);
     std::lock_guard<std::mutex> world(world_mut);
     __atomic_store_n(&self->gcSafe, 0, __ATOMIC_SEQ_CST);
+    SDB_THREAD_BACK(self)           // (it left the region here, not through tgc_leave_safe)
 
     // Somebody else may have collected while we waited for the lock.
     if(!requested.load()) return;

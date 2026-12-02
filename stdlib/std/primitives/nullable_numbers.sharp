@@ -40,6 +40,19 @@ local class nullable_whole {
     static def differ(first: nullable_whole?, second: nullable_whole?) : bool {
         return !same(first, second);
     }
+
+    // `a == n` with a PLAIN number on one side: a number is there, and the two compare as two
+    // plain numbers do - a whole number with a decimal as decimals (`a == 3.5` is false for 3).
+    // One function for each side the plain number stands on, so the two sides are worked out
+    // in the order they are written.
+    static def same(first: nullable_whole?, second: _int64) : bool { return first != null && first!!.value == second; }
+    static def same(first: _int64, second: nullable_whole?) : bool { return second != null && first == second!!.value; }
+    static def same(first: nullable_whole?, second: decimal) : bool { return first != null && first!!.value == second; }
+    static def same(first: decimal, second: nullable_whole?) : bool { return second != null && first == second!!.value; }
+    static def differ(first: nullable_whole?, second: _int64) : bool { return first == null || first!!.value != second; }
+    static def differ(first: _int64, second: nullable_whole?) : bool { return second == null || first != second!!.value; }
+    static def differ(first: nullable_whole?, second: decimal) : bool { return first == null || first!!.value != second; }
+    static def differ(first: decimal, second: nullable_whole?) : bool { return second == null || first != second!!.value; }
 }
 
 /** carries a decimal */
@@ -54,4 +67,10 @@ local class nullable_decimal {
     static def differ(first: nullable_decimal?, second: nullable_decimal?) : bool {
         return !same(first, second);
     }
+
+    // with a plain number on one side (a whole one is compared as the decimal it is)
+    static def same(first: nullable_decimal?, second: decimal) : bool { return first != null && first!!.value == second; }
+    static def same(first: decimal, second: nullable_decimal?) : bool { return second != null && first == second!!.value; }
+    static def differ(first: nullable_decimal?, second: decimal) : bool { return first == null || first!!.value != second; }
+    static def differ(first: decimal, second: nullable_decimal?) : bool { return second == null || first != second!!.value; }
 }

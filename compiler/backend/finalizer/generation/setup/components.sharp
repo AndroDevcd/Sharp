@@ -70,6 +70,31 @@ def generate_component_function(g: generator) {
     give_back(g, kept);
 }
 
+/**
+ * The code of `@drop_result_<shape>(a, b, ..., wrapped)`
+ * (backend/compiler/conversions/conversion_messages.sharp, `result_dropper_for`):
+ *
+ *      call_value  %wrapped(%a, %b, ...)       a call that expects a result and uses none: `calld n; pop`
+ *      return
+ *
+ * The slots are the parameters in order, then the function value it was
+ * handed, where a lambda's closure record arrives.
+ */
+def generate_result_dropper(g: generator) {
+    function := g.made.of;
+    arguments := new number_list();
+    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+        arguments.add(g.b.fixed_slot(slot_kind_of(function.parameters.at(i).value_type!!)));
+    }
+    wrapped : _int64 = g.b.fixed_slot(SLOT_REF);
+    call := g.b.emit(IR_CALL_VALUE);
+    call.target = 0 - 1;
+    call.first = wrapped;
+    call.arguments = arguments;
+    call.detail = 1;
+    g.b.emit(IR_RETURN);
+}
+
 /** `return` the value in a slot, as the function's result */
 def give_back(g: generator, value: _int64) {
     returned := g.b.emit(IR_RETURN_VALUE);

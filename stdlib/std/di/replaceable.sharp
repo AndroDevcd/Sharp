@@ -38,6 +38,13 @@ mod std.di;
  * one is back after it. (A single keeps its ONE real object across tests;
  * `replacements.forget_kept()` makes the next request build a fresh one.)
  *
+ * EACH DEFINITION IS ASKED BY ITS OWN TYPE - the t it is written with, not
+ * what its object happens to be. With `replaceable<reader>()` and
+ * `replaceable<writer>()` that each make a `disk` (which is both), there are
+ * two disks, and provide<reader>() replaces the reader alone. The same for a
+ * class and a class below it: `replaceable<animal>()` and `replaceable<dog>()`
+ * are two definitions with an object each.
+ *
  * WHAT TO MAKE REPLACEABLE: the edges of the program - the clock, files, the
  * network, a database, anything slow or different on every run. Logic in the
  * middle needs no stand-in; it is what the tests are for.
@@ -45,70 +52,123 @@ mod std.di;
  * a test component.)
  */
 stable class replacements {
-    // stand-ins a test has provided, newest last; and the one real object of each replaceable single
-    private static given : list<object> = new list<object>();
-    private static kept : list<object> = new list<object>();
-    private static guard : object = new _object_();     // protects both lists: the program asks from any thread
+    // the place of every type that was asked about so far (each type has one: replacement_of<t>)
+    private static places : list<replacement> = new list<replacement>();
+    private static guard : object = new _object_();     // protects the places: the program asks from any thread
 
-    /** put a stand-in in place: every replaceable<t> gives it from now on, until clear() */
-    static def put(stand_in: object) {
+    /** put a stand-in in place: every replaceable<t> gives it from now on, until clear() (one put later for the same t takes its place) */
+    static def put<t>(stand_in: t) {
         lock(guard) {
-            given.add(stand_in);
+            place<t>().stand_in = stand_in;
         }
     }
 
     /** take every stand-in away again (std.testing does this after each test) */
     static def clear() {
         lock(guard) {
-            given.clear();
+            for(i : _int64 = 0; i < places.size(); i++) {
+                places.at(i).drop_stand_in();
+            }
         }
     }
 
     /** how many stand-ins are in place */
     static def count() : _int64 {
-        return given.size();
+        count : _int64 = 0;
+        lock(guard) {
+            for(i : _int64 = 0; i < places.size(); i++) {
+                if(places.at(i).has_stand_in()) { count = count + 1; }
+            }
+        }
+        return count;
     }
 
-    /** the newest stand-in that is a t, or null */
+    /** the stand-in that was put in place for t, or null */
     static def find<t>() : t? {
         found : t? = null;
         lock(guard) {
-            for(i : _int64 = given.size() - 1; i >= 0; i--) {
-                if(given.at(i) is t) {
-                    found = given.at(i) as t;
-                    break;
-                }
-            }
+            found = place<t>().stand_in;
         }
         return found;
     }
 
-    /** the real object of type t that a replaceable single made earlier, or null */
-    static def kept_one<t>() : t? {
+    /** the real object that the replaceable single of t numbered `definition` made earlier, or null */
+    static def kept_one<t>(definition: _int64) : t? {
         found : t? = null;
         lock(guard) {
-            for(i : _int64 = 0; i < kept.size(); i++) {
-                if(kept.at(i) is t) {
-                    found = kept.at(i) as t;
-                    break;
-                }
-            }
+            found = place<t>().real_of(definition);
         }
         return found;
     }
 
-    static def keep(real: object) {
+    static def keep<t>(definition: _int64, real: t) {
         lock(guard) {
-            kept.add(real);
+            place<t>().keep_real(definition, real);
         }
     }
 
     /** forget the real objects too: the next request of a replaceable single makes a fresh one (a test that wants a clean start) */
     static def forget_kept() {
         lock(guard) {
-            kept.clear();
+            for(i : _int64 = 0; i < places.size(); i++) {
+                places.at(i).drop_real();
+            }
         }
     }
+
+    /** the place of t, made and written down the first time t is asked about (call it with `guard` held) */
+    private static def place<t>() : replacement_of<t> {
+        if(replacement_of<t>.only == null) {
+            made := new replacement_of<t>();
+            replacement_of<t>.only = made;
+            places.add(made as replacement);
+        }
+        return replacement_of<t>.only!!;
+    }
+}
+
+/** a place where a stand-in and a single's real object are kept, whatever its type: what `replacements` empties */
+interface replacement {
+    def has_stand_in() : bool;
+    def drop_stand_in();
+    def drop_real();
+}
+
+/**
+ * THE PLACE OF ONE TYPE: the stand-in a test provided for t, and the one
+ * real object of each replaceable single of t. There is one for each t (its
+ * static field), so what is kept for `reader` is never given for `writer`,
+ * whatever else the object is.
+ *
+ * Two singles of ONE type - `single("fast") { replaceable<worker>() ... }`
+ * and `single("slow") { ... }` - are two definitions with an object each:
+ * the compiler numbers every such definition, and the real objects are kept
+ * by that number. (The stand-in is the type's: provide<worker>() stands in
+ * for both.)
+ */
+stable class replacement_of<t> : replacement {
+    static only : replacement_of<t>?;
+
+    stand_in : t?;
+    private definitions : list<_int64> = new list<_int64>();    // the singles of t that made their object ...
+    private reals : list<t> = new list<t>();                    // ... and the object of each, in the same order
+
+    /** the object the single numbered `definition` made; null when it made none yet */
+    def real_of(definition: _int64) : t? {
+        for(i : _int64 = 0; i < definitions.size(); i++) {
+            if(definitions.at(i) == definition) { return reals.at(i); }
+        }
+        return null;
+    }
+
+    def keep_real(definition: _int64, real: t) {
+        definitions.add(definition);
+        reals.add(real);
+    }
+
+    override def has_stand_in() : bool { return stand_in != null; }
+    override def drop_stand_in() { stand_in = null; }
+    override def drop_real() { definitions.clear(); reals.clear(); }
 }
 
 /**
@@ -124,21 +184,32 @@ def replaceable<t>(make: ()(t)) : t {
 }
 
 /**
+ * What a compiler before 0.5.47 calls for `single { replaceable<t>() { ... } }` (it takes
+ * the first function of this name): one object for the type, whatever the definition.
+ * Kept in front of the one below so that such a compiler - the one that builds the next
+ * compiler - still builds this library.
+ */
+def replaceable_in_single<t>(make: ()(t)) : t {
+    return replaceable_in_single<t>(make, 0);
+}
+
+/**
  * NOT WRITTEN BY HAND: what the compiler calls for `single { replaceable<t>() { ... } }`.
  * `make` runs the first time and its result is kept and given every time
  * after (what a `single` does) - except while a test provides a stand-in,
- * which then wins.
+ * which then wins. `definition` is the number the compiler gave this
+ * definition: every single keeps its own object, also two of one type.
  */
-def replaceable_in_single<t>(make: ()(t)) : t {
+def replaceable_in_single<t>(make: ()(t), definition: _int64) : t {
     stand_in : t? = replacements.find<t>();
     if(stand_in != null) {
         return stand_in!!;
     }
-    real : t? = replacements.kept_one<t>();
+    real : t? = replacements.kept_one<t>(definition);
     if(real != null) {
         return real!!;
     }
     made : t = make();
-    replacements.keep(made as object);
+    replacements.keep<t>(definition, made);
     return made;
 }

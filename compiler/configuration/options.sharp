@@ -81,6 +81,9 @@ class options {
      * Execute source code after successful compilation
      */
     static run_source : decimal = false;
+    // -args "<text>": what the program gets on its command line when sharpc runs it (-run, -coverage,
+    // -profile): the text goes onto the command as it is, so it may hold several arguments
+    static program_arguments : string = "";
 
     /*
      * -watch: build, then build again whenever a file of the program changes (watch.sharp)
@@ -184,6 +187,10 @@ class options {
     static coverage_minimum : string = "";        // -coverage-min <percent>: the run fails under it ("80", "80%"); "": no minimum
     static coverage_folder : string = "";         // -coverage-out <folder>: where the report goes; "": coverage (a project: build/coverage)
     static coverage_build : decimal = false;      // -coverage-build: the build of -coverage without the run (an editor starts sdb itself)
+    // -profile: build the program, run it, and say where its time and its instructions went (project.sharp,
+    // run_program: the run is `sdb -profile`, the debugger measuring instead of stopping)
+    static profile : decimal = false;
+    static profile_folder : string = "";          // -profile-out <folder>: where the report goes; "": profile (a project: build/profile)
     // the bodies of the standard library are analysed only when the program needs them
     // (backend/compiler/driver/left_for_later.sharp); -nolazylib / -nlzb: all of them, as in a full check
     static library_on_demand : decimal = true;
@@ -259,7 +266,7 @@ class options {
      * installed one of that number is added to the sources when it is there
      * ("target_api" in settings.json; main.sharp, add_library_files).
      */
-    static library_version : string = "0.5.44";
+    static library_version : string = "0.6.0";
 
     /*
      * List of user defined library paths
@@ -271,6 +278,7 @@ class options {
      * settings.sharp, set_standard_library), and whether settings.json said it
      */
     static standard_library : string = "";
+    static installed_library : string = "";     // -installed-stdlib: the starter's library, when no -stdlib names one
     static standard_library_from_settings : bool = false;
 
     /*
@@ -377,7 +385,9 @@ supported_versions := new string[] {
     "0.5.41",
     "0.5.42",
     "0.5.43",
-    "0.5.44"
+    "0.5.44",
+    "0.5.45",
+    "0.5.46"
 };
 
 // WARNING SWITCHES

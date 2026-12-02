@@ -23,7 +23,7 @@ build-scripts/
   windows/       what only Windows does:  build_vm.sh   build_sdb.sh   build_gui_library.sh   build_plugin.sh   install_release.sh
                                           suite.sh      (the suite on the Windows VM, plain and -O, with the JIT and without)
                                           sdb_tests.sh  (the debugger's tests on Windows)
-  internal/      parts the three scripts use - nothing in it is run by hand
+  internal/      parts the three scripts use (each says at its top whether it also runs alone)
 
 tests/cffi/      calls to C (extern blocks), in seconds:
                    engine_test.sh   the calling conventions alone, without the VM
@@ -57,7 +57,7 @@ tests/cffi/      calls to C (extern blocks), in seconds:
 
 In Linux / WSL: `sudo apt install g++ rsync python3 libsdl2-dev`
 
-On Windows, only for a release: Git Bash, a MinGW g++ (the one inside CLion is found by itself, see `windows/mingw.sh`),
+On Windows, for a release, for `build.sh install` from Git Bash and for the Windows half of the tests: Git Bash, a MinGW g++ (the one inside CLion is found by itself, see `windows/mingw.sh`),
 and SDL2's MinGW files in `build/deps/` (`windows/build_gui_library.sh` says where to get them).
 
 On a Windows PC, "Linux / WSL" means:
@@ -123,33 +123,43 @@ which `release.sh` also runs.
 Tests run side by side: `TEST_GROUPS=<n>` says how many tests at once (default 4, `1` = one after the other) and
 `TEST_JOBS=<n>` how many compiles and programs inside each (default: one per core).
 
-`test.sh list` shows every test with its number. The tests themselves are in `tests/suite/`
+`build-scripts/test.sh list` shows every test with its number. The tests themselves are in `tests/suite/`
 (the language and the library, one program: [its README](../tests/suite/README.md)) and
 `compiler/tests/` (the compiler).
 
 ## Release
 
-1. **Pick the version number** - the language version (compiler + library), for example `0.7.1`.
-   If the VM changed too, raise its revision by hand first: `runtime/main.h`, `#define rev`
-   (`r19` -> `r20`).
+The version numbers move during development, not only at a release:
+
+- **The language version** (compiler + library): `bash build-scripts/build.sh 0.7.1` (or
+  `build.sh install 0.7.1`) writes it into the sources when the compiler or the library changed.
+- **The VM's version**: by hand, when the VM changed: `runtime/main.h`, the last number of
+  `#define progvers` (`4.0.19` -> `4.0.20`). `rev` (`r19`) moves only for a major change.
+
+So a release usually takes the numbers the sources already say.
+
+1. **Bring the change list up to date**: `doc/CHANGELIST.md` needs a section
+   `##### Version <version> (<date>)` for the release, and nothing left under "Current
+   development". `release.sh` stops before building anything otherwise.
 
 2. **Run it**, from Git Bash:
 
    ```
-   bash build-scripts/release.sh 0.7.1 install
+   bash build-scripts/release.sh install
    ```
 
-   It writes the number into the sources, builds both systems' halves (the VM, the debugger, the
-   GUI library), runs the short tests, packs
-   `releases/sharp-0.7.1.zip` and installs it on this PC. It stops at the first step that fails and
-   says which.
+   It builds both systems' halves (the VM, the debugger, the GUI library) and the CLion plugin,
+   runs the short tests, packs `releases/sharp-<version>.zip` and installs it on this PC. It
+   stops at the first step that fails and says which.
 
-   Without a number it releases the version the sources already say. Either way, when that
-   version's zip already exists it asks `Replace it? [Y/n]` and only a typed `Y` goes on.
+   `release.sh 0.7.1 install` writes that number into the sources first. `notests` leaves the
+   tests out (only for a release that changed nothing but the standard library). When that
+   version's zip already exists it asks `Replace it? [Y/n]` and goes on only after a typed `Y`.
 
 3. **Open a new terminal** and try it: `sharp -V`, `sharpc -V`, `sdb -V`.
 
-4. **Commit and push**, the zip included. The script never does that for you.
+4. **Commit and push**, and publish the zip on the GitHub Releases page. The `releases/` folder
+   and every zip are not in the repository. The script never does any of that for you.
 
 The zip has an installer for each system (`windows\win-install.cmd`, `linux/unix-install.sh`).
 A Raspberry Pi builds its own VM instead: `bash build-scripts/linux/install_from_source.sh`.

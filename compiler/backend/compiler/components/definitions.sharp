@@ -150,7 +150,10 @@ def analyse_definition(session: analysis_session, definition: type_definition) {
  * again. So for a single whose value is that call the compiler
  *
  *      - calls std.di's `replaceable_in_single<t>` instead, which keeps the
- *        one real object itself and gives the stand-in while a test provides one;
+ *        one real object itself and gives the stand-in while a test provides one.
+ *        It is handed a number of this definition's own as a second argument, so
+ *        that two singles of ONE type (`single("fast") { replaceable<worker>() ... }`
+ *        and `single("slow") { ... }`) each keep their object;
  *      - marks the definition `kept_by_library`: its function is generated
  *        like a factory's - it asks the library every time and keeps nothing.
  *
@@ -168,7 +171,11 @@ def keep_in_library(session: analysis_session, definition: type_definition) {
     for(i : _int64 = 0; i < functions.size(); i++) {
         keeping := functions.at(i);
         if(keeping.name != "replaceable_in_single" || keeping.type_parameters.size() != written!!.type_parameters.size()) { continue; }
+        if(keeping.parameters.size() != call.arguments!!.size() + 1) { continue; }
         call.function = instantiate_function(session.prog, keeping, call.function.type_arguments!!);
+        session.singles_kept_by_library++;
+        call.add_argument(new bound_literal(definition.unit, definition.value_node, session.types.int64,
+                                            integer_constant(session.singles_kept_by_library), LIT_INTEGER));
         definition.kept_by_library = 1;
         return;
     }

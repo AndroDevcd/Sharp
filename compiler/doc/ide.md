@@ -35,7 +35,9 @@ Contents
 | Go to declaration | Ctrl+click / Ctrl+B on a name jumps to where it is declared, also into the standard library | the same table |
 | Structure view | Ctrl+F12 lists the classes and members of the file | the index (optional, last in stage 4) |
 
-**Accepted limits** (the owner agreed to all of them; the plugin does not try to hide them):
+**Accepted limits** (the owner agreed to all of them; the plugin does not try to hide them). Limits
+1 and 2 are from the first version: since plugin 0.5.0 (Sharp 0.5.15) the unsaved text is checked 0.4
+seconds after the last key press, so errors do appear while typing; the rest of each still holds.
 
 1. **Everything except highlighting is one save behind.** The compiler runs
    after a save (auto-save counts), and takes a few seconds on the standard
@@ -451,7 +453,7 @@ goes through what the file says:
 - *Build and run*: the build is `sharpc -P <folder>` - the compiler reads the
   file for the output's name, the ignored folders, the libraries, the
   optimization level - and the program is `<folder>/build/outputs/<output>`.
-  `-L <standard library>` is added only when the file names no library itself.
+  `-stdlib <standard library>` is added only when the file names no library itself.
   What the IDE builds is what `sharpc -P` builds on the command line.
 - *The checks after a save*: the file's `ignore_folders` are left out and its
   `extern_lib` folders are part of the program, so the editor does not report
@@ -505,7 +507,7 @@ object with a setting only the Sharp compiler has (`extern_lib`, `output`,
 folder that holds `.sharp` files. A folder WITHOUT such a file is built from the
 list of its files as described above, with the plugin's own excluded folders.
 
-Not done: a run icon in the editor's gutter beside `def main`; a debugger; a
+Not done (the run arrow beside `def main` and the debugger came later: 13.5): a
 "Build" entry of its own (a configuration with "build only" does it); the
 compiler's own build cache does not yet skip work inside a compile - the check
 above is all-or-nothing.
@@ -3079,7 +3081,7 @@ cd "C:\Users\Braxton Nunnally\Documents\Github\Sharp\tools\clion-plugin"
 .\gradlew.bat test buildPlugin verifyPlugin -PrequireRealCompiler
 ```
 
-- `test` runs the 291 tests, every time it is asked (about 1.5 minutes; the four end-to-end ones need WSL and
+- `test` runs the tests, every time it is asked (about 1.5 minutes; the four end-to-end ones need WSL and
   the compiler build and take about 10 seconds each). `-PrequireRealCompiler` makes those four FAIL when WSL or
   the compiler build is missing; without it they return at once on such a machine, silently.
 - `buildPlugin` makes `build\distributions\sharp-clion-plugin-0.1.0.zip` (about 410 KB).
@@ -3109,7 +3111,7 @@ Settings > Languages & Frameworks > Sharp. Two groups of settings; the first is 
 | Sharp VM | the VM executable, as WSL sees it | `$HOME/sharp_work/sharp_cl/sharp` |
 | Compiler | the compiled compiler (a development default: the build that has `-ide`) | `$HOME/sharp_work/out/boot_ide/sharpc_boot` |
 | Time limit | seconds before the run is stopped | 120 |
-| Wait after a save | milliseconds without another save before the run starts | 1500 |
+| Wait after a save | milliseconds without another save before the run starts | 300 |
 | Launcher | the command that starts a shell on the script, one argument per line, `{script}` = the script's path | `wsl.exe` / `-e` / `bash` / `{script}` |
 | Script | what the shell runs; placeholders `{vm} {compiler} {files_list} {ide_dir} {extra} {timeout}` | `mapfile -t FILES < {files_list}` then `exec timeout {timeout} {vm} {compiler} "${FILES[@]}" -ide {ide_dir} {extra}` |
 | Translate paths to WSL | automatic: when the launcher is `wsl`/`wsl.exe` | automatic |
@@ -3128,7 +3130,7 @@ When the finished compiler gets a permanent home, change only **Compiler** (and 
 | feature | when | what to expect |
 |---|---|---|
 | Highlighting, brace matching, comment key, folding, quote closing | while typing, no compiler | always works, also in files outside the program |
-| Errors and warnings | about two seconds after the last key press (the text is checked unsaved; Sharp 0.5.15 or newer), and after a save | underlines; hover for the tooltip: code, message, label, notes, helps, related places; Alt+Enter on one offers the compiler's repair when it has one |
+| Errors and warnings | 0.4 seconds after the last key press (the text is checked unsaved; Sharp 0.5.15 or newer), and after a save | underlines; hover for the tooltip: code, message, label, notes, helps, related places; Alt+Enter on one offers the compiler's repair when it has one |
 | Find Usages (Alt+F7); the marks on the name under the caret | any time after a check | every place the compiler resolved to the same declaration, in all files |
 | Rename (Shift+F6) | any time after a check | asks the new name, changes every file, saves; says why when it cannot |
 | Implement members (Alt+Enter on a class's first line) | when the class owes functions | the functions are written at the end of the class |
@@ -3140,8 +3142,14 @@ When the finished compiler gets a permanent home, change only **Compiler** (and 
 | Go to declaration (Ctrl+B, Ctrl+click) | any time | the declaration, also in the standard library |
 | Structure (Ctrl+F12), Go to Class (Ctrl+N), Go to Symbol (Ctrl+Alt+Shift+N) | any time | the file's classes and members; classes and functions of the whole program |
 | Import module ... (Alt+Enter on a name) | when a module the file does not import declares the name | the module is added to the import list (a list of modules to pick from when several declare it); the list is written one module on a line |
-| New > Sharp File (right-click a folder) | on demand | a `.sharp` file from a name: its module line (from the folders below `src`), or that and an empty class with an empty constructor |
-| Tools > Run Sharp Check Now | on demand | runs at once, no waiting; says how many errors and warnings |
+| New > Sharp File (right-click a folder) | on demand | a `.sharp` file from a name: its module line (from the folders below `src`), or that and an empty class with an empty constructor, a unit test or a UI test |
+| Tools > Recompile Sharp Program (also a button in the main toolbar) | on demand | runs at once, no waiting; says how many errors and warnings |
+| The "Sharp Problems" panel (bottom) | after a check | every error and warning of the last compiler run in one list; double-click goes to the place |
+| The green arrow beside a program's `def main` | on demand | builds and runs the program the file belongs to |
+| Gutter arrows on an interface, a class and their functions | after a check | down to what implements or overrides it, and back up |
+| Links in the run console | when a program ends with an exception | each call of the printout goes to its line |
+| "Run with Sharp Coverage" on a test arrow; the "Sharp Coverage" panel | on demand; needs Sharp 0.5.42 or newer | the tests run with `-coverage`; the panel lists each file with its percent and the lines not run, and the gutter shows green and red bars |
+| `settings.json` of a project | while typing | the setting names are completed and checked |
 | Run on a "Sharp Program" configuration with **Test program** ticked | on demand; needs Sharp 0.5.6 or newer | the program (tests written with `std.testing`) is started with `-ide-tests` and shown in the test view: the groups (`tests(...)`) at one level, passed or failed, their tests inside; double-click a group or a test to go to where it is written; a failed check's line is a link in its output, a failed comparison opens as a diff. Under Debug the console is the plain one |
 | The green arrows in a file of a project's `tests` folder; Run on that folder | on demand; needs Sharp 0.5.7 or newer | a project (a folder with `settings.json`) keeps its tests in `tests/` (another name: `"tests_folder"`), with a `main` of their own. The arrow beside a `test(...)` runs that test, beside a `tests(...)` that group, beside a function the groups written in it, beside the tests' `main` all of them: the project is built with `sharpc -P -tests` and shown in the test view. The check after a save covers the tests folder too. A new project (File > New > Project > Sharp, or "New Sharp Project Here") comes with a first test |
 | Debug (Shift+F9) on a "Sharp Program" configuration | on demand; needs Sharp 0.5.6 or newer (`bin/sdb`) | builds with `-dbg`, runs under sdb: breakpoints in the gutter, Step Over / Into / Out, Pause, Run to Cursor, threads, calls, variables (opened: fields, elements), Set Value. No watches or evaluate, no conditions: sdb has none (`debugger/doc/sdb.md`, the machine mode) |
@@ -3154,17 +3162,17 @@ compiler which ones); a file opened later gets them after one more run, a few se
 
 Section 1 lists all ten. The ones that show in daily use:
 
-- everything except colours is **one save behind**: a name typed since the last run is known to completion
+- completion, hover and go-to are **one check behind** (errors are checked as you type): a name typed since the last run is known to completion
   only through a scan of the text of the function you are in;
 - when the program **does not parse**, the compiler reports the syntax errors only and the plugin keeps the last
   good index, so completion works on what was true before;
 - code inside **generic** classes shows the types of the first instance, and never-used generic code has
   no hover;
-- no doc comments in hover; no as-you-type checking; one program per project.
+- no doc comments in hover; one program per project.
 
 ### 13.7 Troubleshooting
 
-First, **Tools > Run Sharp Check Now**: it always reports what happened (a balloon with the numbers, or the
+First, **Tools > Recompile Sharp Program**: it always reports what happened (a balloon with the numbers, or the
 reason it failed). Then:
 
 | symptom | likely cause and what to do |

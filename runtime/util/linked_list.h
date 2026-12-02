@@ -39,6 +39,7 @@ public:
     {
         head=NULL;
         tail=NULL;
+        size=0;         // (it was left as it came: an empty list made with `new` said it held whatever was in that memory)
     }
 
     void delete_all(void (*onDelete)(node<T> *)) {

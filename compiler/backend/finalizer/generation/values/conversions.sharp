@@ -8,7 +8,8 @@ import (
     backend.types.typed_tree,
     backend.finalizer.ir,
     backend.finalizer.layout,
-    backend.finalizer.generation
+    backend.finalizer.generation,
+    backend.finalizer.generation.calls
 )
 
 /**
@@ -37,9 +38,10 @@ import (
 def converted(g: generator, value: _int64, how: conversion, at: bound_expression) : _int64 {
     kind : _int64 = how.kind;
     if(kind == CONV_IDENTITY || kind == CONV_TO_NULLABLE || kind == CONV_NULL || kind == CONV_UPCAST
-       || kind == CONV_TO_OBJECT || kind == CONV_RESULT_IGNORED) {
+       || kind == CONV_TO_OBJECT) {
         return value;
     }
+    if(kind == CONV_RESULT_IGNORED) { return result_dropped(g, value, how, at); }
     if(kind == CONV_NUMERIC) { return numeric_conversion(g, value, how.from, how.to); }
     if(kind == CONV_DOWNCAST) {
         if(how.checked == 0) { return value; }

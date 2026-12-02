@@ -96,6 +96,7 @@ def slot_read(made: ir_instruction, k: _int64) : _int64 {
     }
     if(kind == IR_COPY || kind == IR_CONVERT || kind == IR_NEGATE || kind == IR_NOT || kind == IR_IS_NULL
        || kind == IR_LENGTH || kind == IR_IS || kind == IR_CAST || kind == IR_THROW || kind == IR_LOCK
+       || kind == IR_NOT_NULL
        || kind == IR_UNLOCK || kind == IR_JUMP_IF || kind == IR_JUMP_UNLESS || kind == IR_RETURN_VALUE
        || kind == IR_GET_FIELD || kind == IR_NEW_ARRAY || kind == IR_INT_IMMEDIATE) {
         if(k == 0) { return made.first; }
@@ -171,7 +172,7 @@ def may_raise(made: ir_instruction) : _int64 {
     if((kind == IR_GET_ELEMENT || kind == IR_SET_ELEMENT) && made.in_range == 1) { return 0; }
     return kind == IR_GET_ELEMENT || kind == IR_SET_ELEMENT || kind == IR_CALL || kind == IR_CALL_VALUE
            || kind == IR_CAST || kind == IR_THROW || kind == IR_LOCK || kind == IR_UNLOCK || kind == IR_NEW_ARRAY
-           || kind == IR_NEW_OBJECT || kind == IR_TEXT || kind == IR_ASM;
+           || kind == IR_NEW_OBJECT || kind == IR_TEXT || kind == IR_ASM || kind == IR_NOT_NULL;
 }
 
 /**
@@ -195,7 +196,7 @@ def has_effect(made: ir_instruction) : _int64 {
            || kind == IR_CALL_VALUE || kind == IR_LABEL || kind == IR_JUMP || kind == IR_JUMP_IF
            || kind == IR_JUMP_UNLESS || kind == IR_RETURN || kind == IR_RETURN_VALUE || kind == IR_LINE
            || kind == IR_ASM || kind == IR_NOP || kind == IR_THROW || kind == IR_LOCK || kind == IR_UNLOCK
-           || kind == IR_CAST;
+           || kind == IR_CAST || kind == IR_NOT_NULL;
 }
 
 /** does control never go on to the next instruction (it jumps, returns or raises)? */

@@ -206,6 +206,8 @@ def same_resolved_parameters(a: sharp_function, b: sharp_function) : _int64 {
  * Does `definition` return what `promise` - the function it overrides - says?
  * The same type, or the same type without its `?`: where `string?` is
  * promised, a function that always returns a string keeps the promise.
+ * (Not for a number: `_int64?` is carried as a reference, `_int64` as the
+ * number itself, and the caller reads what the promise says.)
  * A result that is not known yet (`def f() := value`) or could not be
  * resolved counts as fine.
  */
@@ -217,7 +219,8 @@ def keeps_promised_result(promise: sharp_function, definition: sharp_function) :
 
     if(wanted.is_error() || given.is_error() || wanted.is_open() || given.is_open()) { return 1; }
     if(same_resolved_type(wanted, given)) { return 1; }
-    return wanted.is_nullable == 1 && wanted.kind != RT_FUNCTION && same_resolved_type(wanted.as_non_null(), given);
+    return wanted.is_nullable == 1 && wanted.kind != RT_FUNCTION && !wanted.is_nullable_number()
+           && same_resolved_type(wanted.as_non_null(), given);
 }
 
 /**

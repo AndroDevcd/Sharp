@@ -7,8 +7,9 @@
 #     sharpc --debug ...                the debug compiler: also prints how the compile went, stage by
 #                                       stage, and has -Oreport, -Otrace, -ir, -listing, -timings ...
 #
-# The compiler is itself a Sharp program: this starts the VM on it, and adds the standard
-# library that was installed beside it (-stdlib; one of your own on the line comes first and wins).
+# The compiler is itself a Sharp program: this starts the VM on it, and says which standard
+# library was installed beside it (-installed-stdlib; a -stdlib of your own on the line wins).
+# It says so BEFORE your arguments: after them, an option that had lost its value took it.
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(dirname "$HERE")
 COMPILER="$ROOT/compiler/sharpc-v@VERSION@"
@@ -19,4 +20,4 @@ elif [ "$1" = "--debug" ]; then
     COMPILER="$ROOT/compiler/sharpc-debug-v@VERSION@"
     shift
 fi
-exec "$HERE/sharp" "$COMPILER" "$@" -stdlib "$ROOT/lib"
+exec "$HERE/sharp" "$COMPILER" -installed-stdlib "$ROOT/lib" "$@"

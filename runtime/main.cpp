@@ -109,6 +109,14 @@ int run_app() {
     return result;
 }
 
+#if defined(_WIN32) && defined(__MINGW32__)
+// An argument reaches the program as it was written: `*` and `?` stay what they are. (MinGW's
+// start-up code replaced an argument with a wildcard by the files that fit it - a program
+// started with the argument `*` got every file of the folder. cmd expands nothing itself, and
+// what starts a program with arguments, subprocess.run, means each one literally.)
+extern "C" { int _dowildcard = 0; }
+#endif
+
 #define opt(v) strcmp(argv[i], v) == 0
 int  str_start(int argc, const char* argv[]) {
     if (argc < 2) { // We expect at least 1 argument: the executable

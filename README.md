@@ -28,6 +28,8 @@ This repository contains the compiler, the VM, the standard library, and the doc
 - **The class under test in one line:** `subject<checkout>()` makes it with everything it injects already mocked.
 - **Testing out of the box:** `std.testing` comes with the language, so there's nothing to install or configure.
 - **Tests without the outside world:** one line puts the disk, the clock or the network in the test's hands. The code under test doesn't change.
+- **Coverage built-in:** `-coverage` runs the tests and says which lines of your code they reached, with a report other tools can read.
+- **A profiler built-in:** `-profile` runs the program and says where its time went: functions, the call tree, a flame graph, the lines.
 - **GUI apps in about 30 lines:** `std.guikit` is ready when you are. Change the state and the screen follows.
 - **Concurrency that scales:** Coroutines and channels run thousands of tasks on just a few threads.
 - **Modern by default:** Null safety, generics, closures and type inference from line one.
@@ -348,6 +350,44 @@ The field is the handle: `desk.gateway` is this checkout's gateway and no other,
 
 A field is mocked when its type is a class or an interface, also written `gateway?`, `shop#gateway` or `store<order>`. A value keeps what the component gives: text, numbers, a `list`, a `hash_map`, an enum, an array. Mocks and subjects may be used from any thread.
 
+### Coverage without a plug-in
+
+`-coverage` runs the tests and says which lines of your own files they reached. The standard library and the tests themselves are left out.
+
+```
+$ sharpc -P shop -tests -coverage
+till
+  ok    prices add up
+  ok    a discount comes off
+
+all 3 tests passed
+
+coverage: 55.5% of lines (10 of 18) in 2 files
+    src/main.sharp     50%   1 of 2    not run: 9
+    src/till.sharp   56.2%   9 of 16    not run: 10, 18, 21, 28-36
+report: shop/build/coverage/index.html   (for other tools: lcov.info, cobertura.xml)
+```
+
+The report is a page for each file, with the lines that ran in green and the rest in red; `lcov.info` and `cobertura.xml` are what CI services and other tools read. `-coverage-min 80%` fails the run when the number is under it. See [code coverage](debugger/doc/sdb.md#code-coverage-which-lines-ran).
+
+### Where the time goes
+
+`-profile` runs the program and says which functions and lines it spent its time and its instructions in.
+
+```
+$ sharpc -P bakery -profile
+baked 90045, odd 5, rested 60
+
+profile: ran 3.28 ms, waited 436.67 ms (the run lasted 108.69 ms); 135,023 instructions, 2,321 calls
+      own time           with calls     waiting         calls     instructions   function
+     649.18 us  19.7%     649.18 us        0 ns           300          100,800   bakery#knead
+     513.66 us  15.6%     634.59 us    90.29 ms             3               96   std.io.coroutines#delay
+     ...
+report: bakery/build/profile/index.html   (for other tools: callgrind.out, stacks.folded)
+```
+
+The report is one page: the functions to sort and search, each with who calls it and its source lines; the call tree; a flame graph; the lines that ran the most. Time a coroutine or a thread spent waiting is kept apart from time it ran, and instruction counts are exact. `callgrind.out` opens in KCachegrind, `stacks.folded` in speedscope. See [where the time goes](debugger/doc/sdb.md#where-the-time-goes-the-profile).
+
 ### A GUI app in 30 lines
 
 Describe the screen once. Change the state and it updates itself.
@@ -481,7 +521,10 @@ The full picture is in [the chart](doc/benchmarks.html) (a page to open in a bro
 | [Getting Started](GETTING_STARTED.md) | Your first program, classes, generics, null safety, tests and a window |
 | [Examples](examples) | Sample programs, [GUI apps](examples/gui), and [tests and mocks](examples/testing) |
 | [Language by example](tests/suite) | The language's own tests: a small, commented file for each feature, in folders |
-| [The debugger, sdb](debugger/doc/sdb.md) | Breakpoints, stepping, variables, threads and coroutines; `sdb.json` |
+| [The GUI guide](doc/gui_guide.md) | Windows, screens, layout, widgets, view models, and how to test a screen |
+| [The debugger, sdb](debugger/doc/sdb.md) | Breakpoints, stepping, variables, threads and coroutines; `sdb.json`; code coverage; the profile |
+| [Calling C](compiler/doc/extern.md) | `extern` blocks: C functions and structs straight from Sharp |
+| [Change list](doc/CHANGELIST.md) | What changed in each version, and what is in development |
 | [Building Sharp](build-scripts/README.md) | How to build, test and release Sharp |
 | [CLion / IntelliJ plugin](tools/clion-plugin) | Editor support for Sharp |
 
@@ -509,6 +552,11 @@ The compiler is written in Sharp and is built by its own last good build. See [B
 | Debugger (`sdb`) | C++ | [`debugger`](debugger): the VM's sources with the debugger compiled in |
 | Standard library | Sharp | [`stdlib`](stdlib) |
 | GUI native layer | C++ | [`stdlib/std/guikit/platform/native`](stdlib/std/guikit/platform/native) |
+| CLion / IntelliJ plugin | Kotlin | [`tools/clion-plugin`](tools/clion-plugin) |
+| Tests | Sharp, shell | [`tests`](tests), run by [`test.sh`](test.sh) |
+| Examples | Sharp | [`examples`](examples) |
+| Benchmarks | many | [`benchmark`](benchmark) |
+| Build scripts | shell | [`build-scripts`](build-scripts) |
 
 ## License
 
