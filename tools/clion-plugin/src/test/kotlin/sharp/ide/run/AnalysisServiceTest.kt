@@ -87,6 +87,7 @@ class AnalysisServiceTest : BasePlatformTestCase() {
 
     override fun tearDown() {
         try {
+            TypingPauseSaver.getInstance(project).pauseOverrideMillis = null
             XmlSerializerUtil.copyBean(savedApp, SharpApplicationSettings.getInstance().state)
             XmlSerializerUtil.copyBean(savedProject, project.getService(SharpProjectSettings::class.java).state)
             root.toFile().deleteRecursively()
@@ -149,6 +150,23 @@ class AnalysisServiceTest : BasePlatformTestCase() {
         assertEquals(1, failures.size)
         assertTrue(failures[0].reason, failures[0].reason.contains("wsl.exe is not installed"))
         assertSame(before, service.latest)
+    }
+
+    fun testAFailedRunAskedForByHandTakesTheOldErrorsAway() {
+        service.runOnce(EmptyProgressIndicator())
+        assertNotNull(service.latest)
+        behaviour = { _, _ -> LaunchResult.CouldNotStart("wsl.exe is not installed") }
+        service.requestRun(RunReason.MANUAL)                                     // sets the manual flag for the next run
+        assertTrue(service.runOnce(EmptyProgressIndicator()) is RunReport.Failed)
+        assertNull("the marks of the run before must not stay after a recompile that gave no answer", service.latest)
+        assertNotNull(service.lastFailure)
+        assertTrue("the project still counts as one with a Sharp program", service.hasSharpProgram())
+
+        // the next run that answers shows its errors again, and the failure is forgotten
+        behaviour = { _, folder -> fixture.writeRunFolder(folder, sourcePath); LaunchResult.Finished(0, "") }
+        service.runOnce(EmptyProgressIndicator())
+        assertNotNull(service.latest)
+        assertNull(service.lastFailure)
     }
 
     fun testASuccessfulRunMakesTheNextFailureNewsAgain() {
@@ -231,6 +249,91 @@ class AnalysisServiceTest : BasePlatformTestCase() {
         Thread.sleep(300)
         PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
         assertEquals(0, launches.get())
+    }
+
+    // ---------------------------------------------------------------- the text of the editor, before it is saved
+
+    /** Opens the source file, lets the run that opening it asks for finish, and types a first line into it without saving. */
+    private fun typeIntoTheSource(): com.intellij.openapi.editor.Document {
+        TypingPauseSaver.getInstance(project).pauseOverrideMillis = 0          // the tests say themselves when the pause is over
+        val vf = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(root.resolve("app/main.sharp"))!!
+        myFixture.openFileInEditor(vf)
+        PlatformTestUtil.waitWithEventsDispatching("the run for the opened file", { launches.get() >= 1 && service.latest != null && service.isQuiet() }, 20)
+        val document = myFixture.editor.document
+        com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) { document.insertString(0, "// typed\n") }
+        return document
+    }
+
+    fun testAnUnsavedTextIsHandedToTheCompilerInPlaceOfTheFile() {
+        service.unsavedTextOverride = true
+        try {
+            val document = typeIntoTheSource()
+            var handed: List<String> = emptyList()
+            var text = ""
+            val real = behaviour
+            behaviour = { command, folder ->
+                handed = Files.readAllLines(folder.resolve("unsaved.txt"))
+                text = String(Files.readAllBytes(Path.of(handed[0].substringAfter('\t'))), Charsets.UTF_8)
+                real(command, folder)
+            }
+            service.runOnce(EmptyProgressIndicator())
+            assertEquals(1, handed.size)
+            assertEquals(sourcePath, handed[0].substringBefore('\t'))
+            assertEquals(document.text, text)
+            assertEquals("the file itself is still in the list, under its own path", sourcePath, listedFiles.last())
+            assertTrue("nothing was saved", com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().isDocumentUnsaved(document))
+            assertEquals(String(fixture.sourceBytes), String(Files.readAllBytes(root.resolve("app/main.sharp"))))
+        } finally {
+            service.unsavedTextOverride = null
+        }
+    }
+
+    fun testACompilerThatOnlyReadsFilesIsHandedNoUnsavedText() {
+        service.unsavedTextOverride = false
+        try {
+            typeIntoTheSource()
+            var written = true
+            val real = behaviour
+            behaviour = { command, folder -> written = Files.exists(folder.resolve("unsaved.txt")); real(command, folder) }
+            service.runOnce(EmptyProgressIndicator())
+            assertFalse(written)
+        } finally {
+            service.unsavedTextOverride = null
+        }
+    }
+
+    fun testASaveOfTextThatWasCheckedAsItWasTypedStartsNoSecondRun() {
+        service.unsavedTextOverride = true
+        try {
+            val document = typeIntoTheSource()
+            val editorPath = com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getFile(document)!!.path
+            assertFalse("nothing was checked yet", service.savedTextIsChecked(editorPath))
+            service.runOnce(EmptyProgressIndicator())
+            assertTrue(service.savedTextIsChecked(editorPath))
+            val runs = launches.get()
+            com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().saveDocument(document)
+            Thread.sleep(300)
+            PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+            assertEquals("the save was not news", runs, launches.get())
+
+            com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(project) { document.insertString(0, "// more\n") }
+            assertFalse("newer text is not the text that was checked", service.savedTextIsChecked(editorPath))
+        } finally {
+            service.unsavedTextOverride = null
+        }
+    }
+
+    fun testAPauseInTypingChecksTheTextWithoutSavingIt() {
+        service.unsavedTextOverride = true
+        try {
+            val document = typeIntoTheSource()
+            val runs = launches.get()
+            TypingPauseSaver.getInstance(project).pauseIsOver()
+            PlatformTestUtil.waitWithEventsDispatching("a run after the pause", { launches.get() > runs && service.isQuiet() }, 20)
+            assertTrue(com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().isDocumentUnsaved(document))
+        } finally {
+            service.unsavedTextOverride = null
+        }
     }
 
     fun testTheRunActionIsRegistered() {

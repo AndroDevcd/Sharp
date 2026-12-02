@@ -72,7 +72,7 @@ struct slow_path_request {
     void *data;         // slow_virtual_call: the place's cache
 };
 
-/** how many words an instruction takes (1 or 2) */
+/** how many words an instruction takes (1 or 2): opcode/opcode.h keeps the list */
 int instruction_length(int op);
 
 /** the 64 bits of a decimal */

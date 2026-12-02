@@ -895,6 +895,11 @@ def element_text(element: object?) : string? {
     return (element as _object_).to_string();
 }
 
+// ... and of the plain numbers a list may hold (list<_int64>, list<decimal>, list<bool>)
+def element_text(element: _int64) : string? { return "" + element; }
+def element_text(element: decimal) : string? { return "" + element; }
+def element_text(element: bool) : string? { return "" + element; }
+
 /** what the block gives for each element as one text: `people.join_to_string(", ") { it.name }` */
 def list<T>.join_to_string(between: string, shown: (T)(string)) : string {
     text := new string_builder();

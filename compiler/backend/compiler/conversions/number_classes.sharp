@@ -37,6 +37,31 @@ import (
  *      compiler/expressions/expression.cpp.
  */
 
+/**
+ * The `value` field of the object a number that may be null is carried in
+ * (`_int64?`, `bool?`: std nullable_whole; `decimal?`: nullable_decimal);
+ * null when this build's library has none.
+ */
+def nullable_value_field(session: analysis_session, type: resolved_type) : sharp_field? {
+    box : sharp_class? = session.known.nullable_box_of(type);
+    if(box == null) { return null; }
+    return find_field(session.prog, box!!, "value");
+}
+
+/**
+ * The number of a number that may be null: `found!!`, and what `found ?: 0`
+ * ends with. The object that carries it is read; when there is none (null)
+ * the VM throws nullptr_exception there, as for any use of null.
+ */
+def number_of_nullable(context: analysis_context, value: bound_expression) : bound_expression {
+    holder := nullable_value_field(context.session, value.type);
+    if(holder == null) { return value; }
+    how := new conversion(CONV_UNBOX, value.type, value.type.as_non_null());
+    how.rank = 1;
+    how.field = holder;
+    return new bound_conversion(value, how);
+}
+
 /** is this the type of a box object that is certainly there (not nullable, not an array)? */
 def is_box_value(session: analysis_session, type: resolved_type) : _int64 {
     if(type.kind != RT_CLASS || type.is_array == 1 || type.is_nullable == 1) { return 0; }

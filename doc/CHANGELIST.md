@@ -8,6 +8,386 @@ any other versions below that is considered deprecated and no longer supported. 
 to the ability to run older code that has been compiled by the older framework and can be successfully ran on the new system
 Any other compatibility issues/changes will be otherwise noted in the release notes specifically.
 
+A RUNNING LIST. The first section below, "Current development", is written as the work goes: every
+change to the language, the compiler, the virtual machine, the standard library or the tools gets
+its line there on the day it is made. On release day that section is renamed to the version being
+released (`##### Version 0.6.1 (<date>)`, with the version lines at its end) and a new, empty
+"Current development" is put above it. `build-scripts/release.sh` refuses to build a release whose
+version has no section here, or while "Current development" still holds lines.
+
+ONLY RELEASED VERSIONS are named here. A line under "Current development" carries no version
+number, and a fix to something that was itself never released is not a line of its own: the line
+of that feature is changed to say how it is now. Each line is plain English for a reader who does
+not know the language: what can be done now, or what behaves differently.
+
+##### Current development (not released)
+    Since 0.6.0. Nothing yet.
+
+##### Version 0.6.0 (December 2, 2026)
+    Everything since 0.5.14.
+
+    # The language
+        * A number can now be a value that may be null: `count : _int64? = null;`. The same for
+          `decimal?`, `bool?` and the other number types. Use it like any value that may be
+          null: `found ?: 0`, `found!!`, `found == null`, `found == 3`
+        * So lists of plain numbers work: `list<_int64>`, `list<decimal>`, `list<bool>`.
+          `first_or_null()`, `find { }` and the like give a number that may be null. Not there
+          yet: a list of numbers that may be null (`list<_int64?>`)
+        * `with(count) as n { ... } else { ... }` works on a number that may be null; `n` is
+          the plain number inside the block
+        * A plain number and a number that may be null are two types. A function that overrides
+          another cannot swap one for the other as its result (E0343)
+        * A number that may be null is not an object: it cannot be cast or tested with `is`
+          (E0726)
+        * A function can say `: self` as its result: it returns the object it was called on.
+          Settings then chain in any order, also through the classes below:
+              class thing { def at(x: decimal) : self { ...; return self; } }
+              class flock base thing { def spread(by: decimal) : self { ...; return self; } }
+              new flock().at(3).spread(9);
+          Such a function may only return `self` (E0428)
+        * `private` and `protected` now hold for functions, constructors and setters, as they
+          always did for fields. Using one from outside is an error; it was only a warning
+          (E0700)
+        * A class cannot run a `private` constructor of the class it is based on (E0700)
+        * A private setter is now also checked for `+=`, `-=`, `++` and `--`
+        * `const` now holds: giving a `const` variable, field or global a new value is an
+          error; it was only a warning. The object it holds can still change: `p.x = 4;` is
+          fine, `p = other;` is not (E0714)
+        * A `const` field without a value is still given one in a constructor or `init` - but
+          only the object's own field, not another object's
+        * A field whose type cannot be null (a class, an interface, an enum, an array, a
+          function type) must be given a value for certain: where it is declared, in an
+          `init { }` block, or on every path through every constructor. The error names the
+          field and the constructor that leaves it out. It was a warning that only `-wextra`
+          showed (E0727)
+        * Not checked that way: `t?`, plain numbers, `string`, `object`, properties, `inject`
+          fields (fields a component fills in), and a field marked `excuse` - the way to say
+          "this is set later"
+        * `x!!` on null now throws nullptr_exception right there, on its line. Before, nothing
+          was tested and the program went on until a field of the null was read. The test
+          costs about 0.2 ns. An array is not tested
+        * `x as shape?` now gives null when `x` is null; it threw. `x as shape` still throws
+        * An `inject` field or variable can no longer be assigned: its value is the
+          component's. The assignment used to compile and quietly win (E0715)
+        * A value that may be null cannot go into a new array whose items cannot be null:
+          `{ sure, maybe }` is an error; it was a warning. Write `maybe!!` when it is
+          certainly there (E0721)
+        * A function handed over as a value must fit the function type that is wanted, results
+          too. Before, only the parameters were compared, and a function returning a number
+          where a string was wanted crashed the program (E0810)
+        * What fits: a result of the same class, of a class below it, `t` where `t?` is
+          wanted - or any result when none is wanted. A parameter may take `t?` where it is
+          handed a `t`, never the other way round
+        * A function with a result can be handed where one without a result is wanted, as
+          often as you like. A loop of such calls used to end in stack_overflow_exception
+        * You cannot make an object of a class that still has a function without a body; it
+          was a warning, and the program stopped when the function was called (E0519)
+        * `18446744073709551615` is now a correct `_uint64`; it was stored as
+          9223372036854775807. `-9223372036854775808` is the smallest `_int64`, without a
+          warning
+        * A whole number written in digits that is too large for its type is an error; it was
+          a warning (E0425)
+        * Comparing two function values (`f == g`, `f != g`) gives a `bool`; it gave an `_int8`
+
+    # The compiler
+        * You name the standard library to build with: `-stdlib <folder>` on the command line,
+          or `"standard_library"` in settings.json. Without either, the installed one is used
+        * `-L` and `"extern_lib"` only add libraries. Two standard libraries are one clear error
+        * A program starts at the `main` in its own files. The `main` of a library is an
+          ordinary function, so a project can pull in another program to test it
+        * A program with no `main` of its own, built with a library that has one, is an error;
+          it used to start at the library's (E0931)
+        * Small programs build in about a third of the time: the compiler now reads only the
+          parts of the standard library the program uses. The program that comes out is the
+          same. `-nolazylib` checks all of the library, as before
+        * `-args "<text>"` gives the program its command line when the compiler runs it:
+              sharpc -P shop -run -args "orders.json 100000"
+        * One run on a command line: `-run`, `-coverage` and `-profile` (see Tools) cannot be
+          combined. `-watch` goes with `-run` only
+        * An option that builds no program (`-c`, `-lexstats`, `-parsestats`, `-parsetree`)
+          cannot be combined with one that runs it. `-args` needs an option that runs the
+          program
+        * The warning about a member named like a class of its module is no longer given when
+          the member is reached through an object (`a_file.path`), where no class can be
+          meant (W1001)
+        * Clearer errors: a type that two modules both have is shown with its module
+          (`std.time#clock`, `common#clock`); `provide<clock> { ... }` without its `()` is one
+          error that says so, not several
+        * A mistake in a component definition in another file no longer ends in an internal
+          error where the component is used
+        * For editors (`-ide`): an error carries its repair when the compiler is certain of it
+          (a misspelt name, a missing `;` or `()`), and the editor's unsaved text can be
+          checked in place of the file on disk
+
+    # The virtual machine
+        * An exception's list of calls is clean. Each call is
+          `Source "<file>", line <n>, in <function>()`. The list ends at the line that threw,
+          and the last line is `illegal_state_exception: the till is closed`
+        * A cast that fails for an array or a number names the class that was asked for:
+          `invalid cast from: _int64[] to: main#till`
+        * Windows: file names, arguments and the environment are UTF-8. A file with a letter
+          outside ASCII in its name used to get a wrong name on the disk. Needs Windows 10
+          version 1903 or later
+        * Windows: an argument with `*` or `?` reaches the program as it was written. It used
+          to be replaced by the names of the files that fit
+        * Fixed: "out of memory" with almost nothing in use. A program that grew lists for
+          long enough ended in `out_of_memory_exception`
+        * Fixed: with the machine-code compiler (JIT), a value read right after a delay in a
+          coroutine could be read too early
+        * Fixed: a list made with `new` and never added to could say it held millions of items
+        * Coroutines that wait for each other are several times faster: two coroutines handing
+          a number back and forth 36 times, starting 100,000 coroutines 4 times
+        * `lock(x) { }` takes the same short time however many objects are locked; it grew
+          slower with every object that had ever been locked
+        * A program no longer runs slower after a full garbage collection (it could, up to
+          4.6 times)
+        * Reading and writing a whole file is faster: writing 2 MB took 27 ms and takes 0.4
+        * Faster text: comparing, searching, hashing, upper and lower case. Looking for a word
+          in 1,000 characters took 1,700 ns and takes 50
+        * Putting a number behind a text (`"key" + i`) and `io_strings.parse_int` are about
+          twice as fast
+        * Calls of C functions that hand over no text and no struct are faster
+        * A program built by this compiler does not run on an older VM. This VM still runs
+          programs built by 0.5.14
+
+    # The standard library
+        * New atomics, without locks: `atomic_int`, `atomic_decimal`, `atomic_bool` and
+          `atomic_ref<t>` (std.io). They have `read`, `write`, `exchange`, `compare_and_set`,
+          `update { }`; the numbers also `add`, `subtract`, `increment`, `decrement` and the
+          operators `++ -- += -=`
+        * Removed: `atomic<t>` and `atomic_counter` (use `atomic_int` and the others), and
+          `atomic_ref.value` (use `read` and `write`)
+        * `list` doubles its room when it is full, so long lists fill much faster
+        * `new list<T>(0)` and a list made from an empty array can now be added to; it threw
+          nullptr_exception. A negative size is an illegal_argument_exception
+        * `file.append_text` and `append_line` write at the end of the file; they used to
+          read and write back all of it
+        * `file_stream.read_line` is about five times faster, and a line with a 0 byte in it
+          is no longer cut short
+        * A file stream opened for reading and writing ("r+", "w+", "a+") can do both in
+          turns, with no flush or seek in between
+        * Many text functions are faster (`slice`, `trim`, `split`, `starts_with`, `compare`
+          ...)
+        * `realloc` and `copy` take a `bool[]`
+        * An exception nobody caught in a coroutine is printed like one of a thread: a heading,
+          the calls, then `its_class: what it said`. It is printed in one piece and is no
+          longer lost when the program ends
+        * A fiber started without arguments hands its function an empty array; it was null
+        * `subprocess.run(program, arguments, vm_options)`: options for the `sharp` that runs
+          the program, such as `{ "-mem", "64mb" }`
+        * subprocess, Windows: arguments with quotes or back slashes, and empty ones, arrive
+          exactly as given
+        * `nano_time()` and `instant.now()` are exact; they were rounded to 256 ns
+        * `date_time.of_epoch_milli(n)`: a date and time from milliseconds since 1970
+        * `data_size` (std.util): an amount of data in steps of 1024, from bytes to yottabytes.
+          `data_size.of_gigabytes(2).megabytes()` is 2048; `data_size.parse("512 MB")`;
+          `to_string()` gives "1.5 GB"
+        * Removed: `fake_http`. `test_network()` takes its place (see Testing)
+        * New examples: `examples/http_github.sharp`, `examples/testing/network`,
+          `examples/testing/subject`
+
+    # GUI (std.guikit)
+        * `lazy_row { }`: the lazy list sideways, with the same `item { }` and `items(n) { }`
+        * `scroll_state()`: a handle on a lazy list's position. Write `lazy_column(where) { }`,
+          then `where.scroll_to(n)` or `where.animate_scroll_to(n)`
+        * `new theme()` is the dark theme; its colours were null until `dark()` or `light()`
+          set them
+        * 3D scenes (std.guikit.three): every setting (`at`, `turn`, `color`, `glow` ...)
+          chains in any order on every kind of thing - `terrain`, `plant` and `endless` too
+
+    # Testing (std.testing)
+        * A group's name is one word. A group inside a group is named with dots:
+          `-test-only shop.basket` runs that group and every group inside it
+        * `-test-only` also takes the end of a group's name: `system_clock` runs the group
+          `unit.common.system_clock`. If several groups fit, the run fails and lists them
+        * A `-test-only` name that fits nothing is a failure. The summary says when only a
+          part of the tests was run
+        * `expect(condition)` checks a yes or no: `expect(a == b);`. With words of your own:
+          `expect(a == b, "the same object");`
+        * When `expect(a == b)` fails it shows both sides: "expected left == right / left: 2 /
+          right: 3". Also for `!=`, `<`, `<=`, `>`, `>=`
+        * `expect_true` and `expect_false` take a `bool` and nothing else: write
+          `expect_true(count != 0)`
+        * `expect_throws` no longer passes on the wrong kind of exception
+        * In a console, `ok` is green, `FAIL` red and `skip` yellow
+        * An exception a test did not expect is shown in full: the calls, starting at the
+          test's own lines, then `its_class: what it said`. It used to be the message alone,
+          often an empty line
+        * `note("the total", total)`: a test says what it is doing. The notes are shown under
+          the test's line
+        * A test can take over the system, with no change to the program's code:
+            - `test_time()`: the time stands still until the test moves it (`set_millis`,
+              `advance_seconds` ...)
+            - `test_random()`: a fixed sequence, or the numbers the test names
+            - `test_environment()`: only the variables the test sets
+            - `test_programs()`: commands answer without being started -
+              `programs.command("git status").prints("...").exits(0)`
+            - `test_files()`: every file lives in memory. The test can look at them
+              (`files.text(path)`), fill them (`put`) and make writing or reading fail
+              (`fail_writes()`, `fail_reads()`, `stop_failing()`)
+            - `test_signals()`: the test presses Ctrl+C - `keys.interrupt()`
+            - `test_network()`: the test plays the server; nothing leaves the program
+        * `test_network()` for HTTP: `hub := net.server("https://api.github.com");`, then
+          `hub.GET("/users/{name}") { ... }` says what comes back (`it.respond.json(...)`,
+          `status`, `timeout()` ...). `net.requests()` says what the program asked
+        * `test_network()` for sockets: `net.tcp(host, port)`, `net.udp(host, port)` and
+          `hub.socket("/room/{id}")` are pretend servers for TCP and TLS, UDP and web sockets
+        * A request, connection or command the test said nothing about fails the test
+        * `replaceable<t>() { ... }` marks a definition of a component that a test can
+          replace. It now works inside `single` (one shared object) as well as `factory` (a
+          new object each time): `single { replaceable<t>() { ... } }`. `replaceable_single`
+          is gone
+        * Every `replaceable<t>()` definition is asked by its own type:
+          `replaceable<reader>()` and `replaceable<writer>()` that each make a `disk` are two
+          disks; they were one
+        * `subject<t>(...)` makes the class under test with a mock (a stand-in the test
+          controls) in every field it injects:
+          `desk := subject<checkout>("EUR");  given { desk.gateway.charge(30); }.returns(true);`
+          No interfaces, `mock<...>()` calls or `provide` are written for it
+        * `mocked<t>(subject)` reaches a mocked field the test cannot name, such as a private
+          one; `mocked<t>(subject, "field")` when there are two of that type
+        * `subject<t>()` leaves plain values alone: text, numbers, lists, maps, enums, arrays
+          and function values keep their definition
+        * `mock<t>()` works for an ordinary class, not only an interface. The object is made
+          without the class's constructor, and none of its functions' bodies run
+        * Not mocked in a class: `static` functions, operators and properties. A function with
+          type parameters of its own is refused (E0717)
+        * `mock<t>()` works for types with type parameters (`mock<store<order>>()`) and with
+          a module (`mock<shop#gateway>()`)
+        * When two modules each have a `gateway`, `mock<gateway>()` means the one the file
+          sees; it was the first one found anywhere in the program
+        * Mocks keep whole numbers whole, however large: two ids that differ by one are two
+          ids. True and false are answered and shown as such
+        * `any_number()` works for a parameter of every number type; it never matched `_int8`,
+          `_int16` or `_uint8`
+        * A wrong kind of answer (`returns("yes")` for a bool) fails in words, not with a
+          failed cast
+        * Mocks and subjects can be used from several threads
+
+    # Tools
+        * Code coverage: `sharpc -P shop -tests -coverage` builds the tests, runs them, and
+          says which lines of the program's own files ran:
+              coverage: 56.2% of lines (9 of 16) in 1 file
+                  src/till.sharp   56.2%   9 of 16    not run: 19, 27, 30, 36-43
+        * Counted: the program's files and the folders it adds with `-L` or "extern_lib". Not
+          counted: the standard library and the tests
+        * `-coverage-min 80%`: the run ends with exit code 1 under that percentage
+        * The coverage report (`-coverage-out <folder>`): `lcov.info`, `cobertura.xml`, and
+          pages with every file's source in green and red. Not there yet: branches, and which
+          test ran a line
+        * A profiler: `sharpc -P shop -profile` builds the program, runs it, and says which
+          functions and lines took the time:
+                own time           with calls     waiting         calls     instructions   function
+               649.18 us  19.7%     649.18 us        0 ns           300          100,800   bakery#knead
+        * For every function that ran, the library's too: its calls, its own time, its time
+          with what it calls, the time it waited, and an exact count of instructions
+        * The profile report (`-profile-out <dir>`): a page with the functions to sort and
+          search, the call tree, a flame graph and the busiest lines; `callgrind.out` and
+          `stacks.folded` for other tools
+        * Coverage and the profile run on sdb, the debugger, so they are slower than a plain
+          run. The plain `sharp` is no slower for them
+        * The installed `sharpc`: an option left without its value at the end of the line
+          (`-o`, `-test-only`) now says so
+        * Windows `sharpc`: an empty argument (`""`) and an argument with a quote inside work
+        * `build.sh install`: puts the branch on this machine as `<version>-dev`.
+          `build.sh install library`: only the standard library, in seconds
+        * `build.sh` builds the compiler on a machine with 1 GB of memory
+        * The test suite is one program of groups: `bash test.sh suite [group]`
+        * `benchmark/sweep`: twenty small benchmarks against JavaScript
+
+    # CLion plugin
+        * Errors as you type: the editor's text is checked 0.4 seconds after the last key
+          press, without saving
+        * "Recompile Sharp Program", a button in the main toolbar: starts the compiler over
+          when the errors in the editor no longer follow the code
+        * "Sharp Problems", a panel that lists every error and warning of the whole program; a
+          double click opens the place
+        * A green arrow beside a program's `def main`: Run or Debug builds and runs it
+        * Coverage: "Run with Sharp Coverage" on a test file. A panel lists the files with
+          their percentages, and a green or red bar stands beside every line with code
+        * Each call an exception lists in the run console is a link to its line
+        * Find Usages (Alt+F7), and marks on every use of the name under the caret
+        * Rename (Shift+F6) changes a name in every file it is used in
+        * Arrows in the gutter from an interface to the classes that implement it, from a
+          function to the ones that override it, and back
+        * Arrows from `get<t>()` / `inject` to the component definition that answers, and from
+          a definition to every place that asks for it
+        * Alt+Enter offers the compiler's repair on an error ("Change to `length`", "Add
+          `;`"), and "Import module ..." on a name the file cannot see
+        * "Implement members" writes the functions a class owes its interfaces and base class
+        * Inlay hints: the type of a `:=` variable, and parameter names in front of bare
+          values
+        * The hint with a call's parameters opens by itself when `(` or `,` is typed
+        * Completion after a `: self` function offers the members of the object it was called
+          on
+        * Reformat Code (Ctrl+Alt+L) formats a Sharp file; Enter puts the new line where the
+          formatter would
+        * New > Sharp File: a file with its module line, a class, or a first test
+        * `subject<t>()`, `mock<t>()` and `mocked` are coloured as the built-in words they are
+        * Fixed: a check that was cancelled before it started stopped all later checks until
+          the project was reopened
+
+    # Not compatible with 0.5.14
+        * A program built by this compiler does not run on an older VM
+        * A standard library is no longer taken from `-L` / `"extern_lib"`: name it with
+          `-stdlib` / `"standard_library"`
+        * `-c` together with `-run` is an error
+        * CAN REFUSE CODE THAT COMPILED - each of these was a warning, or nothing, in 0.5.14:
+            - using a `private` or `protected` function, constructor or setter from outside
+              (E0700)
+            - giving a `const` a new value (E0714)
+            - a field that cannot be null and is not given a value for certain (E0727)
+            - assigning an `inject` field or variable (E0715)
+            - a value that may be null in a new array whose items cannot be null (E0721)
+            - handing over a function whose result or parameters do not fit the function type
+              (E0810)
+            - making an object of a class with a function without a body (E0519)
+            - a whole number in digits too large for its type (E0425)
+            - a program whose only `main` is a library's (E0931)
+        * `x!!` on null throws at the `!!`; before, the program went on
+        * `expect(a == b);` by itself checked nothing in 0.5.14; it is a check now
+        * `expect(a == b).should_be(1)` no longer compiles: write `expect(a == b);`, and
+          `expect_false(a == b);` for `.should_be(0)`
+        * `expect_true` / `expect_false` of a number no longer compile: write
+          `expect_true(n != 0)`
+        * A test group named with spaces or other signs is refused: write
+          `tests("shopping_basket")`
+        * A `-test-only` name that fits no group fails the run
+        * `replaceable_single` is gone: write `single { replaceable<t>() { ... } }`
+        * Two `replaceable` definitions of different types that make the same class give two
+          objects; they gave one
+        * `fake_http` is gone: write `test_network()`
+        * `atomic<t>`, `atomic_counter` and `atomic_ref.value` are gone: write `atomic_int`,
+          `atomic_decimal`, `atomic_bool`, `atomic_ref<t>` with `read` and `write`
+        * `scroll { }` and `scroll_row { }` are gone: write `lazy_column { }` and `lazy_row { }`
+        * A list made with a negative size throws illegal_argument_exception
+        * The text of an exception's list of calls changed (see The virtual machine)
+        * Windows: an argument with `*` or `?` is no longer replaced by the files that fit
+
+    runtime version: 4.0.21r19
+    compiler version: 0.6.0
+    debugger (sdb) version: 0.3.3
+
+    Backwards compatibility support tested Version: (n/a)
+
+##### Version 0.5.14 (November 25, 2026)
+    # The language
+        * A whole number above 2^53 becomes text digit for digit: `"" + n`, `"$n"` and
+          `to_string()` no longer go through a decimal
+
+    # The compiler
+        * An unknown name is also looked for, by similarity, in modules the file does not import:
+          up to three matches, each with the import it needs
+        * The "in in" slip in the text of error E0400 is gone
+
+    # The virtual machine
+        * A new call, `whole_text`, behind the whole-number text above
+
+    runtime version: 4.0.14r19
+    compiler version: 0.5.14
+
+    Backwards compatibility support tested Version: (n/a)
+
 ##### Version 0.5.13 (November 25, 2026)
     The first release since 0.2.9.1. Between the two, almost everything was written again: the
     compiler, the virtual machine's memory and machine-code compiler, and the whole standard

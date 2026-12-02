@@ -65,7 +65,7 @@ object SharpTokenKinds {
     @JvmField val KEYWORD_OPERATOR = SharpTokenType("KEYWORD_OPERATOR")
 
     // ---- names that read like part of the language where they stand (SharpBuiltInWords)
-    @JvmField val BUILT_IN_CALL = SharpTokenType("BUILT_IN_CALL")       // mock<t>()
+    @JvmField val BUILT_IN_CALL = SharpTokenType("BUILT_IN_CALL")       // mock<t>(), subject<t>(...)
     @JvmField val TESTING_WORD = SharpTokenType("TESTING_WORD")         // tests, test, expect, given, verify ...
     @JvmField val C_TYPE = SharpTokenType("C_TYPE")                     // c_int, c_float, pointer ... (std.c)
     @JvmField val CONTEXT_KEYWORD = SharpTokenType("CONTEXT_KEYWORD")   // extern "library" { }

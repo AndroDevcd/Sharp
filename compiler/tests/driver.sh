@@ -47,7 +47,8 @@
 #  13. `-sni <folder>` writes the native interface header there (sni.h), also for a program
 #      without native functions
 #  14. an option given an empty value, or an option where its value should be, is refused with a
-#      message naming the option; `-j 00`, a too large `-errlmt` and an unknown `-target` too
+#      message naming the option; `-j 00`, a too large `-errlmt` and an unknown `-target` too;
+#      two options that compete (-run with -coverage, -c with -profile ...) are refused as well
 #  15. an empty argument reaches the PROGRAM as "" (the runtime used to die with SIGSEGV)
 #  16. `-o` naming a source file is refused and the source kept; a folder named x.sharp is refused;
 #      a missing source file gets did-you-mean
@@ -63,6 +64,12 @@
 #      `-tests` builds program and tests together as <output>_tests and starts at the tests' main,
 #      which may call the program's own main; "tests_folder" names another folder; -tests without
 #      a tests folder, or without a project, is refused; -testdir does the same for listed files
+#  23. A LIBRARY'S MAIN is never where the program starts (main_function.sharp): a program built
+#      with another program as a library starts at its own main, also when both are the same
+#      function of `mod main`; the library's code still calls the library's; none of its own: E0931
+#  24. A COMPONENT WRITTEN IN ANOTHER FILE: a mistake in it is said once, there, and a `get` of what
+#      it would provide is not the internal error E0991; a definition of ANOTHER type with the name
+#      asked for (two modules each declare a `clock`) is E0903 with both types' modules
 #
 # Prints one line per failure and a summary; exits 1 when anything failed.
 SHARP=${SHARP:-${SHARP_WORK:-$HOME/sharp_work}/sharp_dev/sharp}
@@ -240,6 +247,27 @@ refused threads_zeros    "option \`-j\`" src/hello.sharp -L "$LIBRARY" -j 00
 refused errlmt_huge      "above 100000" src/hello.sharp -L "$LIBRARY" -errlmt 99999999999999999999
 refused target_unknown   "the platforms are \`alpha\`" src/hello.sharp -L "$LIBRARY" -target bad
 exits_with empty_argument 1 "" src/hello.sharp -L "$LIBRARY"
+#     ... and options that compete: one of -run / -coverage / -profile, -watch with -run only, none of the runs
+#     with an option that writes no program, -coverage-build not with -coverage, -args only with a run
+refused run_and_coverage   "\`-run\` and \`-coverage\` were given together" src/hello.sharp -L "$LIBRARY" -run -coverage
+refused run_and_profile    "\`-run\` and \`-profile\` were given together" src/hello.sharp -L "$LIBRARY" -profile -run
+refused coverage_and_profile "\`-coverage\` and \`-profile\` were given together" src/hello.sharp -L "$LIBRARY" -coverage-min 50 -profile-out there
+refused watch_and_coverage "\`-watch\` and \`-coverage\` were given together" src/hello.sharp -L "$LIBRARY" -watch -coverage
+refused watch_and_profile  "\`-watch\` and \`-profile\` were given together" src/hello.sharp -L "$LIBRARY" -profile -watch
+refused only_compile_and_run "\`-c\` writes no program" src/hello.sharp -L "$LIBRARY" -c -run
+refused only_compile_and_profile "\`-c\` writes no program" src/hello.sharp -L "$LIBRARY" -profile -c
+refused tree_and_run       "\`-parsetree\` writes no program" src/hello.sharp -L "$LIBRARY" -parsetree -run
+refused build_and_coverage "\`-coverage-build\` and \`-coverage\` were given together" src/hello.sharp -L "$LIBRARY" -coverage-build -coverage
+refused arguments_no_run   "\`-args\` was given without" src/hello.sharp -L "$LIBRARY" -args "one two"
+#     ... the installed starter names its library FIRST on the line (-installed-stdlib): it is the
+#     library when no -stdlib is given, a -stdlib wins over it, and an option that lost its value at
+#     the end of the line says so (the starter's own word stood there, and was taken for the value)
+builds_and_prints starter_library "sum 123" -installed-stdlib "$LIBRARY" src/prog.sharp -j 1 -L "my lib"
+builds_and_prints starter_library_second "sum 123" -installed-stdlib "no such folder" src/prog.sharp -j 1 -L "my lib" -stdlib "$LIBRARY"
+compile lost_value.txt -installed-stdlib "$LIBRARY" src/prog.sharp -L "my lib" -run -args
+if grep -q "option \`-args\` needs the arguments of the program after it, and nothing follows" lost_value.txt; then pass; else fail "lost_value" "the message is not about -args:" "$(head -2 lost_value.txt)"; fi
+compile lost_folder.txt -installed-stdlib "$LIBRARY" src/prog.sharp -L "my lib" -profile-out
+if grep -q "option \`-profile-out\` needs .* after it, and nothing follows" lost_folder.txt; then pass; else fail "lost_folder" "the message is not about -profile-out:" "$(head -2 lost_folder.txt)"; fi
 # 15. the runtime hands an empty argument to the program as "" (it died with SIGSEGV before main)
 printf 'mod main;\ndef main(args: string[]) { foreach(a in args) { print("[" + a + "]"); } println(""); }\n' > src/args.sharp
 compile args.txt src/args.sharp -j 1 -L "$LIBRARY" -o args.exe
@@ -279,7 +307,7 @@ compile settings_twice.txt -P demo -o custom
 if grep -q "the setting \`output\` is given more than once" settings_twice.txt && grep -q "\-o custom is overruled by settings.json" settings_twice.txt; then pass; else fail "settings_twice" "no warning for a setting given twice or for the overruled -o:" "$(grep warning settings_twice.txt | head -2)"; fi
 printf '{ "output": "demo" }\n' > demo/settings.json
 exits_with no_library 1 -P demo
-if [ "$(grep -c '^error\[' no_library.txt)" = 1 ] && grep -q "error\[E0962\]" no_library.txt && grep -q "extern_lib" no_library.txt; then pass; else fail "no_library" "not exactly one E0962 naming extern_lib:" "$(grep '^error' no_library.txt | head -4)"; fi
+if [ "$(grep -c '^error\[' no_library.txt)" = 1 ] && grep -q "error\[E0962\]" no_library.txt && grep -q "standard_library" no_library.txt; then pass; else fail "no_library" "not exactly one E0962 naming standard_library:" "$(grep '^error' no_library.txt | head -4)"; fi
 # 21. -ignoredir takes away the only file of a module the program imports: the E0303 names the
 #     file and says it was left out; a build that leaves nothing out says nothing of the kind
 mkdir -p shop/model shop/app
@@ -348,6 +376,321 @@ exits_with testdir_two_mains 1 market/src/main.sharp market/checks/price_tests.s
 grep -q "error\[E0930\]" testdir_two_mains.txt && pass || fail "testdir_two_mains" "without -testdir the two mains are not E0930"
 compile testdir.txt market/src/main.sharp market/checks/price_tests.sharp -j 1 -L "$LIBRARY" -testdir market/checks -o testdir.exe
 if [ "$("$SHARP" testdir.exe 2>&1 | head -1)" = "tests got 0" ]; then pass; else fail "testdir" "-testdir did not make the tests' main the entry point:" "$(tail -3 testdir.txt)"; fi
+
+# 23. a program built with ANOTHER PROGRAM as a library: it starts at its own main, the library's
+#     main stays an ordinary function that the library's code still calls - even when both are
+#     `mod main; def main(args: string[])`; with no main of its own it is refused (E0931)
+mkdir -p shop_app/src shop_checks/src shop_plain/src
+printf 'mod main;
+def greeting() : string { return "the app says hello"; }
+def start_app() : int { args := new string[0]; return main(args); }
+def main(args: string[]) : int { println("the app ran"); return 7; }
+' > shop_app/src/main.sharp
+printf 'mod main;
+def main(args: string[]) : int { println("the checks ran"); println(greeting()); println("start_app gave " + start_app()); return 0; }
+' > shop_checks/src/main.sharp
+printf 'mod plain;\ndef nothing() { }\n' > shop_plain/src/plain.sharp
+printf '{ "output": "shop_checks", "standard_library": "%s", "extern_lib": [ "../shop_app/src" ] }\n' "$LIBRARY" > shop_checks/settings.json
+printf '{ "output": "shop_plain", "standard_library": "%s", "extern_lib": [ "../shop_app/src" ] }\n' "$LIBRARY" > shop_plain/settings.json
+for level in "" "-O"; do
+    compile library_main$level.txt -P shop_checks $level
+    if [ "$("$SHARP" shop_checks/build/outputs/shop_checks 2>&1 | tr '\n' '|')" = "the checks ran|the app says hello|the app ran|start_app gave 7|" ]; then pass
+    else fail "library_main$level" "the program did not start at its own main, or the library's main was not the one the library calls:" "$(tail -3 library_main$level.txt)" "$("$SHARP" shop_checks/build/outputs/shop_checks 2>&1 | head -4)"; fi
+done
+exits_with library_main_only 1 -P shop_plain
+if [ "$(grep -c '^error\[' library_main_only.txt)" = 1 ] && grep -q "error\[E0931\]" library_main_only.txt; then pass; else fail "library_main_only" "a program with no main of its own did not get one E0931:" "$(grep '^error' library_main_only.txt | head -3)"; fi
+# (two mains in the program's OWN files are still two entry points, with or without a library's)
+printf 'mod other;\ndef main() { }\n' > shop_checks/src/second.sharp
+exits_with library_main_two_own 1 -P shop_checks
+grep -q "error\[E0930\]" library_main_two_own.txt && pass || fail "library_main_two_own" "two mains of the program's own are not E0930:" "$(grep '^error' library_main_two_own.txt | head -2)"
+rm shop_checks/src/second.sharp
+
+# 24. a component in a library file. (a) its definition is a mistake (a misspelled word): that is
+#     the one message; the program's `get<clock>()` keeps the type it names, so the file that asks
+#     gets no E0991 ("no type, and no message says why"). (b) the definition provides the `clock`
+#     of another module than the one asked for: E0903 names both with their modules
+mkdir -p parts_lib asks_parts/src two_clocks_lib two_clocks/src
+cat > parts_lib/parts.sharp <<'EOF'
+mod parts;
+import ( std.di )
+interface clock { def now() : _int64; }
+class wall_clock : clock { override def now() : _int64 { return 7; } }
+component { single { replacable<clock>() { return new wall_clock(); } } }
+EOF
+cat > asks_parts/src/main.sharp <<'EOF'
+mod main;
+import ( parts )
+def main(args: string[]) {
+    time := get<clock>();
+    println("it is " + time.now());
+}
+EOF
+printf '{ "output": "asks_parts", "standard_library": "%s", "extern_lib": [ "../parts_lib" ] }\n' "$LIBRARY" > asks_parts/settings.json
+exits_with broken_component 1 -P asks_parts
+if grep -q "E0400" broken_component.txt && ! grep -q "E0991" broken_component.txt && [ "$(grep -c "^error" broken_component.txt)" = 1 ]; then pass
+else fail "broken_component" "a mistake in a component of another file was not the one message of the build:" "$(grep "^error" broken_component.txt | head -4)"; fi
+
+cat > two_clocks_lib/one.sharp <<'EOF'
+mod one;
+interface clock { def now() : _int64; }
+EOF
+cat > two_clocks_lib/two.sharp <<'EOF'
+mod two;
+interface clock { def now() : _int64; }
+class ticking : clock { override def now() : _int64 { return 7; } }
+component { single { new ticking() as clock } }
+EOF
+cat > two_clocks/src/main.sharp <<'EOF'
+mod main;
+import ( one )
+def main(args: string[]) {
+    time := get<clock>();
+    println("it is " + time.now());
+}
+EOF
+printf '{ "output": "two_clocks", "standard_library": "%s", "extern_lib": [ "../two_clocks_lib" ] }\n' "$LIBRARY" > two_clocks/settings.json
+exits_with two_clocks 1 -P two_clocks
+if grep -q "E0903" two_clocks.txt && grep -q "one#clock" two_clocks.txt && grep -q "this provides a .two#clock.: another type of the same name" two_clocks.txt; then pass
+else fail "two_clocks" "two types of one name in a request and a definition were not told apart:" "$(head -12 two_clocks.txt)"; fi
+
+# ---- THE STANDARD LIBRARY is said with -stdlib (and "standard_library" in settings.json): the first
+# on the line counts - the installed starter puts its own at the end - and settings.json wins over
+# the line. -L only ever ADDS: a second standard library given with it is one message, not thousands.
+rm -rf "second library"; cp -r "$LIBRARY" "second library"
+echo 'mod marked; def which_library() : string { return "the second one"; }' > "second library/marked.sharp"
+printf 'mod main;\nimport ( marked )\ndef main(args: string[]) { println("built with " + which_library()); }\n' > src/which.sharp
+builds_and_prints stdlib_option   "sum 123" src/prog.sharp -j 1 -stdlib "$LIBRARY" -L "my lib"
+builds_and_prints stdlib_first    "built with the second one" src/which.sharp -j 1 -stdlib "second library" -stdlib "$LIBRARY"
+builds_and_prints stdlib_and_own  "sum 123" src/prog.sharp -j 1 -L "my lib" -stdlib "$LIBRARY"
+exits_with two_libraries 1 src/prog.sharp -j 1 -stdlib "$LIBRARY" -L "my lib" -L "second library"
+if grep -q "error: two standard libraries" two_libraries.txt && grep -q "INSTEAD, say so: .-stdlib" two_libraries.txt && [ "$(grep -c "error" two_libraries.txt)" = 1 ]; then pass
+else fail "two_libraries" "not the one message about a second standard library:" "$(head -3 two_libraries.txt)"; fi
+exits_with two_by_L 1 src/prog.sharp -j 1 -L "$LIBRARY" -L "second library"
+grep -q "error: two standard libraries" two_by_L.txt && pass || fail "two_by_L" "two standard libraries given with -L were not refused:" "$(head -2 two_by_L.txt)"
+exits_with stdlib_not_one 1 src/prog.sharp -j 1 -stdlib "my lib"
+grep -q "is not a standard library" stdlib_not_one.txt && pass || fail "stdlib_not_one" "a folder that is no standard library was taken for one:" "$(head -2 stdlib_not_one.txt)"
+mkdir -p one_library/src; cp src/which.sharp one_library/src/main.sharp; cp -r "second library" one_library/
+echo '{ "output": "one_library", "standard_library": "second library" }' > one_library/settings.json
+compile one_library.txt -P one_library -j 1 -stdlib "$LIBRARY"
+if [ "$("$SHARP" one_library/build/outputs/one_library 2>&1 | head -1)" = "built with the second one" ]; then pass
+else fail "one_library" "settings.json's standard_library did not take the place of the command line's:" "$(head -3 one_library.txt)"; fi
+
+# ---- mock<t>() and subject<t>() (backend/stand_ins): what cannot be written is SAID, as an error at the
+# place that asks, with the name of what stands in the way - never skipped, never a wrong class.
+# (what CAN be written - a class with type parameters, a function without a written result type, a class
+#  of one name in two modules - is run in the suite: tests/suite/library/testing/subject_edges.sharp)
+# what a mock is asked of must be a class or an interface
+cat > src/mock_enum.sharp <<'EOF'
+mod main;
+import ( std.testing )
+enum colour { red, green }
+def main(args: string[]) { tests("m") { test("t") { made := mock<colour>(); }; }; finish_tests(); }
+EOF
+refused mock_enum "E0717" src/mock_enum.sharp -j 1 -stdlib "$LIBRARY"
+grep -q "takes a class or an interface" mock_enum.txt && pass || fail "mock_enum" "E0717 does not say what mock<...>() takes:" "$(head -3 mock_enum.txt)"
+cat > src/mock_number.sharp <<'EOF'
+mod main;
+import ( std.testing )
+def main(args: string[]) { tests("m") { test("t") { made := mock<_int64>(); }; }; finish_tests(); }
+EOF
+refused mock_number "takes a class or an interface" src/mock_number.sharp -j 1 -stdlib "$LIBRARY"
+# a function without a written result type whose value is nothing a mock can answer with: E0716, at the function
+cat > src/mock_no_answer.sharp <<'EOF'
+mod main;
+import ( std.testing )
+class gauge { level : _int64? = null; def read() := level; }
+def main(args: string[]) { tests("m") { test("t") { made := mock<gauge>(); }; }; finish_tests(); }
+EOF
+refused mock_no_answer "E0716" src/mock_no_answer.sharp -j 1 -stdlib "$LIBRARY"
+grep -q "cannot stand in for .gauge.read." mock_no_answer.txt && pass || fail "mock_no_answer" "E0716 does not name the function:" "$(head -3 mock_no_answer.txt)"
+# ... and it is the ONE message: the text the compiler wrote for the mock is not called a gap of the compiler as well
+if grep -q "E0991" mock_no_answer.txt || ! grep -q "^1 error(s)" mock_no_answer.txt; then
+    fail "mock_no_answer_alone" "E0716 is not the only message:" "$(grep "^error" mock_no_answer.txt | head -3)"
+else pass; fi
+# a class that has the names the written class uses itself (a field `made`, a function `mock_state()`) is mocked
+# like any other, and no warning is given about text the compiler wrote
+cat > src/mock_names.sharp <<'EOF'
+mod main;
+import ( std.io, std.testing )
+class engine {
+    made : _int64 = 4;
+    def mock_state() : _int64 { return 1; }
+    def mock_made() : _int64 { return 2; }
+}
+def main(args: string[]) {
+    tests("m") { test("t") { e := mock<engine>(); given { e.mock_state(); }.returns(7); expect(e.mock_state() + e.mock_made()).should_be(7); }; };
+    finish_tests();
+}
+EOF
+compile mock_names.txt src/mock_names.sharp -j 1 -stdlib "$LIBRARY" -o mock_names.exe
+if [ ! -f mock_names.exe ]; then fail "mock_names" "nothing was written:" "$(grep -m1 -A3 "^error" mock_names.txt | head -4)"
+elif grep -q "^warning" mock_names.txt; then fail "mock_names" "a warning about the written class:" "$(grep -m1 -A2 "^warning" mock_names.txt)"
+elif ! "$SHARP" mock_names.exe 2>&1 | grep -q "all 1 tests passed"; then fail "mock_names" "the test in it does not pass:" "$("$SHARP" mock_names.exe 2>&1 | tail -3)"
+else pass; fi
+# a function that takes no null, handed where the function type passes a value that may be null: the refusal
+# says which parameter is in the way (and the safe way round - it takes more than it is handed - is accepted)
+cat > src/function_fit.sharp <<'EOF'
+mod main;
+import ( std.io )
+class animal { tag : string = "a"; }
+def hand_maybe(f: (animal?)(string)) : string { return f(null); }
+def hand(f: (animal)(string)) : string { return f(new animal()); }
+def name_of(a: animal) : string { return a.tag; }
+def name_of_maybe(a: animal?) : string { return "m"; }
+def main(args: string[]) { println(hand(name_of_maybe)); println(hand_maybe(name_of)); }
+EOF
+refused function_fit "takes .animal. as parameter 1, but .(animal?)(string). passes .animal?. there, which may be null" src/function_fit.sharp -j 1 -stdlib "$LIBRARY"
+grep -q "^1 error(s)" function_fit.txt && pass || fail "function_fit" "the safe direction was refused too:" "$(grep "^error" function_fit.txt | head -3)"
+# a field whose type cannot be null and that one constructor leaves out: E0727 names the field, its class, the
+# constructor, and says what to write
+cat > src/field_value.sharp <<'EOF'
+mod main;
+class wheel { size : _int64 = 0; }
+class cart { front : wheel; cart() { front = new wheel(); } cart(n: _int64) { } }
+def main(args: string[]) { c := new cart(1); }
+EOF
+refused field_value "E0727.: the field .front. of .cart. is not given a value" src/field_value.sharp -j 1 -stdlib "$LIBRARY"
+if grep -q "the constructor .cart(_int64). does not assign it on every path" field_value.txt && grep -q "front : wheel = ...;" field_value.txt \
+   && grep -q "front : wheel?;" field_value.txt; then pass
+else fail "field_value_words" "E0727 does not name the constructor or say what to write:" "$(grep "= note\|= help" field_value.txt | head -4)"; fi
+# a function that gives back a function value: a mock has nothing it could cast to one
+cat > src/mock_function_value.sharp <<'EOF'
+mod main;
+import ( std.testing )
+class gauge { def reader() : ()(_int64) { return { -> (_int64) return 1; }; } }
+def main(args: string[]) { tests("m") { test("t") { made := mock<gauge>(); }; }; finish_tests(); }
+EOF
+refused mock_function_value "gives back a function value" src/mock_function_value.sharp -j 1 -stdlib "$LIBRARY"
+cat > src/mock_generic_function.sharp <<'EOF'
+mod main;
+import ( std.testing )
+class gauge { def read<t>(x: t) : _int64 { return 12; } }
+def main(args: string[]) { tests("m") { test("t") { made := mock<gauge>(); }; }; finish_tests(); }
+EOF
+refused mock_generic_function "gauge.read. has type parameters" src/mock_generic_function.sharp -j 1 -stdlib "$LIBRARY"
+grep -q "mock_generic_function.sharp:4:" mock_generic_function.txt && pass || fail "mock_generic_function" "the error is not at the line that asks for the mock:" "$(head -3 mock_generic_function.txt)"
+cat > src/mock_nothing.sharp <<'EOF'
+mod main;
+import ( std.testing )
+def main(args: string[]) { tests("m") { test("t") { made := mock<nowhere>(); }; }; finish_tests(); }
+EOF
+refused mock_nothing "there is no type named .nowhere." src/mock_nothing.sharp -j 1 -stdlib "$LIBRARY"
+[ "$(grep -c "^error" mock_nothing.txt)" = 1 ] && pass || fail "mock_nothing" "a type that does not exist gave more than its one error:" "$(grep "^error" mock_nothing.txt | head -3)"
+cat > src/subject_nothing.sharp <<'EOF'
+mod main;
+import ( std.testing )
+interface clock { def now() : _int64; }
+def main(args: string[]) { tests("m") { test("t") { made := subject<clock>(); }; }; finish_tests(); }
+EOF
+refused subject_nothing "subject<...>() makes a CLASS" src/subject_nothing.sharp -j 1 -stdlib "$LIBRARY"
+cat > src/subject_field.sharp <<'EOF'
+mod main;
+import ( std.testing )
+class gauge { def read<t>(x: t) : _int64 { return 12; } }
+class car { inject dial : gauge; }
+component parts { factory { new gauge() } }
+def main(args: string[]) { tests("m") { test("t") { made := subject<car>(); }; }; finish_tests(); }
+EOF
+refused subject_field "its field .car.dial. injects a .gauge., and a mock cannot be written for that class" src/subject_field.sharp -j 1 -stdlib "$LIBRARY"
+# a class of the program that is NAMED subject or mock is still a class: `new subject<...>(...)` is not the built-in
+cat > src/subject_named.sharp <<'EOF'
+mod main;
+class subject<t> { held : _int64 = 0; subject(held: _int64) { self->held = held; } }
+class mock<t> { held : _int64 = 5; }
+def main(args: string[]) {
+    one := new subject<string>(37);
+    other := new mock<string>();
+    println("held " + (one.held + other.held));
+}
+EOF
+builds_and_prints subject_named "held 42" src/subject_named.sharp -j 1 -stdlib "$LIBRARY"
+# the asks are found in a syntax tree read back from the build cache too: the second build, with every
+# file unchanged, still writes the class
+cat > src/mock_cached.sharp <<'EOF'
+mod main;
+import ( std.io, std.testing )
+interface clock { def now() : _int64; }
+def main(args: string[]) {
+    tests("m") { test("t") { c := mock<clock>(); given { c.now(); }.returns(5); expect(c.now()).should_be(5); }; };
+    finish_tests();
+}
+EOF
+compile mock_cached_1.txt src/mock_cached.sharp -j 1 -stdlib "$LIBRARY" -cache mock_cache -o mock_cached.exe
+rm -f mock_cached.exe
+compile mock_cached_2.txt src/mock_cached.sharp -j 1 -stdlib "$LIBRARY" -cache mock_cache -o mock_cached.exe
+if [ -f mock_cached.exe ] && "$SHARP" mock_cached.exe 2>&1 | grep -q "all 1 tests passed"; then pass
+else fail "mock_cached" "a mock in a file read back from the build cache was not written:" "$(grep -m1 -A3 "error" mock_cached_2.txt | head -4)"; fi
+
+# ---- std.testing: an exception a test did not expect is SHOWN, written as the runtime writes one nobody
+# caught - the calls, then its class and what it said - and the tests after it still run
+cat > src/unexpected.sharp <<'EOF'
+mod main;
+import ( std.io, std.testing )
+class till {
+    open : bool = false;
+    helper : till? = null;
+    def sell() : _int64 { if(!open) { throw new illegal_state_exception("the till is closed"); } return 1; }
+    def ask_helper() : _int64 { return helper!!.sell(); }
+}
+def main(args: string[]) {
+    tests("m") {
+        test("says something") { new till().sell(); };
+        test("says nothing") { new till().ask_helper(); };
+        test("after them") { expect(1 + 1).should_be(2); };
+    };
+    finish_tests();
+}
+EOF
+compile unexpected.txt src/unexpected.sharp -j 1 -stdlib "$LIBRARY" -o unexpected.exe
+"$SHARP" unexpected.exe > unexpected_run.txt 2>&1
+if grep -q "Unhandled exception in this test (most recent call last):" unexpected_run.txt \
+   && grep -q "illegal_state_exception: the till is closed" unexpected_run.txt \
+   && grep -q 'unexpected.sharp", line 6, in main#till.sell()$' unexpected_run.txt; then pass
+else fail "unexpected" "an unexpected exception is not shown with its calls, class and message:" "$(grep -A6 "Unhandled exception" unexpected_run.txt | head -8)"; fi
+# an exception that says nothing itself: its class stands alone
+grep -q "^ *nullptr_exception$" unexpected_run.txt && pass \
+    || fail "unexpected_silent" "an exception without a message is not named:" "$(grep -A8 "says nothing" unexpected_run.txt | head -9)"
+# the calls are clean: no address and instruction behind a function, nothing of the framework or of the
+# exception making itself, and the last call of the list is the line that threw
+if grep -q '\] \$[0-9]' unexpected_run.txt || grep -q "std/testing/\|std/exceptions.sharp\|__srt_global" unexpected_run.txt; then
+    fail "unexpected_clean" "the calls of an exception in a test are not clean:" "$(grep -A8 "says something" unexpected_run.txt | head -9)"
+else pass; fi
+# an exception thrown INSIDE the framework (a verify block that calls no mock): the calls shown end at the
+# line of the test that asked - never an empty list
+cat > src/verify_nothing.sharp <<'EOF'
+mod main;
+import ( std.io, std.testing )
+interface clock { def now() : _int64; }
+def check_nothing() {
+    verify { }.once();
+}
+def main(args: string[]) {
+    tests("m") { test("t") { c := mock<clock>(); check_nothing(); }; };
+    finish_tests();
+}
+EOF
+compile verify_nothing.txt src/verify_nothing.sharp -j 1 -stdlib "$LIBRARY" -o verify_nothing.exe
+"$SHARP" verify_nothing.exe > verify_nothing_run.txt 2>&1
+if grep -q 'verify_nothing.sharp", line 8, in ' verify_nothing_run.txt \
+   && grep -q 'verify_nothing.sharp", line 5, in main#check_nothing()' verify_nothing_run.txt \
+   && grep -q "block did not call a mock" verify_nothing_run.txt && ! grep -q "std/testing/" verify_nothing_run.txt; then pass
+else fail "verify_nothing" "an exception thrown inside the framework does not show the line of the test:" "$(grep -A8 "Unhandled" verify_nothing_run.txt | head -10)"; fi
+# ... and the same for an exception nobody catches at all, as the runtime writes it
+cat > src/uncaught.sharp <<'EOF'
+mod main;
+import ( std.io )
+def sell() : _int64 { throw new illegal_state_exception("the till is closed"); }
+def main(args: string[]) { sell(); }
+EOF
+compile uncaught.txt src/uncaught.sharp -j 1 -stdlib "$LIBRARY" -o uncaught.exe
+"$SHARP" uncaught.exe > uncaught_run.txt 2>&1
+if grep -q "Unhandled exception on thread Main (most recent call last):" uncaught_run.txt \
+   && grep -q 'uncaught.sharp", line 3, in main#sell()$' uncaught_run.txt \
+   && [ "$(tail -1 uncaught_run.txt)" = "illegal_state_exception: the till is closed" ] \
+   && ! grep -q '\] \$[0-9]\|std/exceptions.sharp\|__srt_global' uncaught_run.txt; then pass
+else fail "uncaught" "an exception nobody caught is not written cleanly:" "$(cat uncaught_run.txt | head -8)"; fi
+grep -q "ok    after them" unexpected_run.txt && grep -q "2 failed, 1 passed" unexpected_run.txt && pass \
+    || fail "unexpected_goes_on" "the tests after an exception did not run:" "$(tail -4 unexpected_run.txt)"
 
 echo "driver tests: $passed passed, $failed failed   (work folder: $WORK)"
 [ "$failed" -eq 0 ]

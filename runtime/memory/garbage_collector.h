@@ -21,6 +21,7 @@
 #ifndef SHARP_GARBAGE_COLLECTOR_H
 #define SHARP_GARBAGE_COLLECTOR_H
 
+#include <unordered_map>
 #include "../stdimports.h"
 #include "../util/linked_list.h"
 #include "sharp_object.h"
@@ -72,7 +73,8 @@ struct garbage_collector {
     // the CPU for the objects it will look at next (a prefetch) instead of
     // waiting for each one in turn - old objects are scattered all over memory.
     std::vector<sharp_object*> oldObjects;
-    linkedlist<fib_mutex*> f_locks;
+    // the lock of every object that was ever locked, found by the object (see garbage_collector.cpp, Object locks)
+    std::unordered_map<sharp_object*, fib_mutex*> f_locks;
 };
 
 extern garbage_collector gc;

@@ -65,6 +65,17 @@ def analyse_is(context: analysis_context, node: _int64) : bound_expression {
     result := new bound_is(context.unit, node, value, tested, types.bool_type);
 
     from : resolved_type = value.type;
+    if(from.is_nullable_number() || tested.is_nullable_number()) {
+        // `found is long`: `is` asks which class an object is of, and a number that may be null is
+        // a number or nothing - never an object a program sees
+        d := problem_at(context, "E0726", "`is` cannot be used with a number that may be null", node);
+        if(from.is_nullable_number()) { d.with_label("`" + source_text_of(context, value_node) + "` is `" + from.to_text() + "`: a number, or null"); }
+        else { d.with_label("`" + tested.to_text() + "` is not a class"); }
+        d.with_note("`is` asks which class an object is of; a number that may be null has no class - it is the number, or there is none");
+        d.with_help("to ask whether there is a number: `" + source_text_of(context, value_node) + " != null`");
+        report(context, d);
+        return new bound_error(context.unit, node, types.error_type);
+    }
     if(from.kind == RT_CLASS && tested.kind == RT_CLASS && from.is_array == tested.is_array && from.is_nullable == 0
        && inherits_from(context.prog, from.class_of!!, tested.class_of!!)) {
         result.constant = integer_constant(1);

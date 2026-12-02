@@ -221,6 +221,13 @@ def select_instruction(out: code_emitter, made: ir_instruction, context: selecti
         else { out.class_d(OP_CAST, made.number); }
         return;
     }
+    if(kind == IR_NOT_NULL) {
+        // `movn` points into the object and raises nullptr_exception when there is none; nothing reads
+        // where it points (the interpreter and both JITs make this test for every field they reach this way)
+        out.class_d(OP_MOVL, made.first);
+        out.e_and_raw(OP_MOVN, 0);
+        return;
+    }
     // an IR instruction without a sequence is a bug of the compiler: said, never skipped
     out.cannot_select("the IR instruction of kind " + kind);
 }

@@ -44,6 +44,7 @@ def function_text(function: sharp_function, bindings: type_bindings?) : string {
     text.append(")");
 
     if(function.return_type != null) { text.append(" : " + type_text_with(function.return_type!!, bindings)); }
+    else if(function.returns_self == 1) { text.append(" : self"); }
     return text.build();
 }
 
@@ -143,9 +144,12 @@ def report_other_result(definition: sharp_function, wanted: inherited_function, 
     expected : string = "nothing";
     if(wanted.function.return_type != null) {
         expected = "`" + type_text_with(wanted.function.return_type!!, wanted.bindings) + "`";
+    } else if(wanted.function.returns_self == 1) {
+        expected = "`self`";
     }
     actual : string = "nothing";
     if(definition.return_type != null) { actual = "`" + definition.return_type!!.to_text() + "`"; }
+    else if(definition.returns_self == 1) { actual = "`self`"; }
 
     problems.add(error_at_node("E0343", "`" + definition.name + "` returns " + actual + ", but the function it overrides returns "
                                + expected, definition.unit, definition.node)
@@ -187,8 +191,7 @@ def report_overrides_nothing(declared: sharp_class, function: sharp_function, in
         d.with_label("no base class or interface of `" + declared.name + "` declares a function `" + function.name + "` without a body");
 
         // 2. a name that is close
-        suggestion := did_you_mean(closest_names(function.name, names, 3));
-        if(sizeof(suggestion.data) > 0) { d.with_help(suggestion); }
+        suggest_names(d, closest_names(function.name, names, 3));
 
         // 3. the base class has it, with a body
         defined_above := defined_in_base(declared, function.name);

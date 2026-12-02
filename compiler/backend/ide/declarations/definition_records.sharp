@@ -1,0 +1,78 @@
+mod backend.ide.declarations;
+
+import (
+    std.io,
+    backend.ide.files,
+    backend.ide.output,
+    backend.ide.positions,
+    backend.ide.types,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system,
+    backend.types.typed_tree
+)
+
+/**
+ * THE COMPONENT DEFINITIONS: every `single { }` and `factory { }` of the program
+ *
+ *      component app {
+ *          single { new database("main") }
+ *          factory("fast") { replaceable<worker>() { return new worker(); } }
+ *      }
+ *
+ *      { "type": 41, "kind": "single", "replaceable": false, "file": 3, "at": [61, 67, 5, 5], "component": "app" }
+ *      { "type": 44, "kind": "factory", "replaceable": true, "file": 3, "at": [101, 108, 6, 5],
+ *        "component": "app", "name": "fast" }
+ *
+ *      type          the type the definition provides (types.json); -1 when it is not known
+ *      kind          `single` (one object, made on first use) or `factory` (a new one every time)
+ *      replaceable   its value is a `replaceable<t>() { ... }` (std.di): a test may put its own object there
+ *      file, at      where the word `single` / `factory` stands: [from, to, line, column]
+ *      component     the name of its component; left out for the main component (a block without a name)
+ *      name          the name given in `single("name")`; left out when it has none
+ *
+ * The list is in the order of `definitions_in_order` (sharp_component.sharp):
+ * a definition's place in it is the number a bodies file's `requests` point
+ * at (backend/ide/bodies/request_records.sharp). The library's definitions
+ * are in it like any other.
+ */
+def write_definitions(w: json_writer, job: declaration_job, prog: sharp_program) {
+    definitions := definitions_in_order(prog.components);
+    w.key(KEY_DEFINITIONS);
+    w.begin_array();
+    for(i : _int64 = 0; i < definitions.size(); i++) {
+        w.line();
+        write_definition(w, job, definitions.at(i));
+    }
+    w.line();
+    w.end_array();
+}
+
+private def write_definition(w: json_writer, job: declaration_job, definition: type_definition) {
+    file := job.files.of_unit(definition.unit);
+    where : place = file.place_of_node(definition.node);
+
+    w.begin_object();
+    w.key(KEY_TYPE);  w.number(resolved_type_id(job.types, definition.provides));
+    w.key(KEY_KIND);
+    if(definition.is_factory == 1) { w.text("factory"); } else { w.text("single"); }
+    w.key(KEY_REPLACEABLE);  w.flag(is_replaceable(definition));
+    w.key(KEY_FILE);  w.number(job.files.index_of(definition.unit));
+    w.key(KEY_AT);  w.quad(where.from, where.to, where.line, where.column);
+    if(!definition.owner.is_main()) { w.key(KEY_COMPONENT);  w.text(definition.owner.name); }
+    if(definition.name != null) { w.key(KEY_NAME);  w.text(definition.name!!); }
+    w.end_object();
+}
+
+/**
+ * Is the definition's value a call of std.di's `replaceable`? For a `single`
+ * the compiler has put `replaceable_in_single` in its place and marked the
+ * definition (backend/compiler/components/definitions.sharp, `keep_in_library`).
+ */
+private def is_replaceable(definition: type_definition) : _int64 {
+    if(definition.kept_by_library == 1) { return 1; }
+    if(definition.value == null || definition.value!!.kind != BX_CALL) { return 0; }
+    written : sharp_function? = (definition.value!! as bound_call).function.blueprint;
+    if(written == null || written!!.owner != null) { return 0; }
+    return written!!.name == "replaceable" && written!!.module.name == "std.di";
+}

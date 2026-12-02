@@ -11,7 +11,9 @@ everything comes out of `tools/site/build_site.py`, run on the branch being work
 | what | where |
 |---|---|
 | the generator | `tools/site/build_site.py` (its top says what it makes) |
-| pages written by hand | `tools/site/pages/*.html` (home, gui, projects, install) |
+| pages written by hand | `tools/site/pages/*.html` (home, gui, projects, install, debugger, performance) |
+| pages made from documents | `GETTING_STARTED.md` (the guide), `debugger/doc/sdb.md`, `doc/gui_guide.md`; `doc/benchmarks.html` and the logos `doc/logo-light.png`, `doc/logo-dark.png` are copied in |
+| the check of the GUI guide's code | `tools/site/check_gui_guide.py` (compiles and runs it) |
 | the look, the scripts, the screenshots | `tools/site/site.css`, `site.js`, `shots/` |
 | the library's pages | generated from `stdlib/std` - never edited |
 | the built site | `build/site`, a git worktree of `gh-pages` |
@@ -19,7 +21,7 @@ everything comes out of `tools/site/build_site.py`, run on the branch being work
 ## Ground rules
 
 - Never push and never commit to `gh-pages` unless the user asks in that turn: a push changes the live site.
-- Never edit files in `build/site` by hand: change `tools/site` or the library's comments and build again.
+- Never edit files in `build/site` by hand: change `tools/site`, the document a page is made from, or the library's comments, and build again.
 - A wrong or thin page in the library section is fixed in the library's `/** */` comment, not on the site.
 - Code shown on a hand-written page must have been compiled and run as shown. Say so when it was not.
 - Report faithfully: what changed, what was not looked at.
@@ -49,8 +51,9 @@ In WSL (the generator needs Python 3 and git):
 MSYS_NO_PATHCONV=1 wsl bash -lc 'cd "/mnt/c/Users/Braxton Nunnally/Documents/Github/Sharp" && python3 tools/site/build_site.py'
 ```
 
-It must end with `Sharp <version>, branch <branch>: N modules, N types, N functions`. The version is
-the newest zip in `releases/`; the "source" links point at the branch it was run on.
+It must end with `Sharp <version>, branch <branch>: N modules, N types, N functions, N names to search`. The version is
+the newest zip in `releases/`; the "source" links point at the branch it was run on, so a build
+that is to be published is run on `master`.
 
 ### 3. What changed against the live site
 

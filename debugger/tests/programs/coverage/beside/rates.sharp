@@ -1,0 +1,24 @@
+mod rates;
+
+/**
+ * A folder the program is built WITH (-L, a project's "extern_lib"): the
+ * programmer's own code kept beside the program. It counts in a coverage
+ * report like the program's files (debugger/tests/run.sh, step 4). Nothing
+ * calls this function.
+ */
+def vat(amount: _int64) : _int64 {
+    return amount / 5;
+}
+
+/**
+ * A class with a constructor of its own, never made. Its constructor's line
+ * counts as not run; the line `class rate {` does not count at all - the
+ * constructor without parameters the compiler adds is nobody's code.
+ */
+class rate {
+    percent : _int64;
+
+    rate(percent: _int64) {
+        self->percent = percent;
+    }
+}

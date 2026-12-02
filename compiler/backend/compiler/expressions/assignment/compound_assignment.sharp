@@ -89,6 +89,7 @@ def compound_assignment(context: analysis_context, node: _int64, target: assign_
     made.store = find_conversion(context.session, result_type, type, 0);
     made.getter = target.getter;
     made.setter = target.setter;
+    if(target.setter != null) { check_function_access(context, target.setter!!, node); }     // `n.value += 1` writes: a private setter refuses it
     return made;
 }
 

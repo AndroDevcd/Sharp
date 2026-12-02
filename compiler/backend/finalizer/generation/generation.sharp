@@ -198,8 +198,9 @@ class generator {
 
 /** the kind of slot a value of this type lives in */
 def slot_kind_of(type: resolved_type) : _int64 {
-    if(type.is_array == 0 && type.kind == RT_INTEGER) { return SLOT_INT; }
-    if(type.is_array == 0 && type.kind == RT_DECIMAL) { return SLOT_DEC; }
+    // (a number that may be null, `_int64?`, is carried as a reference)
+    if(type.is_array == 0 && type.is_nullable == 0 && type.kind == RT_INTEGER) { return SLOT_INT; }
+    if(type.is_array == 0 && type.is_nullable == 0 && type.kind == RT_DECIMAL) { return SLOT_DEC; }
     return SLOT_REF;
 }
 
@@ -239,6 +240,7 @@ def generate_function(made: function_layout, layout: program_layout) : not_gener
         else if(made.made_from == MADE_PLATFORM_STATIC_INIT) { generate_platform_static_init(g); }
         else if(made.made_from == MADE_PLATFORM_TLS_INIT) { generate_platform_tls_init(g); }
         else if(made.made_from == MADE_COMPONENT) { generate_component_function(g); }
+        else if(made.made_from == MADE_RESULT_DROPPER) { generate_result_dropper(g); }
     } catch(problem: not_generated) {
         return problem;
     } catch(overflow: stack_overflow_exception) {

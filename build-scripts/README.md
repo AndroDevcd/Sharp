@@ -5,22 +5,25 @@ Three scripts do everything:
 | To | Run | Where | Time |
 |---|---|---|---|
 | build Sharp | `bash build-scripts/build.sh` | Linux / WSL | minutes the first time, then seconds |
-| test it | `bash test.sh` (at the top of the repository) | Git Bash on Windows, or Linux / WSL | 3 minutes; `full`: more than an hour |
+| install what is in the repository now, as a development build (no release) | `bash build-scripts/build.sh install` | Linux / WSL / Raspberry Pi, or Git Bash for Windows | about a minute once everything was built before |
+| install only the standard library of the repository into the Sharp installed here (after a change to the library alone) | `bash build-scripts/build.sh install library` | Linux / WSL / Raspberry Pi, or Git Bash for Windows | seconds |
+| test it | `bash test.sh` (at the top of the repository) | Git Bash on Windows, or Linux / WSL | not measured since the suite became one program (it was 3 minutes; `full`: more than an hour) |
 | make a release | `bash build-scripts/release.sh 0.7.1` | Git Bash on Windows | 25 minutes |
 
 Each script starts with a comment that says what it does, its options, and what it prints.
 
 ```
 build-scripts/
-  build.sh       the VM and the compiler          (build.sh compiler = only the compiler, 10 seconds)
+  build.sh       the VM and the compiler          (build.sh compiler = only the compiler, 10 seconds;
+                                                   build.sh install = and install them here, as a development build)
   test.sh        the numbered tests of the Linux half: what the repository's test.sh runs (start THAT one)
   release.sh     build + test + pack the zip      (release.sh 0.7.1 install = also install it on this PC)
 
   linux/         what only Linux does:    build_vm.sh   build_sdb.sh   build_gui_library.sh   install_from_source.sh
   windows/       what only Windows does:  build_vm.sh   build_sdb.sh   build_gui_library.sh   build_plugin.sh   install_release.sh
-                                          suite.sh      (the suite on the Windows VM, with the JIT and without)
+                                          suite.sh      (the suite on the Windows VM, plain and -O, with the JIT and without)
                                           sdb_tests.sh  (the debugger's tests on Windows)
-  internal/      parts the three scripts use - nothing in it is run by hand
+  internal/      parts the three scripts use (each says at its top whether it also runs alone)
 
 tests/cffi/      calls to C (extern blocks), in seconds:
                    engine_test.sh   the calling conventions alone, without the VM
@@ -54,7 +57,7 @@ tests/cffi/      calls to C (extern blocks), in seconds:
 
 In Linux / WSL: `sudo apt install g++ rsync python3 libsdl2-dev`
 
-On Windows, only for a release: Git Bash, a MinGW g++ (the one inside CLion is found by itself, see `windows/mingw.sh`),
+On Windows, for a release, for `build.sh install` from Git Bash and for the Windows half of the tests: Git Bash, a MinGW g++ (the one inside CLion is found by itself, see `windows/mingw.sh`),
 and SDL2's MinGW files in `build/deps/` (`windows/build_gui_library.sh` says where to get them).
 
 On a Windows PC, "Linux / WSL" means:
@@ -90,19 +93,20 @@ Try it on a program:
 There is ONE command for every test, `test.sh` at the top of the repository:
 
 ```
-bash test.sh                      everything, the quick version (3 minutes)
-bash test.sh full                 everything, all of it (more than an hour)
+bash test.sh                      everything, the quick version
+bash test.sh full                 everything, all of it
 bash test.sh vm                   one part, quick;   bash test.sh vm full   all of it
 bash test.sh changed              the parts whose files changed since the last commit
-bash test.sh case lib_data_json   one case of the suite
+bash test.sh suite                the suite, one program: every test; the run takes seconds
+bash test.sh suite suite.library.collections     one group of the suite and the groups inside it
 bash test.sh help                 everything it can do;   bash test.sh list   the parts and their times
 ```
 
 | Part | Covers |
 |---|---|
 | `compiler` | reading and checking source, the error messages; full: code generation, self-hosting |
-| `library` | the standard library compiles; full: every case of the suite, run four ways |
-| `vm` | the suite run once, calls to C++; full: the suite four ways, the kind checks, the Windows VM |
+| `library` | the standard library compiles; full: the suite compiles, and runs four ways |
+| `vm` | the suite run once, calls to C++; full: the suite four ways, the kind checks, collector stress, the ARM JIT under qemu, the Windows VM |
 | `debugger` | sdb's tests; full: on Windows too |
 | `tools` | the command line, the files the editor reads; full: the CLion plugin's tests |
 | `programs` | the examples and the benchmarks |
@@ -119,32 +123,43 @@ which `release.sh` also runs.
 Tests run side by side: `TEST_GROUPS=<n>` says how many tests at once (default 4, `1` = one after the other) and
 `TEST_JOBS=<n>` how many compiles and programs inside each (default: one per core).
 
-`test.sh list` shows every test with its number. The tests themselves are in `tests/suite/`
-(the language and the library, one program per case) and `compiler/tests/` (the compiler).
+`build-scripts/test.sh list` shows every test with its number. The tests themselves are in `tests/suite/`
+(the language and the library, one program: [its README](../tests/suite/README.md)) and
+`compiler/tests/` (the compiler).
 
 ## Release
 
-1. **Pick the version number** - the language version (compiler + library), for example `0.7.1`.
-   If the VM changed too, raise its revision by hand first: `runtime/main.h`, `#define rev`
-   (`r19` -> `r20`).
+The version numbers move during development, not only at a release:
+
+- **The language version** (compiler + library): `bash build-scripts/build.sh 0.7.1` (or
+  `build.sh install 0.7.1`) writes it into the sources when the compiler or the library changed.
+- **The VM's version**: by hand, when the VM changed: `runtime/main.h`, the last number of
+  `#define progvers` (`4.0.19` -> `4.0.20`). `rev` (`r19`) moves only for a major change.
+
+So a release usually takes the numbers the sources already say.
+
+1. **Bring the change list up to date**: `doc/CHANGELIST.md` needs a section
+   `##### Version <version> (<date>)` for the release, and nothing left under "Current
+   development". `release.sh` stops before building anything otherwise.
 
 2. **Run it**, from Git Bash:
 
    ```
-   bash build-scripts/release.sh 0.7.1 install
+   bash build-scripts/release.sh install
    ```
 
-   It writes the number into the sources, builds both systems' halves (the VM, the debugger, the
-   GUI library), runs the short tests, packs
-   `releases/sharp-0.7.1.zip` and installs it on this PC. It stops at the first step that fails and
-   says which.
+   It builds both systems' halves (the VM, the debugger, the GUI library) and the CLion plugin,
+   runs the short tests, packs `releases/sharp-<version>.zip` and installs it on this PC. It
+   stops at the first step that fails and says which.
 
-   Without a number it releases the version the sources already say. Either way, when that
-   version's zip already exists it asks `Replace it? [Y/n]` and only a typed `Y` goes on.
+   `release.sh 0.7.1 install` writes that number into the sources first. `notests` leaves the
+   tests out (only for a release that changed nothing but the standard library). When that
+   version's zip already exists it asks `Replace it? [Y/n]` and goes on only after a typed `Y`.
 
 3. **Open a new terminal** and try it: `sharp -V`, `sharpc -V`, `sdb -V`.
 
-4. **Commit and push**, the zip included. The script never does that for you.
+4. **Commit and push**, and publish the zip on the GitHub Releases page. The `releases/` folder
+   and every zip are not in the repository. The script never does any of that for you.
 
 The zip has an installer for each system (`windows\win-install.cmd`, `linux/unix-install.sh`).
 A Raspberry Pi builds its own VM instead: `bash build-scripts/linux/install_from_source.sh`.

@@ -75,6 +75,7 @@ void main_vm_loop(sharp_function *frame)
     // give every function that was running as machine code its machine frame
     // back. (By call depth, not by function - see next_rebuild_frame(). Which
     // functions: see continues_in_machine_code().)
+    bool walkEnteredMachineCode = false;
     while(thread_self->task->rebuilding) {
         frame = next_rebuild_frame();
         if(frame == nullptr) break;
@@ -84,6 +85,7 @@ void main_vm_loop(sharp_function *frame)
             // comes back the call stack has changed, so stop walking and let the
             // interpreter continue from wherever task->pc is now.
             invoke_next_frame(frame, true);
+            walkEnteredMachineCode = true;
             break;
         }
     }
@@ -91,6 +93,35 @@ void main_vm_loop(sharp_function *frame)
     run:
     try
     {
+        // THE FRAMES THE WALK ENTERED MAY HAVE COME BACK TO SWITCH AGAIN.
+        // invoke_next_frame() returns either because the compiled function
+        // finished (task->pc is then in its caller, which this loop goes on
+        // with) or because the fiber is being switched out once more: a delay,
+        // a lock, a park in some function above it. In the second case
+        // task->current is still that function, its pc is in the middle of it,
+        // and the switch is pending in thread->signal. Look at the signal FIRST,
+        // as after any CALL (check_state): without this the loop dispatched the
+        // next instruction of the function on top - and, one level of walk per
+        // compiled caller, the next few instructions after it - before the
+        // switch was taken. A fiber that slept in delay() ran on for a few
+        // instructions before it really slept:
+        //
+        //      group (compiled) -> lambda -> test -> lambda -> delay(10);
+        //                                                      x := job.child_count();
+        //
+        //      before: child_count() was called and its result kept BEFORE the
+        //              fiber slept (the coroutine that changes it had not run
+        //              yet), so x was 0 after the delay; only with the JIT, only
+        //              after the fiber had been continued once, and only with
+        //              enough compiled callers on the stack (one instruction per
+        //              level: the test suite as a whole, not its parts)
+        //      after:  the loop returns at once and the switch happens where it
+        //              was asked for
+        if(walkEnteredMachineCode) {
+            walkEnteredMachineCode = false;
+            if(thread->signal)
+                goto state_check;
+        }
         if(hasSignal(thread->signal, tsig_except))
             goto catch_exception;
 
@@ -269,17 +300,20 @@ void main_vm_loop(sharp_function *frame)
                 branch
             BRH:
                 TC(TC_REG_INT(ADX))
+                SDB_BEFORE_JUMP(task, task->rom + (Int)regs[ADX].i)
                 task->pc = task->rom + (Int)regs[ADX].i;
                 check_state(0)
             IFE:
                 TC(TC_REG_INT(CMT) TC_REG_INT(ADX))
                 if(regs[CMT].i) {
+                    SDB_BEFORE_JUMP(task, task->rom + (Int)regs[ADX].i)
                     task->pc = task->rom + (Int)regs[ADX].i;
                     check_state(0)
                 } else check_state(1)
             IFNE:
                 TC(TC_REG_INT(CMT) TC_REG_INT(ADX))
                 if(regs[CMT].i == 0) {
+                    SDB_BEFORE_JUMP(task, task->rom + (Int)regs[ADX].i)
                     task->pc = task->rom + (Int)regs[ADX].i;
                     check_state(0)
                 } else check_state(1)
@@ -349,6 +383,7 @@ void main_vm_loop(sharp_function *frame)
                 )
             JMP:
                 loop_back_edge(single_arg)
+                SDB_BEFORE_JUMP(task, task->rom + single_arg)
                 task->pc = task->rom + single_arg;
                 check_state(0)
             LOADPC:
@@ -406,6 +441,8 @@ void main_vm_loop(sharp_function *frame)
             LOCK:
                 require_object_with_value(
                     if(lock_object(task->ptr->o)) {
+                        // someone else holds it: the fiber gives way and runs this instruction again
+                        SDB_BEFORE_JUMP(task, task->pc)
                         return;
                     }
                 )
@@ -444,6 +481,7 @@ void main_vm_loop(sharp_function *frame)
                 regs[dual_arg1].i = !regs[dual_arg2].i;
                 branch
             SKIP: // todo: phase out
+                SDB_BEFORE_JUMP(task, task->pc + single_arg + 1)
                 task->pc += single_arg;
                 branch
             LOADVAL:
@@ -461,12 +499,14 @@ void main_vm_loop(sharp_function *frame)
             SKPE: // todo: phase out
                 TC(TC_REG_INT(dual_arg1))
                 if((Int)regs[dual_arg1].i != 0) {
+                    SDB_BEFORE_JUMP(task, task->pc + dual_arg2)
                     task->pc = task->pc + dual_arg2;
                     check_state(0)
                 } else check_state(1)
             SKNE: // todo: phase out
                 TC(TC_REG_INT(dual_arg1))
                 if((Int)regs[dual_arg1].i == 0) {
+                    SDB_BEFORE_JUMP(task, task->pc + dual_arg2)
                     task->pc = task->pc + dual_arg2;
                     check_state(0)
                 } else check_state(1)
@@ -664,6 +704,7 @@ void main_vm_loop(sharp_function *frame)
                 TC(TC_REG_INT(CMT))
                 if(regs[CMT].i) {
                     loop_back_edge(single_arg)   // the optimizer puts the loop test at the bottom of the loop
+                    SDB_BEFORE_JUMP(task, task->rom + single_arg)
                     task->pc = task->rom + single_arg;
                     check_state(0)
                 } else check_state(1)
@@ -671,6 +712,7 @@ void main_vm_loop(sharp_function *frame)
                 TC(TC_REG_INT(CMT))
                 if(regs[CMT].i == 0) {
                     loop_back_edge(single_arg)
+                    SDB_BEFORE_JUMP(task, task->rom + single_arg)
                     task->pc = task->rom + single_arg;
                     check_state(0)
                 } else check_state(1)
@@ -1127,12 +1169,14 @@ void main_vm_loop(sharp_function *frame)
             JNZ_S:      // if(fp[a]) goto <second word>
                 if(SLOT(single_arg).i != 0) {
                     loop_back_edge(raw_arg2)
+                    SDB_BEFORE_JUMP(task, task->rom + raw_arg2)
                     task->pc = task->rom + raw_arg2;
                     check_state(0)
                 } else { branch_for(2) }
             JZ_S:       // if(!fp[a]) goto <second word>
                 if(SLOT(single_arg).i == 0) {
                     loop_back_edge(raw_arg2)
+                    SDB_BEFORE_JUMP(task, task->rom + raw_arg2)
                     task->pc = task->rom + raw_arg2;
                     check_state(0)
                 } else { branch_for(2) }
@@ -1345,6 +1389,7 @@ bool catch_exception() {
                     // of every lock(x) { } block inside it (sharp_object.cpp)
                     release_locks_left_by_exception(task, task->callFramePtr, table->blockStartPc, table->blockEndPc);
 
+                    SDB_BEFORE_JUMP(task, task->rom + caughtException.handlerPc)
                     task->pc = task->rom + caughtException.handlerPc;
                     store_object(&task->exceptionObject, (sharp_object*) nullptr);
                     enable_exception_flag(thread, false);
@@ -1359,6 +1404,7 @@ bool catch_exception() {
         {
             release_locks_left_by_exception(task, task->callFramePtr, table->tryStartPc, table->tryEndPc);
 
+            SDB_BEFORE_JUMP(task, task->rom + table->finallyData->startPc)
             task->pc = task->rom + table->finallyData->startPc;
             store_object(&(task->fp + table->finallyData->exceptionFieldAddress)->obj,
                         task->exceptionObject.o);
@@ -1381,6 +1427,8 @@ void invoke_delegate(Int address, Int argSize, bool staticCall) {
             TELEMETRY_SCOPE(tm_mode_native)
             TELEMETRY_COUNT(tm_native_calls)
             // the arguments out, the C++ function, the result back (sni/sni_runtime.cpp)
+            // (SDB_DURING_NATIVE_CALL: the debugger build may measure the call; nothing in the plain VM)
+            SDB_DURING_NATIVE_CALL(thread_self->task, &vm.methods[address])
             sni_call_native(&vm.methods[address], argSize);
 
             thread_self->task->pc+= 2; // skip past functions
@@ -1495,6 +1543,8 @@ void prepare_method(Int address) {
     TC(if(task->sp >= firstLocal) tc_forget_slots(&TC_ST(firstLocal), &TC_ST(task->sp));)
     task->rom = function->bytecode;
     task->pc = function->bytecode;
+    // (the debugger build may measure the call from here on; nothing in the plain VM: debugger/hooks.h)
+    SDB_FUNCTION_ENTERED(task)
 
     #ifdef SAFE_EXECUTION
     if(!check_flag(function->flags, flag_static)) {
@@ -1770,6 +1820,7 @@ void invoke_next_frame(sharp_function *frame, bool isInterpreter) {
 
 bool return_method() {
     auto task = thread_self->task;
+    SDB_FUNCTION_LEAVING(task)
 
     task->calls--;
     if(task->calls == 0) {

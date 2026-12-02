@@ -1,0 +1,74 @@
+// expect: E0702 E0702 E0702 E0405 E0405 E0405 E0405 E0621 E0410 E0410 E0412 E0410 E0412 E0726 E0726 E0501 E0410 E0721 E0721 E0511 E0511 E0410 E0415 E0411 E0615 E0410 E0410 E0410 E0721 E0721 E0410 E0501 E0351
+mod tests.backend.fail.nullable_numbers;
+
+import ( std, std.io )
+
+/**
+ * WHAT A PROGRAM MUST NOT BE ABLE TO DO with a number that may be null
+ * (`_int64?`). Under it is an object of the library that carries the number;
+ * none of these lines may get at that object, or use the value as a plain
+ * number without taking it out first.
+ */
+
+class bound_to_objects<T base object> { held : T?; }
+
+def maybe() : _int64? { return 5; }
+def takes_objects(items: object[]) { }
+def takes_numbers(items: _int64[]) { }
+
+def leaks() {
+    found : _int64? = maybe();
+
+    // the class that carries it cannot be named
+    a : nullable_whole? = null;                 // E0702
+    b := new nullable_whole();                  // E0702
+    c := std#nullable_whole.same(null, null);   // E0702
+
+    // it has no members
+    d := found.value;                           // E0405
+    e := found?.value;                          // E0405
+    f := found!!.value;                         // E0405 (`found!!` is a plain number)
+    found.value = 3;                            // E0405
+
+    // apply gives nothing of it
+    apply(found) { println("in"); }             // E0621
+
+    // it is not an object a program gets to hold
+    g : object = found;                         // E0410
+    h : object? = found;                        // E0410
+    i := found as object;                       // E0412
+    j : long? = found;                          // E0410
+    l := found as long;                         // E0412
+    m := found is long;                         // E0726
+    n := found is object;                       // E0726
+    things := new list<object>();
+    things.add(found);                          // E0501
+    o : object[] = { found };                   // E0410 E0721
+
+    // it is not a plain number without `!!` or `?:`
+    p : _int64 = found;                         // E0721
+    q := found + 1;                             // E0511
+    r := found < 3;                             // E0511
+    s : decimal? = found;                       // E0410  another kind of number
+    t := new _int64[found];                     // E0415
+    if(found) { }                               // E0411
+
+    // it is not locked, and is not a text
+    lock(found) { }                             // E0615
+    w : string = found;                         // E0410
+
+    // it goes into no array: not one of objects, not one of numbers, not a list of either
+    slots := new object[3];
+    slots[0] = found;                           // E0410
+    takes_objects(new object[] { found });      // E0410
+    plain := new _int64[3];
+    plain[0] = found;                           // E0721
+    takes_numbers(new _int64[] { found });      // E0721
+    wrapped := new long[2];
+    wrapped[0] = found;                         // E0410
+    numbers := new list<_int64>();
+    numbers.add(found);                         // E0501
+
+    // generic code that asks for objects does not take it
+    x := new bound_to_objects<_int64?>();       // E0351
+}

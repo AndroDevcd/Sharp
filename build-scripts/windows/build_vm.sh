@@ -47,7 +47,11 @@ cat "$OUT/files.txt" | xargs -P $JOBS -I{} bash -c 'f="{}"; o="$OUT/$(echo "$f" 
 for o in "$OUT"/*.o; do n=$(basename "$o" .o); grep -qxF "$n" <(tr "/ " "__" < "$OUT/files.txt") || rm -f "$o"; done
 echo "objects: $(ls "$OUT"/*.o 2>/dev/null | wc -l) of $(wc -l < "$OUT/files.txt")"
 rm -f "$OUT/$PROGRAM.exe"
+# the program's manifest (runtime/entry/windows: file names, arguments and the environment are UTF-8).
+# windres is run inside that folder with plain names: it cannot be given a path with a blank in it
+( cd runtime/entry/windows && windres sharp.rc -O coff -o manifest.res ) && mv runtime/entry/windows/manifest.res "$OUT/manifest.res" \
+    || { echo "the manifest was not compiled (windres, runtime/entry/windows/sharp.rc)"; exit 1; }
 # (-lws2_32: sockets, for sdb's machine mode; the VM itself uses none of it)
-g++ -static $CRT_FLAG -o "$OUT/$PROGRAM.exe" "$OUT"/*.o -pthread -lm -lpsapi -lws2_32 2>&1 | grep -v warning | head -20
+g++ -static $CRT_FLAG -o "$OUT/$PROGRAM.exe" "$OUT"/*.o "$OUT/manifest.res" -pthread -lm -lpsapi -lws2_32 2>&1 | grep -v warning | head -20
 [ -x "$OUT/$PROGRAM.exe" ] || { echo "$PROGRAM.exe was not linked: a file above failed to compile (each one's messages: $OUT/<file>.o.err)"; exit 1; }
 echo "built: $OUT/$PROGRAM.exe   ($("$OUT/$PROGRAM.exe" -V 2>&1 | head -1))"

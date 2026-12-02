@@ -27,6 +27,12 @@ data class Place(
     val label: String,
 )
 
+/**
+ * A change that puts a diagnostic right (doc/ide.md 4.4): put `text` in place of [from, to) of the
+ * diagnostic's own file, in the text the compiler read (`from == to`: an insertion).
+ */
+data class DiagnosticFix(val title: String, val from: Int, val to: Int, val text: String)
+
 /** One error or warning, with everything the compiler said about it. */
 data class SharpDiagnostic(
     val severity: DiagnosticSeverity,
@@ -42,6 +48,8 @@ data class SharpDiagnostic(
     /** What to do about it, one text each. */
     val helps: List<String>,
     val related: List<Place>,
+    /** The repairs the compiler is certain of; shown in the editor only (Alt+Enter on the mark). */
+    val fixes: List<DiagnosticFix> = emptyList(),
 )
 
 /** One file as the manifest lists it: what the compiler read. */

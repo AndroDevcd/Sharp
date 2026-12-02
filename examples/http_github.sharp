@@ -1,0 +1,95 @@
+mod main;
+
+import (
+    std.io,
+    std.net,
+    std.data
+)
+
+// HTTP: ask GitHub about a repository - once in one line, once through a
+// service that describes GitHub's API and hands back objects.
+// (It needs the internet. How code like this is TESTED without it:
+// examples/testing/network.)
+
+// what GitHub's json is turned into: the members a program wants, by their names
+class repo {
+    full_name : string = "";
+    description : string = "";
+    stargazers_count : _int64 = 0;
+    forks_count : _int64 = 0;
+    language : string = "";
+}
+
+class owner {
+    login : string = "";
+    name : string = "";
+    public_repos : _int64 = 0;
+}
+
+// GitHub, described once: every function is one request, and the rest of the
+// program never sees HTTP
+class github base http_service {
+    github() {
+        base_url("https://api.github.com");
+        header("Accept", "application/vnd.github+json");
+        timeout(10000);
+        retry(2, 300);                                  // again when there is no answer, or GitHub is busy
+    }
+
+    def repo(owner: string, name: string) : repo? {
+        return GET_or_null<repo>("/repos/{owner}/{name}") { path("owner", owner); path("name", name); };
+    }
+
+    def user(login: string) : owner {
+        return GET<owner>("/users/{login}") { path("login", login); };
+    }
+
+    def repos(login: string, count: _int64) : list<repo> {
+        return GET<list<repo> >("/users/{login}/repos") {
+            path("login", login);
+            query("per_page", count);
+            query("sort", "updated");
+        };
+    }
+}
+
+def main() {
+    try {
+        // ---- one request, in one line
+        answer := http.GET("https://api.github.com/repos/torvalds/linux") {
+            it.header("Accept", "application/vnd.github+json");
+            it.timeout(10000);
+        };
+        println("GET /repos/torvalds/linux: " + answer.status + " " + answer.reason);
+        if(answer.ok()) {
+            found := answer.json();
+            println("    " + found.string_or("full_name", "?") + ": " + found.string_or("description", ""));
+        }
+
+        // ---- the same server as a service: objects come back
+        hub := new github();
+
+        linux := hub.repo("torvalds", "linux");
+        if(linux != null) {
+            println(linux!!.full_name + " is written in " + linux!!.language
+                + " and has " + linux!!.stargazers_count + " stars, " + linux!!.forks_count + " forks");
+        }
+
+        if(hub.repo("torvalds", "no-such-repository-here") == null) {
+            println("torvalds/no-such-repository-here: GitHub has none (404 is a null here, not an exception)");
+        }
+
+        who := hub.user("torvalds");
+        println(who.login + " (" + who.name + ") has " + who.public_repos + " public repositories; the last three changed:");
+        recent := hub.repos("torvalds", 3);
+        for(i : _int64 = 0; i < recent.size(); i++) {
+            println("    " + recent.at(i).full_name);
+        }
+    } catch(refused: http_status_exception) {
+        // GitHub answered, and not with "it worked": 403 when too many requests came from this address
+        println("GitHub said " + refused.status + ": " + refused.body_text());
+    } catch(silent: http_exception) {
+        // no answer at all: no network, an unknown host, a timeout
+        println("no answer from GitHub: " + silent.get_message());
+    }
+}

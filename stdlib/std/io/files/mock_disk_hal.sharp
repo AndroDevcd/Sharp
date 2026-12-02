@@ -1,0 +1,507 @@
+mod std.io;
+
+import (
+    platform
+)
+
+/**
+ * FILES KEPT IN MEMORY: a file_system for tests.
+ *
+ *      files := test_files();                  // std.testing: every `file` of this test is one of these
+ *
+ *      log := new logger("logs");              // the program's own code, as it is written
+ *      log.event("radio", "link up");
+ *
+ *      files.text("logs/today.log")            // what was written
+ *      files.has("logs/today.log")
+ *      files.paths()                           // every file there is, in the order they were first written
+ *
+ * Nothing touches the disk and nothing is left behind: the files are gone
+ * with the object.
+ *
+ * IT BEHAVES LIKE THE DISK, also where the disk says no - a stand-in that is
+ * kinder than the real thing hides the mistakes a test is there to find:
+ *
+ *      writing into a folder that does not exist fails       (make it: file.mkdirs())
+ *      reading a file that is not there gives nothing
+ *      a folder that holds something is not deleted
+ *
+ * The folder a relative path starts from is "/memory", and it exists.
+ *
+ * WHAT IS ALREADY THERE, for code that reads:
+ *
+ *      files.put("settings/app.json", "{ }");  // the folders on the way are made too
+ *
+ * MAKING IT GO WRONG, for the code that must survive it:
+ *
+ *      files.fail_writes();        // from now on nothing can be written, created, renamed or deleted
+ *      files.fail_reads();         // from now on every read gives nothing
+ *      files.stop_failing();       // both off
+ *
+ * A path is the same file however it is written: "logs/a.log", "logs\\a.log",
+ * "./logs/a.log", "logs/../logs/a.log" and "/memory/logs/a.log" name one file.
+ */
+class mock_disk_hal : file_system {
+    private static const start_folder : string = "/memory";
+
+    // the files, in the order they were first written: path, content, time changed (same position)
+    private names : list<string> = new list<string>();
+    private contents : list<string> = new list<string>();
+    private changed : list<long> = new list<long>();
+    private folders : list<string> = new list<string>();
+
+    private writes_fail : bool = false;
+    private reads_fail : bool = false;
+    private ticks : _int64 = 0;         // a clock of its own: each change is one later than the last
+
+    mock_disk_hal() {
+        folders.add("/");
+        folders.add(start_folder);
+    }
+
+    // ------------------------------------------------------------------
+    //  what a test asks
+    // ------------------------------------------------------------------
+
+    /** what is in the file. Throws io_exception, with the files there are, when it was never written. */
+    def text(file_path: string) : string {
+        at : _int64 = place_of(key(file_path));
+        if(at < 0) {
+            throw new io_exception("no file `" + file_path + "` was written. The files there are: " + listed());
+        }
+        return contents.at(at);
+    }
+
+    /** is there such a file? */
+    def has(file_path: string) : bool {
+        return place_of(key(file_path)) >= 0;
+    }
+
+    /** is there such a folder? */
+    def has_folder(file_path: string) : bool {
+        return folders.contains(key(file_path));
+    }
+
+    /** every file there is, in the order they were first written (a path below the start folder is given without it) */
+    def paths() : list<string> {
+        found := new list<string>();
+        for(i : _int64 = 0; i < names.size(); i++) { found.add(shown(names.at(i))); }
+        return found;
+    }
+
+    /** a file that is "already there": its content, and every folder on the way to it */
+    def put(file_path: string, content: string) : self {
+        name : string = key(file_path);
+        make_folders(parent_of(name));
+        store(name, content);
+        return self;
+    }
+
+    /** a folder that is "already there", with the folders on the way to it */
+    def put_folder(file_path: string) : self {
+        make_folders(key(file_path));
+        return self;
+    }
+
+    /** from now on nothing can be written, created, renamed or deleted: a full disk, a read-only card */
+    def fail_writes() : self { writes_fail = true; return self; }
+
+    /** from now on every read gives nothing */
+    def fail_reads() : self { reads_fail = true; return self; }
+
+    /** fail_writes and fail_reads are both off again: reading and writing go through */
+    def stop_failing() : self { writes_fail = false; reads_fail = false; return self; }
+
+    // ------------------------------------------------------------------
+    //  the file system (what each one means: file_natives)
+    // ------------------------------------------------------------------
+
+    override def read(file_path: string) : string? {
+        if(reads_fail) { return null; }
+        at : _int64 = place_of(key(file_path));
+        if(at < 0 || contents.at(at).size() == 0) { return null; }
+        return contents.at(at);
+    }
+
+    override def write(file_path: string, text: string) : decimal {
+        name : string = key(file_path);
+        if(writes_fail || folders.contains(name) || !folders.contains(parent_of(name))) { return 1; }
+        store(name, text);
+        return 0;
+    }
+
+    override def create(file_path: string) {
+        name : string = key(file_path);
+        if(writes_fail || folders.contains(name) || !folders.contains(parent_of(name))) { return; }
+        store(name, "");
+    }
+
+    override def delete_file(file_path: string) : decimal {
+        if(writes_fail) { return 1; }
+        at : _int64 = place_of(key(file_path));
+        if(at < 0) { return 1; }
+        names.remove_at(at);
+        contents.remove_at(at);
+        changed.remove_at(at);
+        return 0;
+    }
+
+    override def delete_directory(file_path: string) : decimal {
+        name : string = key(file_path);
+        if(writes_fail || name == "/" || !folders.contains(name) || holds_something(name)) { return 1; }
+        folders.remove(name);
+        return 0;
+    }
+
+    override def rename(from_path: string, to_path: string) : decimal {
+        from : string = key(from_path);
+        to : string = key(to_path);
+        if(writes_fail || !folders.contains(parent_of(to))) { return 1; }
+        at : _int64 = place_of(from);
+        if(at >= 0) {
+            content : string = contents.at(at);
+            names.remove_at(at);
+            contents.remove_at(at);
+            changed.remove_at(at);
+            store(to, content);
+            return 0;
+        }
+        if(!folders.contains(from)) { return 1; }
+
+        // a folder: it, and everything below it, gets the new start of its path
+        for(i : _int64 = 0; i < folders.size(); i++) {
+            if(is_at_or_below(folders.at(i), from)) { folders.put(i, to + rest_after(folders.at(i), from)); }
+        }
+        for(i : _int64 = 0; i < names.size(); i++) {
+            if(is_at_or_below(names.at(i), from)) { names.put(i, to + rest_after(names.at(i), from)); }
+        }
+        return 0;
+    }
+
+    override def size(file_path: string) : decimal {
+        at : _int64 = place_of(key(file_path));
+        if(at < 0) { return 0 - 1; }
+        return contents.at(at).size();
+    }
+
+    override def absolute(file_path: string) : string {
+        return key(file_path);
+    }
+
+    override def tree_files(dir_path: string) : string[]? {
+        dir : string = key(dir_path);
+        found := new list<string>();
+        for(i : _int64 = 0; i < names.size(); i++) {
+            name : string = names.at(i);
+            if(name == dir || !is_at_or_below(name, dir)) { continue; }
+            below : string = rest_after(name, dir);         // "/sub/file.txt"
+            if(has_hidden_part(below)) { continue; }         // (the runtime's call skips names that start with '.')
+            found.add(file_natives.join(dir_path, native_form(part_of(below, 1, below.size()))));
+        }
+        if(found.size() == 0) { return null; }
+        return found.to_array();
+    }
+
+    override def disk_space(which: decimal) : decimal {
+        return 1024 * 1024 * 1024;
+    }
+
+    override def attributes(file_path: string) : _int64 {
+        name : string = key(file_path);
+        bits : _int64 = 0;
+        if(folders.contains(name)) { bits = file_natives.exists_bit | file_natives.directory_bit; }
+        else if(place_of(name) >= 0) { bits = file_natives.exists_bit | file_natives.file_bit; }
+        if(bits != 0 && last_part_of(name).size() > 0 && last_part_of(name).data[0] == '.') { bits = bits | file_natives.hidden_bit; }
+        return bits;
+    }
+
+    override def can_access(file_path: string, access: _int64) : bool {
+        name : string = key(file_path);
+        if(!folders.contains(name) && place_of(name) < 0) { return false; }
+        if(access == file_natives.access_execute) { return false; }
+        if(access == file_natives.access_write && writes_fail) { return false; }
+        if(access == file_natives.access_read && reads_fail) { return false; }
+        return true;
+    }
+
+    override def set_permission(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64 {
+        name : string = key(file_path);
+        if(!folders.contains(name) && place_of(name) < 0) { return 0 - 1; }
+        return 0;
+    }
+
+    override def time_of(file_path: string, which: _int64) : _int64 {
+        at : _int64 = place_of(key(file_path));
+        if(at < 0) { return 0; }
+        return changed.at(at).value;
+    }
+
+    override def set_modified_time(file_path: string, time: _int64) : _int64 {
+        at : _int64 = place_of(key(file_path));
+        if(at < 0 || writes_fail) { return 0 - 1; }
+        changed.put(at, new long(time));
+        return time;
+    }
+
+    override def create_directory(file_path: string) : _int64 {
+        name : string = key(file_path);
+        if(writes_fail || folders.contains(name) || place_of(name) >= 0 || !folders.contains(parent_of(name))) { return 1; }
+        folders.add(name);
+        return 0;
+    }
+
+    override def current_directory() : string {
+        return native_form(start_folder);
+    }
+
+    override def open(file_path: string, mode: string) : open_file? {
+        name : string = key(file_path);
+        reads : bool = mode == "r" || mode == "r+" || mode == "w+" || mode == "a+";
+        writes : bool = mode != "r";
+        must_be_there : bool = mode == "r" || mode == "r+";
+        emptied : bool = mode == "w" || mode == "w+";
+        at_the_end : bool = mode == "a" || mode == "a+";
+
+        if(folders.contains(name)) { return null; }
+        there : bool = place_of(name) >= 0;
+        if(must_be_there && !there) { return null; }
+        if(mode == "r" && reads_fail) { return null; }
+        if(writes && (writes_fail || !folders.contains(parent_of(name)))) { return null; }
+        if(emptied || !there) { store(name, ""); }
+        return new mock_disk_stream_hal(self, name, reads, writes, at_the_end) as open_file;
+    }
+
+    /** (for an open stream) what the file at this key holds now; "" when it is gone */
+    def held(name: string) : string {
+        at : _int64 = place_of(name);
+        if(at < 0) { return ""; }
+        return contents.at(at);
+    }
+
+    /** (for an open stream) put `content` into the file at this key; false when writing fails */
+    def hold(name: string, content: string) : bool {
+        if(writes_fail) { return false; }
+        store(name, content);
+        return true;
+    }
+
+    /** (for an open stream) does reading fail now? */
+    def reading_fails() : bool { return reads_fail; }
+
+    // ------------------------------------------------------------------
+    //  inside
+    // ------------------------------------------------------------------
+
+    /**
+     * One spelling for every path: forward slashes, rooted, no slash at the
+     * end, and no "." or ".." on the way ("logs\\a.log" and "./logs/../logs/a.log"
+     * -> "/memory/logs/a.log"). A ".." takes the part before it away; at the
+     * top there is nothing to take, and it stays at the top.
+     */
+    private def key(file_path: string) : string {
+        letters : _int8[]? = file_path.data;
+        size : _int64 = sizeof(letters);
+        rooted : bool = size >= 1 && (letters!![0] == '/' || letters!![0] == 92);
+        drive : bool = size >= 2 && letters!![1] == ':';
+
+        // the parts between the slashes; a path that is not rooted starts in the start folder
+        parts := new list<string>();
+        if(!rooted && !drive) { parts.add(part_of(start_folder, 1, start_folder.size())); }
+        kept : _int64 = 0;              // how many parts a ".." cannot take away: the drive
+        if(drive) { kept = 1; }
+        start : _int64 = 0;
+        for(i : _int64 = 0; i <= size; i++) {
+            if(i < size && letters!![i] != '/' && letters!![i] != 92) { continue; }
+            part : string = part_of(file_path, start, i);
+            start = i + 1;
+            if(part.size() == 0 || part == ".") { continue; }
+            if(part == "..") {
+                if(parts.size() > kept) { parts.pop_last(); }
+                continue;
+            }
+            parts.add(part);
+        }
+        if(parts.size() == 0) { return "/"; }
+
+        buf := new char_buffer(size + 16);
+        for(i : _int64 = 0; i < parts.size(); i++) {
+            if(i > 0 || !drive) { buf.append_char('/'); }
+            buf.append(parts.at(i));
+        }
+        return buf.build();
+    }
+
+    /** a key as this system writes paths (its separator) */
+    private def native_form(name: string) : string {
+        return file_natives.normalize(name);
+    }
+
+    /** a key as a test reads it: without the start folder in front */
+    private def shown(name: string) : string {
+        if(is_at_or_below(name, start_folder) && name != start_folder) { return part_of(name, start_folder.size() + 1, name.size()); }
+        return name;
+    }
+
+    private def part_of(words: string, from: _int64, to: _int64) : string {
+        if(to <= from) { return ""; }
+        return new string(words.data!!, from, to);
+    }
+
+    /** the folder a key lies in ("/" for something at the top) */
+    private def parent_of(name: string) : string {
+        for(i : _int64 = name.size() - 1; i > 0; i--) {
+            if(name.data[i] == '/') { return part_of(name, 0, i); }
+        }
+        return "/";
+    }
+
+    private def last_part_of(name: string) : string {
+        for(i : _int64 = name.size() - 1; i >= 0; i--) {
+            if(name.data[i] == '/') { return part_of(name, i + 1, name.size()); }
+        }
+        return name;
+    }
+
+    /** is `name` the key `folder`, or something below it? */
+    private def is_at_or_below(name: string, folder: string) : bool {
+        if(name == folder) { return true; }
+        if(folder == "/") { return true; }
+        if(name.size() <= folder.size() || name.data[folder.size()] != '/') { return false; }
+        return part_of(name, 0, folder.size()) == folder;
+    }
+
+    /** what follows `folder` in a key at or below it: "/sub/a.txt", or "" */
+    private def rest_after(name: string, folder: string) : string {
+        if(folder == "/") { return name; }
+        return part_of(name, folder.size(), name.size());
+    }
+
+    /** does a part of "/sub/.git/a" start with a dot? */
+    private def has_hidden_part(below: string) : bool {
+        for(i : _int64 = 0; i + 1 < below.size(); i++) {
+            if(below.data[i] == '/' && below.data[i + 1] == '.') { return true; }
+        }
+        return false;
+    }
+
+    private def place_of(name: string) : _int64 {
+        for(i : _int64 = 0; i < names.size(); i++) {
+            if(names.at(i) == name) { return i; }
+        }
+        return 0 - 1;
+    }
+
+    private def holds_something(folder: string) : bool {
+        for(i : _int64 = 0; i < names.size(); i++) {
+            if(is_at_or_below(names.at(i), folder)) { return true; }
+        }
+        for(i : _int64 = 0; i < folders.size(); i++) {
+            if(folders.at(i) != folder && is_at_or_below(folders.at(i), folder)) { return true; }
+        }
+        return false;
+    }
+
+    private def store(name: string, content: string) {
+        ticks = ticks + 1;
+        at : _int64 = place_of(name);
+        if(at >= 0) {
+            contents.put(at, content);
+            changed.put(at, new long(ticks));
+            return;
+        }
+        names.add(name);
+        contents.add(content);
+        changed.add(new long(ticks));
+    }
+
+    private def make_folders(folder: string) {
+        if(folders.contains(folder)) { return; }
+        make_folders(parent_of(folder));
+        folders.add(folder);
+    }
+
+    private def listed() : string {
+        if(names.size() == 0) { return "(none)"; }
+        all : string = "";
+        for(i : _int64 = 0; i < names.size(); i++) {
+            if(i > 0) { all = all + ", "; }
+            all = all + shown(names.at(i));
+        }
+        return all;
+    }
+}
+
+/**
+ * An open stream of a file in memory (what file_stream gets under
+ * test_files()). It reads and writes the file's bytes at a place of its own,
+ * like a stream of the disk - and what it writes is in the file at once, so
+ * a test can look (`files.text(path)`) without the program closing anything.
+ */
+class mock_disk_stream_hal : open_file {
+    private files : mock_disk_hal;
+    private name : string;
+    private reads : bool;
+    private writes : bool;
+    private at_the_end : bool;          // "a": every write goes to the end, wherever the stream stands
+    private place : _int64 = 0;
+    private ended : bool = false;       // a read came back short
+    private closed : bool = false;
+
+    mock_disk_stream_hal(files: mock_disk_hal, name: string, reads: bool, writes: bool, at_the_end: bool) {
+        self->files = files;
+        self->name = name;
+        self->reads = reads;
+        self->writes = writes;
+        self->at_the_end = at_the_end;
+    }
+
+    override def read(into: _int8[], most: _int64) : _int64 {
+        if(closed || !reads || files.reading_fails()) { return 0 - 1; }
+        content : string = files.held(name);
+        got : _int64 = 0;
+        while(got < most && place < content.size()) {
+            into[got] = content.data[place];
+            got = got + 1;
+            place = place + 1;
+        }
+        if(got < most) { ended = true; }
+        return got;
+    }
+
+    override def write(from: _int8[], count: _int64) : _int64 {
+        if(closed || !writes) { return 0; }
+        content : string = files.held(name);
+        if(at_the_end) { place = content.size(); }
+
+        // what is there up to the place (a place beyond the end: 0 bytes in between), the new bytes, what follows them
+        made := new char_buffer(content.size() + count + 16);
+        for(i : _int64 = 0; i < place; i++) {
+            if(i < content.size()) { made.append_char(content.data[i]); }
+            else { made.append_char(0); }
+        }
+        for(i : _int64 = 0; i < count; i++) { made.append_char(from[i]); }
+        for(i : _int64 = place + count; i < content.size(); i++) { made.append_char(content.data[i]); }
+
+        if(!files.hold(name, made.build())) { return 0; }
+        place = place + count;
+        return count;
+    }
+
+    override def flush() { }
+
+    override def position() : _int64 { return place; }
+
+    override def move(offset: _int64, from: _int64) : bool {
+        to : _int64 = offset;
+        if(from == 1) { to = place + offset; }
+        if(from == 2) { to = files.held(name).size() + offset; }
+        if(to < 0) { return false; }
+        place = to;
+        ended = false;
+        return true;
+    }
+
+    override def at_end() : bool { return ended; }
+
+    override def close() { closed = true; }
+}

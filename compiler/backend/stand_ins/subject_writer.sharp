@@ -1,0 +1,192 @@
+mod backend.stand_ins;
+
+import (
+    std.io,
+    frontend.syntax.tree,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system
+)
+
+/**
+ * THE CLASSES WRITTEN FOR subject<T>(...)
+ *
+ *      class car {
+ *          inject front : wheel_set;
+ *          inject rear : wheel_set;
+ *          car(colour: string) { ... }
+ *      }
+ *      ride := subject<car>("red");
+ *
+ * Two things are written, each a unit of its own that is parsed like a file:
+ *
+ *   1. THE FILLERS, for car and for every class above it that injects
+ *      something - one function for each injected field that gets a mock:
+ *
+ *          stable class subject_fill_of_car {
+ *              static def fill_front(owner: object) : object? {
+ *                  return std.testing#subject_parts.take("cars#car.front", owner);
+ *              }
+ *          }
+ *
+ *      The compiler lets an injected field start with a call of its filler,
+ *      handing it the object being set up; when the filler gives nothing the
+ *      field gets what its definition gives, as `inject` always did
+ *      (backend/compiler/components/subject_fields.sharp finds the filler by
+ *      these names; finalizer/generation/setup/components.sharp is the
+ *      call). So while a subject is being made its fields take the mocks; a
+ *      car made the ordinary way - also one made WHILE the subject is, by
+ *      its constructor - is filled from the component. A program without
+ *      `subject<car>()` has no filler, and nothing about car changes.
+ *
+ *   2. THE MAKER - one function for each constructor of car:
+ *
+ *          stable class subject_of_car {
+ *              static def subject_made(colour: std#string) : cars#car {
+ *                  sharp_subject_parts := std.testing#subject_parts.begin();
+ *                  sharp_subject_parts.put("cars#car.front", cars#mock_of_wheel_set.mock_made());
+ *                  sharp_subject_parts.put("cars#car.rear", cars#mock_of_wheel_set.mock_made());
+ *                  sharp_subject_made : cars#car? = null;
+ *                  try { sharp_subject_made = new cars#car(colour); } finally { std.testing#subject_parts.end(sharp_subject_parts); }
+ *                  sharp_subject_parts.belongs_to(sharp_subject_made!!);
+ *                  return sharp_subject_made!!;
+ *              }
+ *          }
+ *
+ *      A class with type parameters gets a maker with the same ones
+ *      (`subject_of_store<t>`), and its fields' mocks their type arguments.
+ *
+ * `subject_parts` is the library's half (stdlib std/testing/subject.sharp).
+ *
+ * WHICH FIELDS: `inject name : type;`, not `static`, where the type is an
+ * interface or a class - also one that may be null, or with type arguments.
+ * What keeps its definition, untouched: a VALUE - a type of the module `std`
+ * itself (text, the number classes, list, hash_map), an enum, an array, a
+ * function value, a type parameter.
+ */
+
+/** the class or interface an injected field gets a mock of; null for a field that keeps its definition */
+def class_to_mock_for(field: sharp_field) : sharp_class? {
+    if(field.value_type == null) { return null; }
+    named : sharp_class? = class_named_by(field.value_type!!);
+    if(named == null) { return null; }
+    if(named!!.kind != D_CLASS && named!!.kind != D_INTERFACE) { return null; }       // an enum
+    if(named!!.module.name == "std") { return null; }                              // a value of the language
+    return named;
+}
+
+/** `cars#mock_of_wheel_set.mock_made()`, with the type arguments the field's type has */
+def mock_made_for(prog: sharp_program, field: sharp_field, named: sharp_class) : string {
+    text := new string_builder(in_module(named.module, mock_class_name(named)));
+    type : resolved_type = field.value_type!!;
+    if(type.kind == RT_CLASS && type.class_of!!.is_instance()) {
+        text.append("<" + type.class_of!!.instance_key + ">");
+    } else if(type.kind != RT_CLASS && field.type != null && field.type!!.arguments.size() > 0) {
+        // `store<t>` in a class as written: the arguments as they are written
+        text.append("<");
+        for(i : _int64 = 0; i < field.type!!.arguments.size(); i++) {
+            if(i > 0) { text.append(", "); }
+            text.append(written_source(field.type!!.arguments.at(i)));
+        }
+        text.append(">");
+    }
+    text.append("." + mock_maker_name(prog, named) + "()");
+    return text.build();
+}
+
+/** is `wanted` among `classes`? */
+def is_class_among(classes: list<sharp_class>, wanted: sharp_class) : _int64 {
+    for(i : _int64 = 0; i < classes.size(); i++) {
+        if(classes.at(i) == wanted) { return 1; }
+    }
+    return 0;
+}
+
+/** what the units for one subject ask of the rest: the mocks of its fields */
+class subject_wants {
+    mocks := new list<sharp_class>();           // the classes and interfaces to mock ...
+    fields := new list<string>();               // ... and the field each is for: "`car.dial` injects a `gauge`"
+}
+
+/**
+ * The units for subject<T>() of the class `declared`: a filler for each
+ * class of its chain that has none yet (`fills_written` holds those that
+ * have), and its maker. `wants` gets the mocks its fields need. Null when it
+ * cannot be written, and `problem` says why.
+ */
+def subject_units_for(prog: sharp_program, declared: sharp_class, fills_written: list<sharp_class>, wants: subject_wants,
+                      problem: stand_in_problem) : list<source_unit>? {
+    made := new list<source_unit>();
+    levels : list<sharp_class> = class_and_above(prog, declared);
+
+    puts := new list<string>();         // `.put("key", <a mock>);` for each field that gets one
+    for(c : _int64 = 0; c < levels.size(); c++) {
+        level := levels.at(c);
+        owner : sharp_class = level.written;
+        fill := new string_builder("");
+        for(f : _int64 = 0; f < level.fields.size(); f++) {
+            field := level.fields.at(f);
+            if(field.inject_node < 0 || field.has(FLAG_STATIC)) { continue; }
+            named : sharp_class? = class_to_mock_for(field);
+            if(named == null) { continue; }
+
+            wants.mocks.add(named!!);
+            wants.fields.add("`" + owner.name + "." + field.name + "` injects a `" + field.value_type!!.to_text() + "`");
+
+            key : string = "\"" + owner.full_name() + "." + field.name + "\"";
+            puts.add(".put(" + key + ", " + mock_made_for(prog, field, named!!) + ");\n");
+            fill.append("    static def fill_" + field.name + "(owner: object) : object? {\n");
+            fill.append("        return " + TESTING + "subject_parts.take(" + key + ", owner);\n");
+            fill.append("    }\n");
+        }
+        if(fill.size() == 0 || is_class_among(fills_written, owner) == 1) { continue; }
+        fills_written.add(owner);
+
+        text := new string_builder("");
+        text.append(module_line(owner.module));
+        text.append("/** written by the compiler for the injected fields of `" + owner.name
+                    + "`, a class made with subject<...>() (compiler backend/stand_ins/subject_writer.sharp) */\n");
+        text.append("stable class " + fill_class_name(owner) + " {\n");
+        text.append(fill.build());
+        text.append("}\n");
+        made.add(written_unit("the injected fields of " + owner.name + " for subject<" + declared.written.name + "> written for "
+                              + owner.unit.file, text.build()));
+    }
+
+    // the maker: one function for each constructor code outside can call
+    itself : string = class_as_written(declared);
+    text := new string_builder("");
+    text.append(module_line(declared.module));
+    text.append("/** written by the compiler for subject<" + declared.written.name + ">() (compiler backend/stand_ins/subject_writer.sharp) */\n");
+    text.append("stable class " + subject_class_name(declared) + type_parameters_declared(declared) + " {\n");
+    written : _int64 = 0;
+    for(k : _int64 = 0; k < declared.constructors.size(); k++) {
+        constructor := declared.constructors.at(k);
+        if(constructor.kind != D_CONSTRUCTOR || constructor.has(FLAG_PRIVATE) || constructor.has(FLAG_PROTECTED)) { continue; }
+        written++;
+        // (the two locals have names no parameter of this constructor has)
+        parts : string = name_no_parameter_has(constructor, "sharp_subject_parts");
+        subject : string = name_no_parameter_has(constructor, "sharp_subject_made");
+        text.append("    static def subject_made(" + parameters_source(constructor) + ") : " + itself + " {\n");
+        text.append("        " + parts + " := " + TESTING + "subject_parts.begin();\n");
+        for(p : _int64 = 0; p < puts.size(); p++) {
+            text.append("        " + parts + puts.at(p));
+        }
+        text.append("        " + subject + " : " + itself + "? = null;\n");
+        text.append("        try {\n");
+        text.append("            " + subject + " = new " + itself + "(" + parameters_handed_on(constructor) + ");\n");
+        text.append("        } finally {\n");
+        text.append("            " + TESTING + "subject_parts.end(" + parts + ");\n");
+        text.append("        }\n");
+        text.append("        " + parts + ".belongs_to(" + subject + "!!);\n");
+        text.append("        return " + subject + "!!;\n");
+        text.append("    }\n");
+    }
+    text.append("}\n");
+    if(written == 0) {
+        problem.why = "`" + declared.written.name + "` has no constructor that code outside the class can call";
+        return null;
+    }
+    made.add(written_unit("subject<" + declared.written.name + "> written for " + declared.unit.file, text.build()));
+    return made;
+}

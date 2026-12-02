@@ -8,7 +8,8 @@ import (
     backend.types.typed_tree,
     backend.finalizer.ir,
     backend.finalizer.layout,
-    backend.finalizer.generation
+    backend.finalizer.generation,
+    backend.finalizer.generation.calls
 )
 
 /**
@@ -37,9 +38,10 @@ import (
 def converted(g: generator, value: _int64, how: conversion, at: bound_expression) : _int64 {
     kind : _int64 = how.kind;
     if(kind == CONV_IDENTITY || kind == CONV_TO_NULLABLE || kind == CONV_NULL || kind == CONV_UPCAST
-       || kind == CONV_TO_OBJECT || kind == CONV_RESULT_IGNORED) {
+       || kind == CONV_TO_OBJECT) {
         return value;
     }
+    if(kind == CONV_RESULT_IGNORED) { return result_dropped(g, value, how, at); }
     if(kind == CONV_NUMERIC) { return numeric_conversion(g, value, how.from, how.to); }
     if(kind == CONV_DOWNCAST) {
         if(how.checked == 0) { return value; }
@@ -53,6 +55,19 @@ def converted(g: generator, value: _int64, how: conversion, at: bound_expression
         // compiler refuses a list of function values altogether: "cast expression of type `*()(int)[]`
         // not allowed"; analysis here accepts it, backend.md D10.)
         if(to.kind == RT_FUNCTION && to.is_array == 1) { return value; }
+        // `x as shape?`: null is a `shape?`. The VM's cast tests an OBJECT, and throws for null - so a
+        // cast to a type that may be null steps over the test when there is no object. (`x as shape`
+        // still throws for null: null is not a shape.)
+        past : _int64 = 0 - 1;
+        if(to.is_nullable == 1) {
+            past = g.b.new_label();
+            missing : _int64 = g.b.temp(SLOT_INT);
+            test := g.b.emit(IR_IS_NULL);
+            test.target = missing;
+            test.first = value;
+            g.b.jump_if(missing, past);
+            g.b.release(missing);
+        }
         cast := g.b.emit(IR_CAST);
         cast.first = value;
         if(to.is_array == 1 && to.kind == RT_INTEGER) {
@@ -72,6 +87,7 @@ def converted(g: generator, value: _int64, how: conversion, at: bound_expression
         } else {
             g.stop("a cast to `" + to.to_text() + "`", at.unit, at.node);
         }
+        if(past >= 0) { g.b.place(past); }
         return value;
     }
     if(kind == CONV_UNBOX) {
@@ -80,6 +96,18 @@ def converted(g: generator, value: _int64, how: conversion, at: bound_expression
         g.b.get_field(target, value, how.field!!);
         g.b.release(value);
         return target;
+    }
+    if(kind == CONV_BOX) {
+        // a number becomes a number that may be null: an object of the library is made and given
+        // the number (no constructor runs: the object is its one field)
+        if(how.field == null || how.field!!.owner == null) { g.stop("a number to a number that may be null", at.unit, at.node); }
+        inner : _int64 = value;
+        if(how.inner != null) { inner = converted(g, value, how.inner!!, at); }
+        made : _int64 = g.b.temp(SLOT_REF);
+        g.b.new_object(made, how.field!!.owner!!);
+        g.b.set_field(made, how.field!!, inner, narrowing_of(how.field!!.value_type));
+        g.b.release(inner);
+        return made;
     }
     if(kind == CONV_CONSTRUCT) {
         if(how.function == null || how.function!!.owner == null) { g.stop("a conversion through a constructor", at.unit, at.node); }

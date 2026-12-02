@@ -1,0 +1,851 @@
+mod std.net;
+
+import ( std.io, std.data )
+
+/**
+ * SOCKETS FOR TESTS: the test plays the other side of a connection, a
+ * datagram or a web socket. (HTTP is in mock_network_hal.sharp; all of it
+ * starts at `net := test_network();`, std.testing.)
+ *
+ * A CONNECTION (tcp_socket, and tls_socket: nothing is encrypted for a pretend server)
+ *
+ *      radio := net.tcp("192.168.4.1", 9000);                      // a pretend server there: a mock_tcp_server
+ *      radio.on_connect { it.respond.text("READY\n"); };           // the program connected
+ *      radio.on_line { it.respond.text("OK " + it.request.text() + "\n"); };     // it sent a line
+ *
+ *      link := tcp_socket.connect("192.168.4.1", 9000);            // the program's own code, unchanged
+ *      link.read_line()                                            // "READY"
+ *      link.write_text("ARM\n");
+ *      link.read_line()                                            // "OK ARM"
+ *
+ *      radio.respond.text("LOW BATTERY\n");                        // said to the program now, unasked
+ *      radio.received_text()                                       // everything the program sent: "ARM\n"
+ *
+ * DATAGRAMS (udp_socket)
+ *
+ *      beacon := net.udp("192.168.1.20", 9000);                    // a mock_udp_server
+ *      beacon.on_datagram { it.respond.text("pong"); };            // answers the socket that sent it
+ *      beacon.to(9001).text("who is there?");                      // a datagram to the program's socket on port 9001
+ *      beacon.received()                                           // the datagrams the program sent it
+ *
+ * A WEB SOCKET (web_socket) is a route of a pretend HTTP server
+ *
+ *      hub := net.server("wss://chat.example");
+ *      live := hub.socket("/room/{id}");                           // a mock_web_socket_server
+ *      live.on_connect { it.respond.text("welcome to room " + it.request.path("id")); };
+ *      live.on_message { it.respond.text("you said: " + it.request.text()); };
+ *      live.respond.text("news");                                  // to every program connected now, unasked
+ *      live.received()                                             // the messages the program sent
+ *
+ * IN EVERY BLOCK `it` has the two sides an HTTP route has:
+ *      it.request      what the program sent:  .text() .bytes() .size()
+ *      it.respond      what it gets back:      .text("...") .bytes(data)
+ *                      or what goes wrong:     .close()    the other side closes: the program reads "closed"
+ *                                              .drop()     the connection breaks: socket_exception
+ *
+ * A block runs here and now, on the thread of the program that sent
+ * something, so the next line of the test can check what came of it. A read
+ * waits like a real one - for what the test's server says, the socket's
+ * timeout, or the other side closing; a read with no timeout that nothing
+ * ever comes for gives up after five seconds (socket_timeout) instead of
+ * hanging the test.
+ *
+ * WHAT THE TEST SAID NOTHING ABOUT - a connection or a datagram to an
+ * address with no pretend server - fails the test with the line to write.
+ * `radio.refuse()` says "nothing listens here"; `net.offline()` cuts all of it.
+ *
+ * THIS MACHINE'S OWN ADDRESS (127.0.0.1, localhost): a connection there goes
+ * out for real unless the test made a pretend server at that port, so a
+ * program that is a server itself is tested as ever. Datagrams between two
+ * sockets of the program are carried in memory.
+ *
+ * These classes are for tests only: tcp_socket, udp_socket and web_socket
+ * have none of their words.
+ */
+
+/** `it` in a block of a pretend socket server: what the program sent, and what it gets back */
+class mock_socket_exchange {
+    request : mock_socket_request;
+    respond : mock_socket_response;
+
+    mock_socket_exchange(request: mock_socket_request, respond: mock_socket_response) {
+        self->request = request;
+        self->respond = respond;
+    }
+}
+
+/**
+ * WHAT THE PROGRAM SENT to a pretend socket server: the bytes of one write
+ * (on_data), one line (on_line), one datagram (on_datagram), one message
+ * (on_message). In on_connect it is empty - and for a web socket it has the
+ * opening request: path("id"), query("q"), header("Authorization").
+ */
+class mock_socket_request {
+    private data : _int8[];
+    private from_host : string;
+    private from_port : _int64;
+    private opening : mock_http_request?;
+
+    mock_socket_request(data: _int8[], from_host: string, from_port: _int64, opening: mock_http_request?) {
+        self->data = data;
+        self->from_host = from_host;
+        self->from_port = from_port;
+        self->opening = opening;
+    }
+
+    def text() : string {
+        if(sizeof(data) == 0) { return ""; }
+        return new string(data, 0, sizeof(data));
+    }
+
+    def bytes() : _int8[] { return data; }
+    def size() : _int64 { return sizeof(data); }
+
+    /** a datagram: the port of the program's socket that sent it */
+    def port() : _int64 { return from_port; }
+
+    /** a web socket: the path it was opened at ("" for the others) */
+    def path() : string {
+        if(opening == null) { return ""; }
+        return opening!!.path();
+    }
+
+    /** a web socket: what stood at {name} of the route */
+    def path(name: string) : string {
+        if(opening == null) { throw new illegal_state_exception("path(\"" + name + "\"): only a web socket is opened at a path"); }
+        return opening!!.path(name);
+    }
+
+    /** a web socket: ?name=value of the address it was opened at; null when it has none */
+    def query(name: string) : string? {
+        if(opening == null) { return null; }
+        return opening!!.query(name);
+    }
+
+    /** a web socket: a header of its opening request; null when it has none of that name */
+    def header(name: string) : string? {
+        if(opening == null) { return null; }
+        return opening!!.header(name);
+    }
+}
+
+/**
+ * WHAT THE PROGRAM GETS BACK from a pretend socket server: `it.respond` in a
+ * block, and `server.respond` to say something unasked.
+ */
+class mock_socket_response {
+    private to : mock_reply;
+
+    mock_socket_response(to: mock_reply) {
+        self->to = to;
+    }
+
+    /** a text: bytes on a connection, one datagram, one text message of a web socket */
+    def text(value: string) : self {
+        if(sizeof(value.data) == 0) { to.say(new _int8[0], true); }
+        else { to.say(value.data!!, true); }
+        return self;
+    }
+
+    /** bytes: on a connection, as one datagram, as one message of bytes */
+    def bytes(data: _int8[]?) : self {
+        if(data == null) { to.say(new _int8[0], false); }
+        else { to.say(data!!, false); }
+        return self;
+    }
+
+    /** the other side closes: the program reads "closed" (a web socket gets a goodbye first) */
+    def close() { to.hang_up(); }
+
+    /** the connection breaks: the program's next read or write throws socket_exception */
+    def drop() { to.break_off(); }
+}
+
+// ======================================================================== a pretend server for connections
+
+/** A PRETEND SERVER FOR CONNECTIONS: net.tcp(host, port) gives it (the top of this file shows it used) */
+class mock_tcp_server {
+    private state : mock_tcp_state;
+
+    /** say something to the program now, unasked: radio.respond.text("LOW BATTERY\n") - to every connection that is open */
+    respond : mock_socket_response;
+
+    mock_tcp_server(state: mock_tcp_state) {
+        self->state = state;
+        respond = new mock_socket_response(new mock_everyone(state.links) as mock_reply);
+    }
+
+    /** runs when the program connects */
+    def on_connect(handler: (mock_socket_exchange)()) { state.connected = new mock_socket_handler(handler); }
+
+    /** runs for each write of the program, with the bytes of it */
+    def on_data(handler: (mock_socket_exchange)()) { state.data = new mock_socket_handler(handler); }
+
+    /** runs for each line the program sends (the text up to a "\n", without it and without a "\r" before it) */
+    def on_line(handler: (mock_socket_exchange)()) { state.line = new mock_socket_handler(handler); }
+
+    /** nothing listens here: the program's connect throws socket_exception */
+    def refuse() : self { state.refused = true; return self; }
+
+    /** everything the program sent so far */
+    def received() : _int8[] { return state.all.to_array() ?: new _int8[0]; }
+
+    def received_text() : string {
+        bytes := received();
+        if(sizeof(bytes) == 0) { return ""; }
+        return new string(bytes, 0, sizeof(bytes));
+    }
+
+    /** the whole lines the program sent so far */
+    def received_lines() : list<string> {
+        all := new list<string>();
+        all.add_all(state.lines);
+        return all;
+    }
+
+    /** how many connections of the program are open now */
+    def connections() : _int64 { return state.links.size(); }
+}
+
+/** (between a mock_tcp_server and the network) its blocks, its connections and what came */
+class mock_tcp_state : mock_socket_peer {
+    host : string;
+    port : _int64;
+    connected : mock_socket_handler?;
+    data : mock_socket_handler?;
+    line : mock_socket_handler?;
+    refused : bool = false;
+    links : list<mock_reply> = new list<mock_reply>();
+    all : byte_buffer = new byte_buffer();
+    lines : list<string> = new list<string>();
+    private partial : char_buffer = new char_buffer();
+
+    mock_tcp_state(host: string, port: _int64) {
+        self->host = host;
+        self->port = port;
+    }
+
+    def joined(link: mock_socket) {
+        links.add(link as mock_reply);
+        if(connected != null) { connected!!.call(new _int8[0], link as mock_reply, 0, null); }
+    }
+
+    override def got(link: mock_socket, sent: _int8[]) {
+        all.put_bytes(sent);
+        if(data != null) { data!!.call(sent, link as mock_reply, 0, null); }
+        for(i : _int64 = 0; i < sizeof(sent); i++) {
+            if(sent[i] != '\n') { partial.append_char(sent[i]); continue; }
+            whole : string = partial.build();
+            partial = new char_buffer();
+            if(io_strings.ends_with(whole, "\r")) { whole = io_strings.slice(whole, 0, sizeof(whole.data) - 1); }
+            lines.add(whole);
+            if(line != null) {
+                bytes : _int8[] = new _int8[0];
+                if(sizeof(whole.data) > 0) { bytes = whole.data!!; }
+                line!!.call(bytes, link as mock_reply, 0, null);
+            }
+        }
+    }
+
+    override def gone(link: mock_socket) {
+        links.remove(link as mock_reply);
+    }
+}
+
+// ======================================================================== a pretend server for datagrams
+
+/** A PRETEND SERVER FOR DATAGRAMS: net.udp(host, port) gives it (the top of this file shows it used) */
+class mock_udp_server {
+    private state : mock_udp_state;
+    private registry : mock_socket_registry;
+
+    mock_udp_server(state: mock_udp_state, registry: mock_socket_registry) {
+        self->state = state;
+        self->registry = registry;
+    }
+
+    /** runs for each datagram the program sends here; it.respond answers the socket that sent it */
+    def on_datagram(handler: (mock_socket_exchange)()) { state.handler = new mock_socket_handler(handler); }
+
+    /** a datagram from here to the program's socket on `port`, unasked: beacon.to(9001).text("who is there?") */
+    def to(port: _int64) : mock_socket_response {
+        target : mock_datagrams? = registry.bound(port);
+        if(target == null) {
+            throw new illegal_state_exception("to(" + port + "): no socket of the program has port " + port + " (udp_socket.bind(" + port + ") was not called yet)");
+        }
+        return new mock_socket_response(new mock_udp_reply(target!!, state.host, state.port) as mock_reply);
+    }
+
+    /** the datagrams the program sent here, in order */
+    def received() : list<datagram> {
+        all := new list<datagram>();
+        all.add_all(state.got);
+        return all;
+    }
+}
+
+/** (between a mock_udp_server and the network) */
+class mock_udp_state {
+    host : string;
+    port : _int64;
+    handler : mock_socket_handler?;
+    got : list<datagram> = new list<datagram>();
+
+    mock_udp_state(host: string, port: _int64) {
+        self->host = host;
+        self->port = port;
+    }
+}
+
+// ======================================================================== a pretend server for web sockets
+
+/** A PRETEND WEB SOCKET: hub.socket(route) of a pretend HTTP server gives it (the top of this file shows it used) */
+class mock_web_socket_server {
+    private state : mock_web_socket_state;
+
+    /** send a message to the program now, unasked: live.respond.text("news") - to every web socket that is open */
+    respond : mock_socket_response;
+
+    mock_web_socket_server(state: mock_web_socket_state) {
+        self->state = state;
+        respond = new mock_socket_response(new mock_everyone(state.links) as mock_reply);
+    }
+
+    /** runs when the program opens a web socket here; it.request has the path, the query and the headers it opened with */
+    def on_connect(handler: (mock_socket_exchange)()) { state.connected = new mock_socket_handler(handler); }
+
+    /** runs for each message the program sends */
+    def on_message(handler: (mock_socket_exchange)()) { state.message = new mock_socket_handler(handler); }
+
+    /** the messages the program sent, in order */
+    def received() : list<web_message> {
+        all := new list<web_message>();
+        all.add_all(state.got);
+        return all;
+    }
+
+    /** how many web sockets of the program are open here now */
+    def connections() : _int64 { return state.links.size(); }
+}
+
+/** (between a mock_web_socket_server and the network) */
+class mock_web_socket_state {
+    host : string;
+    port : _int64;
+    prefix : string;
+    route : mock_http_route;
+    connected : mock_socket_handler?;
+    message : mock_socket_handler?;
+    links : list<mock_reply> = new list<mock_reply>();
+    got : list<web_message> = new list<web_message>();
+
+    mock_web_socket_state(host: string, port: _int64, prefix: string, written: string) {
+        self->host = host;
+        self->port = port;
+        self->prefix = prefix;
+        route = new mock_http_route("GET", written);
+    }
+}
+
+// ======================================================================== the plumbing
+
+/** (plumbing) where a mock_socket_response goes: one connection, one datagram socket, or every connection of a server */
+interface mock_reply {
+    def say(data: _int8[], textual: bool);
+    def hang_up();
+    def break_off();
+}
+
+/** (plumbing) who is at the other end of a pretend connection */
+interface mock_socket_peer {
+    def got(link: mock_socket, sent: _int8[]);
+    def gone(link: mock_socket);
+}
+
+/** (plumbing) a block of a pretend socket server */
+class mock_socket_handler {
+    run : (mock_socket_exchange)();
+
+    mock_socket_handler(run: (mock_socket_exchange)()) {
+        self->run = run;
+    }
+
+    def call(sent: _int8[], to: mock_reply, from_port: _int64, opening: mock_http_request?) {
+        block := run;
+        block(new mock_socket_exchange(new mock_socket_request(sent, "127.0.0.1", from_port, opening), new mock_socket_response(to)));
+    }
+}
+
+/** (plumbing) every open connection of a server at once */
+class mock_everyone : mock_reply {
+    private links : list<mock_reply>;
+
+    mock_everyone(links: list<mock_reply>) {
+        self->links = links;
+    }
+
+    private def open_ones() : list<mock_reply> {
+        if(links.size() == 0) {
+            throw new illegal_state_exception("respond: the program has no connection open to this pretend server (it has not connected yet, or closed)");
+        }
+        now := new list<mock_reply>();
+        now.add_all(links);
+        return now;
+    }
+
+    override def say(data: _int8[], textual: bool) {
+        now := open_ones();
+        for(i : _int64 = 0; i < now.size(); i++) { now.at(i).say(data, textual); }
+    }
+
+    override def hang_up() {
+        now := open_ones();
+        for(i : _int64 = 0; i < now.size(); i++) { now.at(i).hang_up(); }
+    }
+
+    override def break_off() {
+        now := open_ones();
+        for(i : _int64 = 0; i < now.size(); i++) { now.at(i).break_off(); }
+    }
+}
+
+/**
+ * (plumbing) THE PROGRAM'S END of a pretend connection: what tcp_socket
+ * gets from a test's network. What the program writes goes to the pretend
+ * server's blocks at once; what they say waits here to be read.
+ */
+class mock_socket : open_socket, mock_reply {
+    private peer : mock_socket_peer;
+    private held : _int8[] = new _int8[0];      // said by the other side and not read yet ...
+    private at : _int64 = 0;                    // ... from here on
+    private ended : bool = false;               // the other side closed
+    private broken : bool = false;              // the connection broke
+    private closed : bool = false;              // the program closed its end
+    private patience : _int64 = 0;
+
+    /** a read without a timeout gives up after this many milliseconds: a test must not hang */
+    static const MOST_WAIT : _int64 = 5000;
+
+    mock_socket(peer: mock_socket_peer) {
+        self->peer = peer;
+    }
+
+    override def system_handle() : _int64 { return 0 - 1; }
+
+    override def set_timeout(milliseconds: _int64) { patience = milliseconds; }
+
+    override def read(most: _int64) : _int8[] {
+        waited : _int64 = 0;
+        while(true) {
+            lock(self) {
+                if(at < sizeof(held)) {
+                    count : _int64 = sizeof(held) - at;
+                    if(count > most) { count = most; }
+                    part : _int8[] = copy(held, at, at + count)!!;
+                    at = at + count;
+                    return part;
+                }
+                if(broken) { throw new socket_exception("the read failed: the other side broke the connection"); }
+                if(ended || closed) { return new _int8[0]; }
+            }
+            if(patience > 0 && waited >= patience) { throw new socket_timeout("the read took longer than the socket's timeout"); }
+            if(patience <= 0 && waited >= MOST_WAIT) {
+                throw new socket_timeout("the read waited " + MOST_WAIT + " ms and the test's pretend server said nothing (it.respond.text(...) in one of its blocks, or server.respond.text(...))");
+            }
+            thread.sleep(1);
+            waited++;
+        }
+        return new _int8[0];
+    }
+
+    override def write(data: _int8[], count: _int64) : _int64 {
+        if(broken) { throw new socket_exception("the write failed: the other side broke the connection"); }
+        if(ended) { throw new socket_exception("the write failed: the other side closed the connection"); }
+        if(count < 1) { return 0; }
+        peer.got(self, copy(data, 0, count)!!);
+        return count;
+    }
+
+    override def close() {
+        if(closed) { return; }
+        closed = true;
+        peer.gone(self);
+    }
+
+    override def say(data: _int8[], textual: bool) {
+        if(sizeof(data) == 0) { return; }
+        lock(self) {
+            rest : _int64 = sizeof(held) - at;
+            whole := new _int8[rest + sizeof(data)];
+            for(i : _int64 = 0; i < rest; i++) { whole[i] = held[at + i]; }
+            for(i : _int64 = 0; i < sizeof(data); i++) { whole[rest + i] = data[i]; }
+            held = whole;
+            at = 0;
+        }
+    }
+
+    override def hang_up() {
+        if(ended) { return; }
+        ended = true;
+        peer.gone(self);
+    }
+
+    override def break_off() {
+        if(broken) { return; }
+        broken = true;
+        peer.gone(self);
+    }
+}
+
+/**
+ * (plumbing) THE PRETEND SERVER'S END of one web socket. The program's
+ * web_socket speaks the real protocol over a mock_socket; this end answers
+ * the opening request and reads and writes messages with web_socket's own
+ * code, so what the program sends and receives is framed as on the network.
+ */
+class mock_web_link : mock_socket_peer, mock_reply, connection {
+    private candidates : list<mock_web_socket_state>;
+    private where : string;                     // "chat.example:443", for messages
+    private socket : mock_socket?;
+    private state : mock_web_socket_state?;     // the route it was opened at; null before the opening request
+    private inbox : _int8[] = new _int8[0];     // bytes of the program not yet read by this end ...
+    private at : _int64 = 0;                    // ... from here on
+
+    mock_web_link(candidates: list<mock_web_socket_state>, where: string) {
+        self->candidates = candidates;
+        self->where = where;
+    }
+
+    def attach(socket: mock_socket) {
+        self->socket = socket;
+    }
+
+    // ---- the program wrote something
+    override def got(link: mock_socket, sent: _int8[]) {
+        if(state == null) { open_with(new string(sent, 0, sizeof(sent))); return; }
+        inbox = sent;
+        at = 0;
+        while(at < sizeof(inbox)) {
+            // (one message; a ping is answered inside; null: a goodbye, or nothing whole is left)
+            message : web_message? = web_socket.of_server(new http_line(self as connection, null, null, where)).receive();
+            if(message == null) { break; }
+            state!!.got.add(message!!);
+            if(state!!.message != null) { state!!.message!!.call(message!!.bytes(), self as mock_reply, 0, null); }
+        }
+    }
+
+    override def gone(link: mock_socket) {
+        if(state != null) { state!!.links.remove(self as mock_reply); }
+    }
+
+    /** the opening request: "GET /room/7?x=1 HTTP/1.1", its headers - answered as an http_server answers it */
+    private def open_with(asked: string) {
+        rows := io_strings.split(asked, '\n');
+        words := io_strings.split(io_strings.trim(rows.at(0)), ' ');
+        if(words.size() < 2) { throw new illegal_state_exception("a connection to " + where + " is a web socket's in this test, and what came is not its opening request"); }
+        target : string = words.at(1);
+        query : string = "";
+        mark : _int64 = io_strings.index_of(target, '?') as _int64;
+        if(mark >= 0) {
+            query = io_strings.slice_from(target, mark + 1);
+            target = io_strings.slice(target, 0, mark);
+        }
+        headers := new http_headers();
+        for(i : _int64 = 1; i < rows.size(); i++) {
+            row : string = io_strings.trim(rows.at(i));
+            colon : _int64 = io_strings.index_of(row, ':') as _int64;
+            if(colon > 0) { headers.add(io_strings.trim(io_strings.slice(row, 0, colon)), io_strings.trim(io_strings.slice_from(row, colon + 1))); }
+        }
+
+        names := new list<string>();
+        values := new list<string>();
+        path : string = target;
+        for(i : _int64 = 0; i < candidates.size(); i++) {
+            one := candidates.at(i);
+            inside : string = target;
+            if(sizeof(one.prefix.data) > 0) {
+                if(target != one.prefix && !io_strings.starts_with(target, one.prefix + "/")) { continue; }
+                inside = io_strings.slice_from(target, sizeof(one.prefix.data));
+            }
+            parts : list<string> = mock_http_route.parts_of(inside);
+            if(!one.route.fits(parts)) { continue; }
+            one.route.capture(parts, names, values);
+            path = inside;
+            state = one;
+            break;
+        }
+        if(state == null) {
+            throw new illegal_state_exception("the test did not say what a web socket at " + where + target + " does: the pretend server there has no socket route for it. "
+                + "Write, before the program connects:  live := hub.socket(\"" + target + "\");  live.on_message { it.respond.text(\"...\"); };");
+        }
+
+        key : string = headers.find_or("Sec-WebSocket-Key", "");
+        agreed : string = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
+            + web_socket.accept_for(key) + "\r\n\r\n";
+        socket!!.say(agreed.data!!, false);
+
+        state!!.links.add(self as mock_reply);
+        if(state!!.connected != null) {
+            opening := new mock_http_request("GET", path, query, headers, new _int8[0], names, values);
+            state!!.connected!!.call(new _int8[0], self as mock_reply, 0, opening);
+        }
+    }
+
+    // ---- this end as a connection, for web_socket's own code: it reads what the program wrote, and writes to the program
+    override def read(most: _int64) : _int8[] {
+        if(at >= sizeof(inbox)) { return new _int8[0]; }
+        count : _int64 = sizeof(inbox) - at;
+        if(count > most) { count = most; }
+        part : _int8[] = copy(inbox, at, at + count)!!;
+        at = at + count;
+        return part;
+    }
+
+    override def write(data: _int8[], count: _int64) : _int64 {
+        if(count > 0) { socket!!.say(copy(data, 0, count)!!, false); }
+        return count;
+    }
+
+    override def close() {
+        socket!!.hang_up();
+    }
+
+    // ---- what a block says to the program
+    override def say(data: _int8[], textual: bool) {
+        out := web_socket.of_server(new http_line(self as connection, null, null, where));
+        if(!textual) { out.send_bytes(data); }
+        else if(sizeof(data) == 0) { out.send(""); }
+        else { out.send(new string(data, 0, sizeof(data))); }
+    }
+
+    override def hang_up() {
+        web_socket.of_server(new http_line(self as connection, null, null, where)).close();
+    }
+
+    override def break_off() {
+        socket!!.break_off();
+    }
+}
+
+/** (plumbing) THE PROGRAM'S datagram socket in a test: what udp_socket gets from a test's network */
+class mock_datagrams : open_datagrams {
+    private registry : mock_socket_registry;
+    private number : _int64;
+    private waiting : list<datagram> = new list<datagram>();
+    private patience : _int64 = 0;
+    private live : bool = true;
+
+    mock_datagrams(registry: mock_socket_registry, number: _int64) {
+        self->registry = registry;
+        self->number = number;
+    }
+
+    override def port() : _int64 { return number; }
+    override def set_timeout(milliseconds: _int64) { patience = milliseconds; }
+    override def allow_broadcast() { }
+
+    override def send(host: string, port: _int64, data: _int8[]?) : _int64 {
+        bytes : _int8[] = new _int8[0];
+        if(data != null) { bytes = data!!; }
+        return registry.carry(self, host, port, bytes);
+    }
+
+    /** (for the network) a datagram arrives */
+    def deliver(one: datagram) {
+        lock(self) { waiting.add(one); }
+    }
+
+    override def receive() : datagram {
+        waited : _int64 = 0;
+        while(true) {
+            lock(self) {
+                if(waiting.size() > 0) {
+                    first := waiting.at(0);
+                    waiting.remove_at(0);
+                    return first;
+                }
+            }
+            if(!live) { throw new socket_exception("the socket was closed"); }
+            if(patience > 0 && waited >= patience) { throw new socket_timeout("no datagram came within the socket's timeout"); }
+            if(patience <= 0 && waited >= mock_socket.MOST_WAIT) {
+                throw new socket_timeout("receive() waited " + mock_socket.MOST_WAIT + " ms and the test sent no datagram (it.respond.text(...) in on_datagram, or server.to(" + number + ").text(...))");
+            }
+            thread.sleep(1);
+            waited++;
+        }
+        return new datagram(new _int8[0], "", 0);
+    }
+
+    override def close() {
+        if(!live) { return; }
+        live = false;
+        registry.unbound(self);
+    }
+}
+
+/** (plumbing) a datagram back to one socket of the program, as from a pretend server */
+class mock_udp_reply : mock_reply {
+    private to : mock_datagrams;
+    private host : string;
+    private port : _int64;
+
+    mock_udp_reply(to: mock_datagrams, host: string, port: _int64) {
+        self->to = to;
+        self->host = host;
+        self->port = port;
+    }
+
+    override def say(data: _int8[], textual: bool) { to.deliver(new datagram(data, host, port)); }
+    override def hang_up() { }              // (datagrams have no connection to close or break)
+    override def break_off() { }
+}
+
+/**
+ * (plumbing) THE PRETEND SOCKET SERVERS OF ONE TEST and the program's
+ * sockets that talk to them: mock_network_hal keeps one and hands the
+ * program's connections and datagram sockets out of it.
+ */
+class mock_socket_registry {
+    private tcp_states : list<mock_tcp_state> = new list<mock_tcp_state>();
+    private tcp_servers : list<mock_tcp_server> = new list<mock_tcp_server>();
+
+    private udp_states : list<mock_udp_state> = new list<mock_udp_state>();
+    private udp_servers : list<mock_udp_server> = new list<mock_udp_server>();
+
+    private web_states : list<mock_web_socket_state> = new list<mock_web_socket_state>();
+    private web_servers : list<mock_web_socket_server> = new list<mock_web_socket_server>();
+
+    private sockets : list<mock_datagrams> = new list<mock_datagrams>();
+    private next_port : _int64 = 50000;
+
+    /** no network at all (net.offline()) */
+    down : bool = false;
+
+    static def is_this_machine(host: string) : bool {
+        return host == "127.0.0.1" || io_strings.to_lower(host) == "localhost";
+    }
+
+    // ---- the pretend servers
+    def tcp(host: string, port: _int64) : mock_tcp_server {
+        name : string = io_strings.to_lower(host);
+        for(i : _int64 = 0; i < tcp_states.size(); i++) {
+            if(tcp_states.at(i).host == name && tcp_states.at(i).port == port) { return tcp_servers.at(i); }
+        }
+        state := new mock_tcp_state(name, port);
+        made := new mock_tcp_server(state);
+        tcp_states.add(state);
+        tcp_servers.add(made);
+        return made;
+    }
+
+    def udp(host: string, port: _int64) : mock_udp_server {
+        name : string = io_strings.to_lower(host);
+        for(i : _int64 = 0; i < udp_states.size(); i++) {
+            if(udp_states.at(i).host == name && udp_states.at(i).port == port) { return udp_servers.at(i); }
+        }
+        state := new mock_udp_state(name, port);
+        made := new mock_udp_server(state, self);
+        udp_states.add(state);
+        udp_servers.add(made);
+        return made;
+    }
+
+    def web(host: string, port: _int64, prefix: string, route: string) : mock_web_socket_server {
+        for(i : _int64 = 0; i < web_states.size(); i++) {
+            one := web_states.at(i);
+            if(one.host == host && one.port == port && one.prefix == prefix && one.route.written == route) { return web_servers.at(i); }
+        }
+        state := new mock_web_socket_state(host, port, prefix, route);
+        made := new mock_web_socket_server(state);
+        web_states.add(state);
+        web_servers.add(made);
+        return made;
+    }
+
+    // ---- the program connects
+    def connect(host: string, port: _int64) : open_socket {
+        name : string = io_strings.to_lower(host);
+        said : string = host + ":" + port;
+        if(down) { throw new socket_exception("could not connect to " + said + ": the network cannot be reached (the test said net.offline())"); }
+
+        for(i : _int64 = 0; i < tcp_states.size(); i++) {
+            state := tcp_states.at(i);
+            if(state.host != name || state.port != port) { continue; }
+            if(state.refused) { throw new socket_exception("could not connect to " + said + ": nothing is listening there: the connection was refused"); }
+            link := new mock_socket(state as mock_socket_peer);
+            state.joined(link);
+            return link as open_socket;
+        }
+
+        candidates := new list<mock_web_socket_state>();
+        for(i : _int64 = 0; i < web_states.size(); i++) {
+            if(web_states.at(i).host == name && web_states.at(i).port == port) { candidates.add(web_states.at(i)); }
+        }
+        if(candidates.size() > 0) {
+            end := new mock_web_link(candidates, said);
+            link := new mock_socket(end as mock_socket_peer);
+            end.attach(link);
+            return link as open_socket;
+        }
+
+        // this machine's own address: the program's own server, reached for real
+        if(is_this_machine(host)) { return socket_hal.connect(host, port); }
+
+        throw new illegal_state_exception("the test did not say who is at " + said + ". Write, before the program connects:  "
+            + "radio := net.tcp(\"" + host + "\", " + port + ");  radio.on_line { it.respond.text(\"...\\n\"); };"
+            + "   (a web socket: net.server(\"ws://" + said + "\").socket(\"/path\"))");
+    }
+
+    // ---- the program's datagram sockets
+    def datagrams(port: _int64, local_only: bool) : open_datagrams {
+        number : _int64 = port;
+        if(number == 0) {
+            next_port++;
+            number = next_port;
+        } else if(bound(number) != null) {
+            throw new socket_exception("could not take port " + port + ": the port is already in use");
+        }
+        made := new mock_datagrams(self, number);
+        sockets.add(made);
+        return made as open_datagrams;
+    }
+
+    /** the program's socket on that port; null when there is none */
+    def bound(port: _int64) : mock_datagrams? {
+        for(i : _int64 = 0; i < sockets.size(); i++) {
+            if(sockets.at(i).port() == port) { return sockets.at(i); }
+        }
+        return null;
+    }
+
+    def unbound(socket: mock_datagrams) {
+        sockets.remove(socket);
+    }
+
+    /** one datagram of the program on its way; the bytes sent */
+    def carry(from: mock_datagrams, host: string, port: _int64, data: _int8[]) : _int64 {
+        name : string = io_strings.to_lower(host);
+        said : string = host + ":" + port;
+        if(down) { throw new socket_exception("the datagram to " + said + " was not sent: the network cannot be reached (the test said net.offline())"); }
+
+        for(i : _int64 = 0; i < udp_states.size(); i++) {
+            state := udp_states.at(i);
+            if(state.host != name || state.port != port) { continue; }
+            state.got.add(new datagram(data, "127.0.0.1", from.port()));
+            if(state.handler != null) {
+                state.handler!!.call(data, new mock_udp_reply(from, state.host, state.port) as mock_reply, from.port(), null);
+            }
+            return sizeof(data);
+        }
+
+        // this machine's own address: another socket of the program, or nobody (a datagram to nobody is lost, as ever)
+        if(is_this_machine(host)) {
+            target : mock_datagrams? = bound(port);
+            if(target != null) { target!!.deliver(new datagram(data, "127.0.0.1", from.port())); }
+            return sizeof(data);
+        }
+
+        throw new illegal_state_exception("the test did not say who gets a datagram to " + said + ". Write, before it is sent:  "
+            + "beacon := net.udp(\"" + host + "\", " + port + ");  beacon.on_datagram { it.respond.text(\"...\"); };");
+    }
+}

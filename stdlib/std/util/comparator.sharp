@@ -33,9 +33,9 @@ class comparator<T> {
     //   2  compare the texts    text_key(a)    and  text_key(b)   (by character code)
     //   3  ask the comparator `inner`
     private kind : decimal = 0;
-    private compare_function : (T, T)(decimal);
-    private number_key : (T)(decimal);
-    private text_key : (T)(string);
+    private compare_function : (T, T)(decimal)?;        // (each null unless `kind` says it is the one used)
+    private number_key : (T)(decimal)?;
+    private text_key : (T)(string)?;
     private inner : comparator<T>?;
 
     /** 1: the result of primary() is negated */
@@ -99,17 +99,17 @@ class comparator<T> {
 
     private def primary(a: T, b: T): decimal {
         if(kind == 0) {
-            return compare_function(a, b);
+            return compare_function!!(a, b);
         }
         if(kind == 1) {
-            left : decimal = number_key(a);
-            right : decimal = number_key(b);
+            left : decimal = number_key!!(a);
+            right : decimal = number_key!!(b);
             if(left < right) return 0 - 1;
             if(left > right) return 1;
             return 0;
         }
         if(kind == 2) {
-            return compare_text(text_key(a), text_key(b));
+            return compare_text(text_key!!(a), text_key!!(b));
         }
         return inner!!.compare(a, b);
     }

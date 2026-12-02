@@ -22,6 +22,7 @@
 #include <queue>
 #include <chrono>
 #include <condition_variable>
+#include <atomic>
 #ifdef __linux__
 #include <sys/prctl.h>
 #endif
@@ -51,6 +52,20 @@ static std::vector<sharp_thread*> parkedThreads;
 
 /** fibers waiting for an object lock, by id (ids, not pointers: a waiter may be killed and freed) */
 static std::vector<uInt> lockWaiters;
+
+/**
+ * lockWaiters.size(), readable WITHOUT task_mutex: the end of every lock(x) { }
+ * block asks "is anybody waiting for a lock?" (sched_lock_released), and nearly
+ * always the answer is no. Taking task_mutex for that made every lock block of
+ * every thread queue behind the scheduler. Written only with task_mutex held.
+ *
+ * The two sides must not miss each other:
+ *   the waiter   (file_fiber):          count = size, then look at the lock again
+ *   the releaser (sched_lock_released): lock is free, then look at the count
+ * Each writes first and reads second, with a full memory barrier in between, so
+ * at least one of them sees what the other wrote.
+ */
+static std::atomic<size_t> lockWaiterCount { 0 };
 
 /** sleeping fibers ordered by wake time. Entries are never removed early: a stale
  *  entry (the fiber was woken, killed or re-delayed since) is ignored when it comes due. */
@@ -99,12 +114,37 @@ uInt sched_now_micros() {
 // Ready queues (task_mutex must be held)
 // ---------------------------------------------------------------------------------
 
+/**
+ * LOOKING BEFORE SLEEPING
+ * A thread with nothing to run does not go to sleep at once: for
+ * SCHED_LOOK_MICROS it stays awake and watches readyTicket, which counts every
+ * fiber put on a ready queue. While a thread is looking, a fiber that becomes
+ * ready is queued for it instead of being handed to a sleeping thread
+ * (enqueue_ready): no thread is woken through the operating system, which
+ * costs tens of microseconds and was most of the price of every mutex and
+ * channel hand-off between two coroutines.
+ *
+ * lookingThreads is guarded by task_mutex; readyTicket is read without it.
+ */
+#define SCHED_LOOK_MICROS 100
+static Int lookingThreads = 0;
+static std::atomic<uInt> readyTicket { 0 };
+
+static inline void cpu_pause() {
+#if defined(__x86_64__) || defined(__i386__)
+    __builtin_ia32_pause();
+#elif defined(__aarch64__) || defined(__arm__)
+    __asm__ __volatile__("yield");
+#endif
+}
+
 static void queue_push(fiber *&head, fiber *&tail, fiber *fib) {
     fib->readyNext = nullptr;
     if(tail) tail->readyNext = fib;
     else head = fib;
     tail = fib;
     fib->queued = true;
+    readyTicket.fetch_add(1, std::memory_order_relaxed);
 }
 
 static fiber* queue_pop(fiber *&head, fiber *&tail) {
@@ -160,7 +200,8 @@ static void enqueue_ready(fiber *fib, bool allowHandOff) {
         else
             queue_push(bound->readyHead, bound->readyTail, fib);
     } else {
-        if(allowHandOff && !parkedThreads.empty())
+        // (a thread that is awake and looking takes it off the queue: nobody is woken)
+        if(allowHandOff && lookingThreads == 0 && !parkedThreads.empty())
             hand_off(parkedThreads.back(), fib);
         else
             queue_push(unboundHead, unboundTail, fib);
@@ -190,11 +231,22 @@ static void file_fiber(fiber *fib, bool allowHandOff) {
     }
 
     if(fib->f_lock != nullptr && fib->f_lock->id != -1) {
-        if(!fib->lockWaiting) {
-            fib->lockWaiting = true;
-            lockWaiters.push_back(fib->id);
-        }
-        return;
+        if(fib->lockWaiting)
+            return;
+
+        fib->lockWaiting = true;
+        lockWaiters.push_back(fib->id);
+        lockWaiterCount.store(lockWaiters.size());
+        std::atomic_thread_fence(std::memory_order_seq_cst);
+
+        // the lock may have been given back between the look above and the count:
+        // its releaser saw nobody waiting and will not come (see lockWaiterCount)
+        if(fib->f_lock->id != -1)
+            return;
+
+        lockWaiters.pop_back();
+        lockWaiterCount.store(lockWaiters.size());
+        fib->lockWaiting = false;
     }
 
     enqueue_ready(fib, allowHandOff);
@@ -214,6 +266,10 @@ void sched_wake(fiber *fib) {
 }
 
 void sched_lock_released(fib_mutex *mut) {
+    // nobody waits for any lock: the usual case, answered without task_mutex (see lockWaiterCount)
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+    if(lockWaiterCount.load() == 0) return;
+
     guard_mutex(task_mutex)
     if(lockWaiters.empty()) return;
 
@@ -233,6 +289,7 @@ void sched_lock_released(fib_mutex *mut) {
             lockWaiters.push_back(id);
         }
     }
+    lockWaiterCount.store(lockWaiters.size());
 }
 
 void sched_register(fiber *fib, bool makeReady) {
@@ -284,6 +341,7 @@ void kill_bound_tasks(sharp_thread* thread) {
 
     for(fiber *fib : bound) {
         set_task_state(NULL, fib, FIB_KILLED, NO_DELAY);
+        SDB_FIBER_OFF_THREAD(fib)      // (it is ended where it waits)
         sched_reap(fib);
     }
 }
@@ -300,6 +358,8 @@ static void detach_current(sharp_thread *thread) {
     fiber *fib = thread->task;
     thread->task = nullptr;
     fib->attachedThread = nullptr;
+    // (SDB_FIBER_OFF_THREAD, and SDB_FIBER_ON_THREAD in attach: nothing in the plain VM, debugger/hooks.h)
+    SDB_FIBER_OFF_THREAD(fib)
 
     if(fib->finished || fib->state == FIB_KILLED) {
         set_task_state(thread, fib, FIB_KILLED, NO_DELAY);
@@ -323,6 +383,7 @@ static void attach(sharp_thread *thread, fiber *fib) {
     thread->state = THREAD_RUNNING;
     enable_context_switch(thread, false);
     set_task_state(thread, fib, FIB_RUNNING, NO_DELAY);
+    SDB_FIBER_ON_THREAD(fib)
 }
 
 /**
@@ -372,17 +433,28 @@ static void spill_unbound() {
         fiber *fib = queue_pop(unboundHead, unboundTail);
 
         if(fib->state == FIB_KILLED) sched_reap(fib);
-        else if(fib->wakeable && fib->attachedThread == nullptr) enqueue_ready(fib, true);
+        else if(!fib->wakeable || fib->attachedThread != nullptr) continue;
+        // more work than the threads that are awake took: wake a sleeping one, whoever is looking
+        else if(fib->boundThread == nullptr) hand_off(parkedThreads.back(), fib);
+        else enqueue_ready(fib, true);
     }
 }
 
 bool sched_next_task(sharp_thread *thread) {
     TELEMETRY_COUNT(tm_context_switches)
 
+    // see LOOKING BEFORE SLEEPING
+    bool looking = false;
+    uInt lookUntil = 0, ticket = 0;
+
     for(;;) {
         {
             guard_mutex(task_mutex)
             unpark(thread);
+            if(looking) {
+                looking = false;
+                lookingThreads--;
+            }
 
             if(thread->task != nullptr)
                 detach_current(thread);
@@ -411,11 +483,32 @@ bool sched_next_task(sharp_thread *thread) {
             if(thread->state == THREAD_KILLED || hasSignal(thread->signal, tsig_kill))
                 return false;
 
-            // nothing to run: sleep until a fiber is handed to us (or we are
-            // told to suspend/die, see queue_filled())
-            thread->parked = true;
-            parkedThreads.push_back(thread);
             thread->state = THREAD_SCHED;
+
+            // nothing to run: stay awake and look for a moment ...
+            uInt now = sched_now_micros();
+            if(lookUntil == 0) lookUntil = now + SCHED_LOOK_MICROS;
+            if(now < lookUntil && !hasSignal(thread->signal, tsig_suspend)) {
+                looking = true;
+                lookingThreads++;
+                ticket = readyTicket.load(std::memory_order_relaxed);
+            } else {
+                // ... then sleep until a fiber is handed to us (or we are
+                // told to suspend/die, see queue_filled())
+                lookUntil = 0;
+                thread->parked = true;
+                parkedThreads.push_back(thread);
+            }
+        }
+
+        if(looking) {
+            // touches no objects: the collector need not wait for it
+            gc_safe_region idle;
+            while(readyTicket.load(std::memory_order_relaxed) == ticket
+                    && sched_now_micros() < lookUntil
+                    && !hasSignal(thread->signal, tsig_kill) && !hasSignal(thread->signal, tsig_suspend))
+                cpu_pause();
+            continue;
         }
 
         {
@@ -450,6 +543,7 @@ void sched_thread_exit(sharp_thread *thread) {
         current->attachedThread = nullptr;
         currentId = current->id;
         set_task_state(NULL, current, FIB_KILLED, NO_DELAY);
+        SDB_FIBER_OFF_THREAD(current)
     }
 
     // nobody will ever pop this thread's queue again

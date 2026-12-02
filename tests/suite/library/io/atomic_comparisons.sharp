@@ -1,0 +1,298 @@
+mod suite.library.io.atomic_comparisons;
+
+import ( std.testing, std.io )
+
+/**
+ * std.io atomics - atomic_int, atomic_decimal, atomic_bool, atomic_ref<t>:
+ * what each step gives back, the operators, and that no change is lost when
+ * several threads make them at once (the steps take no lock).
+ */
+
+class settings {
+    name : string = "";
+    version : _int64 = 0;
+    settings(name: string, version: _int64) { self->name = name; self->version = version; }
+}
+
+class shared {
+    static count : atomic_int = new atomic_int();
+    static total : atomic_decimal = new atomic_decimal();
+    static gate : atomic_bool = new atomic_bool();
+    static inside : atomic_int = new atomic_int();          // how many threads are past the gate now
+    static most_inside : atomic_int = new atomic_int();
+    static entered : atomic_int = new atomic_int();
+    static latest : atomic_ref<settings> = new atomic_ref<settings>(new settings("start", 0));
+    static high : atomic_int = new atomic_int();
+}
+
+def count_up(args: object[]) : int {
+    for(i : _int64 = 0; i < 5000; i++) { shared.count.increment(); }
+    return 0;
+}
+
+def count_with_operators(args: object[]) : int {
+    for(i : _int64 = 0; i < 2500; i++) {
+        shared.count++;
+        shared.count += 1;
+    }
+    return 0;
+}
+
+def add_halves(args: object[]) : int {
+    for(i : _int64 = 0; i < 4000; i++) { shared.total.add(0.5); }
+    return 0;
+}
+
+def double_then_halve(args: object[]) : int {
+    // each pair leaves the value where it was - when no update is lost
+    for(i : _int64 = 0; i < 2000; i++) {
+        shared.count.update { it + 3 };
+        shared.count.update { it - 3 };
+    }
+    return 0;
+}
+
+/** only the thread that turns the gate from false to true is inside; it counts how many are */
+def through_the_gate(args: object[]) : int {
+    for(i : _int64 = 0; i < 3000; i++) {
+        if(shared.gate.compare_and_set(false, true)) {
+            shared.most_inside.raise_to(shared.inside.increment());
+            shared.entered.increment();
+            shared.inside.decrement();
+            shared.gate.write(false);
+        }
+    }
+    return 0;
+}
+
+def newer_settings(args: object[]) : int {
+    for(i : _int64 = 0; i < 2000; i++) {
+        shared.latest.update { new settings(it.name, it.version + 1) };
+    }
+    return 0;
+}
+
+def raise_high(args: object[]) : int {
+    from : _int64 = (args[0] as long).value;
+    for(i : _int64 = 0; i < 2000; i++) { shared.high.raise_to(from + i); }
+    return 0;
+}
+
+def run_four(work: (object[])(int)) {
+    threads := new thread[4];
+    for(i : _int64 = 0; i < 4; i++) {
+        threads[i] = new thread("atomic " + i, work);
+        threads[i].start(new object[] { new long(i * 10000) });
+    }
+    for(i : _int64 = 0; i < 4; i++) { threads[i].join(); }
+}
+
+def atomic_comparisons_tests() {
+    tests("atomic_comparisons") {
+        tests("atomic_int") {
+            test("starts at 0, or at what it is given") {
+                expect(new atomic_int().read()).should_be(0);
+                expect(new atomic_int(7).read()).should_be(7);
+            };
+            test("write and read") {
+                count := new atomic_int();
+                count.write(41);
+                expect(count.read()).should_be(41);
+            };
+            test("what changes the value gives the NEW value") {
+                count := new atomic_int(10);
+                expect(count.add(5)).should_be(15);
+                expect(count.subtract(3)).should_be(12);
+                expect(count.increment()).should_be(13);
+                expect(count.decrement()).should_be(12);
+                expect(count.update { it * 2 }).should_be(24);
+                expect(count.raise_to(30)).should_be(30);
+                expect(count.raise_to(5)).should_be(30);
+                expect(count.lower_to(20)).should_be(20);
+                expect(count.lower_to(99)).should_be(20);
+            };
+            test("exchange gives the value from BEFORE") {
+                count := new atomic_int(14);
+                expect(count.exchange(3)).should_be(14);
+                expect(count.read()).should_be(3);
+            };
+            test("compare_and_set: only when the value is the one expected") {
+                count := new atomic_int(3);
+                expect(count.compare_and_set(3, 30));
+                expect_false(count.compare_and_set(3, 99));
+                expect(count.read()).should_be(30);
+            };
+            test("a number beyond what a decimal holds exactly, and a negative one") {
+                count := new atomic_int(9007199254740993);
+                expect(count.read() == 9007199254740993);
+                expect(count.increment() == 9007199254740994);
+                count.write(0 - 5);
+                expect(count.add(2)).should_be(0 - 3);
+            };
+            test("the operators") {
+                count := new atomic_int(5);
+                expect_true(count <= 7);
+                expect_false(count <= 3);
+                expect_true(count >= 3);
+                expect_true(count < 6);
+                expect_true(count > 4);
+                expect_true(count == 5);
+                expect_true(count != 6);
+                expect(count++).should_be(5);
+                expect(++count).should_be(7);
+                expect(count--).should_be(7);
+                expect(--count).should_be(5);
+                count += 10;
+                count -= 3;
+                expect(count.read()).should_be(12);
+                count = 2;
+                expect(count.read()).should_be(2);
+                expect(count.to_string()!!).should_be("2");
+            };
+            test("a declaration takes the number itself") {
+                start : atomic_int = 9;
+                expect(start.read()).should_be(9);
+            };
+        };
+
+        tests("atomic_decimal") {
+            test("the same steps, with a decimal") {
+                total := new atomic_decimal(1.5);
+                expect(total.read()).should_be(1.5);
+                expect(total.add(0.25)).should_be(1.75);
+                expect(total.subtract(0.75)).should_be(1);
+                expect(total.increment()).should_be(2);
+                expect(total.decrement()).should_be(1);
+                expect(total.exchange(8.5)).should_be(1);
+                expect(total.update { it / 2 }).should_be(4.25);
+                expect(total.compare_and_set(4.25, 0.5));
+                expect_false(total.compare_and_set(4.25, 9));
+                expect(total.raise_to(2.5)).should_be(2.5);
+                expect(total.lower_to(1.5)).should_be(1.5);
+                total += 1;
+                expect(total == 2.5);
+                expect(total < 3);
+                total = 0.125;
+                expect(total.to_string()!!).should_be("0.125");
+            };
+            test("a declaration takes the number itself") {
+                ratio : atomic_decimal = 0.5;
+                expect(ratio.read()).should_be(0.5);
+            };
+        };
+
+        tests("atomic_bool") {
+            test("starts false; write, exchange, toggle") {
+                busy := new atomic_bool();
+                expect_false(busy.read());
+                busy.write(true);
+                expect(busy.read());
+                expect(busy.exchange(false));
+                expect_false(busy.read());
+                expect(busy.toggle());
+                expect_false(busy.toggle());
+            };
+            test("compare_and_set lets one in") {
+                busy := new atomic_bool();
+                expect(busy.compare_and_set(false, true));
+                expect_false(busy.compare_and_set(false, true));
+                expect(busy.read());
+            };
+            test("the operators, and a declaration that takes the value itself") {
+                writing : atomic_bool = false;
+                expect(writing == false);
+                expect(!writing);
+                writing = true;
+                expect(writing == true);
+                expect(writing != false);
+                expect(writing.to_string()!!).should_be("true");
+                expect(new atomic_bool(true).read());
+            };
+        };
+
+        tests("atomic_ref") {
+            test("read, write, exchange") {
+                first := new settings("first", 1);
+                second := new settings("second", 2);
+                latest := new atomic_ref<settings>(first);
+                expect(latest.read().name).should_be("first");
+                latest.write(second);
+                expect(latest.read().name).should_be("second");
+                before := latest.exchange(first);
+                expect(before.name).should_be("second");
+                expect(latest.read().name).should_be("first");
+            };
+            test("compare_and_set: the very same object, not one that looks alike") {
+                first := new settings("same", 1);
+                alike := new settings("same", 1);
+                next := new settings("next", 2);
+                latest := new atomic_ref<settings>(first);
+                expect_false(latest.compare_and_set(alike, next));
+                expect(latest.read().name).should_be("same");
+                expect(latest.compare_and_set(first, next));
+                expect(latest.read().name).should_be("next");
+            };
+            test("update puts a new object in its place") {
+                latest := new atomic_ref<settings>(new settings("config", 1));
+                made := latest.update { new settings(it.name, it.version + 1) };
+                expect(made.version).should_be(2);
+                expect(latest.read().version).should_be(2);
+            };
+            test("one that may hold null, and a text") {
+                maybe := new atomic_ref<settings?>(null);
+                expect(maybe.read() == null);
+                maybe.write(new settings("there", 1));
+                expect(maybe.read()!!.name).should_be("there");
+                expect(maybe.exchange(null)!!.name).should_be("there");
+                expect(maybe.read() == null);
+                word := new atomic_ref<string>("one");
+                word = "two";
+                expect(word.read()).should_be("two");
+            };
+        };
+
+        // ---- four threads at once: no change may be lost
+        tests("threads") {
+            test("4 threads x 5000 increments") {
+                shared.count.write(0);
+                run_four(count_up);
+                expect(shared.count.read()).should_be(20000);
+            };
+            test("4 threads x 5000 through ++ and +=") {
+                shared.count.write(0);
+                run_four(count_with_operators);
+                expect(shared.count.read()).should_be(20000);
+            };
+            test("4 threads x 4000 additions of a half") {
+                shared.total.write(0);
+                run_four(add_halves);
+                expect(shared.total.read()).should_be(8000);
+            };
+            test("update: 4 threads add three and take it away again") {
+                shared.count.write(100);
+                run_four(double_then_halve);
+                expect(shared.count.read()).should_be(100);
+            };
+            test("compare_and_set as a gate: never two threads inside") {
+                shared.gate.write(false);
+                shared.inside.write(0);
+                shared.most_inside.write(0);
+                shared.entered.write(0);
+                run_four(through_the_gate);
+                expect(shared.most_inside.read()).named("the most threads inside at once").should_be(1);
+                expect(shared.entered.read() > 0);
+                expect_false(shared.gate.read());
+            };
+            test("atomic_ref.update: 4 threads x 2000 new versions, none lost") {
+                shared.latest.write(new settings("config", 0));
+                run_four(newer_settings);
+                expect(shared.latest.read().version).should_be(8000);
+            };
+            test("raise_to from 4 threads ends at the highest") {
+                shared.high.write(0);
+                run_four(raise_high);
+                expect(shared.high.read()).should_be(31999);
+            };
+        };
+    };
+}

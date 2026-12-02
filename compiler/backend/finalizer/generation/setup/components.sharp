@@ -31,6 +31,9 @@ import (
  *          @sub_component_init_flag_<n> = 1
  *      return @sub_component_<n>
  *
+ * A single whose value is `replaceable<t>() { ... }` has the factory's code:
+ * the library keeps its one object (`type_definition.kept_by_library`).
+ *
  * The flag is set after the value is made, as the C++ compiler does. A value
  * that asks for its own definition while it is being made is a circle:
  * analysis refuses it when the definition's type depends on it (E0908);
@@ -45,7 +48,7 @@ def generate_component_function(g: generator) {
     definition := g.made.definition!!;
     if(definition.value == null) { g.stop("a component definition without its value", definition.unit, definition.node); }
     g.line_of_node(definition.unit, definition.value_node);
-    if(definition.is_factory == 1) {
+    if(definition.is_factory == 1 || definition.kept_by_library == 1) {
         made : _int64 = value_of(g, definition.value!!);
         give_back(g, made);
         return;
@@ -67,6 +70,31 @@ def generate_component_function(g: generator) {
     give_back(g, kept);
 }
 
+/**
+ * The code of `@drop_result_<shape>(a, b, ..., wrapped)`
+ * (backend/compiler/conversions/conversion_messages.sharp, `result_dropper_for`):
+ *
+ *      call_value  %wrapped(%a, %b, ...)       a call that expects a result and uses none: `calld n; pop`
+ *      return
+ *
+ * The slots are the parameters in order, then the function value it was
+ * handed, where a lambda's closure record arrives.
+ */
+def generate_result_dropper(g: generator) {
+    function := g.made.of;
+    arguments := new number_list();
+    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+        arguments.add(g.b.fixed_slot(slot_kind_of(function.parameters.at(i).value_type!!)));
+    }
+    wrapped : _int64 = g.b.fixed_slot(SLOT_REF);
+    call := g.b.emit(IR_CALL_VALUE);
+    call.target = 0 - 1;
+    call.first = wrapped;
+    call.arguments = arguments;
+    call.detail = 1;
+    g.b.emit(IR_RETURN);
+}
+
 /** `return` the value in a slot, as the function's result */
 def give_back(g: generator, value: _int64) {
     returned := g.b.emit(IR_RETURN_VALUE);
@@ -86,6 +114,46 @@ def component_value(g: generator, definition: type_definition, unit: source_unit
     target : _int64 = g.temp_for(definition.provides!!);
     g.line_of_node(unit, node);
     g.b.call(target, definition.function!!, new number_list(), CALL_HOW_DIRECT);
+    return target;
+}
+
+/**
+ * The value of an injected field of a class that a test makes with
+ * `subject<t>()`: a call of the function the compiler wrote for the field
+ * (`sharp_field.filled_by`, compiler/components/subject_fields.sharp), which
+ * gives the stand-in of the subject being made - and, when it gives nothing
+ * (no subject is being made, or this object is not it), what the field's
+ * definition gives, as for any injected field:
+ *
+ *      %v = call fill_<field>(self)
+ *      n = is_null %v;  jump_unless n, have
+ *      %v = call <the definition>
+ *      have:
+ *
+ * The function is handed the object being set up (`self` of init<C>): that
+ * is how it tells the subject from another object of the class made meanwhile.
+ */
+def subject_field_value(g: generator, field: sharp_field) : _int64 {
+    fill : sharp_function = field.filled_by!!;
+    if(fill.address < 0) { g.stop("the function that fills an injected field of a subject is not in the executable", field.unit, field.node); }
+    target : _int64 = g.b.temp(SLOT_REF);
+    g.line_of_node(field.unit, field.node);
+    arguments := new number_list();
+    arguments.add(g.self_slot);
+    g.b.call(target, fill, arguments, CALL_HOW_DIRECT);
+    if(field.injected_from == null) { return target; }
+
+    have : _int64 = g.b.new_label();
+    missing : _int64 = g.b.temp(SLOT_INT);
+    test := g.b.emit(IR_IS_NULL);
+    test.target = missing;
+    test.first = target;
+    g.b.jump_unless(missing, have);
+    g.b.release(missing);
+    given : _int64 = component_value(g, field.injected_from!!, field.unit, field.node);
+    g.b.copy(target, given, NARROW_NONE);
+    g.b.release(given);
+    g.b.place(have);
     return target;
 }
 

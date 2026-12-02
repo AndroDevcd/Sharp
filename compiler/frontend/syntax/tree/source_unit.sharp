@@ -30,6 +30,15 @@ class source_unit {
     unchanged : decimal = 0;    // 1 when the build cache says the file is the same as in the last build
     size : decimal = 0 - 1;     // the file's size and last-change time when it was read (the build cache
     modified : decimal = 0 - 1; //   stores them; -1: not looked at)
+    // 1: a file of the standard library in a build that leaves the library's bodies for later -
+    // what it declares is analysed only when something needs it (backend/compiler/driver/left_for_later.sharp)
+    on_demand : _int64 = 0;
+    // 1: the class in it was written by the compiler to stand in for a CLASS (`mock<t>()` of a class):
+    // its `override` functions may name functions that have a body (backend/postprocessor/inheritance/class_stand_ins.sharp)
+    stands_in_for_class : _int64 = 0;
+    // 1: the compiler wrote this unit itself (the classes of `mock<t>()` and `subject<t>()`): nobody's
+    // source file, so a coverage report leaves it out (backend/finalizer/output/sections.sharp, write_meta)
+    written_by_compiler : _int64 = 0;
 
     source_unit(file: string) {
         self->file = file;
@@ -58,7 +67,8 @@ def parse_file_unit(path: string) : source_unit {
     unit := new source_unit(path);
 
     try {
-        source := new file(path);
+        // (an editor's text that is not saved yet is read from where the editor put it: unsaved_text.sharp)
+        source := new file(file_to_read(path));
         if(!source.exists()) {
             unit.problem = "the file does not exist";
             return unit;
@@ -74,8 +84,7 @@ def parse_file_unit(path: string) : source_unit {
             text = "";
         }
 
-        // `mock<T>()` is a built-in that writes a class: here it becomes `new mock_of_T()` (mocks.sharp)
-        unit.text = expand_mock_calls(text!!);
+        unit.text = text!!;
         characters : _int8[]? = unit.text.data;
         if(characters == null) {
             characters = new _int8[0];

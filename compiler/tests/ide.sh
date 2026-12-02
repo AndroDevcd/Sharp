@@ -19,11 +19,16 @@
 #                 function, a lambda in a field's value, a base call; the text each kind of local can be seen in
 #   odd           a lone carriage return; bytes that are not UTF-8; a class declared in two files (an error
 #                 with a related place in the other file)
+#   repairs       mistakes with one obvious repair (a misspelt name): each carries it as `fixes`, nothing of it is printed;
+#                 a function declared without a body is marked `abstract`
+#   bare          a call with type arguments written without its `()`, a `;` left out: the message and the repair
+#   components    every `single` / `factory` as a definition; the definition each `get`, `inject` and `provide` means
+#   unsaved_*     unsaved.txt: a file's bytes read from where the editor put its unsaved text; its path stays its own
 #   bodies_*      which files get a bodies file: bodies_for.txt missing / listing two files / empty
 #   no -ide       what the compiler prints is the same with and without the option (a clean program, a program with
 #                 analysis errors and a warning, a program with a syntax error)
 #   failing       the output folder cannot be written into: the build is not disturbed, failed.txt says why
-#   suite_*       four programs of the language's own test suite: every position cuts the right text out
+#   suite_*       four files of the language's own test suite (tests/suite): every position cuts the right text out
 #
 # Prints one line per failure and a summary; exits 1 when anything failed.
 
@@ -155,6 +160,37 @@ verify corners corners "$SAMPLES/corners.sharp" "$SAMPLES/corners_more.sharp"
 compile odd "$WORK/lone_cr.sharp" "$WORK/bad_bytes.sharp" "$WORK/twin_a.sharp" "$WORK/twin_b.sharp"
 verify odd odd "$WORK/lone_cr.sharp" "$WORK/bad_bytes.sharp" "$WORK/twin_a.sharp" "$WORK/twin_b.sharp"
 
+# ---- repairs: the change that would put a mistake right, for the editor alone - what is printed stays what it was
+compile repairs "$SAMPLES/repairs.sharp"
+verify repairs repairs "$SAMPLES/repairs.sharp"
+same_output_without_ide "no -ide (repairs)" repairs "$SAMPLES/repairs.sharp"
+
+compile bare "$SAMPLES/call_without_parentheses.sharp"
+verify bare bare "$SAMPLES/call_without_parentheses.sharp"
+same_output_without_ide "no -ide (bare)" bare "$SAMPLES/call_without_parentheses.sharp"
+
+# ---- components: the definitions, and the definition each get / inject / provide means
+compile components "$SAMPLES/components.sharp"
+verify components components "$SAMPLES/components.sharp"
+
+# ---- unsaved.txt: the editor's text that is not saved yet. The bytes of a program file are read from the file the
+# list names; the path, and everything else, stays the program file's. Three ways: wrong on the disk and right in
+# the editor; the opposite; and a list whose second file is gone (the real file is read). Each list also has a line
+# for a file that is not of the program, which does nothing.
+printf 'mod unsaved;\n\ndef main(args: string[]) : int {\n    return missing_here;\n}\n' > "$WORK/text_wrong.sharp"
+printf 'mod unsaved;\n\ndef main(args: string[]) : int {\n    return 0;\n}\n' > "$WORK/text_right.sharp"
+cp "$WORK/text_wrong.sharp" "$WORK/saved_wrong.sharp"
+cp "$WORK/text_right.sharp" "$WORK/saved_right.sharp"
+unsaved() {         # unsaved <case> <program file> <file with its text> <file whose bytes must be read> <wrong|right>
+    mkdir -p "$WORK/$1"
+    printf '%s\t%s\r\n%s\t%s\n' "$WORK/not_of_the_program.sharp" "$WORK/text_wrong.sharp" "$2" "$3" > "$WORK/$1/unsaved.txt"
+    compile "$1" "$2"
+    verify "$1" "$1" "$2" "$4" "$5"
+}
+unsaved unsaved_right "$WORK/saved_wrong.sharp" "$WORK/text_right.sharp" "$WORK/text_right.sharp" right
+unsaved unsaved_wrong "$WORK/saved_right.sharp" "$WORK/text_wrong.sharp" "$WORK/text_wrong.sharp" wrong
+unsaved unsaved_gone  "$WORK/saved_wrong.sharp" "$WORK/no_such_text.sharp" "$WORK/saved_wrong.sharp" wrong
+
 # ---- bodies_for.txt: missing (every non-library file), two files, empty
 compile bodies_auto "$SAMPLES/shapes.sharp"
 verify bodies_auto bodies_auto "$SAMPLES/shapes.sharp"
@@ -181,17 +217,19 @@ else
     ls "$WORK/failing" | sed 's/^/        /'; diff "$WORK/plain.txt" "$WORK/failing.txt" | head -5 | sed 's/^/        /'
 fi
 
-# ---- programs of the language's own test suite: operators, function values, exceptions, generics, properties.
-# (The gates compile all of them with -ide and check that the compiler still passes; here their positions are checked.)
+# ---- files of the language's own test suite: operators, function values, exceptions, a list's index assignment.
+# Each is one group of the suite's program (tests/suite/README.md), a module without a main: it is compiled with
+# a main of three lines that calls its group, written here.
 SUITE="$HERE/../../tests/suite"
-if [ -f "$SUITE/testing.sharp" ]; then
-    for name in operators function_pointers exceptions list_index_assignment; do
-        if [ -f "$SUITE/cases/$name.sharp" ]; then
-            compile "suite_$name" "$SUITE/testing.sharp" "$SUITE/cases/$name.sharp"
-            verify "suite_$name" "suite_$name" "$SUITE/cases/$name.sharp"
-        fi
-    done
-fi
+for file in language/operators functions/pointers exceptions/basics arrays/list_index_assignment; do
+    name=$(basename "$file")
+    if [ ! -f "$SUITE/$file.sharp" ]; then
+        failed=$((failed+1)); echo "FAIL suite_$name: tests/suite/$file.sharp is not there any more - name another file of the suite here"; continue
+    fi
+    printf 'mod main;\n\nimport ( suite.%s )\n\ndef main(args: string[]) { %s_tests(); }\n' "$(echo "$file" | tr / .)" "$name" > "$WORK/suite_$name.main.sharp"
+    compile "suite_$name" "$SUITE/$file.sharp" "$WORK/suite_$name.main.sharp"
+    verify "suite_$name" "suite_$name" "$SUITE/$file.sharp"
+done
 
 echo "ide tests: $passed passed, $failed failed"
 [ $failed = 0 ]

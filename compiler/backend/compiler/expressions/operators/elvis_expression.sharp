@@ -68,8 +68,16 @@ def analyse_elvis(context: analysis_context, node: _int64) : bound_expression {
     }
 
     result_type : resolved_type = type;
-    if(!fallback.type.can_be_null()) { result_type = type.as_non_null(); }
+    certain : _int64 = !fallback.type.can_be_null();
+    if(certain == 1) { result_type = type.as_non_null(); }
     if(how.kind != CONV_IDENTITY && how.kind != CONV_ERROR) { fallback = new bound_conversion(fallback, how); }
+    if(type.is_nullable_number()) {
+        // `found ?: 0`: both sides are numbers that may be null while the choice is made (the
+        // fallback is carried like the value); a fallback that is certainly there gives the number itself
+        chosen := new bound_elvis(context.unit, node, value, fallback, type);
+        if(certain == 1) { return number_of_nullable(context, chosen); }
+        return chosen;
+    }
     return new bound_elvis(context.unit, node, value, fallback, result_type);
 }
 

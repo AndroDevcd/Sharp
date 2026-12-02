@@ -1,6 +1,6 @@
 mod std.net;
 
-import ( std.c, std.io, platform )
+import ( std.c, std.io, std.di, platform )
 
 /**
  * NETWORKING: connections between programs (TCP)
@@ -37,6 +37,14 @@ import ( std.c, std.io, platform )
  *
  * All of it is Sharp: the system's socket functions are called directly
  * (system_sockets.sharp).
+ *
+ * IN A TEST the other side is the test's (std.testing; mock_sockets.sharp):
+ *
+ *      net := test_network();
+ *      radio := net.tcp("192.168.4.1", 9000);
+ *      radio.on_line { it.respond.text("OK " + it.request.text() + "\n"); };
+ *
+ *      link := tcp_socket.connect("192.168.4.1", 9000);    // the program's own code: nothing leaves it
  *
  *      Java comparison: java.net.Socket and ServerSocket; Python: socket.
  */
@@ -165,14 +173,13 @@ class socket_system {
 }
 
 class tcp_socket : connection {
-    private handle : _int64 = 0 - 1;
+    private wire : open_socket;
     private open : bool = false;
     private other_side : string = "";
     private other_port : _int64 = 0;
-    private chunk := new _int8[8192];
 
-    private tcp_socket(handle: _int64, other_side: string, other_port: _int64) {
-        self->handle = handle;
+    private tcp_socket(wire: open_socket, other_side: string, other_port: _int64) {
+        self->wire = wire;
         self->other_side = other_side;
         self->other_port = other_port;
         open = true;
@@ -180,7 +187,7 @@ class tcp_socket : connection {
 
     /** (for tcp_server.accept) */
     static def of_accepted(handle: _int64, other_side: string, other_port: _int64) : tcp_socket {
-        return new tcp_socket(handle, other_side, other_port);
+        return new tcp_socket(new socket_hal(handle) as open_socket, other_side, other_port);
     }
 
     /**
@@ -191,17 +198,7 @@ class tcp_socket : connection {
      */
     static def connect(host: string, port: _int64) : tcp_socket {
         if(port < 1 || port > 65535) { throw new illegal_argument_exception("tcp_socket.connect: a port is 1 to 65535, not " + port); }
-        address := socket_system.address(socket_system.address_of(host), port);
-        handle : _int64 = socket_system.open();
-        result : _int64 = 0;
-        if(socket_system.is_windows()) { result = windows_sockets.connect(handle, address, 16); }
-        else { result = posix_sockets.connect(handle, address, 16); }
-        if(result != 0) {
-            why : string = socket_system.last_error();
-            socket_system.close(handle);
-            throw new socket_exception("could not connect to " + host + ":" + port + ": " + why);
-        }
-        return new tcp_socket(handle, host, port);
+        return new tcp_socket(get<network_system>().connect(host, port), host, port);
     }
 
     /** is this end still open? (close() was not called; the other side may be gone all the same) */
@@ -219,9 +216,13 @@ class tcp_socket : connection {
         return other_port;
     }
 
-    /** the system's own number for this socket (for code that calls the system itself: tls_socket) */
+    /**
+     * The system's own number for this socket (for code that calls the
+     * system itself: tls_socket); below 0 when the connection is not a
+     * socket of the system (a test's pretend one).
+     */
     def system_handle() : _int64 {
-        return handle;
+        return wire.system_handle();
     }
 
     private def usable() {
@@ -235,19 +236,7 @@ class tcp_socket : connection {
     def set_timeout(milliseconds: _int64) : tcp_socket {
         usable();
         if(milliseconds < 0) { milliseconds = 0; }
-        if(socket_system.is_windows()) {
-            value := new _int32[1];
-            value[0] = milliseconds;
-            windows_sockets.setsockopt(handle, 0xFFFF, 0x1006, value, 4);       // receiving
-            windows_sockets.setsockopt(handle, 0xFFFF, 0x1005, value, 4);       // sending
-        } else {
-            time := new socket_time();
-            time.seconds = (milliseconds / 1000) as _int64;
-            time.microseconds = (milliseconds % 1000) * 1000;
-            length : _int64 = 2 * c_memory.pointer_size();
-            posix_sockets.setsockopt(handle, 1, 20, time, length);
-            posix_sockets.setsockopt(handle, 1, 21, time, length);
-        }
+        wire.set_timeout(milliseconds);
         return self;
     }
 
@@ -264,18 +253,7 @@ class tcp_socket : connection {
     override def write(data: _int8[], count: _int64) : _int64 {
         usable();
         if(count > sizeof(data)) { count = sizeof(data); }
-        sent : _int64 = 0;
-        while(sent < count) {
-            // (the system takes as much as it has room for: the rest is sent in the next round)
-            rest : _int8[] = data;
-            if(sent > 0) { rest = copy(data, sent, count)!!; }
-            took : _int64 = 0;
-            if(socket_system.is_windows()) { took = windows_sockets.send(handle, rest, count - sent, 0); }
-            else { took = posix_sockets.send(handle, rest, count - sent, 0x4000); }    // 0x4000: an exception, not a signal, when the other side is gone
-            if(took < 0) { failed("write"); }
-            sent = sent + took;
-        }
-        return sent;
+        return wire.write(data, count);
     }
 
     /** send a text, as its bytes */
@@ -292,13 +270,7 @@ class tcp_socket : connection {
     override def read(most: _int64) : _int8[] {
         usable();
         if(most < 1) { return new _int8[0]; }
-        if(most > sizeof(chunk)) { most = sizeof(chunk); }
-        got : _int64 = 0;
-        if(socket_system.is_windows()) { got = windows_sockets.recv(handle, chunk, most, 0); }
-        else { got = posix_sockets.recv(handle, chunk, most, 0); }
-        if(got < 0) { failed("read"); }
-        if(got == 0) { return new _int8[0]; }
-        return copy(chunk, 0, got)!!;
+        return wire.read(most);
     }
 
     /** read as read() does, as a text ("" when the other side has closed) */
@@ -328,7 +300,7 @@ class tcp_socket : connection {
     def read_all() : _int8[] {
         whole := new byte_buffer();
         while(true) {
-            part := read(sizeof(chunk));
+            part := read(8192);
             if(sizeof(part) == 0) { break; }
             whole.put_bytes(part);
         }
@@ -367,6 +339,105 @@ class tcp_socket : connection {
         return line.build();
     }
 
+    /** close this end; the other side then reads "closed". Closing twice does nothing. */
+    override def close() {
+        if(!open) { return; }
+        open = false;
+        wire.close();
+    }
+}
+
+/**
+ * ONE OPEN CONNECTION, as tcp_socket asks it of the network (network_hal.sharp,
+ * `network_system`): bytes read and written. The real network gives a socket
+ * of the system (socket_hal); a test's network gives one that talks to the
+ * test's pretend server (std.testing, test_network()).
+ */
+interface open_socket {
+    /** wait for bytes and return them: at least one, at most `most`; an empty array: the other side has closed */
+    def read(most: _int64) : _int8[];
+
+    /** send the first `count` bytes of `data`, all of them; how many that was */
+    def write(data: _int8[], count: _int64) : _int64;
+
+    /** give up a read or a write that takes longer than this (0: wait as long as it takes) */
+    def set_timeout(milliseconds: _int64);
+
+    def close();
+
+    /** the system's number for it; below 0 when it is not a socket of the system */
+    def system_handle() : _int64;
+}
+
+/** a socket of the system: its calls, made directly (HAL: the layer over the system) */
+class socket_hal : open_socket {
+    private handle : _int64 = 0 - 1;
+    private chunk := new _int8[8192];
+
+    socket_hal(handle: _int64) {
+        self->handle = handle;
+    }
+
+    /** a connection to `port` of `host`. Throws socket_exception when the host is unknown or nothing accepts it. */
+    static def connect(host: string, port: _int64) : open_socket {
+        address := socket_system.address(socket_system.address_of(host), port);
+        handle : _int64 = socket_system.open();
+        result : _int64 = 0;
+        if(socket_system.is_windows()) { result = windows_sockets.connect(handle, address, 16); }
+        else { result = posix_sockets.connect(handle, address, 16); }
+        if(result != 0) {
+            why : string = socket_system.last_error();
+            socket_system.close(handle);
+            throw new socket_exception("could not connect to " + host + ":" + port + ": " + why);
+        }
+        return new socket_hal(handle) as open_socket;
+    }
+
+    override def system_handle() : _int64 {
+        return handle;
+    }
+
+    override def set_timeout(milliseconds: _int64) {
+        if(socket_system.is_windows()) {
+            value := new _int32[1];
+            value[0] = milliseconds;
+            windows_sockets.setsockopt(handle, 0xFFFF, 0x1006, value, 4);       // receiving
+            windows_sockets.setsockopt(handle, 0xFFFF, 0x1005, value, 4);       // sending
+        } else {
+            time := new socket_time();
+            time.seconds = milliseconds / 1000;
+            time.microseconds = (milliseconds % 1000) * 1000;
+            length : _int64 = 2 * c_memory.pointer_size();
+            posix_sockets.setsockopt(handle, 1, 20, time, length);
+            posix_sockets.setsockopt(handle, 1, 21, time, length);
+        }
+    }
+
+    override def write(data: _int8[], count: _int64) : _int64 {
+        sent : _int64 = 0;
+        while(sent < count) {
+            // (the system takes as much as it has room for: the rest is sent in the next round)
+            rest : _int8[] = data;
+            if(sent > 0) { rest = copy(data, sent, count)!!; }
+            took : _int64 = 0;
+            if(socket_system.is_windows()) { took = windows_sockets.send(handle, rest, count - sent, 0); }
+            else { took = posix_sockets.send(handle, rest, count - sent, 0x4000); }    // 0x4000: an exception, not a signal, when the other side is gone
+            if(took < 0) { failed("write"); }
+            sent = sent + took;
+        }
+        return sent;
+    }
+
+    override def read(most: _int64) : _int8[] {
+        if(most > sizeof(chunk)) { most = sizeof(chunk); }
+        got : _int64 = 0;
+        if(socket_system.is_windows()) { got = windows_sockets.recv(handle, chunk, most, 0); }
+        else { got = posix_sockets.recv(handle, chunk, most, 0); }
+        if(got < 0) { failed("read"); }
+        if(got == 0) { return new _int8[0]; }
+        return copy(chunk, 0, got)!!;
+    }
+
     /** a read or write failed: as the exception that says how */
     private def failed(what: string) {
         code : _int64 = socket_system.last_code();
@@ -374,10 +445,7 @@ class tcp_socket : connection {
         throw new socket_exception("the " + what + " failed: " + socket_system.describe(code));
     }
 
-    /** close this end; the other side then reads "closed". Closing twice does nothing. */
     override def close() {
-        if(!open) { return; }
-        open = false;
         socket_system.close(handle);
     }
 }

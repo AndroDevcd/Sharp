@@ -1,0 +1,109 @@
+mod suite.library.util.sizes;
+
+import ( std.testing, std.util )
+
+/**
+ * std.util - data_size: an amount of data, every unit 1024 of the one below
+ * it, read and set in any unit.
+ */
+def sizes_tests() {
+    tests("sizes") {
+        tests("units") {
+            test("a kilobyte is 1024 bytes") { expect(data_size.of_kilobytes(1).bytes()).should_be(1024); };
+            test("a megabyte is 1024 kilobytes") { expect(data_size.of_megabytes(1).kilobytes()).should_be(1024); };
+            test("a gigabyte in bytes") { expect(data_size.of_gigabytes(1).bytes()).should_be(1073741824); };
+            test("a terabyte is 1024 gigabytes") { expect(data_size.of_terabytes(1).gigabytes()).should_be(1024); };
+            test("a petabyte is 1024 terabytes") { expect(data_size.of_petabytes(1).terabytes()).should_be(1024); };
+            test("an exabyte is 1024 petabytes") { expect(data_size.of_exabytes(1).petabytes()).should_be(1024); };
+            test("a zettabyte is 1024 exabytes") { expect(data_size.of_zettabytes(1).exabytes()).should_be(1024); };
+            test("a yottabyte is 1024 zettabytes") { expect(data_size.of_yottabytes(1).zettabytes()).should_be(1024); };
+            test("bytes into a unit, with a part") { expect(data_size.of_bytes(1572864).megabytes()).should_be(1.5); };
+            test("a part of a unit into bytes") { expect(data_size.of_megabytes(1.5).bytes()).should_be(1572864); };
+            test("from one unit to another") { expect(data_size.of_megabytes(2048).gigabytes()).should_be(2); };
+        };
+
+        tests("changing") {
+            test("set in a unit: the same object holds the new amount") {
+                size := data_size.of_gigabytes(2);
+                size.set_megabytes(512);
+                expect(size.gigabytes()).should_be(0.5);
+            };
+            test("the words that change it chain") {
+                size := new data_size().set_gigabytes(1).multiply(3).subtract(data_size.of_megabytes(1024));
+                expect(size.gigabytes()).should_be(2);
+            };
+            test("add changes the object it is called on") {
+                size := data_size.of_megabytes(512);
+                size.add(data_size.of_megabytes(512));
+                expect(size.gigabytes()).should_be(1);
+            };
+            test("set_to takes the amount of another") {
+                size := new data_size();
+                size.set_to(data_size.of_kilobytes(4));
+                expect(size.bytes()).should_be(4096);
+            };
+            test("+ makes a new one and leaves both sides alone") {
+                a := data_size.of_megabytes(1);
+                b := a + data_size.of_kilobytes(512);
+                expect(a.kilobytes()).should_be(1024);
+                expect(b.kilobytes()).should_be(1536);
+            };
+            test("a copy does not change with the one it was made from") {
+                a := data_size.of_megabytes(1);
+                b := a.copy();
+                a.set_megabytes(9);
+                expect(b.megabytes()).should_be(1);
+            };
+        };
+
+        tests("comparing") {
+            test("the same amount in two units is equal") { expect(data_size.of_megabytes(1) == data_size.of_kilobytes(1024)); };
+            test("more and less") {
+                expect(data_size.of_gigabytes(1) > data_size.of_megabytes(1023));
+                expect(data_size.of_kilobytes(1) < data_size.of_megabytes(1));
+            };
+            test("compare_to") {
+                expect(data_size.of_bytes(1).compare_to(data_size.of_bytes(2))).should_be(0 - 1);
+                expect(data_size.of_bytes(2).compare_to(data_size.of_bytes(2))).should_be(0);
+                expect(data_size.of_bytes(3).compare_to(data_size.of_bytes(2))).should_be(1);
+            };
+            test("holds: does the other fit into it") {
+                expect(data_size.of_gigabytes(1).holds(data_size.of_megabytes(1024)));
+                expect_false(data_size.of_megabytes(1).holds(data_size.of_gigabytes(1)));
+            };
+            test("is_zero and is_negative") {
+                expect(new data_size().is_zero());
+                expect(data_size.of_bytes(1).subtract(data_size.of_bytes(2)).is_negative());
+            };
+        };
+
+        tests("text") {
+            test("the largest unit it fills") {
+                expect(data_size.of_bytes(500).to_string()!!).should_be("500 B");
+                expect(data_size.of_bytes(1536).to_string()!!).should_be("1.5 KB");
+                expect(data_size.of_megabytes(2048).to_string()!!).should_be("2 GB");
+                expect(data_size.of_yottabytes(3).to_string()!!).should_be("3 YB");
+            };
+            test("at most two digits after the point, or as many as asked for") {
+                expect(data_size.of_bytes(1300).to_string()!!).should_be("1.27 KB");
+                expect(data_size.of_bytes(1300).text(0)).should_be("1 KB");
+            };
+            test("parse: a number and a unit") {
+                expect(data_size.parse("1.5 GB").megabytes()).should_be(1536);
+                expect(data_size.parse("64kb").bytes()).should_be(65536);
+                expect(data_size.parse(" 100 ").bytes()).should_be(100);
+                expect(data_size.parse("2 MiB").megabytes()).should_be(2);
+            };
+            test("parse_or_null gives null for what is no size") {
+                expect(data_size.parse_or_null("lots") == null);
+                expect(data_size.parse_or_null("5 XB") == null);
+                expect(data_size.parse_or_null("") == null);
+            };
+            test("parse throws for what is no size") {
+                threw : bool = false;
+                try { data_size.parse("five gigs"); } catch(bad: parse_exception) { threw = true; }
+                expect(threw);
+            };
+        };
+    };
+}

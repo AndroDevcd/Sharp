@@ -37,11 +37,11 @@ import (
  *      new _enum_(...)         an `ext` class is made only by the compiler      E0507
  *      new decimal()           a number is not an object                        E0507
  *      new point("a")          no constructor takes the arguments               E0506
- *      new animal()            `animal` has `def speak();` without a body       W1033 (accepted, as in
- *                              and nothing below gives one                      the C++ compiler)
+ *      new animal()            `animal` has `def speak();` without a body       E0519
+ *                              and nothing below gives one
  *
  * A private class is E0700 where it is named (stage 3); a private
- * constructor used outside its class is W1022 (the C++ compiler does not
+ * constructor used outside its class is E0700 (the C++ compiler does not
  * check it).
  *
  *      C++ comparison: `compile_new_class_expression` in
@@ -158,16 +158,18 @@ def can_be_made(context: analysis_context, type: resolved_type, node: _int64) : 
 }
 
 /**
- * W1033: an object of a class that still has a function WITHOUT a body -
+ * E0519: an object of a class that still has a function WITHOUT a body -
  * declared there or above it, and given a body by nothing on the way down:
  *
  *      class animal { def speak(); }
- *      a := new animal();          W1033: `speak` has no body in `animal`
+ *      a := new animal();          E0519: `speak` has no body in `animal`
  *
- * The C++ compiler accepts this (a class with such functions is not marked
- * abstract) and the program runs until `a.speak()` is called. So it is a
- * warning (section 5). An interface is E0507 already. The answer is kept on
- * the class: it is asked once per class, not once per `new`.
+ * No word marks such a class (there is no `abstract`): it simply cannot be
+ * made until every function has a body - make an object of a class below it
+ * that writes the function, or take the function out. (The C++ compiler
+ * accepts the `new`, and the program stops when `a.speak()` is called; until
+ * 0.5.16 it was the warning W1033.) An interface is E0507 already. The answer
+ * is kept on the class: it is asked once per class, not once per `new`.
  */
 def warn_if_promises_unkept(context: analysis_context, made: sharp_class, node: _int64) {
     if(made.promise_checked == 0) {
@@ -177,8 +179,8 @@ def warn_if_promises_unkept(context: analysis_context, made: sharp_class, node: 
     if(made.unkept_promise == null) { return; }
     missing : sharp_function = made.unkept_promise!!;
     where := missing.owner!!.written.name;
-    d := problem_at(context, "W1033", "`" + made.written.name + "` has a function without a body: `" + missing.name
-                    + "` in `" + where + "`", node);
+    d := problem_at(context, "E0519", "an object of `" + made.written.name + "` cannot be made: its function `" + missing.name
+                    + "` has no body (declared in `" + where + "`)", node);
     d.with_label("an object of `" + made.written.name + "` is made here");
     d.with_related_place(place_of_declaration(missing, "declared without a body"));
     d.with_note("calling `" + missing.name + "` on this object has no body to run");

@@ -19,6 +19,30 @@ Where the C++ compiler does something because the VM requires it, the bootstrap
 does the same. Where it is an accident of how that compiler grew, the bootstrap
 does the textbook thing and section 10 records the difference.
 
+**Read this first (1 Dec 2026).** The C++ compiler is no longer in the tree (`lib/grammar` and the
+`.cpp` names of it below are in `legacy/sharpc++.zip`), `gates.sh` / `bootc.sh` are `test.sh` and
+`build-scripts/build.sh` now, and the suite is one project (`tests/suite/main.sharp`). The stage
+records of section 13 are history. A few lines below were corrected on this date; the rest was
+not gone through. What this document does not say yet (the sources are right):
+
+- **The file (section 3.2):** two more sections follow the meta section: the externs (`3D`, when
+  the program has extern functions) and the debugger's (`3B`, with `-dbg` or `-obf`). A number
+  that may be null is written as an object type (3.4).
+- **The instructions (4.9, 4.10):** after `f1 dsqrt` come `dfloor` (f2), `dceil` (f3), `dabs` (f4),
+  `dmath` (f5), `dmath_s` (f6) and `wdiv` (f7, the division of two whole numbers);
+  `runtime/opcode/opcode.h` has them.
+- **Conversions (6.3):** `CONV_BOX`, a plain number to a number that may be null; a cast to a
+  type that may be null lets null through.
+- **What is kept (5.5):** a coverage build keeps every function of the program's own files, and
+  a constructor the compiler added only when it is used (`backend/finalizer/layout/kept.sharp`).
+- **The options (8.2, 9.5):** `-stdlib` names the standard library (`-L` only adds libraries);
+  `-coverage`, `-coverage-build`, `-coverage-min`, `-coverage-out`, `-tests`, `-test-only`,
+  `-testdir`, `-watch`, `-ide`, `-files`, `-cxx`, `-nolazylib` are not in the table; the options
+  that look inside the compiler belong to the debug compiler only (`configuration/build_kind.sharp`).
+- **The map of the source (section 0):** newer files are missing, among them `backend/finalizer/sni/`,
+  `backend/stand_ins/`, `backend/ide/`, `native_build.sharp`, `watch.sharp` and the optimizer
+  passes added after 15 Nov 2026 (`optimizations.md` lists those).
+
 Contents
 
 0. Map of the source (planned; every stage keeps it true)
@@ -237,15 +261,14 @@ compiler/
                                     its block; cases/optimizer.sharp gathers the shapes the passes rewrite, and
                                     optimizer_inlining, _exceptions, _copies, _unrolling what its verifier aimed at them;
                                     optimizer_frames what slot packing must keep - and the recursion it is for)
-      suite_running.txt             the suite cases that run, built as normal programs: each must print RESULT PASS,
-                                    JIT and -nojit; since stage 4 all 177
       obfuscation/*.sharp           built with -obf: the same output, and the `renamed:` / `kept:` names in the map
       refused/*.sharp               a program code generation must refuse (E0971, E0975): the `// expect:` codes, no file
       library_main.sharp            `def main() { }`: the whole library through layout and the writer
-    suite_runner.sh                 the suite judged by its own runner (tests/suite/run.sharp, built by the C++ compiler)
-                                    with the bootstrap as <sharpc> (-j 1 -L <library>), JIT and -nojit (stage 5, 13.5),
-                                    and both again with -O (stage 6, 13.6)
-    kindcheck.sh                    the executables the runner built, run on the kind-check runtime: no report (13.5);
+    suite_runner.sh                 the suite (since 26 November one program, tests/suite/README.md) built by the
+                                    bootstrap (-P <suite> -j 1 -L <library>), plain and with -O, each run JIT and -nojit
+                                    (stage 5, 13.5; stage 6, 13.6); until then 219 programs judged by tests/suite/run.sharp
+    suite_program.sh                what the scripts share to build the suite and judge a run (read, not run)
+    kindcheck.sh                    the program suite_runner.sh built, run on the kind-check runtime: no report (13.5);
                                     first builds that runtime again when runtime is newer, and runs the probe
     kindcheck_probe.sharp           a program wrong on purpose (a decimal added as a whole number in asm): the
                                     kind-check runtime MUST report it, or its silence means nothing
@@ -409,7 +432,7 @@ in any order but each exactly once (the loader counts them: `HEADER_SIZE` is
 | `06` | int32 | entry function: the address of `platform.kernel#platform.srt_init` | (until stage 4 a test could name another with `-entry f`) |
 | `07` | int32 | number of functions (records in the data section) | |
 | `08` | int32 | number of classes | |
-| `09` | number text | file version; must be 5 (`min_file_vers` .. `file_vers`) | `5` |
+| `09` | number text | file version; 5 or 6 (`min_file_vers` .. `file_vers`); this compiler writes 6 (3.9) | `6` |
 | `0C` | int32 | number of strings | |
 | `0E` | number text | target platform; must be at most 3 (`alpha_cr4`) | `2` (`alpha`, the C++ default) or what `-target` says |
 | `0F` | int32 | number of source files (records in the meta section) | |
@@ -640,8 +663,14 @@ Meta: `06`, then one record per source file, then `0A 1D`:
 
 ```
 2C  text file name       the absolute path, as the stack traces print it
+    byte whose           file version 6 on: `p` the program's own, `P` the same in a build that kept every
+                         function of the program (-coverage), `t` a test's, `l` the standard library's,
+                         `w` written by the compiler (mock<t>(), subject<t>())
     [int32 length  <the file's text>  00]      only when the manifest's debug flag is '1'
 ```
+
+"Whose" is what a coverage report goes by (`sdb -coverage`, debugger/coverage): only
+the program's own files are counted. A file of version 5 has no such byte.
 
 A function's "source file" is the file its body is written in; for a function
 of a generic instance, the blueprint's file; for a synthesized function, the
@@ -752,8 +781,9 @@ reachable by `ldc` at most 262,143; field slots for `getf` / `putf` at most
 - Moving a cell (register <-> slot <-> stack <-> number field) is the same
   instruction for both kinds.
 - Arithmetic and comparison are not: the plain instruction (`add`, `lt`) works
-  on integers, the `d` twin (`dadd`, `dlt`) on decimals. `/` and `**` exist for
-  decimals only (`ddiv`, `dexp`); `%`, shifts and bit operators for integers
+  on integers, the `d` twin (`dadd`, `dlt`) on decimals. `**` exists for
+  decimals only (`dexp`); `/` is `ddiv` for decimals and `wdiv` for two whole numbers
+  (toward zero; by zero it raises); `%`, shifts and bit operators for integers
   only.
 - `i2d a, b`: `regs[a] = (double)regs[b]`. `d2i a, b`: the fraction dropped, NaN
   becomes 0, a value out of range the nearest end (`decimal_to_integer`).
@@ -1649,7 +1679,7 @@ ebx; not ebx, ebx`. `-0.0` is false that way, as in the C++-built program
 | `bound_binary`, `OPERANDS_INTEGER`: `+ - * % & \| ^ << >>` | `int_binary op %d, %l, %r` | `loadl ebx, l; loadl ecx, r; add ebx, ecx -> ebx; smovr_2 ebx, d` (`%`: `mod`; `&`: `uand ebx, ecx` then `smovr_2 bmr, d`; `\|`: `or`; `^`: `xor`; `<<`: `shl`; `>>`: `shr`) |
 | `OPERANDS_INTEGER` comparisons `< > <= >=` | `int_compare` | `lt ebx, ecx; smovr_2 cmt, d` (gt, lte, gte) |
 | `OPERANDS_INTEGER` `== !=` | `int_compare eq/ne` | `test ebx, ecx` / `tne`; `smovr_2 bmr, d` |
-| `OPERANDS_DECIMAL` (also every `/` and `**`) | `decimal_binary` / `decimal_compare` | the `d` twins: `dadd dsub dmul ddiv dexp dlt dgt dlte dgte dtest dtne` |
+| `OPERANDS_DECIMAL` (also every `**`, and `/` unless both sides are whole numbers: that is `wdiv`) | `decimal_binary` / `decimal_compare` | the `d` twins: `dadd dsub dmul ddiv dexp dlt dgt dlte dgte dtest dtne` |
 | `**` of two WHOLE numbers (`count ** 2`: `OPERANDS_DECIMAL`, but the node's type is a whole number - backend.md 7.8.1, "calculated with pow and cut back") | `decimal_binary pow %t, %l, %r` into a decimal slot of its own, then `convert decimal_to_int %d, %t` | `dexp`, then `d2i`: `7 ** 2` is the whole number 49, as in the C++-built program |
 | `OPERANDS_REFERENCE` `==` / `!=` | `same_object %d, %l, %r` (then `not` for `!=`) | `pushl l; pushl r; itest ebx; smovr_2 ebx, d` |
 | `OPERANDS_NULL_TEST` | `is_null %d, %x` (then `not` for `!=`) | `movl x; checknull ebx; smovr_2 ebx, d` |

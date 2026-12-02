@@ -28,6 +28,10 @@ import (
  *
  * Each pair is reported once, at the second declaration, with the first shown.
  *
+ * NOT A PAIR: a global `main` in the program's own files and one with the same
+ * parameters in a library (or the program's, beside its tests' in a tests
+ * build) - `sharp_program.side_of` tells them apart, and so does a call.
+ *
  * Members added by a `mutate` block are members of the class like any other,
  * so a mutate block that adds what the class already has is caught here too.
  */
@@ -36,17 +40,17 @@ def check_duplicates(prog: sharp_program, problems: list<diagnostic>) {
         module := prog.module_list.at(i);
         where : string = "module `" + module.name + "`";
         if(sizeof(module.name.data) == 0) { where = "this module"; }
-        check_scope(module.declared, where, problems);
+        check_scope(prog, module.declared, where, problems);
     }
 
     for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
         declared := prog.all_classes.at(i);
-        check_scope(declared.members!!, "`" + declared.qualified_name() + "`", problems);
+        check_scope(prog, declared.members!!, "`" + declared.qualified_name() + "`", problems);
         check_init_blocks(declared, problems);
     }
 }
 
-def check_scope(names: scope, where: string, problems: list<diagnostic>) {
+def check_scope(prog: sharp_program, names: scope, where: string, problems: list<diagnostic>) {
     for(i : _int64 = 0; i < names.ordered.size(); i++) {
         declared := names.ordered.at(i);
 
@@ -56,7 +60,7 @@ def check_scope(names: scope, where: string, problems: list<diagnostic>) {
 
         for(second : _int64 = 1; second < same_name.size(); second++) {
             for(first : _int64 = 0; first < second; first++) {
-                if(report_if_same(same_name.at(first), same_name.at(second), where, problems)) {
+                if(report_if_same(prog, same_name.at(first), same_name.at(second), where, problems)) {
                     break;      // one message for the second is enough
                 }
             }
@@ -70,7 +74,7 @@ def holds_a_value(kind: _int64) : _int64 {
 }
 
 /** report `second` when it cannot be told apart from `first`; 1 when it was reported */
-def report_if_same(first: sharp_declaration, second: sharp_declaration, where: string,
+def report_if_same(prog: sharp_program, first: sharp_declaration, second: sharp_declaration, where: string,
                    problems: list<diagnostic>) : _int64 {
     if(holds_a_value(first.kind) && holds_a_value(second.kind)) {
         problems.add(error_at_node("E0330", "`" + second.name + "` is declared twice in " + where, second.unit, second.node)
@@ -92,6 +96,11 @@ def report_if_same(first: sharp_declaration, second: sharp_declaration, where: s
         // functions of one name are E0358's: generic_functions.sharp.)
         if(a.is_generic() != b.is_generic()) { return 0; }
         if(!same_parameters(a, b, null, 0)) { return 0; }
+        // the program's `main` beside the `main` of a library it is built with (or of the program
+        // its tests are built with): both stay, the program starts at its own, and a call means
+        // the one on the caller's side (main_function.sharp says why)
+        if(a.name == "main" && a.owner == null && a.extends == null
+           && prog.side_of(a.unit.file) != prog.side_of(b.unit.file)) { return 0; }
 
         b.declared_twice = 1;
         d := error_at_node("E0331", "function `" + b.signature() + "` is declared twice in " + where, b.unit, b.node)

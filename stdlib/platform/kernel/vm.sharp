@@ -128,7 +128,7 @@ class vm {
         return result;
     }
 
-    static def start_fiber(fib: fiber, t: thread?, args: object[]?, main: (object[]?)(decimal)) : int {
+    static def start_fiber(fib: fiber, t: thread?, args: object[]?, main: (object[]?)()) : int {
         result: _int64;
         name := fib.name.data;
         threadid : _int64 = -1; // -1 to unbind from thread
@@ -324,7 +324,6 @@ class vm {
             smovr2 [result], cmt
         }
 
-        t.set_finished(1);
         return thread_result.at(result);
     }
 

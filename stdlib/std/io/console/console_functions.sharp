@@ -1,7 +1,9 @@
 mod std.io.console;
 
 import (
-    platform.kernel
+    platform.kernel,
+    std,
+    std.di
 )
 
 def strtod(str: string) : double {
@@ -262,13 +264,14 @@ def flush() {
 
 /** milliseconds since 1970-01-01T00:00:00Z (dates, durations and clocks: std.time) */
 def utc_mills() : long {
-    now : _int64 = vm.time_in_nanoseconds().value / 1000000;
+    now : _int64 = get<time_source>().nanos() / 1000000;       // (the real clock, or a test's: std, time_source)
     return now;
 }
 
-/** nanoseconds since 1970-01-01T00:00:00Z, good to about 256 of them */
+/** nanoseconds since 1970-01-01T00:00:00Z */
 def nano_time() : long {
-    return vm.time_in_nanoseconds();
+    now : _int64 = get<time_source>().nanos();
+    return now;
 }
 
 def exit(val : int) {

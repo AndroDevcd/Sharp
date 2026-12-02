@@ -20,6 +20,7 @@
 // in its stack slot for the whole call, so its items cannot go away under C. A string is copied:
 // C gets its own bytes, with the 0 at the end, for the length of the call.
 //
+#include <forward_list>
 #include "c_bind.h"
 #include "c_call.h"
 #include "c_callback.h"
@@ -663,8 +664,10 @@ void c_call_extern(sharp_function *fun, Int argSize) {
     // ---- 2. the arguments: the top `argSize` slots, the first one lowest
     stack_item *first = task->sp - argSize + 1;
     c_value values[C_MAX_ARGUMENTS];
-    std::deque<std::string> texts;              // the C strings, alive until the call is over
-    std::deque<std::vector<uint8_t> > structs;  // the structs as C's bytes, likewise
+    // (lists that take NO memory until something is put in them: most calls hand over numbers and
+    //  arrays only, and two deques made four allocations for every call of a C function)
+    std::forward_list<std::string> texts;              // the C strings, alive until the call is over
+    std::forward_list<std::vector<uint8_t> > structs;  // the structs as C's bytes, likewise
     uint8_t *packed[C_MAX_ARGUMENTS];           // ... which of them each argument is (null: not a struct, or a null one)
     int thunk_family[C_MAX_ARGUMENTS], thunk_number[C_MAX_ARGUMENTS];   // the functions handed to C: their thunks (c_callback.h)
     struct thunks_given_back {                  // ... free again when the call is over, however it ends
@@ -699,8 +702,8 @@ void c_call_extern(sharp_function *fun, Int argSize) {
                     break;
                 }
                 int shape = binding.arg_shapes[(size_t) i];
-                structs.emplace_back((size_t) binding.shapes[(size_t) shape].size + 8, (uint8_t) 0);
-                packed[i] = structs.back().data();
+                structs.emplace_front((size_t) binding.shapes[(size_t) shape].size + 8, (uint8_t) 0);
+                packed[i] = structs.front().data();
                 pack(binding.shapes, shape, o, packed[i]);
                 values[i].p = packed[i];
                 break;
@@ -710,14 +713,14 @@ void c_call_extern(sharp_function *fun, Int argSize) {
             case ROLE_TEXT: {
                 sharp_object *bytes = bytes_of(first[i].obj.o);
                 if(first[i].obj.o == nullptr) { values[i].p = nullptr; break; }
-                texts.emplace_back();
+                texts.emplace_front();
                 if(bytes != nullptr && bytes->size > 0) {
                     // (a text's characters are numbers of the array's own width: one byte each is what C gets)
-                    std::string &text = texts.back();
+                    std::string &text = texts.front();
                     text.resize((size_t) bytes->size);
                     for(Int k = 0; k < (Int) bytes->size; k++) text[(size_t) k] = (char) integer_at(bytes, k);
                 }
-                values[i].p = (void*) texts.back().c_str();
+                values[i].p = (void*) texts.front().c_str();
                 break;
             }
             case ROLE_ITEMS: {

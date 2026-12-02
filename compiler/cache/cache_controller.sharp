@@ -152,7 +152,8 @@ def read_index() : cache_info {
  * be read comes back as a unit with a problem. Only reads the index.
  */
 def load_or_parse(path: string) : source_unit {
-    if(!cache_enabled() || index == null) {
+    // (unsaved text: the size and date of the file on the disk say nothing about it, so it is never "unchanged")
+    if(!cache_enabled() || index == null || has_unsaved_text(path) == 1) {
         return parse_file_unit(path);
     }
 

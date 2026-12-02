@@ -55,6 +55,7 @@ def functions_per_class(layout: program_layout, walk: kept_walk, order: program_
         per_class.at(owner.address).add(made);
     }
     add_component_functions(layout, definitions, per_class);
+    add_result_droppers(layout, per_class);
 
     // in written order, described; then what the generator adds to the class, last
     lambdas : _int64 = 0;
@@ -64,7 +65,7 @@ def functions_per_class(layout: program_layout, walk: kept_walk, order: program_
         sort_functions(found);
         for(j : _int64 = 0; j < found.size(); j++) {
             made := found.at(j);
-            if(made.made_from == MADE_COMPONENT) { continue; }      // described when it was made
+            if(made.made_from == MADE_COMPONENT || made.made_from == MADE_RESULT_DROPPER) { continue; }     // described when it was made
             describe_function(layout, made, lambdas);
             if(made.of.is_lambda == 1) { lambdas++; }
         }
@@ -94,6 +95,28 @@ def add_component_functions(layout: program_layout, definitions: list<type_defin
         giver.definition = definition;
         giver.position = 1000000000 + i;        // after every function the module wrote itself
         per_class.at(globals.address).add(giver);
+    }
+}
+
+/**
+ * The functions that drop the result of a function value nobody takes it
+ * from (backend/compiler/conversions/conversion_messages.sharp,
+ * `result_dropper_for`): static functions of platform.kernel#function_value,
+ * after the functions that class wrote itself.
+ */
+def add_result_droppers(layout: program_layout, per_class: list<list<function_layout>>) {
+    droppers := layout.analysed.prog.result_droppers;
+    for(i : _int64 = 0; i < droppers.size(); i++) {
+        function := droppers.at(i);
+        holder : sharp_class = function.owner!!;
+        if(holder.kept == 0 || holder.address < 0) { continue; }       // no function value is ever made
+        owner := layout.classes.at(holder.address);
+        dropper := new function_layout(function, owner, function.name);
+        dropper.made_from = MADE_RESULT_DROPPER;
+        dropper.is_static = 1;
+        dropper.vm_flags = VM_PRIVATE | VM_STATIC;
+        dropper.position = 1000000000 + i;
+        per_class.at(owner.address).add(dropper);
     }
 }
 

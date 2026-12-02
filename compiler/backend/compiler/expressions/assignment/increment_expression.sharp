@@ -72,6 +72,7 @@ def analyse_increment(context: analysis_context, node: _int64, is_postfix: _int6
     made := new bound_increment(context.unit, node, target.storage!!, operation == P_DEC, is_postfix);
     made.getter = target.getter;
     made.setter = target.setter;
+    if(target.setter != null) { check_function_access(context, target.setter!!, node); }     // `n.value++` writes: a private setter refuses it
     return made;
 }
 

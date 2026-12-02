@@ -84,7 +84,7 @@ def lambda_signature_of(context: analysis_context, form: lambda_form, expected: 
         if(form.is_typed[i] == 1) {
             written : resolved_type = form.written_types.at(i);
             if(wanted != null && made.mismatch == 0 && written.kind != RT_ERROR && wanted!!.kind != RT_ERROR
-               && !same_or_nullable_of(written, wanted!!)) {
+               && !parameter_takes(written, wanted!!)) {
                 report_parameter_type(context, form, i, written, wanted!!);
                 made.mismatch = 1;
             }
@@ -102,7 +102,7 @@ def lambda_signature_of(context: analysis_context, form: lambda_form, expected: 
         if(expected != null && made.mismatch == 0 && as_argument == 0) {
             // (an argument: only the parameters are compared - W1029 when the call is bound)
             wanted_result : resolved_type = expected!!.result!!;
-            if(form.result!!.kind != RT_ERROR && wanted_result.kind != RT_ERROR && !same_or_nullable_of(form.result!!, wanted_result)) {
+            if(form.result!!.kind != RT_ERROR && wanted_result.kind != RT_ERROR && !result_reads_as(form.result!!, wanted_result)) {
                 report_result_type(context, form, form.result!!, wanted_result);
                 made.mismatch = 1;
             }
@@ -180,7 +180,7 @@ def report_parameter_type(context: analysis_context, form: lambda_form, position
     d := problem_over(context, "E0802", "the parameter `" + form.names.at(position) + "` is written `" + written.to_text()
                       + "`, but the function type passes a `" + wanted.to_text() + "` there", node);
     d.with_label("`" + wanted.to_text() + "` is expected");
-    d.with_note("a lambda's parameters must be exactly the types its function type lists; there is no conversion on the way in");
+    d.with_note("a lambda's parameters must be the types its function type lists (or such a type with a `?`); there is no conversion on the way in");
     d.with_help("write `" + form.names.at(position) + ": " + wanted.to_text() + "`, or leave the type out and it is taken from the function type");
     report(context, d);
 }
@@ -192,7 +192,7 @@ def report_result_type(context: analysis_context, form: lambda_form, written: re
     d := problem_over(context, "E0803", "this lambda returns `" + written.to_text() + "`, but `" + wanted.to_text()
                       + "` is expected", node);
     d.with_label("the result written here");
-    d.with_note("the result of a lambda must be exactly what its function type says");
+    d.with_note("the result of a lambda must be what its function type says (a `t` is also read as a `t?`, unless it is a number); there is no conversion on the way out");
     if(wanted.kind == RT_NIL) { d.with_help("write `(nil)`, or leave the result out"); }
     else { d.with_help("write `(" + wanted.to_text() + ")`, or leave the result out and it is taken from the function type"); }
     report(context, d);
@@ -243,11 +243,11 @@ def report_written_lambda_against(context: analysis_context, lambda: bound_lambd
         parameter := function.parameters.at(i);
         written : resolved_type? = parameter.value_type;
         passed : resolved_type = wanted.parameters!!.at(i);
-        if(written == null || written!!.kind == RT_ERROR || passed.kind == RT_ERROR || same_or_nullable_of(written!!, passed)) { continue; }
+        if(written == null || written!!.kind == RT_ERROR || passed.kind == RT_ERROR || parameter_takes(written!!, passed)) { continue; }
         d := problem_over(context, "E0802", "the parameter `" + parameter.name + "` is written `" + written!!.to_text()
                           + "`, but " + receiver + " passes a `" + passed.to_text() + "` there", parameter.node);
         d.with_label("`" + passed.to_text() + "` is expected");
-        d.with_note("a lambda's parameters must be exactly the types its function type lists; there is no conversion on the way in");
+        d.with_note("a lambda's parameters must be the types its function type lists (or such a type with a `?`); there is no conversion on the way in");
         d.with_help("write `" + parameter.name + ": " + passed.to_text() + "`, or leave the type out and it is taken from the function type");
         report(context, d);
         return 1;

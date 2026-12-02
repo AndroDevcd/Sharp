@@ -41,7 +41,7 @@ import (
  *      new_expression.sharp    new t(args) and t(args): constructors (E0506, E0507)
  *      base_constructor_call.sharp  a constructor's `-> base(args)` (E0509)
  *      bind_call.sharp         the chosen function becomes a bound_call: arguments converted,
- *                              dispatch, `private` (W1022), instance function without object (E0704)
+ *                              dispatch, `private` (E0700), instance function without object (E0704)
  *
  *      C++ comparison: dependency.cpp (`resolve_function_reference_item` and
  *      its helpers), primary/new_expression.cpp, post_ast_expression.cpp.
@@ -72,7 +72,7 @@ def analyse_call(context: analysis_context, node: _int64) : bound_expression {
     if(kind == N_IDENTIFIER) {
         made := call_by_name(context, node, callee, arguments_of(context, node));
         report_else_without_apply(context, node, made);
-        return made;
+        return expect_with_both_sides(context, node, callee, made);     // (expect_sides.sharp)
     }
     if(kind == N_MODULE_NAME) { return call_in_module(context, node, callee, arguments_of(context, node)); }
 

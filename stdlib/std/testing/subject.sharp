@@ -1,0 +1,276 @@
+mod std.testing;
+
+import ( std.io )
+
+/**
+ * SUBJECT - the class under test, made with everything it injects mocked.
+ *
+ *      class car {
+ *          inject front : wheel_set;
+ *          inject rear : wheel_set;
+ *          car(colour: string) { ... }
+ *          def corner() : bool { return front.grip() > 0.5 && rear.grip() > 0.5; }
+ *      }
+ *
+ *      test("one bad axle fails the corner") {
+ *          slow := subject<car>("blue");                   // front and rear are mocks
+ *
+ *          given { slow.front.grip(); }.returns(0.9);
+ *          given { slow.rear.grip(); }.returns(0.2);       // this car's rear axle, and no other
+ *
+ *          expect(slow.corner()).should_be(false);
+ *          verify { slow.rear.grip(); }.once();
+ *      };
+ *
+ * ------------------------------------------------------------------------
+ * subject<t>(arguments)
+ * ------------------------------------------------------------------------
+ * A built-in, like mock<t>(): the compiler writes what it needs (compiler
+ * backend/stand_ins/subject_writer.sharp). It makes a t with t's own
+ * constructor - the arguments are the constructor's - and every field t
+ * INJECTS starts as a mock of its own:
+ *
+ *      inject front : wheel_set;       a mock<wheel_set>(), this field's own
+ *      inject rear : wheel_set;        another one
+ *
+ * Nothing is written for it: no mock<...>() for each field, no provide, and
+ * the component's definitions do not have to be `replaceable`. Everything
+ * else of t is real - its constructor runs, its other fields get their
+ * values, its functions are its own.
+ *
+ * EVERY SUBJECT HAS ITS OWN MOCKS, and so has every field: what one car's
+ * rear axle is told to give says nothing about another car, or about the
+ * front axle. The field is the handle - `slow.rear` - in given { } and
+ * verify { } as with any mock. A function nobody set up answers as every
+ * mock's does (0, "", an empty list, null; a failure that names the given to
+ * write for any other object).
+ *
+ * A PRIVATE FIELD is mocked like any other - `private inject` changes who
+ * may NAME the field, not what it starts as. The test cannot write
+ * `slow.rear` then, so it asks the subject for the mock:
+ *
+ *      given { mocked<wheel_set>(slow).grip(); }.returns(0.9);            by its type
+ *      given { mocked<wheel_set>(slow, "rear").grip(); }.returns(0.2);    by its type and the field's name
+ *
+ * mocked<t>(subject) is the mock of type t that this subject was given. When
+ * the subject has two of that type it cannot know which is meant, and says
+ * so; the second form names the field. (The name is a text, so the compiler
+ * cannot check it: a name the subject has no mocked field of is refused when
+ * the test runs, with the names it does have.)
+ *
+ * WHAT IS MOCKED: an injected field whose type is an interface or a class -
+ * also one that may be null (`gateway?`), one written with its module
+ * (`shop#gateway`), one with type arguments (`store<order>`).
+ *
+ * t MAY HAVE TYPE ARGUMENTS ITSELF: subject<crate<order>>() makes a
+ * crate<order>, and a field of it written `store<t>` is a mock of a
+ * store<order>.
+ *
+ * WHAT IS NOT, and keeps what its definition gives, as in the program: a
+ * VALUE. That is every type of the module `std` itself - text, the number
+ * classes, `list`, `hash_map` - an enum, an array and a function value. They
+ * are what a class is handed to work with, not something it talks to; a
+ * test changes them through the object (`desk.names.add("milk")`).
+ *
+ * ONLY IN TESTS, like mock<t>(). A t made the ordinary way - `car("red")`,
+ * also in a test - is not touched: its fields are filled from the
+ * component's definitions, as ever. That holds WHILE a subject is made too:
+ * a car that the subject's own constructor or field values make is an
+ * ordinary car. The mocks go to the subject and to no other object.
+ *
+ * ANY THREAD may make a subject, and several may at once: each thread's
+ * subject takes its own mocks.
+ *
+ * (Mockito: @InjectMocks with a @Mock for every field. MockK: @InjectMockKs
+ * and @MockK. Here there is nothing to list: the injected fields are known
+ * to the compiler.)
+ */
+
+/**
+ * FRAMEWORK USE: the mocks of one subject - what the code the compiler
+ * writes for subject<t>() and for the injected fields of t works with.
+ */
+stable class subject_parts {
+    private static guard : object = new _object_();          // protects the two lists (any thread may make a subject)
+    // the subjects being made right now, the innermost last (a subject's constructor may make another)
+    private static being_made : list<subject_parts> = new list<subject_parts>();
+    // every subject this test has made
+    private static made : list<subject_parts> = new list<subject_parts>();
+
+    private fields : list<string> = new list<string>();      // "module#class.field" ...
+    private mocks : list<object> = new list<object>();       // ... and the mock it starts as
+    private taken : list<bool> = new list<bool>();           // ... once a field took it
+    private owner : object? = null;                          // the subject: the first object that took one of the mocks
+    private maker : thread? = null;                          // the thread that makes it
+
+    /** a subject is about to be made: its injected fields take their mocks from the parts this gives */
+    static def begin() : subject_parts {
+        test_run.only_in_tests("subject<...>()");
+        parts := new subject_parts();
+        parts.maker = thread.current();
+        lock(guard) {
+            being_made.add(parts);
+        }
+        return parts;
+    }
+
+    /** the mock the field `field` ("class.field") starts as */
+    def put(field: string, stand_in: object) {
+        fields.add(field);
+        mocks.add(stand_in);
+        taken.add(false);
+    }
+
+    /**
+     * The injected field `field` of the object `asker` asks for its value:
+     * the mock of the subject being made - null when it has none (the field
+     * is then filled from its definition).
+     *
+     * WHICH OBJECT IS THE SUBJECT. A subject is made on one thread, so only
+     * the subjects this thread is making are looked at, the innermost first.
+     * The first object that takes one of a subject's mocks IS that subject;
+     * from then on its mocks go to that object alone. Another object of the
+     * same class made meanwhile - by the subject's constructor, by one of
+     * its field values - asks too, is not the subject, and gets what the
+     * definition gives.
+     */
+    static def take(field: string, asker: object) : object? {
+        found : object? = null;
+        lock(guard) {
+            if(being_made.size() > 0) {
+                me := thread.current();
+                for(p : _int64 = being_made.size() - 1; p >= 0 && found == null; p--) {
+                    parts : subject_parts = being_made.at(p);
+                    if(!(parts.maker!! == me)) { continue; }
+                    if(parts.owner != null && parts.owner != asker) { continue; }
+                    for(i : _int64 = 0; i < parts.fields.size(); i++) {
+                        if(!parts.taken.at(i) && parts.fields.at(i) == field) {
+                            parts.taken.put(i, true);
+                            parts.owner = asker;
+                            found = parts.mocks.at(i);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
+    /** the subject was made, or its constructor failed: fields ask no longer */
+    static def end(parts: subject_parts) {
+        lock(guard) {
+            for(i : _int64 = being_made.size() - 1; i >= 0; i--) {
+                if((being_made.at(i) as object) == (parts as object)) {
+                    being_made.remove_at(i);
+                    break;
+                }
+            }
+        }
+    }
+
+    /**
+     * `subject` is the object that was made. It must be the object the mocks
+     * went into. It is not when another object of the class was made BEFORE
+     * the subject's first injected field was filled (a field value written
+     * above the injected fields makes one): that object asked first, and
+     * nothing can tell the two apart at that moment. So it is said here,
+     * instead of handing back a subject with real parts.
+     */
+    def belongs_to(subject: object) {
+        if(owner != null && owner != subject) {
+            throw new illegal_state_exception("subject<...>(): while the subject was being made, another object of its class was made "
+                + "before the subject's first injected field was filled, and took the mocks"
+                + "\na field value written above the injected fields makes that object: write the injected fields first in the class");
+        }
+        owner = subject;
+        lock(guard) {
+            made.add(self);
+        }
+    }
+
+    /** the parts of `subject`; null when it was not made with subject<...>() in this test */
+    static def of(subject: object) : subject_parts? {
+        found : subject_parts? = null;
+        lock(guard) {
+            for(i : _int64 = made.size() - 1; i >= 0 && found == null; i--) {
+                if(made.at(i).owner == subject) { found = made.at(i); }
+            }
+        }
+        return found;
+    }
+
+    def count() : _int64 { return mocks.size(); }
+    def mock_at(index: _int64) : object { return mocks.at(index); }
+    def field_at(index: _int64) : string { return fields.at(index); }
+
+    /** a test ended: its subjects end with it */
+    static def forget() {
+        lock(guard) {
+            being_made.clear();
+            made.clear();
+        }
+    }
+}
+
+/**
+ * The mock of type t that `subject` was given for one of its injected
+ * fields - for a field the test cannot name (a private one). Throws
+ * illegal_argument_exception when the object was not made with
+ * subject<...>(), has no mock of that type, or has more than one.
+ */
+def mocked<t>(subject: object) : t {
+    test_run.only_in_tests("mocked<...>(...)");
+    parts : subject_parts? = subject_parts.of(subject);
+    if(parts == null) {
+        throw new illegal_argument_exception("mocked<...>(...) takes an object made with subject<...>() in this test");
+    }
+    found : object? = null;
+    names : string = "";
+    for(i : _int64 = 0; i < parts!!.count(); i++) {
+        if(parts!!.mock_at(i) is t) {
+            if(found == null) { found = parts!!.mock_at(i); }
+            if(names.size() > 0) { names = names + ", "; }
+            names = names + parts!!.field_at(i);
+        }
+    }
+    if(found == null) {
+        throw new illegal_argument_exception("mocked<...>(...): the subject has no injected field of that type that was mocked");
+    }
+    if(names.find(", ")) {
+        throw new illegal_argument_exception("mocked<...>(...): the subject has more than one mocked field of that type (" + names
+            + "), so it cannot know which is meant\nname the field itself:  given { the_subject.<field>.<function>(...); }");
+    }
+    return (found as t);
+}
+
+/**
+ * The mock that the field `field` of `subject` was given - for a private
+ * field whose type alone does not say which one is meant. `field` is the
+ * field's name as written in the class (`"rear"`). Throws
+ * illegal_argument_exception when the object was not made with
+ * subject<...>(), has no mocked field of that name, or the field is not a t.
+ */
+def mocked<t>(subject: object, field: string) : t {
+    test_run.only_in_tests("mocked<...>(...)");
+    parts : subject_parts? = subject_parts.of(subject);
+    if(parts == null) {
+        throw new illegal_argument_exception("mocked<...>(...) takes an object made with subject<...>() in this test");
+    }
+    names : string = "";
+    for(i : _int64 = 0; i < parts!!.count(); i++) {
+        // a field is kept as "module#class.field": the name is what follows the last dot
+        kept : string = parts!!.field_at(i);
+        name : string = io_strings.slice_from(kept, io_strings.last_index_of(kept, '.') + 1);
+        if(name == field) {
+            if(!(parts!!.mock_at(i) is t)) {
+                throw new illegal_argument_exception("mocked<...>(..., \"" + field + "\"): the field `" + kept + "` is not of that type");
+            }
+            return (parts!!.mock_at(i) as t);
+        }
+        if(names.size() > 0) { names = names + ", "; }
+        names = names + name;
+    }
+    throw new illegal_argument_exception("mocked<...>(..., \"" + field + "\"): the subject has no mocked field of that name"
+        + "\nits mocked fields: " + names);
+}

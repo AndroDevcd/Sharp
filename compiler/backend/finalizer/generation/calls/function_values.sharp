@@ -103,6 +103,43 @@ def make_function_value(g: generator, function: sharp_function) : _int64 {
 }
 
 /**
+ * A function value with a result, handed where a function type that gives
+ * back nothing is wanted (CONV_RESULT_IGNORED): a new function value of the
+ * function that drops the result, carrying the value itself as what it
+ * captured (backend/compiler/conversions/conversion_messages.sharp,
+ * `result_dropper_for`). Null stays null. Any other conversion of that kind
+ * changes nothing: the result is read as it is.
+ */
+def result_dropped(g: generator, value: _int64, how: conversion, at: bound_expression) : _int64 {
+    if(how.function == null) { return value; }
+    if(how.function!!.address <= 0) {
+        g.stop("a function value whose result is dropped (`" + how.function!!.name + "` is not in the executable)", at.unit, at.node);
+    }
+    captured := function_value_field(g, "captured");
+    if(captured == null) { g.stop("a function value (platform.kernel#function_value has no field `captured`)", at.unit, at.node); }
+
+    wrapped : _int64 = g.b.temp(SLOT_REF);
+    past : _int64 = 0 - 1;
+    if(how.from.is_nullable == 1) {
+        g.b.copy(wrapped, value, NARROW_NONE);
+        past = g.b.new_label();
+        missing : _int64 = g.b.temp(SLOT_INT);
+        test := g.b.emit(IR_IS_NULL);
+        test.target = missing;
+        test.first = value;
+        g.b.jump_if(missing, past);
+        g.b.release(missing);
+    }
+    made : _int64 = function_value_of(g, how.function!!, at);
+    g.b.set_field(made, captured!!, value, NARROW_NONE);
+    g.b.copy(wrapped, made, NARROW_NONE);
+    g.b.release(made);
+    g.b.release(value);
+    if(past >= 0) { g.b.place(past); }
+    return wrapped;
+}
+
+/**
  * `handler(5)`, `ops[i](a, b)`, `make()(x)`: the value, then the arguments
  * left to right (each already converted to its parameter), then `calld`.
  * `used` 0: the result, if any, is dropped (`pop`).

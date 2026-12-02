@@ -1,0 +1,391 @@
+mod suite.library.testing.subjects;
+
+import ( std.testing, std.di )
+
+/**
+ * std.testing: mock<t>() of a CLASS, and subject<t>() - the class under test
+ * with every field it injects mocked.
+ *
+ * What is checked: nothing of a mocked class runs (no constructor, no body);
+ * a subject's fields are mocks of their own, one for each field and each
+ * subject; a class made the ordinary way is filled from the component as
+ * ever; and - the rule the whole thing rests on - mocking a class changes
+ * nothing for any real object: a class below it with a function of the same
+ * name answers exactly as a pair of classes that no test ever mocks.
+ */
+
+// ---------------------------------------------------------------- what the program is made of
+
+/** counts what the real classes do: a mock must leave these alone */
+class real_work {
+    static wheel_sets_made : _int64 = 0;
+    static spins : _int64 = 0;
+    static engines_started : _int64 = 0;
+    static gauges_made : _int64 = 0;
+}
+
+interface sub_engine {
+    def start();
+    def fuel() : _int64;
+}
+
+class real_sub_engine : sub_engine {
+    override def start() { real_work.engines_started++; }
+    override def fuel() : _int64 { return 99; }
+}
+
+interface rolling {
+    def roll() : string;
+}
+
+class sub_axle {
+    def torque() : _int64 { return 300; }
+    protected def check() : bool { return true; }
+    def checked() : bool { return check(); }
+}
+
+class sub_wheel_set base sub_axle : rolling {
+    pressure : _int64 = 32;
+    sub_wheel_set() { real_work.wheel_sets_made++; }
+
+    def spin(speed: _int64) { real_work.spins++; }
+    def grip() : decimal { return 0.7; }
+    def label() : string { return "real wheels"; }
+    def sizes() : list<string> { return new list<string>(); }
+    def spare() : sub_wheel_set? { return null; }
+    def maker() : sub_gauge { return new sub_gauge(); }
+    def inflate(amount: _int64) : self { pressure = pressure + amount; return self; }
+    def fits(width: _int64, name: string) : bool { return width > 0; }
+    override def roll() : string { return "really rolling"; }
+    static def standard() : _int64 { return 4; }
+    private def secret() : _int64 { return 7; }
+    def reveal() : _int64 { return secret(); }
+}
+
+class sub_gauge {
+    sub_gauge() { real_work.gauges_made++; }
+    def read() : _int64 { return 12; }
+}
+
+class sub_vehicle {
+    inject dial : sub_gauge;
+    def reading() : _int64 { return dial.read(); }
+}
+
+class sub_car base sub_vehicle {
+    inject motor : sub_engine;
+    inject front : sub_wheel_set;
+    inject rear : sub_wheel_set;
+    inject names : list<string>;
+    private inject hidden : sub_engine;
+    colour : string = "";
+    doors : _int64 = 0;
+
+    sub_car(colour: string) { self->colour = colour; }
+    sub_car(colour: string, doors: _int64) { self->colour = colour; self->doors = doors; }
+
+    def drive() : bool {
+        if(motor.fuel() < 5) { return false; }
+        motor.start();
+        front.spin(60);
+        return true;
+    }
+    def corner() : bool { return front.grip() > 0.5 && rear.grip() > 0.5; }
+    def hidden_fuel() : _int64 { return hidden.fuel(); }
+}
+
+/** a class under test whose one injected field is private */
+class sub_garage {
+    private inject meter : sub_gauge;
+    def level() : _int64 { return meter.read(); }
+}
+
+/** a class under test that writes no constructor */
+class sub_trailer {
+    inject wheels : sub_wheel_set;
+    def rolls() : string { return wheels.roll(); }
+}
+
+component sub_parts {
+    factory { new real_sub_engine() as sub_engine }
+    factory { new sub_wheel_set() }
+    factory { new sub_gauge() }
+    factory { sub_names() }
+}
+
+def sub_names() : list<string> {
+    made := new list<string>();
+    made.add("from the component");
+    return made;
+}
+
+// ---- a class with a class below it that has a function of the same name: `sub_b` is mocked in a test ...
+class sub_b {
+    def name() : string { return "b.name"; }
+    def twice() : string { return name() + " " + name(); }
+}
+class sub_c base sub_b {
+    def name() : string { return "c.name"; }
+}
+def sub_ask(thing: sub_b) : string { return thing.name(); }
+
+// ---- ... and the same pair that no test ever mocks: both must answer alike
+class plain_b {
+    def name() : string { return "b.name"; }
+    def twice() : string { return name() + " " + name(); }
+}
+class plain_c base plain_b {
+    def name() : string { return "c.name"; }
+}
+def plain_ask(thing: plain_b) : string { return thing.name(); }
+
+def rolled(thing: rolling) : string { return thing.roll(); }
+def torque_of(thing: sub_axle) : _int64 { return thing.torque(); }
+
+def subjects_tests() {
+    tests("subjects") {
+        tests("class_mock") {
+            test("nothing of the class runs: no constructor, no body") {
+                made_before : _int64 = real_work.wheel_sets_made;
+                spins_before : _int64 = real_work.spins;
+                tires := mock<sub_wheel_set>();
+                tires.spin(3);
+                expect(real_work.wheel_sets_made).named("constructors run").should_be(made_before);
+                expect(real_work.spins).named("real spins").should_be(spins_before);
+                expect(tires.pressure).named("a field of it: its value was never set").should_be(0);
+            };
+            test("what a function gives when nobody set it up") {
+                tires := mock<sub_wheel_set>();
+                expect(tires.grip()).should_be(0);
+                expect(tires.label()).should_be("");
+                expect(tires.sizes().size()).should_be(0);
+                expect_null(tires.spare());
+                expect_false(tires.fits(3, "wide"));
+                expect_throws<test_failure>() { tires.maker(); };
+            };
+            test("given and verify, as with a mock of an interface") {
+                tires := mock<sub_wheel_set>();
+                given { tires.grip(); }.returns(0.9);
+                given { tires.label(); }.returns("mocked wheels");
+                given { tires.fits(10, any_text()); }.returns(1);
+                expect(tires.grip()).should_be(0.9);
+                expect(tires.label()).should_be("mocked wheels");
+                expect_true(tires.fits(10, "anything"));
+                expect_false(tires.fits(11, "anything"));
+                tires.spin(60);
+                tires.spin(60);
+                verify { tires.spin(60); }.times(2);
+                verify { tires.spin(61); }.never();
+                verify { tires.grip(); }.once();
+            };
+            test("a function that throws") {
+                tires := mock<sub_wheel_set>();
+                given { tires.label(); }.throws(new illegal_state_exception("flat"));
+                expect_throws<illegal_state_exception>() { tires.label(); };
+            };
+            test("an object for a function that gives one back") {
+                tires := mock<sub_wheel_set>();
+                meter := mock<sub_gauge>();
+                given { meter.read(); }.returns(5);
+                given { tires.maker(); }.returns(meter);
+                expect(tires.maker().read()).should_be(5);
+            };
+            test("`: self` gives the mock, so calls chain") {
+                tires := mock<sub_wheel_set>();
+                expect_same(tires.inflate(2).inflate(3), tires);
+                verify { tires.inflate(3); }.once();
+                expect(tires.pressure).named("the body did not run").should_be(0);
+            };
+            test("the functions of the class above it are stood in for too") {
+                tires := mock<sub_wheel_set>();
+                expect(tires.torque()).should_be(0);
+                expect(torque_of(tires)).named("asked through the class above").should_be(0);
+                given { tires.torque(); }.returns(55);
+                expect(torque_of(tires)).should_be(55);
+                expect_false(tires.checked());                       // its protected check() is the mock's as well
+            };
+            test("asked through an interface the class implements") {
+                tires := mock<sub_wheel_set>();
+                expect(rolled(tires)).should_be("");
+                given { tires.roll(); }.returns("mock rolling");
+                expect(rolled(tires)).should_be("mock rolling");
+                expect(rolled(new sub_wheel_set())).named("a real one").should_be("really rolling");
+            };
+            test("it is one of the class") {
+                tires := mock<sub_wheel_set>();
+                thing : object = tires;
+                expect_true(thing is sub_wheel_set);
+                expect_true(thing is sub_axle);
+                expect_true(thing is rolling);
+            };
+            test("two mocks are two: what one is told says nothing about the other") {
+                first := mock<sub_wheel_set>();
+                second := mock<sub_wheel_set>();
+                given { first.grip(); }.returns(0.9);
+                expect(first.grip()).should_be(0.9);
+                expect(second.grip()).should_be(0);
+                verify { second.grip(); }.once();
+            };
+            test("verify_nothing_else and verify_order take it") {
+                tires := mock<sub_wheel_set>();
+                meter := mock<sub_gauge>();
+                tires.spin(1);
+                meter.read();
+                tires.label();
+                verify_order { tires.spin(1); }.then { meter.read(); }.then { tires.label(); };
+                verify_nothing_else(tires);
+                tires.grip();
+                expect_throws<test_failure>() { verify_nothing_else(tires); };
+            };
+            test("static functions and the real class stay as they are") {
+                expect(sub_wheel_set.standard()).should_be(4);
+                real := new sub_wheel_set();
+                expect(real.grip()).should_be(0.7);
+                expect(real.label()).should_be("real wheels");
+                expect(real.reveal()).should_be(7);
+                expect(real.inflate(3).pressure).should_be(35);
+                expect(real.torque()).should_be(300);
+                expect_true(real.checked());
+            };
+        };
+
+        tests("subject") {
+            test("every field it injects is a mock: nothing real is made") {
+                wheels_before : _int64 = real_work.wheel_sets_made;
+                gauges_before : _int64 = real_work.gauges_made;
+                ride := subject<sub_car>("red");
+                expect(real_work.wheel_sets_made).named("wheel sets made").should_be(wheels_before);
+                expect(real_work.gauges_made).named("gauges made").should_be(gauges_before);
+                expect(ride.colour).named("its own constructor ran").should_be("red");
+            };
+            test("driving starts the engine") {
+                started_before : _int64 = real_work.engines_started;
+                ride := subject<sub_car>("red");
+                given { ride.motor.fuel(); }.returns(40);
+                expect_true(ride.drive());
+                verify { ride.motor.start(); }.once();
+                verify { ride.front.spin(60); }.once();
+                verify { ride.rear.spin(60); }.never();
+                expect(real_work.engines_started).named("real engines started").should_be(started_before);
+            };
+            test("no fuel, no start: a function nobody set up answers 0") {
+                ride := subject<sub_car>("red");
+                expect_false(ride.drive());
+                verify { ride.motor.start(); }.never();
+            };
+            test("each field has its own mock, and so has each subject") {
+                fast := subject<sub_car>("red");
+                slow := subject<sub_car>("blue");
+                given { fast.front.grip(); }.returns(0.9);
+                given { fast.rear.grip(); }.returns(0.9);
+                given { slow.front.grip(); }.returns(0.9);
+                given { slow.rear.grip(); }.returns(0.2);
+                expect_true(fast.corner());
+                expect_false(slow.corner());
+                verify { slow.rear.grip(); }.once();
+                verify { fast.rear.grip(); }.once();
+            };
+            test("the other constructor, with its arguments") {
+                ride := subject<sub_car>("green", 5);
+                expect(ride.colour).should_be("green");
+                expect(ride.doors).should_be(5);
+                given { ride.front.grip(); }.returns(1);
+                given { ride.rear.grip(); }.returns(1);
+                expect_true(ride.corner());
+            };
+            test("a field of the class above it is mocked too") {
+                ride := subject<sub_car>("red");
+                expect(ride.reading()).should_be(0);
+                given { ride.dial.read(); }.returns(88);
+                expect(ride.reading()).should_be(88);
+            };
+            test("a class that writes no constructor") {
+                pulled := subject<sub_trailer>();
+                given { pulled.wheels.roll(); }.returns("quietly");
+                expect(pulled.rolls()).should_be("quietly");
+            };
+            test("a field that is not a class of the program keeps its definition") {
+                ride := subject<sub_car>("red");
+                expect(ride.names.size()).should_be(1);
+                expect(ride.names.at(0)).should_be("from the component");
+            };
+            test("mocked<t>(subject): a field the test cannot name") {
+                ride := subject<sub_car>("red");
+                // the car has two engines - `motor` and the private `hidden` - so the type alone does not say which
+                expect_throws<illegal_argument_exception>() { mocked<sub_engine>(ride); };
+                given { mocked<sub_gauge>(ride).read(); }.returns(7);
+                expect(ride.reading()).should_be(7);
+                expect_same(mocked<sub_gauge>(ride), ride.dial);
+            };
+            test("a private injected field is a mock too, reached by its name") {
+                started_before : _int64 = real_work.engines_started;
+                ride := subject<sub_car>("red");
+                expect(ride.hidden_fuel()).named("the private engine is a mock: 0, not the real 99").should_be(0);
+                given { mocked<sub_engine>(ride, "hidden").fuel(); }.returns(3);
+                expect(ride.hidden_fuel()).should_be(3);
+                expect(ride.motor.fuel()).named("the other engine of the same car is another mock").should_be(0);
+                verify { mocked<sub_engine>(ride, "hidden").fuel(); }.times(2);
+                expect_same(mocked<sub_engine>(ride, "motor"), ride.motor);
+                expect(real_work.engines_started).should_be(started_before);
+            };
+            test("a private field that is the only one of its type is reached by the type alone") {
+                kept := subject<sub_garage>();
+                given { mocked<sub_gauge>(kept).read(); }.returns(41);
+                expect(kept.level()).should_be(41);
+                verify { mocked<sub_gauge>(kept).read(); }.once();
+            };
+            test("mocked<t>(subject, name) refuses a name the subject has none of, and a field of another type") {
+                ride := subject<sub_car>("red");
+                said : string = "";
+                try { mocked<sub_engine>(ride, "engine"); } catch(e: illegal_argument_exception) { said = e.get_message(); }
+                expect(said).should_contain("no mocked field of that name");
+                expect(said).should_contain("motor");
+                expect(said).should_contain("hidden");
+                expect_throws<illegal_argument_exception>() { mocked<sub_gauge>(ride, "motor"); };
+            };
+            test("mocked<t>(subject) refuses what is no subject, and a type the subject has none of") {
+                real := new sub_car("red");
+                expect_throws<illegal_argument_exception>() { mocked<sub_gauge>(real); };
+                pulled := subject<sub_trailer>();
+                expect_throws<illegal_argument_exception>() { mocked<sub_gauge>(pulled); };
+            };
+            test("the same class made the ordinary way is filled from the component") {
+                ride := subject<sub_car>("red");
+                wheels_before : _int64 = real_work.wheel_sets_made;
+                real := new sub_car("green");
+                expect(real_work.wheel_sets_made).named("real wheel sets for the real car").should_be(wheels_before + 2);
+                expect_true(real.corner());
+                expect(real.motor.fuel()).should_be(99);
+                expect(real.hidden_fuel()).should_be(99);
+                expect(real.reading()).should_be(12);
+                expect_false(ride.corner());
+            };
+        };
+
+        tests("other_classes") {
+            test("the mock itself") {
+                stand_in := mock<sub_b>();
+                given { stand_in.name(); }.returns("mocked");
+                expect(stand_in.name()).should_be("mocked");
+                expect(sub_ask(stand_in)).should_be("mocked");
+                expect(stand_in.twice()).named("twice() is stood in for as well").should_be("");
+            };
+            test("a class below it with a function of the same name: as the pair nobody mocks") {
+                made := new sub_c();
+                plain := new plain_c();
+                expect(made.name()).should_be(plain.name());
+                expect((made as sub_b).name()).should_be((plain as plain_b).name());
+                expect(sub_ask(made)).should_be(plain_ask(plain));
+                expect(made.twice()).should_be(plain.twice());
+                expect(new sub_b().twice()).should_be(new plain_b().twice());
+            };
+            test("... and what those answers are") {
+                made := new sub_c();
+                expect(made.name()).named("on a c").should_be("c.name");
+                expect((made as sub_b).name()).named("the c cast to b").should_be("b.name");
+                expect(sub_ask(made)).named("handed over as b").should_be("b.name");
+                expect(made.twice()).named("b's own code").should_be("b.name b.name");
+            };
+        };
+    };
+}

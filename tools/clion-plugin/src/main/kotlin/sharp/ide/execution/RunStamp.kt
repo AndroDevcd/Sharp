@@ -5,7 +5,7 @@
  * reads. The STAMP of a build is a text that names them all -
  *
  *     compiler C:/.../sharpc-v0.4.0 4294407 1763226000000
- *     arguments -P C:/work/shapes -L C:/.../Sharp/lib | -O
+ *     arguments -P C:/work/shapes -stdlib C:/.../Sharp/lib | -O
  *     C:/.../Sharp/lib/std/list.sharp 9120 1763220000000        (every file: size and time of last change)
  *     C:/work/shapes/settings.json 96 1763226100000
  *     C:/work/shapes/src/main.sharp 412 1763226200000

@@ -1,0 +1,176 @@
+mod backend.compiler.driver;
+
+import (
+    std.io,
+    frontend.lexer,
+    frontend.syntax.tree,
+    frontend.diagnostics,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system,
+    backend.types.typed_tree,
+    backend.types.typed_tree.statements,
+    backend.postprocessor.inheritance,
+    backend.stand_ins,
+    backend.compiler.context,
+    backend.compiler.conversions,
+    backend.compiler.expressions
+)
+
+/**
+ * A STAND-IN'S FUNCTION FOR ONE WHOSE RESULT TYPE IS NOT WRITTEN
+ *
+ *      class till {
+ *          def total() := count * price;           the result is the type of the value
+ *      }
+ *      desk := mock<till>();
+ *
+ * The class the compiler writes for `mock<till>()` is source text
+ * (backend/stand_ins/mock_writer.sharp), written before anything is
+ * analysed - and what `total` gives back is known only after. So that
+ * function is written without a type too, with every answer a mock can give
+ * side by side:
+ *
+ *      override def total() := mock_inferred(
+ *          mock_state!!.mock_call("total", ...),           0   nothing, or an object that may be null
+ *          mock_state!!.mock_number("total", ...),         1   a plain number
+ *          mock_state!!.mock_truth("total", ...),          2   true or false
+ *          mock_state!!.mock_text("total", ...),           3   a text
+ *          mock_state!!.mock_object("total", ...),         4   any other object
+ *          new int(mock_state!!.mock_whole("total", ...)),         5 ...   a number object, one for each
+ *          new long(mock_state!!.mock_whole("total", ...)), ...);          number class (number_classes)
+ *
+ * `mock_inferred` is no function: it only holds the five. Here, when the
+ * body of that function is analysed, the real `total` is analysed first
+ * (which gives its result type), the stand-in's result becomes that type,
+ * and the ONE answer that fits is analysed as the value:
+ *
+ *      the real function gives         the answer taken        when no given { } was written
+ *      nothing                         0                       nothing
+ *      a plain number                  1                       0
+ *      bool                            2                       false
+ *      string                          3                       ""
+ *      a number class (`long` ...)     the one that makes it   one that holds 0
+ *      a type that may be null         0, cast to the type     null
+ *      any other class or array        4, cast to the type     the test fails, naming the given to write
+ *
+ * The others are never looked at, so it does not matter that they
+ * would not fit. (A written result type needs none of this: the generator
+ * reads it and writes the one answer itself.)
+ *
+ *      E0716   the real function gives something no answer can be cast to
+ *              (a number that may be null, a function value)
+ */
+
+/** the name that holds the answers (mock_writer.sharp writes it) */
+const STAND_IN_ANSWERS : string = "mock_inferred";
+
+/** is `function` a stand-in's function written with its answers side by side? */
+def holds_stand_in_answers(context: analysis_context, function: sharp_function) : _int64 {
+    if(function.owner == null || function.expression < 0) { return 0; }
+    if(function.unit.stands_in_for_class == 0) { return 0; }
+    tree : syntax_tree = context.tree;
+    node : _int64 = function.expression;
+    if(tree.kinds!![node] != N_CALL) { return 0; }
+    callee : _int64 = tree.first_child!![node];
+    return callee >= 0 && source_text_of(context, callee) == STAND_IN_ANSWERS;
+}
+
+/** the function of the classes above that `function` stands in for; null when there is none */
+def stood_in_for(function: sharp_function) : sharp_function? {
+    if(function.overrides != null) { return function.overrides; }
+    above : sharp_class? = function.owner!!.base_class;
+    for(depth : _int64 = 0; above != null && depth < 64; depth++) {
+        for(i : _int64 = 0; i < above!!.functions.size(); i++) {
+            candidate := above!!.functions.at(i);
+            if(candidate.kind == D_FUNCTION && candidate.name == function.name && same_resolved_parameters(candidate, function)) {
+                return candidate;
+            }
+        }
+        above = above!!.base_class;
+    }
+    return null;
+}
+
+/** the answer number `wanted` among the ones written: its tree node (-1 when it is not there) */
+def stand_in_answer(context: analysis_context, function: sharp_function, wanted: _int64) : _int64 {
+    tree : syntax_tree = context.tree;
+    arguments : _int64 = tree.child_of_kind(function.expression, N_ARGUMENTS);
+    if(arguments < 0) { return 0 - 1; }
+    node : _int64 = tree.first_child!![arguments];
+    for(i : _int64 = 0; i < wanted && node >= 0; i++) { node = tree.next_sibling!![node]; }
+    return node;
+}
+
+/**
+ * The body of such a function: its result type from the real function, and
+ * the answer that fits as its value (the table at the top of this file).
+ */
+def analyse_stand_in_result(context: analysis_context, function: sharp_function) : bound_statement {
+    session : analysis_session = context.session;
+    node : _int64 = function.expression;
+
+    result : resolved_type = session.types.error_type;
+    real : sharp_function? = stood_in_for(function);
+    if(real != null) {
+        analyse_function_body(session, real!!);     // `def total() := value;` gets its type from its value
+        if(real!!.result_type != null) { result = real!!.result_type!!; }
+    }
+    function.result_type = result;
+    function.type_state = TYPE_KNOWN;
+    if(result.is_error()) {
+        // (the real function's own mistake, reported where it is)
+        return new bound_expression_statement(context.unit, node, new bound_error(context.unit, node, session.types.error_type));
+    }
+
+    if(result.kind == RT_NIL) {
+        answer : _int64 = stand_in_answer(context, function, 0);
+        return new bound_expression_statement(context.unit, answer, analyse_expression(context, answer, null));
+    }
+    purpose : string = "the result of `" + function.name + "`";
+    if(result.is_boolean()) {
+        return new bound_return(context.unit, node, analyse_converted(context, stand_in_answer(context, function, 2), result, purpose));
+    }
+    if(result.is_number()) {
+        return new bound_return(context.unit, node, analyse_converted(context, stand_in_answer(context, function, 1), result, purpose));
+    }
+    if(result == session.string_type()) {
+        return new bound_return(context.unit, node, analyse_converted(context, stand_in_answer(context, function, 3), result, purpose));
+    }
+
+    if(result.kind == RT_CLASS && result.is_array == 0 && result.is_nullable == 0 && result.class_of!!.module.name == "std") {
+        // `def total() := count * 2;` is a `long`: the number object is made from the number the mock answers with
+        classes : list<string> = number_classes();
+        for(k : _int64 = 0; k < classes.size(); k++) {
+            if(classes.at(k) == result.class_of!!.name) {
+                return new bound_return(context.unit, node, analyse_converted(context, stand_in_answer(context, function, 5 + k), result, purpose));
+            }
+        }
+    }
+
+    // an object: what the mock holds is an `object`, cast to the type - tested when the program runs
+    answer : _int64 = stand_in_answer(context, function, 4);
+    if(result.can_be_null()) { answer = stand_in_answer(context, function, 0); }
+    value := as_value(context, analyse_expression(context, answer, null));
+    how := find_cast(session, value.type, result);
+    if(how.kind == CONV_IDENTITY) {
+        return new bound_return(context.unit, node, value);
+    }
+    if(how.kind == CONV_NONE) {
+        report_no_stand_in_answer(context, function, real!!, result);
+        return new bound_expression_statement(context.unit, node, new bound_error(context.unit, node, session.types.error_type));
+    }
+    return new bound_return(context.unit, node, new bound_cast(context.unit, answer, value, how, result));
+}
+
+/** E0716: the real function gives something a mock has no answer for */
+def report_no_stand_in_answer(context: analysis_context, function: sharp_function, real: sharp_function, result: resolved_type) {
+    owner : string = real.owner != null ? real.owner!!.name : "";
+    d := error_at_node("E0716", "mock<" + owner + ">() cannot stand in for `" + owner + "." + real.name + "`: it gives back a `"
+                       + result.to_text() + "`", real.unit, real.node);
+    d.with_label("its result type is the type of its value: `" + result.to_text() + "`");
+    d.with_note("a mock answers with nothing, a number, true or false, a text, or an object it was given; a `"
+                + result.to_text() + "` is none of those");
+    d.with_help("make `" + real.name + "` private, so that it is not stood in for; or mock an interface that `" + owner + "` implements");
+    report(context, d);
+}

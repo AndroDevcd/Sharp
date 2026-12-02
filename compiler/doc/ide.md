@@ -35,7 +35,9 @@ Contents
 | Go to declaration | Ctrl+click / Ctrl+B on a name jumps to where it is declared, also into the standard library | the same table |
 | Structure view | Ctrl+F12 lists the classes and members of the file | the index (optional, last in stage 4) |
 
-**Accepted limits** (the owner agreed to all of them; the plugin does not try to hide them):
+**Accepted limits** (the owner agreed to all of them; the plugin does not try to hide them). Limits
+1 and 2 are from the first version: since plugin 0.5.0 (Sharp 0.5.15) the unsaved text is checked 0.4
+seconds after the last key press, so errors do appear while typing; the rest of each still holds.
 
 1. **Everything except highlighting is one save behind.** The compiler runs
    after a save (auto-save counts), and takes a few seconds on the standard
@@ -451,7 +453,7 @@ goes through what the file says:
 - *Build and run*: the build is `sharpc -P <folder>` - the compiler reads the
   file for the output's name, the ignored folders, the libraries, the
   optimization level - and the program is `<folder>/build/outputs/<output>`.
-  `-L <standard library>` is added only when the file names no library itself.
+  `-stdlib <standard library>` is added only when the file names no library itself.
   What the IDE builds is what `sharpc -P` builds on the command line.
 - *The checks after a save*: the file's `ignore_folders` are left out and its
   `extern_lib` folders are part of the program, so the editor does not report
@@ -464,6 +466,40 @@ goes through what the file says:
   and output after the folder, `build` ignored), `build/`, and `src/main.sharp`
   when the folder holds no Sharp code; makes it the program folder; opens
   `main.sharp`. Nothing that exists is overwritten.
+- *New > Sharp File* (right-click a folder): asks for a name and a kind. *File*
+  writes the module line alone; *Class* adds an empty class named after the
+  file, with an empty constructor. The module is the folders below the nearest
+  `src` above the file (`src/gui/screens` gives `mod gui.screens;`); with no
+  `src` above it, or right in `src`, the line is `mod ;` and the cursor waits
+  where the name goes. Folders in the name (`screens/home`) are made.
+  *Unit Test* and *UI Test* write a function named after the file that holds
+  one group with one small test: `expect(1 + 1).should_be(2);` with
+  `std.testing`, a `ui_test` that checks what a text says with
+  `std.guikit.testing`. The tests' `main` calls the function.
+  (`project/NewSharpFile.kt`)
+- *Import module ...* (Alt+Enter, the light bulb, with the caret on a name):
+  offered when the file cannot see the name and a module it does not import
+  declares it - a class, interface, enum, alias, function or global variable
+  that the module does not keep to itself (`private`, `local`); after a dot
+  only an extension function. One module: it is added at once. Several: a
+  list asks which. It answers from the last index and the text now, so it
+  is there right after the name is typed, before the compiler has reported
+  it; a name the compiler resolved, a name the file's own module, its
+  imports, the function's locals or the class around the caret declare, a
+  name being declared and a name after `#` get no offer.
+  (`imports/MissingImports.kt`, `imports/SharpAddImportIntention.kt`)
+- AN IMPORT LIST THE PLUGIN WRITES HAS ONE MODULE ON A LINE - a new file's, a
+  new project's first test, and a list a module is added to (by Alt+Enter or
+  by choosing a class of another module in completion), which is written
+  again whole:
+
+      import (
+          std.testing,
+          main
+      )
+
+  A list with a comment in it is left as it is written and only gets the
+  new name. (`completion/ImportEdit.kt`)
 
 `settings.json` is a common file name: one counts as Sharp's when it is a JSON
 object with a setting only the Sharp compiler has (`extern_lib`, `output`,
@@ -471,7 +507,7 @@ object with a setting only the Sharp compiler has (`extern_lib`, `output`,
 folder that holds `.sharp` files. A folder WITHOUT such a file is built from the
 list of its files as described above, with the plugin's own excluded folders.
 
-Not done: a run icon in the editor's gutter beside `def main`; a debugger; a
+Not done (the run arrow beside `def main` and the debugger came later: 13.5): a
 "Build" entry of its own (a configuration with "build only" does it); the
 compiler's own build cache does not yet skip work inside a compile - the check
 above is all-or-nothing.
@@ -680,6 +716,8 @@ errors).
                          local variables and table of uses
   bodies_for.txt         (written by the PLUGIN before the run, read by the
                          compiler) which files to write bodies for
+  unsaved.txt            (written by the PLUGIN, read by the compiler) the
+                         editor's text that is not saved yet
   files.txt, run.sh      (the plugin's; the compiler does not look at them)
   failed.txt             ONLY when the writing itself failed (then there is no
                          ide.json): why, as plain text (section 5)
@@ -697,6 +735,18 @@ parser: lines of a text file. The rules:
 | is missing (a person or a test runs `-ide` by hand) | every file that is not a library file (`sharp_module.is_library()`) |
 | is there | exactly the files it lists, library files included; a path that is not a file of the program is ignored |
 | is there and empty | no file |
+
+**`unsaved.txt`** - plain text, one entry per line: `<a program file, spelled
+as the compiler is given it><TAB><a file holding its text now>`. The compiler
+reads that file's BYTES from the second path; the path it reports everywhere,
+whose file it is for a project, and everything else stay the first file's;
+`size` and `hash` in ide.json are of the bytes read. A line naming no file of
+the program, or whose second file is missing, does nothing (the real file is
+read). Such a file is never taken from the build cache. Read once, before
+parsing (`frontend/syntax/tree/unsaved_text.sharp`). The plugin writes the
+texts as `unsaved/<n>.sharp` of the run folder (CompilerRunner) when the
+installed Sharp is 0.5.15 or newer; this is how errors appear as you type
+(6.5, TypingPauseSaver).
 
 Written in this order: `bodies/*`, `declarations.json`, `types.json` (after
 the two that add entries to it), `diagnostics.json`, `ide.json`. Each file is written to `<name>.tmp` and then renamed to its name
@@ -827,6 +877,7 @@ At level `syntax-errors`, a file that could not be read at all appears with
 | `notes` | the rule that was broken, one string each, in order |
 | `helps` | what to do about it, one string each; a help may contain ready-to-paste text |
 | `related[]` | second places, each with ITS OWN `file` and range (a place may be in another file: "first declared here" in a library file) and `label` |
+| `fixes[]` | absent when none. The changes that would put it right, for the editor alone (never printed): `title` (``Change to `total` ``), `from` / `to` (offsets in the diagnostic's own file; equal = an insertion), `text`. Given only when the change is certain: a misspelt name with a suggestion (one fix per suggested name), a missing `;`, a missing `()` after `name<t>` |
 | `truncated` | `true` when the list was cut at 1000 entries |
 | `unreadable[]` | files that could not be read (no tree, so no diagnostics of their own) |
 
@@ -1013,9 +1064,19 @@ class's (a member added by `mutate`, an extension function).
 | `sig` | the signature as display text, ready for a tooltip: `name(a: t, b: t) : result` (no `: result` when it returns nothing). Constructors are named like the class; operators `operator+` | `name`, each parameter's `name` and `type.to_text()`, the `result` rule below |
 | `params[]` | `name`, and `type` (type id; absent for a parameter with no written type) | `parameters`: `name`, `type` (written) |
 | `result` | type id; **absent: returns nothing**; `-1`: unknown | `return_type` (written) when there is one; absent when `returns_nil`, or when there is neither a type nor an `expression`; for `def f() := value` the analysed `result_type` once it is known, else `-1` |
+| `self` | `true` for a function declared `: self` (it returns the object it was called on): on a value of a class below, the call's type is THAT class, not `result`. `result` is then the class the function is declared in, and `sig` ends `: self`; absent otherwise | `returns_self` |
 | `tparams` | the type parameters of a generic function (as for a class, without a bound); absent otherwise | `type_parameters` |
 | `operator` | `true` for `operator+`, `operator[]`... | `is_operator` |
 | `extension`, `extends` | `true` for a function added to its class from outside (`def string.shout()`), and the type id of the type written before the dot; both absent otherwise | `extension_of != null`; `extends` (written) |
+| `abstract` | `true` for a function of a class or interface declared without a body (not `native`): the classes below must define it (E0341); absent otherwise | no `body`, not native |
+
+**definitions** - top level, after `modules`: every `single { }` / `factory { }`
+of every component, library included, in the order of `definitions_in_order`
+(components in program order, then each one's definitions); the index in the
+list is the definition's number. `type` (type id, -1 unknown), `kind`
+(`single` / `factory`), `replaceable` (its value is std.di's
+`replaceable<t>()`), `file`, `at` (`[from, to, line, column]` of the word),
+`component` (absent for the main component), `name` (absent when none).
 
 Getters, setters and `init { }` blocks are functions to the compiler
 (`D_GETTER`, `D_SETTER`, `D_INIT`) but not declarations here: nothing can name
@@ -1112,6 +1173,14 @@ are uses of kind 3 over the operator token. The class name in front of a
 static member, a static function or an enum value (`counter.describe()`,
 `color.green`) is a use of kind 1 of that class. Which typed-tree node gives
 which entry, and at which token, is the table in 5.4.
+
+**requests[]** - present only when the file has some; `[from, to, kind,
+definition]`: the word that asks (`get`, `inject`, `provide`), kind 1 = it
+receives the definition's value, 2 = a test's `provide<t>()` replaces it;
+`definition` = the index into `definitions` of declarations.json, -1 when none
+answers. Not sorted. A `get` nothing answers has no entry (it is an error with
+its own message). The value of a component definition is walked like a
+function body: its names are in `uses`.
 
 **What is NOT here**: the typed tree itself (that would be 20 times bigger),
 expressions' types other than at names, conversions, flow information.
@@ -1973,6 +2042,29 @@ builds the Ctrl+F12 tree for the current file from `declarations.json`
 (classes, then their members) with the same leaf-element trick as 6.10.
 Skipped if the stage is short of time; nothing depends on it.
 
+### 6.11a What came with plugin 0.5.0 (28 Nov 2026)
+
+Each is a pure model over a FileView / RunIndex (tested on the compiler's real
+output, fixtures `completion` and `wiring`) with a thin platform class on top.
+
+| package | what it does | the platform socket |
+|---|---|---|
+| `usages/` | `Usages`: the target under the caret (a local, or a declaration with its FAMILY: a class and its constructors, a function with the ones it overrides and that override it) and every place it is written, from the table of uses of every file. `PlacesInEditor` moves the places onto the files as they are now (one OffsetMap a file) and counts the ones it cannot move | Find Usages: `usageTargetProvider` (`SharpUsageTarget.findUsages` fills the Find window). The marks on the name under the caret: `highlightUsagesHandlerFactory`. Rename: `renameHandler` (`SharpRenameHandler`: asks the name, changes every file in one command, saves; refuses for a library name, an unresolved name, or a place edited since the run) |
+| `members/` | `ImplementMembers`: the functions without a body (`abstract`, 4.6) of a class's interfaces and bases that it does not write, and the text that writes them in front of its closing `}` | an intention (`SharpImplementMembersIntention`), also hung on the mark of E0341 |
+| `annotator/SharpRepairFix` | one Alt+Enter entry per `fixes` entry of a diagnostic (4.4), its place moved onto the current text; does nothing when the text there changed again | `withFix` on the annotation |
+| `hints/` | `InlayModel`: the type behind a `:=` variable (not where the value names it), the parameter name in front of a bare value (calls with two or more parameters) | two `codeInsight.declarativeInlayProvider`s (Types, Parameter names) |
+| `components/` | `ComponentLinks`: the definition a `get` / `inject` / `provide` means (4.7 `requests`), the requests of a definition, the gutter marks of a file | `codeInsight.lineMarkerProvider`; go-to-declaration asks it first |
+| `format/` | `SharpFormatter.format`: text to text over the plugin's lexer; only white space between tokens changes (asserted on every `.sharp` file of the repository, and that formatting twice changes nothing). `Indentation` (levels from brackets, lines that go on), `LineBreaks` (modifier chains, arguments, hanging chains, blocks, long lines), `SharpLineIndent` (where Enter starts a line) | `formattingService` (whole file; a selection is not formatted), `lineIndentProvider` |
+
+**Errors as you type** (`run/`): TypingPauseSaver asks for a run 0.4 seconds
+after the last key press (`RunReason.TYPING`); AnalysisService hands the
+compiler the unsaved texts (`unsaved.txt`, 4.2), takes them as the snapshots
+of the run, and ends a run that is still going for older text (RunScheduler
+starts the next at once). A save of text that was already checked starts no
+second run (`savedTextIsChecked`). With a Sharp older than 0.5.15, or a
+compiler started through the script of the settings, the edited files are
+saved instead and the save starts the run.
+
 ### 6.12 Threading, in one place
 
 | code | thread | rule |
@@ -2313,7 +2405,7 @@ Gradle Plugin 2.20.1, target `clion("2025.2")`, platform module only):
   `$name`, nested `${ }`, a lambda's braces inside `${ }`, nested block comments,
   unterminated forms, `?.`, `!!.`, `>>`, non-ASCII, states, restarts).
 - `SharpLexerOnRealFilesTest`: every file of `stdlib`,
-  `tests/suite/cases` and the bootstrap compiler (without its `tests/`): every
+  `tests/suite` (without its `known_bugs/`) and the bootstrap compiler (without its `tests/`): every
   character covered by exactly one token, no bad character, no unterminated
   string, restarts agree.
 - `SharpLexerBrokenTextTest`: every prefix of tricky text and randomly damaged library files are still covered by non-empty tokens (the lexer never fails or loops).
@@ -2406,9 +2498,9 @@ text, mapping every range onto the current document with `OffsetMap`.
   (`GeneralColorsPage <clinit> requests ExperimentalUI instance`) before any code of this plugin
   runs. Only the Settings search box is affected; the page is in its menu place as usual.
 - **Notification group** `Sharp` is a quiet BALLOON; a failure is shown once per reason
-  (`FailureTracker`) and always after "Run Sharp Check Now"; a manual run that works says
+  (`FailureTracker`) and always after "Recompile Sharp Program"; a manual run that works says
   "N error(s), M warning(s)" once.
-- **The action** is "Run Sharp Check Now" in the Tools menu (id `Sharp.RunCheckNow`); it runs at
+- **The action** is "Recompile Sharp Program" in the Tools menu (id `Sharp.RunCheckNow`); it runs at
   once (no debounce) and also when checking on save is switched off.
 
 **Tests** (`./gradlew test`: 172 tests in 20 classes, none skipped, all green; `buildPlugin` and `verifyPlugin`:
@@ -2767,6 +2859,13 @@ tools/clion-plugin/                   (sections 6 and 7)
                     OffsetMap and Snapshots live here and in run/ instead of a package "freshness")
     completion/     SharpCompletionContributor, SharpTypedHandler, CompletionSite, ReceiverResolver,      (8.4)
                     TextLocals, CompletionEngine, ImportEdit, CallSite, SharpParameterInfoHandler
+    imports/        MissingImports, SharpAddImportIntention: Alt+Enter adds the import a name is missing
+    usages/         Usages, PlacesInEditor, SharpFindUsages, SharpRenameHandler                           (6.11a)
+    members/        ImplementMembers, SharpImplementMembersIntention                                      (6.11a)
+    hints/          InlayModel, SharpInlayHints                                                           (6.11a)
+    components/     ComponentLinks, SharpComponentLineMarker                                              (6.11a)
+    format/         SharpFormatter, FormatText, Indentation, LineBreaks, SharpLineIndent,                 (6.11a)
+                    SharpFormattingService, SharpLineIndentProvider
     documentation/  SharpDocumentationTargetProvider, HoverModel (+ HoverHtml)                            (8.4)
     navigation/     NavigationTargets, TargetPlaces, SharpGotoDeclarationHandler, SharpSymbolContributors (8.4)
     library/        SharpLibraryRootsProvider: a standard library OUTSIDE the project is listed under
@@ -2982,7 +3081,7 @@ cd "C:\Users\Braxton Nunnally\Documents\Github\Sharp\tools\clion-plugin"
 .\gradlew.bat test buildPlugin verifyPlugin -PrequireRealCompiler
 ```
 
-- `test` runs the 291 tests, every time it is asked (about 1.5 minutes; the four end-to-end ones need WSL and
+- `test` runs the tests, every time it is asked (about 1.5 minutes; the four end-to-end ones need WSL and
   the compiler build and take about 10 seconds each). `-PrequireRealCompiler` makes those four FAIL when WSL or
   the compiler build is missing; without it they return at once on such a machine, silently.
 - `buildPlugin` makes `build\distributions\sharp-clion-plugin-0.1.0.zip` (about 410 KB).
@@ -3012,7 +3111,7 @@ Settings > Languages & Frameworks > Sharp. Two groups of settings; the first is 
 | Sharp VM | the VM executable, as WSL sees it | `$HOME/sharp_work/sharp_cl/sharp` |
 | Compiler | the compiled compiler (a development default: the build that has `-ide`) | `$HOME/sharp_work/out/boot_ide/sharpc_boot` |
 | Time limit | seconds before the run is stopped | 120 |
-| Wait after a save | milliseconds without another save before the run starts | 1500 |
+| Wait after a save | milliseconds without another save before the run starts | 300 |
 | Launcher | the command that starts a shell on the script, one argument per line, `{script}` = the script's path | `wsl.exe` / `-e` / `bash` / `{script}` |
 | Script | what the shell runs; placeholders `{vm} {compiler} {files_list} {ide_dir} {extra} {timeout}` | `mapfile -t FILES < {files_list}` then `exec timeout {timeout} {vm} {compiler} "${FILES[@]}" -ide {ide_dir} {extra}` |
 | Translate paths to WSL | automatic: when the launcher is `wsl`/`wsl.exe` | automatic |
@@ -3031,12 +3130,26 @@ When the finished compiler gets a permanent home, change only **Compiler** (and 
 | feature | when | what to expect |
 |---|---|---|
 | Highlighting, brace matching, comment key, folding, quote closing | while typing, no compiler | always works, also in files outside the program |
-| Errors and warnings | a few seconds after a save (Ctrl+S, auto-save, Save All, losing focus) | underlines; hover for the tooltip: code, message, label, notes, helps, related places |
+| Errors and warnings | 0.4 seconds after the last key press (the text is checked unsaved; Sharp 0.5.15 or newer), and after a save | underlines; hover for the tooltip: code, message, label, notes, helps, related places; Alt+Enter on one offers the compiler's repair when it has one |
+| Find Usages (Alt+F7); the marks on the name under the caret | any time after a check | every place the compiler resolved to the same declaration, in all files |
+| Rename (Shift+F6) | any time after a check | asks the new name, changes every file, saves; says why when it cannot |
+| Implement members (Alt+Enter on a class's first line) | when the class owes functions | the functions are written at the end of the class |
+| Inlay hints | after a check | the type of a `:=` variable, parameter names in front of bare values (Settings > Editor > Inlay Hints) |
+| Component arrows in the gutter; Ctrl+click on `get` / `inject` / `provide` | after a check | to the `single` / `factory` that answers, and back to everything that asks |
+| Reformat Code (Ctrl+Alt+L); Enter | any time, no compiler | the whole file in the plugin's style; a new line starts at the right depth |
 | Completion | while typing; opens by itself after `.` `?.` `!!.` `#` `->` | members of the receiver's type; names, types, module names, keywords; parameter hints after `(` and `,` |
 | Hover (Ctrl+Q, or the mouse) | any time | kind, signature, type, owner, where declared |
 | Go to declaration (Ctrl+B, Ctrl+click) | any time | the declaration, also in the standard library |
 | Structure (Ctrl+F12), Go to Class (Ctrl+N), Go to Symbol (Ctrl+Alt+Shift+N) | any time | the file's classes and members; classes and functions of the whole program |
-| Tools > Run Sharp Check Now | on demand | runs at once, no waiting; says how many errors and warnings |
+| Import module ... (Alt+Enter on a name) | when a module the file does not import declares the name | the module is added to the import list (a list of modules to pick from when several declare it); the list is written one module on a line |
+| New > Sharp File (right-click a folder) | on demand | a `.sharp` file from a name: its module line (from the folders below `src`), or that and an empty class with an empty constructor, a unit test or a UI test |
+| Tools > Recompile Sharp Program (also a button in the main toolbar) | on demand | runs at once, no waiting; says how many errors and warnings |
+| The "Sharp Problems" panel (bottom) | after a check | every error and warning of the last compiler run in one list; double-click goes to the place |
+| The green arrow beside a program's `def main` | on demand | builds and runs the program the file belongs to |
+| Gutter arrows on an interface, a class and their functions | after a check | down to what implements or overrides it, and back up |
+| Links in the run console | when a program ends with an exception | each call of the printout goes to its line |
+| "Run with Sharp Coverage" on a test arrow; the "Sharp Coverage" panel | on demand; needs Sharp 0.5.42 or newer | the tests run with `-coverage`; the panel lists each file with its percent and the lines not run, and the gutter shows green and red bars |
+| `settings.json` of a project | while typing | the setting names are completed and checked |
 | Run on a "Sharp Program" configuration with **Test program** ticked | on demand; needs Sharp 0.5.6 or newer | the program (tests written with `std.testing`) is started with `-ide-tests` and shown in the test view: the groups (`tests(...)`) at one level, passed or failed, their tests inside; double-click a group or a test to go to where it is written; a failed check's line is a link in its output, a failed comparison opens as a diff. Under Debug the console is the plain one |
 | The green arrows in a file of a project's `tests` folder; Run on that folder | on demand; needs Sharp 0.5.7 or newer | a project (a folder with `settings.json`) keeps its tests in `tests/` (another name: `"tests_folder"`), with a `main` of their own. The arrow beside a `test(...)` runs that test, beside a `tests(...)` that group, beside a function the groups written in it, beside the tests' `main` all of them: the project is built with `sharpc -P -tests` and shown in the test view. The check after a save covers the tests folder too. A new project (File > New > Project > Sharp, or "New Sharp Project Here") comes with a first test |
 | Debug (Shift+F9) on a "Sharp Program" configuration | on demand; needs Sharp 0.5.6 or newer (`bin/sdb`) | builds with `-dbg`, runs under sdb: breakpoints in the gutter, Step Over / Into / Out, Pause, Run to Cursor, threads, calls, variables (opened: fields, elements), Set Value. No watches or evaluate, no conditions: sdb has none (`debugger/doc/sdb.md`, the machine mode) |
@@ -3049,17 +3162,17 @@ compiler which ones); a file opened later gets them after one more run, a few se
 
 Section 1 lists all ten. The ones that show in daily use:
 
-- everything except colours is **one save behind**: a name typed since the last run is known to completion
+- completion, hover and go-to are **one check behind** (errors are checked as you type): a name typed since the last run is known to completion
   only through a scan of the text of the function you are in;
 - when the program **does not parse**, the compiler reports the syntax errors only and the plugin keeps the last
   good index, so completion works on what was true before;
 - code inside **generic** classes shows the types of the first instance, and never-used generic code has
   no hover;
-- no doc comments in hover; no as-you-type checking; one program per project.
+- no doc comments in hover; one program per project.
 
 ### 13.7 Troubleshooting
 
-First, **Tools > Run Sharp Check Now**: it always reports what happened (a balloon with the numbers, or the
+First, **Tools > Recompile Sharp Program**: it always reports what happened (a balloon with the numbers, or the
 reason it failed). Then:
 
 | symptom | likely cause and what to do |

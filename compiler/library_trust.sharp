@@ -1,0 +1,72 @@
+mod main;
+
+import (
+    std.io,
+    std.io.*,
+    configuration,
+    frontend.syntax.tree,
+    backend.types.program
+)
+
+/*
+ * WHEN THE BODIES OF THE STANDARD LIBRARY ARE LEFT FOR LATER
+ *
+ * The standard library is the same text in every build, and it was checked
+ * when it was installed. A build that trusts it does not analyse its bodies
+ * again: only what the program needs is analysed, when it is needed
+ * (backend/compiler/driver/left_for_later.sharp says what that saves and
+ * what is still analysed).
+ *
+ * The build does NOT trust the library, and analyses all of it as before, when
+ *
+ *      -nolazylib, -nlzb           asks for the full check
+ *      -stdlib was not given       it is not known which folder the standard library is
+ *      -eager                      keeps every analysed function: all of them must be
+ *      -wlib                       asks for the warnings inside the library
+ *      -analysis-stats             counts what the whole analysis did
+ *
+ * and for the files an editor has open (`bodies_for.txt` in the -ide folder):
+ * a library file that is being looked at is analysed in full.
+ */
+
+/** does this build leave the standard library's bodies for later? */
+def leaves_library_for_later() : bool {
+    if(!options.library_on_demand || sizeof(options.standard_library.data) == 0) { return false; }
+    if(options.keep_everything || options.library_warnings || options.show_analysis_stats) { return false; }
+    return true;
+}
+
+/** mark the program, and every file of the standard library that no editor has open */
+def mark_library_on_demand(prog: sharp_program, units: list<source_unit>) {
+    prog.library_on_demand = 1;
+    if(sizeof(options.ide_folder.data) > 0) { prog.types_for_editor = 1; }
+    for(i : _int64 = 0; i < units.size(); i++) {
+        unit := units.at(i);
+        if(is_in_folder(unit.file, options.standard_library)) { unit.on_demand = 1; }
+    }
+    if(sizeof(options.ide_folder.data) == 0) { return; }
+
+    // the files an editor has open, one path on a line, spelled as on the command line
+    // (backend/ide/bodies/wanted_files.sharp reads the same file)
+    listing := new file(options.ide_folder + "/bodies_for.txt");
+    if(!listing.exists()) { return; }
+    text : string? = file_natives.read(listing.path);
+    if(text == null) { return; }
+    data : _int8[]? = text!!.data;
+    size : _int64 = sizeof(data);
+    start : _int64 = 0;
+    for(i : _int64 = 0; i <= size; i++) {
+        if(i < size && data!![i] != 10) { continue; }
+        first : _int64 = start;
+        last : _int64 = i;
+        while(first < last && (data!![first] == ' ' || data!![first] == 13 || data!![first] == 9)) { first++; }
+        while(last > first && (data!![last - 1] == ' ' || data!![last - 1] == 13 || data!![last - 1] == 9)) { last--; }
+        if(last > first) {
+            path := new string(data!!, first, last);
+            for(j : _int64 = 0; j < units.size(); j++) {
+                if(units.at(j).file == path) { units.at(j).on_demand = 0; }
+            }
+        }
+        start = i + 1;
+    }
+}

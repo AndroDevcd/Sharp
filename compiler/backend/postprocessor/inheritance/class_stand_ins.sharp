@@ -1,0 +1,122 @@
+mod backend.postprocessor.inheritance;
+
+import (
+    std.io,
+    frontend.syntax.tree,
+    backend.postprocessor.generics,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system
+)
+
+/**
+ * A CLASS THE COMPILER WROTE TO STAND IN FOR ANOTHER CLASS
+ *
+ *      class wheel_set { def grip() : decimal { ... } }
+ *      tires := mock<wheel_set>();
+ *
+ * `mock<t>()` of a CLASS writes a class below it (backend/stand_ins/
+ * mock_writer.sharp):
+ *
+ *      stable class mock_of_wheel_set base wheel_set : mock_holder {
+ *          override def grip() : decimal { ... asks the mock ... }
+ *      }
+ *
+ * In Sharp only a function WITHOUT a body is replaced at run time; `grip`
+ * has one. This file is the one exception, and it is made for that written
+ * class alone (`source_unit.stands_in_for_class`):
+ *
+ *   - its `override` functions may name functions WITH a body of the classes
+ *     above it. Each such function becomes the top of an override family of
+ *     its own (`family_root` is the function itself), so a call of it is
+ *     decided by the object's class when the program runs - and the only
+ *     other body in that family is the stand-in's.
+ *
+ * WHAT DOES NOT CHANGE, and must not: nothing is linked by comparing names.
+ * A class below `wheel_set` that has a `grip()` of its own, without
+ * `override`, still only stands beside it (hidden_functions.sharp) - it is
+ * not in the family. So every real object answers exactly as in a program
+ * without the mock:
+ *
+ *      a real wheel_set, or any real class below it, asked through a
+ *      `wheel_set`                         wheel_set's own body, as ever
+ *      the stand-in                        the stand-in's body
+ *
+ * A program with no mock of the class has no stand-in class, so nothing
+ * here runs and every call of `grip` stays a direct call.
+ */
+
+/** is this the class the compiler wrote for `mock<t>()` of a class? */
+def is_class_stand_in(declared: sharp_class) : _int64 {
+    return declared.unit.stands_in_for_class == 1 && declared.kind == D_CLASS && declared.owner == null;
+}
+
+/**
+ * The functions WITH a body that a stand-in may override, added behind the
+ * body-less ones in `above`: those of its base classes, nearest first. (The
+ * body-less ones stay in front: a function above that is itself an
+ * `override` of an interface's is reached through that interface's family,
+ * as for any class.)
+ */
+def add_bodies_to_stand_in_for(prog: sharp_program, declared: sharp_class, above: list<sharp_function>) {
+    from : sharp_class? = declared.base_class;
+    for(depth : _int64 = 0; from != null && depth < 64; depth++) {
+        ensure_members(prog, from!!);
+        resolve_bases(prog, from!!);
+        for(i : _int64 = 0; i < from!!.functions.size(); i++) {
+            function := from!!.functions.at(i);
+            if(function.kind != D_FUNCTION || !function.has_body()) { continue; }
+            if(function.has(FLAG_STATIC) || function.has(FLAG_NATIVE) || function.has(FLAG_PRIVATE) || function.is_generic()) { continue; }
+            above.add(function);
+        }
+        from = from!!.base_class;
+    }
+}
+
+/** a function with a body that a stand-in overrides is the top of its own family from now on */
+def open_for_stand_in(target: sharp_function) {
+    if(target.has_body() && target.family_root == null) { target.family_root = target; }
+}
+
+/**
+ * A CLASS WITH TYPE PARAMETERS THAT A STAND-IN IS WRITTEN FOR
+ *
+ *      class store<t> { def count() : _int64 { ... } }
+ *      orders := mock<store<order>>();         writes  mock_of_store<t> base store<t>
+ *
+ * The stand-in's own instance - `mock_of_store<order>` - is made when the
+ * code that names it is analysed, and only then would it open the functions
+ * of `store<order>`. A call of `count()` analysed BEFORE that was decided as
+ * a direct call already (bind_call.sharp decides when it meets the call),
+ * and would run the real body on the mock.
+ *
+ * So every instance of such a class opens its functions when it is linked
+ * itself, which is before anything can call them: those the written
+ * stand-in has an `override` for, found by name and number of parameters.
+ * (That is every function the stand-in could override; an instance nobody
+ * mocks answers for itself all the same, as a class without type parameters
+ * does.)
+ */
+def open_instance_for_stand_in(declared: sharp_class) {
+    if(declared.type_arguments == null || declared.kind != D_CLASS) { return; }
+    wanted : string = "mock_of_" + declared.written.name;
+    classes := declared.written.module.classes;
+    for(i : _int64 = 0; i < classes.size(); i++) {
+        holder := classes.at(i);
+        if(holder.name != wanted || !is_class_stand_in(holder)) { continue; }
+        for(j : _int64 = 0; j < declared.functions.size(); j++) {
+            function := declared.functions.at(j);
+            if(function.kind != D_FUNCTION || !function.has_body()) { continue; }
+            if(function.has(FLAG_STATIC) || function.has(FLAG_NATIVE) || function.has(FLAG_PRIVATE) || function.is_generic()) { continue; }
+            for(k : _int64 = 0; k < holder.functions.size(); k++) {
+                written := holder.functions.at(k);
+                if(written.kind == D_FUNCTION && written.has(FLAG_OVERRIDE) && written.name == function.name
+                   && written.parameters.size() == function.parameters.size()) {
+                    open_for_stand_in(function);
+                    break;
+                }
+            }
+        }
+        return;
+    }
+}

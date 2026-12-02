@@ -11,7 +11,7 @@ class fiber { // Thread 1mb fiber 6kb <starting size>
 
    name : string = "";
    id : decimal = -1;
-   excuse main : (object[]?)(int);
+   excuse main : (object[])(int);
    exit_val : decimal = 0;
    bound_thread : thread?;
 
@@ -100,7 +100,9 @@ class fiber { // Thread 1mb fiber 6kb <starting size>
       fib := current();
 
       try {
-         fib.exit_val = fib.main(args).value;
+         // (started without arguments: the function is written to take an array, so it is handed an empty
+         //  one - which on this VM is the same null reference it was handed before)
+         fib.exit_val = fib.main(args ?: new object[0]).value;
       } catch(t: throwable) {
          fib.id = -1;
          fib.exit_val = 300;

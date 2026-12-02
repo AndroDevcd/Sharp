@@ -15,50 +15,61 @@ import (
  * A FIELD THAT NOTHING GIVES A VALUE
  *
  *      class holder {
- *          item : node;                        W1032: `item` is never given a value
+ *          item : node;                        E0727: the field `item` of `holder` is not given a value
  *          holder(n: _int64) { println(n); }
  *      }
  *
- * A field of a class type, `object`, a function type or an array that is
- * NOT nullable promises it always holds something - but it starts as null
- * like every object field, and reading it before something is assigned
- * throws `nullptr_exception`. So it must be given a value:
+ * A field of a class type (an interface, an enum), a function type or an
+ * array that is NOT nullable promises it always holds something - but it
+ * starts as null like every object field. So it must be given its value FOR
+ * CERTAIN, as Kotlin demands of a property:
  *
- *   - where it is declared (`item : node = new node();`), or by `inject`;
- *   - or it is a number class or `string`, which start as an object of their
- *     own (`count : int;` is `int()`, 7.3);
- *   - or, for an instance field, the FIRST thing every constructor does with
- *     it is to assign it - or an `init { }` block does; for a static field, a
- *     `static init { }` block. "First" is the first use in the order the code
- *     is written, branches included, as in the C++ compiler's rule;
- *   - or it is marked `excuse` ("it is set in another way; trust me").
+ *   - where it is declared (`item : node = new node();`);
+ *   - or in an `init { }` block;
+ *   - or on every path through EVERY constructor that can run (and `init(x)`,
+ *     which makes an object too) - what a private function of the class
+ *     called from there assigns counts (definite_fields.sharp says why);
+ *   - a static field: where it is declared, or in a `static init { }` block,
+ *     which runs when the class is set up; a global: where it is declared;
  *
- * The constructor the compiler adds to every class (7.7.5) counts only when
- * something calls it: a class that is only made with its own constructors is
- * not blamed for the one nobody uses.
+ * and it is not READ - by the code that sets the object up - before that.
+ *
+ * LEFT ALONE: a type that may be null, and `object`, which takes null
+ * without the mark; a plain number or bool (0, false); a number class or
+ * `string`, which start as an object of their own (`count : int;` is
+ * `int()`, 7.3); `inject` (the component gives it); `excuse` ("it is set in
+ * another way; trust me" - Kotlin's `lateinit`); a property (a field with a
+ * getter or setter); a `localized` field; the classes the compiler writes.
+ *
+ * The constructor the compiler adds to every class (7.7.5) is one that "can
+ * run" only when code somebody wrote runs it, or when the class has no
+ * other: a class that is only made with its own constructors is not blamed
+ * for the one nobody uses (`note_added_constructors_that_run`).
  *
  * DIFFERS FROM THE C++ COMPILER (D82). Its check (initialization_validator.cpp,
  * "field `x` must be initialized") exists but never fires in practice: every
  * probe compiled - a field no constructor sets, a global without a value, a
  * static field read before it is set - and the last two ran into
- * `nullptr_exception`. Making it an error would refuse programs the C++
- * compiler builds and runs, so it is the warning W1032 (section 5, the rule for
- * "stricter"). It is on by default only if the library does not give it.
+ * `nullptr_exception`. Until 0.5.47 it was the warning W1032 here, off
+ * unless -wextra, by the first mention of the field in the code as written;
+ * since then it is an error, by definite assignment.
  *
- *      W1032   a non-nullable object field is never given a value
+ *      E0727   a field whose type cannot be null is not given a value for certain, or is read before it
  *
- * This file decides WHICH fields need a value and words the warning;
- * first_uses.sharp works out what a constructor or init block does first
- * with each of them.
+ * This file decides WHICH fields need a value and words the message;
+ * definite_fields.sharp works out what a constructor or init block assigns
+ * on every path. (first_uses.sharp, the walk of the old warning, is no
+ * longer used by it.)
  */
 def check_required_values(session: analysis_session, analysed: analysed_program) {
     for(i : _int64 = 0; i < analysed.modules.size(); i++) {
         fields := analysed.modules.at(i).fields;
         for(j : _int64 = 0; j < fields.size(); j++) {
             field := fields.at(j);
-            if(needs_a_value(session, field)) { report_no_value(session, field, null, "a global is given its value only where it is declared", 0); }
+            if(needs_a_value(session, field)) { report_no_value(session, field, null, "a global is given its value only where it is declared", null); }
         }
     }
+    note_added_constructors_that_run(analysed);
     for(i : _int64 = 0; i < analysed.classes.size(); i++) {
         declared := analysed.classes.at(i);
         if(declared.kind == D_INTERFACE) { continue; }
@@ -66,14 +77,47 @@ def check_required_values(session: analysis_session, analysed: analysed_program)
     }
 }
 
+/**
+ * WHICH ADDED CONSTRUCTORS EVER RUN. The compiler adds a constructor without
+ * parameters to every class that writes none (7.7.5), and each of them calls
+ * the one of the class above. So "something names it" is true of nearly all
+ * of them - one added constructor names the next - and says nothing. One
+ * RUNS (`run_by_written_code`) when code somebody wrote names it - `new
+ * point()`, the base call a written constructor implies - or when a
+ * constructor that runs calls it as its base constructor: followed here, up
+ * every chain of classes.
+ */
+def note_added_constructors_that_run(analysed: analysed_program) {
+    for(i : _int64 = 0; i < analysed.classes.size(); i++) {
+        constructors := analysed.classes.at(i).constructors;
+        for(j : _int64 = 0; j < constructors.size(); j++) {
+            constructor := constructors.at(j);
+            if(constructor.is_synthesized == 1 && constructor.run_by_written_code == 0) { continue; }
+            above : sharp_function? = base_constructor_of(constructor);
+            for(depth : _int64 = 0; above != null && above!!.is_synthesized == 1 && above!!.run_by_written_code == 0 && depth < 256; depth++) {
+                above!!.run_by_written_code = 1;
+                above = base_constructor_of(above!!);
+            }
+        }
+    }
+}
+
+/** the constructor of the class above that `constructor` runs first; null when it runs none */
+def base_constructor_of(constructor: sharp_function) : sharp_function? {
+    call := constructor.bound_base_call;
+    if(call == null || call!!.kind != BX_CALL) { return null; }
+    return (call as bound_call).function;
+}
+
 /** a field whose type promises an object, written without a value, that has no other way to get one */
 def needs_a_value(session: analysis_session, field: sharp_field) : _int64 {
     if(field.value_type == null || field.has_initializer() || field.bound_initializer != null) { return 0; }
     if(field.inject_node >= 0 || field.injected_from != null || field.default_constructor != null) { return 0; }
-    if(field.has(FLAG_EXCUSE) || field.getter != null || field.setter != null) { return 0; }
+    if(field.has(FLAG_EXCUSE) || field.getter != null || field.setter != null || field.has(FLAG_LOCALIZED)) { return 0; }
     type : resolved_type = field.value_type!!;
     if(type.is_nullable == 1) { return 0; }
-    if(type.is_array == 1 || type.kind == RT_OBJECT || type.kind == RT_FUNCTION) { return 1; }
+    if(type.is_array == 1 || type.kind == RT_FUNCTION) { return 1; }
+    if(type.kind == RT_OBJECT) { return 0; }        // `object` takes null without the mark (7.5.1)
     if(type.kind != RT_CLASS || type.class_of == null) { return 0; }
     made : sharp_class = type.class_of!!;
     if(session.known.is_box(made) || made == session.known.string_class) { return 0; }
@@ -87,6 +131,7 @@ def needs_a_value(session: analysis_session, field: sharp_field) : _int64 {
  * the fields together (first_uses.sharp).
  */
 def check_fields_of_class(session: analysis_session, declared: sharp_class) {
+    if(declared.bodies_analysed == 0) { return; }       // (left for later: nothing of it was looked at)
     instance_fields := new list<sharp_field>();
     static_fields := new list<sharp_field>();
     for(i : _int64 = 0; i < declared.fields.size(); i++) {
@@ -99,93 +144,128 @@ def check_fields_of_class(session: analysis_session, declared: sharp_class) {
     if(instance_fields.size() > 0) { check_instance_fields(session, declared, instance_fields); }
 }
 
-/** static fields: a `static init { }` block assigns each first */
-def check_static_fields(session: analysis_session, declared: sharp_class, fields: list<sharp_field>) {
-    in_blocks := first_uses_in_blocks(declared.init_blocks, 1, fields);
-    for(i : _int64 = 0; i < fields.size(); i++) {
-        field := fields.at(i);
-        if(in_blocks.state_of(field) == FIRST_WRITE) { continue; }
-        report_no_value(session, field, null, "no `static init { }` block of `" + declared.name + "` assigns it first", 0);
+/**
+ * What sets a class or an object up before any constructor's own body: the
+ * values of the fields, then the `init { }` blocks (`initializers`: the
+ * class's static or instance list, 7.15.2), walked with `flow`. Returns 0
+ * when a block of it was not analysed (nothing can be said then).
+ */
+def walk_set_up(initializers: list<sharp_declaration>?, flow: field_flow) : _int64 {
+    if(initializers == null) { return 1; }
+    for(i : _int64 = 0; i < initializers!!.size(); i++) {
+        part := initializers!!.at(i);
+        if(part.kind == D_FIELD) {
+            value := (part as sharp_field).bound_initializer;
+            if(value != null) { assign_in_expression(value!!, flow); }
+        } else if(part.kind == D_INIT) {
+            body := (part as sharp_function).bound_body;
+            if(body == null) { return 0; }
+            flow.close(assign_in_statement(body!!, flow));
+        }
     }
+    return 1;
 }
 
-/** instance fields: an `init { }` block, or every constructor that can run, assigns each first */
-def check_instance_fields(session: analysis_session, declared: sharp_class, fields: list<sharp_field>) {
-    in_blocks := first_uses_in_blocks(declared.init_blocks, 0, fields);
-
-    // one walk per constructor that can run; the one the compiler adds (7.7.5) only when something calls it
-    constructors := new list<sharp_function>();
-    in_constructors := new list<first_uses>();
-    for(i : _int64 = 0; i < declared.constructors.size(); i++) {
-        constructor := declared.constructors.at(i);
-        if(constructor.is_synthesized == 1 && constructor.used_anywhere == 0) { continue; }
-        uses := new first_uses(fields);
-        note_first_uses_in_function(constructor, uses);
-        constructors.add(constructor);
-        in_constructors.add(uses);
-    }
-
+/** static fields: a `static init { }` block assigns each on every path through it */
+def check_static_fields(session: analysis_session, declared: sharp_class, fields: list<sharp_field>) {
+    flow := new field_flow(fields);
+    if(walk_set_up(declared.static_initializers, flow) == 0) { return; }
     for(i : _int64 = 0; i < fields.size(); i++) {
         field := fields.at(i);
-        if(in_blocks.state_of(field) == FIRST_WRITE) { continue; }
-        for(j : _int64 = 0; j < constructors.size(); j++) {
-            first : _int64 = in_constructors.at(j).state_of(field);
-            if(first == FIRST_WRITE) { continue; }
-            report_constructor_leaves_out(session, declared, field, constructors.at(j), first);
-            break;                      // one message per field: the first constructor that leaves it out
+        if(flow.first_read!![i] != null) {
+            report_no_value(session, field, null, "it is read while the class is set up, before a `static init { }` block has assigned it",
+                            flow.first_read!![i]);
+        } else if(flow.assigned[i] == 0) {
+            report_no_value(session, field, null, "no `static init { }` block of `" + declared.name + "` assigns it on every path", null);
         }
     }
 }
 
-/** W1032 for a field the constructor does not assign first */
-def report_constructor_leaves_out(session: analysis_session, declared: sharp_class, field: sharp_field,
-                                  constructor: sharp_function, first: _int64) {
-    why := "the constructor `" + constructor.signature() + "` ends without assigning it";
-    if(first == FIRST_READ) { why = "the constructor `" + constructor.signature() + "` reads it before assigning it"; }
-    if(constructor.is_synthesized == 1) {
-        why = "the constructor without parameters the compiler adds to `" + declared.name + "` is used, and it assigns nothing";
+/**
+ * Instance fields: each is assigned by the `init { }` blocks, or on every
+ * path through EVERY constructor that can run - and not read before that.
+ * The constructor the compiler adds (7.7.5) is one of them when something
+ * calls it, or when the class has no other.
+ */
+def check_instance_fields(session: analysis_session, declared: sharp_class, fields: list<sharp_field>) {
+    flow := new field_flow(fields);
+    if(walk_set_up(declared.instance_initializers, flow) == 0) { return; }
+    reported := new _int8[fields.size()];
+    for(i : _int64 = 0; i < fields.size(); i++) {
+        if(flow.first_read!![i] == null) { continue; }
+        report_no_value(session, fields.at(i), null, "it is read while the object is set up - in the value of a field or an `init { }` block - before anything has assigned it",
+                        flow.first_read!![i]);
+        reported[i] = 1;
     }
-    report_no_value(session, field, constructor, why, first == FIRST_READ);
-}
+    after_set_up := flow.saved();
 
-/** the first uses of the fields in the init blocks of one kind (static or not), in the order written */
-def first_uses_in_blocks(blocks: list<sharp_function>, statics: _int64, fields: list<sharp_field>) : first_uses {
-    uses := new first_uses(fields);
-    for(i : _int64 = 0; i < blocks.size(); i++) {
-        block := blocks.at(i);
-        if(block.parameters.size() > 0) { continue; }       // `init(x)` is a conversion, not part of making an object
-        is_static : _int64 = block.has(FLAG_STATIC);
-        if(is_static != statics) { continue; }
-        note_first_uses_in_function(block, uses);
+    written : _int64 = 0;
+    for(i : _int64 = 0; i < declared.constructors.size(); i++) {
+        if(declared.constructors.at(i).is_synthesized == 0) { written++; }
     }
-    return uses;
+    makers := new list<sharp_function>();
+    for(i : _int64 = 0; i < declared.constructors.size(); i++) {
+        constructor := declared.constructors.at(i);
+        if(constructor.is_synthesized == 1 && constructor.run_by_written_code == 0 && written > 0) { continue; }
+        makers.add(constructor);
+    }
+    for(i : _int64 = 0; i < declared.init_blocks.size(); i++) {
+        if(declared.init_blocks.at(i).parameters.size() > 0 && !declared.init_blocks.at(i).has(FLAG_STATIC)) { makers.add(declared.init_blocks.at(i)); }   // `init(x)` makes an object too
+    }
+
+    for(j : _int64 = 0; j < makers.size(); j++) {
+        maker := makers.at(j);
+        if(maker.bound_body == null) { return; }        // not analysed: nothing can be said
+        flow.restore(after_set_up);
+        for(i : _int64 = 0; i < fields.size(); i++) { flow.first_read!![i] = null; }
+        flow.close(assign_in_statement(maker.bound_body!!, flow));
+        for(i : _int64 = 0; i < fields.size(); i++) {
+            if(reported[i] == 1) { continue; }          // one message per field: the first constructor that leaves it out
+            if(flow.first_read!![i] != null) {
+                report_no_value(session, fields.at(i), maker, "the constructor `" + maker.signature() + "` reads it before assigning it", flow.first_read!![i]);
+                reported[i] = 1;
+            } else if(flow.assigned[i] == 0) {
+                why := "the constructor `" + maker.signature() + "` does not assign it on every path to its end";
+                if(maker.is_synthesized == 1) {
+                    why = "`" + declared.name + "` is made with the constructor without parameters the compiler adds, which assigns nothing";
+                }
+                report_no_value(session, fields.at(i), maker, why, null);
+                reported[i] = 1;
+            }
+        }
+    }
 }
 
 /**
- * W1032, at the field; `blamed` is the constructor that leaves it without a
+ * E0727, at the field; `blamed` is the constructor that leaves it without a
  * value (null: none); `read_first` says the constructor reads the field
  * before it assigns it, which gets words of its own.
  */
-def report_no_value(session: analysis_session, field: sharp_field, blamed: sharp_function?, why: string, read_first: _int64) {
+def report_no_value(session: analysis_session, field: sharp_field, blamed: sharp_function?, why: string, read_at: bound_expression?) {
     session.counters.fields_without_value++;
-    if(session.extra_warnings == 0) { return; }
+    if(field.unit.written_by_compiler == 1) { return; }        // (the classes of mock<t>() / subject<t>(): no constructor of theirs runs)
     context := declaration_context(session, field);
     if(context == null) { return; }
     type_text := field.value_type!!.to_text();
-    message := "`" + field.name + "` is never given a value";
-    label := "a `" + type_text + "` may not be null, and this has no value";
-    left_how := "this constructor leaves it without a value";
-    if(read_first == 1) {
-        message = "`" + field.name + "` is read before it is given a value";
-        label = "a `" + type_text + "` may not be null, and this is still null when it is first read";
+    what := "the global `" + field.name + "`";
+    if(field.owner != null) { what = "the field `" + field.name + "` of `" + field.owner!!.written.name + "`"; }
+    message := what + " is not given a value";
+    label := "a `" + type_text + "` cannot be null, and this is not always given one";
+    left_how := "this constructor can end without having assigned it";
+    if(read_at != null) {
+        message = what + " is read before it is given a value";
+        label = "a `" + type_text + "` cannot be null, and this is still null when it is first read";
         left_how = "this constructor reads it before assigning it";
     }
-    d := error_at_names("W1032", message, field.unit, field.node);
+    d := error_at_names("E0727", message, field.unit, field.node);
     d.with_label(label);
-    if(blamed != null) { d.with_related_place(place_of_declaration(blamed!!, left_how)); }
+    if(read_at != null) { d.with_related_place(place_of_node(read_at!!.unit, read_at!!.node, "read here, before it has its value")); }
+    if(blamed != null && blamed!!.is_synthesized == 0) { d.with_related_place(place_of_declaration(blamed!!, left_how)); }
     d.with_note(why);
-    d.with_note("until something is assigned it holds null, and reading it throws `nullptr_exception`");
-    d.with_help("give it a value - `" + field.name + " : " + type_text + " = ...;` - or declare it `" + type_text
-                + "?`, or mark it `excuse` when it is set in another way");
+    d.with_note("a field whose type cannot be null must have its value before anything can read it: where it is declared, in an `init { }` block, or on every path through every constructor");
+    d.with_help("give it a value where it is declared: `" + field.name + " : " + type_text + " = ...;` - or assign it in "
+                + (field.owner == null ? "that declaration" : "every constructor"));
+    d.with_help("if it may be missing, say so: `" + field.name + " : " + type_text + "?;` - or `excuse " + field.name + " : " + type_text
+                + ";` when something else is certain to set it before it is read");
     report(context!!, d);
 }

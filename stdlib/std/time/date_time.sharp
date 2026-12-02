@@ -84,6 +84,24 @@ class date_time {
         return of_epoch_second(moment.epoch_second(), moment.nano(), offset);
     }
 
+    /**
+     * The date and time in UTC when it is `epoch_milli` milliseconds after
+     * 1970-01-01T00:00:00Z - the number a clock or a file gives:
+     *
+     *     date_time.of_epoch_milli(1764547200000)      // 2025-12-01T00:00
+     *
+     * In UTC, like now(). For the time on this machine's clock face give the
+     * offset: of_epoch_milli(n, zone_offset.system_default()).
+     */
+    static def of_epoch_milli(epoch_milli: decimal): date_time {
+        return of_instant(instant.of_epoch_milli(epoch_milli), zone_offset.utc);
+    }
+
+    /** the local date and time at `offset` when it is `epoch_milli` milliseconds after 1970-01-01T00:00:00Z */
+    static def of_epoch_milli(epoch_milli: decimal, offset: zone_offset): date_time {
+        return of_instant(instant.of_epoch_milli(epoch_milli), offset);
+    }
+
     /** the current date and time in UTC, read from the system clock */
     static def now(): date_time {
         return of_instant(system_clock.instance.now(), zone_offset.utc);

@@ -1,4 +1,4 @@
-// expect: E0703 E0804 E0800 E0801 E0802 E0803 E0410 E0801 E0801 E0602 E0805 E0410 E0808 E0603 E0606 E0607 E0804 E0809 E0809 W1011 E0607 E0410 W1029 E0501 E0924 E0925 E0925 E0925
+// expect: E0703 E0804 E0800 E0801 E0802 E0803 E0410 E0801 E0801 E0602 E0805 E0410 E0808 E0603 E0606 E0607 E0804 E0809 E0809 W1011 E0607 E0410 E0810 E0501 E0924 E0925 E0925 E0925
 mod app;
 
 /*
@@ -47,7 +47,7 @@ def main() {
     t := twice;                                                     // W1011 two overloads, the first is taken (C++: a warning too)
     u := { n: _int64 -> if(n > 0) { return 1; } return; };          // E0607 the result is `_int32` (wider: C++ wants it written)
     v := { n: _int64 -> if(n > 0) { return 1; } return "x"; };      // E0410 the first `return` decided `_int32`
-    apply(gives_text, 1);                                           // W1029 (C++: accepted, the result is not compared)
+    apply(gives_text, 1);                                           // E0810 (the result is another type)
     apply(twice);                                                   // E0501 one argument missing
     w : _int64 = 5;
     run({ -> asm { loadl ebx, [w] } });                             // E0924 asm cannot name a variable of the function around the lambda

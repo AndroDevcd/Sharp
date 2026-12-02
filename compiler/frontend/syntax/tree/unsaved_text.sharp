@@ -1,0 +1,85 @@
+mod frontend.syntax.tree;
+
+import (
+    std.io
+)
+
+/**
+ * TEXT THAT IS NOT SAVED YET: an editor's file checked as it is being typed
+ *
+ * The compiler reads files from the disk. An editor wants its text checked
+ * BEFORE it is saved, so with `-ide <folder>` it may leave a list there,
+ * `<folder>/unsaved.txt`: plain text, one entry per line,
+ *
+ *      <a file of the program><TAB><a file that holds its text now>
+ *
+ * The first path is spelled exactly as the compiler is given it (on the
+ * command line, in `-files`). For such a file the BYTES are read from the
+ * second path, and that is the only difference: the file keeps its own path
+ * everywhere - in messages, in the editor's files, in whose file it is for a
+ * project - and what is said about its bytes (`size` and `hash` in ide.json)
+ * is said about the bytes that were read.
+ *
+ * A line that names no file of the program does nothing. When the second file
+ * is not there, the real one is read. Without the list nothing changes.
+ *
+ * The list is read ONCE, before any file is parsed (`load_unsaved_texts`,
+ * called by main.sharp); the parse - many files at once - only reads it.
+ */
+unsaved_files := new list<string>();        // the program files that have unsaved text ...
+unsaved_texts := new list<string>();        // ... and, at the same place, the file that holds it
+
+/** read `<folder>/unsaved.txt`, when it is there */
+def load_unsaved_texts(folder: string) {
+    try {
+        listing := new file(folder + "/unsaved.txt");
+        if(!listing.exists()) { return; }
+        text : string? = file_natives.read(listing.path);
+        if(text == null) { return; }
+        data : _int8[] = text!!.data!!;
+        size : _int64 = sizeof(data);
+        start : _int64 = 0;
+        for(i : _int64 = 0; i <= size; i++) {
+            if(i == size || data[i] == 10) {
+                add_unsaved_line(data, start, i);
+                start = i + 1;
+            }
+        }
+    } catch(e: throwable) {
+        // a list that cannot be read is the same as no list
+    }
+}
+
+/** one line: the two paths on either side of the tab (a `\r` at the end is not part of the second) */
+private def add_unsaved_line(data: _int8[], from: _int64, to: _int64) {
+    last : _int64 = to;
+    if(last > from && data[last - 1] == 13) { last--; }
+    tab : _int64 = 0 - 1;
+    for(i : _int64 = from; i < last && tab < 0; i++) {
+        if(data[i] == 9) { tab = i; }
+    }
+    if(tab <= from || tab + 1 >= last) { return; }
+    unsaved_files.add(new string(data, from, tab));
+    unsaved_texts.add(new string(data, tab + 1, last));
+}
+
+/**
+ * The file to read the bytes of `path` from: the one the list gives when it
+ * is there, else `path` itself.
+ */
+def file_to_read(path: string) : string {
+    for(i : _int64 = 0; i < unsaved_files.size(); i++) {
+        if(unsaved_files.at(i) != path) { continue; }
+        try {
+            if(new file(unsaved_texts.at(i)).exists()) { return unsaved_texts.at(i); }
+        } catch(e: throwable) {
+        }
+        return path;
+    }
+    return path;
+}
+
+/** 1 when the bytes of `path` come from somewhere else: what is known about the file on the disk says nothing about them */
+def has_unsaved_text(path: string) : _int64 {
+    return file_to_read(path) != path;
+}

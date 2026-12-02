@@ -1,0 +1,22 @@
+mod suite.library.testing.edge_bank;
+
+import ( std.testing, std.di )
+
+/** the second module with a class named `edge_gateway` (edge_shop.sharp says why) */
+
+class edge_gateway {
+    def where() : string { return "the bank's gateway"; }
+    def charge(amount: _int64) : bool { return true; }
+    def fee() : _int64 { return 3; }
+}
+
+/** injects `edge_gateway` by its plain name: in THIS file that is the bank's */
+class bank_till {
+    inject pay : edge_gateway;
+    def sell(amount: _int64) : bool { return pay.charge(amount); }
+    def pays_through() : string { return pay.where(); }
+}
+
+component edge_bank_parts {
+    factory { new edge_gateway() }
+}

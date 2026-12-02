@@ -364,10 +364,13 @@ def add_marks(prog: sharp_program, plain: resolved_type, written: sharp_type, en
         nullable_items = 1;
     }
 
-    if(nullable == 1 && array == 0 && can_check == 1 && (plain.kind == RT_INTEGER || plain.kind == RT_DECIMAL)) {
+    // `_int64?` is a type: a number that may be null (resolved_type.is_nullable_number). An ARRAY of
+    // them is not: the items of a number array are the numbers themselves, with no room for "none".
+    // (`t[]` in generic code made with `t` = `_int64?`: list<_int64?>.)
+    if(array == 1 && nullable_items == 1 && can_check == 1 && (plain.kind == RT_INTEGER || plain.kind == RT_DECIMAL)) {
         if(may_report == 1) {
             written.instance_problem_reported = environment != null;
-            report_nullable_number(written, plain, environment, problems);
+            report_nullable_items(written, plain, array, environment, problems);
         }
         return prog.types.error_type;
     }

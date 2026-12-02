@@ -35,6 +35,9 @@ class sharp_module {
     global_initializers : list<sharp_declaration>?;
     fiber_initializers : list<sharp_declaration>?;
     reached : _int64 = 0;                       // 1 once the whole-program walk found something of it is used from main (backend/compiler/program/usage)
+    // 1 once the globals of its library files that were left for later have their values and
+    // their order (backend/compiler/program/library_on_demand.sharp)
+    globals_settled : _int64 = 0;
 
     sharp_module(name: string) {
         self->name = name;
@@ -163,11 +166,68 @@ class import_group {
     }
 }
 
+// whose code a file is (sharp_program.side_of)
+const SIDE_LIBRARY : _int64 = 0;
+const SIDE_PROGRAM : _int64 = 1;
+const SIDE_TESTS   : _int64 = 2;
+
+/** is the file in the folder (or below it)? Either slash separates folders; on Windows the letters' case does not count. */
+def is_in_folder(file_path: string, folder: string) : _int64 {
+    wide : _int64 = sizeof(folder.data);
+    if(sizeof(file_path.data) <= wide) { return 0; }
+    for(i : _int64 = 0; i < wide; i++) {
+        a : _int64 = file_path.data!![i];
+        b : _int64 = folder.data!![i];
+        if(a == '\\') { a = '/'; }
+        if(b == '\\') { b = '/'; }
+        if(a >= 'A' && a <= 'Z') { a = a + ('a' - 'A'); }
+        if(b >= 'A' && b <= 'Z') { b = b + ('a' - 'A'); }
+        if(a != b) { return 0; }
+    }
+    next : _int64 = file_path.data!![wide];
+    return next == '/' || next == '\\';
+}
+
 /** THE WHOLE PROGRAM: every module and every file */
 class sharp_program {
     // the folder whose `main` is where the program starts (a tests build: -tests, -testdir);
     // "" for an ordinary build, where the one global `main` is
     tests_folder : string = "";
+
+    // the folders of the libraries the program is built with (-L, "extern_lib", the standard
+    // library): a `main` in one of them belongs to that library and is never where THIS program
+    // starts (side_of, below; backend/compiler/program/main_function.sharp)
+    library_folders := new list<string>();
+
+    // 1: the bodies of the standard library are not analysed up front. The library is known
+    // to be sound, so a body of it is analysed when the program needs it - for a type, or
+    // because code generation keeps it (backend/compiler/driver/left_for_later.sharp)
+    library_on_demand : _int64 = 0;
+    // 1: the program asks for `mock<t>()` / `subject<t>()` classes, and they were NOT written, because its
+    // declarations had mistakes (backend/stand_ins/stand_ins.sharp): a call of one then says nothing more
+    stand_ins_not_written : _int64 = 0;
+    // 1: the build writes an editor's files (-ide), which show the type of every declaration:
+    // the library's declarations written without a type are analysed although the rest is left
+    types_for_editor : _int64 = 0;
+    // the functions the compiler writes for a function value whose result nobody takes, one per
+    // shape of parameters (backend/compiler/conversions/conversion_messages.sharp, `result_dropper_for`)
+    result_droppers := new list<sharp_function>();
+
+    /**
+     * WHOSE CODE IS THIS FILE? What decides which `main` the program starts at, and which of two
+     * `main`s a call means:
+     *
+     *      SIDE_TESTS      in the tests folder of a tests build
+     *      SIDE_PROGRAM    the program's own files
+     *      SIDE_LIBRARY    in a library folder
+     */
+    def side_of(file_path: string) : _int64 {
+        if(sizeof(tests_folder.data) > 0 && is_in_folder(file_path, tests_folder)) { return SIDE_TESTS; }
+        for(i : _int64 = 0; i < library_folders.size(); i++) {
+            if(is_in_folder(file_path, library_folders.at(i))) { return SIDE_LIBRARY; }
+        }
+        return SIDE_PROGRAM;
+    }
 
     modules := new name_table<sharp_module>();
     module_list := new list<sharp_module>();

@@ -40,6 +40,12 @@ import (
  * of one of those types (overloads/applicability.sharp), and once the
  * function is chosen the `get()` is analysed against that parameter.
  *
+ * WHEN THE DEFINITION THAT MIGHT ANSWER IS ITSELF A MISTAKE (reported where
+ * it is written, often in another file), a `get<clock>()` in ordinary code
+ * still has the type it names: what is done with the value is checked as
+ * usual, and nothing more is said. (It used to get the error type, and in a
+ * file with no message of its own that was the internal error E0991.)
+ *
  *      E0902   a `get` with nothing that says what is wanted
  *      W1014   `get<t>("name", component)`: name and component already decide; the type is checked, not needed
  *
@@ -79,7 +85,13 @@ def analyse_get(context: analysis_context, node: _int64, wanted: resolved_type?)
     }
 
     definition : type_definition? = settle_request(context, request, "E0903");
-    if(definition == null) { return failed; }
+    if(definition == null) {
+        // the answer was reported as wrong where it is written: the type asked for is still known
+        if(request.answer_is_broken == 1 && request.type != null && context.definition == null) {
+            return new bound_error(context.unit, node, request.type!!.as_non_null());
+        }
+        return failed;
+    }
     // what MAKING the definition's object needs: the edges of the circle test. A `get` in a
     // lambda runs when the lambda is called, so it is not one (requests.sharp)
     if(context.definition != null && asked_inside_a_lambda(context) == 0) { context.definition!!.needs.add(definition!!); }

@@ -2,6 +2,7 @@
 // Created by bknun on 9/16/2022.
 //
 
+#include <algorithm>
 #include "sharp_object.h"
 #include "garbage_collector.h"
 #include "../types/sharp_class.h"
@@ -91,6 +92,7 @@ struct pool_block { pool_block *next; };
 
 static std::mutex pool_mut;
 static pool_block *poolShared[POOL_CLASSES + 1];             // guarded by pool_mut
+static std::vector<char*> poolChunks[POOL_CLASSES + 1];     // where each chunk of a class starts; guarded by pool_mut
 
 static_assert(SHARP_POOL_LISTS == POOL_CLASSES + 1, "sharp_thread::pool has one list per size class");
 
@@ -146,6 +148,7 @@ static void pool_refill(int c) {
     size_t bytes = pool_block_bytes(c), count = POOL_CHUNK_BYTES / bytes;
     char *chunk = (char*) malloc(count * bytes);
     if(chunk == nullptr) throw vm_exception(vm.out_of_memory_except, "out of memory");
+    poolChunks[c].push_back(chunk);
     for(size_t i = 0; i < count; i++) {
         pool_block *block = (pool_block*)(chunk + i * bytes);
         block->next = i + 1 < count ? (pool_block*)(chunk + (i + 1) * bytes) : nullptr;
@@ -166,9 +169,71 @@ static inline void* pool_alloc(int c) {
 // the sweep: dead blocks of each class, strung together until the sweep is over
 static pool_block *sweptFirst[POOL_CLASSES + 1], *sweptLast[POOL_CLASSES + 1];
 
+/*
+ * A FULL COLLECTION GIVES ITS FREE BLOCKS BACK CHUNK BY CHUNK, THE EMPTIEST CHUNKS FIRST.
+ *
+ * A minor collection frees what was made since the last one: blocks that came
+ * off the front of the list together and lie side by side in memory. They go
+ * back to the front, so the next round of new objects gets the same stretch of
+ * memory again - the 8 MB a program works in stay the same 8 MB, and stay in
+ * the processor's cache.
+ *
+ * A full collection frees OLD objects: from all over the heap, between the
+ * ones still alive, in the order the survivors happened to be kept. Strung
+ * together like that, the free list jumps across the whole heap from one
+ * block to the next - and from then on so do the new objects. Measured (a
+ * program that made ten maps of 200,000 entries and dropped them): everything
+ * it did afterwards took up to 4.6 times as long, and each minor collection
+ * up to 25 times, for the rest of its run - every new object a cache miss
+ * when it is made, and another when it is swept.
+ *
+ * So during a full collection a dead block is only NOTED: one bit for it in
+ * the map of its chunk (256 KB; the chunk is found among the chunk addresses,
+ * mostly it is the chunk of the block before). When the sweep is over the
+ * list is made from the maps: the chunks with the most free blocks first, and
+ * inside a chunk the blocks in the order of their addresses. New objects then
+ * fill whole empty chunks from one end to the other, instead of the single
+ * holes between old objects that are still alive.
+ */
+static bool poolSweepIsFull = false;
+static std::vector<uint64_t> poolBits[POOL_CLASSES + 1];    // per class: for each chunk, one bit per block - "dead"
+static std::vector<uint32_t> poolDead[POOL_CLASSES + 1];    // ... and how many of the chunk's blocks are
+static size_t poolLastChunk[POOL_CLASSES + 1];              // the chunk the last dead block was in
+
+static inline size_t pool_blocks_per_chunk(int c) { return POOL_CHUNK_BYTES / pool_block_bytes(c); }
+static inline size_t pool_words_per_chunk(int c) { return (pool_blocks_per_chunk(c) + 63) / 64; }
+
+void pool_sweep_begins(bool full) {
+    poolSweepIsFull = full;
+    if(!full) return;
+    std::lock_guard<std::mutex> guard(pool_mut);
+    for(int c = 1; c <= POOL_CLASSES; c++) {
+        std::sort(poolChunks[c].begin(), poolChunks[c].end());
+        poolBits[c].assign(poolChunks[c].size() * pool_words_per_chunk(c), 0);
+        poolDead[c].assign(poolChunks[c].size(), 0);
+        poolLastChunk[c] = 0;
+    }
+}
+
 void pool_free_swept(sharp_object *o) {
     int c = o->poolClass;
     if(c == 0) { std::free(o); return; }
+
+    std::vector<char*> &chunks = poolChunks[c];
+    if(poolSweepIsFull && !chunks.empty()) {
+        // its chunk: the one of the block before, or the last chunk that starts at or before it
+        size_t at = poolLastChunk[c];
+        size_t bytes = pool_block_bytes(c), chunkBytes = pool_blocks_per_chunk(c) * bytes;
+        if((char*) o < chunks[at] || (char*) o >= chunks[at] + chunkBytes) {
+            at = (size_t)(std::upper_bound(chunks.begin(), chunks.end(), (char*) o) - chunks.begin());
+            if(at > 0) at--;
+            poolLastChunk[c] = at;
+        }
+        size_t index = (size_t)((char*) o - chunks[at]) / bytes;
+        poolBits[c][at * pool_words_per_chunk(c) + index / 64] |= (uint64_t) 1 << (index % 64);
+        poolDead[c][at]++;
+        return;
+    }
 
     pool_block *block = (pool_block*) o;
     block->next = sweptFirst[c];
@@ -176,14 +241,49 @@ void pool_free_swept(sharp_object *o) {
     sweptFirst[c] = block;
 }
 
+/**
+ * The free list of a class after a full collection: the dead blocks from the
+ * maps, then what was free already. (In FRONT of it, not behind: the list has
+ * no end to hang them on, and walking it to its end at every full collection
+ * costs as much as there are free blocks - under -gcstress, where a full
+ * collection comes every few hundred objects, the test suite did not finish.)
+ */
+static void pool_list_from_maps(int c) {
+    std::vector<char*> &chunks = poolChunks[c];
+    std::vector<uint32_t> &dead = poolDead[c];
+    static std::vector<uint32_t> order;
+    order.clear();
+    for(uint32_t i = 0; i < dead.size(); i++) if(dead[i] > 0) order.push_back(i);
+    if(order.empty()) return;
+    std::stable_sort(order.begin(), order.end(), [&dead](uint32_t a, uint32_t b) { return dead[a] > dead[b]; });
+
+    size_t bytes = pool_block_bytes(c), words = pool_words_per_chunk(c);
+    pool_block *head = nullptr, *tail = nullptr;
+    for(uint32_t chunk : order) {
+        const uint64_t *bits = &poolBits[c][chunk * words];
+        for(size_t w = 0; w < words; w++) {
+            for(uint64_t left = bits[w]; left != 0; left &= left - 1) {
+                pool_block *block = (pool_block*)(chunks[chunk] + (w * 64 + (size_t) __builtin_ctzll(left)) * bytes);
+                if(tail == nullptr) head = block; else tail->next = block;
+                tail = block;
+            }
+        }
+    }
+    tail->next = poolShared[c];
+    poolShared[c] = head;
+}
+
 void pool_sweep_done() {
     std::lock_guard<std::mutex> guard(pool_mut);
     for(int c = 1; c <= POOL_CLASSES; c++) {
-        if(sweptFirst[c] == nullptr) continue;
-        sweptLast[c]->next = poolShared[c];
-        poolShared[c] = sweptFirst[c];
-        sweptFirst[c] = sweptLast[c] = nullptr;
+        if(sweptFirst[c] != nullptr) {
+            sweptLast[c]->next = poolShared[c];
+            poolShared[c] = sweptFirst[c];
+            sweptFirst[c] = sweptLast[c] = nullptr;
+        }
+        if(poolSweepIsFull) pool_list_from_maps(c);
     }
+    poolSweepIsFull = false;
 }
 
 static sharp_object* new_object_with_payload(size_t bytes, bool unsafe) {
@@ -294,7 +394,10 @@ void realloc_object(sharp_object *o, Int size, bool unsafe) {
                 memset((char*)o->data + oldBytes, 0, newBytes - oldBytes);
 
         } else {
-            o->node = realloc_mem<object>(o->node, sizeof(object) * size, o->size, unsafe);
+            // (both in BYTES. The old size was handed over as a number of ITEMS: every array of
+            //  objects that grew left 7/8 of its old bytes counted as in use for good, and a program
+            //  that grew lists long enough ended with "out of memory" while nothing was alive.)
+            o->node = realloc_mem<object>(o->node, sizeof(object) * size, sizeof(object) * o->size, unsafe);
 
             if(size > o->size) {
                 for(Int i = o->size; i < size; i++) {
@@ -466,37 +569,38 @@ void cast_object(object *from, Int toClass) {
             ss << "invalid cast from: "
                   + vm.classes[CLASS(from->o->info)].fullName + " to: " + vm.classes[toClass].fullName;
         } else {
-            auto clazz = vm.classes[CLASS(from->o->info)].fullName;
+            // (the class asked for: what is cast is no object of a class, so it names none itself)
+            auto clazz = vm.classes[toClass].fullName;
             switch(from->o->type) {
                 case type_int8:
-                    ss << "casting from _int8" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: _int8" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_int16:
-                    ss << "casting from _int16" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: _int16" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_int32:
-                    ss << "casting from _int32" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: _int32" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_int64:
-                    ss << "casting from _int64" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: _int64" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_uint8:
-                    ss << "casting from _uint8" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: _uint8" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_uint16:
-                    ss << "casting from _uint16" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: _uint16" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_uint32:
-                    ss << "casting from _uint32" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: _uint32" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_uint64:
-                    ss << "casting from _uint64" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: _uint64" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_function_ptr:
-                    ss << "casting from func_ptr*" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: func_ptr*" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 case type_object:
-                    ss << "casting from object" << (from->o->arrayFlag ? "[]" : "") << " to " << clazz;
+                    ss << "invalid cast from: object" << (from->o->arrayFlag ? "[]" : "") << " to: " << clazz;
                     break;
                 default:
                     ss << "casted object does not match expected type";

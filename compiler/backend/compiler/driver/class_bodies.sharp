@@ -30,17 +30,24 @@ import (
  *   - a generic function as written, for the same reason;
  *   - an instance whose type arguments break the class's `T base x` rule:
  *     that was reported where the instance is named, and its bodies would
- *     only repeat the mistake in other words.
+ *     only repeat the mistake in other words;
+ *   - what the standard library declares, in a build that leaves the
+ *     library's bodies for later (left_for_later.sharp).
  */
 
 /** the globals of one module and its classes */
 def analyse_module(session: analysis_session, module: sharp_module) {
-    for(i : _int64 = 0; i < module.fields.size(); i++) { analyse_field(session, module.fields.at(i)); }
+    prog : sharp_program = session.prog;
+    for(i : _int64 = 0; i < module.fields.size(); i++) {
+        if(left_for_later(prog, module.fields.at(i)) == 0) { analyse_field(session, module.fields.at(i)); }
+    }
     for(i : _int64 = 0; i < module.functions.size(); i++) {
         function := module.functions.at(i);
         // an extension function (`def string.shout()`) is listed here too, but it is a
         // member of its class and is analysed with it (for a generic class: per instance)
-        if(function.owner == null && !function.is_generic()) { analyse_function_body(session, function); }
+        if(function.owner == null && !function.is_generic() && left_for_later(prog, function) == 0) {
+            analyse_function_body(session, function);
+        }
     }
     for(i : _int64 = 0; i < module.classes.size(); i++) { analyse_class(session, module.classes.at(i)); }
 }
@@ -48,6 +55,10 @@ def analyse_module(session: analysis_session, module: sharp_module) {
 /** every body and value of one class, and of the classes declared inside it */
 def analyse_class(session: analysis_session, declared: sharp_class) {
     if(declared.bodies_analysed == 1) { return; }
+    if(left_for_later(session.prog, declared) == 1) {
+        analyse_what_the_program_added(session, declared);
+        return;
+    }
     declared.bodies_analysed = 1;
     if(declared.is_open()) { return; }
     if(declared.failed_constraint >= 0 || declared.inside_refused_instance == 1) { return; }     // (E0351 was reported)

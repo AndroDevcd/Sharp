@@ -120,6 +120,11 @@ object DiagnosticsReader {
         helps = strings(entry, "helps"),
         related = (entry.get("related")?.takeIf { it.isJsonArray }?.asJsonArray ?: JsonArray())
             .map { parsePlace(it.asJsonObject, label = it.asJsonObject.get("label")?.asString ?: "") },
+        fixes = (entry.get("fixes")?.takeIf { it.isJsonArray }?.asJsonArray ?: JsonArray()).map {
+            val fix = it.asJsonObject
+            val from = int(fix, "from")
+            DiagnosticFix(string(fix, "title", "a fix"), from, maxOf(from, int(fix, "to")), fix.get("text")?.asString ?: "")
+        },
     )
 
     private fun parsePlace(entry: JsonObject, label: String): Place {

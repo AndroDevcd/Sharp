@@ -27,6 +27,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
+import sharp.ide.components.ComponentLinks
 import sharp.ide.editor.FileViews
 
 class SharpGotoDeclarationHandler : GotoDeclarationHandler {
@@ -56,6 +57,8 @@ class SharpGotoDeclarationHandler : GotoDeclarationHandler {
         /** The file and the offset (in that file's text now) where the name at `offset` of `file` is declared; null when unknown. */
         fun targetFor(project: Project, file: VirtualFile, currentText: String, offset: Int): Pair<VirtualFile, Int>? {
             val view = FileViews.forFile(project, file, currentText) ?: return null
+            // `get<clock>()`, `inject`, `provide<clock>()`: to the component definition that answers it, not to the word's own declaration
+            ComponentLinks.definitionAt(view, offset)?.let { return TargetPlaces.resolve(project, view.index, it.file, it.at.from) }
             val target = NavigationTargets.at(view, offset) ?: return null
             if (target.file == view.file) {
                 val at = view.toCurrent(target.from) ?: return null

@@ -67,6 +67,10 @@ def call_by_name(context: analysis_context, node: _int64, callee_node: _int64, a
     name := name_at(context, callee_node);
     type_arguments := type_arguments_at(context, callee_node);
     if(has_error_type(type_arguments) == 1) { return failed_call(context, node, null, arguments); }
+    // `mock<T>()` and `subject<T>(...)`: built-ins, answered by a class the compiler wrote for T (stand_in_calls.sharp)
+    if(is_stand_in_call(name, type_arguments, arguments) == 1) {
+        return call_stand_in_maker(context, name, type_arguments!!.at(0), arguments, node, callee_node);
+    }
     search := new call_search();
 
     // 1. a local variable (also one of a function around a lambda)

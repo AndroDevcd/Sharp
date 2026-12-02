@@ -14,7 +14,7 @@ WHAT IT MAKES
     std/search.js                                       every name, for the search box
     std/api.txt                                         every documented name on a line of its own:
                                                         compare two of these to see what changed
-    site.css  site.js  shots/  logo.png  logo-dark.png  favicon.ico ...  (brand/: the browser-tab icons)
+    site.css  site.js  shots/  logo-light.png  logo-dark.png  favicon.ico ...  (brand/: the browser-tab icons)
 
 THE LIBRARY PAGES are made from stdlib/std: every .sharp file is read for its
 `mod` line, its classes, interfaces and enums, their functions and fields, the functions and
@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 GITHUB = "https://github.com/AndroDevcd/Sharp"
 # the header's logo on the site, and the file in doc/ it is: dark letters for the light look, white ones for the dark look
-LOGOS = {"logo.png": "logo.png", "logo-dark.png": "logo-transparent-bg.png"}
+LOGOS = {"logo-light.png": "logo-light.png", "logo-dark.png": "logo-dark.png"}
 
 # the top bar: address, words, and the pages that light it up besides its own
 NAV = [("index.html", "Home", ()), ("guide/index.html", "Guide", ("guide/", "projects.html")),
@@ -131,7 +131,7 @@ def page(file, title, description, body, facts):
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="%(root)sindex.html"><img class="on-light" src="%(root)slogo.png?v=%(stamp)s" alt="Sharp" height="40"><img class="on-dark" src="%(root)slogo-dark.png?v=%(stamp)s" alt="Sharp" height="40"></a>
+    <a class="brand" href="%(root)sindex.html"><img class="on-light" src="%(root)slogo-light.png?v=%(stamp)s" alt="Sharp" height="40"><img class="on-dark" src="%(root)slogo-dark.png?v=%(stamp)s" alt="Sharp" height="40"></a>
     <span class="version">%(version)s</span>
     <nav class="main" aria-label="Site">
       %(links)s

@@ -124,9 +124,9 @@ def report_library_missing_first(prog: sharp_program, found: list<diagnostic>, i
     d.with_label("a program that starts here needs it");
     d.with_note("there is no module `std`: the VM makes objects of library classes itself - strings, exceptions, threads - and every program calls into it (`println`, `string`); nothing else is checked until it is there");
     if(in_project == 1) {
-        d.with_help("name the library folder in settings.json - `\"extern_lib\": [ \"/usr/include/sharp/0.4.0\" ]` - or on the command line: `-L <the folder of the library>`");
+        d.with_help("name the standard library: `-stdlib <its folder>` on the command line, or `\"standard_library\": \"<its folder>\"` in settings.json - the folder that holds `std` and `platform` (the installed `sharpc` adds the `lib` folder of the installation by itself)");
     } else {
-        d.with_help("compile the program together with the standard library: `-L <the folder of the library>` (installed in /usr/include/sharp/0.4.0)");
+        d.with_help("compile the program together with the standard library: `-stdlib <its folder>`, the folder that holds `std` and `platform` (the installed `sharpc` adds the `lib` folder of the installation by itself)");
     }
     found.add(d);
     return 1;

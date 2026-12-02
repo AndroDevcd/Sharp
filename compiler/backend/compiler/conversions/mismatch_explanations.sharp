@@ -83,7 +83,9 @@ def explain_mismatch(context: analysis_context, d: diagnostic, value: bound_expr
             d.with_help("make an array of it: `{ " + written + " }`");
         }
     } else if(how.problem == WHY_FUNCTION_SHAPE) {
-        d.with_note("function types must match exactly: the same parameter types and the same result");
+        part := function_part_in_the_way(from.as_non_null(), to.as_non_null());
+        if(sizeof(part.data) > 0) { d.with_note("the function given " + part); }
+        d.with_note("a function value fits a function type with the same parameter types and the same result; only a `?` may differ, on the safe side: a parameter that takes `t?` where a `t` is passed, a result `t` where `t?` is promised (never for a number)");
         d.with_help("wrap it in a function of the wanted type that calls it");
     } else if(from.kind == RT_CLASS && to.kind == RT_CLASS && from.is_array == to.is_array) {
         explain_unrelated_classes(d, from, to);

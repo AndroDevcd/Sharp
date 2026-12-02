@@ -33,7 +33,7 @@
 #define data_byte 0x05
 #define EXE_BYTE_CHUNK 4
 #define min_file_vers 5
-#define file_vers 5
+#define file_vers 6           // 6: each source file of the meta section says whose code it is (meta_data.h, file_data.whose)
 #define BUILD_VERS 3          // the build number written into a program file (it was the name `alpha_cr4`)
 #define HEADER_SIZE 0xd
 

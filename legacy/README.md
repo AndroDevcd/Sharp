@@ -5,8 +5,8 @@ Things that are no longer part of the project but are kept in case they are need
 ## sharpc++.zip - the C++ compiler
 
 Until 15 Nov 2026 the Sharp compiler was a C++ program in `lib/grammar`. The compiler is now
-`lib/compiler`, written in Sharp and compiled by itself; every release carries it
-(`releases/sharp-<version>.zip`). The C++ one was archived here so the tree holds one compiler.
+`compiler/`, written in Sharp and compiled by itself; every release carries it
+(`sharp-<version>.zip`, on the GitHub Releases page). The C++ one was archived here so the tree holds one compiler.
 
 The archive is a complete snapshot taken from the commit before the move - everything the C++
 compiler needs to build, with the paths it had:
@@ -46,11 +46,11 @@ compiled programs smaller; it was taken out of the VM on 25 Nov 2026 and is in n
 
 ### Why it might be needed
 
-- To compare what the two compilers do with the same program (the tests under `lib/compiler/tests`
+- To compare what the two compilers do with the same program (the tests under `compiler/tests`
   did this while the new compiler was being written; they use a C++ compiler binary when one is
   given, and the expected outputs they compare with are stored in the test files).
 - To rebuild the Sharp-written compiler from nothing but source on a machine that has no release:
-  the C++ compiler compiles `lib/compiler` (with the standard library), and the result compiles itself.
+  the C++ compiler compiles `compiler/` (with the standard library), and the result compiles itself.
   With a release at hand this is not needed - the released compiler compiles the next one.
 
-Comments in `lib/compiler` that say "C++ comparison: lib/grammar/..." point into this archive.
+Comments in `compiler/` that say "C++ comparison: ..." point into this archive (its `lib/grammar` folder).

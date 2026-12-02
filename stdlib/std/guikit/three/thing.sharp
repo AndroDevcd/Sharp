@@ -154,21 +154,21 @@ class thing {
         stage.adopt(self);
     }
 
-    private def touched() : thing {
+    private def touched() : self {
         changes = changes + 1;
         return self;
     }
 
     // ---------------------------------------------------------------- where it is
 
-    def at(px: decimal, py: decimal, pz: decimal) : thing {
+    def at(px: decimal, py: decimal, pz: decimal) : self {
         x = px;
         y = py;
         z = pz;
         return touched();
     }
 
-    def move_by(dx: decimal, dy: decimal, dz: decimal) : thing {
+    def move_by(dx: decimal, dy: decimal, dz: decimal) : self {
         x = x + dx;
         y = y + dy;
         z = z + dz;
@@ -176,32 +176,32 @@ class thing {
     }
 
     /** degrees round the up axis: 0 faces along -z, 90 along +x */
-    def turn(degrees: decimal) : thing {
+    def turn(degrees: decimal) : self {
         heading = degrees;
         return touched();
     }
 
     /** heading, then nose up by `nose_up` degrees, then rolled */
-    def turn(degrees: decimal, nose_up: decimal, rolled: decimal) : thing {
+    def turn(degrees: decimal, nose_up: decimal, rolled: decimal) : self {
         heading = degrees;
         pitch = nose_up;
         roll = rolled;
         return touched();
     }
 
-    def turn_by(degrees: decimal) : thing {
+    def turn_by(degrees: decimal) : self {
         heading = heading + degrees;
         return touched();
     }
 
-    def scale(s: decimal) : thing {
+    def scale(s: decimal) : self {
         size_x = s;
         size_y = s;
         size_z = s;
         return touched();
     }
 
-    def scale(sx: decimal, sy: decimal, sz: decimal) : thing {
+    def scale(sx: decimal, sy: decimal, sz: decimal) : self {
         size_x = sx;
         size_y = sy;
         size_z = sz;
@@ -209,18 +209,18 @@ class thing {
     }
 
     /** this far the way it faces (below 0: backwards) */
-    def forward(distance: decimal) : thing {
+    def forward(distance: decimal) : self {
         x = x + sin(heading * PI_VALUE / 180) * distance;
         z = z - cos(heading * PI_VALUE / 180) * distance;
         return touched();
     }
 
-    def back(distance: decimal) : thing {
+    def back(distance: decimal) : self {
         return forward(0 - distance);
     }
 
     /** this far to its right (below 0: to its left) */
-    def sideways(distance: decimal) : thing {
+    def sideways(distance: decimal) : self {
         x = x + cos(heading * PI_VALUE / 180) * distance;
         z = z + sin(heading * PI_VALUE / 180) * distance;
         return touched();
@@ -228,41 +228,41 @@ class thing {
 
     // ---------------------------------------------------------------- how it looks
 
-    def color(packed: _int64) : thing {
+    def color(packed: _int64) : self {
         tinted = packed;
         return touched();
     }
 
-    def texture(path: string) : thing {
+    def texture(path: string) : self {
         picture = g3_texture(path);
         return touched();
     }
 
     /** a picture laid `times` times across it (a floor of tiles, a field of grass) */
-    def texture(path: string, times: decimal) : thing {
+    def texture(path: string, times: decimal) : self {
         picture = g3_texture(path);
         repeats = times;
         return touched();
     }
 
     /** a texture that is already loaded or made, by its id */
-    def texture(id: _int64) : thing {
+    def texture(id: _int64) : self {
         picture = id;
         return touched();
     }
 
-    def texture(id: _int64, times: decimal) : thing {
+    def texture(id: _int64, times: decimal) : self {
         picture = id;
         repeats = times;
         return touched();
     }
 
-    def shiny(amount: decimal) : thing {
+    def shiny(amount: decimal) : self {
         shine = amount;
         return touched();
     }
 
-    def glow(amount: decimal) : thing {
+    def glow(amount: decimal) : self {
         light = amount;
         return touched();
     }
@@ -282,41 +282,41 @@ class thing {
      * is; at: its point of the texture; time: seconds since the window opened.
      * A mistake in the code stops the program with what the graphics card said.
      */
-    def shader(code: string) : thing {
+    def shader(code: string) : self {
         own_shader = g3_shader(code);
         return touched();
     }
 
     /** its own colour whatever the light */
-    def unlit() : thing {
+    def unlit() : self {
         plain = true;
         return touched();
     }
 
-    def hide() : thing {
+    def hide() : self {
         hidden = true;
         return touched();
     }
 
-    def show() : thing {
+    def show() : self {
         hidden = false;
         return touched();
     }
 
     /** shown or not, by a condition: door.shown(open.value) */
-    def shown(yes: bool) : thing {
+    def shown(yes: bool) : self {
         hidden = !yes;
         return touched();
     }
 
     /** throws no shadow (a cloud, a beam of light) */
-    def no_shadow() : thing {
+    def no_shadow() : self {
         shadowless = true;
         return touched();
     }
 
     /** always turned towards the camera: a name tag, a far-off tree drawn as a picture */
-    def face_camera() : thing {
+    def face_camera() : self {
         faces_eye = true;
         return touched();
     }
@@ -324,12 +324,12 @@ class thing {
     // ---------------------------------------------------------------- moving by itself
 
     /** turning round the up axis, this many degrees a second */
-    def spin(degrees_a_second: decimal) : thing {
+    def spin(degrees_a_second: decimal) : self {
         spin_heading = degrees_a_second;
         return touched();
     }
 
-    def spin(heading_rate: decimal, pitch_rate: decimal, roll_rate: decimal) : thing {
+    def spin(heading_rate: decimal, pitch_rate: decimal, roll_rate: decimal) : self {
         spin_heading = heading_rate;
         spin_pitch = pitch_rate;
         spin_roll = roll_rate;
@@ -337,7 +337,7 @@ class thing {
     }
 
     /** floating up and down: `height` metres each way, `rate` turns of the wave a second times 6.28 */
-    def bob(height: decimal, rate: decimal) : thing {
+    def bob(height: decimal, rate: decimal) : self {
         bob_height = height;
         bob_rate = rate;
         return touched();
@@ -353,7 +353,7 @@ class thing {
      *
      * (It is the shape's own "up" that leans: make the shape standing on y = 0.)
      */
-    def sway(amount: decimal) : thing {
+    def sway(amount: decimal) : self {
         sway_amount = amount;
         return touched();
     }
@@ -363,14 +363,14 @@ class thing {
      * `times_a_second` there and back. A tail, a rudder, a head saying no.
      * (Put the part where its hinge is: it swings round its own (0, 0, 0).)
      */
-    def wag(degrees: decimal, times_a_second: decimal) : thing {
+    def wag(degrees: decimal, times_a_second: decimal) : self {
         wag_degrees = degrees;
         beat = times_a_second * 6.2832;
         return touched();
     }
 
     /** swinging up and down, round its own length (its z axis): a wing, a flipper, a lid */
-    def flap(degrees: decimal, times_a_second: decimal) : thing {
+    def flap(degrees: decimal, times_a_second: decimal) : self {
         flap_degrees = degrees;
         beat = times_a_second * 6.2832;
         return touched();
@@ -381,7 +381,7 @@ class thing {
      * nose first, once in `seconds` (below 0: the other way round). A shark on
      * patrol, a bird over a field, a car on a track.
      */
-    def circling(radius: decimal, seconds: decimal) : thing {
+    def circling(radius: decimal, seconds: decimal) : self {
         circle_radius = radius;
         circle_seconds = seconds;
         return touched();
@@ -398,7 +398,7 @@ class thing {
      *
      * (It needs no picture file and no texture points on the shape.)
      */
-    def rough(amount: decimal) : thing {
+    def rough(amount: decimal) : self {
         roughness = amount;
         return touched();
     }
@@ -406,23 +406,23 @@ class thing {
     // ---------------------------------------------------------------- clicks
 
     /** what happens when it is clicked (the same word a view's modifier uses) */
-    def click(what: ()()) : thing {
+    def click(what: ()()) : self {
         on_click = what;
         return self;
     }
 
-    def double_click(what: ()()) : thing {
+    def double_click(what: ()()) : self {
         on_double_click = what;
         return self;
     }
 
-    def right_click(what: ()()) : thing {
+    def right_click(what: ()()) : self {
         on_right_click = what;
         return self;
     }
 
     /** clicks go through it to what is behind */
-    def unclickable() : thing {
+    def unclickable() : self {
         deaf = true;
         return touched();
     }
@@ -430,7 +430,7 @@ class thing {
     // ---------------------------------------------------------------- what is in it
 
     /** put another thing into this one: it is then placed, turned and scaled relative to it. Returns this thing. */
-    def add(kid: thing) : thing {
+    def add(kid: thing) : self {
         if(kid.parent != null) {
             kid.parent!!.remove(kid);                   // a thing is in one place: moved, never copied
         }
@@ -440,7 +440,7 @@ class thing {
         return touched();
     }
 
-    def remove(kid: thing) : thing {
+    def remove(kid: thing) : self {
         if(kids != null) {
             count : _int64 = kids!!.size();
             for(i : _int64 = 0; i < count; i++) {
@@ -455,7 +455,7 @@ class thing {
     }
 
     /** take every thing out of it */
-    def empty() : thing {
+    def empty() : self {
         if(kids != null) { kids!!.clear(); }
         return touched();
     }

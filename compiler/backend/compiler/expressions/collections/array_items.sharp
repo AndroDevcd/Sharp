@@ -23,12 +23,11 @@ import (
  *      maybe : node? = find();
  *      nodes := { first, maybe };          a node[] whose second slot may hold null
  *
- * A slot of an array of objects can always hold null - `new node[3]` is
- * three nulls - and the C++ compiler accepts such an item without a word.
- * By the rule for cases like this (doc/backend.md, section 5: what the old
- * compiler accepts and gives a meaning to is accepted, with a WARNING where
- * a sound language would refuse) the item is accepted and W1026 says that
- * whoever reads the array later gets a null the type does not show.
+ * The array is a `node[]`: whoever reads a slot expects an object. An item
+ * that may be null is refused like any other value that may be null given to
+ * something that cannot hold it (E0721) - `nodes[1] = maybe;` always was.
+ * (Until 0.5.16 it was the warning W1026: the C++ compiler compares the item
+ * types without looking at the `?`.)
  *
  * `null` written out as an item (`{ a, null }`) stays an error (E0720), as
  * in the C++ compiler.
@@ -48,10 +47,10 @@ def convert_array_item(context: analysis_context, value: bound_expression, eleme
     if(how.kind != CONV_NONE || how.only_nullable_in_the_way == 0) { return convert(context, value, element, purpose); }
 
     written := as_operand_text(context, value.node);
-    d := problem_over(context, "W1026", "this item may be null, in an array of `" + element.to_text() + "`", value.node);
+    d := problem_over(context, "E0721", "this item may be null, but the array is a `" + element.to_text() + "[]`, whose items cannot be null", value.node);
     d.with_label("`" + type.to_text() + "`: may be null");
-    d.with_note("the array is a `" + element.to_text() + "[]`: whoever reads this slot expects an object and may get null");
+    d.with_note("whoever reads this slot expects an object; null would reach code that was promised there is none");
     d.with_help("when it is certainly not null here, say so: `" + written + "!!`");
     report(context, d);
-    return convert(context, value, element.as_nullable(), purpose);
+    return new bound_error(context.unit, value.node, context.session.types.error_type);
 }

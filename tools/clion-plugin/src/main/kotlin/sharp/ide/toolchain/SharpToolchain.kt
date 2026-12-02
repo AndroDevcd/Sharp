@@ -98,6 +98,12 @@ object SharpToolchains {
     /** The first Sharp whose compiler knows a project's tests (`-tests`, `-testdir`) and whose std.testing runs a part of them. */
     const val FIRST_WITH_PROJECT_TESTS = "0.5.7"
 
+    /** The first Sharp whose compiler builds for a coverage run (`-coverage-build`) and whose sdb measures one (`-coverage`). */
+    const val FIRST_WITH_COVERAGE = "0.5.42"
+
+    /** The first Sharp whose compiler reads the text of the editor before it is saved (`unsaved.txt` in the `-ide` folder, doc/ide.md 4.2). */
+    const val FIRST_WITH_UNSAVED_TEXT = "0.5.15"
+
     /** `0.4.0` against `0.10.1`: number by number, a missing number counts as 0, anything that is not a number as -1. */
     fun compareVersions(a: String, b: String): Int {
         val left = a.split('.')

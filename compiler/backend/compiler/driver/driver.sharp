@@ -55,6 +55,8 @@ import (
  *                              the driver has come to that declaration; circles (E0408)
  *      unused_blueprints.sharp generic classes and functions nothing instantiates: analysed
  *                              once as a stand-in with unknown type arguments, then forgotten
+ *      left_for_later.sharp    the standard library's bodies, analysed only when something needs
+ *                              them (a build that trusts the library)
  *
  * The stages built after this one (calls and operators, statements and flow,
  * lambdas, components) all run inside this same driver.
@@ -69,6 +71,8 @@ def analyse_bodies(prog: sharp_program, problems: list<diagnostic>) : analysis_s
     for(i : _int64 = 0; i < prog.module_list.size(); i++) {
         analyse_module(session, prog.module_list.at(i));
     }
+    analyse_functions_the_compiler_fills(session);      // (only when the library's bodies are left for later)
+    analyse_inferred_library_types(session);            // (... and an editor is to be shown every type)
 
     // the definitions of the components (`single { new database() }`): the ones no body
     // asked for yet. Before the work list, because they can name generic classes too
@@ -97,7 +101,9 @@ def analyse_work_list(session: analysis_session, next_instance: _int64, next_fun
             progressed = 1;
         }
         while(next_function < prog.pending_functions.size()) {
-            analyse_function_body(session, prog.pending_functions.at(next_function));
+            if(left_for_later(prog, prog.pending_functions.at(next_function)) == 0) {
+                analyse_function_body(session, prog.pending_functions.at(next_function));
+            }
             next_function++;
             progressed = 1;
         }

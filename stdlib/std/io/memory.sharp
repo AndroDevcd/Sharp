@@ -336,3 +336,37 @@ def copy(src: _int64[], src_start: _int32, src_end: _int32) : _int64[]? {
 }
 
 
+
+// ---- arrays of bool (the items are one byte each, like _uint8): what list<bool> needs
+
+def realloc(data: bool[]?, size: _int32) {
+    asm {
+        pushl [data]
+        ipushl [size]
+        int 0x23       // call realloc
+    }
+}
+
+def copy(src: bool[], src_start: _int32, src_end: _int32) : bool[]? {
+    asm {
+        pushl [src]
+        ipushl [src_start]
+        ipushl [src_end]
+        int 0x37
+        popObj2
+        returnObj
+        ret 0
+    }
+    return null; // to satisfy the compiler
+}
+
+def memcopy(src: bool[], dest: bool[],  dest_start: _int32, src_start: _int32, src_end: _int32) {
+    asm {
+        pushl [dest]
+        pushl [src]
+        ipushl [dest_start]
+        ipushl [src_start]
+        ipushl [src_end]
+        int 0x21
+    }
+}

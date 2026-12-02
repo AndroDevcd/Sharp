@@ -14,15 +14,19 @@ import (
  * The three ways the language lets a program speak about a value that may be
  * null:
  *
- *      name!!              "it is not null here": the value itself, nothing is tested (below)
+ *      name!!              "it is not null here": the value itself, and nullptr_exception when it is null (below)
  *      name ?: "nobody"    the value, or the fallback when it is null (below)
  *      user?.address.city  the whole chain, or null when `user` is null (safe_navigation.sharp)
  *
- * `!!` TESTS NOTHING. The C++ compiler emits no test for it
- * (`force_non_null_expression.cpp`): a null shows where the value is USED -
- * a field access, a call - as a nullptr_exception there. Probed (Q2): `y :=
- * h!!;` with a null `h` raises nothing. The bootstrap does the same, because
- * the oracle is the C++-built program (codegen.md 6.5).
+ * `!!` TESTS ITS VALUE: null raises nullptr_exception AT the `!!`, on its
+ * line (`not_null %x`, one instruction). The C++ compiler emits no test for
+ * it (`force_non_null_expression.cpp`), and until 0.5.47 neither did this
+ * one: a null went on as if it were an object and showed only where a FIELD
+ * of it was read - `u := t!!; u.hello();` ran `hello` on null. The optimizer
+ * takes the test out only where the value is proved not to be null
+ * (backend/optimizer, passes/values/null_checks.sharp). A number that may
+ * be null never comes here: its `!!` reads the number out of what carries
+ * it, which raises for null by itself (analysis: number_of_nullable).
  *
  * The files of this package (module `backend.finalizer.generation.null_safety`):
  *
@@ -30,9 +34,16 @@ import (
  *      safe_navigation.sharp   `?.`, chains of them, and the receiver inside the chain
  */
 
-/** `x!!`: the value of x, untested (above) */
+/** `x!!`: the value of x, tested (above) */
 def not_null_value(g: generator, e: bound_not_null) : _int64 {
-    return value_of(g, e.operand);
+    value : _int64 = value_of(g, e.operand);
+    if(g.b.kind_of(value) != SLOT_REF) { return value; }       // (an error node's value: nothing to test)
+    // NOT an array: one of no elements IS a null reference on this VM (`""`, `new _int8[0]`), so
+    // "no array" and "an empty array" cannot be told apart here - `items!!` stays untested
+    if(e.type.is_array == 1) { return value; }
+    g.line_of_node(e.unit, e.node);
+    g.b.emit(IR_NOT_NULL).first = value;
+    return value;
 }
 
 /**

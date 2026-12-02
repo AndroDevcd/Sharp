@@ -33,6 +33,36 @@ class CallSiteAndImportTest {
 
     private fun site(text: String, caret: Int = text.length) = CallSite.at(CodeTokens.scan(text), caret)
 
+    /** How far the call around `caret` is written (the caret is where `|` stands in `text`). */
+    private fun shape(marked: String): CallShape {
+        val caret = marked.indexOf('|')
+        val text = marked.replace("|", "")
+        val tokens = CodeTokens.scan(text)
+        return CallSite.shapeOf(tokens, CallSite.at(tokens, caret)!!)
+    }
+
+    @Test
+    fun testHowFarACallIsWritten() {
+        shape("add(first, |second);").let { assertTrue(it.closed); assertEquals(2, it.arguments) }
+        shape("add(first, |);").let { assertTrue(it.closed); assertEquals(1, it.arguments) }
+        shape("add(|);").let { assertTrue(it.closed); assertEquals(0, it.arguments) }
+        shape("add(first, |").let { assertTrue(!it.closed); assertEquals(1, it.arguments) }
+        shape("add(first, |;\n}").let { assertTrue(!it.closed); assertEquals(1, it.arguments) }
+        shape("run(|{ x -> f(x, 1); }, 2);").let { assertTrue(it.closed); assertEquals(2, it.arguments) }
+        shape("add(at(1, 2), |list[0, 1]);").let { assertTrue(it.closed); assertEquals(2, it.arguments) }
+    }
+
+    @Test
+    fun testACallIsUnfinishedUntilAnOverloadTakesItsArguments() {
+        val two = listOf(ParameterHint(listOf("a: int", "b: int"), false))
+        val oneOrTwo = two + ParameterHint(listOf("a: int"), false)
+        assertTrue(ParameterHints.isUnfinished(CallShape(false, 2), two))        // no `)` yet
+        assertTrue(ParameterHints.isUnfinished(CallShape(true, 1), two))         // an argument is missing
+        assertTrue(ParameterHints.isUnfinished(CallShape(true, 3), two))         // one too many
+        assertTrue(!ParameterHints.isUnfinished(CallShape(true, 2), two))
+        assertTrue(!ParameterHints.isUnfinished(CallShape(true, 1), oneOrTwo))   // another overload takes one
+    }
+
     /** Types `code` before `return count;` of the sample and asks for parameter info at its end. */
     private fun hints(code: String): Pair<CallSiteInfo, List<ParameterHint>>? {
         val at = saved.indexOf("    return count;")
@@ -117,20 +147,48 @@ class CallSiteAndImportTest {
 
     @Test
     fun anImportIsAddedToTheListOrCreated() {
-        fun apply(text: String, module: String): String? {
-            val plan = ImportEdit.plan(text, module) ?: return null
-            return text.substring(0, plan.offset) + plan.text + text.substring(plan.offset)
-        }
-        assertEquals("mod a;\nimport ( std.io, other )\n", apply("mod a;\nimport ( std.io )\n", "other"))
-        assertEquals("mod a;\nimport ( other   )\n", apply("mod a;\nimport (  )\n", "other"))
-        assertEquals("mod a;\n\nimport ( other )\n\ndef f() {}", apply("mod a;\n\ndef f() {}", "other"))
-        assertEquals("a group is not the plain list", "import ( other )\n\nimport ( x ) as g", apply("import ( x ) as g", "other"))
+        fun apply(text: String, module: String): String? = ImportEdit.plan(text, module)?.applyTo(text)
+        val one = "import (\n    other\n)"
+        // the list is written again, one module on a line
+        assertEquals("mod a;\nimport (\n    std.io,\n    other\n)\n", apply("mod a;\nimport ( std.io )\n", "other"))
+        assertEquals("mod a;\nimport (\n    std.io,\n    std,\n    other\n);\n", apply("mod a;\nimport (std.io,std);\n", "other"))
+        assertEquals("mod a;\n$one\n", apply("mod a;\nimport (  )\n", "other"))
+        assertEquals("mod a;\n\n$one\n\ndef f() {}", apply("mod a;\n\ndef f() {}", "other"))
+        assertEquals("a group is not the plain list", "$one\n\nimport ( x ) as g", apply("import ( x ) as g", "other"))
         assertEquals(
             "import (\n    platform,\n    platform.kernel,\n    other\n)\n",
             apply("import (\n    platform,\n    platform.kernel\n)\n", "other"),
         )
         assertNull("already imported", apply("import ( std.io )", "std.io"))
-        assertEquals("import ( other )\n\ndef f() {}", apply("def f() {}", "other"))
+        assertEquals("$one\n\ndef f() {}", apply("def f() {}", "other"))
+    }
+
+    @Test
+    fun anImportListInACommentIsNotTheFilesList() {
+        val text = "mod a;\n\n/**\n *      import ( shown.only )\n */\nimport ( std.io )\n"
+        assertEquals(
+            "mod a;\n\n/**\n *      import ( shown.only )\n */\nimport (\n    std.io,\n    other\n)\n",
+            ImportEdit.plan(text, "other")!!.applyTo(text),
+        )
+    }
+
+    @Test
+    fun aListWithACommentInItIsKeptAsItIsWritten() {
+        fun apply(text: String, module: String): String? = ImportEdit.plan(text, module)?.applyTo(text)
+        assertEquals(
+            "import (\n    std.io,     // files\n    std,\n    other\n)\n",
+            apply("import (\n    std.io,     // files\n    std\n)\n", "other"),
+        )
+        assertEquals(
+            "import (\n    std,\n    std.io,     // files\n    other\n)\n",
+            apply("import (\n    std,\n    std.io     // files\n)\n", "other"),
+        )
+        assertNull("already imported", apply("import (\n    std.io, // files\n    std\n)\n", "std.io"))
+    }
+
+    @Test
+    fun theListAsThePluginWritesIt() {
+        assertEquals("import (\n    std.testing,\n    main\n)", ImportList.text(listOf("std.testing", "main")))
     }
 
     // ---------------------------------------------------------------- CompletionSite

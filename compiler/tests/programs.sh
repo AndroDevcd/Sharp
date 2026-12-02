@@ -133,7 +133,7 @@ else
 fi
 
 # ---- the small examples (examples/*.sharp): each is built, plain and with -O, and run
-NOT_RUN=" console_input "                 # waits for typing at a terminal
+NOT_RUN=" console_input http_github "     # waits for typing at a terminal; asks GitHub (needs the internet)
 NOT_COMPARED=" random function_timer "    # prints something else every run: run, must end with 0
 for file in "$REPO"/examples/*.sharp; do
     short=$(basename "$file" .sharp)

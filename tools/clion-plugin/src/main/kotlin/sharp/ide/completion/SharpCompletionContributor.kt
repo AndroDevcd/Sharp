@@ -111,11 +111,15 @@ class SharpInsertHandler(private val candidate: Candidate) : InsertHandler<Looku
             } else {
                 editor.caretModel.moveToOffset(tail + 1)
             }
+            // the caret stands between the parentheses: show what goes there (SharpParameterInfoHandler)
+            if (candidate.hasParameters || alreadyCalled) {
+                com.intellij.codeInsight.AutoPopupController.getInstance(context.project).autoPopupParameterInfo(editor, null)
+            }
         }
         candidate.importModule?.let { module ->
             // above the caret: the platform's offsets and the caret follow the edit
             val plan = ImportEdit.plan(document.text, module)
-            if (plan != null) document.insertString(plan.offset, plan.text)
+            if (plan != null) document.replaceString(plan.from, plan.to, plan.text)
         }
     }
 }

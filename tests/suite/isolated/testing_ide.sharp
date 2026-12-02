@@ -1,0 +1,371 @@
+mod suite.isolated.testing_ide;
+
+import ( std.io, std.testing, std.system, platform )
+
+/**
+ * std.testing for an editor: a test program started with `-ide-tests`
+ * reports each group and test as lines an editor's test view reads
+ * (`##teamcity[...]`), with where each is written.
+ *
+ * The program starts ITSELF as a child (`sharp suite isolated testing_ide child -ide-tests`):
+ * the child is a small test program with a test that passes, one whose check
+ * fails and one that throws; this program reads what the child printed.
+ * Started without the argument, the same child reports for a person.
+ */
+def be_the_child() {
+    tests("basket") {
+        test("it's empty [at first]") {
+            expect(0).should_be(0);
+        };
+        test("adding puts one in") {
+            expect(2).should_be(1);
+        };
+        test("something throws") {
+            throw new illegal_state_exception("no | milk");
+        };
+    };
+    tests("second_group") {
+        test("fine") {
+            note("a first note");
+            note("the count", 3);
+            note("two\nlines");
+            expect("a").should_be("a");
+        };
+        tests("inner") {
+            test("deep") { expect(1).should_be(1); };
+        };
+    };
+    tests("third_group") {
+        tests("inner") {                                // a second group called `inner`
+            test("deep again") { expect(1).should_be(1); };
+        };
+    };
+    if(sizeof(program_arguments()) > 3 && program_arguments()[3] == "bad-name") {     // (after `isolated testing_ide child`)
+        tests("a bad name!") {
+            test("never reached") { };
+        };
+    }
+    finish_tests();
+}
+
+/** how a child ended, and what it printed */
+class child_run {
+    said : string = "";
+    code : _int64 = 0;
+}
+
+/** run this program again with `arguments`, to its end */
+def run_child(arguments: string[]) : child_run {
+    child := subprocess.run(program_path(), arguments, true);
+    ran := new child_run();
+    ran.said = child.read_all_text();
+    ran.code = child.wait();
+    child.close();
+    return ran;
+}
+
+/** the child as an editor starts it */
+def for_an_editor() : child_run {
+    return run_child({"isolated", "testing_ide", "child", "-ide-tests" });
+}
+
+/** the child as a person starts it */
+def for_a_person() : child_run {
+    return run_child({"isolated", "testing_ide", "child" });
+}
+
+/** the child, running only the test "basket > it's empty [at first]" */
+def one_test_of_it() : child_run {
+    return run_child({"isolated", "testing_ide", "child", "-test-only", "basket > it's empty [at first]" });
+}
+
+/**
+ * A second child (`suite isolated testing_ide names ...`), for what
+ * -test-only does with names that several groups end in: a name that is a
+ * group's full name, a group inside the group that answered, and a test
+ * written inside a test.
+ */
+def be_the_names_child() {
+    tests("a") {
+        test("top a") { expect(true); };
+    };
+    tests("x") {
+        tests("a") {                                    // ends in `a`, which is the full name of the group above
+            test("x.a test") { expect(true); };
+        };
+        tests("ab") {
+            test("x.ab test") { expect(true); };
+        };
+    };
+    tests("shop") {
+        tests("basket") {
+            test("outer basket") { expect(true); };
+            tests("basket") {                           // inside the group it is named like
+                test("inner basket") { expect(true); };
+            };
+        };
+    };
+    tests("y") {
+        tests("late") {                                 // stands BEFORE the group whose full name is `late`
+            test("y.late test") { expect(true); };
+        };
+    };
+    tests("late") {
+        test("top late") { expect(true); };
+    };
+    tests("nesting") {
+        test("a test inside a test") {
+            test("inner") { expect(true); };
+        };
+        test("a group inside a test") {
+            tests("inner") { };
+        };
+    };
+    finish_tests();
+}
+
+/** the second child, with these arguments after its own */
+def names_child(arguments: string[]) : child_run {
+    all := new string[sizeof(arguments) + 3];
+    all[0] = "isolated"; all[1] = "testing_ide"; all[2] = "names";
+    for(i : _int64 = 0; i < sizeof(arguments); i++) { all[i + 3] = arguments[i]; }
+    ran := run_child(all);
+    ran.said = io_strings.replace_text(ran.said, "\r\n", "\n");
+    return ran;
+}
+
+/** `suite isolated testing_ide [child ...]`: the tests, or the child */
+def testing_ide_program(args: string[]) {
+    if(sizeof(args) > 0 && args[0] == "child") {
+        be_the_child();
+        return;
+    }
+    if(sizeof(args) > 0 && args[0] == "names") {
+        be_the_names_child();
+        return;
+    }
+    show_only_failures();
+    tests("testing_ide") {
+        test("program_arguments() is what main was handed") {
+            // (main was handed `isolated testing_ide` and these)
+            expect(sizeof(program_arguments())).should_be(sizeof(args) + 2);
+            expect(program_arguments()[1]).should_be("testing_ide");
+        };
+
+        tests("editor") {
+            ran : child_run?;
+            before_each { ran = for_an_editor(); }
+
+            test("a group starts and ends") {
+                expect(ran!!.said).should_contain("##teamcity[testSuiteStarted name='basket' locationHint='sharp://");
+                expect(ran!!.said).should_contain("##teamcity[testSuiteFinished name='basket']");
+                expect(ran!!.said).should_contain("##teamcity[testSuiteStarted name='second_group'");
+            };
+            test("a test starts and ends, with the signs in its name escaped") {
+                expect(ran!!.said).should_contain("##teamcity[testStarted name='it|'s empty |[at first|]' locationHint='sharp://");
+                expect(ran!!.said).should_contain("##teamcity[testFinished name='it|'s empty |[at first|]' duration='");
+            };
+            test("where a test is written: this file and a line") {
+                expect(ran!!.said).should_contain("testing_ide.sharp:17']");          // the line of test("it's empty ...")
+                expect(ran!!.said).should_contain("testing_ide.sharp:16']");          // the line of tests("basket")
+            };
+            test("a failed check hands over what was expected and what it was") {
+                expect(ran!!.said).should_contain("##teamcity[testFailed name='adding puts one in' message='expected 1'");
+                expect(ran!!.said).should_contain("type='comparisonFailure' expected='1' actual='2']");
+            };
+            test("an exception is a failure with its words, a bar doubled") {
+                expect(ran!!.said).should_contain("##teamcity[testFailed name='something throws'");
+                // written as the runtime writes one nobody caught: the calls, then the class and what it said -
+                // and that last line is the message the editor shows in its tree
+                expect(ran!!.said).should_contain("message='illegal_state_exception: no || milk'");
+                expect(ran!!.said).should_contain("details='Unhandled exception in this test (most recent call last):|n");
+                expect(ran!!.said).should_contain("|n|nillegal_state_exception: no || milk'");
+            };
+            test("no line for a person about a test") {
+                expect_false(ran!!.said.find("  ok    "));
+                expect_false(ran!!.said.find("  FAIL  "));
+            };
+            test("the summary and the exit code stay") {
+                expect(ran!!.said).should_contain("2 failed, 4 passed (6 tests)");
+                expect(ran!!.code).should_be(1);
+            };
+        };
+
+        test("without the argument it reports for a person") {
+            plain_said := for_a_person().said;
+            expect(plain_said).should_contain("  FAIL  adding puts one in");
+            expect_false(plain_said.find("##teamcity"));
+        };
+
+        // ---- -test-only: a part of the tests
+        test("one test named: it alone is run") {
+            one := one_test_of_it();
+            expect(one.said).should_contain("  ok    it's empty [at first]");
+            expect(one.said).should_contain("all 1 tests passed");
+            expect_false(one.said.find("adding puts one in"));
+            expect_false(one.said.find("second_group"));
+            expect(one.code).should_be(0);
+        };
+
+        test("a group named, and a test of another: the group whole, the other group's one test") {
+            group_said := run_child({"isolated", "testing_ide", "child", "-test-only", "second_group", "-test-only", "basket > something throws" }).said;
+            expect(group_said).should_contain("  ok    fine");
+            expect(group_said).should_contain("  FAIL  something throws");
+            expect(group_said).should_contain("1 failed, 2 passed (3 tests)");
+            expect_false(group_said.find("adding puts one in"));
+        };
+
+        test("a name that fits nothing runs nothing, says which name, and is a failure") {
+            nothing := run_child({"isolated", "testing_ide", "child", "-test-only", "no such group" });
+            expect(nothing.said).should_contain("no tests were run");
+            expect(nothing.said).should_contain("-test-only: no such group or test:");
+            expect(nothing.said).should_contain("no such group");
+            expect(nothing.code).should_be(1);
+        };
+        test("a part of the tests: the summary says so") {
+            expect(one_test_of_it().said).should_contain("only a part of the tests was run (-test-only)");
+            expect_false(for_a_person().said.find("only a part"));
+        };
+
+        // ---- a group inside a group: named with dots
+        test("a group in a group, by its dotted name: it alone") {
+            inner := run_child({"isolated", "testing_ide", "child", "-test-only", "second_group.inner" });
+            expect(inner.said).should_contain("  ok    deep");
+            expect(inner.said).should_contain("all 1 tests passed");
+            expect_false(inner.said.find("  ok    fine"));
+            expect(inner.code).should_be(0);
+        };
+
+        test("one test of it; and the beginning of a name is not the name") {
+            deep := run_child({"isolated", "testing_ide", "child", "-test-only", "second_group.inner > deep", "-test-only", "second_group.inne" });
+            expect(deep.said).should_contain("all 1 tests passed");
+            expect(deep.said).should_contain("second_group.inne");
+            expect(deep.code).should_be(1);
+        };
+
+        // ---- notes: what a test says about itself
+        test("for a person, a test's notes stand under its line") {
+            // (on Windows the child's lines end with "\r\n")
+            said := io_strings.replace_text(run_child({"isolated", "testing_ide", "child", "-test-only", "second_group > fine" }).said, "\r\n", "\n");
+            expect(said).should_contain("  ok    fine\n          - a first note\n          - the count: 3\n          - two\n            lines\n");
+        };
+
+        test("for an editor, a note is the output of its test") {
+            said := run_child({"isolated", "testing_ide", "child", "-ide-tests", "-test-only", "second_group > fine" }).said;
+            expect(said).should_contain("##teamcity[testStdOut name='fine' out='a first note|n']");
+            expect(said).should_contain("##teamcity[testStdOut name='fine' out='the count: 3|n']");
+            expect(said).should_contain("out='two|nlines|n']");
+        };
+
+        // ---- a group by the END of its name: from the file it is written in, whatever it is called inside
+        test("the end of a group's name names it; more of the name tells two groups apart") {
+            third := run_child({"isolated", "testing_ide", "child", "-test-only", "third_group.inner" });
+            expect(third.said).should_contain("  ok    deep again");
+            expect(third.said).should_contain("all 1 tests passed");
+            expect_false(third.said.find("second_group"));          // a group that was only looked into says nothing
+            expect_false(third.said.find("basket"));
+            expect(third.code).should_be(0);
+        };
+
+        test("a name two groups answer to fails, and the summary lists them to choose from") {
+            both := run_child({"isolated", "testing_ide", "child", "-test-only", "inner" });
+            expect(both.said).should_contain("-test-only: more than one group has this name (only the first was run):");
+            expect(both.said).should_contain("inner: second_group.inner, third_group.inner");
+            expect(both.said).should_contain("  ok    deep");
+            expect_false(both.said.find("deep again"));             // the second group was not run
+            expect(both.code).should_be(1);
+        };
+
+        test("one test by the end of its group's name") {
+            again := run_child({"isolated", "testing_ide", "child", "-test-only", "inner > deep again" });
+            expect(again.said).should_contain("  ok    deep again");
+            expect(again.said).should_contain("all 1 tests passed");
+            expect_false(again.said.find("more than one group"));
+            expect(again.code).should_be(0);
+        };
+
+        test("for an editor, only the groups on the way to what ran are reported") {
+            ran := run_child({"isolated", "testing_ide", "child", "-ide-tests", "-test-only", "third_group.inner" });
+            expect(ran.said).should_contain("##teamcity[testSuiteStarted name='third_group'");
+            expect(ran.said).should_contain("##teamcity[testSuiteStarted name='inner'");
+            expect_false(ran.said.find("testSuiteStarted name='basket'"));
+            expect_false(ran.said.find("testSuiteStarted name='second_group'"));
+        };
+
+        // ---- names that several groups end in, where it is not in doubt which is meant
+        test("a name that is a group's full name means that group alone") {
+            ran := names_child({ "-test-only", "a" });
+            expect(ran.said).should_contain("  ok    top a");
+            expect_false(ran.said.find("x.a test"));                // x.a ends in `a`: not meant, not run
+            expect_false(ran.said.find("more than one group"));
+            expect(ran.said).should_contain("all 1 tests passed");
+            expect(ran.code).should_be(0);
+        };
+
+        test("... and the group that only ends that way is still looked into for another name") {
+            ran := names_child({ "-test-only", "a", "-test-only", "ab" });
+            expect(ran.said).should_contain("  ok    top a");
+            expect(ran.said).should_contain("  ok    x.ab test");
+            expect_false(ran.said.find("x.a test"));
+            expect(ran.said).should_contain("all 2 tests passed");
+            expect(ran.code).should_be(0);
+        };
+
+        test("... it still answers to more of its own name") {
+            ran := names_child({ "-test-only", "x.a" });
+            expect(ran.said).should_contain("  ok    x.a test");
+            expect_false(ran.said.find("top a"));
+            expect(ran.said).should_contain("all 1 tests passed");
+            expect(ran.code).should_be(0);
+        };
+
+        test("a group inside the group that answered is a part of it") {
+            ran := names_child({ "-test-only", "basket" });
+            expect(ran.said).should_contain("  ok    outer basket");
+            expect(ran.said).should_contain("  ok    inner basket");
+            expect_false(ran.said.find("more than one group"));
+            expect(ran.said).should_contain("all 2 tests passed");
+            expect(ran.code).should_be(0);
+        };
+
+        test("... and more of the name still means the inner one alone") {
+            ran := names_child({ "-test-only", "basket.basket" });
+            expect(ran.said).should_contain("  ok    inner basket");
+            expect_false(ran.said.find("outer basket"));
+            expect(ran.said).should_contain("all 1 tests passed");
+            expect(ran.code).should_be(0);
+        };
+
+        test("a group that ends in a full name and stands before it was run too: said, not a failure") {
+            ran := names_child({ "-test-only", "late" });
+            expect(ran.said).should_contain("  ok    top late");
+            expect(ran.said).should_contain("  ok    y.late test");
+            expect(ran.said).should_contain("-test-only: a group was run that the name does not mean:");
+            expect(ran.said).should_contain("late: y.late");
+            expect_false(ran.said.find("more than one group"));
+            expect(ran.code).should_be(0);
+        };
+
+        // ---- a test or a group written inside a test: only the test's own line is shown
+        test("a test written inside a test fails with its own line, not the runner's calls") {
+            ran := names_child({ "-test-only", "nesting" });
+            expect(ran.said).should_contain("  FAIL  a test inside a test");
+            expect(ran.said).should_contain("was written inside a `test { ... }`: put it in the group, next to the tests");
+            expect(ran.said).should_contain("  FAIL  a group inside a test");
+            expect(ran.said).should_contain("a group holds tests, a test does not hold groups");
+            expect(ran.said).should_contain("testing_ide.sharp\", line ");
+            expect_false(ran.said.find("platform.srt_init"));       // where the program started
+            expect_false(ran.said.find("testing.sharp\""));         // the framework's own calls
+            expect(ran.code).should_be(1);
+        };
+
+        // ---- a group's name is one word
+        test("a group's name with a space or a sign in it is refused, with the name to write") {
+            bad_said := run_child({"isolated", "testing_ide", "child", "bad-name" }).said;
+            expect(bad_said).should_contain("a group's name is one word of letters, digits and _");
+            expect(bad_said).should_contain("tests(\"a_bad_name\")");
+            expect_false(bad_said.find("never reached"));
+        };
+    };
+    finish_tests("testing_ide");
+}

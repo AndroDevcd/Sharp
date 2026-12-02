@@ -1,0 +1,30 @@
+// expect: E0428 E0428 E0347 E0343 E0347 E0347 W1017 E0402
+mod app;
+
+// `: self` promises the object the function was called on.
+
+class thing {
+    x : decimal = 0;
+    def copy() : self { return new thing(); }               // E0428: another object
+    def other(o: thing) : self { return o; }                // E0428: not known to be this object
+    static def make() : self { return new thing(); }        // E0347: no object
+    def fine() : self { return self; }
+}
+
+class flock base thing {
+    def spread() : self { return self; }
+}
+
+interface movable { def moved() : self; }
+class car : movable {
+    override def moved() : car { return self; }             // E0343: the interface says `self`
+}
+
+def start() : self { }                                      // E0347: outside a class
+def string.twice() : self { return self; }                  // E0347: an extension function
+
+def main() {
+    t : thing = new flock();
+    f : flock = t.fine();                                   // W1017: called on a thing, it is a thing
+    t.fine().spread();                                      // E0402
+}

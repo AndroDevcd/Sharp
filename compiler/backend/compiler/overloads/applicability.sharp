@@ -117,7 +117,7 @@ def fits_lambda(candidate: call_candidate, argument: call_argument, wanted: reso
         for(i : _int64 = 0; i < written.size() && i < wanted_count; i++) {
             type := written.at(i);
             if(type.kind == RT_ERROR) { continue; }
-            if(!same_or_nullable_of(type, wanted.parameters!!.at(i))) {
+            if(!parameter_takes(type, wanted.parameters!!.at(i))) {
                 candidate.failed_argument = position;
                 candidate.reason = "argument " + (position + 1) + " is a lambda whose parameter " + (i + 1) + " is `" + type.to_text()
                                    + "`, but `" + wanted.to_text() + "` passes a `" + wanted.parameters!!.at(i).to_text() + "`";
@@ -160,6 +160,7 @@ def fits_request(candidate: call_candidate, argument: call_argument, wanted: res
 def fits_function_name(candidate: call_candidate, argument: call_argument, wanted: resolved_type, position: _int64) : _int64 {
     functions : list<sharp_function> = argument.named!!.candidates;
     generic : _int64 = 0;
+    near : sharp_function? = null;          // one with as many parameters as wanted
     for(i : _int64 = 0; i < functions.size(); i++) {
         function := functions.at(i);
         if(function.is_generic()) {
@@ -168,10 +169,11 @@ def fits_function_name(candidate: call_candidate, argument: call_argument, wante
         }
         if(function.result_type == null) { return 1; }      // `def f() := value;` not worked out yet: decided when it is
         if(function.parameters.size() != wanted.parameters!!.size()) { continue; }
+        if(near == null) { near = function; }
         fits : _int64 = 1;
         for(j : _int64 = 0; j < function.parameters.size() && fits == 1; j++) {
             type := function.parameters.at(j).value_type;
-            if(type == null || !same_or_nullable_of(type!!, wanted.parameters!!.at(j))) { fits = 0; }
+            if(type == null || !parameter_takes(type!!, wanted.parameters!!.at(j))) { fits = 0; }
         }
         // whatever it returns: the C++ compiler compares only the parameters of an argument of a
         // function type (W1029 when it is bound, when the result differs)
@@ -186,6 +188,16 @@ def fits_function_name(candidate: call_candidate, argument: call_argument, wante
     }
     candidate.reason = "argument " + (position + 1) + " is the function `" + argument.named!!.name + "`, which has no overload of type `"
                        + wanted.to_text() + "`";
+    if(near != null) {
+        // say what is in the way: the parameter of the nearest overload that does not take what is passed
+        own := new list<resolved_type>();
+        for(j : _int64 = 0; j < near!!.parameters.size(); j++) {
+            type := near!!.parameters.at(j).value_type;
+            if(type != null) { own.add(type!!); } else { own.add(wanted.parameters!!.at(j)); }      // (not resolved: reported already)
+        }
+        part := function_part_in_the_way(function_type_of(own, wanted.result!!), wanted);
+        if(sizeof(part.data) > 0) { candidate.reason = "argument " + (position + 1) + " is the function `" + argument.named!!.name + "`, which " + part; }
+    }
     return 0;
 }
 /** "argument 2 is `string` but `decimal` is expected", or the one thing in the way */

@@ -67,6 +67,11 @@ def link_families(prog: sharp_program, declared: sharp_class) {
     }
 
     above := body_less_functions_above(prog, declared);
+    // the class written for `mock<t>()` of a class may override functions that have a body too
+    stand_in : _int64 = is_class_stand_in(declared);
+    if(stand_in == 1) { add_bodies_to_stand_in_for(prog, declared, above); }
+    // an instance of a class with type parameters that a stand-in is written for: its functions answer for themselves
+    open_instance_for_stand_in(declared);
     found_wrong_override : _int64 = 0;
     // a stand-in (`box<?>`, compiler/driver/unused_blueprints.sharp): with its type arguments
     // unknown, what stands above it is unknown too - `iterator<T>` is no class there - so
@@ -108,6 +113,7 @@ def link_families(prog: sharp_program, declared: sharp_class) {
             if(is_stand_in == 0) { report_other_result_exactly(declared, function, target!!, prog.problems); }
             continue;
         }
+        if(stand_in == 1) { open_for_stand_in(target!!); }
         function.overrides = target;
         function.family_root = root_of(target!!);
         if(target!!.overridden_by == null) { target!!.overridden_by = new list<sharp_function>(); }
@@ -200,17 +206,21 @@ def same_resolved_parameters(a: sharp_function, b: sharp_function) : _int64 {
  * Does `definition` return what `promise` - the function it overrides - says?
  * The same type, or the same type without its `?`: where `string?` is
  * promised, a function that always returns a string keeps the promise.
+ * (Not for a number: `_int64?` is carried as a reference, `_int64` as the
+ * number itself, and the caller reads what the promise says.)
  * A result that is not known yet (`def f() := value`) or could not be
  * resolved counts as fine.
  */
 def keeps_promised_result(promise: sharp_function, definition: sharp_function) : _int64 {
     if(promise.result_type == null || definition.result_type == null) { return 1; }
+    if(promise.returns_self == 1 && definition.returns_self == 1) { return 1; }      // `: self` on both: each its own class
     wanted : resolved_type = promise.result_type!!;
     given : resolved_type = definition.result_type!!;
 
     if(wanted.is_error() || given.is_error() || wanted.is_open() || given.is_open()) { return 1; }
     if(same_resolved_type(wanted, given)) { return 1; }
-    return wanted.is_nullable == 1 && wanted.kind != RT_FUNCTION && same_resolved_type(wanted.as_non_null(), given);
+    return wanted.is_nullable == 1 && wanted.kind != RT_FUNCTION && !wanted.is_nullable_number()
+           && same_resolved_type(wanted.as_non_null(), given);
 }
 
 /**

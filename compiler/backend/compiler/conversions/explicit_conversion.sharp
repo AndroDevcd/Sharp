@@ -49,6 +49,15 @@ def find_cast(session: analysis_session, from: resolved_type, to: resolved_type)
     if(from.kind == RT_NIL) { return refused(from, to, WHY_NO_VALUE); }
     if(to.kind == RT_NIL || to.kind == RT_NULL || (to.kind == RT_FUNCTION && to.is_array == 0)) { return refused(from, to, WHY_NOT_CASTABLE); }
 
+    // a number that may be null (`_int64?`): `as` does what a plain use does and no more - a number
+    // is given to it, `null` is, and it is cast to nothing else (not to `object`: what carries the
+    // number is not the program's to hold)
+    if(from.is_nullable_number() || to.is_nullable_number()) {
+        if(from.is_number()) { return boxed(session, from, to); }
+        if(from.kind == RT_NULL) { return accepted(CONV_NULL, from, to, 1); }
+        return conversion_of_nullable_number(from, to);
+    }
+
     if(from.is_number() || to.is_number()) {
         if(to.is_boolean() && from.is_number() && !from.is_boolean()) { return refused(from, to, WHY_NUMBER_TO_BOOL); }
         if(from.is_number() && to.is_number()) { return accepted(CONV_NUMERIC, from, to, 1); }

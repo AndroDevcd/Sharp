@@ -1,7 +1,9 @@
 mod std.time;
 
 import (
-    platform.kernel
+    platform.kernel,
+    std,
+    std.di
 )
 
 /**
@@ -16,12 +18,12 @@ import (
  *   The runtime has no monotonic clock, so elapsed times measured with it
  *   (`stopwatch`, measure_time) can occasionally be wrong by the size of
  *   such a correction, or even negative.
- * - The runtime returns the reading as one `decimal`. A `decimal` holds whole
- *   numbers exactly only up to 2^53; the reading is about 1.7e18, where
- *   neighbouring `decimal` values are 256 ns apart. The reading is therefore
- *   only good to about a quarter of a microsecond. `now()` splits it into
- *   whole seconds and nanoseconds at once (see below) so nothing more is
- *   lost afterwards.
+ * - The reading is one whole number of nanoseconds, about 1.7e18. A `decimal`
+ *   holds whole numbers exactly only up to 2^53: up there neighbouring
+ *   `decimal` values are 256 ns apart. `now()` therefore splits the reading
+ *   into whole seconds and nanoseconds while it still is a whole number
+ *   (see below), and nothing is lost; `nanos()`, which gives it as one
+ *   `decimal`, is only good to about a quarter of a microsecond.
  *
  * There is one shared object: `system_clock.instance`.
  */
@@ -32,14 +34,14 @@ class system_clock : clock {
     /**
      * The current moment.
      *
-     * The split: `%` works on the whole-number value, so `reading % 1e9` is
-     * the exact nanosecond-of-second of the (already rounded) reading, and
-     * `reading - that` is an exact multiple of 1e9 which divides without a
-     * fraction. No intermediate value is rounded.
+     * The split is made in whole numbers: `reading % 1e9` is the exact
+     * nanosecond-of-second of the reading, and `reading - that` is an exact
+     * multiple of 1e9 which divides without a fraction. No intermediate
+     * value is rounded.
      */
     override def now(): instant {
-        reading : decimal = vm.time_in_nanoseconds().value;
-        nanos : decimal = reading % 1000000000;
+        reading : _int64 = get<time_source>().nanos();          // (the real clock, or a test's: std, time_source)
+        nanos : _int64 = reading % 1000000000;
         return instant.of_epoch_second((reading - nanos) / 1000000000, nanos);
     }
 
@@ -50,13 +52,13 @@ class system_clock : clock {
 
     /** microseconds since 1970-01-01T00:00:00Z right now */
     def micros(): decimal {
-        reading : decimal = vm.time_in_nanoseconds().value;
+        reading : _int64 = get<time_source>().nanos();
         return (reading - reading % 1000) / 1000;
     }
 
     /** nanoseconds since 1970-01-01T00:00:00Z right now (the same value as std `nano_time()`), good to about 256 of them */
     def nanos(): decimal {
-        return vm.time_in_nanoseconds().value;
+        return get<time_source>().nanos();
     }
 
     // ------------------------------------------------------------------

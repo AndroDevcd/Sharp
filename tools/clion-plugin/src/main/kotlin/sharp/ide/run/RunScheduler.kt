@@ -19,6 +19,17 @@
  *                           ^  |request: wait again     |request: remember "again"
  *                           +--+                         +--> finished --> WAITING
  *
+ *   STARTING OVER (`restart`): whatever state it is in - also RUNNING, with a run that never
+ *   reports back - it forgets that run and starts a new one at once. The forgotten run may
+ *   still end later; its `finished` is then ignored.
+ *
+ *   EVERY RUN HAS A NUMBER OF ITS OWN, and `finished` counts only for the run it was handed
+ *   to. A run may report its end more than once (the platform tells a background task about
+ *   its end in several places), and the second report can arrive when the NEXT run is already
+ *   going: without the number it would end that one early, a third run would start beside
+ *   it, and whichever of the two ended last - not the newer one - would have the last word. That is what "Recompile Sharp Program" calls: the one way out
+ *   when the checks seem stuck.
+ *
  *   The scheduler knows nothing of compilers or editors: `start` is a function that
  *   begins a run in the background and calls `finished` when it is over. That keeps it
  *   testable with a fake `start` and a short delay. All state is under one lock; the
@@ -41,19 +52,31 @@ class RunScheduler(
     private val lock = Any()
     private var state = State.IDLE
     private var again = false
+    private var againAtOnce = false
     private var pending: ScheduledFuture<*>? = null
     private var disposed = false
+    private var runNumber = 0                     // the number of the newest run: only its `finished` counts
 
     fun currentState(): State = synchronized(lock) { state }
 
-    /** A run is wanted. `immediate` skips the debounce (the "Run Sharp check now" action). */
+    /** A run is wanted. `immediate` skips the debounce (the "Run Sharp check now" action, a pause in typing: the pause was the wait). */
     fun request(immediate: Boolean = false) {
         synchronized(lock) {
             if (disposed) return
             when (state) {
-                State.RUNNING -> again = true
+                State.RUNNING -> { again = true; againAtOnce = immediate }
                 State.IDLE, State.WAITING -> arm(if (immediate) 0 else delayMillis())
             }
+        }
+    }
+
+    /** Forget the run that is going (if any) and start a new one now, whatever the state. */
+    fun restart() {
+        synchronized(lock) {
+            if (disposed) return
+            runNumber++                               // the run that is going no longer counts when it ends
+            again = false
+            arm(0)
         }
     }
 
@@ -76,27 +99,31 @@ class RunScheduler(
 
     /** The countdown ended: move to RUNNING and start. */
     private fun begin() {
+        val mine: Int
         synchronized(lock) {
             if (disposed || state != State.WAITING) return
             state = State.RUNNING
             again = false
             pending = null
+            runNumber++
+            mine = runNumber
         }
         try {
-            start { finish() }
+            start { finish(mine) }
         } catch (e: Throwable) {
-            finish()                                          // a start that throws must not leave the scheduler stuck
+            finish(mine)                                      // a start that throws must not leave the scheduler stuck
             throw e
         }
     }
 
-    private fun finish() {
+    private fun finish(mine: Int) {
         synchronized(lock) {
+            if (mine != runNumber) return                      // an earlier run reporting again, or one `restart` gave up on
             if (state != State.RUNNING) return                 // called twice: ignore the second
             state = State.IDLE
             if (again && !disposed) {
                 again = false
-                arm(delayMillis())
+                arm(if (againAtOnce) 0 else delayMillis())
             }
         }
     }

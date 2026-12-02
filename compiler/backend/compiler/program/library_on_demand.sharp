@@ -1,0 +1,175 @@
+mod backend.compiler.program;
+
+import (
+    std.io,
+    frontend.diagnostics,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system,
+    backend.types.typed_tree,
+    backend.postprocessor.generics,
+    backend.postprocessor.members,
+    backend.compiler.context,
+    backend.compiler.driver,
+    backend.compiler.flow,
+    backend.compiler.initializers,
+    backend.compiler.components,
+    backend.compiler.program.usage
+)
+
+/**
+ * WHAT WAS LEFT FOR LATER, MADE READY WHEN CODE GENERATION KEEPS IT
+ *
+ * In a build that trusts the standard library the driver did not analyse the
+ * library's bodies (driver/left_for_later.sharp). Code generation walks the
+ * program from `main` and keeps what it comes to (finalizer/layout/kept.sharp);
+ * each declaration it keeps is handed to `settle` first, which does for that
+ * one declaration what the stages did for the whole program in a full build:
+ *
+ *      a function      its class and module first; then its body is analysed, the flow of
+ *                      it (and of the lambdas in it) checked, and what they use recorded
+ *      a field         its class or module first; then what its value uses is recorded
+ *      an enum value   its enum first; then what its `= e` uses is recorded
+ *      a class         its members exist; EVERY field value of it is analysed and its enum
+ *                      values numbered, its injected fields are tied to their definitions,
+ *                      and its three set-up lists are made (initializers.sharp, order_class)
+ *      a module        (with the first declaration of it) the values of ALL its globals in
+ *                      library files, and its list of what runs at the start (order_module)
+ *
+ * A class and a module are settled WHOLE, because the order their values
+ * run in is worked out from all of them (initialization_order.sharp): only
+ * so are the lists the same as in a full build, and with them the executable.
+ *
+ * Analysing a library body can find an error only when the library itself
+ * is not sound. The messages of the build were printed long before code
+ * generation began, so such an error is handed over afterwards
+ * (`late_errors`): code generation prints it and stops (finalizer.sharp).
+ *
+ *      C++ comparison: lazy_functions.cpp compiles a library function when
+ *      the dependency walk marks it.
+ */
+class library_on_demand : late_analysis {
+    session : analysis_session;
+    analysed : analysed_program;
+    collector : use_collector;
+    errors_at_start : decimal;
+
+    library_on_demand(session: analysis_session, analysed: analysed_program) {
+        self->session = session;
+        self->analysed = analysed;
+        collector = new use_collector();
+        errors_at_start = count_errors(session.problems);
+    }
+
+    override def settle(declared: sharp_declaration) {
+        settle_declaration(self, declared);
+    }
+
+    /** the errors found since the start, for the build to print before it stops */
+    override def late_errors() : list<diagnostic> {
+        found := new list<diagnostic>();
+        seen : decimal = 0;
+        problems : list<diagnostic> = session.problems;
+        for(i : _int64 = 0; i < problems.size(); i++) {
+            if(problems.at(i).severity != SEVERITY_ERROR) { continue; }
+            seen++;
+            if(seen > errors_at_start) { found.add(problems.at(i)); }
+        }
+        return found;
+    }
+}
+
+/** make one declaration ready for code generation (once) */
+def settle_declaration(work: library_on_demand, declared: sharp_declaration) {
+    if(declared.settled == 1) { return; }
+    declared.settled = 1;
+    if(declared.unit.on_demand == 0) { return; }        // the program's own text: the stages did everything
+
+    settle_module(work, declared.module);
+    kind : _int64 = declared.kind;
+    if(kind == D_CLASS || kind == D_INTERFACE || kind == D_ENUM) {
+        settle_class(work, declared as sharp_class);
+    } else if(kind == D_FUNCTION || kind == D_CONSTRUCTOR || kind == D_INIT || kind == D_GETTER || kind == D_SETTER) {
+        function := declared as sharp_function;
+        if(function.owner != null) { settle_class(work, function.owner!!); }
+        if(function.body_state == TYPE_UNKNOWN) {
+            first : _int64 = work.session.analysed_functions.size();
+            analyse_function_body(work.session, function);
+            after_late_analysis(work, first);
+        }
+    } else if(kind == D_FIELD) {
+        field := declared as sharp_field;
+        if(field.owner != null) { settle_class(work, field.owner!!); }
+        if(field.uses == null) {
+            work.analysed.usage_stamp++;
+            collect_for_field(field, work.collector, work.analysed.usage_stamp);
+        }
+    } else if(kind == D_ENUM_VALUE) {
+        value := declared as sharp_enum_value;
+        if(value.owner != null) { settle_class(work, value.owner!!); }
+        if(value.uses == null) {
+            work.analysed.usage_stamp++;
+            collect_for_enum_value(value, work.collector, work.analysed.usage_stamp);
+        }
+    }
+}
+
+/** the class as the full analysis leaves it, apart from the bodies of its functions (each is settled when it is kept) */
+def settle_class(work: library_on_demand, declared: sharp_class) {
+    if(declared.bodies_analysed == 1) { return; }
+    declared.bodies_analysed = 1;
+    if(declared.is_open()) { return; }
+    if(declared.failed_constraint >= 0 || declared.inside_refused_instance == 1) { return; }
+
+    session : analysis_session = work.session;
+    ensure_members(session.prog, declared);
+    first : _int64 = session.analysed_functions.size();
+    for(i : _int64 = 0; i < declared.fields.size(); i++) { analyse_field_value(session, declared.fields.at(i)); }
+    analyse_enum_values(session, declared);
+    for(i : _int64 = 0; i < declared.fields.size(); i++) { resolve_injected_field(session, declared.fields.at(i)); }
+    order_class(session, declared);
+    work.analysed.classes.add(declared);
+    after_late_analysis(work, first);
+}
+
+/** the globals of a module's library files: their values, and the module's list of what runs at the start */
+def settle_module(work: library_on_demand, module: sharp_module) {
+    if(module.globals_settled == 1) { return; }
+    module.globals_settled = 1;
+
+    session : analysis_session = work.session;
+    first : _int64 = session.analysed_functions.size();
+    late : _int64 = 0;
+    for(i : _int64 = 0; i < module.fields.size(); i++) {
+        field := module.fields.at(i);
+        if(field.unit.on_demand == 0) { continue; }
+        analyse_field_value(session, field);
+        resolve_injected_field(session, field);
+        late = 1;
+    }
+    if(late == 0) { return; }
+    order_module(session, module);
+    after_late_analysis(work, first);
+}
+
+/**
+ * After bodies or values were analysed late: the generic instances they named
+ * get their members, and every function that joined the list of analysed
+ * functions since `first` - the one asked for, the lambdas inside it, and
+ * what was analysed on the way for its type - has its flow checked and its
+ * uses recorded.
+ */
+def after_late_analysis(work: library_on_demand, first: _int64) {
+    session : analysis_session = work.session;
+    complete_generic_instances(session.prog);
+    functions : list<sharp_function> = session.analysed_functions;
+    if(functions.size() == first) { return; }
+    check_flow_from(session, first);
+    for(i : _int64 = first; i < functions.size(); i++) {
+        function := functions.at(i);
+        work.analysed.functions.add(function);
+        if(function.is_lambda == 1) { work.analysed.lambdas.add(function); }
+        work.analysed.usage_stamp++;
+        collect_for_function(function, work.collector, work.analysed.usage_stamp);
+    }
+}

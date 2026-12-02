@@ -1,4 +1,4 @@
-// expect: E0350 E0353 E0353 E0353 E0354 E0355 E0356 E0356 E0357 E0351 E0351 E0350 E0354 E0352 E0355 E0342 E0342 E0342 E0341 E0343 E0332 E0331 E0325 E0351 E0368 E0368 E0323 E0320 E0321 E0322 E0324 E0342
+// expect: E0350 E0353 E0353 E0353 E0354 E0356 E0356 E0357 E0351 E0351 E0350 E0354 E0352 E0342 E0342 E0342 E0341 E0343 E0332 E0331 E0325 E0351 E0368 E0368 E0323 E0320 E0321 E0322 E0324 E0342
 mod generic_mistakes;
 
 import ( std.io )
@@ -6,7 +6,7 @@ import ( std.io )
 class box<T> { item : T; }
 class shape { }
 class circle base shape { }
-class only_shapes<S base shape> { held : S; }
+class only_shapes<S base shape> { excuse held : S; }
 alias box<string> as text_box;
 alias int[] as row;
 
@@ -16,7 +16,7 @@ b : string<int>?;                       // E0353  string is not generic
 c : text_box<int>?;                     // E0353  neither is an alias
 class d<T> { x : T<int>?; }             // E0353  nor a type parameter
 e : box?;                               // E0354  which box?
-f : _int64?;                            // E0355  a plain number is never null
+f : _int64?;                            // fine: a number that may be null (pass/nullable_numbers.sharp)
 g : string??;                           // E0356  nullable items, but no array
 h : _int64[]??;                         // E0356  nullable items of numbers
 i : row[]?;                             // E0357  an array of arrays, through an alias
@@ -39,7 +39,7 @@ p : endless<int>?;                      // E0352  an instance of an instance of 
 
 class optional<T> { value : T?; }
 q : optional<string>?;                  // fine
-r : optional<_int64>?;                  // E0355  T? with T a number
+r : optional<_int64>?;                  // fine: T? with T a number is a number that may be null
 
 // ---- overriding compared with the real types
 interface comparable_to<T> { def compare(other: T) : int; }

@@ -117,7 +117,10 @@ def read_search(context: analysis_context, request: component_request, search: d
         context.session.counters.requests++;
         return search.found;
     }
-    if(search.broken == 1) { return null; }     // the definition that might answer was reported as wrong
+    if(search.broken == 1) {                    // the definition that might answer was reported as wrong
+        request.answer_is_broken = 1;
+        return null;
+    }
     if(search.other_type != null) {
         report_other_type(context, request, search.other_type!!);
         return null;

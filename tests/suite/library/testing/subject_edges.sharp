@@ -1,0 +1,559 @@
+mod suite.library.testing.subject_edges;
+
+import (
+    std.io,
+    std.testing,
+    std.di,
+    suite.library.testing.edge_shop,
+    suite.library.testing.edge_bank
+)
+
+/**
+ * std.testing: the corners of mock<t>() and subject<t>() - each a case that
+ * once went wrong, or could not be written at all.
+ *
+ *      same_class      a subject that makes another object of its own class:
+ *                      the mocks go to the subject and to no other object
+ *      threads         subjects made, and mocks called, on several threads
+ *      modules         two modules with a class of one name: which is meant
+ *      field_kinds     what an injected field may be and still be mocked
+ *                      (may be null, with its module, with type arguments),
+ *                      and what keeps its definition (a value)
+ *      type_arguments  mock<t>() of a class and an interface with type parameters
+ *      no_result_type  a function written `def f() := value;`
+ *      set_up          what a mock and a subject run of the class: nothing, and its constructor
+ *      names           a class that has the names the class written for its mock uses itself
+ */
+
+/** counts what the real classes do: a mock must leave these alone */
+class edge_work {
+    static axles_made : _int64 = 0;
+    static trailers_made : _int64 = 0;
+    static links_made : _int64 = 0;
+}
+
+class edge_axle {
+    edge_axle() { edge_work.axles_made = edge_work.axles_made + 1; }
+    def grip() : decimal { return 0.7; }
+}
+
+// ---------------------------------------------------------------- same_class
+
+/** its constructor makes another car */
+class edge_car {
+    inject front : edge_axle;
+    inject rear : edge_axle;
+    spare : edge_car? = null;
+
+    edge_car(with_spare: bool) {
+        if(with_spare) { spare = new edge_car(false); }
+    }
+}
+
+/** makes one edge_pair when asked, and none while that one is being made */
+class edge_twin {
+    static making : _int64 = 0;
+
+    static def of_pair() : edge_pair? {
+        if(making == 1) { return null; }
+        making = 1;
+        made := new edge_pair();
+        making = 0;
+        return made;
+    }
+
+    static def of_early() : edge_early? {
+        if(making == 1) { return null; }
+        making = 1;
+        made := new edge_early();
+        making = 0;
+        return made;
+    }
+}
+
+/** a field value BETWEEN its injected fields makes another pair */
+class edge_pair {
+    inject left : edge_axle;
+    twin : edge_pair? = edge_twin.of_pair();
+    inject right : edge_axle;
+}
+
+/** a field value ABOVE its injected fields makes another one: that object asks first */
+class edge_early {
+    twin : edge_early? = edge_twin.of_early();
+    inject part : edge_axle;
+}
+
+// ---------------------------------------------------------------- modules
+
+/** the third `edge_gateway`: this module's own */
+class edge_gateway {
+    def where() : string { return "this module's gateway"; }
+    def charge(amount: _int64) : bool { return true; }
+}
+
+/** a class of this module on top of one of another: `pay` is written in the shop's file */
+class edge_kiosk base suite.library.testing.edge_shop#shop_till {
+    inject own_pay : edge_gateway;
+    def pays_also_through() : string { return own_pay.where(); }
+}
+
+// ---------------------------------------------------------------- field_kinds, type_arguments
+
+class edge_store<t> {
+    private kept : list<t> = new list<t>();
+    def put(item: t) { kept.add(item); }
+    def count() : _int64 { return kept.size(); }
+    def first() : t? {
+        if(kept.size() == 0) { return null; }
+        return kept.at(0);
+    }
+}
+
+interface edge_source<t> {
+    def next() : t?;
+    def left() : _int64;
+}
+
+class edge_text_source : edge_source<string> {
+    override def next() : string? { return "real"; }
+    override def left() : _int64 { return 9; }
+}
+
+class edge_desk {
+    inject maybe : edge_axle?;
+    inject bank : suite.library.testing.edge_bank#edge_gateway;
+    inject orders : edge_store<string>;
+    inject feed : edge_source<string>;
+    inject names : list<string>;
+
+    def work() : _int64 {
+        orders.put("an order");
+        return orders.count() + feed.left();
+    }
+}
+
+def edge_names() : list<string> {
+    made := new list<string>();
+    made.add("from the component");
+    return made;
+}
+
+def edge_maybe_axle() : edge_axle? { return new edge_axle(); }
+
+component edge_parts {
+    factory { new edge_axle() }
+    factory { edge_maybe_axle() }
+    factory { new edge_gateway() }
+    factory { new edge_store<string>() }
+    factory { new edge_text_source() as edge_source<string> }
+    factory { edge_names() }
+    factory { new edge_link() }
+    factory { new edge_remote() }
+}
+
+// ---------------------------------------------------------------- no_result_type
+
+/** every function says what it gives back only through its value */
+class edge_till {
+    count : _int64 = 3;
+    keeper : edge_axle? = null;
+
+    def total() := count * 2;
+    def scaled(by: decimal) := by * 1.5;
+    def open() := count > 0;
+    def label() := "till " + count;
+    def owner() := keeper;
+    def axle() := new edge_axle();
+    def ring() := reset();
+    def reset() { count = 0; }
+}
+
+// ---------------------------------------------------------------- set_up
+
+class edge_link {
+    edge_link() { edge_work.links_made = edge_work.links_made + 1; }
+    def send(amount: _int64) : bool { return true; }
+}
+
+/** a class to MOCK that injects something itself */
+class edge_remote {
+    inject link : edge_link;
+    def charge(amount: _int64) : bool { return link.send(amount); }
+}
+
+/** a class to make with subject<...>() whose constructor takes nothing */
+class edge_trailer {
+    inject wheels : edge_axle;
+    loaded : _int64 = 0;
+
+    edge_trailer() {
+        loaded = 12;
+        edge_work.trailers_made = edge_work.trailers_made + 1;
+    }
+}
+
+// ---------------------------------------------------------------- threads
+
+/** what a thread found, for the main thread to check */
+class edge_found {
+    wrong : _int64 = 0;         // how many things were not as they must be
+    done : _int64 = 0;
+    shared : edge_axle?;        // a mock every thread calls
+}
+
+/** make subjects, each with its own mocks, and use them */
+def edge_make_subjects(args: object[]) : int {
+    found := args[0] as edge_found;
+    for(i : _int64 = 0; i < 40; i++) {
+        ride := subject<edge_car>(false);
+        grip : decimal = 0.1 + i;
+        given { ride.front.grip(); }.returns(grip);
+        if(ride.front.grip() != grip) { found.wrong = found.wrong + 1; }
+        if(ride.rear.grip() != 0) { found.wrong = found.wrong + 1; }
+        if(!(ride.front is mock_holder) || !(ride.rear is mock_holder)) { found.wrong = found.wrong + 1; }
+        if(mocked<edge_axle>(ride, "rear") != ride.rear) { found.wrong = found.wrong + 1; }
+    }
+    found.done = 1;
+    return 0;
+}
+
+/** call one mock many times */
+def edge_call_shared(args: object[]) : int {
+    found := args[0] as edge_found;
+    for(i : _int64 = 0; i < 500; i++) {
+        if(found.shared!!.grip() != 0.4) { found.wrong = found.wrong + 1; }
+    }
+    found.done = 1;
+    return 0;
+}
+
+def edge_argument(value: object) : object[] {
+    args := new object[1];
+    args[0] = value;
+    return args;
+}
+
+def subject_edges_tests() {
+    tests("subject_edges") {
+        tests("same_class") {
+            test("a car its constructor makes is an ordinary car: the mocks are the subject's") {
+                before : _int64 = edge_work.axles_made;
+                ride := subject<edge_car>(true);
+                expect_true(ride.front is mock_holder);
+                expect_true(ride.rear is mock_holder);
+                expect_not_null(ride.spare);
+                expect_false(ride.spare!!.front is mock_holder);
+                expect_false(ride.spare!!.rear is mock_holder);
+                expect(edge_work.axles_made - before).named("the spare's two real axles, and none for the subject").should_be(2);
+
+                given { ride.rear.grip(); }.returns(0.2);
+                expect(ride.rear.grip()).should_be(0.2);
+                expect(ride.spare!!.rear.grip()).named("the spare's axle is real").should_be(0.7);
+            };
+            test("an object of the class made between two injected fields takes nothing") {
+                both := subject<edge_pair>();
+                expect_true(both.left is mock_holder);
+                expect_true(both.right is mock_holder);
+                expect_not_null(both.twin);
+                expect_false(both.twin!!.left is mock_holder);
+                expect_false(both.twin!!.right is mock_holder);
+                expect_same(mocked<edge_axle>(both, "right"), both.right);
+            };
+            test("one made before the first injected field asks first: said, not left wrong") {
+                said : string = "";
+                try { subject<edge_early>(); } catch(e: illegal_state_exception) { said = e.get_message(); }
+                expect(said).should_contain("another object of its class was made");
+                expect(said).should_contain("write the injected fields first");
+                // (made the ordinary way it is two objects, each filled from the component)
+                plain := new edge_early();
+                expect_not_null(plain.twin);
+                expect_false(plain.part is mock_holder);
+            };
+            test("the next subject is not disturbed by the one that failed") {
+                try { subject<edge_early>(); } catch(e: illegal_state_exception) { }
+                ride := subject<edge_car>(false);
+                expect_true(ride.front is mock_holder);
+                expect_true(ride.rear is mock_holder);
+            };
+        };
+
+        tests("threads") {
+            test("subjects made on four threads at once: each has its own mocks") {
+                results := new list<edge_found>();
+                workers := new list<thread>();
+                for(i : _int64 = 0; i < 4; i++) {
+                    results.add(new edge_found());
+                    workers.add(new thread("subjects " + i, edge_make_subjects));
+                    workers.at(i).start(edge_argument(results.at(i)));
+                }
+                for(i : _int64 = 0; i < 4; i++) {
+                    workers.at(i).join();
+                    expect(results.at(i).done).named("thread " + i + " ran to its end").should_be(1);
+                    expect(results.at(i).wrong).named("thread " + i + ": things that were not right").should_be(0);
+                }
+            };
+            test("one mock called from four threads: every call is written down") {
+                tires := mock<edge_axle>();
+                given { tires.grip(); }.returns(0.4);
+                results := new list<edge_found>();
+                workers := new list<thread>();
+                for(i : _int64 = 0; i < 4; i++) {
+                    results.add(new edge_found());
+                    results.at(i).shared = tires;
+                    workers.add(new thread("calls " + i, edge_call_shared));
+                    workers.at(i).start(edge_argument(results.at(i)));
+                }
+                for(i : _int64 = 0; i < 4; i++) {
+                    workers.at(i).join();
+                    expect(results.at(i).wrong).named("thread " + i + ": answers that were not 0.4").should_be(0);
+                }
+                verify { tires.grip(); }.times(2000);
+            };
+            test("a given block on this thread does not swallow a call another thread makes") {
+                tires := mock<edge_axle>();
+                given { tires.grip(); }.returns(0.4);
+                found := new edge_found();
+                found.shared = tires;
+                worker := new thread("calls", edge_call_shared);
+                worker.start(edge_argument(found));
+                // (while the thread calls, this one keeps writing givens for another mock)
+                other := mock<edge_axle>();
+                for(i : _int64 = 0; i < 200; i++) {
+                    given { other.grip(); }.returns(0.9);
+                }
+                worker.join();
+                expect(found.wrong).named("answers that were not 0.4").should_be(0);
+                verify { tires.grip(); }.times(500);
+                verify { other.grip(); }.never();
+            };
+        };
+
+        tests("modules") {
+            test("the plain name is this module's own class") {
+                pay := mock<edge_gateway>();
+                expect_true(pay is edge_gateway);
+                expect(pay.where()).should_be("");
+            };
+            test("a module in front names another module's class of the same name") {
+                shop := mock<suite.library.testing.edge_shop#edge_gateway>();
+                bank := mock<suite.library.testing.edge_bank#edge_gateway>();
+                expect_true(shop is suite.library.testing.edge_shop#edge_gateway);
+                expect_true(bank is suite.library.testing.edge_bank#edge_gateway);
+                given { bank.fee(); }.returns(8);
+                expect(bank.fee()).should_be(8);
+                given { shop.charge(5); }.returns(true);
+                expect_true(shop.charge(5));
+                expect_false(bank.charge(5));
+            };
+            test("an injected field means what its own file means by the name") {
+                shop := subject<shop_till>();
+                bank := subject<bank_till>();
+                expect_true(shop.pay is suite.library.testing.edge_shop#edge_gateway);
+                expect_true(bank.pay is suite.library.testing.edge_bank#edge_gateway);
+                expect_true(shop.pay is mock_holder);
+                expect_true(bank.pay is mock_holder);
+                given { shop.pay.charge(30); }.returns(true);
+                expect_true(shop.sell(30));
+                expect_false(bank.sell(30));
+            };
+            test("a field of a class above, written in another module, with a field of the same type name here") {
+                stand := subject<edge_kiosk>();
+                expect_true(stand.pay is suite.library.testing.edge_shop#edge_gateway);
+                expect_true(stand.own_pay is edge_gateway);
+                expect_true(stand.pay is mock_holder);
+                expect_true(stand.own_pay is mock_holder);
+                expect(stand.pays_through()).named("the mock answers").should_be("");
+                given { stand.own_pay.where(); }.returns("mocked here");
+                expect(stand.pays_also_through()).should_be("mocked here");
+                expect(stand.pays_through()).should_be("");
+            };
+            test("the real classes answer as ever") {
+                expect(new shop_till().pays_through()).should_be("the shop's gateway");
+                expect(new bank_till().pays_through()).should_be("the bank's gateway");
+                expect(new edge_kiosk().pays_also_through()).should_be("this module's gateway");
+            };
+        };
+
+        tests("field_kinds") {
+            test("a field that may be null, one with its module, one with type arguments: all mocks") {
+                desk := subject<edge_desk>();
+                expect_not_null(desk.maybe);
+                expect_true(desk.maybe!! is mock_holder);
+                expect_true(desk.bank is mock_holder);
+                expect_true(desk.orders is mock_holder);
+                expect_true(desk.feed is mock_holder);
+            };
+            test("they answer and are checked like any mock") {
+                desk := subject<edge_desk>();
+                given { desk.feed.left(); }.returns(4);
+                given { desk.orders.count(); }.returns(10);
+                expect(desk.work()).should_be(14);
+                verify { desk.orders.put("an order"); }.once();
+                given { desk.bank.fee(); }.returns(2);
+                expect(desk.bank.fee()).should_be(2);
+                expect_null(desk.orders.first());
+                expect_null(desk.feed.next());
+            };
+            test("a value keeps what its definition gives") {
+                desk := subject<edge_desk>();
+                expect(desk.names.size()).should_be(1);
+                expect(desk.names.at(0)).should_be("from the component");
+            };
+            test("made the ordinary way, every field is what its definition gives") {
+                desk := new edge_desk();
+                expect_false(desk.maybe!! is mock_holder);
+                expect_false(desk.orders is mock_holder);
+                expect(desk.work()).should_be(10);
+                expect(desk.feed.next()!!).should_be("real");
+            };
+        };
+
+        tests("type_arguments") {
+            test("a class with type parameters") {
+                orders := mock<edge_store<string>>();
+                expect_true(orders is edge_store<string>);
+                expect(orders.count()).should_be(0);
+                orders.put("milk");
+                verify { orders.put("milk"); }.once();
+                given { orders.first(); }.returns("bread");
+                expect(orders.first()!!).should_be("bread");
+            };
+            test("an interface with type parameters") {
+                feed := mock<edge_source<string>>();
+                expect_null(feed.next());
+                given { feed.next(); }.returns("one");
+                given { feed.left(); }.returns(3);
+                expect(feed.next()!!).should_be("one");
+                expect(feed.left()).should_be(3);
+            };
+            test("the real class is not touched") {
+                orders := new edge_store<string>();
+                orders.put("milk");
+                expect(orders.count()).should_be(1);
+                expect(orders.first()!!).should_be("milk");
+            };
+        };
+
+        tests("no_result_type") {
+            test("what each kind gives when nobody set it up") {
+                desk := mock<edge_till>();
+                expect(desk.total().value).should_be(0);
+                expect(desk.scaled(4).value).should_be(0);
+                expect_false(desk.open());
+                expect(desk.label()).should_be("");
+                expect_null(desk.owner());
+                desk.ring();
+                verify { desk.ring(); }.once();
+                verify { desk.reset(); }.never();
+            };
+            test("given says what they give") {
+                desk := mock<edge_till>();
+                given { desk.total(); }.returns(7);
+                given { desk.scaled(2); }.returns(3.5);
+                given { desk.open(); }.returns(1);
+                given { desk.label(); }.returns("mine");
+                keeper := new edge_axle();
+                given { desk.owner(); }.returns(keeper);
+                given { desk.axle(); }.returns(keeper);
+                expect(desk.total().value).should_be(7);
+                expect(desk.scaled(2).value).should_be(3.5);
+                expect(desk.scaled(3).value).named("another argument: no given fits").should_be(0);
+                expect_true(desk.open());
+                expect(desk.label()).should_be("mine");
+                expect_same(desk.owner(), keeper);
+                expect_same(desk.axle(), keeper);
+                verify { desk.scaled(2); }.once();
+            };
+            test("an object that cannot be null has no harmless answer: the test is told") {
+                desk := mock<edge_till>();
+                expect_throws<test_failure>() { desk.axle(); };
+            };
+            test("the real class computes as written") {
+                desk := new edge_till();
+                expect(desk.total().value).should_be(6);
+                expect(desk.scaled(2).value).should_be(3);
+                expect_true(desk.open());
+                expect(desk.label()).should_be("till 3");
+                desk.ring();
+                expect(desk.total().value).should_be(0);
+            };
+        };
+
+        tests("set_up") {
+            test("a mocked class that injects: its fields are empty, nothing is asked for") {
+                before : _int64 = edge_work.links_made;
+                far := mock<edge_remote>();
+                expect_null(far.link);
+                expect_false(far.charge(5));
+                expect(edge_work.links_made - before).named("links made").should_be(0);
+            };
+            test("in a subject's field too: a mock's own injected fields are not filled") {
+                before : _int64 = edge_work.links_made;
+                holder := subject<edge_remote_user>();
+                expect_true(holder.far is mock_holder);
+                expect_null(holder.far.link);
+                expect(edge_work.links_made - before).named("links made").should_be(0);
+            };
+            test("subject<t>() without arguments runs the constructor that takes none") {
+                before : _int64 = edge_work.trailers_made;
+                pulled := subject<edge_trailer>();
+                expect(pulled.loaded).should_be(12);
+                expect(edge_work.trailers_made - before).should_be(1);
+                expect_true(pulled.wheels is mock_holder);
+            };
+        };
+
+        tests("names") {
+            test("a class with the written class's own names is mocked like any other") {
+                named := mock<edge_named>();
+                given { named.mock_state(); }.returns(7);
+                given { named.mock_made(); }.returns(8);
+                given { named.found(1, "x"); }.returns("given");
+                expect(named.mock_state()).should_be(7);
+                expect(named.mock_made()).should_be(8);
+                expect(named.found(1, "x")).should_be("given");
+                expect(named.found(2, "y")).should_be("");
+                expect(named.made).should_be(0);
+                verify { named.mock_state(); }.once();
+                expect_true(named is mock_holder);
+            };
+            test("an interface with functions called mock_made and mock_state") {
+                maker := mock<edge_maker>();
+                given { maker.mock_made(); }.returns(3);
+                given { maker.mock_state(); }.returns("s");
+                expect(maker.mock_made()).should_be(3);
+                expect(maker.mock_state()).should_be("s");
+            };
+            test("the real class answers as written") {
+                real := new edge_named();
+                expect(real.mock_state()).should_be(1);
+                expect(real.mock_made()).should_be(2);
+                expect(real.found(1, "x")).should_be("x");
+            };
+        };
+    };
+}
+
+/**
+ * Fields, functions and parameters called what the class written for a mock
+ * calls its own (names): once a warning about text the compiler wrote, and an
+ * error where `mock_state()` was called.
+ */
+class edge_named {
+    made : _int64 = 4;
+    sharp_mock_args : string = "a";
+    def mock_state() : _int64 { return 1; }
+    def mock_made() : _int64 { return 2; }
+    def found(made: _int64, sharp_mock_answer: string) : string { return sharp_mock_answer; }
+}
+
+interface edge_maker {
+    def mock_made() : _int64;
+    def mock_state() : string;
+}
+
+/** injects the class that injects (set_up) */
+class edge_remote_user {
+    inject far : edge_remote;
+}

@@ -33,31 +33,31 @@ stable class sun {
     shadowed : bool = false;
     shadow_reach : decimal = 60;
 
-    def from(px: decimal, py: decimal, pz: decimal) : sun {
+    def from(px: decimal, py: decimal, pz: decimal) : self {
         x = px;
         y = py;
         z = pz;
         return self;
     }
 
-    def color(packed: _int64) : sun {
+    def color(packed: _int64) : self {
         tinted = packed;
         return self;
     }
 
     /** 1 is daylight; 0 puts it out (a night scene lit by lamps) */
-    def strength(amount: decimal) : sun {
+    def strength(amount: decimal) : self {
         bright = amount;
         return self;
     }
 
-    def shadows() : sun {
+    def shadows() : self {
         shadowed = true;
         return self;
     }
 
     /** shadows up to this many metres from the eye */
-    def shadows(reach: decimal) : sun {
+    def shadows(reach: decimal) : self {
         shadowed = true;
         shadow_reach = reach;
         return self;
@@ -85,7 +85,7 @@ stable class lamp {
     bright : decimal = 1;
     on : thing? = null;             // the group it hangs in (null: the scene itself)
 
-    def at(px: decimal, py: decimal, pz: decimal) : lamp {
+    def at(px: decimal, py: decimal, pz: decimal) : self {
         x = px;
         y = py;
         z = pz;
@@ -93,19 +93,19 @@ stable class lamp {
         return self;
     }
 
-    def reach(metres: decimal) : lamp {
+    def reach(metres: decimal) : self {
         far = metres;
         thing.changes = thing.changes + 1;
         return self;
     }
 
-    def color(packed: _int64) : lamp {
+    def color(packed: _int64) : self {
         tinted = packed;
         thing.changes = thing.changes + 1;
         return self;
     }
 
-    def strength(amount: decimal) : lamp {
+    def strength(amount: decimal) : self {
         bright = amount;
         thing.changes = thing.changes + 1;
         return self;

@@ -24,6 +24,9 @@ import (
  *
  * Neither is used to skip analysis: every body is analysed and checked
  * whether it is reached or not (decision 3, section 11 of doc/backend.md).
+ * (The one exception is a build that trusts the standard library: the
+ * library's bodies are left for later there, and both answers are about the
+ * analysed code only - backend/compiler/driver/left_for_later.sharp.)
  *
  * First every typed tree is walked once and what it names is recorded on
  * its owner (`sharp_declaration.uses`, references.sharp): every function,
@@ -47,20 +50,22 @@ import (
  */
 def record_usage(session: analysis_session, analysed: analysed_program) {
     collector := new use_collector();
-    stamp : _int64 = 0;
+    // (the stamps go on where they stopped: what is left for later is collected after this pass,
+    //  backend/compiler/program/library_on_demand.sharp)
+    stamp : _int64 = analysed.usage_stamp;
+    on_demand : _int64 = session.prog.library_on_demand;
 
     functions : list<sharp_function> = analysed.functions;
     for(i : _int64 = 0; i < functions.size(); i++) {
-        function := functions.at(i);
         stamp++;
-        collector.start(stamp);
-        if(function.bound_body != null) { collect_in_statement(function.bound_body!!, collector); }
-        if(function.bound_base_call != null) { collect_in_expression(function.bound_base_call!!, collector); }
-        keep_uses(function, collector);
+        collect_for_function(functions.at(i), collector, stamp);
     }
     for(i : _int64 = 0; i < analysed.modules.size(); i++) {
         fields := analysed.modules.at(i).fields;
         for(j : _int64 = 0; j < fields.size(); j++) {
+            // a global of the library that was left for later has no value yet: its uses are
+            // recorded when code generation keeps it
+            if(on_demand == 1 && fields.at(j).unit.on_demand == 1) { continue; }
             stamp++;
             collect_for_field(fields.at(j), collector, stamp);
         }
@@ -72,13 +77,11 @@ def record_usage(session: analysis_session, analysed: analysed_program) {
             collect_for_field(declared.fields.at(j), collector, stamp);
         }
         for(j : _int64 = 0; j < declared.enum_values.size(); j++) {
-            value := declared.enum_values.at(j);
             stamp++;
-            collector.start(stamp);
-            if(value.bound_value != null) { collect_in_expression(value.bound_value!!, collector); }
-            keep_uses(value, collector);
+            collect_for_enum_value(declared.enum_values.at(j), collector, stamp);
         }
     }
+    analysed.usage_stamp = stamp;
     // The VM calls the start-up function and `main` itself: they are used although no code names them
     // (a `private def main()` is not an unused private function, W1035).
     if(analysed.startup_function != null) { mark_used(analysed.startup_function!!); }
@@ -86,11 +89,27 @@ def record_usage(session: analysis_session, analysed: analysed_program) {
     reach_from_roots(session, analysed);
 }
 
+/** the uses of a function: its body and its base call */
+def collect_for_function(function: sharp_function, collector: use_collector, stamp: _int64) {
+    collector.start(stamp);
+    if(function.bound_body != null) { collect_in_statement(function.bound_body!!, collector); }
+    if(function.bound_base_call != null) { collect_in_expression(function.bound_base_call!!, collector); }
+    keep_uses(function, collector);
+}
+
+/** the uses of an enum value: its `= e` */
+def collect_for_enum_value(value: sharp_enum_value, collector: use_collector, stamp: _int64) {
+    collector.start(stamp);
+    if(value.bound_value != null) { collect_in_expression(value.bound_value!!, collector); }
+    keep_uses(value, collector);
+}
+
 /** the uses of a field: its value, the object it starts as, what it is injected from */
 def collect_for_field(field: sharp_field, collector: use_collector, stamp: _int64) {
     collector.start(stamp);
     if(field.bound_initializer != null) { collect_in_expression(field.bound_initializer!!, collector); }
     collector.note(field.default_constructor);
+    collector.note(field.filled_by);
     if(field.injected_from != null) {
         note_definition(field.injected_from!!, collector);
         drain(collector);
@@ -112,7 +131,15 @@ def keep_uses(owner: sharp_declaration, collector: use_collector) {
         used : sharp_declaration = collector.uses.at(i);
         if(used == owner) { continue; }         // a function calling itself is not a use of it
         mark_used(used);
+        // a constructor the compiler added, named by code somebody wrote (`new point()`, the base
+        // call a written constructor implies) - not by another added constructor's implied base call
+        if(used.kind == D_CONSTRUCTOR && !is_added_constructor(owner)) { (used as sharp_function).run_by_written_code = 1; }
     }
+}
+
+/** is it the constructor without parameters the compiler adds to a class (7.7.5)? */
+def is_added_constructor(declared: sharp_declaration) : _int64 {
+    return declared.kind == D_CONSTRUCTOR && (declared as sharp_function).is_synthesized == 1;
 }
 
 /** `used_anywhere` on a declaration and on what it was copied from */

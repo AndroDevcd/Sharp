@@ -72,7 +72,7 @@ def report_unknown_module(context: analysis_context, module_name: string, path: 
     d := problem_over(context, "E0303", "there is no module named `" + module_name + "`", path);
     d.with_label("not a module of this program");
     close := closest_names(module_name, module_and_group_names(context.prog, context.file), 3);
-    if(close.size() > 0) { d.with_help(did_you_mean(close)); }
+    suggest_names(d, close);
     d.with_note("the name in front of `#` is the name a file gives itself with its `mod` line, or an import group of this file (`import ( ... ) as name`)");
     add_group_list_note(context.file, d);
     report(context, d);

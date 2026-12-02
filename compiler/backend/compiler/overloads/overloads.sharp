@@ -62,6 +62,7 @@ def resolve_overload(context: analysis_context, functions: list<sharp_function>,
         result.type_argument_problem = made.type_argument_problem;
         for(i : _int64 = 0; i < made.rejected.size(); i++) { result.rejected.add(made.rejected.at(i)); }
     }
+    candidates = without_the_other_main(context, candidates);
     choose_overload(context.session, candidates, arguments, receiver, result);
     if(result.best != null && has_error_argument(arguments) == 1
        && is_a_guess(context.session, candidates, arguments, result.best!!)) {
@@ -71,6 +72,34 @@ def resolve_overload(context: analysis_context, functions: list<sharp_function>,
         result.best = null;
     }
     return result;
+}
+
+/**
+ * `main` beside `main`: the program's own and a library's may be the same function of the same
+ * module (main_function.sharp says why both stay). A call then means the one on the CALLER's
+ * side - the library's code keeps calling the library's, the program's code its own - so the
+ * twin on the other side is not a candidate. Any other list comes back as it is.
+ */
+def without_the_other_main(context: analysis_context, functions: list<sharp_function>) : list<sharp_function> {
+    if(functions.size() < 2) { return functions; }
+    first := functions.at(0);
+    if(first.name != "main" || first.owner != null || first.extends != null) { return functions; }
+
+    prog : sharp_program = context.session.prog;
+    here : _int64 = prog.side_of(context.unit.file);
+    kept := new list<sharp_function>();
+    for(i : _int64 = 0; i < functions.size(); i++) {
+        function := functions.at(i);
+        twin_here : _int64 = 0;
+        if(prog.side_of(function.unit.file) != here) {
+            for(j : _int64 = 0; j < functions.size(); j++) {
+                other := functions.at(j);
+                if(j != i && prog.side_of(other.unit.file) == here && same_parameters(function, other, null, 0)) { twin_here = 1; }
+            }
+        }
+        if(twin_here == 0) { kept.add(function); }
+    }
+    return kept;
 }
 
 /**

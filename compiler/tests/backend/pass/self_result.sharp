@@ -1,0 +1,60 @@
+mod self_result_forms;
+
+import ( std.io )
+
+/*
+ * `: self` - a function that returns the object it was called on. A call of
+ * it has the type of that object, so settings chain in any order through a
+ * class, the classes below it, generic classes and interfaces.
+ */
+
+interface movable {
+    def moved(by: decimal) : self;
+}
+
+class thing : movable {
+    x : decimal = 0;
+    tint : _int64 = 0;
+
+    def at(px: decimal) : self { x = px; return self; }
+    def color(packed: _int64) : self { tint = packed; return touched(); }       // what a `: self` call on this object gives
+    def home() : self = at(0);                                                  // the one-line form
+    def here() : self { return self.at(x); }
+    private def touched() : self { return self; }
+    override def moved(by: decimal) : self { x = x + by; return self; }
+}
+
+class flock base thing {
+    gap : decimal = 0;
+    def spread(distance: decimal) : self { gap = distance; return self; }
+    def far() : self { return at(100).spread(50); }             // inside flock, `at` gives a flock
+    def reset() : self { base->at(1); return base->home(); }     // `base` is the same object
+}
+
+class box<t> {
+    held : t?;
+    def put(value: t) : self { held = value; return self; }
+}
+
+class labelled<t> base box<t> {
+    label : string = "";
+    def named(text: string) : self { label = text; return self; }
+}
+
+def chains() {
+    f : flock = new flock().at(3).color(7).spread(9).at(4).moved(2);
+    g : flock = f.far().home().spread(1).here();
+
+    // through a variable of the class above, it is that class
+    t : thing = g;
+    u : thing = t.at(8);
+
+    // `?.`: null when there is no object
+    maybe : flock? = g;
+    n : flock? = maybe?.at(5);
+
+    b : labelled<string> = new labelled<string>().put("in").named("tag").put("again");
+    m : movable = g;
+    again : movable = m.moved(1);
+    r : flock = g.reset().spread(2);
+}

@@ -247,6 +247,8 @@ def link_overrides_of(declared: sharp_class, problems: list<diagnostic>) {
     // (`class mixin<T> base T`: what is above is not known before an instance
     // is made; override_families.sharp asks then)
     if(declared.inherits_from_parameter == 1) { return; }
+    // (the class written for `mock<t>()` of a class overrides functions WITH a body: class_stand_ins.sharp)
+    if(is_class_stand_in(declared)) { return; }
     for(i : _int64 = 0; i < declared.functions.size(); i++) {
         function := declared.functions.at(i);
         if(function.is_generic()) { continue; }     // `override def f<T>`: E0345 (generic_functions.sharp)

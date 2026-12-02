@@ -1,6 +1,6 @@
 mod std.system;
 
-import ( std.c, std.io, platform )
+import ( std.c, std.io, std.di, platform )
 
 /**
  * Runs a command of the operating system and tells what came out of it.
@@ -32,6 +32,17 @@ import ( std.c, std.io, platform )
  * Exit codes: 0 means success by convention. On unix a command that was
  * ended by a signal reports 128 + the number of the signal, like the shell
  * does, and "command not found" is 127.
+ *
+ * IN A TEST nothing has to be run for real (std.testing):
+ *
+ *      programs := test_programs();
+ *      programs.command("git status --short").prints(" M main.sharp").exits(0);
+ *
+ *      process.run("git status --short").output()     // " M main.sharp" - git was never started
+ *      programs.ran()                                  // the commands that were asked for
+ *
+ * run() and execute() ask the program's program_runner (below): the real
+ * one, `process_hal`, or the test's `mock_process_hal`.
  */
 class process {
     extern "unix:c" {
@@ -86,49 +97,10 @@ class process {
 
     private static def run_internal(command: string, input: string, has_input: decimal, merged: decimal) : process {
         result := new process(command);
-        out_file := new file(temp_files.new_path("sharp_proc_", ".out"));
-        err_file := new file(temp_files.new_path("sharp_proc_", ".err"));
-        in_file := new file(temp_files.new_path("sharp_proc_", ".in"));
-
-        line := new char_buffer(sizeof(command.data) + 160);
-        if(build.is_windows()) {
-            // A cmd.exe of its own for the command, so that the files take the output of all of it.
-            // Not ( command ): cmd prints the blank before the ")" after an echo, and a ")" in the
-            // command (echo %PATH% with "Program Files (x86)" in it) would end the group early.
-            // /s: the outer pair of quotes is taken off and what is between them is run as it is.
-            // (no blank between the closing quote and ">": it would reach the command as its last character)
-            line.append("cmd /s /c ").append_char('"').append(command).append_char('"').append("> ");
-        } else {
-            line.append("( ").append(command).append(" ) > ");
-        }
-        line.append(io_strings.shell_quote(out_file.path));
-        if(merged) {
-            line.append(" 2>&1");
-        } else {
-            line.append(" 2> ").append(io_strings.shell_quote(err_file.path));
-        }
-        try {
-            if(has_input) {
-                in_file.write_text(input);
-                line.append(" < ").append(io_strings.shell_quote(in_file.path));
-            }
-
-            status := sys(line.build());
-            result.code = decode_status(status.value);
-
-            if(!out_file.exists()) {
-                throw new io_exception("process: could not capture the output of: " + command);
-            }
-            result.out_text = out_file.read_text();
-            if(err_file.exists()) {
-                result.err_text = err_file.read_text();
-            }
-        } finally {
-            // (whatever happened: none of the three files stays behind)
-            if(out_file.exists()) { out_file.remove(); }
-            if(err_file.exists()) { err_file.remove(); }
-            if(in_file.exists()) { in_file.remove(); }
-        }
+        answer : program_result = get<program_runner>().run(command, input, has_input != 0, merged != 0);
+        result.code = answer.code;
+        result.out_text = answer.output;
+        result.err_text = answer.errors;
         return result;
     }
 
@@ -138,24 +110,7 @@ class process {
      * code.
      */
     static def execute(command: string) : decimal {
-        status := sys(command);
-        return decode_status(status.value);
-    }
-
-    /** what sys() returns, turned into the exit code of the command */
-    private static def decode_status(status: decimal) : decimal {
-        if(build.is_windows()) {
-            return status; // cmd.exe hands the exit code through as it is
-        }
-        if(status < 0) {
-            return status; // the shell could not be started
-        }
-        // unix "wait status": the low 7 bits are the signal that ended the command, the next 8 the exit code
-        signal : decimal = status & 0x7f;
-        if(signal != 0) {
-            return 128 + signal;
-        }
-        return (status >> 8) & 0xff;
+        return get<program_runner>().execute(command);
     }
 
     /* ------------------------------------------------------------------ */
@@ -243,4 +198,250 @@ class process {
         }
         return run(command.build()).code == 0;
     }
+}
+
+/** what a command gave when it had run to its end */
+class program_result {
+    code : decimal = 0;
+    output : string = "";
+    errors : string = "";
+}
+
+/**
+ * What `process` asks: run a command to its end. The real one starts it
+ * (process_hal); a test's answers without starting anything
+ * (mock_process_hal). The component below decides, as for files
+ * (std.io, file_system).
+ */
+interface program_runner {
+    /** run `command` to its end; `input` is what it reads when `has_input`; `merged`: its errors go into its output */
+    def run(command: string, input: string, has_input: bool, merged: bool) : program_result;
+
+    /** run `command` with the console as its input and output; its exit code */
+    def execute(command: string) : decimal;
+
+    /** can a program be started that is talked to WHILE it runs (subprocess)? */
+    def starts_live_programs() : bool;
+}
+
+/** the real one: the command is handed to the shell (HAL: the layer over the system) */
+class process_hal : program_runner {
+    override def run(command: string, input: string, has_input: bool, merged: bool) : program_result {
+        // the shell writes the command's output into files the system outside has to see: the REAL
+        // disk, also in a test that put files in memory in its place (test_files())
+        file_natives.real_disk_wanted();
+        try {
+            return run_on_the_disk(command, input, has_input, merged);
+        } finally {
+            file_natives.real_disk_done();
+        }
+    }
+
+    private def run_on_the_disk(command: string, input: string, has_input: bool, merged: bool) : program_result {
+        result := new program_result();
+        out_file := new file(temp_files.new_path("sharp_proc_", ".out"));
+        err_file := new file(temp_files.new_path("sharp_proc_", ".err"));
+        in_file := new file(temp_files.new_path("sharp_proc_", ".in"));
+
+        line := new char_buffer(sizeof(command.data) + 160);
+        if(build.is_windows()) {
+            // A cmd.exe of its own for the command, so that the files take the output of all of it.
+            // Not ( command ): cmd prints the blank before the ")" after an echo, and a ")" in the
+            // command (echo %PATH% with "Program Files (x86)" in it) would end the group early.
+            // /s: the outer pair of quotes is taken off and what is between them is run as it is.
+            // (no blank between the closing quote and ">": it would reach the command as its last character)
+            line.append("cmd /s /c ").append_char('"').append(command).append_char('"').append("> ");
+        } else {
+            line.append("( ").append(command).append(" ) > ");
+        }
+        line.append(io_strings.shell_quote(out_file.path));
+        if(merged) {
+            line.append(" 2>&1");
+        } else {
+            line.append(" 2> ").append(io_strings.shell_quote(err_file.path));
+        }
+        try {
+            if(has_input) {
+                in_file.write_text(input);
+                line.append(" < ").append(io_strings.shell_quote(in_file.path));
+            }
+
+            status := sys(line.build());
+            result.code = decode_status(status.value);
+
+            if(!out_file.exists()) {
+                throw new io_exception("process: could not capture the output of: " + command);
+            }
+            result.output = out_file.read_text();
+            if(err_file.exists()) {
+                result.errors = err_file.read_text();
+            }
+        } finally {
+            // (whatever happened: none of the three files stays behind)
+            if(out_file.exists()) { out_file.remove(); }
+            if(err_file.exists()) { err_file.remove(); }
+            if(in_file.exists()) { in_file.remove(); }
+        }
+        return result;
+    }
+
+    override def execute(command: string) : decimal {
+        status := sys(command);
+        return decode_status(status.value);
+    }
+
+    override def starts_live_programs() : bool { return true; }
+
+    /** what sys() returns, turned into the exit code of the command */
+    private static def decode_status(status: decimal) : decimal {
+        if(build.is_windows()) {
+            return status; // cmd.exe hands the exit code through as it is
+        }
+        if(status < 0) {
+            return status; // the shell could not be started
+        }
+        // unix "wait status": the low 7 bits are the signal that ended the command, the next 8 the exit code
+        signal : decimal = status & 0x7f;
+        if(signal != 0) {
+            return 128 + signal;
+        }
+        return (status >> 8) & 0xff;
+    }
+}
+
+/**
+ * OTHER PROGRAMS FOR TESTS: the test says what a command prints and how it
+ * ends, and nothing is started.
+ *
+ *      programs := test_programs();                                    // std.testing
+ *      programs.command("git status --short").prints(" M main.sharp").exits(0);
+ *      programs.command("make").prints_error("no rule").exits(2);
+ *      programs.commands_starting("git log").prints("one commit");
+ *
+ *      process.run("git status --short").output()      // " M main.sharp"
+ *      process.run("make").exit_code()                 // 2
+ *
+ *      programs.ran()                                  // every command asked for, in order
+ *      programs.was_run("make")                        // true
+ *      programs.input_of("sort")                       // what run_with_input handed it
+ *
+ * A COMMAND THE TEST SAID NOTHING ABOUT fails the test, with the line to
+ * write: a program that runs something the test did not expect should not
+ * pass by getting an empty answer. To let every other command end with one
+ * result:  programs.any_other().exits(0);
+ *
+ * When several fit a command, the one written last wins.
+ *
+ * ONLY COMMANDS THAT RUN TO THEIR END (process.run, run_with_input,
+ * run_merged, execute). A program that is talked to while it runs
+ * (subprocess.start / start_program / run) cannot be stood in for yet: with
+ * test_programs() in place, starting one is refused.
+ */
+class mock_process_hal : program_runner {
+    private scripts : list<mock_program> = new list<mock_program>();
+    private other : mock_program? = null;
+    private commands : list<string> = new list<string>();
+    private inputs : list<string> = new list<string>();
+
+    /** what the command line `command`, exactly as written, does */
+    def command(line: string) : mock_program {
+        made := new mock_program(line, false);
+        scripts.add(made);
+        return made;
+    }
+
+    /** what every command line that begins with `start` does: commands_starting("git ") */
+    def commands_starting(start: string) : mock_program {
+        made := new mock_program(start, true);
+        scripts.add(made);
+        return made;
+    }
+
+    /** what a command does that no `command` fits (without this, such a command fails the test) */
+    def any_other() : mock_program {
+        made := new mock_program("", true);
+        other = made;
+        return made;
+    }
+
+    /** every command that was asked for, in order */
+    def ran() : list<string> {
+        all := new list<string>();
+        all.add_all(commands);
+        return all;
+    }
+
+    /** was this command line asked for? */
+    def was_run(command: string) : bool { return commands.contains(command); }
+
+    /** what the command was handed as its input the last time it ran (run_with_input); "" when none */
+    def input_of(command: string) : string {
+        for(i : _int64 = commands.size() - 1; i >= 0; i--) {
+            if(commands.at(i) == command) { return inputs.at(i); }
+        }
+        return "";
+    }
+
+    private def script_for(command: string) : mock_program {
+        for(i : _int64 = scripts.size() - 1; i >= 0; i--) {
+            if(scripts.at(i).fits(command)) { return scripts.at(i); }
+        }
+        if(other != null) { return other!!; }
+        throw new illegal_state_exception("the test did not say what the command `" + command + "` does. Write, before it is run:  "
+            + "programs.command(\"" + command + "\").prints(\"...\").exits(0);   (or programs.any_other().exits(0) for every command not named)");
+    }
+
+    override def run(command: string, input: string, has_input: bool, merged: bool) : program_result {
+        commands.add(command);
+        inputs.add(input);
+        script : mock_program = script_for(command);
+        result := new program_result();
+        result.code = script.code;
+        result.output = script.out;
+        if(merged) { result.output = script.out + script.err; }
+        else { result.errors = script.err; }
+        return result;
+    }
+
+    override def execute(command: string) : decimal {
+        commands.add(command);
+        inputs.add("");
+        return script_for(command).code;
+    }
+
+    override def starts_live_programs() : bool { return false; }
+}
+
+/** what one command does in a test: mock_process_hal.command(...) gives it, and these fill it in */
+class mock_program {
+    command : string;
+    by_its_start : bool;
+    out : string = "";
+    err : string = "";
+    code : decimal = 0;
+
+    mock_program(command: string, by_its_start: bool) {
+        self->command = command;
+        self->by_its_start = by_its_start;
+    }
+
+    /** what it prints (its standard output) */
+    def prints(text: string) : self { out = text; return self; }
+
+    /** what it prints as errors (its standard error) */
+    def prints_error(text: string) : self { err = text; return self; }
+
+    /** the exit code it ends with (0 when this is not said) */
+    def exits(exit_code: decimal) : self { code = exit_code; return self; }
+
+    /** is `asked` the command line this one stands for? */
+    def fits(asked: string) : bool {
+        if(!by_its_start) { return asked == command; }
+        return asked.starts_with(command);
+    }
+}
+
+/** how a program runs other programs: for real, unless a test answers for them (test_programs(), std.testing) */
+component other_programs {
+    single { replaceable<program_runner>() { return new process_hal() as program_runner; } }
 }

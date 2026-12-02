@@ -83,6 +83,7 @@ A working example: `examples/cpp_hello`.
 |---|---|
 | `_int8` ... `_int64`, `_uint8` ... `_uint64` | `int8_t` ... `int64_t`, `uint8_t` ... `uint64_t` |
 | `decimal` | `double` |
+| `bool` | `bool` |
 | no result | `void` |
 | `string`, an array, any object | `sni_ref` |
 
@@ -181,8 +182,9 @@ load_library(program_folder() + "/foo");
 
 `program_folder()` (module `platform`) is the folder the running program's file is in.
 
-**Nothing is built twice.** The C++ is compiled again only when a source, a header or the glue
-changed, or the command did (another compiler, other flags).
+**Nothing is built twice.** The C++ is compiled again only when the library is missing, when a source, a header or the glue
+changed, or the command did (another compiler, other flags). What the last build was made from is
+kept beside the glue, in `<group>.build`.
 
 **A project with native functions and no `"native"` setting** still gets its glue; the build prints
 the line to add.
@@ -243,7 +245,7 @@ glue folder.
 4. a search: `g++`, then `clang++` on the `PATH`; on Windows also where MinGW is usually installed
    (CLion's own, MSYS2, LLVM)
 
-The build prints which one it used and who named it:
+When the C++ does not compile, the build says which compiler it used and who named it:
 `C++ compiler: C:\...\mingw\bin\g++.exe   (found where it is usually installed)`.
 
 Not supported: Microsoft's `cl.exe` (other flags; refused with a message). The g++ inside WSL is
@@ -267,13 +269,13 @@ run, and the build fails.
 |---|---|
 | the interface | `runtime/sni/sni.h` |
 | the VM's side: linking, the call, the stop rule | `runtime/sni/sni_runtime.cpp` |
-| `native "name" { }` in the parser | `frontend/syntax/parser/parse_declarations.sharp`, `parse_native_block` |
-| libraries, C++ names, signatures | `backend/finalizer/sni/native_libraries.sharp` |
-| the generated files | `backend/finalizer/sni/native_files.sharp` |
-| the copy of sni.h the compiler writes | `backend/finalizer/sni/sni_header.sharp` (made by `build-scripts/internal/embed_sni_header.py`) |
-| building a project's C++ | `native_build.sharp`; the settings: `configuration/settings_processor.sharp`, `read_native_setting` |
+| `native "name" { }` in the parser | `compiler/frontend/syntax/parser/parse_declarations.sharp`, `parse_native_block` |
+| libraries, C++ names, signatures | `compiler/backend/finalizer/sni/native_libraries.sharp` |
+| the generated files | `compiler/backend/finalizer/sni/native_files.sharp` |
+| the copy of sni.h the compiler writes | `compiler/backend/finalizer/sni/sni_header.sharp` (made by `build-scripts/internal/embed_sni_header.py`) |
+| building a project's C++ | `compiler/native_build.sharp`; the settings: `compiler/configuration/settings_processor.sharp`, `read_native_setting` |
 | `program_folder()` | `stdlib/platform/dl.sharp`; VM interrupt `0x53` |
-| tests | `tests/sni.sh`, `tests/sni/` |
+| tests | `compiler/tests/sni.sh`, `compiler/tests/sni/` |
 
 ## 8. Compared with the JNI
 

@@ -324,12 +324,36 @@ def parse_identifier(p: parse_state) : _int64 {
             parse_type(p, identifier);
         }
         close_generic(p);
+    } else if(p.at(P_LESS) && generic_list_then_block(p)) {
+        // provide<clock> { ... }: the `()` of the call is missing (see report_call_without_parentheses)
+        p.advance();
+        parse_type(p, identifier);
+        while(p.accept(P_COMMA) == 1) {
+            parse_type(p, identifier);
+        }
+        close_generic(p);
+        report_call_without_parentheses(p, identifier);
     }
     return identifier;
 }
 
 /** see parse_identifier; the current token is the `<` */
 def generic_arguments_follow(p: parse_state) : _int64 {
+    ahead : _int64 = generic_list_length(p);
+    if(ahead < 0) { return 0; }
+    after : _int64 = p.peek(ahead);
+    // `twice<int>;` / `f(twice<int>)`: no comparison ends in `>` with nothing after
+    // it, so a name with type arguments used as a value is read as one (the backend
+    // then says what a generic function named as a value means, E0805)
+    return after == P_LPAREN || after == P_DOT || after == P_SAFE_DOT || after == P_FORCE_DOT
+        || after == P_SEMICOLON || after == P_RPAREN || after == P_COMMA;
+}
+
+/**
+ * The current token is a `<`: how many tokens the list `< ... >` is long when
+ * only what a type can contain stands in it; -1 when it is no list of types.
+ */
+def generic_list_length(p: parse_state) : _int64 {
     depth : _int64 = 0;
     ahead : _int64 = 0;
 
@@ -342,20 +366,43 @@ def generic_arguments_follow(p: parse_state) : _int64 {
         else if(kind != T_IDENTIFIER && kind != P_COMMA && kind != P_DOT && kind != P_HASH
                 && kind != P_QUESTION && kind != P_LBRACKET && kind != P_RBRACKET
                 && kind != P_LPAREN && kind != P_RPAREN && kind != K_NIL && !is_native_type(kind)) {
-            return 0;       // something no type contains
+            return 0 - 1;   // something no type contains
         }
 
         ahead++;
-        if(depth <= 0) {
-            after : _int64 = p.peek(ahead);
-            // `twice<int>;` / `f(twice<int>)`: no comparison ends in `>` with nothing after
-            // it, so a name with type arguments used as a value is read as one (the backend
-            // then says what a generic function named as a value means, E0805)
-            return after == P_LPAREN || after == P_DOT || after == P_SAFE_DOT || after == P_FORCE_DOT
-                || after == P_SEMICOLON || after == P_RPAREN || after == P_COMMA;
-        }
+        if(depth <= 0) { return ahead; }
     }
-    return 0;
+    return 0 - 1;
+}
+
+/**
+ * `provide<clock> { ... }`: a name, type arguments, and a block on the same
+ * line - a call whose `()` was left out. (`name { ... }` is a call without
+ * them; with type arguments the `()` is kept, or `a < b > { ... }` could not
+ * be told from two comparisons.)
+ */
+def generic_list_then_block(p: parse_state) : _int64 {
+    ahead : _int64 = generic_list_length(p);
+    if(ahead < 0 || p.peek(ahead) != P_LBRACE) { return 0; }
+    return p.same_line(p.position + ahead - 1, p.position + ahead);
+}
+
+/**
+ * E0101 for the above. The type arguments were read, the current token is
+ * the `{`; the statement goes on as the call it was meant to be, so only this
+ * is said. (Before, the `<` was read as "less than" and the message was about
+ * the first word inside the block: "expected a value, found the keyword `return`".)
+ */
+def report_call_without_parentheses(p: parse_state, identifier: _int64) {
+    first : _int64 = p.tree.tokens!![identifier];
+    written := new string(p.source, p.start_of(first), p.end_of(p.position - 1));
+    after : _int64 = p.end_of(p.position - 1);
+    d := p.report_at(p.position - 1, "E0101", "expected `()` after `" + written + "`", after, after + 1);
+    d.with_label("the `()` of the call belongs here");
+    d.with_note("a call with type arguments keeps its `()`, also when its only argument is the block that follows");
+    d.with_help("write `" + written + "() { ... }`");
+    d.with_repair("Add `()`", after, after, "()");
+    p.recovering = 0;
 }
 
 /**

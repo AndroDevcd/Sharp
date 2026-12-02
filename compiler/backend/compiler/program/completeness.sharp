@@ -69,6 +69,11 @@ def count_unknown_expressions(session: analysis_session) : unknown_count {
     for(i : _int64 = 0; i < functions.size(); i++) {
         function := functions.at(i);
         if(with_errors.has(function.unit.file)) { continue; }
+        // The text the compiler wrote for `mock<t>()` / `subject<t>()`: what it could not work
+        // out there follows from a mistake in the program's own declarations, and that is
+        // reported in the program's file (E0716: a function no mock can answer for), never in
+        // this text. So once the build has an error, nothing more is said about it.
+        if(function.unit.written_by_compiler == 1 && with_errors.count > 0) { continue; }
         if(function.bound_body != null) { count_in_statement(function.bound_body!!, counted); }
         if(function.bound_base_call != null) { count_in_expression(function.bound_base_call!!, counted); }
     }

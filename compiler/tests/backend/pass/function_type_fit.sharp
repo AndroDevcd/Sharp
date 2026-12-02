@@ -1,0 +1,48 @@
+mod app;
+
+import ( std.io )
+
+// Where a function value fits a function type that is not exactly its own
+// (what does not: fail/function_type_fit.sharp).
+
+class animal { tag : string = "animal"; }
+
+def hand_animal(f: (animal)(string)) : string { return f(new animal()); }
+def hand_maybe_animal(f: (animal?)(string)) : string { return f(null); }
+def want_maybe_text(f: (animal)(string?)) : string { return f(new animal()) ?: "null"; }
+def want_maybe_number(f: ()(_int64?)) : _int64 { return f() ?: 0 - 1; }
+def want_maybe_decimal(f: (_int64)(decimal?)) : decimal { return f(2) ?: 0 - 1; }
+def want_nothing(f: (animal)()) { f(new animal()); }
+
+def name_of(a: animal) : string { return a.tag; }
+def name_of_maybe(a: animal?) : string { if(a == null) { return "none"; } return a!!.tag; }
+def make_maybe_number() : _int64? { return 7; }
+
+def main() {
+    // ---- a parameter may take MORE than it is handed: `animal?` where an `animal` is passed
+    println(hand_animal(name_of));
+    println(hand_animal(name_of_maybe));
+    println(hand_animal({ a: animal? -> (string) return name_of_maybe(a); }));
+    println(hand_maybe_animal(name_of_maybe));
+    v : (animal)(string) = name_of_maybe;
+    w : (animal)(string) = { a: animal? -> (string) return name_of_maybe(a); };
+
+    // ---- a result may promise LESS than is asked: a `string` where a `string?` is read
+    println(want_maybe_text(name_of));
+    x : (animal)(string?) = name_of;
+
+    // ---- a number that may be null: only as itself - and a lambda without a
+    // written result returns what the function type says, so its number is given to it
+    println("" + want_maybe_number(make_maybe_number));
+    println("" + want_maybe_number { 5 });
+    println("" + want_maybe_number({ -> return 7; }));
+    println("" + want_maybe_number { null });
+    println("" + want_maybe_decimal { it * 1.5 });
+    y : ()(_int64?) = make_maybe_number;
+    z : ()(_int64?) = { -> return 3; };
+
+    // ---- a result nobody takes: any function with those parameters
+    want_nothing(name_of);
+    want_nothing(name_of_maybe);
+    want_nothing({ a: animal -> (string) return a.tag; });
+}

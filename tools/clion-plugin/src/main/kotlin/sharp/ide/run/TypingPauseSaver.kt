@@ -7,15 +7,18 @@
  *   focus, or after 15 seconds without a key press. In between, a mistake you just typed
  *   stays unmarked until you press Ctrl+S - which is exactly what an editor should not ask.
  *
- *   This closes the gap the simple way: when a Sharp file of the program has been edited and
- *   then left alone for a moment (the "typing pause", a setting; 3 seconds by default), the
- *   plugin saves it. The save is an ordinary save, so everything else follows as before:
- *   the file watcher sees it, waits its own short moment for more saves, and starts ONE run.
+ *   This closes the gap: when a Sharp file of the program has been edited and then left alone
+ *   for a moment (the "typing pause", a setting; 0.4 seconds by default), the program is checked
+ *   WITH THE TEXT OF THE EDITOR, which stays unsaved (AnalysisService hands the compiler the
+ *   unsaved texts; doc/ide.md 4.2):
  *
- *      type ... type ... (pause)  ->  save  ->  (wait after a save)  ->  compiler  ->  marks
+ *      type ... type ... (pause)  ->  compiler, on the text as it stands  ->  marks
  *
- *   It is NOT checking as you type: nothing runs while keys are being pressed, every new key
- *   press starts the pause again, and one run is never interrupted by the next (RunScheduler).
+ *   Nothing runs while keys are being pressed: every key press starts the pause again, and a
+ *   check that is still going for older text is ended (its answer would be out of date).
+ *
+ *   A Sharp older than 0.5.15 only reads files: for it the edited files are SAVED when the
+ *   pause is over, and the save starts the check as any save does.
  *
  *   A pause of 0 switches this off: then only the IDE's own saves and Ctrl+S start a check.
  *
@@ -61,11 +64,27 @@ class TypingPauseSaver(private val project: Project) : Disposable {
         val file = FileDocumentManager.getInstance().getFile(document) ?: return
         if (file.extension != "sharp" || !file.isInLocalFileSystem) return
         timer.cancelAllRequests()
-        timer.addRequest({ saveWhatWasEdited() }, pause)
+        timer.addRequest({ pauseIsOver() }, pause)
+    }
+
+    /** The pause is over: check the text as it stands, or - for a compiler that only reads files - save it. */
+    fun pauseIsOver() {
+        if (project.isDisposed) return
+        val service = AnalysisService.getInstance(project)
+        if (!service.checksUnsavedText()) {
+            saveWhatWasEdited()
+            return
+        }
+        val documents = FileDocumentManager.getInstance()
+        val edited = documents.unsavedDocuments.any { document ->
+            val file = documents.getFile(document)
+            file != null && file.isValid && file.extension == "sharp" && service.wantsRunFor(file.path)
+        }
+        if (edited) service.requestRun(RunReason.TYPING)
     }
 
     /**
-     * The pause is over: save every edited Sharp file that belongs to THIS project's program.
+     * Save every edited Sharp file that belongs to THIS project's program.
      * (Other unsaved files - a C++ file, a Sharp file of another project - are not ours to save.)
      */
     fun saveWhatWasEdited() {

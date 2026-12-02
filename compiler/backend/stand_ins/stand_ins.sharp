@@ -1,0 +1,147 @@
+mod backend.stand_ins;
+
+import (
+    std.io,
+    frontend.syntax.tree,
+    frontend.diagnostics,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system
+)
+
+/**
+ * mock<T>() AND subject<T>(...) - BUILT-INS THAT NEED A CLASS WRITTEN
+ *
+ *      store := mock<note_store>();            an object that stands in for a note_store
+ *      ride := subject<car>("red");            a real car, with every field it injects a mock
+ *
+ * Neither class exists in the program: the compiler writes it. That takes
+ * two things the compiler only has at different moments -
+ *
+ *      what T IS       its functions with their types, the classes above it,
+ *                      the fields it injects: known once the declarations
+ *                      of the whole program are worked out
+ *      a class for it  which must be a declaration of the program like any
+ *                      other BEFORE the declarations are worked out
+ *
+ * - so a program that asks for one is declared TWICE (main.sharp):
+ *
+ *   1. THE FIRST TIME, without the classes. The declaration stages run to
+ *      the point where every member has its type. Then, here, each ask is
+ *      looked up (stand_in_asks.sharp), and the classes are written out as
+ *      SOURCE TEXT from the declarations (mock_writer.sharp,
+ *      subject_writer.sharp), each a unit of its own in the module of its T.
+ *   2. THE SECOND TIME, with those units among the program's files: the
+ *      compile proper. When the analysis meets `mock<T>()` it finds the
+ *      class written for T by its name and calls its `mock_made`
+ *      (compiler/expressions/calls/stand_in_calls.sharp).
+ *
+ * A program that asks for neither is declared once, as ever: finding the
+ * asks reads the syntax trees and costs next to nothing.
+ *
+ * WHY THE CLASS IS TEXT, and not built in the compiler's typed tree by
+ * hand: written as text it goes through the same parser, the same checks
+ * and the same code generator as a class a person typed in, and those
+ * stages are not touched. What IS read from the typed side is everything
+ * the text says: which class T means, and every name and type in it,
+ * written with its module so that it means the same wherever it stands
+ * (stand_in_text.sharp).
+ *
+ *      E0717   a mock or a subject that cannot be written, with what
+ *              stands in the way: a function with type parameters, a
+ *              function that gives back a function value, a subject that is
+ *              no class or has no constructor to call
+ *
+ * (Java's Mockito makes the class while the program runs, with a proxy or
+ * rewritten bytecode; a Kotlin compiler plugin - KSP - writes it as source
+ * from the compiler's symbols, as here.)
+ */
+
+/** the units for everything the asks need; what cannot be written is reported to `problems` */
+def write_stand_ins(prog: sharp_program, asks: list<stand_in_ask>, problems: list<diagnostic>) : list<source_unit> {
+    written := new list<source_unit>();
+
+    // the mocks to write, the ask each is for, and - for a mock a subject's field needs - which field
+    mocks := new list<sharp_class>();
+    mock_asks := new list<stand_in_ask>();
+    mock_fields := new list<string>();
+
+    // the subjects first: their fields ask for mocks of their own
+    subjects := new list<sharp_class>();
+    fills_written := new list<sharp_class>();
+    for(i : _int64 = 0; i < asks.size(); i++) {
+        ask := asks.at(i);
+        if(ask.is_subject == 0) { continue; }
+        named : sharp_class? = class_asked_for(prog, ask);
+        if(named == null) { continue; }             // (said where the call is analysed)
+        declared : sharp_class = named!!.written;
+        if(declared.kind != D_CLASS) {
+            problems.add(error_at_node("E0717", "subject<...>() makes a CLASS, the one under test; `" + declared.name + "` is "
+                                       + kind_words(declared), ask.unit, ask.type_node)
+                .with_label("not a class")
+                .with_help("name the class that is tested; for a stand-in of `" + declared.name + "` write mock<" + declared.name + ">()"));
+            continue;
+        }
+        if(is_class_among(subjects, declared) == 1) { continue; }
+        subjects.add(declared);
+
+        wants := new subject_wants();
+        problem := new stand_in_problem();
+        units : list<source_unit>? = subject_units_for(prog, declared, fills_written, wants, problem);
+        if(units == null) {
+            problems.add(error_at_node("E0717", "subject<" + declared.name + ">() cannot be written: " + problem.why, ask.unit, ask.type_node)
+                .with_label("asked for here"));
+            continue;
+        }
+        for(k : _int64 = 0; k < units!!.size(); k++) { written.add(units!!.at(k)); }
+        for(k : _int64 = 0; k < wants.mocks.size(); k++) {
+            if(is_class_among(mocks, wants.mocks.at(k)) == 1) { continue; }
+            mocks.add(wants.mocks.at(k));
+            mock_asks.add(ask);
+            mock_fields.add(wants.fields.at(k));
+        }
+    }
+
+    for(i : _int64 = 0; i < asks.size(); i++) {
+        ask := asks.at(i);
+        if(ask.is_subject == 1) { continue; }
+        named : sharp_class? = class_asked_for(prog, ask);
+        if(named == null) { continue; }
+        declared : sharp_class = named!!.written;
+        if(declared.kind != D_CLASS && declared.kind != D_INTERFACE) { continue; }      // an enum: said where the call is analysed
+        if(is_class_among(mocks, declared) == 1) { continue; }
+        mocks.add(declared);
+        mock_asks.add(ask);
+        mock_fields.add("");
+    }
+
+    for(i : _int64 = 0; i < mocks.size(); i++) {
+        declared := mocks.at(i);
+        problem := new stand_in_problem();
+        unit : source_unit? = mock_unit_for(prog, declared, problem);
+        if(unit != null) {
+            written.add(unit!!);
+            continue;
+        }
+        ask := mock_asks.at(i);
+        message : string = "mock<" + declared.name + ">() cannot be written: " + problem.why;
+        if(mock_fields.at(i) != "") {
+            message = "this subject cannot be written: its field " + mock_fields.at(i) + ", and a mock cannot be written for that class\n" + problem.why;
+        }
+        d := error_at_node("E0717", message, ask.unit, ask.type_node).with_label("asked for here");
+        if(problem.function != null) {
+            d.with_related_place(place_of_node(problem.function!!.unit, problem.function!!.node, "`" + problem.function!!.name + "` is declared here"));
+            d.with_note("a mock of a class stands in for EVERY function code outside can call");
+            d.with_help("make `" + problem.function!!.name + "` private, or mock an interface the class implements");
+        }
+        problems.add(d);
+    }
+    return written;
+}
+
+/** "an interface", "an enum": what a declaration is, for a message */
+def kind_words(declared: sharp_class) : string {
+    if(declared.kind == D_INTERFACE) { return "an interface"; }
+    if(declared.kind == D_ENUM) { return "an enum"; }
+    return "a class";
+}

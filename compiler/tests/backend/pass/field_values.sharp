@@ -1,0 +1,86 @@
+mod app;
+
+import ( std.io )
+
+// Every way a field whose type cannot be null gets its value for certain,
+// and every field the rule leaves alone (what is refused: fail/field_values.sharp).
+
+class node { n : _int64 = 0; }
+component parts { factory { new node() } }
+
+class in_place { item : node = new node(); }
+class in_init { item : node; init { item = new node(); } in_init() { } in_init(n: _int64) { } }
+class in_every_constructor {
+    item : node;
+    in_every_constructor() { item = new node(); }
+    in_every_constructor(n: _int64) { self->item = new node(); println(item.n); }
+}
+class on_both_paths {
+    item : node;
+    on_both_paths(n: _int64) { if(n > 0) { item = new node(); } else { item = new node(); } }
+}
+class throws_instead {
+    item : node;
+    throws_instead(n: _int64) { if(n < 0) { throw new exception("no object is made"); } item = new node(); }
+}
+class through_try {
+    item : node;
+    through_try() { try { item = new node(); } catch(t: throwable) { item = new node(); } }
+}
+class in_finally {
+    item : node;
+    in_finally() { try { println("x"); } finally { item = new node(); } }
+}
+class once_in_a_do {
+    item : node;
+    once_in_a_do() { do { item = new node(); } while(false); }
+}
+class by_when {
+    item : node;
+    by_when(n: _int64) { when(n) { 1 -> { item = new node(); } else -> { item = new node(); } } }
+}
+// several constructors share a PRIVATE function of the class: what it assigns on every path counts
+class shared_set_up {
+    item : node;
+    cells : _int64[];
+    shared_set_up() { set_up(1); }
+    shared_set_up(n: _int64) { set_up(n); }
+    private def set_up(n: _int64) { item = new node(); cells = new _int64[n]; }
+}
+class conversion {
+    item : node;
+    conversion() { item = new node(); }
+    init(n: _int64) { item = new node(); }          // `init(x)` makes an object too
+}
+class statics {
+    static given_in_place : node = new node();
+    static in_block : node;
+    static init { in_block = new node(); }
+}
+class below base in_every_constructor {
+    own : node;
+    below() -> base(1) { own = new node(); }        // `-> base(...)` gives the base class's fields; `own` is this class's
+}
+
+// ---- left alone
+class left_alone {
+    maybe : node?;                  // may be null: starts as null
+    count : _int64;                 // a plain number starts at 0
+    on : bool;                      // ... false
+    name : string;                  // a string starts as ""
+    boxed : int;                    // a number class as int()
+    any : object;                   // `object` takes null without the mark
+    excuse later : node;            // `excuse`: set in another way
+    inject given : node;            // the component gives it
+}
+class holds<t> { item : t; holds(item: t) { self->item = item; } }
+
+global_node : node = new node();
+
+def main() {
+    a := new in_place(); b := new in_init(); c := new in_every_constructor(); d := new on_both_paths(1);
+    e := new throws_instead(1); f := new through_try(); g := new in_finally(); h := new once_in_a_do();
+    i := new by_when(1); j := new shared_set_up(); k := new conversion(); l := new below(); m := new left_alone();
+    n := new holds<node>(new node()); o := new holds<_int64>(3);
+    println("" + global_node.n + statics.in_block.n);
+}

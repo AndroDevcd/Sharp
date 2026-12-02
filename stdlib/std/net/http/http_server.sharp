@@ -151,7 +151,6 @@ class http_exchange {
         } catch(bad: json_exception) {
             throw new http_error(400, "the body is not json: " + bad.get_message());
         }
-        return json_value.of_null();
     }
 
     /** the json body as an object of t (json.sharp); http_error 400 when it does not fit */
@@ -162,7 +161,6 @@ class http_exchange {
         } catch(bad: json_exception) {
             throw new http_error(400, bad.get_message());
         }
-        return new t();
     }
 
     // ================================================================ the answer
@@ -274,8 +272,8 @@ class http_types {
 class http_route {
     method : string;
     parts : list<string>;
-    handler : (http_exchange)();
-    socket_handler : (web_socket)();
+    handler : (http_exchange)()?;           // what runs for a request; null for a websocket's route
+    socket_handler : (web_socket)()?;       // what runs for each websocket that connects; null for any other route
     is_socket : bool = false;
 
     http_route(method: string, parts: list<string>) {
@@ -490,7 +488,7 @@ class http_server {
                     if(head == null) { return; }
                     size : _int64 = 0;
                     for(i : _int64 = 0; i < sizeof(head!!.data); i++) {
-                        digit : _int64 = character.digit_value(head!!.data!![i], 16) as _int64;
+                        digit : _int64 = character.digit_value(head!!.data!![i], 16);
                         if(digit < 0) { break; }
                         size = size * 16 + digit;
                     }
@@ -531,7 +529,7 @@ class http_server {
                 guest.write(agreed.data!!, sizeof(agreed.data));
                 line.set_timeout(0);
                 live := web_socket.of_server(line);
-                run := wanted!!.socket_handler;
+                run := wanted!!.socket_handler!!;
                 try {
                     run(live);
                 } catch(problem: throwable) {
@@ -604,7 +602,7 @@ class http_server {
             same_method : bool = candidate.method == method || (is_get && candidate.method == "GET");
             if(!same_method) { other_method = true; continue; }
             candidate.fits(path, exchange);
-            run := candidate.handler;
+            run := candidate.handler!!;
             run(exchange);
             return;
         }

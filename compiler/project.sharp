@@ -182,9 +182,9 @@ def create_project() {
 
        // a first test: the tests folder has a main of its own, which the tests build starts at
        tests_file := new file(options.new_project_dir + "/tests/main_tests.sharp");
-       data = "mod main_tests;\n\nimport ( std.testing, main )\n\n"
+       data = "mod main_tests;\n\nimport (\n    std.testing,\n    main\n)\n\n"
             + "def main() {\n"
-            + "    tests(\"hello world\") {\n"
+            + "    tests(\"hello_world\") {\n"
             + "        test(\"the program greets the world\") {\n"
             + "            expect(greeting()).should_be(\"hello, world!\");\n"
             + "        };\n"
@@ -218,12 +218,49 @@ def run_program(executable: string) : _int64 {
     // the runtime is the one that is running this compiler (the compiler is a Sharp program):
     // it is there, it fits the program just written, and nothing has to be found on the PATH
     command := io_strings.shell_quote(runtime_path()) + " " + io_strings.shell_quote(executable);
+    if(options.coverage) {
+        // -coverage: the program runs on sdb, the debugger, which is the runtime with a hook before
+        // every instruction (debugger/coverage). It is installed beside the runtime.
+        debugger : string = runtime_folder() + (build.is_windows() ? "/sdb.exe" : "/sdb");
+        if(!new file(debugger).exists()) {
+            println("sharpc: -coverage needs sdb, the debugger, beside the runtime; there is none at " + debugger);
+            return 1;
+        }
+        folder : string = options.coverage_folder;
+        command = io_strings.shell_quote(debugger) + " -coverage";
+        if(options.compile_mode == compilation_mode.project_mode) {
+            // the report names files from the project's folder on, wherever the build was started
+            if(folder == "") { folder = options.project_dir + "/build/coverage"; }
+            command = command + " -coverage-root " + io_strings.shell_quote(options.project_dir);
+        }
+        if(folder != "") { command = command + " -coverage-out " + io_strings.shell_quote(folder); }
+        if(options.coverage_minimum != "") { command = command + " -coverage-min " + io_strings.shell_quote(options.coverage_minimum); }
+        command = command + " " + io_strings.shell_quote(executable);
+    }
+    else if(options.profile) {
+        // -profile: the same debugger, measuring where the time goes instead (debugger/profile)
+        debugger : string = runtime_folder() + (build.is_windows() ? "/sdb.exe" : "/sdb");
+        if(!new file(debugger).exists()) {
+            println("sharpc: -profile needs sdb, the debugger, beside the runtime; there is none at " + debugger);
+            return 1;
+        }
+        folder : string = options.profile_folder;
+        command = io_strings.shell_quote(debugger) + " -profile";
+        if(options.compile_mode == compilation_mode.project_mode) {
+            if(folder == "") { folder = options.project_dir + "/build/profile"; }
+            command = command + " -profile-root " + io_strings.shell_quote(options.project_dir);
+        }
+        if(folder != "") { command = command + " -profile-out " + io_strings.shell_quote(folder); }
+        command = command + " " + io_strings.shell_quote(executable);
+    }
     // the tests of a project, started for a person: which of them, when that was said
     if(options.tests) {
         foreach(which in options.tests_only) {
             command = command + " -test-only " + io_strings.shell_quote(which);
         }
     }
+    // -args: the program's own arguments, as they were written (one text that may hold several)
+    if(options.program_arguments != "") { command = command + " " + options.program_arguments; }
     // (Windows: cmd.exe takes the first and the last quote of a line off when the line starts
     //  with one - so the whole line is put into a pair of its own)
     if(build.is_windows()) { command = "\"" + command + "\""; }

@@ -16,7 +16,7 @@ tests/ide.sh runs the compiler and then this, once per case. The cases (doc/ide.
     bodies_both  bodies_for.txt lists one user file and one library file
     bodies_none   bodies_for.txt is empty
     bodies_auto   no bodies_for.txt: every file that is not a library file
-    suite_<name>  a program of the language's own test suite (tests/suite/cases): positions cut the right text out
+    suite_<name>  a file of the language's own test suite (tests/suite): positions cut the right text out
 
 Every check prints `FAIL <case>: what` and the script exits 1 when any failed.
 """
@@ -134,6 +134,13 @@ def common(case, run, output_text, sources):
             check(case, os.path.exists(where["file"]), what + " names a file that does not exist: " + where["file"])
             if os.path.exists(where["file"]):
                 check_place(case, editor_text(where["file"]), where, what)
+        # a repair (for the editor alone) lies in the diagnostic's own file and says what it does
+        for fix in d.get("fixes", []):
+            check(case, isinstance(fix["title"], str) and fix["title"] and isinstance(fix["text"], str),
+                  "a repair of %s has a missing part: %s" % (d["code"], fix))
+            if os.path.exists(d["file"]):
+                length = len(editor_text(d["file"])) // 2
+                check(case, 0 <= fix["from"] <= fix["to"] <= length, "a repair of %s is outside the file: %s" % (d["code"], fix))
 
 
 def check_place(case, units, where, what):
@@ -704,6 +711,157 @@ def case_bodies(case, run, output_text, sources, expected_names):
         if entry["bodies"]:
             check(case, os.path.exists(os.path.join(run.folder, entry["bodies"])), "the manifest names a missing file " + entry["bodies"])
 
+def apply_fix(units, fix):
+    """the file's text with one repair carried out"""
+    return cut(units, 0, fix["from"]) + fix["text"] + cut(units, fix["to"], len(units) // 2)
+
+
+def case_repairs(run, output_text, sources):
+    """mistakes with one obvious repair carry it as `fixes`; the others carry none"""
+    case = "repairs"
+    common(case, run, output_text, sources)
+    check(case, run.ide["level"] == "full", "level is %s" % run.ide["level"])
+    units = editor_text(sources[0])
+    seen = []
+    for d in run.diagnostics["diagnostics"]:
+        titles = [fix["title"] for fix in d.get("fixes", [])]
+        seen.append((d["code"], cut(units, d["from"], d["to"]), titles))
+        for fix in d.get("fixes", []):
+            # a name is replaced: the repair covers exactly the piece the diagnostic marks
+            check(case, (fix["from"], fix["to"]) == (d["from"], d["to"]), "the repair of %s does not cover the marked name" % d["code"])
+            check(case, fix["title"] == "Change to `%s`" % fix["text"], "title %r for the text %r" % (fix["title"], fix["text"]))
+    expected = [
+        ("E0303", "std.colections", ["Change to `std.collections`"]),
+        ("E0341", "square", []),
+        ("E0342", "aera", ["Change to `area`"]),
+        ("E0402", "secnd", ["Change to `second`"]),
+        ("E0301", "strng", ["Change to `string`"]),
+        ("E0400", "total", ["Change to `totl`"]),
+        ("E0400", "prinltn_count", []),
+    ]
+    check(case, seen == expected, "codes, marked text and repairs are %s" % seen)
+    check(case, not any(d.get("fixes") == [] for d in run.diagnostics["diagnostics"]), "a diagnostic without repairs must have no `fixes` field")
+    # the repairs are for the editor alone: nothing of them is printed
+    check(case, "Change to" not in output_text, "a repair's title was printed")
+    mended = units
+    for d in sorted(run.diagnostics["diagnostics"], key=lambda d: -d["from"]):
+        if d.get("fixes"):
+            mended = apply_fix(mended, d["fixes"][0]).encode("utf-16-le")
+    text = mended.decode("utf-16-le")
+    for line in ["    std.collections", "    override def area() : decimal {", "values.first + values.second;", "name : string = \"x\";", "println(\"\" + totl + name);"]:
+        check(case, line in text, "after the repairs the file has no %r" % line)
+    # a function declared without a body says so: what "implement members" in the editor starts from
+    modules = {m["name"]: m for m in run.declarations["modules"]}
+    classes = {c["name"]: c for c in modules["mended"]["classes"]}
+    area = [f for f in classes["shape"]["functions"] if f["name"] == "area"][0]
+    aera = [f for f in classes["square"]["functions"] if f["name"] == "aera"][0]
+    check(case, area.get("abstract") is True and "abstract" not in aera, "`abstract`: area %s, aera %s" % (area.get("abstract"), aera.get("abstract")))
+
+
+def case_bare(run, output_text, sources):
+    """a call with type arguments written without `()`, and a `;` left out: said clearly, with the repair"""
+    case = "bare"
+    common(case, run, output_text, sources)
+    check(case, run.ide["level"] == "syntax-errors", "level is %s" % run.ide["level"])
+    units = editor_text(sources[0])
+    diagnostics = run.diagnostics["diagnostics"]
+    found = [(d["code"], d["message"], [(f["title"], f["text"]) for f in d.get("fixes", [])]) for d in diagnostics]
+    expected = [
+        ("E0101", "expected `()` after `provide<counter>`", [("Add `()`", "()")]),
+        ("E0101", "expected `;` at the end of the declaration", [("Add `;`", ";")]),
+    ]
+    check(case, found == expected, "the diagnostics are %s" % found)
+    mended = units
+    for d in sorted(diagnostics, key=lambda d: -d["from"]):
+        for fix in d.get("fixes", []):
+            check(case, fix["from"] == fix["to"], "a repair that adds text must be an insertion: %s" % fix)
+            mended = apply_fix(mended, fix).encode("utf-16-le")
+    text = mended.decode("utf-16-le")
+    check(case, "provide<counter>() { return new counter(); };" in text and "made := new counter();\n" in text,
+          "after the repairs the file reads %r" % text[-140:])
+    check(case, "Add `" not in output_text, "a repair's title was printed")
+
+
+def case_components(run, output_text, sources):
+    """every `single` / `factory` is a definition; every `get`, `inject` and `provide` points at the one it means"""
+    case = "components"
+    common(case, run, output_text, sources)
+    check(case, run.ide["level"] == "full" and run.ide["errors"] == 0, "level %s, %d error(s)" % (run.ide["level"], run.ide["errors"]))
+    check_declaration_places(case, run, sources)
+    check_bodies(case, run, sources[0])
+    units = editor_text(sources[0])
+    index = run.file_index(sources[0])
+    lines = units.decode("utf-16-le").split("\n")
+
+    definitions = run.declarations["definitions"]
+    own = [(number, d) for number, d in enumerate(definitions) if d["file"] == index]
+    told = []
+    for number, d in own:
+        at = d["at"]
+        check(case, line_and_column(units, at[0]) == (at[2], at[3]), "the place of definition %d is %s" % (number, at))
+        told.append((cut(units, at[0], at[1]), d["kind"], d["replaceable"], type_entry(run, d["type"])["text"], d.get("component"), d.get("name")))
+    expected = [
+        ("single", "single", True, "clock", None, None),
+        ("factory", "factory", False, "engine", None, None),
+        ("single", "single", False, "logger", "tools", None),
+        ("factory", "factory", False, "logger", "tools", "fresh"),
+    ]
+    check(case, told == expected, "the definitions of the sample are %s" % told)
+
+    # each request: the word that asks, the line it is on, its kind, and WHICH of the sample's definitions answers
+    place_of = {number: position for position, (number, d) in enumerate(own)}
+    asked = set()
+    for start, end, kind, definition in run.bodies[index].get("requests", []):
+        line = lines[line_and_column(units, start)[0] - 1].strip()
+        asked.add((cut(units, start, end), line, kind, place_of.get(definition, definition)))
+    wanted = {
+        ("get", "factory { new engine(get()) }", 1, 0),
+        ("inject", "inject shared : engine;", 1, 1),
+        ("inject", "inject time : clock;", 1, 0),
+        ("inject", "inject(tools) log : logger;", 1, 2),
+        ("inject", "inject motor : engine;", 1, 1),
+        ("provide", "provide<clock>() { return new fixed_clock(10); };", 2, 0),
+        ("provide", "provide<service>() { return new service(); };", 2, -1),
+        ("get", "now := get<clock>();", 1, 0),
+        ("get", "named := get<logger>(\"fresh\");", 1, 3),
+    }
+    check(case, asked == wanted, "the requests are %s" % sorted(asked))
+
+    # the code inside a definition has uses like any other code: `engine` in `new engine(get())` is its constructor
+    in_definition = [u for u in run.bodies[index]["uses"]
+                     if lines[line_and_column(units, u[0])[0] - 1].strip() == "factory { new engine(get()) }"]
+    check(case, [(cut(units, u[0], u[1]), u[2]) for u in in_definition] == [("engine", 4)], "uses inside the definition: %s" % in_definition)
+    # a file with no request has no `requests` field at all
+    check(case, all("requests" not in body or body["requests"] for body in run.bodies.values()), "an empty `requests` list was written")
+
+
+def fnv1a(data):
+    """the fingerprint of the manifest: FNV-1a, 32 bits, eight lowercase hex digits (doc/ide.md 4.3)"""
+    value = 0x811C9DC5
+    for byte in data:
+        value = ((value ^ byte) * 0x01000193) & 0xFFFFFFFF
+    return "%08x" % value
+
+
+def case_unsaved(case, run, output_text, sources):
+    """unsaved.txt: the bytes of a program file are read from another file, and nothing else changes.
+    sources: the program file, the file whose bytes must have been read, "wrong" or "right" (what those bytes are)"""
+    program, read_from, kind = sources
+    with open(read_from, "rb") as handle:
+        data = handle.read()
+    entry = run.ide["files"][run.file_index(program)]
+    check(case, entry["path"] == program, "the manifest names the file %s" % entry["path"])
+    check(case, entry["size"] == len(data) and entry["hash"] == fnv1a(data),
+          "size and hash are %s, %s; the bytes read are %d, %s" % (entry["size"], entry["hash"], len(data), fnv1a(data)))
+    check(case, os.path.basename(read_from) not in output_text or read_from == program, "the file that holds the text is named in what is printed")
+    units = data.decode("utf-8").encode("utf-16-le")
+    found = [(d["code"], d["file"], cut(units, d["from"], d["to"])) for d in run.diagnostics["diagnostics"]]
+    if kind == "wrong":
+        check(case, found == [("E0400", program, "missing_here")], "the diagnostics are %s" % found)
+        check(case, program in output_text, "the message does not name the program's file")
+    else:
+        check(case, found == [] and run.ide["errors"] == 0, "the text is right, and yet: %s" % found)
+
 
 def main():
     case, folder, output_path, sources = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
@@ -722,6 +880,14 @@ def main():
         case_corners(run, output_text, sources)
     elif case == "odd":
         case_odd(run, output_text, sources)
+    elif case == "repairs":
+        case_repairs(run, output_text, sources)
+    elif case == "bare":
+        case_bare(run, output_text, sources)
+    elif case == "components":
+        case_components(run, output_text, sources)
+    elif case.startswith("unsaved_"):
+        case_unsaved(case, run, output_text, sources)
     elif case.startswith("suite_"):
         case_suite(case, run, output_text, sources)
     elif case == "bodies_both":

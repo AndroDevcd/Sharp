@@ -2,6 +2,7 @@ mod backend.types.program;
 
 import (
     std.io,
+    frontend.diagnostics,
     backend.types.declarations
 )
 
@@ -53,8 +54,31 @@ const MAIN_ARGS           : _int64 = 1;     // def main(args: string[])         
 const MAIN_NO_ARGS        : _int64 = 2;     // def main()                           (2)
 const MAIN_NO_ARGS_INT    : _int64 = 3;     // def main() : int                     (3)
 
+/**
+ * ANALYSIS THAT WAS LEFT FOR LATER
+ *
+ * A build that trusts the standard library does not analyse its bodies up
+ * front (`sharp_program.library_on_demand`). Code generation then asks for
+ * each declaration it keeps, the moment it keeps it:
+ *
+ *      settle(declared)    make `declared` what the full analysis would have left: its body
+ *                          or value analysed, its flow checked, what it uses recorded, the
+ *                          set-up lists of its class or module made
+ *      late_errors()       the errors that turned up (a library that is not sound after
+ *                          all): they are printed and the build stops
+ *
+ * The analysis stages implement it (backend/compiler/program/library_on_demand.sharp);
+ * it is an interface so that code generation need not know them.
+ */
+interface late_analysis {
+    def settle(declared: sharp_declaration);
+    def late_errors() : list<diagnostic>;
+}
+
 class analysed_program {
     prog : sharp_program;
+    late : late_analysis?;                  // set when bodies were left for later; null in a build that analysed everything
+    usage_stamp : _int64 = 0;               // the last stamp the use collector was given (usage/usage.sharp): each owner gets its own
 
     main_function : sharp_function?;        // the entry point; null when there is none
     main_form : _int64 = MAIN_NONE;         // MAIN_...: which of the four forms it has

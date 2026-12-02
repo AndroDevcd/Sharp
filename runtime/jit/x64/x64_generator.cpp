@@ -17,31 +17,7 @@ static_assert(sizeof(vm_cell) == 8, "x64 jit: a VM number is 8 bytes");
 namespace x64jit {
 
 int instruction_length(int op) {
-    switch(op) {
-        case Opcode::MOVI: case Opcode::IADD: case Opcode::ISUB: case Opcode::IMUL: case Opcode::DIDIV:
-        case Opcode::IMOD: case Opcode::NEWCLASS: case Opcode::MOVN: case Opcode::NEWCLASSARRAY:
-        case Opcode::IADDL: case Opcode::ISUBL: case Opcode::IMULL: case Opcode::DIDIVL: case Opcode::IMODL:
-        case Opcode::ISTORE: case Opcode::ISTOREL: case Opcode::SMOVR_4: case Opcode::ISADD: case Opcode::CMP:
-        case Opcode::IS: case Opcode::INVOKE_DELEGATE:
-        case Opcode::DIADD: case Opcode::DISUB: case Opcode::DIMUL: case Opcode::DIADDL: case Opcode::DISUBL:
-        case Opcode::DIMULL: case Opcode::DISADD: case Opcode::DISTORE: case Opcode::DISTOREL:
-        case Opcode::DMOVI: case Opcode::DCMP:
-        // the slot forms that jump: the target is the second word
-        case Opcode::JLT_S: case Opcode::JGT_S: case Opcode::JLE_S: case Opcode::JGE_S:
-        case Opcode::JEQ_S: case Opcode::JNE_S:
-        case Opcode::DJLT_S: case Opcode::DJGT_S: case Opcode::DJLE_S: case Opcode::DJGE_S:
-        case Opcode::DJEQ_S: case Opcode::DJNE_S:
-        case Opcode::JNZ_S: case Opcode::JZ_S: case Opcode::JNULL_S:
-        case Opcode::IADD_S: case Opcode::ISUB_S: case Opcode::IMUL_S:
-        case Opcode::IAND_S: case Opcode::IOR_S: case Opcode::IXOR_S: case Opcode::ISHL_S: case Opcode::ISHR_S:
-        case Opcode::JLT_K: case Opcode::JGT_K: case Opcode::JLE_K: case Opcode::JGE_K:
-        case Opcode::JEQ_K: case Opcode::JNE_K:
-        case Opcode::DJLT_K: case Opcode::DJGT_K: case Opcode::DJLE_K: case Opcode::DJGE_K:
-        case Opcode::DJEQ_K: case Opcode::DJNE_K:
-            return 2;
-        default:
-            return 1;
-    }
+    return ::instruction_length(op);     // the one list: opcode/opcode.h
 }
 
 uint64_t bits_of(double value) {

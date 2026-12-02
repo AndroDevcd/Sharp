@@ -178,6 +178,70 @@ class SharpIntelligenceInEditorTest : BasePlatformTestCase() {
         assertTrue(offered.isEmpty() || offered.contains(name))
     }
 
+    // ---------------------------------------------------------------- the import a name is missing (Alt+Enter)
+
+    /** A class name that one module the file does not import declares, or (`several`) any name more than one declares; with those modules. */
+    private fun classElsewhere(loaded: IndexFixture.Loaded, several: Boolean): Pair<String, List<String>>? {
+        val scope = loaded.view().lookup.scopeFor(loaded.file, saved)
+        fun open(d: sharp.ide.index.Declaration) = !d.hasFlag("private") && !d.hasFlag("local")
+        fun names(m: sharp.ide.index.ModuleInfo) = (m.classes + m.aliases + m.functions + m.globals).filter(::open).map { it.name }.toSet()
+        val seen = scope.modules.flatMap { loaded.index.modules[it]?.let(::names) ?: emptySet() }.toSet()
+        val byName = HashMap<String, MutableList<String>>()
+        for ((module, info) in loaded.index.modules) {
+            if (module.isEmpty() || module in scope.modules) continue
+            for (n in names(info)) if (n !in seen && !saved.contains(n)) byName.getOrPut(n) { ArrayList() }.add(module)
+        }
+        return byName.entries
+            .filter { (n, modules) -> (modules.size > 1) == several && (several || modules.all { m -> loaded.index.modules[m]!!.classes.any { it.name == n && it.kind == "class" } }) }
+            .minByOrNull { it.key }?.let { it.key to it.value.sorted() }
+    }
+
+    /** Types `code` before `return count;` with the caret inside the last name of it. */
+    private fun typeName(code: String) {
+        WriteCommandAction.runWriteCommandAction(project) { myFixture.editor.document.insertString(myFixture.editor.caretModel.offset, code) }
+        myFixture.editor.caretModel.moveToOffset(myFixture.editor.caretModel.offset + code.length - 1)
+        com.intellij.psi.PsiDocumentManager.getInstance(project).commitAllDocuments()
+    }
+
+    private fun importOffers(): List<com.intellij.codeInsight.intention.IntentionAction> =
+        myFixture.availableIntentions.filter { it.familyName == sharp.ide.imports.SharpAddImportIntention.FAMILY }
+
+    fun testAltEnterOnANameOfAnotherModuleAddsItsImportOneModuleOnALine() {
+        val loaded = open(typed("")) ?: return
+        val (name, modules) = classElsewhere(loaded, several = false)!!
+        typeName("n := new $name")
+        val offer = importOffers().single()
+        assertEquals("Import module `${modules.single()}`", offer.text)
+        myFixture.launchAction(offer)
+        val text = myFixture.editor.document.text
+        assertTrue(text.lines().take(8).toString(), text.contains("import (\n    std.io,\n    ${modules.single()}\n)"))
+        assertTrue("the name is still where it was typed", text.contains("n := new $name"))
+        assertTrue("imported now: nothing more to offer", importOffers().isEmpty())
+    }
+
+    fun testSeveralModulesWithTheNameAskWhichOne() {
+        val loaded = open(typed("")) ?: return
+        val (name, modules) = classElsewhere(loaded, several = true)!!
+        typeName("$name;")
+        val offer = importOffers().single()
+        assertEquals("Import `$name` from...", offer.text)
+        var asked: List<String>? = null
+        sharp.ide.imports.SharpAddImportIntention.chooseInTests = { offered -> asked = offered; offered.last() }
+        try {
+            myFixture.launchAction(offer)
+        } finally {
+            sharp.ide.imports.SharpAddImportIntention.chooseInTests = null
+        }
+        assertEquals(modules, asked)
+        assertTrue(myFixture.editor.document.text.contains("import (\n    std.io,\n    ${modules.last()}\n)"))
+    }
+
+    fun testNoImportIsOfferedForANameTheFileSees() {
+        open(typed(""))
+        typeName("n := new book")
+        assertTrue(importOffers().isEmpty())
+    }
+
     fun testModuleNamesInAnImportList() {
         open("mod shop;\n\nimport ( std.<caret>")
         val offered = complete()

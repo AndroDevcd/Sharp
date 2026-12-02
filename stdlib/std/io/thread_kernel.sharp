@@ -11,12 +11,12 @@ def _srt_thread_start() {
     result := 1;
 
     try {
-        result = curr?.get_main_method()(vm.thread_args());
+        result = curr.get_main_method()(vm.thread_args());
     } catch(e: throwable) {
-        if(curr?.get_exception_handler() != null) {
-            curr?.get_exception_handler()?.uncaught_exception(e);
+        if(curr.get_exception_handler() != null) {
+            curr.get_exception_handler()?.uncaught_exception(e);
         } else {
-            curr?.set_finished(result);
+            curr.set_finished(result);
             throw e;
         }
     }

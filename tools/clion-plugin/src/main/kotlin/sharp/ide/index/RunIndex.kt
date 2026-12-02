@@ -23,7 +23,12 @@ class RunIndex(
     val classesById: Map<String, ClassInfo>,
     val declarations: Map<Pair<Int, Int>, Declaration>,
     private val bodies: Map<Int, FileBodies>,
+    /** Every `single { }` / `factory { }` of the program's components, by its number (doc/ide.md 4.6). */
+    val definitions: List<DefinitionInfo> = emptyList(),
 ) {
+    /** Does this run say which functions are abstract (a compiler from 0.5.15 on)? */
+    val marksAbstract: Boolean by lazy { allClasses.any { c -> c.functions.any { it.isAbstract } } }
+
     /** File number by the path the compiler used. */
     val fileByPath: Map<String, Int> = files.withIndex().associate { it.value.path to it.index }
 

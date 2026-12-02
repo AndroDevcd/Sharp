@@ -106,14 +106,15 @@ class SharpConfigurable(private val project: Project) :
                 row("Time limit (seconds):") {
                     textField().columns(COLUMNS_MEDIUM).bindIntText(appState::timeoutSeconds)
                 }
-                row("Save after a pause in typing (milliseconds):") {
+                row("Check after a pause in typing (milliseconds):") {
                     textField().columns(COLUMNS_MEDIUM)
-                        .comment("An edited Sharp file is saved this long after the last key press, which starts a check. 0: only Ctrl+S and the IDE's own saves do.")
+                        .comment("The text is checked this long after the last key press, as it stands in the editor, without saving it " +
+                            "(a Sharp older than " + sharp.ide.toolchain.SharpToolchains.FIRST_WITH_UNSAVED_TEXT + " has the file saved first). 0: only Ctrl+S and the IDE's own saves start a check.")
                         .bindIntText(appState::typingPauseMillis)
                 }
                 row("Wait after a save (milliseconds):") {
                     textField().columns(COLUMNS_MEDIUM)
-                        .comment("Added to the pause above: several saves close together become one check.")
+                        .comment("Several saves close together become one check.")
                         .bindIntText(appState::debounceMillis)
                 }
             }

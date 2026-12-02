@@ -49,6 +49,7 @@ static const interrupt_row interrupt_rows[] = {
     { OP_PRINT_BYTES,           "print_bytes",          op_print_bytes },
     { OP_WHOLE_TEXT,            "whole_text",           op_whole_text },
     { OP_KBHIT,                 "kbhit",                op_kbhit },
+    { OP_CONSOLE_COLORS,        "console_colors",       op_console_colors },
     { OP_STRTOD,                "strtod",               op_strtod },
     { OP_STRTOL,                "strtol",               op_strtol },
 
@@ -160,6 +161,22 @@ static const interrupt_row interrupt_rows[] = {
     { OP_REFLECT_PUT,           "reflect_put",          op_reflect_put },
     { OP_REFLECT_SPREAD,        "reflect_spread",       op_reflect_spread },
     { OP_REFLECT_BOX,           "reflect_box",          op_reflect_box },
+
+    // ---- atomics.cpp
+    { OP_ATOMIC_NUMBER,         "atomic_number",        op_atomic_number },
+    { OP_ATOMIC_REFERENCE,      "atomic_reference",     op_atomic_reference },
+
+    // ---- text_numbers.cpp
+    { OP_TEXT_PLUS_WHOLE,       "text_plus_whole",      op_text_plus_whole },
+    { OP_TEXT_PLUS_DECIMAL,     "text_plus_decimal",    op_text_plus_decimal },
+    { OP_PARSE_WHOLE,           "parse_whole",          op_parse_whole },
+
+    // ---- text_bytes.cpp
+    { OP_TEXT_SAME,             "text_same",            op_text_same },
+    { OP_TEXT_FIND_CHAR,        "text_find_char",       op_text_find_char },
+    { OP_TEXT_FIND_TEXT,        "text_find_text",       op_text_find_text },
+    { OP_TEXT_HASH,             "text_hash",            op_text_hash },
+    { OP_TEXT_CASE,             "text_case",            op_text_case },
 };
 
 //

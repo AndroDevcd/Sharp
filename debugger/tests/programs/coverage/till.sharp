@@ -1,0 +1,44 @@
+mod shop;
+
+/**
+ * The program a coverage run is tested on (debugger/tests/run.sh, step 4).
+ * THE LINE NUMBERS ARE WHAT THE TEST EXPECTS: change this file and the
+ * expected lines there change with it.
+ *
+ *      run by the tests        the fields, add (but not its throw), discounted (but not
+ *                              its two early returns)
+ *      never called            receipt, tax_of: in the program only when it is built
+ *                              for coverage
+ */
+class till {
+    total : _int64 = 0;
+    items : _int64 = 0;
+
+    def add(price: _int64) {
+        if(price < 0) {
+            throw new exception("a price cannot be negative");
+        }
+        total += price;
+        items++;
+    }
+
+    def discounted(percent: _int64) : _int64 {
+        if(percent <= 0) {
+            return total;
+        }
+        if(percent >= 100) {
+            return 0;
+        }
+        return total - (total * percent) / 100;
+    }
+
+    def receipt() : string {
+        text : string = "items: " + items;
+        text = text + ", total: " + total;
+        return text;
+    }
+}
+
+def tax_of(amount: _int64) : _int64 {
+    return amount / 5;
+}

@@ -1,0 +1,26 @@
+mod suite.library.testing.edge_shop;
+
+import ( std.testing, std.di )
+
+/**
+ * One of two modules that each declare a class named `edge_gateway` (the
+ * other: edge_bank.sharp; a third is in subject_edges.sharp itself). Which
+ * one a mock<...>() or an injected field means is what subject_edges.sharp
+ * checks.
+ */
+
+class edge_gateway {
+    def where() : string { return "the shop's gateway"; }
+    def charge(amount: _int64) : bool { return true; }
+}
+
+/** injects `edge_gateway` by its plain name: in THIS file that is the shop's */
+class shop_till {
+    inject pay : edge_gateway;
+    def sell(amount: _int64) : bool { return pay.charge(amount); }
+    def pays_through() : string { return pay.where(); }
+}
+
+component edge_shop_parts {
+    factory { new edge_gateway() }
+}

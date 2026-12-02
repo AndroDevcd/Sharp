@@ -322,7 +322,9 @@ class hash_map<k base _object_, v base _object_> {
     class entry<k, v> {
         protected key: k;
         protected value: v?;
-        protected next: entry<k, v?>;
+        // (null at the end of a chain - the map's own code tests for it; written without the `?`
+        //  like the bucket array and every `item` that walks a chain, hence `excuse`)
+        protected excuse next: entry<k, v?>;
         /** key.hash(), kept so growing the table does not hash again and a search compares numbers first */
         protected code : _int64 = 0;
 

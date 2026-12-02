@@ -10,15 +10,18 @@ mod std.testing;
  *      expect(user.name).should_be("Ada");                    // text
  *      expect(message).should_contain("not found");
  *
- *      expect_true(basket.is_empty());                 // yes / no (also 1 / 0)
+ *      expect(basket.is_empty());                             // yes / no: checked at once
+ *      expect(clock.now_ms() == 10);
  *      expect_false(list.contains(gone));
+ *      expect(a == b, "the very same object");                // ... with words of your own
  *
  *      expect_same(a, b);                              // the very same object
  *      expect_null(found);
  *      expect_not_null(found);
  *
- * expect(...) gives back an object that knows the value; the function called
- * on it says what the value should be. When it is not, the check throws a
+ * expect(number) and expect(text) give back an object that knows the value;
+ * the function called on it says what the value should be. expect(yes / no)
+ * needs no second word: it must be true. When a check does not hold it throws a
  * test_failure whose message has both sides:
  *
  *      expected 3
@@ -44,17 +47,127 @@ def expect(value: string) : text_check {
     return new text_check(value);
 }
 
-/** the condition must hold (true, or any number that is not 0) */
-def expect_true(condition: decimal) {
-    if(condition == 0) {
-        throw new test_failure("expected true (or a number that is not 0)\nbut was  false (0)");
+/**
+ * The condition must hold: expect(basket.is_empty()); expect(a == b);
+ * Checked at once - there is no should_... after it. A comparison of two
+ * numbers, two bools or two texts shows both sides when it fails
+ * (expect_compared below); any other condition can only say it was false.
+ */
+def expect(condition: bool) {
+    if(!condition) {
+        throw new test_failure("expected true\nbut was  false");
     }
 }
 
-/** the condition must not hold (false, or 0) */
-def expect_false(condition: decimal) {
-    if(condition != 0) {
-        throw new test_failure("expected false (0)\nbut was  true (" + condition + ")");
+/**
+ * NOT WRITTEN BY HAND: what the compiler calls for `expect(a == b)` - and
+ * for != < <= > >= - when the two sides are numbers, bools or texts, so that
+ * a failure can show both:
+ *
+ *      expect(basket.count() == 3);
+ *
+ *      expected left == right
+ *      left:   2
+ *      right:  3
+ *
+ * `operation`: 1 ==, 2 !=, 3 <, 4 <=, 5 >, 6 >=.
+ *
+ * One function for each way two numbers are compared - two whole numbers,
+ * two unsigned 64-bit ones, two decimals - and the compiler hands the two
+ * sides over as the plain comparison would take them. So the verdict here is
+ * always the plain comparison's, and a whole number is compared and shown
+ * as a whole number however large it is (never through a decimal, which
+ * holds a whole number exactly only up to 2^53).
+ */
+def expect_compared(left: _int64, right: _int64, operation: _int64) {
+    held : bool = false;
+    if(operation == 1) { held = left == right; }
+    else if(operation == 2) { held = left != right; }
+    else if(operation == 3) { held = left < right; }
+    else if(operation == 4) { held = left <= right; }
+    else if(operation == 5) { held = left > right; }
+    else if(operation == 6) { held = left >= right; }
+    if(!held) { throw new test_failure(compared_message(operation, "" + left, "" + right)); }
+}
+
+def expect_compared(left: _uint64, right: _uint64, operation: _int64) {
+    held : bool = false;
+    if(operation == 1) { held = left == right; }
+    else if(operation == 2) { held = left != right; }
+    else if(operation == 3) { held = left < right; }
+    else if(operation == 4) { held = left <= right; }
+    else if(operation == 5) { held = left > right; }
+    else if(operation == 6) { held = left >= right; }
+    if(!held) { throw new test_failure(compared_message(operation, "" + left, "" + right)); }
+}
+
+def expect_compared(left: decimal, right: decimal, operation: _int64) {
+    held : bool = false;
+    if(operation == 1) { held = left == right; }
+    else if(operation == 2) { held = left != right; }
+    else if(operation == 3) { held = left < right; }
+    else if(operation == 4) { held = left <= right; }
+    else if(operation == 5) { held = left > right; }
+    else if(operation == 6) { held = left >= right; }
+    if(!held) { throw new test_failure(compared_message(operation, "" + left, "" + right)); }
+}
+
+def expect_compared(left: bool, right: bool, operation: _int64) {
+    held : bool = left == right;
+    if(operation == 2) { held = left != right; }
+    if(!held) { throw new test_failure(compared_message(operation, truth_word(left), truth_word(right))); }
+}
+
+def expect_compared(left: string, right: string?, operation: _int64) {
+    held : bool = left == right;
+    if(operation == 2) { held = left != right; }
+    if(held) { return; }
+    if(right == null) { throw new test_failure(compared_message(operation, "\"" + left + "\"", "null")); }
+    throw new test_failure(compared_message(operation, "\"" + left + "\"", "\"" + right!! + "\""));
+}
+
+local def truth_word(value: bool) : string {
+    if(value) { return "true"; }
+    return "false";
+}
+
+local def comparison_sign(operation: _int64) : string {
+    if(operation == 2) { return "!="; }
+    if(operation == 3) { return "<"; }
+    if(operation == 4) { return "<="; }
+    if(operation == 5) { return ">"; }
+    if(operation == 6) { return ">="; }
+    return "==";
+}
+
+local def compared_message(operation: _int64, left: string, right: string) : string {
+    return "expected left " + comparison_sign(operation) + " right\nleft:   " + left + "\nright:  " + right;
+}
+
+/** ... with words of your own in front of a failure, for a test that checks several things: expect(a == b, "the same object"); */
+def expect(condition: bool, what: string) {
+    if(!condition) {
+        throw new test_failure(what + "\nexpected true\nbut was  false");
+    }
+}
+
+/** the condition must hold (the same as expect(condition)) */
+def expect_true(condition: bool) {
+    if(!condition) {
+        throw new test_failure("expected true\nbut was  false");
+    }
+}
+
+/** the condition must not hold */
+def expect_false(condition: bool) {
+    if(condition) {
+        throw new test_failure("expected false\nbut was  true");
+    }
+}
+
+def expect_false(condition: bool, what: string) {
+    if(condition) {
+        throw new test_failure(what + "\nexpected false\nbut was  true");
     }
 }
 
@@ -185,15 +298,15 @@ stable class text_check {
     }
 
     /** where `piece` first appears in the text, or -1 */
-    private def find(piece: string) : decimal {
-        length : decimal = value.size();
-        wide : decimal = piece.size();
-        for(at : decimal = 0; at + wide <= length; at++) {
-            same : decimal = 1;
-            for(i : decimal = 0; i < wide && same == 1; i++) {
-                if(value.at(at + i).value != piece.at(i).value) { same = 0; }
+    private def find(piece: string) : _int64 {
+        length : _int64 = value.size();
+        wide : _int64 = piece.size();
+        for(at : _int64 = 0; at + wide <= length; at++) {
+            same : bool = true;
+            for(i : _int64 = 0; i < wide && same; i++) {
+                if(value.at(at + i).value != piece.at(i).value) { same = false; }
             }
-            if(same == 1) { return at; }
+            if(same) { return at; }
         }
         return 0 - 1;
     }

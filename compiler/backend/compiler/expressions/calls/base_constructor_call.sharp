@@ -42,6 +42,7 @@ import (
  *
  *      E0509   no constructor of the base class takes the arguments
  *      E0503   several fit equally well
+ *      E0700   the constructor that takes them is `private` (E0701: `protected`, in another module's class that is not below)
  *
  *      C++ comparison: `compile_function` in
  *      compiler/functions/function_compiler.cpp ("could not resolve base
@@ -75,6 +76,7 @@ def bind_base_constructor_call(context: analysis_context, function: sharp_functi
     }
 
     chosen : call_candidate = result.best!!;
+    check_function_access(context, chosen.function, node);      // a `private` constructor is the base class's alone (E0700)
     call := new bound_call(context.unit, node, chosen.function, null, context.session.types.nil_type);
     for(i : _int64 = 0; i < arguments.size(); i++) {
         argument := arguments.at(i);

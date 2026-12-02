@@ -1,0 +1,121 @@
+mod backend.compiler.expressions.calls;
+
+import (
+    std.io,
+    frontend.lexer,
+    frontend.syntax.tree,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system,
+    backend.types.typed_tree,
+    backend.compiler.context,
+    backend.compiler.conversions,
+    backend.compiler.overloads,
+    backend.compiler.expressions,
+    backend.compiler.expressions.arithmetic
+)
+
+/**
+ * `expect(a == b)` OF std.testing SHOWS BOTH SIDES WHEN IT FAILS
+ *
+ *      expect(basket.count() == 3);
+ *
+ * As written, `expect` is handed one bool: when it is false, all it can say
+ * is "expected true, but was false". The two sides were known a moment
+ * before, and they are what the reader wants:
+ *
+ *      expected left == right
+ *      left:   2
+ *      right:  3
+ *
+ * So a call of std.testing's `expect(condition: bool)` whose condition is a
+ * comparison of two numbers, two bools or two texts (== != < <= > >=) is
+ * bound as a call of the library's `expect_compared(left, right, operation)`
+ * instead, which makes the same comparison and has both sides for its
+ * message. The two sides are the ones already analysed: nothing is analysed
+ * or run twice.
+ *
+ * Two numbers are handed over as the plain comparison takes them, so that
+ * the library's verdict is the plain comparison's: two whole numbers as
+ * `_int64` (two `_uint64` as they are), and as `decimal` only when the
+ * comparison itself is one of decimals (either side is one). A whole number
+ * never goes through a decimal: two different `_int64` past 2^53 would be
+ * the same decimal.
+ *
+ * Every other condition - a call, `a && b`, a comparison of objects, of a
+ * value with null - stays the call it was written as. So does a comparison
+ * the library has no `expect_compared` for.
+ */
+
+/** the numbers `expect_compared` knows the comparisons by (std.testing, expect.sharp) */
+const COMPARED_EQUAL     : _int64 = 1;
+const COMPARED_NOT_EQUAL : _int64 = 2;
+const COMPARED_LESS      : _int64 = 3;
+const COMPARED_AT_MOST   : _int64 = 4;
+const COMPARED_GREATER   : _int64 = 5;
+const COMPARED_AT_LEAST  : _int64 = 6;
+
+/** the number of a comparison written with that token; 0 for anything else */
+def comparison_number(operation: _int64) : _int64 {
+    if(operation == P_EQEQ) { return COMPARED_EQUAL; }
+    if(operation == P_NOTEQ) { return COMPARED_NOT_EQUAL; }
+    if(operation == P_LESS) { return COMPARED_LESS; }
+    if(operation == P_LTE) { return COMPARED_AT_MOST; }
+    if(operation == P_GREATER) { return COMPARED_GREATER; }
+    if(operation == P_GTE) { return COMPARED_AT_LEAST; }
+    return 0;
+}
+
+/**
+ * `made` when it is not such a call; else the call of `expect_compared` that
+ * takes its place.
+ *
+ * @param made  what the call at `node` was bound as
+ */
+def expect_with_both_sides(context: analysis_context, node: _int64, callee_node: _int64, made: bound_expression) : bound_expression {
+    if(made.kind != BX_CALL) { return made; }
+    call := made as bound_call;
+    function : sharp_function = call.function;
+    if(function.name != "expect" || function.owner != null || function.module.name != "std.testing") { return made; }
+    if(call.arguments == null || call.arguments!!.size() != 1) { return made; }
+
+    condition : bound_expression = call.arguments!!.at(0);
+    left : bound_expression? = null;
+    right : bound_expression? = null;
+    number : _int64 = 0;
+    if(condition.kind == BX_BINARY) {
+        // two numbers (or bools); not two objects, not a test for null
+        compared := condition as bound_binary;
+        if(compared.operands != OPERANDS_INTEGER && compared.operands != OPERANDS_DECIMAL) { return made; }
+        number = comparison_number(compared.operation);
+        left = compared.left;
+        right = compared.right;
+        if(number != 0 && !left!!.type.is_boolean()) {
+            types : type_table = context.session.types;
+            as_type : resolved_type = types.int64;
+            if(compared.operands == OPERANDS_DECIMAL) { as_type = types.decimal_type; }
+            else if(left!!.type == types.uint64 && right!!.type == types.uint64) { as_type = types.uint64; }
+            left = convert(context, left!!, as_type, "a side of the comparison");
+            right = convert(context, right!!, as_type, "a side of the comparison");
+        }
+    } else if(condition.kind == BX_CALL) {
+        // an object's own `==` or `!=`: a text's (the library has an expect_compared for no other)
+        through := condition as bound_call;
+        if(through.written_as != AS_OPERATOR || through.on == null || through.arguments == null || through.arguments!!.size() != 1) { return made; }
+        if(through.function.name == "operator==") { number = COMPARED_EQUAL; }
+        else if(through.function.name == "operator!=") { number = COMPARED_NOT_EQUAL; }
+        left = through.on;
+        right = through.arguments!!.at(0);
+    }
+    if(number == 0 || left == null || right == null) { return made; }
+
+    arguments := new list<call_argument>();
+    arguments.add(new call_argument(left!!, left!!.node));
+    arguments.add(new call_argument(right!!, right!!.node));
+    arguments.add(new call_argument(whole_literal(context, node, number), node));
+    library := new list<sharp_module>();
+    library.add(function.module);
+    shown := call_in_modules(context, library, "expect_compared", arguments, null, node, callee_node, new call_search());
+    if(shown == null) { return made; }
+    return shown!!;
+}

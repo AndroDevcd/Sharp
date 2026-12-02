@@ -50,5 +50,7 @@ def analyse_not_null(context: analysis_context, node: _int64) : bound_expression
         report(context, d);
         return value;
     }
+    // a number that may be null: its number is read out of what carries it (and null throws there)
+    if(type.is_nullable_number()) { return number_of_nullable(context, value); }
     return new bound_not_null(context.unit, node, value, type.as_non_null());
 }

@@ -1,0 +1,140 @@
+mod backend.ide.bodies;
+
+import (
+    std.io,
+    frontend.syntax.tree,
+    backend.ide.files,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system,
+    backend.types.typed_tree,
+    backend.types.typed_tree.statements
+)
+
+/**
+ * THE TABLE OF REQUESTS: which component definition a `get` or `inject` receives
+ *
+ *      component { single { new database("main") } }       definition 0 of the program
+ *
+ *      db := get<database>();          a request, answered by definition 0
+ *      inject db : database;           the same, on a field, a global or a local
+ *      provide<database>() { ... }     a test puts its own object in the place of definition 0
+ *
+ * The compiler tied each request to its definition when it analysed the code
+ * (backend/compiler/components); the editor draws a mark beside the request
+ * that jumps to the definition, and one beside the definition that lists who
+ * asks. One entry per request,
+ *
+ *      [ from, to, kind, definition ]
+ *
+ *      from, to     the word that asks: `get`, `inject`, `provide`
+ *      kind         1 it receives the definition's value   2 a test's `provide<t>()` replaces it
+ *      definition   the definition's number in `definitions` of declarations.json
+ *                   (`definitions_in_order`, sharp_component.sharp); -1 when none answers
+ *
+ * WHAT IS FOUND WHERE
+ *
+ *      get<t>()            a `bound_get_component` in a typed tree: it names its definition
+ *      inject x : t;       a local: the declaration statement (`injected_from`); a field or
+ *                          global: the field itself. One nothing answers (E0906) is written with -1
+ *      provide<t>()        a call of std.testing's `provide`: the definition without a name
+ *                          that provides exactly `t`, which is what the library looks for when
+ *                          the test runs
+ *
+ * A `get` that nothing answers is an error node in the typed tree like any
+ * other mistake, so it has no entry: the message is on it already.
+ */
+
+/** one entry; a second one starting at the same place is dropped (the instances of a generic class share their text) */
+def add_request(bodies: file_bodies, token: _int64, kind: _int64, definition: _int64) {
+    if(token < 0) { return; }
+    table := bodies.file.unit.parsed!!.table;
+    from_byte : _int64 = table.starts!![token];
+    for(i : _int64 = 0; i < bodies.request_count; i++) {
+        if(bodies.request_data[i * 4] == from_byte) { return; }
+    }
+    if(bodies.request_count * 4 + 4 > sizeof(bodies.request_data)) {
+        bigger := new _int32[sizeof(bodies.request_data) * 2];
+        memcopy(bodies.request_data, bigger, 0, 0, bodies.request_count * 4);
+        bodies.request_data = bigger;
+    }
+    at : _int64 = bodies.request_count * 4;
+    bodies.request_data[at] = from_byte;
+    bodies.request_data[at + 1] = table.ends!![token];
+    bodies.request_data[at + 2] = kind;
+    bodies.request_data[at + 3] = definition;
+    bodies.request_count++;
+}
+
+/** the number of a definition in `definitions`; -1 for none */
+def number_of_definition(walker: use_walker, definition: type_definition?) : _int64 {
+    if(definition == null) { return 0 - 1; }
+    for(i : _int64 = 0; i < walker.definitions.size(); i++) {
+        if(walker.definitions.at(i) == definition!!) { return i; }
+    }
+    return 0 - 1;
+}
+
+/** an expression that asks: `get<t>()`, or a test's `provide<t>()` */
+def add_expression_request(walker: use_walker, bodies: file_bodies, expression: bound_expression) {
+    if(expression.unit != bodies.file.unit) { return; }
+    tree := expression.unit.parsed!!.tree;
+    if(expression.kind == BX_GET_COMPONENT) {
+        asked := expression as bound_get_component;
+        add_request(bodies, tree.tokens!![expression.node], 1, number_of_definition(walker, asked.definition));
+    } else if(expression.kind == BX_CALL) {
+        provided : resolved_type? = type_provided_by(expression as bound_call);
+        if(provided != null) {
+            add_request(bodies, name_token_of(tree, expression.node), 2, number_of_definition(walker, definition_providing(walker, provided!!)));
+        }
+    }
+}
+
+/** `inject x : t;` as a statement */
+def add_statement_request(walker: use_walker, bodies: file_bodies, statement: bound_statement) {
+    if(statement.kind != BS_LOCAL_DECLARATION || statement.unit != bodies.file.unit) { return; }
+    declared := statement as bound_local_declaration;
+    if(declared.is_injected == 0) { return; }
+    tree := statement.unit.parsed!!.tree;
+    word : _int64 = tree.child_of_kind(statement.node, N_INJECT);
+    if(word < 0) { return; }
+    add_request(bodies, tree.tokens!![word], 1, number_of_definition(walker, declared.injected_from));
+}
+
+/** every injected field and global of the program, each into the table of its own file */
+def add_field_requests(prog: sharp_program, walker: use_walker) {
+    for(i : _int64 = 0; i < prog.module_list.size(); i++) { add_requests_of_fields(walker, prog.module_list.at(i).fields); }
+    for(i : _int64 = 0; i < prog.all_classes.size(); i++) { add_requests_of_fields(walker, prog.all_classes.at(i).fields); }
+    for(i : _int64 = 0; i < prog.generic_instances.size(); i++) { add_requests_of_fields(walker, prog.generic_instances.at(i).fields); }
+}
+
+private def add_requests_of_fields(walker: use_walker, fields: list<sharp_field>) {
+    for(i : _int64 = 0; i < fields.size(); i++) {
+        field := fields.at(i);
+        if(field.inject_node < 0) { continue; }
+        bodies := walker.job.slot_of(field.unit);
+        if(bodies == null) { continue; }
+        // (a generic class as written has no answer of its own: its first instance says it, and wins)
+        if(field.injected_from == null && field.owner != null && field.owner!!.is_open()) { continue; }
+        tree := field.unit.parsed!!.tree;
+        add_request(bodies!!, tree.tokens!![field.inject_node], 1, number_of_definition(walker, field.injected_from));
+    }
+}
+
+/** `provide<clock>() { ... }` (std.testing): the type written; null for any other call */
+private def type_provided_by(call: bound_call) : resolved_type? {
+    written : sharp_function? = call.function.blueprint;
+    if(written == null || call.function.type_arguments == null || call.function.type_arguments!!.size() != 1) { return null; }
+    if(written!!.name != "provide" || written!!.owner != null || written!!.module.name != "std.testing") { return null; }
+    return call.function.type_arguments!!.at(0);
+}
+
+/** the definition a `provide` of that type replaces: the one without a name that provides exactly it; null when none does */
+private def definition_providing(walker: use_walker, wanted: resolved_type) : type_definition? {
+    for(i : _int64 = 0; i < walker.definitions.size(); i++) {
+        definition := walker.definitions.at(i);
+        if(definition.name != null || definition.provides == null) { continue; }
+        if(same_resolved_type(definition.provides!!, wanted)) { return definition; }
+    }
+    return null;
+}

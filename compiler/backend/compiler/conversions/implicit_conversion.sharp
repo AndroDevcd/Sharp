@@ -9,6 +9,7 @@ import (
     backend.types.program,
     backend.types.type_system,
     backend.types.typed_tree,
+    backend.postprocessor.members,
     backend.compiler.context
 )
 
@@ -43,6 +44,9 @@ import (
  *      a number                object                      NO (wrap it: new int(n))
  *      object                  a class                     NO: write `as`
  *      function type           the same function type      identity                0
+ *      function type           one that differs by a `?`   to nullable             0
+ *                              on the safe side only
+ *                              (function_types_fit)
  *      an object               a number                    NO (.value / .ordinal)
  *      a value of type nil     anything                    NO: there is no value (E0406)
  *      the error type          anything, and back          yes, silently
@@ -81,6 +85,7 @@ def find_conversion(session: analysis_session, from: resolved_type, to: resolved
     if(to.kind == RT_NIL || to.kind == RT_NULL) { return refused(from, to, WHY_UNRELATED); }
     if(from.kind == RT_NULL) { return conversion_of_null(from, to); }
     if(from.is_number()) { return conversion_of_number(session, from, to, allow_construction); }
+    if(from.is_nullable_number() || to.is_nullable_number()) { return conversion_of_nullable_number(from, to); }
     if(to.is_number()) { return refused(from, to, WHY_OBJECT_TO_NUMBER); }
 
     // both are references now: objects, arrays, function values
@@ -128,12 +133,57 @@ def conversion_of_number(session: analysis_session, from: resolved_type, to: res
                          allow_construction: _int64) : conversion {
     if(to.is_boolean() && !from.is_boolean()) { return refused(from, to, WHY_NUMBER_TO_BOOL); }
     if(to.is_number()) { return accepted(CONV_NUMERIC, from, to, 1); }
+    if(to.is_nullable_number()) { return boxed(session, from, to); }
     if(to.is_array == 1) { return refused(from, to, WHY_ARRAY); }
     if(allow_construction == 1) {
         built := conversion_by_construction(session, from, to);
         if(built != null) { return built!!; }
     }
     return refused(from, to, WHY_NUMBER_TO_OBJECT);
+}
+
+/**
+ * A plain number given to a number that may be null: `count : _int64? = 5;`.
+ * It becomes the plain type first (as between two plain numbers), and an
+ * object of the library is made to carry it (CONV_BOX).
+ */
+def boxed(session: analysis_session, from: resolved_type, to: resolved_type) : conversion {
+    plain : resolved_type = to.as_non_null();
+    if(plain.is_boolean() && !from.is_boolean()) { return refused(from, to, WHY_NUMBER_TO_BOOL); }
+    box : sharp_class? = session.known.nullable_box_of(to);
+    if(box == null) { return refused(from, to, WHY_NUMBER_TO_OBJECT); }
+    holder := find_field(session.prog, box!!, "value");
+    if(holder == null) { return refused(from, to, WHY_NUMBER_TO_OBJECT); }
+
+    answer := accepted(CONV_BOX, from, to, 2);
+    answer.field = holder;
+    if(from != plain) { answer.inner = accepted(CONV_NUMERIC, from, plain, 1); }
+    return answer;
+}
+
+/**
+ * A number that may be null on one side, and not a plain number on the other
+ * (that is conversion_of_number). It is only ever a number that may be null:
+ *
+ *      _int64? to _int64       refused: only the `?` is in the way (`!!`, `?:`)
+ *      _int32? to _int64?      the same object carries both: nothing to do. (Whole
+ *                              numbers only, and never to a smaller one.)
+ *      _int64? to object, to a class; an object to _int64?     refused: what carries
+ *                              the number is not an object a program gets to hold
+ */
+def conversion_of_nullable_number(from: resolved_type, to: resolved_type) : conversion {
+    if(from.is_nullable_number() && to.is_number()) {
+        answer := refused(from, to, WHY_NULLABLE);
+        answer.only_nullable_in_the_way = 1;
+        return answer;
+    }
+    if(from.is_nullable_number() && to.is_nullable_number()) {
+        both_whole : _int64 = from.kind == RT_INTEGER && to.kind == RT_INTEGER && from.is_bool_type == to.is_bool_type;
+        if(both_whole == 1 && to.bits >= from.bits) { return accepted(CONV_TO_NULLABLE, from, to, 1); }
+        return refused(from, to, WHY_UNRELATED);
+    }
+    if(from.is_nullable_number()) { return refused(from, to, WHY_NUMBER_TO_OBJECT); }
+    return refused(from, to, WHY_OBJECT_TO_NUMBER);
 }
 
 /**
@@ -178,23 +228,91 @@ def conversion_of_reference(session: analysis_session, from: resolved_type, to: 
 
 /**
  * Does a function value of type `from` fit where `to` is wanted? The same
- * number of parameters, each the same type - where `to` may have a `?` the
- * value's function lacks (`(object[]?)(int)` takes a function written
- * `(object[])(int)`, as in the C++ compiler, whose comparison of the two lets
- * the receiving side be nullable) - and the same result, likewise.
+ * number of parameters, and each part safe for whoever calls it through `to`:
+ *
+ *      a parameter     the same type - or the value's function takes `t?` where
+ *                      `to` hands it a `t`: it must take everything it can be
+ *                      handed, so `(animal)(string)` takes a function written
+ *                      `(animal?)(string)`, and never the other way round
+ *      the result      the same type - or `t` where `to` promises a `t?`
+ *
+ * Neither holds for a number: `_int64?` is a reference to a small object and
+ * `_int64` the number itself, so the one cannot be read as the other.
+ * (The C++ compiler's comparison lets the receiving side be nullable in both
+ * places; for a parameter that hands null to a function that takes none.)
  */
 def function_types_fit(from: resolved_type, to: resolved_type) : _int64 {
     if(same_resolved_type(from, to)) { return 1; }
     if(from.parameters!!.size() != to.parameters!!.size()) { return 0; }
     for(i : _int64 = 0; i < from.parameters!!.size(); i++) {
-        if(!same_or_nullable_of(from.parameters!!.at(i), to.parameters!!.at(i))) { return 0; }
+        if(!parameter_takes(from.parameters!!.at(i), to.parameters!!.at(i))) { return 0; }
     }
-    return same_or_nullable_of(from.result!!, to.result!!);
+    return result_reads_as(from.result!!, to.result!!);
 }
 
-/** is `wanted` the type `given`, or `given` with a `?`? */
+/** does a parameter written `own` take everything a function type hands it as `passed`: the same type, or `passed` with a `?` */
+def parameter_takes(own: resolved_type, passed: resolved_type) : _int64 {
+    if(same_resolved_type(own, passed)) { return 1; }
+    if(own.is_nullable == 1 && passed.is_nullable == 0 && !own.is_nullable_number()) { return same_resolved_type(own, passed.as_nullable()); }
+    return 0;
+}
+
+/** may a result of type `given` be read as the `wanted` a function type promises: the same type, or `given` with a `?` */
+def result_reads_as(given: resolved_type, wanted: resolved_type) : _int64 {
+    if(same_resolved_type(given, wanted)) { return 1; }
+    if(wanted.is_nullable == 1 && given.is_nullable == 0 && !wanted.is_nullable_number()) { return same_resolved_type(given.as_nullable(), wanted); }
+    return 0;
+}
+
+/**
+ * The first part of the function type `from` that keeps it from fitting
+ * `to`, as the end of a sentence about the function: "takes 2 parameters,
+ * but `(int)()` passes 1", "returns `_int64`, but ...". "" when it fits.
+ */
+def function_part_in_the_way(from: resolved_type, to: resolved_type) : string {
+    count : _int64 = from.parameters!!.size();
+    passed_count : _int64 = to.parameters!!.size();
+    if(count != passed_count) {
+        return "takes " + count + " parameter(s), but `" + to.to_text() + "` passes " + passed_count;
+    }
+    for(i : _int64 = 0; i < count; i++) {
+        own : resolved_type = from.parameters!!.at(i);
+        passed : resolved_type = to.parameters!!.at(i);
+        if(own.kind == RT_ERROR || passed.kind == RT_ERROR || parameter_takes(own, passed)) { continue; }
+        text := "takes `" + own.to_text() + "` as parameter " + (i + 1) + ", but `" + to.to_text() + "` passes `" + passed.to_text() + "` there";
+        if(passed.is_nullable == 1 && own.is_nullable == 0 && same_resolved_type(own.as_nullable(), passed)) {
+            if(own.is_number()) { return text + ": a number that may be null is not passed as a plain number"; }
+            return text + ", which may be null";
+        }
+        if(own.is_nullable_number() && same_resolved_type(own.as_non_null(), passed)) {
+            return text + ": a plain number is not passed as a number that may be null";
+        }
+        return text;
+    }
+    given : resolved_type = from.result!!;
+    wanted : resolved_type = to.result!!;
+    if(given.kind == RT_ERROR || wanted.kind == RT_ERROR || result_reads_as(given, wanted)) { return ""; }
+    if(given.kind == RT_NIL) { return "returns nothing, but `" + to.to_text() + "` gives back `" + wanted.to_text() + "`"; }
+    if(wanted.kind == RT_NIL) { return "returns `" + given.to_text() + "`, but `" + to.to_text() + "` gives back nothing"; }
+    text := "returns `" + given.to_text() + "`, but `" + to.to_text() + "` gives back `" + wanted.to_text() + "`";
+    if(wanted.is_nullable_number() && same_resolved_type(given, wanted.as_non_null())) {
+        return text + ": a plain number is not read as a number that may be null";
+    }
+    if(given.is_nullable == 1 && wanted.is_nullable == 0 && same_resolved_type(given, wanted.as_nullable())) {
+        return text + ", and the result may be null";
+    }
+    return text;
+}
+
+/**
+ * Is `wanted` the type `given`, or `given` with a `?`? What a component
+ * definition provides against what a `get` / `inject` asks for. Not for a
+ * number: a definition that gives an `_int64` does not answer a request for
+ * an `_int64?` - the value is handed over as it is, and the one is the
+ * number itself, the other a reference.
+ */
 def same_or_nullable_of(given: resolved_type, wanted: resolved_type) : _int64 {
     if(same_resolved_type(given, wanted)) { return 1; }
-    if(wanted.is_nullable == 1 && given.is_nullable == 0) { return same_resolved_type(given.as_nullable(), wanted); }
+    if(wanted.is_nullable == 1 && given.is_nullable == 0 && !wanted.is_nullable_number()) { return same_resolved_type(given.as_nullable(), wanted); }
     return 0;
 }

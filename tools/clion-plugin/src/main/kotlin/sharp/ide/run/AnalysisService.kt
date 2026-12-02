@@ -5,6 +5,8 @@
  *   One per project. It ties the pieces together (doc/ide.md sections 3 and 6.5):
  *
  *     a save --> FileChangeListener --> requestRun --> RunScheduler (debounce, one at a time)
+ *     a pause in typing --> TypingPauseSaver --> requestRun(TYPING): the text of the editor is
+ *       checked as it stands, not saved (`unsavedTexts`); a check still running for older text is ended
  *       --> a background task --> runOnce:
  *            list the program's files (ProgramFiles)
  *            snapshot the open files (Snapshots)
@@ -53,7 +55,7 @@ import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Why a run was asked for. */
-enum class RunReason { SAVE, MANUAL, SETTINGS, STARTUP, EDITOR_OPENED }
+enum class RunReason { SAVE, MANUAL, SETTINGS, STARTUP, EDITOR_OPENED, TYPING }
 
 /** How a call of `runOnce` ended; tests look at it, the task ignores it. */
 sealed class RunReport {
@@ -83,6 +85,17 @@ class AnalysisService(private val project: Project) : Disposable {
     val snapshots = Snapshots()
     val failures = FailureTracker()
 
+    /** Why the newest run gave no diagnostics at all (the compiler did not start, ran out of time ...); null after a run that answered. */
+    @Volatile
+    var lastFailure: RunFailure? = null
+        private set
+
+    /** Told when a run has ended, and asked to bring the "Sharp Problems" panel up; a test replaces them. */
+    @Volatile
+    var problemsChanged: (Project) -> Unit = sharp.ide.problems.SharpProblems::announce
+    @Volatile
+    var problemsShown: (Project) -> Unit = sharp.ide.problems.SharpProblems::reveal
+
     /** The process starter; a test replaces it with a fake. */
     @Volatile
     var launcher: ProcessLauncher = PlatformProcessLauncher()
@@ -104,6 +117,18 @@ class AnalysisService(private val project: Project) : Disposable {
     private var indexFolder: Path? = null
 
     private val manualRequested = AtomicBoolean(false)
+
+    /** For tests: the answer of `checksUnsavedText` instead of the installed Sharp's version. */
+    @Volatile
+    var unsavedTextOverride: Boolean? = null
+
+    /** The progress of the run that is going, so that newer text can end it; null between runs. */
+    @Volatile
+    private var running: ProgressIndicator? = null
+
+    /** The unsaved texts the newest run was given, by editor path: a save of exactly that text needs no second check. */
+    @Volatile
+    private var givenUnsaved: Map<String, String> = emptyMap()
     private val scheduler = RunScheduler(
         AppExecutorUtil.getAppScheduledExecutorService(),
         { SharpApplicationSettings.getInstance().state.debounceMillis.toLong().coerceAtLeast(0) },
@@ -117,13 +142,56 @@ class AnalysisService(private val project: Project) : Disposable {
 
     // ---------------------------------------------------------------- asking for a run
 
-    /** A run is wanted. Returns at once; the run happens later, in the background. */
     /** Has the compiler answered for this project at least once (so: the project holds a Sharp program)? */
-    fun hasSharpProgram(): Boolean = latest != null
+    fun hasSharpProgram(): Boolean = latest != null || answeredOnce
+
+    /** A run gave diagnostics at some point: stays true when `latest` is forgotten after a failed run by hand. */
+    @Volatile
+    private var answeredOnce = false
+
+    /** No run is going and none is waiting to start (a test waits for this before it counts runs). */
+    fun isQuiet(): Boolean = scheduler.currentState() == RunScheduler.State.IDLE
+
+    /** A run is wanted. Returns at once; the run happens later, in the background. */
 
     fun requestRun(reason: RunReason) {
         if (reason == RunReason.MANUAL) manualRequested.set(true)
-        scheduler.request(immediate = reason == RunReason.MANUAL)
+        // newer text makes the answer of the run that is going out of date: end it, the next one starts at once
+        if (reason == RunReason.TYPING) running?.cancel()
+        scheduler.request(immediate = reason == RunReason.MANUAL || reason == RunReason.TYPING)
+    }
+
+    /**
+     * START OVER: end the run that is going, forget what the last run was given, and run the
+     * compiler now - also when the checks have been quiet for longer than they should ("Recompile
+     * Sharp Program"). The result is always shown, as for any run asked for by hand.
+     */
+    fun recompile() {
+        manualRequested.set(true)
+        running?.cancel()
+        givenUnsaved = emptyMap()
+        scheduler.restart()
+    }
+
+    /**
+     * Does the compiler in use read the text of the editor before it is saved? Only the installed Sharp
+     * says its version; a compiler started through the script of the settings is given saved files.
+     */
+    fun checksUnsavedText(): Boolean {
+        unsavedTextOverride?.let { return it }
+        val toolchain = SharpApplicationSettings.getInstance().toolchain() ?: return false
+        return SharpToolchains.compareVersions(toolchain.version, SharpToolchains.FIRST_WITH_UNSAVED_TEXT) >= 0
+    }
+
+    /**
+     * Was this file's text, as it is in the editor now, already given to the newest run? Then the save
+     * that just happened changes nothing the compiler has not seen (the IDE saves by itself some seconds
+     * after a check as you type).
+     */
+    fun savedTextIsChecked(editorPath: String): Boolean {
+        val given = givenUnsaved[editorPath] ?: return false
+        val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByPath(editorPath) ?: return false
+        return com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getCachedDocument(file)?.text == given
     }
 
     /** Is this path a file of the program, and is checking on save switched on? A string test only: safe on the UI thread. */
@@ -163,12 +231,21 @@ class AnalysisService(private val project: Project) : Disposable {
             }
             val task = object : Task.Backgroundable(project, "Sharp: analysing", true) {
                 override fun run(indicator: ProgressIndicator) {
+                    running = indicator
                     try {
                         runOnce(indicator)
                     } finally {
+                        running = null
                         finished()
                     }
                 }
+
+                // A task that is cancelled BEFORE it starts never reaches `run`. The scheduler must hear of
+                // its end all the same, or it waits for this run for ever and no check starts again.
+                // (`finished` twice does no harm: the scheduler takes the first.)
+                override fun onCancel() = finished()
+                override fun onThrowable(error: Throwable) { finished(); super.onThrowable(error) }
+                override fun onFinished() = finished()
             }
             try {
                 ProgressManager.getInstance().run(task)
@@ -189,6 +266,15 @@ class AnalysisService(private val project: Project) : Disposable {
         val folder = project.service<SharpProjectSettings>().testsFolderOfProgram() ?: return emptyList()
         return listOf("-testdir", translator?.toWsl(folder) ?: folder)
     }
+
+    /**
+     * `-L <folder>` for every library the program's project names (SharpProjectSettings.libraryFoldersOfProgram):
+     * their files are in the list already; this says WHOSE they are, which decides the `main` the program starts at.
+     */
+    private fun libraryFolderArguments(translator: PathTranslator?): List<String> =
+        project.service<SharpProjectSettings>().libraryFoldersOfProgram()
+            .filter { java.io.File(it).isDirectory }
+            .flatMap { listOf("-L", translator?.toWsl(it) ?: it) }
 
     // ---------------------------------------------------------------- one run, start to end
 
@@ -215,7 +301,9 @@ class AnalysisService(private val project: Project) : Disposable {
         val toolchain = SharpApplicationSettings.getInstance().toolchain()
         val translator = translatorFor(app, project.basePath)
         val folder = RunFolders.create(runBase())
-        val taken = takeSnapshots(files.toHashSet())
+        val unsaved = if (checksUnsavedText()) unsavedTexts(files.toHashSet()) else emptyMap()
+        givenUnsaved = unsaved
+        val taken = takeSnapshots(files.toHashSet(), unsaved)
         val request = RunRequest(
             folder = folder,
             files = files,
@@ -229,18 +317,22 @@ class AnalysisService(private val project: Project) : Disposable {
             script = app.script,
             vm = toolchain?.vm ?: app.vm,
             compiler = toolchain?.compiler ?: app.compiler,
-            extraArguments = CommandTemplate.splitExtraArguments(projectState.extraArguments) + testsFolderArguments(toolchain?.version, translator),
+            extraArguments = CommandTemplate.splitExtraArguments(projectState.extraArguments) + testsFolderArguments(toolchain?.version, translator) +
+                libraryFolderArguments(translator),
             timeoutSeconds = app.timeoutSeconds,
             translator = translator,
             direct = toolchain != null,
+            unsaved = unsaved,
         )
 
         return when (val outcome = CompilerRunner(launcher).run(request, indicator)) {
             is RunOutcome.Cancelled -> {
+                givenUnsaved = emptyMap()
                 pruneKeepingNewest(folder)
                 RunReport.Cancelled
             }
             is RunOutcome.Failed -> {
+                givenUnsaved = emptyMap()
                 pruneKeepingNewest(folder)
                 fail(outcome.failure, manual)
             }
@@ -256,6 +348,8 @@ class AnalysisService(private val project: Project) : Disposable {
                 loadIndex(run, folder)
                 pruneKeepingNewest(folder)
                 if (manual) infoSink(project, describe(run))
+                // a run asked for by hand that found errors: the list of them is brought up (sharp.ide.problems)
+                if (manual && run.manifest.errors > 0) problemsShown(project)
                 RunReport.Done(run)
             }
         }
@@ -268,8 +362,11 @@ class AnalysisService(private val project: Project) : Disposable {
     fun publish(run: DiagnosticsRun, snapshotsByCompilerPath: Map<String, Snapshot>) {
         snapshots.keep(run.run, snapshotsByCompilerPath, run.manifest.hashByPath)
         latest = run
+        answeredOnce = true
+        lastFailure = null
         failures.clear()
         restartHighlighting()
+        problemsChanged(project)
     }
 
     /**
@@ -358,8 +455,27 @@ class AnalysisService(private val project: Project) : Disposable {
         DaemonCodeAnalyzer.getInstance(project).restart()
     }
 
+    /**
+     * A run that gave no answer. WHAT HAPPENS TO THE MARKS OF THE RUN BEFORE IT:
+     *
+     *     a run that started by itself (a save, a pause in typing)    they stay. A compiler that is
+     *         out of reach for a moment must not make every mark in the editor blink away and back.
+     *     a run asked for BY HAND ("Recompile Sharp Program")         they go. Whoever starts the
+     *         compiler over is saying "what is shown may be wrong", and without a new answer nothing
+     *         is known: old marks in the editor would be exactly the stale ones that were asked
+     *         about. The "Sharp Problems" panel comes up and says why there is no answer.
+     *
+     * The index (completion, go to declaration) is kept either way: it is the last program that parsed.
+     */
     private fun fail(failure: RunFailure, manual: Boolean): RunReport {
         if (manual || failures.shouldReport(failure.reason)) failureSink(project, failure)
+        lastFailure = failure
+        if (manual && latest != null) {
+            latest = null
+            restartHighlighting()
+        }
+        problemsChanged(project)
+        if (manual) problemsShown(project)
         return RunReport.Failed(failure)
     }
 
@@ -398,15 +514,32 @@ class AnalysisService(private val project: Project) : Disposable {
     }
 
     /**
-     * The saved text of every Sharp file of the program that is open in an editor, by EDITOR path. Reads
-     * what is on disk through the virtual file system (not the unsaved editor text), because that is
-     * what the compiler reads.
+     * The text of every Sharp file of the program that is edited and not saved, by EDITOR path: what the
+     * compiler is given to check in place of the file on disk.
      */
-    private fun takeSnapshots(programFiles: Set<String>): Map<String, Snapshot> {
+    private fun unsavedTexts(programFiles: Set<String>): Map<String, String> {
+        val texts = LinkedHashMap<String, String>()
+        ReadAction.run<RuntimeException> {
+            val documents = com.intellij.openapi.fileEditor.FileDocumentManager.getInstance()
+            for (document in documents.unsavedDocuments) {
+                val file = documents.getFile(document) ?: continue
+                if (file.isValid && file.extension == "sharp" && file.path in programFiles) texts[file.path] = document.text
+            }
+        }
+        return texts
+    }
+
+    /**
+     * The text the compiler is about to read of every Sharp file of the program that is open in an editor,
+     * by EDITOR path: the unsaved text it is given (`unsaved`), else what is on disk, read through the
+     * virtual file system.
+     */
+    private fun takeSnapshots(programFiles: Set<String>, unsaved: Map<String, String>): Map<String, Snapshot> {
         val taken = LinkedHashMap<String, Snapshot>()
+        for ((path, text) in unsaved) taken[path] = Snapshot(text, SavedText.hash(text.toByteArray(Charsets.UTF_8)))
         ReadAction.run<RuntimeException> {
             for (file in FileEditorManager.getInstance(project).openFiles) {
-                if (!file.isValid || file.extension != "sharp" || file.path !in programFiles) continue
+                if (!file.isValid || file.extension != "sharp" || file.path !in programFiles || file.path in unsaved) continue
                 val bytes = try { file.contentsToByteArray() } catch (_: java.io.IOException) { continue }
                 taken[file.path] = Snapshot(SavedText.decode(bytes), SavedText.hash(bytes))
             }

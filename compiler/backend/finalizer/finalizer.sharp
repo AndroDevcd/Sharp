@@ -76,7 +76,7 @@ class generation_request {
     version : string = "1.0";           // -v
     target : _int64 = 2;                // -target (2: alpha, the C++ default)
     debug : _int64 = 0;                 // -dbg: the debug flag of the manifest, and the source text in the meta section
-    eager : _int64 = 0;                 // -eager: keep everything analysis has, reached or not
+    eager : _int64 = 0;                 // -eager: keep everything analysis has, reached or not; -coverage: KEEP_THE_PROGRAMS_OWN (layout/kept.sharp)
     listing : _int64 = 0;               // -listing (or -d): write <output>.listing
     show_ir : _int64 = 0;               // -ir: print the IR of the functions of the last file given
     inspected_file : string = "";       // ... that file: the program's last, never a library file (empty: the last in file_order)
@@ -145,6 +145,15 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
     started : decimal = clock_ms();
     layout := lay_out_program(analysed, request.eager, request.file_order);
     result.layout_ms = clock_ms() - started;
+    // (a body of the library that was left for later turned out to have an error: analysed_program.sharp)
+    if(analysed.late != null) {
+        late : list<diagnostic> = analysed.late!!.late_errors();
+        if(late.size() > 0) {
+            for(i : _int64 = 0; i < late.size(); i++) { result.problems.add(late.at(i)); }
+            result.plain_errors.add("the standard library has " + late.size() + " error(s) in code this program uses\n");
+            return result;
+        }
+    }
     result.functions = layout.functions.size();
     result.classes = layout.classes.size();
     if(layout.entry == null) {
@@ -263,6 +272,7 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
     options.target = request.target;
     options.debug = request.debug;
     options.optimized = request.optimizer.on;
+    options.whole_program_kept = request.eager != 0 ? 1 : 0;
     if(renamed.names.renamed > 0) { options.obfuscated = 1; }
     options.c_library_places = request.c_library_places;
     options.project_folder = request.project_folder;

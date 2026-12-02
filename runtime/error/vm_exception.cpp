@@ -105,11 +105,31 @@ void fill_stack_trace_from_frame_info() {
     }
 }
 
-void fill_stack_trace(string &output, std::list<KeyPair<Int, Int>> frameInfo) {
-    sharp_thread *thread = thread_self;
-    fiber *task = thread->task;
-    frame *frames = task->frames;
+// Is this call part of an exception MAKING ITSELF? An exception notes where it is when it is made
+// (throwable's `init`, through vm.get_frame_info), so the calls it remembers end with its own
+// constructors - of throwable and of every class between it and the one thrown.
+static bool makes_the_exception(sharp_function *function) {
+    static const string noting = "vm.get_frame_info";
+    const string &full = function->fullName;
+    if(full.size() >= noting.size() && full.compare(full.size() - noting.size(), noting.size(), noting) == 0) return true;
 
+    bool is_exception = false;
+    for(sharp_class *owner = function->owner; owner != nullptr && !is_exception; owner = owner->base) {
+        is_exception = owner == vm.throwable;
+    }
+    if(!is_exception) return false;
+    // a constructor has its class's name; the field values and init { } blocks are `init<class>`
+    if(function->name == function->owner->name) return true;
+    return function->name.compare(0, 5, "init<") == 0;
+}
+
+// The calls an exception remembers, the oldest first, ENDING AT THE LINE THAT THREW IT: the calls
+// in which the exception made itself are left off the end (Java and Python do the same - the
+// last line of a list of calls is where to look).
+void fill_stack_trace(string &output, std::list<KeyPair<Int, Int>> frameInfo) {
+    while(!frameInfo.empty() && makes_the_exception(&vm.methods[frameInfo.back().key])) {
+        frameInfo.pop_back();
+    }
     for(KeyPair<Int, Int> &info : frameInfo) {
         output += get_info(&vm.methods[info.key], info.value) + "\n";
     }
@@ -229,8 +249,12 @@ void print_thrown_exception() {
         }
 
         sendSignal(thread->signal, tsig_except, 0);
-        cout << endl << (exceptionClass != NULL ? exceptionClass->name : "") << " ("
-             << (message != NULL ? read_string_value(message->o) : "") << ")\n";
+        // the exception's class, then what it said - `illegal_state_exception: the till is closed` - or the
+        // class alone for one that says nothing (as Python and Java end theirs)
+        string said = message != NULL ? read_string_value(message->o) : "";
+        cout << endl << (exceptionClass != NULL ? exceptionClass->name : "");
+        if(!said.empty()) cout << ": " << said;
+        cout << "\n";
 
         // nobody caught an out of memory: what memory looked like
         // (one that stopped the thread at once has printed it already: push_exception)

@@ -77,6 +77,18 @@ class well_known_classes {
         return ulong_class;
     }
 
+    // what a number that may be null (`_int64?`) is carried in: std#nullable_whole, std#nullable_decimal.
+    // A program cannot name them (they are `local` to their file); only conversions made here do.
+    nullable_whole_class : sharp_class?;
+    nullable_decimal_class : sharp_class?;
+
+    /** the class a `_int64?` / `bool?` (nullable_whole) or a `decimal?` (nullable_decimal) is carried in; null when the library has none */
+    def nullable_box_of(type: resolved_type) : sharp_class? {
+        if(type.kind == RT_DECIMAL) { return nullable_decimal_class; }
+        if(type.kind == RT_INTEGER) { return nullable_whole_class; }
+        return null;
+    }
+
     /** is this one of the classes that hold a single number (int, boolean, double ...)? */
     def is_box(declared: sharp_class) : _int64 {
         return declared == int_class || declared == long_class || declared == double_class || declared == bool_class
@@ -111,6 +123,8 @@ def find_well_known_classes(prog: sharp_program, problems: list<diagnostic>) : w
     known.long_class = library_class(prog, library, "long", problems);
     known.ulong_class = library_class(prog, library, "ulong", problems);
     known.double_class = library_class(prog, library, "double", problems);
+    known.nullable_whole_class = library_class(prog, library, "nullable_whole", problems);
+    known.nullable_decimal_class = library_class(prog, library, "nullable_decimal", problems);
 
     kernel := prog.find_module("platform.kernel");
     if(kernel != null) {

@@ -24,7 +24,10 @@ not a measurement, until the "measured" column is filled in.
 Last updated 15 Nov 2026, after the thirteen approved optimizations (section
 3a) were built and the full gates passed on them (all 14 steps: the suite
 177 / 177 in plain, plain-nojit, O and O-nojit; both kind checks; self-hosting
-17 / 17, the compiler built with `-O` included).
+17 / 17, the compiler built with `-O` included). The Built table (section 2) was brought up
+to date on 1 Dec 2026 with what was added since. The log at the bottom is history: its test
+paths (`tests/codegen/...`) are under `compiler/tests/` now, and its pass paths under
+`compiler/backend/optimizer/`.
 
 The optimizer runs with `-O` (`-O1`, `-O2`, `-O3` mean the same). Without it
 nothing runs and programs are still correct.
@@ -78,8 +81,10 @@ object and no call.
 | branch threading, jump threading | `-O` | |
 | dead stores, dead code (not whole loops), unreachable code | `-O` | |
 | register hand-off | `-O` | values kept in a register across two instructions only |
-| loop rotation | `-O2` | |
-| inlining of small functions | `-O2` | smaller budget than the C++ optimizer's |
+| loop rotation | `-O` | |
+| loop guards | `-O` | a rotated loop whose body may read a field or call gets its test once on the way in, so loop-invariant code has a place that runs only when the body does |
+| loop unrolling | `-O` | P6 |
+| inlining of small functions | `-O` | smaller budget than the C++ optimizer's |
 | box elimination | `-O` | objects that stay inside one function; since 15 Nov 2026 also when the slot that holds the object is reused for other values (the object gets a slot of its own first) |
 | native returns | `-O` | a function that returns a freshly made number object gets a twin `name$field` that returns the number; calls that only take the number out go to the twin (P1) |
 | pure function detection | `-O` | for every function: changes nothing / reads nothing / never raises / always ends; an unused call of a function that does nothing else is removed, and the passes below use the facts (W9) |
@@ -93,6 +98,9 @@ object and no call.
 | closure elimination | `-O` | a lambda made and called in the same function (also after its user was inlined) is called by name, inlined, and its function value and captured record removed (M5) |
 | string concatenation flattening | `-O` | `a + b + c` and templates: one string, one copy of the first piece (M10) |
 | loop closed form | `-O` | P7 |
+| math instructions | `-O` | `sqrt(x)`, `floor(x)`, `sin(x)` ... of `std.math` become one instruction, not a call; it can then move, be shared, and go when nobody reads it |
+| shared literals | `-O` | a text literal that is only read is made once, not three objects every time the line runs |
+| slot packing | `-O` | values that are never alive at the same time share one slot of the frame, so optimized code does not recurse less deep than the code it was made from |
 | only what `main` reaches is written to the file | always | this is why the executables are small |
 
 ---
@@ -105,7 +113,7 @@ further.
 
 | id | optimization | value | status | note |
 |---|---|---|---|---|
-| P1 | **native returns** - a hidden second version of a function that returns the plain number instead of a number object, called where the caller only takes the number back out | high | **built** (15 Nov 2026) | passes/calls/native_returns.sharp, object_paths.sharp. Measured in section 6. The main cause of the json gap. The stage skipped it because the C++ design creates the new function after layout; here the twin can be made BEFORE layout, as an ordinary function, since every return type and call target is known by then. |
+| P1 | **native returns** - a hidden second version of a function that returns the plain number instead of a number object, called where the caller only takes the number back out | high | **built** (15 Nov 2026) | compiler/backend/optimizer/passes/calls/native_returns.sharp, analysis/object_paths.sharp. Measured in section 6. The main cause of the json gap. The stage skipped it because the C++ design creates the new function after layout; here the twin can be made BEFORE layout, as an ordinary function, since every return type and call target is known by then. |
 | P1b | larger inlining budget | high | dropped | Do with P1; re-measure json and primes after both. | Owner, 15 Nov 2026: no.
 | P2 | **optimizer compile time** - the analyses are recomputed for a whole function after every change | high | dropped | Not a missing pass, but it will matter more than most of them once the compiler compiles itself with `-O`. Make the analyses incremental. | Owner, 15 Nov 2026: compile time does not matter; the gains are worth it.
 | P3 | registers over longer stretches (linear scan as planned in codegen.md 7.3) | medium | candidate | Needed before P4 is worth doing. |
@@ -316,8 +324,9 @@ they are not forgotten; they are VM work.
 
 ## 5. How to measure
 
-- The kostya benchmarks: `benchmark/kostya/run.sh`, each program built four
-  ways (C++, C++ `-O`, Sharp, Sharp `-O`), same VM, JIT on. Run on a quiet
+- The kostya benchmarks: `benchmark/kostya/run.sh`, each program built two
+  ways (`run.sh plain`, `run.sh O -O`), same VM, JIT on; `run.sh c` runs the C programs beside them. (The
+  C++ compiler the older numbers compare with is archived in `legacy/sharpc++.zip`.) Run on a quiet
   machine, three times each, and record the best.
 - Once the compiler compiles itself: the time for it to compile its own source
   is the most useful single number, since it is a large, class-heavy Sharp

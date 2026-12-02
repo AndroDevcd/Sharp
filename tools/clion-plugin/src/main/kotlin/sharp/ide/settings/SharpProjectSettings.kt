@@ -96,4 +96,23 @@ class SharpProjectSettings(private val project: Project) : PersistentStateCompon
             .flatMap { sharp.ide.project.SharpProjectFiles.inOrBelow(it) }
             .firstOrNull { it.hasTests() }?.testsPath
     }
+
+    /**
+     * The libraries the program's project names ("extern_lib"), as folders. The check after a save has
+     * their files in its list like the program's own, and tells the compiler which folders they are
+     * (`-L`): a `main` in a library is an ordinary function, not "a second main" - a project that
+     * pulls another program in to test it is checked the way it is built.
+     */
+    fun libraryFoldersOfProgram(): List<String> {
+        val plain = ProgramSettings(
+            baseDirectory = project.basePath ?: "",
+            sourceRoots = state.sourceRoots.toList(),
+            excludedFolders = state.excludedFolders.toList(),
+            libraryPath = state.libraryPath,
+            installedLibrary = SharpApplicationSettings.getInstance().toolchain()?.library ?: "",
+        )
+        val roots = sharp.ide.paths.ProgramFiles.layoutOf(plain).sourceRoots
+        return roots.flatMap { sharp.ide.project.SharpProjectFiles.inOrBelow(it) }
+            .flatMap { it.externLibraryFolders() }.filter { it !in roots }.distinct()
+    }
 }

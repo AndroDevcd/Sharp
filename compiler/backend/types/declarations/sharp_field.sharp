@@ -67,6 +67,10 @@ class sharp_field base sharp_declaration {
     // `inject db : database;`: the component definition that gives the field its value
     // (backend/compiler/components/injections.sharp); null when it is not injected, or nothing provides it (E0906)
     injected_from : type_definition?;
+    // an injected field of a class a test makes with `subject<t>()`: the function the compiler wrote
+    // that gives the field its value - the stand-in of the subject being made, or what `injected_from`
+    // gives (backend/compiler/components/subject_fields.sharp); null for every other field
+    filled_by : sharp_function?;
 
     def is_global() : _int64 { return owner == null; }
     def has_initializer() : _int64 { return initializer >= 0; }

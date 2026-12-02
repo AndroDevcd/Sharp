@@ -60,7 +60,12 @@ class TypeLookup(val index: RunIndex) {
         return membersOfClass(c, type.args, filter, from)
     }
 
+    /** The class with these type arguments, as a type: what a `: self` function gives when it is called on it. */
+    private fun typeOfClass(c: ClassInfo, args: List<SharpType>): SharpType =
+        if (args.isEmpty()) typeOfClass(c) else SharpType(c.name + "<" + args.joinToString(", ") { it.text } + ">", c.id, args)
+
     fun membersOfClass(start: ClassInfo, args: List<SharpType>, filter: MemberFilter, from: ClassInfo?): List<MemberEntry> {
+        val receiver = typeOfClass(start, args)
         val result = ArrayList<MemberEntry>()
         val seen = HashSet<String>()
         val visited = HashSet<String>()
@@ -70,7 +75,7 @@ class TypeLookup(val index: RunIndex) {
         while (queue.isNotEmpty() && visited.size < MAX_CLASSES) {
             val step = queue.removeFirst()
             if (!visited.add(step.c.id)) continue
-            addOwnMembers(step.c, step.subst, step.distance, step.viaInterface, filter, from, seen, result)
+            addOwnMembers(step.c, step.subst, step.distance, step.viaInterface, filter, from, receiver, seen, result)
             val baseType = step.c.base?.substitute(step.subst)
             val base = if (baseType != null) index.classOf(baseType) else index.baseOf(step.c)
             if (base != null) queue.add(Step(base, substitutionFor(base, baseType?.args ?: emptyList()), step.distance + 1, step.viaInterface))
@@ -85,7 +90,7 @@ class TypeLookup(val index: RunIndex) {
 
     private fun addOwnMembers(
         c: ClassInfo, subst: Map<String, SharpType>, distance: Int, viaInterface: Boolean,
-        filter: MemberFilter, from: ClassInfo?, seen: MutableSet<String>, out: MutableList<MemberEntry>,
+        filter: MemberFilter, from: ClassInfo?, receiver: SharpType, seen: MutableSet<String>, out: MutableList<MemberEntry>,
     ) {
         fun take(key: String, declaration: Declaration, type: SharpType?, signature: String?) {
             if (!isVisible(declaration, c, from)) return
@@ -101,7 +106,8 @@ class TypeLookup(val index: RunIndex) {
         for (f in c.functions) {
             if (!filterAccepts(f.isStatic)) continue
             val key = "m:" + f.name + "(" + f.parameters.joinToString(",") { it.type?.substitute(subst)?.text ?: "?" } + ")"
-            take(key, f, f.result, SignatureText.substituteWords(f.signature, subst.mapValues { it.value.text }))
+            // `def at(...) : self` found on a flock gives a flock, whichever class above declares it
+            take(key, f, if (f.returnsSelf) receiver else f.result, SignatureText.substituteWords(f.signature, subst.mapValues { it.value.text }))
         }
         if (filter != MemberFilter.INSTANCE) {
             for (v in c.values) take("f:" + v.name, v, SharpType(c.name, c.id), null)
@@ -271,7 +277,7 @@ object ImportLines {
     class Read(val module: String?, val imports: List<String>, val groups: Map<String, List<String>>)
 
     private val modLine = Regex("(?m)^\\s*mod\\s+([A-Za-z_][A-Za-z_0-9.]*)\\s*;")
-    private val importBlock = Regex("(?s)\\bimport\\s*\\(([^)]*)\\)(\\s*as\\s+([A-Za-z_][A-Za-z_0-9]*))?")
+    private val importBlock = Regex("(?sm)^[ \\t]*import\\s*\\(([^)]*)\\)(\\s*as\\s+([A-Za-z_][A-Za-z_0-9]*))?")
 
     fun read(text: CharSequence): Read {
         val s = text.toString()

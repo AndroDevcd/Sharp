@@ -19,7 +19,6 @@ import (
  *      E0350   report_argument_count               list<int, int>
  *      E0353   report_arguments_on_non_generic     string<int>
  *      E0354   report_generic_without_arguments    names : list;
- *      E0355   report_nullable_number              count : _int64?
  *      E0356   report_nullable_items               string??     _int64[]??
  *      E0357   report_array_of_arrays              row[]  where row is int[]
  *      E0368   report_class_of_unknown_instance    list.node  outside list<T>
@@ -159,68 +158,6 @@ def report_generic_without_arguments(written: sharp_type, declared: sharp_class,
     else if(declared.type_parameters.size() > 2) { example = "..."; }
     d.with_help("say what " + names + " stands for, for example:  " + declared.name + "<" + example + ">");
     problems.add(d);
-}
-
-/** E0355: count : _int64? */
-def report_nullable_number(written: sharp_type, plain: resolved_type, environment: type_environment?,
-                           problems: list<diagnostic>) {
-    name := plain.with_marks(0, 0, 0).to_text();
-    d := error_at_node("E0355", "a `" + name + "` cannot be null, so `" + name + "?` is not a type", written.unit, written.node)
-        .with_label("`?` on a plain number")
-        .with_note("a plain number is stored as the number itself; there is no room in it for \"no value\". Only objects and arrays can be null");
-    add_instance_note(d, environment);
-
-    box := box_name_of(plain);
-    if(environment != null && plain.kind != RT_TYPE_PARAMETER && written.form == TYPE_NAMED) {
-        // `T?` inside generic code, made with a number: the code is fine as written - what
-        // to change is the type argument at the use (and the library is not the reader's
-        // to edit). The number class holds the same number and can be null.
-        if(sizeof(box.data) > 0) {
-            boxed := with_numbers_boxed(environment!!);
-            if(sizeof(boxed.data) > 0) {
-                d.with_help("give the number class instead of the plain number where it is used: `" + boxed + "` (a `" + box + "` holds a `" + name + "`, and can be null)");
-            } else {
-                d.with_help("give the number class instead of the plain number where it is used: `" + box + "` for `" + name + "`");
-            }
-        }
-        owner : type_environment? = environment;
-        while(owner != null && owner!!.parameters.size() == 0) { owner = owner!!.outer; }
-        if(owner != null && !owner!!.parameters.at(0).module.is_library()) {
-            d.with_help("or let the generic code refuse number types:  <T base _object_>");
-        }
-    } else {
-        if(sizeof(box.data) > 0) {
-            d.with_help("use the class `" + box + "` when \"no number\" must be possible:  " + box + "?");
-        }
-        d.with_help("or remove the `?` and pick a number that means \"none\" (0, -1 ...)");
-    }
-    problems.add(d);
-}
-
-/**
- * The generic class or function being checked, written with each plain
- * number among its type arguments replaced by its number class:
- * `list<double>` for `list<decimal>`, `pick<double>` for `pick<decimal>`.
- * "" when that cannot be said.
- */
-def with_numbers_boxed(environment: type_environment) : string {
-    current : type_environment? = environment;
-    while(current != null && current!!.parameters.size() == 0) { current = current!!.outer; }
-    if(current == null) { return ""; }
-    name := "";
-    if(current!!.instance != null) { name = current!!.instance!!.written.name; }
-    else { name = generic_function_causing(current); }
-    if(sizeof(name.data) == 0) { return ""; }
-    text := new string_builder(name + "<");
-    for(i : _int64 = 0; i < current!!.arguments.size(); i++) {
-        if(i > 0) { text.append(", "); }
-        argument := current!!.arguments.at(i);
-        box := box_name_of(argument);
-        if(argument.is_array == 0 && sizeof(box.data) > 0) { text.append(box); }
-        else { text.append(argument.to_text()); }
-    }
-    text.append(">");
-    return text.build();
 }
 
 /** the library class that holds a number of this type ("int" for _int32); "" when there is none */

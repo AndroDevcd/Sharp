@@ -37,7 +37,8 @@ class FileChangeListener : BulkFileListener {
         for (project in ProjectManager.getInstance().openProjects) {
             if (project.isDisposed) continue
             val service = AnalysisService.getInstance(project)
-            if (paths.any { service.wantsRunFor(it) }) service.requestRun(RunReason.SAVE)
+            // (a save of text that was checked as it was typed is not news)
+            if (paths.any { service.wantsRunFor(it) && !service.savedTextIsChecked(it) }) service.requestRun(RunReason.SAVE)
         }
     }
 

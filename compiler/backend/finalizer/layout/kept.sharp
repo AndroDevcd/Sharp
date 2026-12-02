@@ -87,6 +87,7 @@ import (
  *      user_main_method and static_init_method.
  */
 class kept_walk {
+    late : late_analysis?;                      // makes ready what analysis left for later (analysed_program.sharp); null: nothing was
     waiting : list<sharp_declaration>;
     functions : list<sharp_function>;
     classes : list<sharp_class>;
@@ -163,6 +164,7 @@ class kept_walk {
         if(type == null || type!!.kind != RT_CLASS || type!!.class_of == null) { return; }
         needed : sharp_class = type!!.class_of!!;
         if(needed.is_open()) { return; }
+        if(late != null) { late!!.settle(needed); }      // (the types of its fields are read below)
         for(i : _int64 = 0; i < reflected.size(); i++) {
             if(reflected.at(i) == needed) { return; }
         }
@@ -214,6 +216,7 @@ class kept_walk {
 
     /** what keeping one declaration keeps in turn (the rules at the top of this file) */
     def follow(declared: sharp_declaration) {
+        if(late != null) { late!!.settle(declared); }
         keep_all(declared.uses);
         keep(declared.owner);
 
@@ -279,14 +282,69 @@ class kept_walk {
     }
 }
 
-/** Walk the program from its roots. `eager` keeps everything analysis has. */
+// `eager` of walk_kept: 0 only what is reached, 1 everything (-eager), and for a coverage build:
+const KEEP_THE_PROGRAMS_OWN : _int64 = 2;
+
+/**
+ * A COVERAGE BUILD (-coverage) keeps every function, class and field of the
+ * program's OWN files, reached or not. Coverage is counted over the lines
+ * the executable holds: a function no test comes to would otherwise not be
+ * in it at all, and the report would say nothing of it - 100% of a program
+ * of which half was never run. The standard library, the tests and what the
+ * compiler wrote itself are kept as ever: only what is reached.
+ *
+ * "Its own" includes the folders a project adds with "extern_lib" or -L: a
+ * `common` folder beside the project is the programmer's code, and often
+ * most of what the tests test (output/sections.sharp, whose_file, says the
+ * same to the report).
+ */
+def is_the_programs_own(analysed: analysed_program, declared: sharp_declaration) : _int64 {
+    if(declared.unit.written_by_compiler == 1) { return 0; }
+    // a constructor the compiler added is nobody's code: it is kept when something makes an object
+    // with it, as ever. Kept by force, the line `class logger {` of a class that is only ever made
+    // with its written constructor showed as "not run".
+    kind : _int64 = declared.kind;
+    if((kind == D_FUNCTION || kind == D_CONSTRUCTOR) && (declared as sharp_function).is_synthesized == 1) { return 0; }
+    if(analysed.prog.side_of(declared.unit.file) == SIDE_TESTS) { return 0; }
+    file : sharp_file? = analysed.prog.files_by_path.at(declared.unit.file);
+    return file != null && file!!.module.is_library() == 0 ? 1 : 0;
+}
+
+/** Walk the program from its roots. `eager` keeps everything analysis has (1), or everything of the program's own files (2). */
 def walk_kept(analysed: analysed_program, eager: _int64) : kept_walk {
     walk := new kept_walk();
+    walk.late = analysed.late;
     walk.keep(analysed.startup_function);
     walk.keep(analysed.main_function);
     if(analysed.platform_class != null) {
         walk.keep(platform_function(analysed.platform_class!!, "static_init"));
         walk.keep(platform_function(analysed.platform_class!!, "tls_init"));
+    }
+    if(eager == KEEP_THE_PROGRAMS_OWN) {
+        for(i : _int64 = 0; i < analysed.functions.size(); i++) {
+            if(is_the_programs_own(analysed, analysed.functions.at(i)) == 1) { walk.keep(analysed.functions.at(i)); }
+        }
+        for(i : _int64 = 0; i < analysed.classes.size(); i++) {
+            made := analysed.classes.at(i);
+            if(is_the_programs_own(analysed, made) == 0) { continue; }
+            walk.keep(made);
+            for(j : _int64 = 0; j < made.functions.size(); j++) {
+                if(made.functions.at(j).is_synthesized == 0) { walk.keep(made.functions.at(j)); }
+            }
+            for(j : _int64 = 0; j < made.constructors.size(); j++) {
+                if(made.constructors.at(j).is_synthesized == 0) { walk.keep(made.constructors.at(j)); }
+            }
+            for(j : _int64 = 0; j < made.fields.size(); j++) { walk.keep(made.fields.at(j)); }
+        }
+        for(i : _int64 = 0; i < analysed.modules.size(); i++) {
+            module := analysed.modules.at(i);
+            for(j : _int64 = 0; j < module.fields.size(); j++) {
+                if(is_the_programs_own(analysed, module.fields.at(j)) == 1) { walk.keep(module.fields.at(j)); }
+            }
+            for(j : _int64 = 0; j < module.functions.size(); j++) {
+                if(is_the_programs_own(analysed, module.functions.at(j)) == 1) { walk.keep(module.functions.at(j)); }
+            }
+        }
     }
     if(eager == 1) {
         for(i : _int64 = 0; i < analysed.functions.size(); i++) { walk.keep(analysed.functions.at(i)); }
@@ -308,8 +366,11 @@ def walk_kept(analysed: analysed_program, eager: _int64) : kept_walk {
         walk.keep_whole_object(analysed.required_classes.at(i));
     }
     named := vm_named_classes();
-    for(i : _int64 = 0; i < analysed.classes.size(); i++) {
-        made := analysed.classes.at(i);
+    // (every written class, in the order analysis lists them: one whose bodies were left for
+    //  later is not in `analysed.classes` yet, and the order must not depend on that)
+    written : list<sharp_class> = analysed.prog.all_classes;
+    for(i : _int64 = 0; i < written.size(); i++) {
+        made := written.at(i);
         if(made.is_open() == 0 && named.at(class_key(made)) != null) { walk.keep_whole_object(made); }
     }
     walk.follow_until_done();

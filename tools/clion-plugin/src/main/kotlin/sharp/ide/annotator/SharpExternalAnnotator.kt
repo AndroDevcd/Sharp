@@ -63,6 +63,10 @@ class MarkedRange(
     val severity: HighlightSeverity,
     val message: String,
     val tooltip: String,
+    /** The compiler's repairs for this mark, moved onto the current text (Alt+Enter offers them). */
+    val fixes: List<SharpRepairFix> = emptyList(),
+    /** The mark says a class does not write what its interfaces ask for: "Implement members" is offered on it. */
+    val offersImplementMembers: Boolean = false,
 )
 
 class AnnotatorResult(val marks: List<MarkedRange>)
@@ -103,14 +107,18 @@ class SharpExternalAnnotator : ExternalAnnotator<AnnotatorInput, AnnotatorResult
     override fun apply(file: PsiFile, result: AnnotatorResult?, holder: AnnotationHolder) {
         if (result == null) return
         for (mark in result.marks) {
-            holder.newAnnotation(mark.severity, mark.message)
+            var annotation = holder.newAnnotation(mark.severity, mark.message)
                 .range(TextRange(mark.start, mark.end))
                 .tooltip(mark.tooltip)
-                .create()
+            for (fix in mark.fixes) annotation = annotation.withFix(fix)
+            if (mark.offersImplementMembers) annotation = annotation.withFix(sharp.ide.members.SharpImplementMembersIntention())
+            annotation.create()
         }
     }
 
     companion object {
+        /** "`square` does not define `area`, which interface `shape` requires" - the compiler's code for it. */
+        const val NOT_IMPLEMENTED = "E0341"
 
         /** Everything `doAnnotate` does, as a function of plain values (so it can be tested without the platform). */
         fun buildMarks(input: AnnotatorInput): List<MarkedRange> {
@@ -127,6 +135,12 @@ class SharpExternalAnnotator : ExternalAnnotator<AnnotatorInput, AnnotatorResult
                         severity = if (diagnostic.severity == DiagnosticSeverity.ERROR) HighlightSeverity.ERROR else HighlightSeverity.WARNING,
                         message = DiagnosticHtml.shortMessage(diagnostic),
                         tooltip = tooltipOf(diagnostic, input.run),
+                        fixes = diagnostic.fixes.mapNotNull { fix ->
+                            // a repair whose place was edited since the run is not offered: it would change other text
+                            val at = map.mapRange(fix.from, fix.to) ?: return@mapNotNull null
+                            SharpRepairFix(fix.title, at.start, at.end, fix.text, input.currentText.substring(at.start, at.end))
+                        },
+                        offersImplementMembers = diagnostic.code == NOT_IMPLEMENTED,
                     ),
                 )
             }

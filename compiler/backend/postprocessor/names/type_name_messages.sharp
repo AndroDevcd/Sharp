@@ -161,10 +161,7 @@ def report_unknown_type(prog: sharp_program, file: sharp_file, part: _int64, nam
     }
 
     // 2. names that are close to it
-    suggestion := did_you_mean(closest_names(name, visible_type_names(file), 3));
-    if(sizeof(suggestion.data) > 0) {
-        d.with_help(suggestion);
-    }
+    suggest_names(d, closest_names(name, visible_type_names(file), 3));
 
     // 3. another language's name for something Sharp has
     translated := name_in_sharp(name);
@@ -186,10 +183,7 @@ def report_not_in_module(prog: sharp_program, file: sharp_file, part: _int64, na
 
     names := new list<string>();
     add_type_names(module.declared, names);
-    suggestion := did_you_mean(closest_names(name, names, 3));
-    if(sizeof(suggestion.data) > 0) {
-        d.with_help(suggestion);
-    }
+    suggest_names(d, closest_names(name, names, 3));
 
     for(i : _int64 = 0; i < prog.module_list.size(); i++) {
         other := prog.module_list.at(i);
@@ -208,10 +202,7 @@ def report_no_inner_type(unit: source_unit, part: _int64, name: string, owner: s
 
     names := new list<string>();
     add_type_names(owner.members!!, names);
-    suggestion := did_you_mean(closest_names(name, names, 3));
-    if(sizeof(suggestion.data) > 0) {
-        d.with_help(suggestion);
-    }
+    suggest_names(d, closest_names(name, names, 3));
     problems.add(d);
 }
 
@@ -222,10 +213,7 @@ def report_unknown_module_in_type(prog: sharp_program, file: sharp_file, node: _
     path : _int64 = unit.parsed!!.tree.child_of_kind(node, N_MODULE_PATH);
     d := error_at_names("E0303", "there is no module named `" + module_name + "`", unit, path)
         .with_label("the part before `#` names a module, or an import group of this file");
-    suggestion := did_you_mean(closest_names(module_name, module_and_group_names(prog, file), 3));
-    if(sizeof(suggestion.data) > 0) {
-        d.with_help(suggestion);
-    }
+    suggest_names(d, closest_names(module_name, module_and_group_names(prog, file), 3));
     add_group_list_note(file, d);
     problems.add(d);
 }

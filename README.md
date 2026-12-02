@@ -1,6 +1,10 @@
 <div align="center">
 
-<img src="doc/logo-transparent-bg.png" alt="Sharp" width="340">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="doc/logo-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="doc/logo-light.png">
+  <img src="doc/logo-light.png" alt="Sharp" width="340">
+</picture>
 
 # The Sharp Programming Language
 
@@ -20,8 +24,12 @@ This repository contains the compiler, the VM, the standard library, and the doc
 ## Why Sharp?
 
 - **Dependency injection built-in:** Write `inject`, bind it in a `component`, and you're done. No framework, no container.
-- **Mocks without the boilerplate:** `mock<mailer>()` is all it takes. The compiler writes the class.
+- **Mocks without the boilerplate:** `mock<mailer>()` is all it takes, for an interface or an ordinary class. The compiler writes the class.
+- **The class under test in one line:** `subject<checkout>()` makes it with everything it injects already mocked.
 - **Testing out of the box:** `std.testing` comes with the language, so there's nothing to install or configure.
+- **Tests without the outside world:** one line puts the disk, the clock or the network in the test's hands. The code under test doesn't change.
+- **Coverage built-in:** `-coverage` runs the tests and says which lines of your code they reached, with a report other tools can read.
+- **A profiler built-in:** `-profile` runs the program and says where its time went: functions, the call tree, a flame graph, the lines.
 - **GUI apps in about 30 lines:** `std.guikit` is ready when you are. Change the state and the screen follows.
 - **Concurrency that scales:** Coroutines and channels run thousands of tasks on just a few threads.
 - **Modern by default:** Null safety, generics, closures and type inference from line one.
@@ -103,7 +111,7 @@ def main() {
 
 ### Mocks written for you
 
-Ask for a mock of any interface, then verify exactly how your code used it.
+Ask for a mock of any interface or class, then verify exactly how your code used it.
 
 ```javascript
 mod app;
@@ -119,7 +127,7 @@ def welcome(mail: mailer, name: string) {
 }
 
 def main() {
-    tests("signing up") {
+    tests("signing_up") {
         test("a new member gets exactly one welcome") {
             mail := mock<mailer>();             // the compiler writes this class
 
@@ -133,15 +141,111 @@ def main() {
 ```
 
 ```
-signing up
+signing_up
   ok    a new member gets exactly one welcome
 
 all 1 tests passed
 ```
 
-### Swap any dependency from a test
+### Test code that touches the outside world
 
-Replace anything a class injects, without touching the class.
+Most languages make you redesign your code before you can test it: an interface for the clock, a wrapper for files, a client you can inject. In Sharp the code stays as it is. One line in the test takes over the disk, the clock or the network until the test ends.
+
+```javascript
+mod app;
+
+import ( std.testing, std.io, std.net, std.time )
+
+class rate { value : decimal = 0; }
+
+// ---- the program: it reads the network, the clock and the disk. Nothing in it knows about tests.
+class exchange_rates base http_service {
+    exchange_rates() { base_url("https://api.rates.example"); }
+
+    def euro() : decimal { return GET<rate>("/latest/{code}") { path("code", "EUR"); }.value; }
+}
+
+def save_report() {
+    line := "EUR " + new exchange_rates().euro() + " at " + utc_mills();
+    new file("report.txt").write_text(line);
+}
+
+// ---- the test: the network, the clock and the disk are the test's
+def main() {
+    tests("report") {
+        test("the rate and the time are written down") {
+            net := test_network();                      // no request leaves the program
+            files := test_files();                      // every file lives in memory
+            test_time(1764547200000);                   // the time stands still
+
+            net.server("https://api.rates.example").GET("/latest/{code}") {
+                note("asked for", it.request.path("code"));
+                answer := new rate();
+                answer.value = 1.08;
+                it.respond.json(answer);
+            };
+
+            save_report();                              // the program's own code, unchanged
+
+            expect(files.text("report.txt")).should_be("EUR 1.08 at 1764547200000");
+            expect(net.requests().size() == 1);
+        };
+
+        test("no network: nothing is written") {
+            files := test_files();
+            test_network().offline();
+
+            expect_throws<http_exception>() { save_report(); };
+            expect(files.has("report.txt") == false);
+        };
+    };
+    finish_tests();
+}
+```
+
+```
+report
+  ok    the rate and the time are written down
+          - asked for: EUR
+  ok    no network: nothing is written
+
+all 2 tests passed
+```
+
+Nothing touched the disk, the real clock or the internet, and everything is back to normal when each test ends. The same one line exists for the rest of the system:
+
+| In a test | What it takes over |
+|---|---|
+| `test_files()` | Every `file` and `file_stream` lives in memory. `files.fail_writes()` is a full disk. |
+| `test_time()` | The clock stands still until the test moves it: `time.advance_minutes(5)`. |
+| `test_random()` | The numbers are the test's: `test_random({ 2, 3, 4 })`. |
+| `test_environment()` | Environment variables, without touching the real ones. |
+| `test_programs()` | `process.run("git status")` answers what the test says; nothing is started. |
+| `test_signals()` | `keys.interrupt()` is Ctrl+C, pressed by the test. |
+| `test_network()` | Pretend servers for HTTP, TCP, UDP and web sockets, with `net.offline()`, timeouts and dropped connections. |
+
+In a pretend server's block, `it.request` is what your program sent and `it.respond` is what it gets back. That holds for an HTTP route, a TCP line, a datagram and a web socket message alike. [examples/testing/network](examples/testing/network/src/main.sharp) tests all four.
+
+**Failures that say what happened.** A check shows both sides, and a request the test didn't expect fails with the line to write:
+
+```
+  FAIL  the basket has three items
+        expected left == right
+        left:   2
+        right:  3
+```
+
+```
+the test did not say what `POST https://api.rates.example/orders` answers: the server at
+https://api.rates.example has no route for it. Write, before the request is sent:
+hub.POST("/orders") { it.respond.text("..."); };
+```
+
+**Run what you're working on.** `-test-only checkout` runs one group by the end of its name, and `note(...)` puts a line of your own under a test, in the console and in the editor.
+
+### Swap a dependency of your own
+
+The same switch works for your own classes: replace anything a class injects, without touching the class.
 
 ```javascript
 mod app;
@@ -166,7 +270,7 @@ component app {
 }
 
 def main() {
-    tests("a report") {
+    tests("report") {
         test("the title shows the time") {
             fake := mock<clock>();
             given { fake.now(); }.returns("09:30");
@@ -178,6 +282,111 @@ def main() {
     finish_tests();
 }
 ```
+
+### Test a class with everything it injects mocked
+
+Most of what a class depends on is other classes. `subject<checkout>()` makes the class under test and mocks every field it injects. There is no interface to extract, no mock to declare per field and nothing to change in the component.
+
+```javascript
+mod app;
+
+import ( std.testing, std.di )
+
+class payment_gateway {
+    def charge(amount: _int64) : bool { return true; }     // talks to the bank
+}
+
+class mailer {
+    def receipt(to: string, amount: _int64) { }             // sends a mail
+}
+
+class checkout {
+    inject gateway : payment_gateway;
+    inject mail : mailer;
+
+    def sell(to: string, amount: _int64) : bool {
+        if(!gateway.charge(amount)) { return false; }
+        mail.receipt(to, amount);
+        return true;
+    }
+}
+
+component app {
+    factory { new payment_gateway() }
+    factory { new mailer() }
+}
+
+def main() {
+    tests("checkout") {
+        test("a sale that is paid sends a receipt") {
+            desk := subject<checkout>();                    // gateway and mail are mocks
+
+            given { desk.gateway.charge(30); }.returns(true);
+
+            expect_true(desk.sell("ada", 30));
+            verify { desk.mail.receipt("ada", 30); }.once();
+        };
+
+        test("a payment that fails sends nothing") {
+            desk := subject<checkout>();                    // charge(...) answers false until told otherwise
+
+            expect_false(desk.sell("ada", 30));
+            verify { desk.mail.receipt("ada", 30); }.never();
+        };
+    };
+    finish_tests();
+}
+```
+
+```
+checkout
+  ok    a sale that is paid sends a receipt
+  ok    a payment that fails sends nothing
+
+all 2 tests passed
+```
+
+The field is the handle: `desk.gateway` is this checkout's gateway and no other, so two subjects in one test never share a mock. A mocked class is made without its constructor and none of its code runs. A `checkout` made the ordinary way still gets the real classes, and so does one that the subject itself makes while it is built.
+
+A field is mocked when its type is a class or an interface, also written `gateway?`, `shop#gateway` or `store<order>`. A value keeps what the component gives: text, numbers, a `list`, a `hash_map`, an enum, an array. Mocks and subjects may be used from any thread.
+
+### Coverage without a plug-in
+
+`-coverage` runs the tests and says which lines of your own files they reached. The standard library and the tests themselves are left out.
+
+```
+$ sharpc -P shop -tests -coverage
+till
+  ok    prices add up
+  ok    a discount comes off
+
+all 3 tests passed
+
+coverage: 55.5% of lines (10 of 18) in 2 files
+    src/main.sharp     50%   1 of 2    not run: 9
+    src/till.sharp   56.2%   9 of 16    not run: 10, 18, 21, 28-36
+report: shop/build/coverage/index.html   (for other tools: lcov.info, cobertura.xml)
+```
+
+The report is a page for each file, with the lines that ran in green and the rest in red; `lcov.info` and `cobertura.xml` are what CI services and other tools read. `-coverage-min 80%` fails the run when the number is under it. See [code coverage](debugger/doc/sdb.md#code-coverage-which-lines-ran).
+
+### Where the time goes
+
+`-profile` runs the program and says which functions and lines it spent its time and its instructions in.
+
+```
+$ sharpc -P bakery -profile
+baked 90045, odd 5, rested 60
+
+profile: ran 3.28 ms, waited 436.67 ms (the run lasted 108.69 ms); 135,023 instructions, 2,321 calls
+      own time           with calls     waiting         calls     instructions   function
+     649.18 us  19.7%     649.18 us        0 ns           300          100,800   bakery#knead
+     513.66 us  15.6%     634.59 us    90.29 ms             3               96   std.io.coroutines#delay
+     ...
+report: bakery/build/profile/index.html   (for other tools: callgrind.out, stacks.folded)
+```
+
+The report is one page: the functions to sort and search, each with who calls it and its source lines; the call tree; a flame graph; the lines that ran the most. Time a coroutine or a thread spent waiting is kept apart from time it ran, and instruction counts are exact. `callgrind.out` opens in KCachegrind, `stacks.folded` in speedscope. See [where the time goes](debugger/doc/sdb.md#where-the-time-goes-the-profile).
 
 ### A GUI app in 30 lines
 
@@ -311,8 +520,11 @@ The full picture is in [the chart](doc/benchmarks.html) (a page to open in a bro
 | [Benchmarks](doc/benchmarks.html) | Sharp next to ten other languages in the Benchmarks Game |
 | [Getting Started](GETTING_STARTED.md) | Your first program, classes, generics, null safety, tests and a window |
 | [Examples](examples) | Sample programs, [GUI apps](examples/gui), and [tests and mocks](examples/testing) |
-| [Language by example](tests/suite/cases) | Small, commented programs that each cover one feature |
-| [The debugger, sdb](debugger/doc/sdb.md) | Breakpoints, stepping, variables, threads and coroutines; `sdb.json` |
+| [Language by example](tests/suite) | The language's own tests: a small, commented file for each feature, in folders |
+| [The GUI guide](doc/gui_guide.md) | Windows, screens, layout, widgets, view models, and how to test a screen |
+| [The debugger, sdb](debugger/doc/sdb.md) | Breakpoints, stepping, variables, threads and coroutines; `sdb.json`; code coverage; the profile |
+| [Calling C](compiler/doc/extern.md) | `extern` blocks: C functions and structs straight from Sharp |
+| [Change list](doc/CHANGELIST.md) | What changed in each version, and what is in development |
 | [Building Sharp](build-scripts/README.md) | How to build, test and release Sharp |
 | [CLion / IntelliJ plugin](tools/clion-plugin) | Editor support for Sharp |
 
@@ -340,6 +552,11 @@ The compiler is written in Sharp and is built by its own last good build. See [B
 | Debugger (`sdb`) | C++ | [`debugger`](debugger): the VM's sources with the debugger compiled in |
 | Standard library | Sharp | [`stdlib`](stdlib) |
 | GUI native layer | C++ | [`stdlib/std/guikit/platform/native`](stdlib/std/guikit/platform/native) |
+| CLion / IntelliJ plugin | Kotlin | [`tools/clion-plugin`](tools/clion-plugin) |
+| Tests | Sharp, shell | [`tests`](tests), run by [`test.sh`](test.sh) |
+| Examples | Sharp | [`examples`](examples) |
+| Benchmarks | many | [`benchmark`](benchmark) |
+| Build scripts | shell | [`build-scripts`](build-scripts) |
 
 ## License
 

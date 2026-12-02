@@ -1,0 +1,431 @@
+mod main;
+
+import ( std.io, std.math, std.time, std.data, std.io.coroutines )
+
+/**
+ * SWEEP - twenty small benchmarks and eleven math functions in one file,
+ * each timed on its own, to find where time goes. sweep.js is the same
+ * program in JavaScript, line for line as far as the two languages allow;
+ * run.sh runs both and puts the times side by side.
+ *
+ *      sharpc sweep.sharp -o sweep && sharp sweep
+ *
+ * They are meant to be DIFFERENT from benchmark/game and benchmark/kostya
+ * (no n-body, mandelbrot, binary trees ...): each one leans on one thing a
+ * program does all day - a call, a loop, making objects, a map, text, json,
+ * a file, threads, coroutines.
+ *
+ * EVERY BENCHMARK RUNS FOR AT LEAST FIVE SECONDS: its work is done again and
+ * again until five seconds have passed, and what is printed is the time of
+ * ONE round (the whole time by the rounds). A single round of a few hundred
+ * milliseconds is mostly noise.
+ *
+ * Each benchmark gives back a number worked out from its result, printed
+ * last: the two programs must print the same numbers, or they did not do the
+ * same work.
+ *
+ *      <name> <milliseconds per round> <rounds> <the number>
+ */
+
+// ---------------------------------------------------------------- 1. calls: fib(32), one call inside another
+def fib(n: _int64) : _int64 {
+    if(n < 2) { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+
+def bench_calls() : decimal {
+    return fib(32);
+}
+
+// ---------------------------------------------------------------- 2. whole numbers: shifts, xor, remainder
+def bench_int_mix() : decimal {
+    state : _int64 = 88172645;
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < 30000000; i++) {
+        state = state ^ ((state << 13) & 0xFFFFFFFF);
+        state = state ^ (state >> 17);
+        state = state ^ ((state << 5) & 0xFFFFFFFF);
+        total = total + (state % 1000);
+    }
+    return total;
+}
+
+// ---------------------------------------------------------------- 3. sine and cosine together
+def bench_trig() : decimal {
+    total : decimal = 0;
+    for(i : _int64 = 0; i < 5000000; i++) {
+        total = total + sin(i * 0.001) * cos(i * 0.002);
+    }
+    return total;
+}
+
+// ---------------------------------------------------------------- 4. making small objects
+class point {
+    x : decimal = 0;
+    y : decimal = 0;
+    point(x: decimal, y: decimal) { self->x = x; self->y = y; }
+}
+
+def bench_objects() : decimal {
+    total : decimal = 0;
+    for(i : _int64 = 0; i < 5000000; i++) {
+        made := new point(i, i + 1);
+        total = total + made.x + made.y;
+    }
+    return total;
+}
+
+// ---------------------------------------------------------------- 5. a matrix multiplied: decimals in a flat array
+def bench_matrix() : decimal {
+    size : _int64 = 120;
+    a := new decimal[size * size];
+    b := new decimal[size * size];
+    c := new decimal[size * size];
+    for(i : _int64 = 0; i < size * size; i++) {
+        a[i] = (i % 17) * 0.5;
+        b[i] = (i % 13) * 0.25;
+    }
+    for(row : _int64 = 0; row < size; row++) {
+        for(column : _int64 = 0; column < size; column++) {
+            sum : decimal = 0;
+            for(k : _int64 = 0; k < size; k++) {
+                sum = sum + a[row * size + k] * b[k * size + column];
+            }
+            c[row * size + column] = sum;
+        }
+    }
+    return c[0] + c[size * size / 2] + c[size * size - 1];
+}
+
+// ---------------------------------------------------------------- 6. the sieve of primes: bytes in an array
+def bench_sieve() : decimal {
+    limit : _int64 = 3000000;
+    crossed := new _int8[limit + 1];
+    count : _int64 = 0;
+    for(i : _int64 = 2; i <= limit; i++) {
+        if(crossed[i] == 0) {
+            count++;
+            for(j : _int64 = i * 2; j <= limit; j = j + i) { crossed[j] = 1; }
+        }
+    }
+    return count;
+}
+
+// ---------------------------------------------------------------- 7. a list through blocks: filter, map, sum
+def bench_pipeline() : decimal {
+    items := new list<_int64>();
+    for(i : _int64 = 0; i < 1000000; i++) { items.add(i % 1000); }
+    even := items.filter { it % 2 == 0 };
+    tripled := even.map<_int64>() { it * 3 };
+    return tripled.sum_of { it };
+}
+
+// ---------------------------------------------------------------- 8. a map from text to a number
+def bench_map() : decimal {
+    counts := new hash_map<string, long>();
+    for(i : _int64 = 0; i < 200000; i++) { counts.put("key" + i, new long(i)); }
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < 200000; i++) { total = total + counts.at("key" + i)!!.value; }
+    return total + counts.size();
+}
+
+// ---------------------------------------------------------------- 9. text: lines of values written, cut apart, read as numbers
+def bench_csv() : decimal {
+    text := new string_builder();
+    for(i : _int64 = 0; i < 60000; i++) {
+        text.append("" + i).append(",").append("" + (i * 2)).append(",").append("name").append("\n");
+    }
+    lines := io_strings.split_lines(text.build());
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < lines.size(); i++) {
+        parts := io_strings.split(lines.at(i), ',');
+        total = total + io_strings.parse_int(parts.at(0)) + io_strings.parse_int(parts.at(1)) + parts.at(2).size();
+    }
+    return total;
+}
+
+// ---------------------------------------------------------------- 10. json: objects to text and back
+class record {
+    id : _int64 = 0;
+    name : string = "";
+    score : decimal = 0;
+    active : bool = false;
+}
+
+def bench_json() : decimal {
+    records := new list<record>();
+    for(i : _int64 = 0; i < 20000; i++) {
+        made := new record();
+        made.id = i;
+        made.name = "record " + i;
+        made.score = i * 0.5;
+        made.active = i % 2 == 0;
+        records.add(made);
+    }
+    text : string = json.of(records);
+    back := json.to<list<record> >(text);
+    total : decimal = 0;
+    for(i : _int64 = 0; i < back.size(); i++) { total = total + back.at(i).id + back.at(i).score; }
+    return total + back.size();
+}
+
+// ---------------------------------------------------------------- 11. sorting numbers with a block that compares
+def bench_sort() : decimal {
+    items := new list<_int64>();
+    seed : _int64 = 42;
+    for(i : _int64 = 0; i < 300000; i++) {
+        seed = (seed * 16807) % 2147483647;
+        items.add(seed % 1000000);
+    }
+    items.sort({ a: _int64, b: _int64 -> (decimal) return a - b; });
+    return items.at(0) + items.at(150000) + items.at(299999);
+}
+
+// ---------------------------------------------------------------- 12. calls through an interface
+interface shape {
+    def area() : decimal;
+}
+
+class square : shape {
+    side : decimal = 0;
+    square(side: decimal) { self->side = side; }
+    override def area() : decimal { return side * side; }
+}
+
+class rectangle : shape {
+    width : decimal = 0;
+    height : decimal = 0;
+    rectangle(width: decimal, height: decimal) { self->width = width; self->height = height; }
+    override def area() : decimal { return width * height; }
+}
+
+class triangle : shape {
+    base_side : decimal = 0;
+    height : decimal = 0;
+    triangle(base_side: decimal, height: decimal) { self->base_side = base_side; self->height = height; }
+    override def area() : decimal { return base_side * height / 2; }
+}
+
+def bench_dispatch() : decimal {
+    shapes := new shape[3];
+    shapes[0] = new square(2);
+    shapes[1] = new rectangle(2, 3);
+    shapes[2] = new triangle(4, 5);
+    total : decimal = 0;
+    for(i : _int64 = 0; i < 20000000; i++) {
+        total = total + shapes[i % 3].area();
+    }
+    return total;
+}
+
+// ---------------------------------------------------------------- 13. calling a block that took a variable with it
+def bench_closure() : decimal {
+    step : _int64 = 3;
+    add := { value: _int64 -> (_int64) return value + step; };
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < 20000000; i++) {
+        total = add(total) - (i & 1);
+    }
+    return total;
+}
+
+// ---------------------------------------------------------------- 14. exceptions: thrown and caught
+def risky(i: _int64) : _int64 {
+    if(i % 3 == 0) { throw new illegal_state_exception("a third"); }
+    return i;
+}
+
+def bench_exceptions() : decimal {
+    total : _int64 = 0;
+    caught : _int64 = 0;
+    for(i : _int64 = 0; i < 300000; i++) {
+        try {
+            total = total + risky(i);
+        } catch(problem: illegal_state_exception) {
+            caught++;
+        }
+    }
+    return total + caught;
+}
+
+// ---------------------------------------------------------------- 15. a chain of objects: made, then walked
+class link {
+    value : _int64 = 0;
+    next : link? = null;
+    link(value: _int64, next: link?) { self->value = value; self->next = next; }
+}
+
+def bench_chain() : decimal {
+    first : link? = null;
+    for(i : _int64 = 0; i < 1000000; i++) { first = new link(i % 10, first); }
+    total : _int64 = 0;
+    for(round : _int64 = 0; round < 5; round++) {
+        at : link? = first;
+        while(at != null) {
+            total = total + at!!.value;
+            at = at!!.next;
+        }
+    }
+    return total;
+}
+
+// ---------------------------------------------------------------- 16. the characters of a text, one by one (a hash of them)
+def bench_characters() : decimal {
+    text := new string_builder();
+    for(i : _int64 = 0; i < 100000; i++) { text.append("the quick brown fox "); }
+    characters : _int8[] = text.build().data!!;
+    hash : _int64 = 2166136261;
+    for(i : _int64 = 0; i < sizeof(characters); i++) {
+        hash = ((hash ^ characters[i]) * 16777619) & 0xFFFFFFFF;
+    }
+    return hash;
+}
+
+// ---------------------------------------------------------------- 17. a file: written whole, read whole, cut into lines
+def bench_file() : decimal {
+    place := new file("sweep_bench.tmp");
+    text := new string_builder();
+    for(i : _int64 = 0; i < 100000; i++) { text.append("line number ").append("" + i).append("\n"); }
+    place.write_text(text.build());
+    read : string = place.read_text();
+    lines := io_strings.split_lines(read);
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < lines.size(); i++) { total = total + lines.at(i).size(); }
+    place.remove();
+    return total + lines.size();
+}
+
+// ---------------------------------------------------------------- 18. a file as a stream: many small writes, then line by line
+def bench_stream() : decimal {
+    out := file_stream.open("sweep_stream.tmp", "w");
+    for(i : _int64 = 0; i < 100000; i++) { out.write_text("entry " + i + "\n"); }
+    out.close();
+    back := file_stream.open("sweep_stream.tmp", "r");
+    total : _int64 = 0;
+    lines : _int64 = 0;
+    while(true) {
+        line : string? = back.read_line();
+        if(line == null) { break; }
+        total = total + line!!.size();
+        lines++;
+    }
+    back.close();
+    new file("sweep_stream.tmp").remove();
+    return total + lines;
+}
+
+// ---------------------------------------------------------------- 19. four threads, each counting primes of its own range
+def is_prime(n: _int64) : bool {
+    if(n < 2) { return false; }
+    for(d : _int64 = 2; d * d <= n; d++) {
+        if(n % d == 0) { return false; }
+    }
+    return true;
+}
+
+def count_primes(args: object[]) : int {
+    found := args[0] as _int64[];
+    part : _int64 = (args[1] as long).value;
+    count : _int64 = 0;
+    for(n : _int64 = part * 60000; n < (part + 1) * 60000; n++) {
+        if(is_prime(n)) { count++; }
+    }
+    found[part] = count;
+    return 0;
+}
+
+def bench_threads() : decimal {
+    found := new _int64[4];
+    workers := new thread[4];
+    for(i : _int64 = 0; i < 4; i++) {
+        workers[i] = new thread("primes " + i, count_primes);
+        workers[i].start(new object[] { found, new long(i) });
+    }
+    for(i : _int64 = 0; i < 4; i++) { workers[i].join(); }
+    return found[0] + found[1] + found[2] + found[3];
+}
+
+// ---------------------------------------------------------------- 20. many small tasks started and waited for
+/** (a function of its own: each task takes the `number` of its own call with it) */
+def small_task(number: _int64) : deferred<int> {
+    return async<int>.start { number % 7 };
+}
+
+def bench_tasks() : decimal {
+    total := new atomic_int();
+    run_blocking {
+        waiting := new list<deferred<int> >();
+        for(i : _int64 = 0; i < 20000; i++) { waiting.add(small_task(i)); }
+        for(i : _int64 = 0; i < waiting.size(); i++) { total.add(waiting.at(i).await().value); }
+    };
+    return total.read();
+}
+
+// ---------------------------------------------------------------- the math functions, one each (3 million calls)
+math_calls : _int64 = 3000000;
+
+def bench_math_sqrt() : decimal  { total : decimal = 0; for(i : _int64 = 1; i <= math_calls; i++) { total = total + sqrt(i * 0.5); } return total; }
+def bench_math_sin() : decimal   { total : decimal = 0; for(i : _int64 = 1; i <= math_calls; i++) { total = total + sin(i * 0.001); } return total; }
+def bench_math_cos() : decimal   { total : decimal = 0; for(i : _int64 = 1; i <= math_calls; i++) { total = total + cos(i * 0.001); } return total; }
+def bench_math_tan() : decimal   { total : decimal = 0; for(i : _int64 = 1; i <= math_calls; i++) { total = total + tan(i * 0.0000001); } return total; }
+def bench_math_atan2() : decimal { total : decimal = 0; for(i : _int64 = 1; i <= math_calls; i++) { total = total + atan2(i * 0.5, 1000.0); } return total; }
+def bench_math_exp() : decimal   { total : decimal = 0; for(i : _int64 = 1; i <= math_calls; i++) { total = total + exp(i * 0.000001); } return total; }
+def bench_math_log() : decimal   { total : decimal = 0; for(i : _int64 = 1; i <= math_calls; i++) { total = total + log(i * 0.5); } return total; }
+def bench_math_pow() : decimal   { total : decimal = 0; for(i : _int64 = 1; i <= math_calls; i++) { total = total + pow(i * 0.001, 1.5); } return total; }
+def bench_math_floor() : decimal { total : decimal = 0; for(i : _int64 = 1; i <= math_calls; i++) { total = total + floor(i * 0.37); } return total; }
+def bench_math_abs() : decimal   { total : decimal = 0; for(i : _int64 = 1; i <= math_calls; i++) { total = total + abs(500000.5 - i); } return total; }
+def bench_math_min() : decimal   { total : decimal = 0; for(i : _int64 = 1; i <= math_calls; i++) { total = total + min(i * 0.5, 700000.0); } return total; }
+
+// ---------------------------------------------------------------- the runs
+
+/** the least time one benchmark is run for, in milliseconds */
+least_time : decimal = 5000;
+
+/** do `work` again and again until `least_time` has passed; print the time of one round */
+def timed(name: string, work: ()(decimal)) {
+    started : decimal = system_clock.instance.nanos();
+    rounds : _int64 = 0;
+    result : decimal = 0;
+    took : decimal = 0;
+    while(took < least_time) {
+        result = work();
+        rounds++;
+        took = (system_clock.instance.nanos() - started) / 1000000;
+    }
+    println(name + " " + (took / rounds) + " " + rounds + " " + result);
+}
+
+def main() {
+    timed("calls", bench_calls);
+    timed("int_mix", bench_int_mix);
+    timed("trig", bench_trig);
+    timed("objects", bench_objects);
+    timed("matrix", bench_matrix);
+    timed("sieve", bench_sieve);
+    timed("pipeline", bench_pipeline);
+    timed("map", bench_map);
+    timed("csv", bench_csv);
+    timed("json", bench_json);
+    timed("sort", bench_sort);
+    timed("dispatch", bench_dispatch);
+    timed("closure", bench_closure);
+    timed("exceptions", bench_exceptions);
+    timed("chain", bench_chain);
+    timed("characters", bench_characters);
+    timed("file", bench_file);
+    timed("stream", bench_stream);
+    timed("threads", bench_threads);
+    timed("tasks", bench_tasks);
+
+    timed("math_sqrt", bench_math_sqrt);
+    timed("math_sin", bench_math_sin);
+    timed("math_cos", bench_math_cos);
+    timed("math_tan", bench_math_tan);
+    timed("math_atan2", bench_math_atan2);
+    timed("math_exp", bench_math_exp);
+    timed("math_log", bench_math_log);
+    timed("math_pow", bench_math_pow);
+    timed("math_floor", bench_math_floor);
+    timed("math_abs", bench_math_abs);
+    timed("math_min", bench_math_min);
+}

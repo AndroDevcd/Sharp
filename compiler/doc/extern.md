@@ -226,13 +226,13 @@ VM built for ARM with a cross compiler and every Sharp-side test run on it under
 
 | part | where |
 |---|---|
-| `extern "name" { }` in the parser | `frontend/syntax/parser/parse_declarations.sharp`, `parse_extern_block` |
-| the signature text, the checks | `backend/finalizer/sni/extern_functions.sharp` |
-| the section of the executable | `backend/finalizer/output/sections.sharp`, `write_externs`; the VM: `runtime/exe/exe_processor.cpp` |
-| a struct class keeps all its fields | `backend/finalizer/layout/kept.sharp` |
+| `extern "name" { }` in the parser | `compiler/frontend/syntax/parser/parse_declarations.sharp`, `parse_extern_block` |
+| the signature text, the checks | `compiler/backend/finalizer/sni/extern_functions.sharp` |
+| the section of the executable | `compiler/backend/finalizer/output/sections.sharp`, `write_externs`; the VM: `runtime/exe/exe_processor.cpp` |
+| a struct class keeps all its fields | `compiler/backend/finalizer/layout/kept.sharp` |
 | the calling conventions | `runtime/cffi/c_call.cpp` |
 | libraries, linking, the call, structs, the crash report | `runtime/cffi/c_bind.cpp`, `runtime/sig_handler.cpp` |
 | functions handed to C | `runtime/cffi/c_callback.cpp` |
-| `"c_libraries"` in settings.json | `configuration/settings_processor.sharp`, `read_c_libraries_setting` |
+| `"c_libraries"` in settings.json | `compiler/configuration/settings_processor.sharp`, `read_c_libraries_setting` |
 | the library | `stdlib/std/c/` |
 | tests | `tests/cffi/engine_test.sh` (the conventions, without the VM), `tests/cffi/run.sh` (from Sharp) |

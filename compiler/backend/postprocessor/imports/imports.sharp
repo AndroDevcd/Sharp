@@ -132,10 +132,7 @@ def report_unknown_module(prog: sharp_program, unit: source_unit, item: _int64, 
         .with_label("no file that is being compiled starts with `mod " + name + ";`");
 
     close := closest_names(name, known, 3);
-    suggestion := did_you_mean(close);
-    if(sizeof(suggestion.data) > 0) {
-        d.with_help(suggestion);
-    }
+    suggest_names(d, close);
     // what the import most likely meant: the names those modules declare are not reported
     // as unknown in this file on top of this message (sharp_file.brought_by_a_misspelt_import)
     file := prog.file_of(unit);

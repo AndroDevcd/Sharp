@@ -1,0 +1,108 @@
+mod suite.library.testing.expects;
+
+import ( std.testing, std.io )
+
+/**
+ * std.testing - expect(a == b): a comparison of two numbers, two bools or
+ * two texts shows both sides when it fails; any other condition says it was
+ * false; a comparison that holds is the comparison it was.
+ */
+
+class counted {
+    static calls : _int64 = 0;
+    static def next() : _int64 { calls++; return calls; }
+}
+
+class box {
+    size : _int64 = 0;
+    box(size: _int64) { self->size = size; }
+    def operator==(other: box) : bool { return size == other.size; }
+}
+
+/** what the block's failed check says; "" when no check fails */
+def failure_of(body: ()()) : string {
+    try { body(); } catch(failed: test_failure) { return failed.get_message() ?: ""; }
+    return "";
+}
+
+def expects_tests() {
+    tests("expects") {
+        test("two numbers: both sides, and the comparison that was written") {
+            count : _int64 = 2;
+            expect(failure_of() { expect(count == 3); }).should_be("expected left == right\nleft:   2\nright:  3");
+            expect(failure_of() { expect(count != 2); }).should_be("expected left != right\nleft:   2\nright:  2");
+            expect(failure_of() { expect(count < 2); }).should_be("expected left < right\nleft:   2\nright:  2");
+            expect(failure_of() { expect(count <= 1); }).should_be("expected left <= right\nleft:   2\nright:  1");
+            expect(failure_of() { expect(count > 2); }).should_be("expected left > right\nleft:   2\nright:  2");
+            expect(failure_of() { expect(count >= 3); }).should_be("expected left >= right\nleft:   2\nright:  3");
+        };
+        test("a number with a fraction") {
+            price : decimal = 9.5;
+            expect(failure_of() { expect(price == 10); }).should_be("expected left == right\nleft:   9.5\nright:  10");
+        };
+        test("whole numbers past 2^53 are compared and shown as whole numbers") {      // (once carried in a decimal: these two were equal)
+            big : _int64 = 9007199254740993;
+            near : _int64 = 9007199254740992;
+            expect(big != near);
+            expect(big > near);
+            expect(failure_of() { expect(big != near); }).should_be("");
+            expect(failure_of() { expect(big == near); }).should_be("expected left == right\nleft:   9007199254740993\nright:  9007199254740992");
+            low : _int64 = 0 - 9223372036854775807;
+            lowest : _int64 = low - 1;
+            expect(lowest < low);
+            expect(failure_of() { expect(lowest >= low); }).should_be("expected left >= right\nleft:   -9223372036854775808\nright:  -9223372036854775807");
+        };
+        test("a whole number with a decimal is compared as the comparison itself does: as decimals") {
+            count : _int64 = 2;
+            small : _int8 = 100;
+            expect(failure_of() { expect(count == 2.5); }).should_be("expected left == right\nleft:   2\nright:  2.5");
+            expect(failure_of() { expect(small == 101); }).should_be("expected left == right\nleft:   100\nright:  101");
+        };
+        test("two texts, in quotes") {
+            name : string = "Ada";
+            expect(failure_of() { expect(name == "Bob"); }).should_be("expected left == right\nleft:   \"Ada\"\nright:  \"Bob\"");
+            expect(failure_of() { expect(name != "Ada"); }).should_be("expected left != right\nleft:   \"Ada\"\nright:  \"Ada\"");
+        };
+        test("a text and one that may be null") {
+            name : string = "Ada";
+            other : string? = null;
+            expect(failure_of() { expect(name == other); }).should_be("expected left == right\nleft:   \"Ada\"\nright:  null");
+        };
+        test("two bools, as words") {
+            on : bool = true;
+            off : bool = false;
+            expect(failure_of() { expect(on == off); }).should_be("expected left == right\nleft:   true\nright:  false");
+        };
+        test("a comparison that holds passes, each of them") {
+            count : _int64 = 2;
+            name : string = "Ada";
+            expect(count == 2);
+            expect(count != 3);
+            expect(count < 3);
+            expect(count <= 2);
+            expect(count > 1);
+            expect(count >= 2);
+            expect(name == "Ada");
+            expect(name != "Bob");
+        };
+        test("each side is worked out once") {
+            counted.calls = 0;
+            expect(counted.next() == 1);
+            expect(counted.calls).should_be(1);
+            failure_of() { expect(counted.next() == 99); };
+            expect(counted.calls).should_be(2);
+        };
+        test("any other condition says what it always said") {
+            count : _int64 = 2;
+            found : box? = null;
+            expect(failure_of() { expect(count == 2 && count == 3); }).should_be("expected true\nbut was  false");
+            expect(failure_of() { expect(found != null); }).should_be("expected true\nbut was  false");
+            expect(failure_of() { expect(new box(1) == new box(2)); }).should_be("expected true\nbut was  false");
+            expect(new box(4) == new box(4));
+        };
+        test("words of your own stay in front") {
+            count : _int64 = 2;
+            expect(failure_of() { expect(count == 3, "the count"); }).should_be("the count\nexpected true\nbut was  false");
+        };
+    };
+}

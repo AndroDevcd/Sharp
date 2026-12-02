@@ -1,0 +1,73 @@
+mod suite.language.literals_big;
+
+import ( std.testing )
+
+/**
+ * Whole number literals and constants outside the 32 bit range, negative ones
+ * included, as values, arguments and operands.
+ */
+
+def id(x: decimal): decimal { return x; }
+
+def literals_big_tests() {
+    tests("literals_big") {
+        test("large negative literal") {
+            a : decimal = -12345678901;
+            expect(a).should_be(0 - id(12345678901));
+        };
+        test("0 - 2208988800") {
+            b : decimal = 0 - 2208988800;
+            expect(b).should_be(0 - id(2208988800));
+        };
+        test("1 << 40") {
+            c : decimal = 1 << 40;
+            expect(c).should_be(id(1099511627776));
+        };
+        test("1 << 40 at run time") {
+            d : decimal = id(1) << id(40);
+            expect(d).should_be(id(1099511627776));
+        };
+        test("long 0 - 5000000000") {
+            big : long = 0 - 5000000000;
+            expect(big.value).should_be(0 - id(5000000000));
+        };
+        test("-1.0 / 0.0 is below everything") {
+            e : decimal = -1.0 / 0.0;
+            expect_true(e < 0 - id(1000000000000));
+        };
+        test("pass a large negative literal") { expect(id(-5000000000)).should_be(0 - id(5000000000)); };
+        test("5000000000 * 3") {
+            f : decimal = 5000000000 * 3;
+            expect(f).should_be(id(15000000000));
+        };
+        test("4294967296 / 2") {
+            g : decimal = 4294967296 / 2;
+            expect(g).should_be(id(2147483648));
+        };
+        test("-2147483648") {
+            h : decimal = -2147483648;
+            expect(h).should_be(0 - id(2147483648));
+        };
+        test("-2147483649") {
+            i : decimal = -2147483649;
+            expect(i).should_be(0 - id(2147483649));
+        };
+        // (once each of these `_uint64` was stored as 9223372036854775807)
+        test("the largest _uint64, written in digits, is the 64 bits it means") {
+            top : _uint64 = 18446744073709551615;
+            bits : _uint64 = 0xFFFFFFFFFFFFFFFF;
+            expect_true(top == bits);
+            expect("" + top).should_be("18446744073709551615");
+            middle : _uint64 = 9223372036854775808;
+            expect_true(middle == 0x8000000000000000);
+            expect("" + middle).should_be("9223372036854775808");
+        };
+        test("the smallest and the largest _int64, written in digits") {
+            low : _int64 = -9223372036854775808;
+            high : _int64 = 9223372036854775807;
+            expect("" + low).should_be("-9223372036854775808");
+            expect("" + high).should_be("9223372036854775807");
+            expect_true(low + 1 == 0 - high);
+        };
+    };
+}

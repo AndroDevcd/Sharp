@@ -19,6 +19,27 @@ the bootstrap does the textbook thing instead and the difference is written
 down here (section 5, "Deliberate differences", and marked **[differs]** where
 the rule is stated).
 
+**Read this first (1 Dec 2026).** The C++ compiler is no longer in the tree (`lib/grammar` and every
+`.cpp` name below are in `legacy/sharpc++.zip`), and `gates.sh` / `bootc.sh` are `test.sh` and
+`build-scripts/build.sh` now. The language has moved since most of this was written. A few lines
+below were corrected where they said the opposite, but the rule text of section 7 was NOT gone
+through rule by rule. What it does not say yet (the sources and `doc/CHANGELIST.md` are right):
+
+- `bool` is a type of its own: comparisons, `!`, `&&`, `||` and `is` give a `bool`, and a bool is
+  not a number (`flag + 1` is `E0511`). Places below that give `_int32` or `_int8` for a
+  truth value, or say `true` is the constant 1, are from before.
+- Two whole numbers divide to a whole number, toward zero; by zero the program stops with
+  `invalid_operation_exception`. "`/` always decimal" below is from before.
+- Numbers that may be null (`_int64?`, `decimal?`, `bool?`): `E0355` is gone, `CONV_BOX` is the
+  conversion, `E0726` is `is` with such a number.
+- `: self` results (`E0347`, `E0428`); `with ... as` / `apply` (`E0620` - `E0622`,
+  `compiler/statements/scope_blocks.sharp`); `expect(a == b)` (`expressions/calls/expect_sides.sharp`).
+- `const`, and `private` / `protected` on functions, are errors (`E0714`, `E0700` - `E0702`), not the
+  warnings `W1021` and `W1022`; `W1026`, `W1029` and `W1033` are retired too.
+- Mocks and subjects are written from the compiler's declarations (`backend/stand_ins/`); library
+  bodies are checked on demand (`compiler/program/library_on_demand.sharp`, `-nolazylib`); the
+  editor's files (`backend/ide/`). None of the three is in the map of the source below.
+
 Contents
 
 0. Map of the source (the folders, one line per package)
@@ -903,7 +924,7 @@ file, or make sure the names in the messages differ.
 | D5 | user conversions | which of constructor / `init(x)` / `operator=` is tried depends on the place (argument, declaration, assignment ...); in a declaration with a value an `init(x)` runs even when a constructor takes the value too (checked by running) | one rule everywhere (section 7.5.4), except that a DECLARATION with a value prefers an `init(x)` that takes it, as there (10.10), so a program both accept runs the same code | wider |
 | D6 | base to derived | accepted silently EVERYWHERE a value is given to a typed place - `d : dog = an_animal;` and also `takes_dog(an_animal)` (`is_implicit_class_type_match` in `sharp_class.cpp` is symmetric); nothing is checked | accepted: a conversion of its own (`CONV_DOWNCAST`, ranked below every safe conversion), marked as needing a run-time check, with the warning `W1017` ("write `an_animal as dog`") | same language, plus a warning |
 | D7 | `const` | parsed and stored, never enforced (assigning a const field, global or local compiles and runs) | the assignment is accepted with the warning `W1021` (section 7.10) | same language, plus a warning |
-| D8 | private functions and constructors | `private` is checked for fields and for classes, not for a function (instance or static) or a constructor | accepted with the warning `W1022`; private fields and classes are errors as in the C++ compiler (`E0700`) | same language, plus a warning |
+| D8 | private functions and constructors | `private` is checked for fields and for classes, not for a function (instance or static) or a constructor | refused like a field: `E0700` / `E0701` (until 0.5.16 the warning `W1022`). `public` is only the default; a function that says `private` or `protected` is that. A setter is checked for `=`, for `+=` and the like, and for `++` / `--` | **stricter**: the word means what it says |
 | D9 | operator on a class without that operator | a BINARY operator (`a + b`, `a < b`) compiles and the expression has no type: using its value is an error somewhere else, not using it is silent. `==` `!=` fall back to "same object". Unary `-a`, `!a` and `a += 1` are errors | `==` / `!=` fall back to "same object"; every other operator is an error where it stands (`E0511`) | stricter: the C++ result has no type |
 | D10 | captures | numbers cannot be captured by a lambda | anything can (4.3) | wider |
 | D11 | lambda result | a lambda without a written `(t)` is "not fully qualified" unless the place it is used gives the type | also inferred from its `return` statements when neither is there | wider |
@@ -987,7 +1008,7 @@ file, or make sure the names in the messages differ.
 | D89 | the modules and classes the VM needs (`std#throwable`, `std.io#thread` ...; `validate_required_dependencies`) | one fatal line per missing name, without a place, when the executable is written; a class the program does not USE counts as missing; a name an `obfuscate` block renamed counts as missing | one `E0962` at `main` listing everything missing, in the whole-program checks; the classes are made roots of the reachability walk instead of being required to be used; the obfuscation half is left to code generation | design; same programs accepted |
 | D90 | two parameters with one name (`def f(a: _int64, a: string)`) | accepted; the body's `a` is the last one (checked) | `E0600` at the second | stricter: the first parameter could never be read |
 | D91 | `==` / `!=` between two arrays | number arrays of different types and `_int64[] == object` refused; EVERY two class arrays refused ("mismatched array types", even `k[] == k[]`) - checked | refused only when no array can be both (`E0511`): different number types, a number and a class, unrelated classes. `k[] == dog[]` with `dog` below `k`, and an array against `object`, are accepted | same language where C++ has a meaning; wider for related class arrays |
-| D92 | `local` / `private` / `protected` on a function declared in a module, called from another file or module | not checked (checked) | `W1022`, as for the functions of a class | same language, plus a warning |
+| D92 | `local` / `private` / `protected` on a function declared in a module, called from another file or module | not checked (checked) | `E0700` - `E0702`, as for a global variable (until 0.5.16 the warning `W1022`) | **stricter** |
 | D93 | `o as T[]` in a generic instance where `T` is a function type (`list<(decimal)(decimal)>.to_array()`) | refused when that function is compiled ("cast expression of type `*(decimal)(decimal)[]` not allowed"); written directly (`o as fn[]`) refused too | written directly: `E0412` as in C++. In an instance body, where the cast names a type parameter: accepted, tested when the program runs - every body of every instance is analysed (decision 2), so refusing it would make every list of lambdas an error, used or not | wider in instances |
 | D94 | a mistake in a declaration (stages 1-5) | reports everything it finds, bodies included | the members and body stages, flow and the unused-generics pass run as well; everything they report is kept except a repeat (same code, same place); a class declared twice or with a base that was not found is `members_uncertain` and gets no `E0402` / `E0341`; components, initializers and program checks wait for a sound program | design: one compile shows the mistakes of the bodies too |
 | D95 | a lambda item without types in `new t[] { ... }` | "lambda must be fully qualified" | the item type gives it its types (the same rule as any place that expects a function type, D11) | wider |
@@ -1577,7 +1598,7 @@ difference is on purpose, adds it to section 5. `S` is the type of the value,
 | `t[]??` | an array whose items may be null | only for arrays (`E0356`), not for arrays of numbers (C++ `ast_parser.cpp`: "cannot specify non-nullable integer array items as nullable", "nullable array items on non-array type") |
 | `nil` | no value | only as a result type |
 
-There is no `bool` type: truth values are numbers, 0 is false. `true` and
+`bool` is a type of its own (since 0.5.13; it was a number, 0 for false, before). `true` and
 `false` are literals. `bool`, `int`, `long`, `char`, `byte`, `short`, `uint`,
 `ulong`, `ushort`, `uchar`, `double` and `string` are CLASSES of the library
 (`std#int` ...) - "boxes" that hold a number in a field `value` (7.5.6).
@@ -1781,7 +1802,8 @@ Rank is used by overload resolution (7.6); lower is better.
 | `C[]` | `object[]` | yes | 3 | to object |
 | a plain number | `object` | NO (wrap it: `new int(n)`) | | |
 | function type | the same function type: same number of parameters, each the same type, the same result | yes | 0 | identity |
-| function type | a different function type | NO - function types are compared exactly | | |
+| function type | one that differs only by a `?` on the SAFE side: a parameter that takes `t?` where the wanted type hands it a `t`, a result `t` where a `t?` is promised. Never for a number (`_int64?` is a reference, `_int64` the number itself) | yes | 0 | to nullable |
+| function type | any other function type - also a parameter `t` where a `t?` is handed (null would reach a parameter that takes none; the C++ compiler lets the receiving side be nullable there) | NO; the message names the parameter or the result in the way | | |
 | a box object (`int`, `bool` ...) | a plain number | only in the places of 7.5.6 (checked: `m : _int64 = an_int;` is an error; help `.value`) | 1 | unbox |
 | an enum value | a plain number | NO (checked; help `.ordinal`, 7.16) | | |
 | `S` | class `C` that can be built from one `S` | yes (7.5.4) | 5 | construct |
@@ -2130,12 +2152,12 @@ decides which overload a result is passed to (`"" + x` has nine).
 
 | operator | calculated as | result type |
 |---|---|---|
-| `/` | decimal, always (`7 / 2` is `3.5`, also for two `_int64`) | `decimal` |
+| `/` | decimal when either side is a decimal (`7 / 2.0` is `3.5`); two whole numbers divide to a whole number, toward zero (`7 / 2` is `3`, `-7 / 2` is `-3`), and by zero the program stops with `invalid_operation_exception` | `decimal` when either side is; else as `+ - *` |
 | `+ - * **` | decimal when either side is a decimal, else integer (`**` is calculated with pow and cut back) | `decimal` when either side is; else `_int64` when either side is a 64-bit integer (`_uint64` when both are unsigned); else `_int32` |
 | `% & \| ^ << >>` | integer (a decimal operand is cut to an integer first) | `_int64` / `_uint64` when either side is a 64-bit integer, else `_int32` |
-| `== != < > <= >=` | decimal when either side is | `_int32` (0 or 1) |
+| `== != < > <= >=` | decimal when either side is | `bool` |
 | `&& \|\|` | each side is "not zero"; the right side runs only when needed | `_int32` |
-| `== !=` against `null`, between references | - | `_int8` |
+| `== !=` against `null`, between references | - | `bool` |
 
 Two LITERALS fold to a literal, typed as the C++ compiler types it (checked
 in the calls stage: `x := 1 < 2;` makes `x` a `double`, and `"" + (1 < 2)`
@@ -2220,7 +2242,7 @@ the program once.
 |---|---|---|
 | `public` (the default for everything) | anywhere | |
 | `private` on a field, a class, an alias, an enum INSIDE A CLASS | code of the SAME class (a class declared inside it does not count, nor does a class below it - both checked) | `E0700` |
-| `private` on a function or a constructor | the same rule | `W1022`: the C++ compiler does not check these at all - `obj.secret()`, `counter.hidden_helper()`, `new thing(3)` with a private constructor and a derived class calling a private function of its base all compile and run (checked) **[D8]** |
+| `private` on a function or a constructor | the same rule | `E0700` (`protected`: `E0701`), also for a setter written through `=`, `+=` ... and `++` / `--`; until 0.5.16 the warning `W1022`. The C++ compiler does not check these at all - `obj.secret()`, `counter.hidden_helper()`, `new thing(3)` with a private constructor and a derived class calling a private function of its base all compile and run (checked) **[D8]** |
 | `protected` on a member of a class | code of the same class; of a class above or below it; and any code in a file of the same MODULE as the code's class | `E0701` |
 | `private` on something declared in a MODULE (a global variable, a class, an alias, an enum outside any class) | the module's own GLOBAL code only: its global functions and the values of its globals, in any file of the module. NOT the classes of the module (checked in the review of stage 6: a private global read inside a class of its own module is "cannot access private field `m#__srt_global.x`"; from a global function in another file of the module it compiles). The globals of a module behave like the members of one hidden class per module | `E0700` |
 | `protected` on something declared in a module | any code of the same module, classes included; no other module (checked) | `E0701` |
@@ -2234,8 +2256,9 @@ may not name it when it is private (both checked in the review of stage 6).
 Getters and setters have their own modifiers; a getter's must equal its
 field's (7.17). An enum value has its enum's access.
 
-`leniency_severity(code)` (section 5) is the one place that says `W1022` is a
-warning; the check itself is written once, for every kind of member.
+The check is written once, for every kind of member, and it is an error for
+every kind (functions, constructors and setters were the warning `W1022`
+until 0.5.16).
 
 **Static against instance.**
 
@@ -2312,7 +2335,7 @@ that may be null is left to the run time, which raises `nullptr_exception`.
 | `x + y`, `-x` ... : an operator function called on `x` | allowed | fine |
 | `foreach(i in x)`, `lock(x)`, `throw x`, `sizeof(x)`, `x is t`, `x as t` | allowed | fine |
 | `x?.member`, `x?.f()` | the member is read only when `x` is not null; otherwise the WHOLE chain to its end gives null: in `a?.b.c.d()` nothing after `?.` needs another `?.` on account of `a` (checked: `i.other?.other.weight` wants nothing more for the first `other`; the library writes `base_field?.type.type_class?.get_field(...)`). Result type: the chain's, made nullable. A chain that ends in a plain number: `E0725` **[differs D24]** | `W1005` "unnecessary `?.`" |
-| `x!!.member`, `x!!` | asserts: type `t`; null raises an exception at run time | `W1004` "redundant `!!`"; on a plain number `E0723` |
+| `x!!.member`, `x!!` | asserts: type `t`; null raises `nullptr_exception` at the `!!` (since 0.5.47 it is tested there, one instruction `not_null`; the C++ compiler tests nothing, and a null went on until a field of it was read). Not for an array: one of no elements is a null reference on the VM | `W1004` "redundant `!!`"; on a plain number `E0723` |
 | `x ?: fallback` (`elvis_expression.cpp`) | `fallback` must convert to `x`'s type (construction allowed), else `E0724`. Result: `x`'s type, non-null when `fallback` is non-null | `W1006`; the result is `x` |
 | `x == null`, `x != null` | `_int8` | allowed (always false / true) |
 
@@ -2500,6 +2523,18 @@ changes at run time). In a declaration or an assignment the result IS
 compared, in both compilers (`k : (decimal)(decimal) = gives_text;` is
 `E0410`), and a lambda's written result against the expected type there is
 `E0803`.
+
+A result NOBODY TAKES (`def each(action: (item)())` handed a function that
+returns a value) changes something at run time after all: on the VM a call
+leaves a result where the function CALLED has one, so a `calld` of such a
+value would leave one slot of the caller's stack behind on every call. The
+value handed over is therefore a function value of a small function the
+compiler writes, `@drop_result_<shape>` (a static function of
+`platform.kernel#function_value`, one per shape of parameters), which calls
+the real one - handed to it where a lambda's closure record arrives - takes
+the result off and returns nothing (`result_dropper_for`,
+conversions/conversion_messages.sharp; codegen: layout/program_functions.sharp,
+generation/setup/components.sharp, generation/calls/function_values.sharp).
 
 **Body.** A lambda is a static function of the class it is written in. Inside:
 
@@ -2925,6 +2960,11 @@ A GLOBAL function called `main` is the program's entry point when it is one of
 def main(args: string[]) : int      def main(args: string[])
 def main() : int                    def main()
 ```
+
+Only the program's OWN files are looked at (in a tests build: the tests folder): a `main` that
+came with a library (-L, "extern_lib") is an ordinary function, also when it is the same function
+of the same module as the program's - both stay, and a call means the one on the caller's side.
+None of its own and one in a library: `E0931`.
 
 Two such functions in the program: `E0930` (the first is shown). A global
 `main` with other parameters or another result: `W1015` ("will not be run";
@@ -3498,8 +3538,9 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0422` | `base@t` where `t` is not a base class [EF] |
 | `E0423` | a value in a string template that cannot become text [CO] |
 | `E0424` | (not used: a whole-number literal that needs more than 64 bits is a `decimal`, as in the C++ compiler - 10.2) |
+| `E0425` | a whole number written in decimal digits, above 9223372036854775807, given to a whole-number type that cannot hold it (`n : _int64 = 9223372036854775808;`, `u : _uint64 = 18446744073709551616;`). Given to a `_uint64` a number up to 18446744073709551615 is the 64 bits it means; `-9223372036854775808` is the smallest `_int64`. (0.5.47; these were stored as 9223372036854775807 with `W1037`) |
 | `E0427` | division remainder by constant zero [CO] |
-| `E0428` | a value written where a type is needed [EF] |
+| `E0428` | a function declared `: self` returns something other than `self` |
 | `E0500` | nothing callable has that name [CO] |
 | `E0501` | no overload fits these arguments [CO] |
 | `E0503` | ambiguous call [CO] |
@@ -3536,22 +3577,26 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0617` | an injected local (`inject x : t = v;`) given a value as well [SF] |
 | `E0618` | a local with neither type nor value (`inject x;`) [SF] |
 | `E0619` | a clause after the `else` of a `when`, or a second `else` (D68) [SF] |
-| `E0700` | private field, class, alias or enum used outside its class; a private global, class, alias or enum of a module used outside the global code of that module (a private function or constructor: `W1022`). Reported for names in expressions by the body stages and for type names by stage 3 (`type_access.sharp`) [EF, stage 3] |
+| `E0700` | private field, class, alias or enum used outside its class; a private global, class, alias or enum of a module used outside the global code of that module (a private function, constructor or setter too, D8). Reported for names in expressions by the body stages and for type names by stage 3 (`type_access.sharp`) [EF, stage 3] |
 | `E0701` | protected member used outside its class, its subclasses and its module; something protected in a module used from another module [EF, stage 3] |
 | `E0702` | `local` declaration used outside its file [EF, stage 3] |
 | `E0703` | instance field used without an object [EF] |
 | `E0704` | instance function called without an object [CO] |
-| `E0710` | (not used in this build: assignment to a `const` is the warning `W1021`. The number is kept for the day it becomes an error) |
+| `E0710` | (not used: assignment to a `const` is `E0714`) |
 | `E0711` | the target cannot be assigned to (a call, a literal, `self`, a type, an enum value ...) [CO] |
 | `E0712` | compound assignment not available for this type [CO] |
 | `E0713` | a setter cannot be used where `operator=` is needed [CO] |
-| `E0714` | (not used: a property without a setter is assigned directly, 7.10) |
+| `E0714` | a `const` variable or field is assigned outside the place that gives it its value (0.5.16; it was W1021) |
+| `E0715` | an injected field or variable (`inject x : t;`) is assigned: its value is the component's (assignment_targets.sharp) |
+| `E0716` | `mock<t>()` of a class: a function written without a result type (`def f() := value;`) gives something no mock can answer with - a number that may be null, a function value (driver/stand_in_results.sharp) |
+| `E0717` | `mock<t>()` / `subject<t>()`: the class for it cannot be written - t is no class or interface (a subject: no class, or no constructor to call), a function of t has type parameters or gives back a function value, or t is only known inside an instance of a generic function (backend/stand_ins/stand_ins.sharp, expressions/calls/stand_in_calls.sharp) |
 | `E0720` | `null` given to a non-nullable type [EF] |
 | `E0721` | a value that may be null given to a non-nullable type [EF] |
 | `E0722` | `.member` or `.call()` on a value that may be null [EF, CO] |
 | `E0723` | `!!` on a type that is never null [EF] |
 | `E0724` | `?:` fallback does not fit [EF] |
 | `E0725` | `x?.member` where the result would be a plain number [EF] |
+| `E0727` | a field (or a global) whose type cannot be null is not given its value for certain - where it is declared, in an `init { }` block, or on every path through every constructor - or is read before that (0.5.47; it was the warning `W1032`). Definite assignment over the typed tree: compiler/program/definite_fields.sharp, required_values.sharp. Left alone: `t?`, plain numbers, `string` and the number classes (they start as objects), `object`, `excuse`, `inject`, properties, `localized` |
 | `E0730` | (not used in this build: base to derived is the warning `W1017`. Kept for the day it becomes an error) |
 | `E0800` | a lambda parameter without a type and nothing to take it from [LI] |
 | `E0801` | a lambda has another number of parameters than expected [LI] |
@@ -3579,6 +3624,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0925` | `asm`: `[name]` is a local that is not in the stack frame - a lambda captures it, or it is `localized` [SF] |
 | `E0926` | `asm`: a number wider than 32 bits, the widest operand of any instruction (`movi ebx, 5000000000`; the C++ compiler cuts it to its low 32 bits without a word). The limit is the signed range, so `0xFFFFFFFF` is refused too. For `movi` the help gives the line to write: the number in a local, read with `loadl <register>, [big]` (not `movi <register>, [big]`, which is the local's place in the frame) [SF] [completeness fixes] |
 | `E0930` | two `main` functions [WP] |
+| `E0931` | the program has no `main` in its own files, and a library it is built with has one: a library's `main` is never the entry point (`sharp_program.side_of`) [WP] |
 | `E0940` | an enum value that is not a numeric constant [LI] |
 | `E0950` | `obfuscate`: unknown option [LI] |
 | `E0951` | `obfuscate`: a name that is no module, class, field or function; a function without its parameters, or with parameters no overload has [LI] |
@@ -3589,7 +3635,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0103` | (parser) the code nests deeper than the parser follows: more than 256 statements and expressions open inside one another (`PARSER_NESTING_LIMIT`, frontend/syntax/tree/parse_state.sharp; counted in `parse_statement` and `parse_expression`), or - with the VM's default stack - deeper than the stack holds (about 120 parentheses in the compiler the C++ compiler built, fewer in the compiler built by itself: doc/codegen.md 11.8). Reported at the token reached, the rest of the file is not read; when it was the stack, a note says how to start the compiler with more (`sharp -istack 1mb`) |
 | `E0992` | a body nests deeper than the analysis follows: more than 150 statements inside one another (`ANALYSIS_NESTING_LIMIT`, backend/compiler/context/reporting.sharp; counted in `analyse_statement`), or deeper than a pass over it can follow on the VM's stack (with the default stack: about 110 `if` blocks one inside the other, or 100 calls inside each other's arguments). A limit of the compiler, reported at the function, never a crash; when it was the stack, a note says how to start the compiler with more |
 | `E0991` | internal: an expression the analysis left with the error type although nothing was reported about it; the first of each file is reported, so such a program never ends "analysis complete: no errors" (10.8) [CP] |
-| `W1001` | one name for two different kinds of thing in one place [GM] |
+| `W1001` | one name for two different kinds of thing in one place; also a STATIC member with the name of a class of its module (a member of an object with such a name gets nothing since 0.5.16: it is reached through the object) [GM] |
 | `W1002` | unreachable statement (not for the `return` the C++ compiler demands after an endless loop, 7.13) [SF] |
 | `W1003` | redundant cast: to the type the value has, or from `t` to `t?` [EF] |
 | `W1004` | redundant `!!` [EF] |
@@ -3609,19 +3655,19 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `W1018` | an expression statement, or the start expression / step of a `for`, with no effect [SF] |
 | `W1019` | a `catch` that an earlier `catch` already covers [SF] |
 | `W1020` | the same `when` value twice [SF] |
-| `W1021` | a `const` assigned after its declaration (D7) [CO] |
-| `W1022` | a private function or constructor used outside its class (D8); also a `local` / `private` / `protected` function of a module used where a variable declared so would be refused (D92) [CO, CP] |
+| `W1021` | RETIRED in 0.5.16, the number is kept: assigning a `const` is the error `E0714` (D7) |
+| `W1022` | RETIRED in 0.5.16, the number is kept: a private or protected function, constructor or setter used from outside is `E0700` / `E0701`, a `local` function from another file `E0702` (D8, D92) |
 | `W1023` | `x := <whole number>` where the number does not fit the `int` it becomes [EF] |
 | `W1024` | a `-> base(...)` argument reads a field of the object before it has its value [LI] |
 | `W1025` | an operator function with a number of parameters the operator can never be used with [GM] |
-| `W1026` | an item that may be null written into a new array (`{ sure, maybe }`, `new node[] { sure, maybe }`): accepted as in the C++ compiler, the array is a `node[]` [EF] |
+| `W1026` | RETIRED in 0.5.16, the number is kept: an item that may be null written into a new array of items that cannot be (`{ sure, maybe }`, `new node[] { sure, maybe }`) is the error `E0721`, as `nodes[1] = maybe;` always was |
 | `W1027` | `p?.x` read as a plain number: there is no "number or null", so it reads like `p!!.x` and the program throws when `p` is null (D54); as the value of a `?:` it says that the `?:` never runs, and no `W1006` follows (D100) [CO] |
 | `W1028` | a `bool?` used as the condition of a statement: it is read like `flag!!` and the program throws when it is null (D66) [SF] |
-| `W1029` | a function value passed as an argument whose parameters fit and whose result differs from the parameter's function type: accepted as in the C++ compiler, which compares only the parameters there (D69) [LI] |
+| `W1029` | RETIRED in 0.5.16, the number is kept: a function value passed as an argument whose result is another type than the parameter's function type gives back is passed without a word when that is safe (the same class, a class below it, one that has the interface, `t` for `t?`, or nothing is wanted), and is the error `E0810` otherwise (D69) |
 | `W1030` | two values of one enum have the same number (D73) [LI] |
 | `W1031` | field values that read each other in a circle, or a value that reads its own field: the first to run reads a start value (D70, D79) [LI] |
-| `W1032` | a non-nullable object field nothing gives a value (D82); off unless -wextra [WP] |
-| `W1033` | `new` of a class that still has a function without a body (D84) [WP, reported where the object is made] |
+| `W1032` | RETIRED in 0.5.47, the number is kept: a non-nullable object field nothing gives a value is the error `E0727` |
+| `W1033` | RETIRED in 0.5.16, the number is kept: `new` of a class that still has a function without a body is the error `E0519` (D84) |
 | `W1034` | a local variable never used after its declaration; off unless -wextra [WP] |
 | `W1035` | a private field or function nothing uses; off unless -wextra [WP] |
 | `W1036` | a local variable with the name of a field of its class: the field is hidden [WP] |
@@ -4393,7 +4439,7 @@ lambdas (8).
 | two literals fold to a literal; comparisons, `/`, `**` and arithmetic with a decimal literal to a DECIMAL literal (7.8.1) | `x := 1 < 2;` is a `std#double`; `"" + (1 < 2)` prints `1.0000000000000000` |
 | `null == x` is an error | "unqualified use of operator `==` with type `null`" |
 | a generic function without its type arguments is not found | `gen(5)`: "could not resolve symbol `gen(_int32)`" (D53) |
-| function types: the receiving side's parameters and result may have a `?` the given function's lack | `self->main = main;` with `(object[]?)(int)` and `(object[])(int)` in `std/io/thread.sharp` |
+| function types: the receiving side's parameters and result may have a `?` the given function's lack (NO LONGER for a parameter, and never for a number: 7.5.1 - a parameter is checked the safe way round; `main` in `std/io/thread.sharp` and `fiber.sharp` is a `(object[])(int)` now) | `self->main = main;` with `(object[]?)(int)` and `(object[])(int)` in `std/io/thread.sharp` |
 | `nul("x")` with `nul(string)` and `nul(string?)` is ambiguous (both build a string); `nul(new string("x"))` takes the first | the pass test |
 | inside `either<L, R>`, `either<R, L>.left(...)` names the OTHER instance | `std/util/either.sharp` |
 | `p?.x` with `x` a number is given to a number parameter in the suite | `nullability.sharp` (D54, `W1027`) |

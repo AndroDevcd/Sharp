@@ -13,11 +13,11 @@
  *
  * TWO WAYS TO BUILD, decided by the folder:
  *
- *     the folder has a settings.json   the compiler's PROJECT MODE:  sharpc -P <folder> [-L <library>]
+ *     the folder has a settings.json   the compiler's PROJECT MODE:  sharpc -P <folder> -stdlib <library>
  *     (sharp.ide.project)              The file says what the program is called, which folders are left
  *                                      out, which libraries are added, how it is optimized; the program
- *                                      is <folder>/build/outputs/<output>. `-L` is given only when the
- *                                      file names no library of its own.
+ *                                      is <folder>/build/outputs/<output>. `-stdlib` names the standard
+ *                                      library every time (below).
  *     any other folder                 the files, listed:  sharpc -files <list> -o <folder>/build/<name>
  *                                      (the folders the plugin's settings exclude - tests, build - left out)
  *
@@ -35,7 +35,9 @@ import com.intellij.execution.Executor
 import com.intellij.execution.configurations.CommandLineState
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.ProcessHandler
+import com.intellij.execution.process.ProcessEvent
 import com.intellij.execution.process.ProcessHandlerFactory
+import com.intellij.execution.process.ProcessListener
 import com.intellij.execution.process.ProcessTerminatedListener
 import com.intellij.execution.runners.ExecutionEnvironment
 import com.intellij.execution.runners.ProgramRunner
@@ -44,6 +46,8 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.util.SystemInfo
 import com.intellij.util.execution.ParametersListUtil
+import sharp.ide.coverage.SharpCoverage
+import sharp.ide.coverage.SharpCoverageService
 import sharp.ide.paths.ProgramFiles
 import sharp.ide.paths.ProgramSettings
 import sharp.ide.project.SharpProjectFiles
@@ -86,6 +90,16 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
     override fun startProcess(): ProcessHandler {
         val handler = ProcessHandlerFactory.getInstance().createColoredProcessHandler(prepare(debugPort = null))
         ProcessTerminatedListener.attach(handler)      // "Process finished with exit code N" at the end
+        if (configuration.fields.coverage && !configuration.fields.buildOnly) {
+            // a coverage run: when it has ended its report is read and shown (sharp.ide.coverage)
+            val folder = configuration.programFolderPath()
+            val project = environment.project
+            handler.addProcessListener(object : ProcessListener {
+                override fun processTerminated(event: ProcessEvent) {
+                    if (!project.isDisposed) SharpCoverageService.getInstance(project).runEnded(folder)
+                }
+            })
+        }
         return handler
     }
 
@@ -137,6 +151,7 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
             alwaysRebuild = configuration.fields.alwaysRebuild,
             cxxCompiler = app.cxxCompiler,
             debugPort = debugPort,
+            coverage = configuration.fields.coverage,
         )
         write(plan)
         return GeneralCommandLine(plan.command)
@@ -180,15 +195,31 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
             debugPort: Int? = null,
             /** Build and run the project's TESTS (`sharpc -P -tests`: its tests folder with the program), not the program. */
             tests: Boolean = false,
+            /**
+             * A coverage run (sharp.ide.coverage): the program is built with `-coverage-build` - every
+             * function of its own files is kept, so code nothing reaches counts as not run - and is run
+             * by sdb, which counts the lines and writes <folder>/build/coverage. Not with a debug run or
+             * "build only".
+             */
+            coverage: Boolean = false,
         ): RunPlan {
             // a debug run is built with -dbg (the names of variables and the source text the debugger
             // shows come from it) and is always run - by sdb, which is told where the IDE listens
             val debugger = if (debugPort == null) null else toolchain.debugger
                 ?: throw ExecutionException("This Sharp installation has no debugger (looked for ${toolchain.home}/bin/sdb): install Sharp 0.5.6 or newer")
-            @Suppress("NAME_SHADOWING")
-            val compilerOptions = if (debugPort != null && "-dbg" !in compilerOptions && "-debug" !in compilerOptions) compilerOptions + "-dbg" else compilerOptions
+            val optionsWithDebug = if (debugPort != null && "-dbg" !in compilerOptions && "-debug" !in compilerOptions) compilerOptions + "-dbg" else compilerOptions
             @Suppress("NAME_SHADOWING")
             val buildOnly = buildOnly && debugPort == null
+            val measured = coverage && debugPort == null && !buildOnly
+            val counter = if (!measured) null else {
+                if (SharpToolchains.compareVersions(toolchain.version, SharpToolchains.FIRST_WITH_COVERAGE) < 0) {
+                    throw ExecutionException("Coverage needs Sharp ${SharpToolchains.FIRST_WITH_COVERAGE} or newer; installed is ${toolchain.version}")
+                }
+                toolchain.debugger
+                    ?: throw ExecutionException("This Sharp installation has no sdb (looked for ${toolchain.home}/bin/sdb), and sdb is what measures coverage")
+            }
+            @Suppress("NAME_SHADOWING")
+            val compilerOptions = if (measured && "-coverage-build" !in optionsWithDebug) optionsWithDebug + "-coverage-build" else optionsWithDebug
             val folder = ProgramFiles.normalise(programFolder)
             if (folder.isEmpty()) throw ExecutionException("No program folder is set: choose it in Run > Edit Configurations")
             if (!Files.isDirectory(Paths.get(folder))) throw ExecutionException("The program folder does not exist: $folder")
@@ -242,9 +273,11 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
             val compileArguments: List<CompileArgument>
             if (project != null) {
                 output = if (tests) project.testsOutputPath else project.outputPath
-                // a project that names its libraries itself gets no other; else the standard library is added
+                // the standard library is named every time: the plugin starts the compiler itself, not through the
+                // `sharpc` starter that adds it, and "extern_lib" only ADDS libraries. A "standard_library" in
+                // settings.json still wins (the compiler's rule: compiler/configuration/settings.sharp)
                 compileArguments = listOf(CompileArgument.option("-P"), CompileArgument.path(folder)) +
-                    (if (project.externLibraries.isEmpty()) listOf(CompileArgument.option("-L"), CompileArgument.path(library)) else emptyList()) +
+                    listOf(CompileArgument.option("-stdlib"), CompileArgument.path(library)) +
                     (if (tests) listOf(CompileArgument.option("-tests")) else emptyList())
             } else {
                 output = "$folder/build/$folderName"
@@ -279,7 +312,12 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
                 upToDate = upToDate,
                 newStamp = newStamp.toString(),
                 keptStamp = keptStamp.toString(),
-                runner = if (debugger == null) emptyList() else listOf(debugger, "-machine", debugPort.toString()),
+                runner = when {
+                    debugger != null -> listOf(debugger, "-machine", debugPort.toString())
+                    // (the report names files from the program folder on, wherever the program runs)
+                    counter != null -> listOf(counter, "-coverage", "-coverage-out", SharpCoverage.reportFolder(folder), "-coverage-root", folder)
+                    else -> emptyList()
+                },
             )
             return if (windows) {
                 val script = runFolder.resolve("run.cmd")

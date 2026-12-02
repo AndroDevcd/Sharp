@@ -1,0 +1,44 @@
+// expect: E0810 E0810 E0410 E0501 E0501 E0410 E0501 E0802 E0410 E0802 E0810 E0410
+mod app;
+
+// A function value fits a function type when whoever calls it through that
+// type is safe: a PARAMETER must take everything the type hands it (it may be
+// `t?` where a `t` is handed, never `t` where a `t?` is), a RESULT may be `t`
+// where `t?` is promised. Neither holds for a number: `_int64?` is a
+// reference, `_int64` the number itself. (What fits: pass/function_type_fit.sharp.)
+
+class animal { tag : string = "animal"; }
+
+def want_maybe_number(f: ()(_int64?)) : _int64 { return f() ?: 0; }
+def hand_maybe_number(f: (_int64?)(_int64)) : _int64 { return f(null); }
+def hand_number(f: (_int64)(_int64)) : _int64 { return f(5); }
+def hand_maybe_animal(f: (animal?)(string)) : string { return f(null); }
+def want_text(f: (animal)(string)) : string { return f(new animal()); }
+
+def make_number() : _int64 { return 7; }
+def takes_number(a: _int64) : _int64 { return a + 1; }
+def takes_maybe_number(a: _int64?) : _int64 { return (a ?: 100) + 1; }
+def name_of(a: animal) : string { return a.tag; }
+def maybe_name_of(a: animal) : string? { return a.tag; }
+
+def main() {
+    // ---- a plain number is not read as one that may be null
+    a := want_maybe_number(make_number);                            // E0810
+    b := want_maybe_number({ -> (_int64) return 7; });              // E0810
+    c : ()(_int64?) = make_number;                                  // E0410
+
+    // ---- ... and is not handed one, either way round
+    d := hand_maybe_number(takes_number);                           // E0501
+    e := hand_number(takes_maybe_number);                           // E0501
+    f : (_int64)(_int64) = takes_maybe_number;                      // E0410
+
+    // ---- a parameter that cannot be null is not handed a value that may be
+    g := hand_maybe_animal(name_of);                                // E0501
+    h := hand_maybe_animal({ x: animal -> (string) return x.tag; });    // E0802
+    i : (animal?)(string) = name_of;                                // E0410
+    j : (animal?)(string) = { x: animal -> (string) return x.tag; };    // E0802
+
+    // ---- a result that may be null is not read as one that cannot
+    k := want_text(maybe_name_of);                                  // E0810
+    l : (animal)(string) = maybe_name_of;                           // E0410
+}

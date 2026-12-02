@@ -143,6 +143,8 @@ class bound_with base bound_expression {
     then_part : bound_statement;        // runs when the value is not null
     else_part : bound_statement?;       // runs when it is
     may_be_null : _int64 = 0;           // 0: no test is made, `then_part` always runs
+    number_field : sharp_field?;        // the value is a number that may be null: the field of what carries it
+                                        // that holds the number - `inside` is given that, a plain number
     applies : _int64 = 0;               // 1: written `apply`
 
     bound_with(unit: source_unit, node: _int64, subject: bound_expression, holder: local_variable, inside: local_variable,

@@ -79,7 +79,7 @@ class function_type_table {
  * -1 for anything that is not a plain number (an array, an object ...).
  */
 def vm_number_type(type: resolved_type) : _int64 {
-    if(type.is_array == 1) { return 0 - 1; }
+    if(type.is_array == 1 || type.is_nullable == 1) { return 0 - 1; }
     if(type.kind == RT_DECIMAL) { return VM_TYPE_DECIMAL; }
     if(type.kind != RT_INTEGER) { return 0 - 1; }
     return integer_type_number(type);

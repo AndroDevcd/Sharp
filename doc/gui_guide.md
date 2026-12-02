@@ -98,11 +98,11 @@ def profile_row(name: string, role: string) {
 - `spacer()` takes all the room that is left: here it pushes the button to the right.
 - `.center()` puts the children in the middle.
 
-More containers: `scroll { }` for content taller than the window, `grid_fit(170) { }` for cards
-that take as many columns as fit, `wrap { }` for things that flow onto the next line, `card { }`.
+More containers: `grid_fit(170) { }` for cards that take as many columns as fit, `wrap { }` for
+things that flow onto the next line, `card { }`.
 
-A long list is a `lazy_column`. It only builds the rows that are in sight, so ten thousand rows
-cost the same as ten:
+Anything that scrolls is a `lazy_column` (up-down) or a `lazy_row` (sideways). It only builds the
+rows that are in sight, so ten thousand rows cost the same as ten:
 
 ```javascript
 def inbox(count: _int64) {
@@ -493,7 +493,7 @@ import (
 )
 
 def main(args: string[]) {
-    tests("the screens of the GUI guide") {
+    tests("gui_guide_screens") {
         ui_test("the counter counts") {
             set_content(counter());
             on_tag("total").should_say("Count: 0");
@@ -743,7 +743,8 @@ The UI words sit on top of `std.testing`, and everything there works in a UI tes
 - Groups can hold groups: `tests("a") { tests("b") { test(...) }; };`. `before_each { }` and
   `after_each { }` of every group around a test run for it.
 - `skip_test("why")` leaves a test, counted as skipped.
-- `mock<store>()` makes a stand-in for an interface; `given { }`, `verify { }` and
+- `mock<store>()` makes a stand-in for an interface or a class, and `subject<car>()` builds a `car` with
+  every injected field mocked; `given { }`, `verify { }` and
   `verify_order { }.then { }` set it up and check how it was used.
 
 See [std.guikit.testing](std/std.guikit.testing.html) and [std.testing](std/std.testing.html) for

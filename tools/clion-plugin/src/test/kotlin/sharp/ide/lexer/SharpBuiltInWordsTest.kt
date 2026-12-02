@@ -20,6 +20,40 @@ class SharpBuiltInWordsTest {
     }
 
     @Test
+    fun subjectFollowedByATypeAndABracketIsABuiltInCall() {
+        assertEquals(
+            listOf("BUILT_IN_CALL[subject]", "OPERATOR[<]", "IDENTIFIER[car]", "OPERATOR[>]", "LPAREN[(]", "STRING_TEXT[\"red\"]", "RPAREN[)]"),
+            kinds("subject<car>(\"red\")"),
+        )
+        assertEquals("BUILT_IN_CALL[subject]", kinds("ride := subject<car>()")[2])
+    }
+
+    @Test
+    fun aNameWithItsModuleOrWithTypeArgumentsIsStillTheBuiltIn() {
+        assertEquals("BUILT_IN_CALL[mock]", kinds("mock<store<order>>()").first())
+        assertEquals("BUILT_IN_CALL[mock]", kinds("mock<shop.parts#store<list<order>>>()").first())
+        assertEquals("BUILT_IN_CALL[mock]", kinds("mock<shop#gateway>()").first())
+        // a comparison that only starts like one is not
+        assertEquals("IDENTIFIER[mock]", kinds("mock<store<order;").first())
+    }
+
+    @Test
+    fun aClassOfTheProgramNamedSubjectOrMockIsAPlainName() {
+        // the compiler reads these as a class being made and a class being declared, not as the built-in
+        assertEquals("IDENTIFIER[subject]", kinds("new subject<string>(37)")[1])
+        assertEquals("IDENTIFIER[mock]", kinds("new mock<string>()")[1])
+        assertEquals("IDENTIFIER[subject]", kinds("class subject<t> { }")[1])
+        assertEquals(listOf("IDENTIFIER[subject]", "OPERATOR[=]", "INTEGER[1]"), kinds("subject = 1"))
+    }
+
+    @Test
+    fun mockedIsATestingWordWhenCalled() {
+        assertEquals("TESTING_WORD[mocked]", kinds("mocked<wheel_set>(ride)").first())
+        assertEquals("TESTING_WORD[verify_order]", kinds("verify_order { a.first(); }").first())
+        assertEquals(listOf("IDENTIFIER[mocked]", "OPERATOR[=]", "INTEGER[1]"), kinds("mocked = 1"))
+    }
+
+    @Test
     fun mockAsAClassNameIsAPlainName() {
         assertEquals(
             listOf("KEYWORD_DECLARATION[class]", "IDENTIFIER[fake]", "KEYWORD_VALUE[base]", "IDENTIFIER[mock]"),

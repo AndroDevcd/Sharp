@@ -38,8 +38,8 @@ import ( std.io.coroutines )
 class produce<t> : coroutine_body {
 
     private target : channel<t>?;
-    private fn0 : (send_channel<t>)();
-    private fn1 : (send_channel<t>, object)();
+    private fn0 : (send_channel<t>)()?;                 // (one of the two is the block; the other stays null)
+    private fn1 : (send_channel<t>, object)()?;
     private arg : object?;
 
     private produce() {}
@@ -78,9 +78,9 @@ class produce<t> : coroutine_body {
 
         try {
             if(fn0 != null) {
-                fn0(sink);
+                fn0!!(sink);
             } else {
-                fn1(sink, arg!!);
+                fn1!!(sink, arg!!);
             }
         } catch(gone: closed_channel_exception) {
             // the consumer cancelled the channel: nothing left to produce for, not an error

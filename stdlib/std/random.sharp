@@ -1,29 +1,36 @@
 mod std;
 
 import (
-    platform.kernel
+    platform.kernel,
+    std.di
 )
 
+/**
+ * RANDOM NUMBERS. Each of these asks the program's random_source
+ * (random_source.sharp): the runtime's generator - or, in a test, the numbers
+ * the test decided (test_random(), std.testing).
+ */
+
 def rand() : double {
-   return vm.random_double(0, 1);
+   return get<random_source>().number(0, 1);
 }
 
 def rand_int(min: int, max: int) : int {
-   return vm.random_int(min.value, max.value);
+   return get<random_source>().whole(min.value, max.value);
 }
 
 def rand_double(min: double, max: double) : double {
-   return vm.random_double(min.value, max.value);
+   return get<random_source>().number(min.value, max.value);
 }
 
 def rand_int() : int {
-   return vm.random_int(0, 1e+9);
+   return get<random_source>().whole(0, 1e+9);
 }
 
 def rand_double() : double {
-   return vm.random_double(0, 1e+9);
+   return get<random_source>().number(0, 1e+9);
 }
 
 def set_seed(seed: int) {
-   vm.random_seed(seed.value);
+   get<random_source>().seed(seed.value);
 }

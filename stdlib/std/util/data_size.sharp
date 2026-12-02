@@ -1,0 +1,253 @@
+mod std.util;
+
+import (
+    std.text
+)
+
+/**
+ * An amount of data: "512 MB", "1.5 GB", "64 KB".
+ *
+ * Every unit is 1024 of the one below it - a kilobyte is 1024 bytes, not
+ * 1000 - all the way up:
+ *
+ *     byte  kilobyte  megabyte  gigabyte  terabyte  petabyte  exabyte  zettabyte  yottabyte
+ *     B     KB        MB        GB        TB        PB        EB       ZB         YB
+ *
+ * A data_size holds one amount, and that amount can be read in any unit, set
+ * in any unit and changed:
+ *
+ *     cache := data_size.of_gigabytes(2);
+ *     cache.megabytes()                    // 2048
+ *     cache.bytes()                        // 2147483648
+ *
+ *     cache.set_megabytes(512);            // the same object now holds 512 MB
+ *     cache.gigabytes()                    // 0.5
+ *     cache.add(data_size.of_megabytes(512)).to_string()      // "1 GB"
+ *
+ *     limit := data_size.parse("1.5 GB");
+ *     if(cache > limit) { ... }
+ *
+ * From one unit to another, without keeping an object:
+ *
+ *     data_size.of_gigabytes(1).megabytes()        // 1024
+ *     data_size.of_bytes(1572864).megabytes()      // 1.5
+ *
+ * The words that change it (`set_...`, `add`, `subtract`) change THIS object
+ * and hand it back, so they chain; `+` and `-` make a new one and leave both
+ * sides as they were.
+ *
+ * How the amount is stored
+ * ------------------------
+ * In bytes, as a `decimal`. A decimal holds every whole number exactly up to
+ * 2^53 - that is 8 petabytes - so up to there a size is exact to the byte.
+ * Above it the round sizes are still exact (1 ZB, 3 YB: powers of 1024 are),
+ * but not every single byte in between. A whole-number type would stop at
+ * 8 exabytes and could not hold a zettabyte at all.
+ */
+class data_size {
+    /** how many of a unit make the next one */
+    static const step : decimal = 1024;
+
+    private static const kilobyte : decimal = 1024;
+    private static const megabyte : decimal = 1024 * 1024;
+    private static const gigabyte : decimal = 1024 * 1024 * 1024;
+    private static const terabyte : decimal = 1024 * 1024 * 1024 * 1024;
+    private static const petabyte : decimal = 1024 * 1024 * 1024 * 1024 * 1024;
+    private static const exabyte : decimal = 1024 * 1024 * 1024 * 1024 * 1024 * 1024;
+    private static const zettabyte : decimal = 1152921504606846976.0 * 1024;
+    private static const yottabyte : decimal = 1152921504606846976.0 * 1024 * 1024;
+
+    /** the amount, in bytes */
+    private amount : decimal = 0;
+
+    /** no data at all */
+    data_size() { }
+
+    /** this many bytes */
+    data_size(bytes: decimal) {
+        amount = bytes;
+    }
+
+    // ------------------------------------------------------------------
+    //  making one
+    // ------------------------------------------------------------------
+
+    static def of_bytes(count: decimal) : data_size { return new data_size(count); }
+    static def of_kilobytes(count: decimal) : data_size { return new data_size(count * kilobyte); }
+    static def of_megabytes(count: decimal) : data_size { return new data_size(count * megabyte); }
+    static def of_gigabytes(count: decimal) : data_size { return new data_size(count * gigabyte); }
+    static def of_terabytes(count: decimal) : data_size { return new data_size(count * terabyte); }
+    static def of_petabytes(count: decimal) : data_size { return new data_size(count * petabyte); }
+    static def of_exabytes(count: decimal) : data_size { return new data_size(count * exabyte); }
+    static def of_zettabytes(count: decimal) : data_size { return new data_size(count * zettabyte); }
+    static def of_yottabytes(count: decimal) : data_size { return new data_size(count * yottabyte); }
+
+    /** another object that holds the same amount */
+    def copy() : data_size { return new data_size(amount); }
+
+    // ------------------------------------------------------------------
+    //  reading: the WHOLE amount in one unit (2 GB is 2048 megabytes)
+    // ------------------------------------------------------------------
+
+    def bytes() : decimal { return amount; }
+    def kilobytes() : decimal { return amount / kilobyte; }
+    def megabytes() : decimal { return amount / megabyte; }
+    def gigabytes() : decimal { return amount / gigabyte; }
+    def terabytes() : decimal { return amount / terabyte; }
+    def petabytes() : decimal { return amount / petabyte; }
+    def exabytes() : decimal { return amount / exabyte; }
+    def zettabytes() : decimal { return amount / zettabyte; }
+    def yottabytes() : decimal { return amount / yottabyte; }
+
+    // ------------------------------------------------------------------
+    //  changing: this object, which is handed back
+    // ------------------------------------------------------------------
+
+    def set_bytes(count: decimal) : self { amount = count; return self; }
+    def set_kilobytes(count: decimal) : self { amount = count * kilobyte; return self; }
+    def set_megabytes(count: decimal) : self { amount = count * megabyte; return self; }
+    def set_gigabytes(count: decimal) : self { amount = count * gigabyte; return self; }
+    def set_terabytes(count: decimal) : self { amount = count * terabyte; return self; }
+    def set_petabytes(count: decimal) : self { amount = count * petabyte; return self; }
+    def set_exabytes(count: decimal) : self { amount = count * exabyte; return self; }
+    def set_zettabytes(count: decimal) : self { amount = count * zettabyte; return self; }
+    def set_yottabytes(count: decimal) : self { amount = count * yottabyte; return self; }
+
+    /** the amount of `other`, put in place of this one's */
+    def set_to(other: data_size) : self { amount = other.amount; return self; }
+
+    /** more by the amount of `other`: size.add(data_size.of_megabytes(5)) */
+    def add(other: data_size) : self { amount = amount + other.amount; return self; }
+
+    /** less by the amount of `other` (it may go below nothing: the result is then negative) */
+    def subtract(other: data_size) : self { amount = amount - other.amount; return self; }
+
+    /** `factor` times as much: size.multiply(2) doubles it, size.multiply(0.5) halves it */
+    def multiply(factor: decimal) : self { amount = amount * factor; return self; }
+
+    // ------------------------------------------------------------------
+    //  asking
+    // ------------------------------------------------------------------
+
+    /** is it no data at all? */
+    def is_zero() : bool { return amount == 0; }
+
+    /** is it less than nothing? (after subtracting more than there was) */
+    def is_negative() : bool { return amount < 0; }
+
+    /** does all of `other` fit into this amount? */
+    def holds(other: data_size) : bool { return other.amount <= amount; }
+
+    /** -1 when this is less than `other`, 0 when they are the same amount, 1 when it is more */
+    def compare_to(other: data_size) : decimal {
+        if(amount < other.amount) { return 0 - 1; }
+        if(amount > other.amount) { return 1; }
+        return 0;
+    }
+
+    // ------------------------------------------------------------------
+    //  operators: `+` and `-` make a NEW data_size
+    // ------------------------------------------------------------------
+
+    def operator+(other: data_size) : data_size { return new data_size(amount + other.amount); }
+    def operator-(other: data_size) : data_size { return new data_size(amount - other.amount); }
+    def operator*(factor: decimal) : data_size { return new data_size(amount * factor); }
+    def operator/(divisor: decimal) : data_size { return new data_size(amount / divisor); }
+
+    def operator==(other: data_size) : bool { return amount == other.amount; }
+    def operator!=(other: data_size) : bool { return amount != other.amount; }
+    def operator<(other: data_size) : bool { return amount < other.amount; }
+    def operator<=(other: data_size) : bool { return amount <= other.amount; }
+    def operator>(other: data_size) : bool { return amount > other.amount; }
+    def operator>=(other: data_size) : bool { return amount >= other.amount; }
+
+    /** a hash that is the same for equal amounts */
+    override def hash() : int {
+        return amount % 2147483647;
+    }
+
+    // ------------------------------------------------------------------
+    //  as text
+    // ------------------------------------------------------------------
+
+    /**
+     * The amount in the largest unit it fills at least once, with at most two
+     * digits after the point: "512 B", "1.5 KB", "2 GB", "1.25 TB".
+     */
+    override def to_string() : string? {
+        return text(2);
+    }
+
+    /** like to_string(), with at most `places` digits after the point (0 .. 15) */
+    def text(places: int) : string {
+        size : decimal = amount;
+        if(size < 0) { size = 0 - size; }
+        unit : string = "B";
+        shown : decimal = amount;
+        if(size >= yottabyte) { unit = "YB"; shown = amount / yottabyte; }
+        else if(size >= zettabyte) { unit = "ZB"; shown = amount / zettabyte; }
+        else if(size >= exabyte) { unit = "EB"; shown = amount / exabyte; }
+        else if(size >= petabyte) { unit = "PB"; shown = amount / petabyte; }
+        else if(size >= terabyte) { unit = "TB"; shown = amount / terabyte; }
+        else if(size >= gigabyte) { unit = "GB"; shown = amount / gigabyte; }
+        else if(size >= megabyte) { unit = "MB"; shown = amount / megabyte; }
+        else if(size >= kilobyte) { unit = "KB"; shown = amount / kilobyte; }
+        return number_format.trimmed(shown, places) + " " + unit;
+    }
+
+    /**
+     * The amount written in `text`: a number, then a unit - "512 MB",
+     * "1.5gb", "64 kb", "100" (no unit: bytes). The unit is one of
+     * B KB MB GB TB PB EB ZB YB, in capitals or small letters, with or
+     * without a space before it; the long spellings KiB, MiB ... mean the same.
+     * Throws parse_exception when it is not such a text.
+     */
+    static def parse(text: string) : data_size {
+        found : data_size? = parse_or_null(text);
+        if(found == null) {
+            throw new parse_exception("`" + text + "` is not a data size: write a number and a unit, like \"512 MB\" or \"1.5 GB\"");
+        }
+        return found!!;
+    }
+
+    /** like parse(), but null instead of throwing when the text is not a data size */
+    static def parse_or_null(text: string) : data_size? {
+        letters : _int8[]? = text.data;
+        size : _int64 = sizeof(letters);
+        first : _int64 = 0;
+        last : _int64 = size;
+        while(first < last && letters!![first] == ' ') { first++; }
+        while(last > first && letters!![last - 1] == ' ') { last--; }
+
+        // the number: everything up to the first letter of the unit
+        number_end : _int64 = first;
+        while(number_end < last && is_part_of_number(letters!![number_end])) { number_end++; }
+        if(number_end == first) { return null; }
+        count : double? = number_parser.parse_double_or_null(new string(letters!!, first, number_end));
+        if(count == null) { return null; }
+
+        unit_start : _int64 = number_end;
+        while(unit_start < last && letters!![unit_start] == ' ') { unit_start++; }
+        factor : decimal = unit_factor(new string(letters!!, unit_start, last).to_lower());
+        if(factor == 0) { return null; }
+        return new data_size(count!!.value * factor);
+    }
+
+    private static def is_part_of_number(c: _int64) : bool {
+        return (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '+';
+    }
+
+    /** how many bytes the unit written as `word` (small letters) is; 0 when it is no unit */
+    private static def unit_factor(word: string) : decimal {
+        if(word == "" || word == "b") { return 1; }
+        if(word == "kb" || word == "kib") { return kilobyte; }
+        if(word == "mb" || word == "mib") { return megabyte; }
+        if(word == "gb" || word == "gib") { return gigabyte; }
+        if(word == "tb" || word == "tib") { return terabyte; }
+        if(word == "pb" || word == "pib") { return petabyte; }
+        if(word == "eb" || word == "eib") { return exabyte; }
+        if(word == "zb" || word == "zib") { return zettabyte; }
+        if(word == "yb" || word == "yib") { return yottabyte; }
+        return 0;
+    }
+}

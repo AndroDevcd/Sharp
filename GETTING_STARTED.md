@@ -73,8 +73,9 @@ There are two commands:
 
 | | |
 |---|---|
-| `sharpc file.sharp -o name` | the compiler: writes the program `name`. The standard library is always included. Add `-O` to make the program faster; `sharpc --h` lists every option. |
+| `sharpc file.sharp -o name` | the compiler: writes the program `name`. The standard library is always included. Add `-O` to make the program faster; `sharpc --h` lists the options. |
 | `sharp name` | runs a compiled program |
+| `sharpc file.sharp -o name -run` | compiles, then runs the program when the compile succeeded |
 | `sharpc file.sharp -o name -watch` | keeps running: builds again every time you save the file, until Ctrl+C. Its own lines start with `[watch]`. |
 
 Every file starts with `mod <name>;` (the module it belongs to), and a program starts at `main`.
@@ -99,6 +100,7 @@ class basket {
         return line;
     }
 }
+
 
 def main(args: string[]) {
     b := basket();
@@ -334,8 +336,10 @@ adding
 all 2 tests passed
 ```
 
-The program's exit code is 0 only when every test passed. Mocks (`mock<an_interface>()`)
-and stand-ins for injected objects are shown in the [README](README.md) and in
+The program's exit code is 0 only when every test passed. `expect(a == b);` is a check too, and a
+failure shows both sides. Mocks (`mock<t>()`, for an interface or a class), the class under test
+with everything it injects mocked (`subject<t>()`), stand-ins for the disk, the clock and the
+network, and code coverage (`sharpc -P <project> -tests -coverage`) are shown in the [README](README.md) and in
 [`examples/testing`](examples/testing).
 
 ## 7. Your first window
@@ -425,7 +429,8 @@ def main() {
   time passed), and ordinary widgets go over the scene with `hud { ... }`.
 
 [`examples/gui/lantern_hunt`](examples/gui/lantern_hunt) is a complete small game built
-from these; `stdlib/std/guikit/words3d.sharp` lists every word.
+from these; `stdlib/std/guikit/words3d.sharp` lists the words of a scene, and
+`stdlib/std/guikit/three/pieces.sharp` the pieces shapes are made of.
 
 Scenes are drawn with OpenGL, which every PC has; on a Raspberry Pi it is OpenGL ES 2.
 
@@ -480,11 +485,15 @@ sorted by C: 3 7 19 42
 ## 10. Where to go next
 
 - The [README](README.md) shows what sets Sharp apart: dependency injection in the
-  language, mocks the compiler writes, the GUI toolkit and coroutines.
+  language, mocks the compiler writes, tests without the outside world, code coverage,
+  the GUI toolkit, coroutines and the debugger.
+- [The GUI guide](doc/gui_guide.md) goes through screens, layout, widgets, view models and
+  UI tests; [the sdb guide](debugger/doc/sdb.md) covers the debugger and code coverage.
+- [The change list](doc/CHANGELIST.md) says what changed in each version.
 - [`examples`](examples) has sample programs; [`examples/gui`](examples/gui) goes from a
   to-do list to a full task manager, and to a 3D game.
-- [`tests/suite/cases`](tests/suite/cases) has one small, commented program per language
-  feature and library - the quickest way to see how something is written.
+- [`tests/suite`](tests/suite) has the language's own tests: a small, commented file per language
+  feature and library, in folders - the quickest way to see how something is written.
 - [`tools/clion-plugin`](tools/clion-plugin) is an editor plugin for CLion and IntelliJ IDEA.
 - [`build-scripts/README.md`](build-scripts/README.md) explains how to build Sharp itself,
   run its tests and make a release.
