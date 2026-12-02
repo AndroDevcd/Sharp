@@ -282,16 +282,16 @@ def main(args: string[]) {
     };
 
     tests("threads_and_fibers") {
-        said := answers("workers.dbg", "break app#work\nbreak workers.sharp:39\ncontinue\nthreads\nthread 0 backtrace\nclear 1\ncontinue\n"
+        said := answers("workers.dbg", "break app#work\nbreak workers.sharp:40\ncontinue\nthreads\nthread 0 backtrace\nclear 1\ncontinue\n"
             + "fibers\nfibers 2\nfibers nap\nfiber 5\nfiber 5 backtrace\nquit\n");
         test("a breakpoint in a second thread is reported with its thread") { expect(said).should_contain("breakpoint 1: app#work  workers.sharp:13   (thread "); };
         test("a thread that waits in a join is in extern c++, the VM's own are VM") {
             expect(said).should_contain("extern c++");
             expect(said).should_contain("Gc                VM");
         };
-        test("thread N command looks at that thread for one command") { expect(said).should_contain("app#main  workers.sharp:35"); };
+        test("thread N command looks at that thread for one command") { expect(said).should_contain("app#main  workers.sharp:37"); };
         test("fibers are paged, 20 to a page") { expect(said).should_contain("fibers 1 to 20 of 30, page 1 of 2: `fibers 2` shows the next"); };
-        test("a sleeping fiber says so, and where in the program it is") { expect(said).should_contain("ms left  app#nap  workers.sharp:25"); };
+        test("a sleeping fiber says so, and where in the program it is") { expect(said).should_contain("ms left  app#nap  workers.sharp:26"); };
         test("the word is looked for in every call of a fiber") { expect(said).should_contain("with `nap` (30 in all)"); };
         test("fiber N shows its calls") { expect(said).should_contain("fiber 5 \"coroutine\": sleeping"); };
 
