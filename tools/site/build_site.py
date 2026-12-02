@@ -7,7 +7,7 @@ build_site.py  -  makes the Sharp website: a folder of plain files for GitHub Pa
 WHAT IT MAKES
 
     index.html  gui.html  projects.html  install.html   the pages written by hand: pages/*.html
-                                                        with the header and the footer put round them
+    testing.html  tools.html  debugger.html ...         with the header and the footer put round them
     benchmarks.html                                     doc/benchmarks.html as it is
     std/index.html                                      the standard library: every module
     std/<module>.html                                   one page a module, READ FROM THE LIBRARY ITSELF
@@ -41,8 +41,10 @@ LOGOS = {"logo-light.png": "logo-light.png", "logo-dark.png": "logo-dark.png"}
 
 # the top bar: address, words, and the pages that light it up besides its own
 NAV = [("index.html", "Home", ()), ("guide/index.html", "Guide", ("guide/", "projects.html")),
-       ("std/index.html", "Library", ("std/",)), ("gui.html", "GUI", ("gui-guide.html",)),
-       ("debugger.html", "Debugger", ("sdb.html",)), ("performance.html", "Performance", ("benchmarks.html",)),
+       ("std/index.html", "Library", ("std/",)), ("testing.html", "Testing", ()),
+       ("gui.html", "GUI", ("gui-guide.html",)),
+       # Tools: coverage, the profiler, the debugger (its own page and its guide) and the editor plugin
+       ("tools.html", "Tools", ("debugger.html", "sdb.html")), ("performance.html", "Performance", ("benchmarks.html",)),
        ("install.html", "Download", ())]
 
 # the guide: GETTING_STARTED.md, a page for each of its numbered parts ("## 4. A tour of the language")
@@ -61,6 +63,10 @@ HAND_WRITTEN = [
      "A Sharp project: a folder, a settings.json and one command to build it."),
     ("install.html", "Download - Sharp",
      "Download and install Sharp on Windows, Linux or a Raspberry Pi."),
+    ("testing.html", "Testing - Sharp",
+     "Testing in Sharp: tests, mocks of interfaces and classes, subject<t>(), stand-ins for the disk, the clock and the network."),
+    ("tools.html", "Tools - Sharp",
+     "The tools that come with Sharp: code coverage, a profiler, the debugger sdb and the CLion plugin."),
     ("debugger.html", "sdb, the debugger - Sharp",
      "sdb, the Sharp debugger: breakpoints, variables, threads and fibers in the terminal."),
     ("performance.html", "Performance - Sharp",
@@ -231,8 +237,10 @@ def guide_pages(facts):
         for other, name, _ in chapters:
             items.append('<li%s><a href="%s">%s</a></li>' % (' class="on"' if other == file else "", other, esc(name)))
         items.append('<li><a href="../projects.html">Projects</a></li>')
+        items.append('<li><a href="../testing.html">Testing</a></li>')
         items.append('<li><a href="../gui.html">GUI development</a></li>')
         items.append('<li><a href="../gui-guide.html">The GUI guide</a></li>')
+        items.append('<li><a href="../tools.html">Tools</a></li>')
         items.append('<li><a href="../debugger.html">Debugging with sdb</a></li>')
         pager = []
         if n > 0:

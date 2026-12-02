@@ -114,6 +114,39 @@ def inbox(count: _int64) {
 }
 ```
 
+A `lazy_row` is the same list sideways:
+
+```javascript
+def photo_strip(count: _int64) {
+    lazy_row(modifier().fill_width().height(120).tag("photos")) {
+        items(count) { i: _int64 ->
+            text("photo " + i, modifier().tag("photo_" + i).width(160));
+        };
+    };
+}
+```
+
+The program can move a list too. Make a `scroll_state()`, give it to the list, then ask for a row:
+
+```javascript
+class jump_list base composable {
+    where := scroll_state();
+
+    override def build() : element {
+        return column(modifier().fill()) {
+            button("To row 500", modifier().tag("jump")) { where.scroll_to(500); };
+            lazy_column(where, modifier().fill().tag("rows")) {
+                items(1000) { i: _int64 ->
+                    text("row " + i, modifier().tag("row_" + i).height(40));
+                };
+            };
+        };
+    }
+}
+```
+
+`where.animate_scroll_to(500)` glides there.
+
 ## The modifier
 
 Every widget takes a modifier, and the modifier is the one place a widget's box is changed. The
@@ -521,6 +554,13 @@ def main(args: string[]) {
             on_tag("mail_4000").should_not_exist();
             on_tag("inbox").scroll_to(on_tag("mail_4000"));
             on_tag("mail_4000").should_be_shown();
+        };
+
+        ui_test("the program moves a list") {
+            set_content(jump_list());
+            on_tag("row_500").should_not_exist();
+            on_tag("jump").click();
+            on_tag("row_500").should_be_shown();
         };
 
         ui_test("the form: typing, ticking, choosing, saving") {
