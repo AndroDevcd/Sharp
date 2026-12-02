@@ -10,20 +10,21 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=a6ed62c5">
+<link rel="stylesheet" href="../site.css?v=bc99383f">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo.png?v=a6ed62c5" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=a6ed62c5" alt="Sharp" height="40"></a>
-    <span class="version">0.5.14</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=bc99383f" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=bc99383f" alt="Sharp" height="40"></a>
+    <span class="version">0.6.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
       <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
       <a href="../gui.html">GUI</a>
-      <a href="../debugger.html">Debugger</a>
+      <a href="../tools.html">Tools</a>
       <a href="../performance.html">Performance</a>
       <a href="../install.html">Download</a>
       <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
@@ -87,7 +88,7 @@
 <p class="contents"><a href="#built_by">built_by</a> <a href="#change_hook">change_hook</a> <a href="#composable">composable</a> <a href="#reconciler">reconciler</a> <a href="#state">state</a> <a href="#state_cell">state_cell</a> <a href="#state_list">state_list</a></p>
 <section class="type" id="built_by">
 <h2><span class="kind">class</span> built_by</h2>
-<p class="meta"><code>base composable</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/core/state/composable.sharp">source</a></p>
+<p class="meta"><code>base composable</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/guikit/core/state/composable.sharp">source</a></p>
 <p>A composable made from a function instead of a class - for a screen whose state lives outside it (gui.state):</p>
 <div class="code"><pre class="sharp">count := gui.state(0);
 gui.run(&quot;Counter&quot;, 360, 240, { -&gt;
@@ -100,7 +101,7 @@ gui.run(&quot;Counter&quot;, 360, 240, { -&gt;
 </section>
 <section class="type" id="change_hook">
 <h2><span class="kind">class</span> change_hook</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/core/state/state.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/guikit/core/state/state.sharp">source</a></p>
 <p>a function to run when a state changes, wrapped so it can be kept in a list</p>
 <h3>Functions</h3><div>
 <div class="fn" id="change_hook.change_hook"><div class="sig"><b>change_hook</b>(what: ()())</div></div>
@@ -109,7 +110,7 @@ gui.run(&quot;Counter&quot;, 360, 240, { -&gt;
 </section>
 <section class="type" id="composable">
 <h2><span class="kind">class</span> composable</h2>
-<p class="meta"><code>: element, behavior, stateful</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/core/state/composable.sharp">source</a></p>
+<p class="meta"><code>: element, behavior, stateful</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/guikit/core/state/composable.sharp">source</a></p>
 <p>composable - a piece of screen you write yourself: some state, and a build() that turns that state into widgets.</p>
 <div class="code"><pre class="sharp">class counter base composable {
     count := state(0);</pre></div>
@@ -149,6 +150,7 @@ gui.run(&quot;Counter&quot;, 360, 240, { -&gt;
 <div class="fn" id="composable.node"><div class="sig">override def <b>node</b>() : view</div></div>
 <div class="fn" id="composable.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 <div class="fn" id="composable.rebuild"><div class="sig">def <b>rebuild</b>(before: view?)</div><p>Run build() and settle the result in as this composable&#x27;s one child. <code>before</code> is the child it replaces (null the first time): the new widgets take over what the old ones remembered.</p></div>
+<div class="fn" id="composable.scroll_state"><div class="sig">def <b>scroll_state</b>() : scroll_state</div><p>A handle on a lazy list&#x27;s position, to move it from the program (scroll_state.sharp): <code>where := scroll_state();</code> then lazy_column(where, ...) { } or lazy_row(where, ...) { }, and where.animate_scroll_to(n). Remembered with the composable like a state. (Compose: rememberLazyListState.)</p></div>
 <div class="fn" id="composable.state"><div class="sig">def <b>state</b>(first: _int64) : state&lt;_int64&gt;</div><p>A value this composable&#x27;s screen depends on (see state&lt;t&gt;). Call it in a field&#x27;s start value: <code>count := state(0);</code> - a whole number here; the functions below make decimal, text and any-object states.</p>
 <p>A state made here is REMEMBERED with the composable: when a parent rebuilds and makes this composable again, the new object&#x27;s states take the old values (adopt, below). Make them in the same order every time - as field start values, not inside an <code>if</code>.</p></div>
 <div class="fn" id="composable.state-2"><div class="sig">def <b>state</b>(first: decimal) : state&lt;decimal&gt;</div><p>a decimal state: <code>volume := state(0.5);</code></p></div>
@@ -160,14 +162,14 @@ gui.run(&quot;Counter&quot;, 360, 240, { -&gt;
 </section>
 <section class="type" id="reconciler">
 <h2><span class="kind">class</span> reconciler</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/core/state/reconciler.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/guikit/core/state/reconciler.sharp">source</a></p>
 <p>reconciler - settles freshly built widgets into the tree, carrying over what the widgets they replace had remembered.</p>
 <p>THE PROBLEM: build() makes NEW widget objects every time. If the screen simply swapped to the new tree, everything that lives in the widgets and not in your state would reset on every change: the list would jump back to the top, the text cursor would vanish, the focused field would lose focus, a nested counter would forget its count.</p>
 <p>THE ANSWER: walk the old tree and the new tree side by side. Where a new widget sits in the place of an old widget OF THE SAME KIND, the new one takes over the old one&#x27;s memory:</p>
 <div class="code"><pre class="sharp">old tree                 new tree
 column                   column            same kind  -&gt; carry over
   text &quot;count: 1&quot;          text &quot;count: 2&quot;   same kind  -&gt; carry over (nothing to carry)
-  scroller (at 240px)      scroller          same kind  -&gt; scroll position carried
+  lazy_column (at 240px)   lazy_column       same kind  -&gt; scroll position carried
     ...                      ...
   button                   checkbox          different  -&gt; the checkbox starts fresh</pre></div>
 <p>&quot;The same place&quot; is the same position among the siblings - or, for widgets that were given a key (modifier().key(&quot;row-17&quot;)), the sibling with the same key, so a reordered list keeps each row&#x27;s memory with the row.</p>
@@ -182,7 +184,7 @@ column                   column            same kind  -&gt; carry over
 </section>
 <section class="type" id="state">
 <h2><span class="kind">class</span> state&lt;t&gt;</h2>
-<p class="meta"><code>: state_cell</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/core/state/state.sharp">source</a></p>
+<p class="meta"><code>: state_cell</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/guikit/core/state/state.sharp">source</a></p>
 <p>state&lt;t&gt; - a value the screen depends on.</p>
 <div class="code"><pre class="sharp">count := state(0);                       // inside a composable</pre></div>
 <div class="code"><pre class="sharp">gui.text(&quot;count: &quot; + count.value)        // read it while building the screen
@@ -206,7 +208,7 @@ count.value += 1;                        // the same</pre></div>
 </section>
 <section class="type" id="state_cell">
 <h2><span class="kind">interface</span> state_cell</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/core/state/state.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/guikit/core/state/state.sharp">source</a></p>
 <p>What a composable knows about each of its states without knowing the type inside: that it can take over the value of the state it replaces.</p>
 <p>WHY THIS EXISTS: when a screen is rebuilt, a parent&#x27;s build() makes its child composables AGAIN - new objects, with new states at their starting values. The reconciler pairs each new composable with the old one it replaces and has every new state take the old state&#x27;s value, in the order they were made. So the counter keeps counting although its object is new. (React keeps hook state by call order in the same way; Compose keeps <code>remember</code>ed values by position in its slot table.)</p>
 <h3>Functions</h3><div>
@@ -215,7 +217,7 @@ count.value += 1;                        // the same</pre></div>
 </section>
 <section class="type" id="state_list">
 <h2><span class="kind">class</span> state_list&lt;t&gt;</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/core/state/state_list.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/guikit/core/state/state_list.sharp">source</a></p>
 <p>state_list - a list the screen watches: add, remove or move an item and every screen that showed the list is built again.</p>
 <div class="code"><pre class="sharp">tasks := state_list&lt;task&gt;();</pre></div>
 <div class="code"><pre class="sharp">tasks.add(task(&quot;Write the notes&quot;));         // the screen follows
@@ -249,6 +251,6 @@ tasks.changed();</pre></div>
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=a6ed62c5"></script>
+<script src="../site.js?v=bc99383f"></script>
 </body>
 </html>

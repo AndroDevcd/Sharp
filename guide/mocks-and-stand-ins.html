@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mocks and stand-ins - Sharp guide</title>
+<meta name="description" content="The Sharp guide: Mocks and stand-ins.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=bc99383f">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=bc99383f" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=bc99383f" alt="Sharp" height="40"></a>
+    <span class="version">0.6.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html" aria-current="page">Guide</a>
+      <a href="../std/index.html">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../performance.html">Performance</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib guide"><div class="wrap">
+    <aside>
+      <p class="eyebrow">Guide</p>
+      <ul class="mods">
+        <li><a href="index.html">Install</a></li>
+        <li><a href="your-first-program.html">Your first program</a></li>
+        <li><a href="a-program-with-a-class.html">A program with a class</a></li>
+        <li><a href="a-tour-of-the-language.html">A tour of the language</a></li>
+        <li><a href="dictionaries-with-and-apply.html">Dictionaries, with and apply</a></li>
+        <li><a href="null-fields-and-const.html">Null, fields and const</a></li>
+        <li><a href="your-first-test.html">Your first test</a></li>
+        <li class="on"><a href="mocks-and-stand-ins.html">Mocks and stand-ins</a></li>
+        <li><a href="coverage-and-the-profiler.html">Coverage and the profiler</a></li>
+        <li><a href="your-first-window.html">Your first window</a></li>
+        <li><a href="your-first-3d-scene.html">Your first 3D scene</a></li>
+        <li><a href="calling-a-c-library.html">Calling a C library</a></li>
+        <li><a href="where-to-go-next.html">Where to go next</a></li>
+        <li><a href="../projects.html">Projects</a></li>
+        <li><a href="../testing.html">Testing</a></li>
+        <li><a href="../gui.html">GUI development</a></li>
+        <li><a href="../gui-guide.html">The GUI guide</a></li>
+        <li><a href="../tools.html">Tools</a></li>
+        <li><a href="../debugger.html">Debugging with sdb</a></li>
+      </ul>
+    </aside>
+    <main>
+      <p class="crumbs">Guide / 8 of 13</p>
+      <h1>Mocks and stand-ins</h1>
+<p>A mock stands in for an interface or a class. The compiler writes it.</p>
+<div class="code"><pre class="sharp">mod app;
+
+import ( std.testing )
+
+class printer {
+    printer() { println(&quot;warming up the printer&quot;); }
+
+    def print(page: string) : bool {
+        println(&quot;printing $page&quot;);
+        return true;
+    }
+}
+
+def report(out: printer) : string {
+    if(out.print(&quot;sales&quot;)) { return &quot;printed&quot;; }
+    return &quot;out of paper&quot;;
+}
+
+def main() {
+    tests(&quot;report&quot;) {
+        test(&quot;the page is printed&quot;) {
+            out := mock&lt;printer&gt;();
+            given { out.print(&quot;sales&quot;); }.returns(true);
+
+            expect(report(out)).should_be(&quot;printed&quot;);
+        };
+
+        test(&quot;the printer is out of paper&quot;) {
+            out := mock&lt;printer&gt;();             // print(...) answers false until told otherwise
+
+            expect(report(out)).should_be(&quot;out of paper&quot;);
+            verify { out.print(&quot;sales&quot;); }.once();
+        };
+    };
+    finish_tests();
+}</pre></div>
+<div class="code"><pre>report
+  ok    the page is printed
+  ok    the printer is out of paper
+
+all 2 tests passed</pre></div>
+<ul class="plainlist"><li><code>given { ... }.returns(value)</code> says what a call answers.</li><li><code>verify { ... }.once()</code> checks that the call was made. There is also <code>.never()</code> and <code>.times(n)</code>.</li><li>A mocked class is made without its constructor, and none of its code runs. Nothing was printed above.</li></ul>
+<h4 id="the-class-under-test">The class under test</h4>
+<p>A class can ask for the objects it needs with <code>inject</code>. A <code>component</code> says how they are made. <code>subject&lt;checkout&gt;()</code> makes the class under test with a mock in every field it injects:</p>
+<div class="code"><pre class="sharp">mod app;
+
+import ( std.testing, std.di )
+
+class payment_gateway {
+    def charge(amount: _int64) : bool { return true; }     // talks to the bank
+}
+
+class mailer {
+    def receipt(to: string, amount: _int64) { }             // sends a mail
+}
+
+class checkout {
+    inject gateway : payment_gateway;
+    inject mail : mailer;
+
+    def sell(to: string, amount: _int64) : bool {
+        if(!gateway.charge(amount)) { return false; }
+        mail.receipt(to, amount);
+        return true;
+    }
+}
+
+component app {
+    factory { new payment_gateway() }
+    factory { new mailer() }
+}
+
+def main() {
+    tests(&quot;checkout&quot;) {
+        test(&quot;a sale that is paid sends a receipt&quot;) {
+            desk := subject&lt;checkout&gt;();                    // gateway and mail are mocks
+            given { desk.gateway.charge(30); }.returns(true);
+
+            expect_true(desk.sell(&quot;ada&quot;, 30));
+            verify { desk.mail.receipt(&quot;ada&quot;, 30); }.once();
+        };
+
+        test(&quot;a payment that fails sends nothing&quot;) {
+            desk := subject&lt;checkout&gt;();                    // charge(...) answers false until told otherwise
+
+            expect_false(desk.sell(&quot;ada&quot;, 30));
+            verify { desk.mail.receipt(&quot;ada&quot;, 30); }.never();
+        };
+    };
+    finish_tests();
+}</pre></div>
+<div class="code"><pre>checkout
+  ok    a sale that is paid sends a receipt
+  ok    a payment that fails sends nothing
+
+all 2 tests passed</pre></div>
+<h4 id="the-disk-the-clock-and-the-rest">The disk, the clock and the rest</h4>
+<p>One line in a test takes over a part of the system until the test ends. The program&#x27;s code does not change.</p>
+<div class="code"><pre class="sharp">mod app;
+
+import ( std.testing, std.io, std.time )
+
+// the program: it reads the clock and writes a file
+def write_diary(words: string) {
+    new file(&quot;diary.txt&quot;).append_line(&quot;${date_time.now().year()}: $words&quot;);
+}
+
+def main() {
+    tests(&quot;diary&quot;) {
+        test(&quot;a line starts with the year&quot;) {
+            files := test_files();                  // every file lives in memory
+            test_time(1764547200000);               // the time stands still: 1 December 2025
+
+            write_diary(&quot;first snow&quot;);
+
+            expect(files.text(&quot;diary.txt&quot;)).should_be(&quot;2025: first snow\n&quot;);
+        };
+
+        test(&quot;a full disk&quot;) {
+            files := test_files();
+            files.fail_writes();
+
+            expect_throws&lt;io_exception&gt;() { write_diary(&quot;lost&quot;); };
+        };
+    };
+    finish_tests();
+}</pre></div>
+<div class="code"><pre>diary
+  ok    a line starts with the year
+  ok    a full disk
+
+all 2 tests passed</pre></div>
+<div class="scroll"><table class="cmds"><tr><th>In a test</th><th>What it takes over</th></tr><tr><td><code>test_files()</code></td><td>Every file lives in memory. <code>files.fail_writes()</code> is a full disk.</td></tr><tr><td><code>test_time()</code></td><td>The time stands still until the test moves it: <code>time.advance_minutes(5)</code>.</td></tr><tr><td><code>test_random()</code></td><td>The numbers are the test&#x27;s: <code>test_random({ 2, 3, 4 })</code>.</td></tr><tr><td><code>test_environment()</code></td><td>Only the variables the test sets.</td></tr><tr><td><code>test_programs()</code></td><td>A command answers what the test says. Nothing is started.</td></tr><tr><td><code>test_network()</code></td><td>The test plays the server. Nothing leaves the program.</td></tr></table></div>
+<p>The <a href="https://github.com/AndroDevcd/Sharp/blob/develop/README.md">README</a> shows the network one, and <a href="https://github.com/AndroDevcd/Sharp/blob/develop/examples/testing"><code>examples/testing</code></a> has longer programs.</p>
+      <div class="pager"><a href="your-first-test.html">&larr; Your first test</a><a href="coverage-and-the-profiler.html">Coverage and the profiler &rarr;</a></div>
+    </main>
+</div></div>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=bc99383f"></script>
+</body>
+</html>

@@ -10,20 +10,21 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=a6ed62c5">
+<link rel="stylesheet" href="../site.css?v=bc99383f">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo.png?v=a6ed62c5" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=a6ed62c5" alt="Sharp" height="40"></a>
-    <span class="version">0.5.14</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=bc99383f" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=bc99383f" alt="Sharp" height="40"></a>
+    <span class="version">0.6.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
       <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
       <a href="../gui.html">GUI</a>
-      <a href="../debugger.html">Debugger</a>
+      <a href="../tools.html">Tools</a>
       <a href="../performance.html">Performance</a>
       <a href="../install.html">Download</a>
       <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
@@ -61,10 +62,10 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.system</p>
 <h1>std.system <small>module</small></h1>
-<p class="contents"><a href="#args_exception">args_exception</a> <a href="#args_option">args_option</a> <a href="#args_parser">args_parser</a> <a href="#environment">environment</a> <a href="#gc">gc</a> <a href="#gc_hook">gc_hook</a> <a href="#gc_mode">gc_mode</a> <a href="#gc_stats">gc_stats</a> <a href="#logger">logger</a> <a href="#platform_info">platform_info</a> <a href="#process">process</a> <a href="#rotating_log_file">rotating_log_file</a> <a href="#signal_hook">signal_hook</a> <a href="#signals">signals</a> <a href="#subprocess">subprocess</a> <a href="#windows_environment_clear">windows_environment_clear</a></p>
+<p class="contents"><a href="#args_exception">args_exception</a> <a href="#args_option">args_option</a> <a href="#args_parser">args_parser</a> <a href="#environment">environment</a> <a href="#environment_hal">environment_hal</a> <a href="#gc">gc</a> <a href="#gc_hook">gc_hook</a> <a href="#gc_mode">gc_mode</a> <a href="#gc_stats">gc_stats</a> <a href="#interruptions">interruptions</a> <a href="#logger">logger</a> <a href="#mock_environment_hal">mock_environment_hal</a> <a href="#mock_process_hal">mock_process_hal</a> <a href="#mock_program">mock_program</a> <a href="#mock_signal_hal">mock_signal_hal</a> <a href="#other_programs">other_programs</a> <a href="#platform_info">platform_info</a> <a href="#process">process</a> <a href="#process_hal">process_hal</a> <a href="#program_result">program_result</a> <a href="#program_runner">program_runner</a> <a href="#rotating_log_file">rotating_log_file</a> <a href="#signal_hal">signal_hal</a> <a href="#signal_hook">signal_hook</a> <a href="#signal_source">signal_source</a> <a href="#signals">signals</a> <a href="#subprocess">subprocess</a> <a href="#surroundings">surroundings</a> <a href="#system_environment">system_environment</a> <a href="#windows_environment_clear">windows_environment_clear</a></p>
 <section class="type" id="args_exception">
 <h2><span class="kind">class</span> args_exception</h2>
-<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/args_exception.sharp">source</a></p>
+<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/args_exception.sharp">source</a></p>
 <p>Thrown by args_parser.parse() when the command line does not fit what the program declared: an unknown option, an option without its value, a missing required option or argument, too many arguments, a value that is not a number where one is needed.</p>
 <p>The message is meant for the user of the program, e.g.</p>
 <div class="code"><pre class="sharp">unknown option --colour
@@ -77,7 +78,7 @@ missing required argument &lt;source&gt;</pre></div>
 </section>
 <section class="type" id="args_option">
 <h2><span class="kind">class</span> args_option</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/args_option.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/args_option.sharp">source</a></p>
 <p>One thing an args_parser knows about: a flag (--verbose), an option with a value (--output FILE) or a positional argument (&lt;source&gt;), with its description and - after parsing - what the command line gave for it.</p>
 <p>Programs declare these through args_parser.add_flag / add_option / add_positional and read the results through the parser; this class only holds the data.</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind_flag</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>kind_value</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>kind_positional</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>decimal</code></td><td>which of the three kinds this is</td></tr><tr><td><code>name</code></td><td><code>string</code></td><td>the long name, without the dashes (&quot;output&quot;); for a positional the name shown in the help</td></tr><tr><td><code>letter</code></td><td><code>decimal</code></td><td>the one-letter name as a character code (&#x27;o&#x27;), or 0 when there is none</td></tr><tr><td><code>value_name</code></td><td><code>string</code></td><td>what the value is called in the help (&quot;FILE&quot;); only for options with a value</td></tr><tr><td><code>description</code></td><td><code>string</code></td><td>the text for the help</td></tr><tr><td><code>required</code></td><td><code>decimal</code></td><td>1 when leaving it out is an error</td></tr><tr><td><code>has_default</code></td><td><code>decimal</code></td><td>1 when there is a default value</td></tr><tr><td><code>default_value</code></td><td><code>string</code></td><td>the value used when the command line does not give one</td></tr><tr><td><code>seen</code></td><td><code>decimal</code></td><td>how many times it appeared on the command line</td></tr><tr><td><code>value</code></td><td><code>string</code></td><td>the value from the command line (the last one when it appeared several times)</td></tr><tr><td><code>values</code></td><td><code></code></td><td>all values from the command line in order, for options that may be repeated</td></tr></table></div>
@@ -88,7 +89,7 @@ missing required argument &lt;source&gt;</pre></div>
 </section>
 <section class="type" id="args_parser">
 <h2><span class="kind">class</span> args_parser</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/args_parser.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/args_parser.sharp">source</a></p>
 <p>Takes the command line of a program apart: flags, options with values and positional arguments, with defaults, checks, and a generated help text.</p>
 <div class="code"><pre class="sharp">def main(args: string[]) {
     parser := new args_parser(&quot;copytool&quot;, &quot;Copies files with style.&quot;);
@@ -139,7 +140,7 @@ if(parser.help_requested()) { println(parser.help()); exit(0); }</pre></div>
 </section>
 <section class="type" id="environment">
 <h2><span class="kind">class</span> environment</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/environment.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/environment.sharp">source</a></p>
 <p>THE ENVIRONMENT: the named texts every program is started with</p>
 <div class="code"><pre class="sharp">home := environment.value(&quot;HOME&quot;);                // null when it is not set
 level := environment.value_or(&quot;LOG_LEVEL&quot;, &quot;info&quot;);
@@ -148,6 +149,11 @@ environment.remove(&quot;MY_TOOL_DIR&quot;);</pre></div>
 <p>A variable that is set to nothing counts as not set (on Windows the two cannot be told apart).</p>
 <p>What is set here is seen by this program and by the programs it starts afterwards (process.run) - not by the program that started this one.</p>
 <p>The system is asked directly (getenv on Linux, GetEnvironmentVariable on Windows): no shell is started.</p>
+<p>IN A TEST the variables can be the test&#x27;s own (std.testing):</p>
+<div class="code"><pre class="sharp">vars := test_environment();             // none is set
+vars.put(&quot;HOME&quot;, &quot;/home/ada&quot;);
+environment.value(&quot;HOME&quot;)               // &quot;/home/ada&quot; - the real environment is not touched</pre></div>
+<p>Each function here asks the program&#x27;s system_environment (below): the real one, <code>environment_hal</code>, or the test&#x27;s <code>mock_environment_hal</code>.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="environment.has"><div class="sig">static def <b>has</b>(name: string) : bool</div><p>is <code>name</code> set (to something)?</p></div>
 <div class="fn" id="environment.put"><div class="sig">static def <b>put</b>(name: string, value: string)</div><p>Set <code>name</code> to <code>value</code> for this program and the programs it starts. Throws illegal_state_exception when the system refuses (no memory).</p></div>
@@ -156,9 +162,19 @@ environment.remove(&quot;MY_TOOL_DIR&quot;);</pre></div>
 <div class="fn" id="environment.value_or"><div class="sig">static def <b>value_or</b>(name: string, otherwise: string) : string</div><p>the value of <code>name</code>, or <code>otherwise</code> when it is not set</p></div>
 </div>
 </section>
+<section class="type" id="environment_hal">
+<h2><span class="kind">class</span> environment_hal</h2>
+<p class="meta"><code>: system_environment</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/environment.sharp">source</a></p>
+<p>the real environment: the system is asked directly (HAL: the layer over the system)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="environment_hal.put"><div class="sig">override def <b>put</b>(name: string, value: string) : bool</div></div>
+<div class="fn" id="environment_hal.remove"><div class="sig">override def <b>remove</b>(name: string)</div></div>
+<div class="fn" id="environment_hal.value"><div class="sig">override def <b>value</b>(name: string) : string?</div></div>
+</div>
+</section>
 <section class="type" id="gc">
 <h2><span class="kind">class</span> gc</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/gc.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/gc.sharp">source</a></p>
 <p>THE GARBAGE COLLECTOR: when it runs, and what it has been doing</p>
 <p>A collection stops the program for a moment. Most programs never notice. One that draws a picture sixty times a second does: a pause in the middle of a frame is a frame that comes late. Such a program takes the decision for itself:</p>
 <div class="code"><pre class="sharp">gc.set_mode(gc_mode.manual);        // from here on nothing is collected ...
@@ -219,7 +235,7 @@ OutOfMemoryError can be caught too, but with no reserve to handle it in.</pre></
 </section>
 <section class="type" id="gc_hook">
 <h2><span class="kind">class</span> gc_hook</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/gc.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/gc.sharp">source</a></p>
 <p>one hook of <code>gc</code> (a function value cannot be the element of a list by itself)</p>
 <h3>Functions</h3><div>
 <div class="fn" id="gc_hook.gc_hook"><div class="sig"><b>gc_hook</b>(work: ()())</div></div>
@@ -228,23 +244,28 @@ OutOfMemoryError can be caught too, but with no reserve to handle it in.</pre></
 </section>
 <section class="type" id="gc_mode">
 <h2><span class="kind">enum</span> gc_mode</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/gc.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/gc.sharp">source</a></p>
 <p>How the garbage collector decides when to run.</p>
 <div class="code"><pre class="sharp">normal      on its own, when memory is needed. What every program starts with.
 manual      only when the program asks (gc.collect(), gc.collect_young()).</pre></div>
 </section>
 <section class="type" id="gc_stats">
 <h2><span class="kind">class</span> gc_stats</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/gc.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/gc.sharp">source</a></p>
 <p>what the collector has been doing, at the moment gc.stats() was called</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>mode</code></td><td><code>gc_mode</code></td><td></td></tr><tr><td><code>memory_in_use</code></td><td><code>_int64</code></td><td>bytes</td></tr><tr><td><code>memory_limit</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>allocated_since_collection</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>collections</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>full_collections</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>last_pause</code></td><td><code>decimal</code></td><td>milliseconds</td></tr><tr><td><code>longest_pause</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>total_pause</code></td><td><code>decimal</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="gc_stats.pressure"><div class="sig">def <b>pressure</b>() : decimal</div><p>how full memory was: 0 is empty, 1 is at the limit</p></div>
 </div>
 </section>
+<section class="type" id="interruptions">
+<h2><span class="kind">component</span> interruptions</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/signals.sharp">source</a></p>
+<p>where a program&#x27;s signals come from: the system, unless a test sends them by hand (test_signals(), std.testing)</p>
+</section>
 <section class="type" id="logger">
 <h2><span class="kind">class</span> logger</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/logger.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/logger.sharp">source</a></p>
 <p>Writes log messages with a level, optionally a time stamp, and a name, to the console, to files, or to any text_writer.</p>
 <div class="code"><pre class="sharp">log := new logger(&quot;server&quot;);
 log.add_console();
@@ -294,9 +315,98 @@ log.close();</pre></div>
 <div class="fn" id="logger.warn"><div class="sig">def <b>warn</b>(message: string)</div><p>log <code>message</code> at level warn: something is odd but the program goes on</p></div>
 </div>
 </section>
+<section class="type" id="mock_environment_hal">
+<h2><span class="kind">class</span> mock_environment_hal</h2>
+<p class="meta"><code>: system_environment</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/environment.sharp">source</a></p>
+<p>AN ENVIRONMENT FOR TESTS: the variables are the test&#x27;s own.</p>
+<div class="code"><pre class="sharp">vars := test_environment();             // std.testing: NOTHING is set - the same on every machine
+vars.put(&quot;HOME&quot;, &quot;/home/ada&quot;);
+vars.put(&quot;LOG_LEVEL&quot;, &quot;debug&quot;);</pre></div>
+<div class="code"><pre class="sharp">environment.value(&quot;HOME&quot;)               // &quot;/home/ada&quot;
+environment.put(&quot;MADE&quot;, &quot;by the code&quot;); // lands here too: vars.value(&quot;MADE&quot;)</pre></div>
+<p>The real environment is neither read nor changed. To start from it instead of from nothing:</p>
+<div class="code"><pre class="sharp">vars := test_environment().inherit();</pre></div>
+<p>Then a name the test did not set is read from the real environment; what is set or taken out still stays with the test.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="mock_environment_hal.inherit"><div class="sig">def <b>inherit</b>() : self</div><p>a name the test did not set is read from the real environment</p></div>
+<div class="fn" id="mock_environment_hal.names"><div class="sig">def <b>names</b>() : list&lt;string&gt;</div><p>the names that are set here (by the test or by the code under test), in the order they were first set</p></div>
+<div class="fn" id="mock_environment_hal.put"><div class="sig">override def <b>put</b>(name: string, value: string) : bool</div></div>
+<div class="fn" id="mock_environment_hal.remove"><div class="sig">override def <b>remove</b>(name: string)</div></div>
+<div class="fn" id="mock_environment_hal.value"><div class="sig">override def <b>value</b>(name: string) : string?</div></div>
+</div>
+</section>
+<section class="type" id="mock_process_hal">
+<h2><span class="kind">class</span> mock_process_hal</h2>
+<p class="meta"><code>: program_runner</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/process.sharp">source</a></p>
+<p>OTHER PROGRAMS FOR TESTS: the test says what a command prints and how it ends, and nothing is started.</p>
+<div class="code"><pre class="sharp">programs := test_programs();                                    // std.testing
+programs.command(&quot;git status --short&quot;).prints(&quot; M main.sharp&quot;).exits(0);
+programs.command(&quot;make&quot;).prints_error(&quot;no rule&quot;).exits(2);
+programs.commands_starting(&quot;git log&quot;).prints(&quot;one commit&quot;);</pre></div>
+<div class="code"><pre class="sharp">process.run(&quot;git status --short&quot;).output()      // &quot; M main.sharp&quot;
+process.run(&quot;make&quot;).exit_code()                 // 2</pre></div>
+<div class="code"><pre class="sharp">programs.ran()                                  // every command asked for, in order
+programs.was_run(&quot;make&quot;)                        // true
+programs.input_of(&quot;sort&quot;)                       // what run_with_input handed it</pre></div>
+<p>A COMMAND THE TEST SAID NOTHING ABOUT fails the test, with the line to write: a program that runs something the test did not expect should not pass by getting an empty answer. To let every other command end with one result:  programs.any_other().exits(0);</p>
+<p>When several fit a command, the one written last wins.</p>
+<p>ONLY COMMANDS THAT RUN TO THEIR END (process.run, run_with_input, run_merged, execute). A program that is talked to while it runs (subprocess.start / start_program / run) cannot be stood in for yet: with test_programs() in place, starting one is refused.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="mock_process_hal.any_other"><div class="sig">def <b>any_other</b>() : mock_program</div><p>what a command does that no <code>command</code> fits (without this, such a command fails the test)</p></div>
+<div class="fn" id="mock_process_hal.command"><div class="sig">def <b>command</b>(line: string) : mock_program</div><p>what the command line <code>command</code>, exactly as written, does</p></div>
+<div class="fn" id="mock_process_hal.commands_starting"><div class="sig">def <b>commands_starting</b>(start: string) : mock_program</div><p>what every command line that begins with <code>start</code> does: commands_starting(&quot;git &quot;)</p></div>
+<div class="fn" id="mock_process_hal.execute"><div class="sig">override def <b>execute</b>(command: string) : decimal</div></div>
+<div class="fn" id="mock_process_hal.input_of"><div class="sig">def <b>input_of</b>(command: string) : string</div><p>what the command was handed as its input the last time it ran (run_with_input); &quot;&quot; when none</p></div>
+<div class="fn" id="mock_process_hal.ran"><div class="sig">def <b>ran</b>() : list&lt;string&gt;</div><p>every command that was asked for, in order</p></div>
+<div class="fn" id="mock_process_hal.run"><div class="sig">override def <b>run</b>(command: string, input: string, has_input: bool, merged: bool) : program_result</div></div>
+<div class="fn" id="mock_process_hal.starts_live_programs"><div class="sig">override def <b>starts_live_programs</b>() : bool</div></div>
+<div class="fn" id="mock_process_hal.was_run"><div class="sig">def <b>was_run</b>(command: string) : bool</div><p>was this command line asked for?</p></div>
+</div>
+</section>
+<section class="type" id="mock_program">
+<h2><span class="kind">class</span> mock_program</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/process.sharp">source</a></p>
+<p>what one command does in a test: mock_process_hal.command(...) gives it, and these fill it in</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>command</code></td><td><code>string</code></td><td></td></tr><tr><td><code>by_its_start</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>out</code></td><td><code>string</code></td><td></td></tr><tr><td><code>err</code></td><td><code>string</code></td><td></td></tr><tr><td><code>code</code></td><td><code>decimal</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="mock_program.mock_program"><div class="sig"><b>mock_program</b>(command: string, by_its_start: bool)</div></div>
+<div class="fn" id="mock_program.exits"><div class="sig">def <b>exits</b>(exit_code: decimal) : self</div><p>the exit code it ends with (0 when this is not said)</p></div>
+<div class="fn" id="mock_program.fits"><div class="sig">def <b>fits</b>(asked: string) : bool</div><p>is <code>asked</code> the command line this one stands for?</p></div>
+<div class="fn" id="mock_program.prints"><div class="sig">def <b>prints</b>(text: string) : self</div><p>what it prints (its standard output)</p></div>
+<div class="fn" id="mock_program.prints_error"><div class="sig">def <b>prints_error</b>(text: string) : self</div><p>what it prints as errors (its standard error)</p></div>
+</div>
+</section>
+<section class="type" id="mock_signal_hal">
+<h2><span class="kind">class</span> mock_signal_hal</h2>
+<p class="meta"><code>: signal_source</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/signals.sharp">source</a></p>
+<p>SIGNALS FOR TESTS: the test presses the key.</p>
+<div class="code"><pre class="sharp">keys := test_signals();                     // std.testing
+app.start();                                // the program&#x27;s code hooks Ctrl+C as it always does</pre></div>
+<div class="code"><pre class="sharp">keys.interrupt();                           // as if Ctrl+C was pressed
+keys.terminate();                           // as if the program was asked to end
+keys.hangup();                              // as if its terminal was closed</pre></div>
+<div class="code"><pre class="sharp">keys.interrupt_hooks()                      // how many hooks the program put on Ctrl+C</pre></div>
+<p>The hooks run HERE AND NOW, on the test&#x27;s own thread, in the order they were added - not a moment later on a watcher thread - so the next line of the test can check what they did. An exception a hook throws comes out of <code>interrupt()</code> and fails the test. The real signals are not touched: pressing Ctrl+C during the test run still stops it.</p>
+<p>(A hook that ends the program with exit() ends the test run too: there is no stand-in for exit yet.)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="mock_signal_hal.add"><div class="sig">override def <b>add</b>(which: _int64, hook: ()())</div></div>
+<div class="fn" id="mock_signal_hal.forget"><div class="sig">override def <b>forget</b>()</div></div>
+<div class="fn" id="mock_signal_hal.hangup"><div class="sig">def <b>hangup</b>() : self</div><p>as if the program&#x27;s terminal was closed</p></div>
+<div class="fn" id="mock_signal_hal.hangup_hooks"><div class="sig">def <b>hangup_hooks</b>() : _int64</div></div>
+<div class="fn" id="mock_signal_hal.interrupt"><div class="sig">def <b>interrupt</b>() : self</div><p>as if Ctrl+C was pressed: the program&#x27;s interrupt hooks run now</p></div>
+<div class="fn" id="mock_signal_hal.interrupt_hooks"><div class="sig">def <b>interrupt_hooks</b>() : _int64</div><p>how many hooks the program put on each</p></div>
+<div class="fn" id="mock_signal_hal.terminate"><div class="sig">def <b>terminate</b>() : self</div><p>as if the program was asked to end (<code>kill</code>, the system shutting down)</p></div>
+<div class="fn" id="mock_signal_hal.terminate_hooks"><div class="sig">def <b>terminate_hooks</b>() : _int64</div></div>
+</div>
+</section>
+<section class="type" id="other_programs">
+<h2><span class="kind">component</span> other_programs</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/process.sharp">source</a></p>
+<p>how a program runs other programs: for real, unless a test answers for them (test_programs(), std.testing)</p>
+</section>
 <section class="type" id="platform_info">
 <h2><span class="kind">class</span> platform_info</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/platform_info.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/platform_info.sharp">source</a></p>
 <p>Facts about the machine and the running program: which operating system, how many processors, where the directories are, what the program is called.</p>
 <div class="code"><pre class="sharp">if(platform_info.is_windows()) { ... }
 println(platform_info.os_name() + &quot;, &quot; + platform_info.processor_count() + &quot; cores&quot;);
@@ -326,7 +436,7 @@ config := platform_info.home_directory() + &quot;/.myapp&quot;;</pre></div>
 </section>
 <section class="type" id="process">
 <h2><span class="kind">class</span> process</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/process.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/process.sharp">source</a></p>
 <p>Runs a command of the operating system and tells what came out of it.</p>
 <div class="code"><pre class="sharp">result := process.run(&quot;git status --short&quot;);
 if(result.succeeded()) {
@@ -339,6 +449,12 @@ if(result.succeeded()) {
 <p>How it works: the runtime can hand a command line to the shell (sys()) but cannot talk to the running program. So run() sends the output of the command into temporary files, waits for the command to end, reads the files and deletes them. Consequences: output is available only when the command has finished (no live progress), and a command that waits for keyboard input should get its input from run_with_input().</p>
 <p>The command is a command line for the shell (/bin/sh on unix, cmd.exe on windows), so pipes, &amp;&amp; and wild cards work - and anything put into it from outside has to be quoted: use process.quote() for every argument that is not a constant.</p>
 <p>Exit codes: 0 means success by convention. On unix a command that was ended by a signal reports 128 + the number of the signal, like the shell does, and &quot;command not found&quot; is 127.</p>
+<p>IN A TEST nothing has to be run for real (std.testing):</p>
+<div class="code"><pre class="sharp">programs := test_programs();
+programs.command(&quot;git status --short&quot;).prints(&quot; M main.sharp&quot;).exits(0);</pre></div>
+<div class="code"><pre class="sharp">process.run(&quot;git status --short&quot;).output()     // &quot; M main.sharp&quot; - git was never started
+programs.ran()                                  // the commands that were asked for</pre></div>
+<p>run() and execute() ask the program&#x27;s program_runner (below): the real one, <code>process_hal</code>, or the test&#x27;s <code>mock_process_hal</code>.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="process.check"><div class="sig">def <b>check</b>() : process</div><p>Returns this result when the command succeeded. Throws io_exception with the command, the exit code and the error output when it did not - for commands that simply have to work.</p></div>
 <div class="fn" id="process.command"><div class="sig">def <b>command</b>() : string</div><p>the command line that was run</p></div>
@@ -357,9 +473,35 @@ if(result.succeeded()) {
 <div class="fn" id="process.succeeded"><div class="sig">def <b>succeeded</b>() : bool</div><p>true when the exit code is 0</p></div>
 </div>
 </section>
+<section class="type" id="process_hal">
+<h2><span class="kind">class</span> process_hal</h2>
+<p class="meta"><code>: program_runner</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/process.sharp">source</a></p>
+<p>the real one: the command is handed to the shell (HAL: the layer over the system)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="process_hal.execute"><div class="sig">override def <b>execute</b>(command: string) : decimal</div></div>
+<div class="fn" id="process_hal.run"><div class="sig">override def <b>run</b>(command: string, input: string, has_input: bool, merged: bool) : program_result</div></div>
+<div class="fn" id="process_hal.starts_live_programs"><div class="sig">override def <b>starts_live_programs</b>() : bool</div></div>
+</div>
+</section>
+<section class="type" id="program_result">
+<h2><span class="kind">class</span> program_result</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/process.sharp">source</a></p>
+<p>what a command gave when it had run to its end</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>code</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>output</code></td><td><code>string</code></td><td></td></tr><tr><td><code>errors</code></td><td><code>string</code></td><td></td></tr></table></div>
+</section>
+<section class="type" id="program_runner">
+<h2><span class="kind">interface</span> program_runner</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/process.sharp">source</a></p>
+<p>What <code>process</code> asks: run a command to its end. The real one starts it (process_hal); a test&#x27;s answers without starting anything (mock_process_hal). The component below decides, as for files (std.io, file_system).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="program_runner.execute"><div class="sig">def <b>execute</b>(command: string) : decimal</div><p>run <code>command</code> with the console as its input and output; its exit code</p></div>
+<div class="fn" id="program_runner.run"><div class="sig">def <b>run</b>(command: string, input: string, has_input: bool, merged: bool) : program_result</div><p>run <code>command</code> to its end; <code>input</code> is what it reads when <code>has_input</code>; <code>merged</code>: its errors go into its output</p></div>
+<div class="fn" id="program_runner.starts_live_programs"><div class="sig">def <b>starts_live_programs</b>() : bool</div><p>can a program be started that is talked to WHILE it runs (subprocess)?</p></div>
+</div>
+</section>
 <section class="type" id="rotating_log_file">
 <h2><span class="kind">class</span> rotating_log_file</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/logger.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/logger.sharp">source</a></p>
 <p>A log file that is appended to and replaced by a new one when it is full (logger.add_rotating_file). It is kept open; each line goes to the end of the file, so nothing that is there is written again.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="rotating_log_file.rotating_log_file"><div class="sig"><b>rotating_log_file</b>(path: string, most: decimal, keep: decimal)</div></div>
@@ -368,18 +510,36 @@ if(result.succeeded()) {
 <div class="fn" id="rotating_log_file.write_line"><div class="sig">def <b>write_line</b>(line: string, flush_now: bool)</div></div>
 </div>
 </section>
+<section class="type" id="signal_hal">
+<h2><span class="kind">class</span> signal_hal</h2>
+<p class="meta"><code>: signal_source</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/signals.sharp">source</a></p>
+<p>the real signals: the VM hands them over and a watcher thread runs the hooks (HAL: the layer over the system)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="signal_hal.add"><div class="sig">override def <b>add</b>(which: _int64, hook: ()())</div></div>
+<div class="fn" id="signal_hal.forget"><div class="sig">override def <b>forget</b>()</div></div>
+</div>
+</section>
 <section class="type" id="signal_hook">
 <h2><span class="kind">class</span> signal_hook</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/signals.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/signals.sharp">source</a></p>
 <p>one hook of <code>signals</code> (a function value cannot be the element of a list by itself)</p>
 <h3>Functions</h3><div>
 <div class="fn" id="signal_hook.signal_hook"><div class="sig"><b>signal_hook</b>(work: ()())</div></div>
 <div class="fn" id="signal_hook.run"><div class="sig">def <b>run</b>()</div></div>
 </div>
 </section>
+<section class="type" id="signal_source">
+<h2><span class="kind">interface</span> signal_source</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/signals.sharp">source</a></p>
+<p>What <code>signals</code> hands a hook to: the real signals of the system (signal_hal), or a test that sends them by hand (mock_signal_hal). The component below decides, as for files (std.io, file_system).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="signal_source.add"><div class="sig">def <b>add</b>(which: _int64, hook: ()())</div><p>run <code>hook</code> when the signal <code>which</code> comes (signals.INTERRUPT, TERMINATE, HANGUP)</p></div>
+<div class="fn" id="signal_source.forget"><div class="sig">def <b>forget</b>()</div><p>take every hook away</p></div>
+</div>
+</section>
 <section class="type" id="signals">
 <h2><span class="kind">class</span> signals</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/signals.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/signals.sharp">source</a></p>
 <p>SIGNALS: being told when someone asks the program to stop, instead of being stopped</p>
 <div class="code"><pre class="sharp">signals.on_interrupt({ -&gt;                   // Ctrl+C
     println(&quot;saving before I go...&quot;);
@@ -394,19 +554,28 @@ signals.on_hangup({ -&gt; reload_settings(); });   // the terminal was closed (n
 <p>A PROGRAM THAT DOES NOT ANSWER CAN STILL BE STOPPED. If Ctrl+C is pressed three more times while a hook has not come back for the next one (it hangs, or it loops), the program is ended the plain way.</p>
 <p>WHAT CANNOT BE HOOKED: a crash. And under sdb, Ctrl+C belongs to the debugger: it pauses the program, and an interrupt hook is not run.</p>
 <p>An exception a hook throws ends that hook, is printed, and the hooks after it still run.</p>
+<p>IN A TEST nobody has to press a key (std.testing):</p>
+<div class="code"><pre class="sharp">keys := test_signals();
+start_the_server();                 // the program&#x27;s own code: it calls signals.on_interrupt(...)
+keys.interrupt();                   // as if Ctrl+C was pressed: its hooks run, here and now
+expect(server.is_stopped());</pre></div>
+<p>on_interrupt and the others hand the hook to the program&#x27;s signal_source (below): the real one, <code>signal_hal</code>, or the test&#x27;s <code>mock_signal_hal</code>.</p>
 <div class="code"><pre class="sharp">C comparison: signal() / sigaction(), whose handler runs inside the
 interrupted code and may call almost nothing. Go: signal.Notify, a
 channel read by a goroutine - the same idea as here.</pre></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>INTERRUPT</code></td><td><code>_int64</code></td><td>which signal: Ctrl+C; being asked to end; the terminal was closed</td></tr><tr><td><code>TERMINATE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>HANGUP</code></td><td><code>_int64</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="signals.forget_hooks"><div class="sig">static def <b>forget_hooks</b>()</div><p>take every hook away: Ctrl+C and the others end the program again</p></div>
+<div class="fn" id="signals.listen"><div class="sig">static def <b>listen</b>(which: _int64, hook: ()())</div><p>(signal_hal) a hook for the REAL signal: the VM is told to hand it over, and the watcher thread runs the hook</p></div>
 <div class="fn" id="signals.on_hangup"><div class="sig">static def <b>on_hangup</b>(hook: ()())</div><p>run <code>hook</code> when the program&#x27;s terminal is closed, instead of ending the program (never happens on Windows)</p></div>
 <div class="fn" id="signals.on_interrupt"><div class="sig">static def <b>on_interrupt</b>(hook: ()())</div><p>run <code>hook</code> when Ctrl+C is pressed, instead of ending the program</p></div>
 <div class="fn" id="signals.on_terminate"><div class="sig">static def <b>on_terminate</b>(hook: ()())</div><p>run <code>hook</code> when the program is asked to end (<code>kill</code>, the system shutting down), instead of ending it</p></div>
+<div class="fn" id="signals.stop_listening"><div class="sig">static def <b>stop_listening</b>()</div><p>(signal_hal) every real hook taken away: the signals end the program again</p></div>
 </div>
 </section>
 <section class="type" id="subprocess">
 <h2><span class="kind">class</span> subprocess</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/subprocess.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/subprocess.sharp">source</a></p>
 <p>A PROGRAM THIS PROGRAM STARTS AND TALKS TO WHILE IT RUNS</p>
 <div class="code"><pre class="sharp">child := subprocess.start(&quot;ping example.com&quot;);
 while(true) {
@@ -446,11 +615,15 @@ sorted := sorter.read_all_text();</pre></div>
 again := subprocess.run(program_path(), new string[] { &quot;child&quot; });     // this very program, once more</pre></div>
 <p>The two programs are apart - each its own memory, its own threads - and talk through the three streams, like any two programs.</p></div>
 <div class="fn" id="subprocess.run-2"><div class="sig">static def <b>run</b>(program: string, arguments: string[], merge_errors: bool) : subprocess</div></div>
+<div class="fn" id="subprocess.run-3"><div class="sig">static def <b>run</b>(program: string, arguments: string[], vm_options: string[]) : subprocess</div><p>The same, with options for the <code>sharp</code> that runs the program - what is written before the program on the command line (<code>sharp -h</code> lists them):</p>
+<div class="code"><pre class="sharp">small := subprocess.run(program_path(), { &quot;child&quot; }, { &quot;-mem&quot;, &quot;64mb&quot; });
+plain := subprocess.run(program_path(), { &quot;child&quot; }, { &quot;-nojit&quot; });</pre></div></div>
+<div class="fn" id="subprocess.run-4"><div class="sig">static def <b>run</b>(program: string, arguments: string[], vm_options: string[], merge_errors: bool) : subprocess</div></div>
 <div class="fn" id="subprocess.start"><div class="sig">static def <b>start</b>(command: string) : subprocess</div><p>Start <code>command</code> with its output and its error output apart. Throws io_exception when the system cannot start it. (A command the shell does not know IS started - the shell is - and ends at once with the shell&#x27;s &quot;not found&quot; code and message.)</p></div>
 <div class="fn" id="subprocess.start-2"><div class="sig">static def <b>start</b>(command: string, merge_errors: bool) : subprocess</div><p>... with the error output mixed into the output, in the order printed, when <code>merge_errors</code></p></div>
-<div class="fn" id="subprocess.start_program"><div class="sig">static def <b>start_program</b>(program: string, arguments: string[]) : subprocess</div><p>Start a program by its file and its arguments, each handed over as it is - quoted for the shell here, so spaces and signs in them are safe.</p>
+<div class="fn" id="subprocess.start_program"><div class="sig">static def <b>start_program</b>(program: string, arguments: string[]) : subprocess</div><p>Start a program by its file and its arguments, each handed over exactly as it is: spaces, quotes, back slashes and signs arrive as they were written here, and an empty argument arrives as an empty one.</p>
 <div class="code"><pre class="sharp">subprocess.start_program(&quot;git&quot;, new string[] { &quot;commit&quot;, &quot;-m&quot;, message });</pre></div>
-<p>No shell stays between the two programs: id() is the program&#x27;s own number and kill() stops the program itself. (Windows: a file that is not a program by itself - a .cmd or .bat script - is run by cmd.exe, and then the id is cmd.exe&#x27;s.)</p></div>
+<p>No shell stays between the two programs: id() is the program&#x27;s own number and kill() stops the program itself. (Windows: a file that is not a program by itself - a .cmd or .bat script - is run by cmd.exe, and then the id is cmd.exe&#x27;s, and a <code>&quot;</code> in an argument is dropped: a script&#x27;s arguments cannot carry one.)</p></div>
 <div class="fn" id="subprocess.start_program-2"><div class="sig">static def <b>start_program</b>(program: string, arguments: string[], merge_errors: bool) : subprocess</div></div>
 <div class="fn" id="subprocess.wait"><div class="sig">def <b>wait</b>() : _int64</div><p>Wait until the program has ended and return its exit code (0 means success by convention; on Linux a program ended by a signal has 128 + the signal&#x27;s number, as the shell says it).</p></div>
 <div class="fn" id="subprocess.wait_for"><div class="sig">def <b>wait_for</b>(milliseconds: _int64) : bool</div><p>wait at most that long; true when the program has ended by then</p></div>
@@ -458,9 +631,24 @@ again := subprocess.run(program_path(), new string[] { &quot;child&quot; });    
 <div class="fn" id="subprocess.write_text"><div class="sig">def <b>write_text</b>(text: string) : subprocess</div><p>write a text to the program&#x27;s input, as its bytes</p></div>
 </div>
 </section>
+<section class="type" id="surroundings">
+<h2><span class="kind">component</span> surroundings</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/environment.sharp">source</a></p>
+<p>the variables a program is started with: the system&#x27;s, unless a test made up its own (test_environment(), std.testing)</p>
+</section>
+<section class="type" id="system_environment">
+<h2><span class="kind">interface</span> system_environment</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/environment.sharp">source</a></p>
+<p>What <code>environment</code> asks: the variables of the real system (environment_hal), or the ones a test made up (mock_environment_hal). The component below decides, as for files (std.io, file_system).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="system_environment.put"><div class="sig">def <b>put</b>(name: string, value: string) : bool</div><p>set <code>name</code> to <code>value</code>; false when the system refuses</p></div>
+<div class="fn" id="system_environment.remove"><div class="sig">def <b>remove</b>(name: string)</div><p>take <code>name</code> out; nothing happens when it is not set</p></div>
+<div class="fn" id="system_environment.value"><div class="sig">def <b>value</b>(name: string) : string?</div><p>the value of <code>name</code>, or null when it is not set (or set to nothing)</p></div>
+</div>
+</section>
 <section class="type" id="windows_environment_clear">
 <h2><span class="kind">class</span> windows_environment_clear</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/environment.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/system/environment.sharp">source</a></p>
 <p>SetEnvironmentVariableA with no text (C&#x27;s NULL) for the value, which is how Windows takes a name out</p>
 </section>
     </main>
@@ -468,6 +656,6 @@ again := subprocess.run(program_path(), new string[] { &quot;child&quot; });    
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=a6ed62c5"></script>
+<script src="../site.js?v=bc99383f"></script>
 </body>
 </html>

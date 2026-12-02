@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testing - Sharp</title>
+<meta name="description" content="Testing in Sharp: tests, mocks of interfaces and classes, subject&lt;t&gt;(), stand-ins for the disk, the clock and the network.">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="site.css?v=bc99383f">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=bc99383f" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=bc99383f" alt="Sharp" height="40"></a>
+    <span class="version">0.6.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="index.html">Home</a>
+      <a href="guide/index.html">Guide</a>
+      <a href="std/index.html">Library</a>
+      <a href="testing.html" aria-current="page">Testing</a>
+      <a href="gui.html">GUI</a>
+      <a href="tools.html">Tools</a>
+      <a href="performance.html">Performance</a>
+      <a href="install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib guide"><div class="wrap">
+    <aside>
+      <p class="eyebrow">Testing</p>
+      <ul class="mods">
+        <li><a href="#tests-and-groups">Tests and groups</a></li>
+        <li><a href="#checks">Checks</a></li>
+        <li><a href="#mocks">Mocks</a></li>
+        <li><a href="#a-mock-of-a-class">A mock of a class</a></li>
+        <li><a href="#subject">The class under test</a></li>
+        <li><a href="#stand-ins">Stand-ins</a></li>
+        <li><a href="#one-group">Run one group</a></li>
+        <li><a href="#coverage">Coverage</a></li>
+      </ul>
+    </aside>
+    <main>
+      <p class="crumbs">Testing</p>
+      <h1>Tests without writing fakes.</h1>
+      <p class="summary"><code>std.testing</code> comes with Sharp. The compiler writes the mocks. One line in a test takes over the disk, the clock or the network.</p>
+
+      <h2 id="tests-and-groups">Tests and groups</h2>
+      <p>A test file is a program. <code>tests</code> is a group, <code>test</code> is one test, <code>expect</code> is a check.</p>
+      <div class="code"><pre class="sharp">mod app;
+
+import ( std.testing )
+
+class basket {
+    private items : list&lt;string&gt; = new list&lt;string&gt;();
+
+    def add(item: string) { items.add(item); }
+    def count() : _int64 { return items.size(); }
+
+    def take() : string {
+        if(count() == 0) { throw new illegal_state_exception("the basket is empty"); }
+        last := items.at(count() - 1);
+        items.remove_at(count() - 1);
+        return last;
+    }
+}
+
+def main() {
+    tests("basket") {
+        test("a new basket is empty") {
+            b := basket();
+            expect(b.count() == 0);
+        };
+
+        test("take gives back the last item") {
+            b := basket();
+            b.add("milk");
+            b.add("bread");
+            expect(b.take()).should_be("bread");
+            expect(b.count() == 1);
+        };
+
+        test("an empty basket has nothing to take") {
+            b := basket();
+            expect_throws&lt;illegal_state_exception&gt;() { b.take(); };
+        };
+    };
+    finish_tests();
+}</pre>
+        <div class="out">
+          <span class="label">Output</span>
+          <pre>$ sharpc basket_tests.sharp -o basket_tests
+$ sharp basket_tests
+
+basket
+  ok    a new basket is empty
+  ok    take gives back the last item
+  ok    an empty basket has nothing to take
+
+all 3 tests passed</pre>
+        </div>
+      </div>
+      <p>The exit code is 0 only when every test passed.</p>
+
+      <h2 id="checks">Checks</h2>
+      <div class="scroll"><table class="cmds">
+        <tr><td><code>expect(a == b);</code></td><td>A yes or no. Also <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>.</td></tr>
+        <tr><td><code>expect(value).should_be(...)</code></td><td>The same check, written as a sentence</td></tr>
+        <tr><td><code>expect_true(...)</code>, <code>expect_false(...)</code></td><td>A <code>bool</code></td></tr>
+        <tr><td><code>expect_throws&lt;e&gt;() { ... }</code></td><td>The block must throw an exception of class <code>e</code></td></tr>
+        <tr><td><code>note("words", value)</code></td><td>A line under the test</td></tr>
+      </table></div>
+      <p>A check that fails shows both sides.</p>
+      <div class="code"><pre class="sharp">test("the basket has three items") {
+    items := new list&lt;string&gt;();
+    items.add("milk");
+    items.add("bread");
+    note("in the basket", items.size());
+
+    expect(items.size() == 3);
+};</pre>
+        <div class="out">
+          <span class="label">Output</span>
+          <pre>basket
+  FAIL  the basket has three items
+          - in the basket: 2
+        expected left == right
+        left:   2
+        right:  3</pre>
+        </div>
+      </div>
+      <p>The file and the line follow, then the summary. The exit code is 1.</p>
+
+      <h2 id="mocks">Mocks</h2>
+      <p><code>mock&lt;mailer&gt;()</code> makes a stand-in for an interface. <code>given</code> says what a call answers. <code>verify</code> checks that the call was made.</p>
+      <div class="code"><pre class="sharp">mod app;
+
+import ( std.testing )
+
+interface mailer {
+    def send(to: string, message: string) : bool;
+}
+
+def welcome(mail: mailer, name: string) : string {
+    if(mail.send(name, "Welcome, $name!")) { return "sent"; }
+    return "not sent";
+}
+
+def main() {
+    tests("signing_up") {
+        test("a new member gets one welcome") {
+            mail := mock&lt;mailer&gt;();
+            given { mail.send("ada", any_text()); }.returns(true);
+
+            expect(welcome(mail, "ada")).should_be("sent");
+            verify { mail.send("ada", "Welcome, ada!"); }.once();
+        };
+    };
+    finish_tests();
+}</pre>
+        <div class="out">
+          <span class="label">Output</span>
+          <pre>signing_up
+  ok    a new member gets one welcome
+
+all 1 tests passed</pre>
+        </div>
+      </div>
+
+      <h2 id="a-mock-of-a-class">A mock of a class</h2>
+      <p>A class works too. The mock is made without the constructor, and none of the class's code runs.</p>
+      <div class="code"><pre class="sharp">mod app;
+
+import ( std.testing )
+
+class printer {
+    printer() { println("warming up the printer"); }
+
+    def print(page: string) : bool {
+        println("printing $page");
+        return true;
+    }
+}
+
+def report(out: printer) : string {
+    if(out.print("sales")) { return "printed"; }
+    return "out of paper";
+}
+
+def main() {
+    tests("report") {
+        test("the page is printed") {
+            out := mock&lt;printer&gt;();
+            given { out.print("sales"); }.returns(true);
+
+            expect(report(out)).should_be("printed");
+        };
+
+        test("the printer is out of paper") {
+            out := mock&lt;printer&gt;();             // print(...) answers false until told otherwise
+
+            expect(report(out)).should_be("out of paper");
+            verify { out.print("sales"); }.once();
+        };
+    };
+    finish_tests();
+}</pre>
+        <div class="out">
+          <span class="label">Output</span>
+          <pre>report
+  ok    the page is printed
+  ok    the printer is out of paper
+
+all 2 tests passed</pre>
+        </div>
+      </div>
+
+      <h2 id="subject">The class under test</h2>
+      <p><code>subject&lt;checkout&gt;()</code> makes the class with a mock in every field it injects. There are no interfaces to write and nothing to change in the component.</p>
+      <div class="code"><pre class="sharp">mod app;
+
+import ( std.testing, std.di )
+
+class payment_gateway {
+    def charge(amount: _int64) : bool { return true; }     // talks to the bank
+}
+
+class mailer {
+    def receipt(to: string, amount: _int64) { }             // sends a mail
+}
+
+class checkout {
+    inject gateway : payment_gateway;
+    inject mail : mailer;
+
+    def sell(to: string, amount: _int64) : bool {
+        if(!gateway.charge(amount)) { return false; }
+        mail.receipt(to, amount);
+        return true;
+    }
+}
+
+component app {
+    factory { new payment_gateway() }
+    factory { new mailer() }
+}
+
+def main() {
+    tests("checkout") {
+        test("a sale that is paid sends a receipt") {
+            desk := subject&lt;checkout&gt;();                    // gateway and mail are mocks
+            given { desk.gateway.charge(30); }.returns(true);
+
+            expect_true(desk.sell("ada", 30));
+            verify { desk.mail.receipt("ada", 30); }.once();
+        };
+
+        test("a payment that fails sends nothing") {
+            desk := subject&lt;checkout&gt;();                    // charge(...) answers false until told otherwise
+
+            expect_false(desk.sell("ada", 30));
+            verify { desk.mail.receipt("ada", 30); }.never();
+        };
+    };
+    finish_tests();
+}</pre>
+        <div class="out">
+          <span class="label">Output</span>
+          <pre>checkout
+  ok    a sale that is paid sends a receipt
+  ok    a payment that fails sends nothing
+
+all 2 tests passed</pre>
+        </div>
+      </div>
+      <p>A <code>checkout</code> made the ordinary way still gets the real classes.</p>
+
+      <h2 id="stand-ins">Stand-ins</h2>
+      <p>One line in a test takes over a part of the system until the test ends. The program's code does not change.</p>
+      <div class="scroll"><table class="cmds">
+        <tr><td><code>test_files()</code></td><td>Every file lives in memory. <code>files.fail_writes()</code> is a full disk.</td></tr>
+        <tr><td><code>test_time()</code></td><td>The time stands still until the test moves it</td></tr>
+        <tr><td><code>test_random()</code></td><td>The numbers are the ones the test names</td></tr>
+        <tr><td><code>test_environment()</code></td><td>Only the variables the test sets</td></tr>
+        <tr><td><code>test_programs()</code></td><td>A command answers what the test says. Nothing is started.</td></tr>
+        <tr><td><code>test_network()</code></td><td>The test plays the server. Nothing leaves the program.</td></tr>
+      </table></div>
+
+      <h3>Files and time</h3>
+      <div class="code"><pre class="sharp">mod app;
+
+import ( std.testing, std.io, std.time )
+
+// the program: it reads the clock and writes a file
+def write_diary(words: string) {
+    new file("diary.txt").append_line("${date_time.now().year()}: $words");
+}
+
+def main() {
+    tests("diary") {
+        test("a line starts with the year") {
+            files := test_files();                  // every file lives in memory
+            test_time(1764547200000);               // the time stands still: 1 December 2025
+
+            write_diary("first snow");
+
+            expect(files.text("diary.txt")).should_be("2025: first snow\n");
+        };
+
+        test("a full disk") {
+            files := test_files();
+            files.fail_writes();
+
+            expect_throws&lt;io_exception&gt;() { write_diary("lost"); };
+        };
+    };
+    finish_tests();
+}</pre>
+        <div class="out">
+          <span class="label">Output</span>
+          <pre>diary
+  ok    a line starts with the year
+  ok    a full disk
+
+all 2 tests passed</pre>
+        </div>
+      </div>
+
+      <h3>Random numbers, the environment, other programs</h3>
+      <div class="code"><pre class="sharp">mod app;
+
+import ( std.testing, std.system )
+
+// the program: dice, an environment variable, another program
+def roll_two() : _int64 { return rand_int(1, 6).value + rand_int(1, 6).value; }
+
+def home() : string { return environment.value_or("HOME", "nowhere"); }
+
+def branch() : string { return process.run("git branch --show-current").output(); }
+
+def main() {
+    tests("system") {
+        test("two sixes") {
+            test_random({ 6, 6 });
+            expect(roll_two() == 12);
+        };
+
+        test("home is what the test says") {
+            vars := test_environment();
+            expect(home()).should_be("nowhere");
+
+            vars.put("HOME", "/home/ada");
+            expect(home()).should_be("/home/ada");
+        };
+
+        test("git is not started") {
+            programs := test_programs();
+            programs.command("git branch --show-current").prints("develop").exits(0);
+
+            expect(branch()).should_be("develop");
+        };
+    };
+    finish_tests();
+}</pre>
+        <div class="out">
+          <span class="label">Output</span>
+          <pre>system
+  ok    two sixes
+  ok    home is what the test says
+  ok    git is not started
+
+all 3 tests passed</pre>
+        </div>
+      </div>
+
+      <h3>The network</h3>
+      <p>In the server's block, <code>it.request</code> is what the program sent and <code>it.respond</code> is what it gets back.</p>
+      <div class="code"><pre class="sharp">mod app;
+
+import ( std.testing, std.net )
+
+class rate { value : decimal = 0; }
+
+// the program: it asks a server
+class exchange_rates base http_service {
+    exchange_rates() { base_url("https://api.rates.example"); }
+
+    def euro() : decimal { return GET&lt;rate&gt;("/latest/{code}") { path("code", "EUR"); }.value; }
+}
+
+def main() {
+    tests("rates") {
+        test("the rate comes from the server") {
+            net := test_network();                  // no request leaves the program
+            hub := net.server("https://api.rates.example");
+            hub.GET("/latest/{code}") {
+                note("asked for", it.request.path("code"));
+                answer := new rate();
+                answer.value = 1.08;
+                it.respond.json(answer);
+            };
+
+            expect(new exchange_rates().euro() == 1.08);
+            expect(net.requests().size() == 1);
+        };
+
+        test("no network") {
+            test_network().offline();
+
+            expect_throws&lt;http_exception&gt;() { new exchange_rates().euro(); };
+        };
+    };
+    finish_tests();
+}</pre>
+        <div class="out">
+          <span class="label">Output</span>
+          <pre>rates
+  ok    the rate comes from the server
+          - asked for: EUR
+  ok    no network
+
+all 2 tests passed</pre>
+        </div>
+      </div>
+      <p>A request the test said nothing about fails the test. There are pretend servers for TCP, UDP and web sockets too: see <a href="https://github.com/AndroDevcd/Sharp/blob/develop/examples/testing/network/src/main.sharp">examples/testing/network</a>.</p>
+
+      <h2 id="one-group">Run one group</h2>
+      <p><code>-test-only</code> takes a group's name. A group inside a group is named with dots: <code>shop.till</code>. The end of the name is enough.</p>
+      <div class="code"><pre class="sharp">mod app;
+
+import ( std.testing )
+
+def main() {
+    tests("shop") {
+        tests("basket") {
+            test("a new basket is empty") { expect(new list&lt;string&gt;().size() == 0); };
+        };
+
+        tests("till") {
+            test("prices add up") { expect(4 + 6 == 10); };
+            test("a discount comes off") { expect(200 - 20 == 180); };
+        };
+    };
+    finish_tests();
+}</pre>
+        <div class="out">
+          <span class="label">Output</span>
+          <pre>$ sharpc shop_tests.sharp -o shop_tests
+$ sharp shop_tests -test-only till
+
+shop
+
+  till
+    ok    prices add up
+    ok    a discount comes off
+
+only a part of the tests was run (-test-only)
+all 2 tests passed</pre>
+        </div>
+      </div>
+      <p>In a <a href="projects.html">project</a> the tests live in the <code>tests</code> folder: <code>sharpc -p -tests -run -test-only till</code>.</p>
+
+      <h2 id="coverage">Coverage</h2>
+      <p><code>-coverage</code> runs the tests and says which lines of your own files ran.</p>
+      <div class="code"><pre>$ sharpc -P shop -tests -coverage
+
+till
+  ok    prices add up
+  ok    a discount comes off
+
+all 2 tests passed
+
+coverage: 52.9% of lines (9 of 17) in 2 files
+    src/main.sharp      0%   0 of 4    not run: 4-7
+    src/till.sharp   69.2%   9 of 13    not run: 9, 17, 20, 26</pre></div>
+      <p>The last line of the output names the report. <a href="tools.html#coverage">Tools</a> shows it.</p>
+    </main>
+</div></div>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="site.js?v=bc99383f"></script>
+</body>
+</html>

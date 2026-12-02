@@ -135,6 +135,8 @@ std  class io_exception
 std  class list<T>
 std  class long
 std  class map_entry<K, V>
+std  class mock_random_hal
+std  class mock_time_hal
 std  class no_such_element_exception
 std  class not_implemented_error
 std  class nullptr_exception
@@ -148,6 +150,7 @@ std  class pair<A,B>
 std  class parse_exception
 std  class quad<A,B,C,D>
 std  class quint<A,B,C,D,E>
+std  class random_hal
 std  class result<T, E>
 std  class runtime_exception
 std  class seeded_random
@@ -158,6 +161,7 @@ std  class string_builder
 std  class synced_list<T base _object_>
 std  class thread_stack_exception
 std  class throwable
+std  class time_hal
 std  class timeout_exception
 std  class triplet<A,B,C>
 std  class two_lists<T>
@@ -167,9 +171,14 @@ std  class ulong
 std  class unsatisfied_link_error
 std  class ushort
 std  class_cast_exception.public class_cast_exception(message : string?) -> base(message)
+std  component chance
+std  component timekeeping
 std  concurrent_modification_exception.public concurrent_modification_exception(message : string?) -> base(message)
 std  def assert(cond : bool)
 std  def assert(cond : bool, message: string?)
+std  def element_text(element: _int64) : string?
+std  def element_text(element: bool) : string?
+std  def element_text(element: decimal) : string?
 std  def element_text(element: object?) : string?
 std  def list<T>.add_every(others: loopable<T>)
 std  def list<T>.all(wanted: (T)(bool)) : bool
@@ -407,6 +416,8 @@ std  int.int(initial_val : _uint8) -> base(initial_val)
 std  int.int(initial_val : decimal) -> base(initial_val)
 std  interface loopable<t>
 std  interface printable
+std  interface random_source
+std  interface time_source
 std  interface unique
 std  interrupted_exception.public interrupted_exception(message : string?) -> base(message)
 std  invalid_operation_exception.public invalid_operation_exception(message : string?) -> base(message)
@@ -458,6 +469,26 @@ std  loopable.def get_elements() : t[]?
 std  map_entry.key : K
 std  map_entry.map_entry(key: K, value: V)
 std  map_entry.value : V
+std  mock_random_hal.def always(value: decimal) : self
+std  mock_random_hal.def asked() : _int64
+std  mock_random_hal.def fixed_sequence() : self
+std  mock_random_hal.def sequence(values: _int32[]) : self
+std  mock_random_hal.def sequence(values: _int64[]) : self
+std  mock_random_hal.def sequence(values: decimal[]) : self
+std  mock_random_hal.override def number(low: decimal, high: decimal) : decimal
+std  mock_random_hal.override def seed(value: _int64)
+std  mock_random_hal.override def whole(low: _int64, high: _int64) : _int64
+std  mock_time_hal.def advance_days(amount: decimal) : self
+std  mock_time_hal.def advance_hours(amount: decimal) : self
+std  mock_time_hal.def advance_millis(amount: decimal) : self
+std  mock_time_hal.def advance_minutes(amount: decimal) : self
+std  mock_time_hal.def advance_seconds(amount: decimal) : self
+std  mock_time_hal.def millis() : decimal
+std  mock_time_hal.def set_millis(millis: decimal) : self
+std  mock_time_hal.mock_time_hal()
+std  mock_time_hal.mock_time_hal(millis: decimal)
+std  mock_time_hal.override def nanos() : _int64
+std  mock_time_hal.start_millis : decimal
 std  no_such_element_exception.public no_such_element_exception(message : string?) -> base(message)
 std  not_implemented_error.public not_implemented_error(message : string?) -> base(message)
 std  nullptr_exception.public nullptr_exception(message : string?) -> base(message)
@@ -1034,6 +1065,12 @@ std  quint.fourth : D
 std  quint.quint(first : A, second : B, third : C, fourth : D, fifth : E)
 std  quint.second : B
 std  quint.third : C
+std  random_hal.override def number(low: decimal, high: decimal) : decimal
+std  random_hal.override def seed(value: _int64)
+std  random_hal.override def whole(low: _int64, high: _int64) : _int64
+std  random_source.def number(low: decimal, high: decimal) : decimal
+std  random_source.def seed(value: _int64)
+std  random_source.def whole(low: _int64, high: _int64) : _int64
 std  result.data : T
 std  result.error : E?
 std  result.is_success : bool
@@ -1081,16 +1118,19 @@ std  string.def find(str: string) : bool
 std  string.def operator!=(str : _int8[]?) := !operator==(str)
 std  string.def operator!=(str : string?) := !operator==(str)
 std  string.def operator+(flag : bool) : string
+std  string.def operator+(flag : bool?) : string
 std  string.def operator+(immstr : _int8[]?) : string
 std  string.def operator+(num : _int16) : string
 std  string.def operator+(num : _int32) : string
 std  string.def operator+(num : _int64) : string
+std  string.def operator+(num : _int64?) : string
 std  string.def operator+(num : _int8) : string
 std  string.def operator+(num : _uint16) : string
 std  string.def operator+(num : _uint32) : string
 std  string.def operator+(num : _uint64) : string
 std  string.def operator+(num : _uint8) : string
 std  string.def operator+(num : decimal) : string
+std  string.def operator+(num : decimal?) : string
 std  string.def operator+(obj : printable?) : string
 std  string.def operator+(str : string?) : string
 std  string.def operator+=( ch: _int8 ) := append(ch)
@@ -1206,6 +1246,8 @@ std  throwable.def get_message() : string
 std  throwable.override def to_string() : string? = new string(message)
 std  throwable.public throwable(message : string?)
 std  throwable.stack_trace : string?
+std  time_hal.override def nanos() : _int64
+std  time_source.def nanos() : _int64
 std  timeout_exception.public timeout_exception(message : string?) -> base(message)
 std  triplet.first : A
 std  triplet.second : B
@@ -2053,16 +2095,29 @@ std.data  xml_writer.def text(content: string) : xml_writer
 std.data  xml_writer.override def to_string() : string?
 std.data  xml_writer.static def escape(content: string) : string
 std.data  xml_writer.xml_writer()
+std.di  class replacement_of<t>
 std.di  class replacements
 std.di  def replaceable<t>(make: ()(t)) : t
-std.di  def replaceable_single<t>(make: ()(t)) : t
+std.di  def replaceable_in_single<t>(make: ()(t)) : t
+std.di  def replaceable_in_single<t>(make: ()(t), definition: _int64) : t
+std.di  interface replacement
+std.di  replacement.def drop_real()
+std.di  replacement.def drop_stand_in()
+std.di  replacement.def has_stand_in() : bool
+std.di  replacement_of.def keep_real(definition: _int64, real: t)
+std.di  replacement_of.def real_of(definition: _int64) : t?
+std.di  replacement_of.only : replacement_of<t>?
+std.di  replacement_of.override def drop_real()
+std.di  replacement_of.override def drop_stand_in()
+std.di  replacement_of.override def has_stand_in() : bool
+std.di  replacement_of.stand_in : t?
 std.di  replacements.static def clear()
 std.di  replacements.static def count() : _int64
 std.di  replacements.static def find<t>() : t?
 std.di  replacements.static def forget_kept()
-std.di  replacements.static def keep(real: object)
-std.di  replacements.static def kept_one<t>() : t?
-std.di  replacements.static def put(stand_in: object)
+std.di  replacements.static def keep<t>(definition: _int64, real: t)
+std.di  replacements.static def kept_one<t>(definition: _int64) : t?
+std.di  replacements.static def put<t>(stand_in: t)
 std.export  def deserialize(bytes: string) : object
 std.export  def serialize(obj: object) : char_array
 std.guikit  class gui
@@ -2150,6 +2205,12 @@ std.guikit  def items(count: _int64, each: (_int64)())
 std.guikit  def lamp() : lamp
 std.guikit  def lazy_column(block: ()()) : lazy_list
 std.guikit  def lazy_column(look: modifier, block: ()()) : lazy_list
+std.guikit  def lazy_column(where: scroll_state, block: ()()) : lazy_list
+std.guikit  def lazy_column(where: scroll_state, look: modifier, block: ()()) : lazy_list
+std.guikit  def lazy_row(block: ()()) : lazy_list
+std.guikit  def lazy_row(look: modifier, block: ()()) : lazy_list
+std.guikit  def lazy_row(where: scroll_state, block: ()()) : lazy_list
+std.guikit  def lazy_row(where: scroll_state, look: modifier, block: ()()) : lazy_list
 std.guikit  def legend() : chart_legend
 std.guikit  def legend(entry: (legend_entry)()) : chart_legend
 std.guikit  def line(name: string, values: decimal[]) : line_series
@@ -2208,12 +2269,6 @@ std.guikit  def scene(look: modifier, block: ()()) : scene
 std.guikit  def screen<t base route>(content: (t)())
 std.guikit  def screens(nav: navigator, start: route, block: ()()) : screen_host
 std.guikit  def screens(nav: navigator, start: route, look: modifier, block: ()()) : screen_host
-std.guikit  def scroll(block: ()()) : scroller
-std.guikit  def scroll(content: element) : scroller
-std.guikit  def scroll(look: modifier, block: ()()) : scroller
-std.guikit  def scroll(look: modifier, content: element) : scroller
-std.guikit  def scroll_row(block: ()()) : scroller
-std.guikit  def scroll_row(look: modifier, block: ()()) : scroller
 std.guikit  def shared_model_of<t base view_model>() : t
 std.guikit  def sheet(open: state<_int64>, block: ()()) : popup
 std.guikit  def sign(path: string, w: decimal, h: decimal) : thing
@@ -2350,6 +2405,12 @@ std.guikit  gui.static def items(count: _int64, each: (_int64)())
 std.guikit  gui.static def keep_mouse(on: bool)
 std.guikit  gui.static def lazy_column(block: ()()) : lazy_list
 std.guikit  gui.static def lazy_column(look: modifier, block: ()()) : lazy_list
+std.guikit  gui.static def lazy_column(where: scroll_state, block: ()()) : lazy_list
+std.guikit  gui.static def lazy_column(where: scroll_state, look: modifier, block: ()()) : lazy_list
+std.guikit  gui.static def lazy_row(block: ()()) : lazy_list
+std.guikit  gui.static def lazy_row(look: modifier, block: ()()) : lazy_list
+std.guikit  gui.static def lazy_row(where: scroll_state, block: ()()) : lazy_list
+std.guikit  gui.static def lazy_row(where: scroll_state, look: modifier, block: ()()) : lazy_list
 std.guikit  gui.static def legend() : chart_legend
 std.guikit  gui.static def legend(entry: (legend_entry)()) : chart_legend
 std.guikit  gui.static def line(name: string, values: decimal[]) : line_series
@@ -2416,12 +2477,6 @@ std.guikit  gui.static def screen_height() : _int32
 std.guikit  gui.static def screen_width() : _int32
 std.guikit  gui.static def screens(nav: navigator, start: route, block: ()()) : screen_host
 std.guikit  gui.static def screens(nav: navigator, start: route, look: modifier, block: ()()) : screen_host
-std.guikit  gui.static def scroll(block: ()()) : scroller
-std.guikit  gui.static def scroll(content: element) : scroller
-std.guikit  gui.static def scroll(look: modifier, block: ()()) : scroller
-std.guikit  gui.static def scroll(look: modifier, content: element) : scroller
-std.guikit  gui.static def scroll_row(block: ()()) : scroller
-std.guikit  gui.static def scroll_row(look: modifier, block: ()()) : scroller
 std.guikit  gui.static def set_mode(next: window_mode)
 std.guikit  gui.static def shared_model_of<t base view_model>() : t
 std.guikit  gui.static def sheet(open: state<_int64>, block: ()()) : popup
@@ -2895,6 +2950,7 @@ std.guikit.core.state  composable.def invalidate()
 std.guikit.core.state  composable.def is_replaced() : _int64
 std.guikit.core.state  composable.def left()
 std.guikit.core.state  composable.def rebuild(before: view?)
+std.guikit.core.state  composable.def scroll_state() : scroll_state
 std.guikit.core.state  composable.def state(first: _int64) : state<_int64>
 std.guikit.core.state  composable.def state(first: decimal) : state<decimal>
 std.guikit.core.state  composable.def state(first: string) : state<string>
@@ -3346,12 +3402,12 @@ std.guikit.layout.grids  grid.override def kind() : string
 std.guikit.layout.grids  grid.override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)
 std.guikit.layout.grids  grid.override def paint(p: painter)
 std.guikit.layout.scrolling  class lazy_list
-std.guikit.layout.scrolling  class scroller
+std.guikit.layout.scrolling  class scroll_state
 std.guikit.layout.scrolling  lazy_list.def add_section(how_many: _int64, each: (_int64)())
 std.guikit.layout.scrolling  lazy_list.def content(block: ()()) : lazy_list
 std.guikit.layout.scrolling  lazy_list.def gap(pixels: decimal) : lazy_list
 std.guikit.layout.scrolling  lazy_list.def scroll_feel(how: _int64) : lazy_list
-std.guikit.layout.scrolling  lazy_list.lazy_list()
+std.guikit.layout.scrolling  lazy_list.lazy_list(where: scroll_state?, across: _int64)
 std.guikit.layout.scrolling  lazy_list.override def adopt(old: behavior)
 std.guikit.layout.scrolling  lazy_list.override def arrange()
 std.guikit.layout.scrolling  lazy_list.override def clips() : _int64
@@ -3361,18 +3417,11 @@ std.guikit.layout.scrolling  lazy_list.override def measure(min_w: decimal, max_
 std.guikit.layout.scrolling  lazy_list.override def paint(p: painter)
 std.guikit.layout.scrolling  lazy_list.override def paint_over(p: painter)
 std.guikit.layout.scrolling  lazy_list.override def wheel(dx: decimal, dy: decimal) : _int64
-std.guikit.layout.scrolling  scroller.def scroll_feel(how: _int64) : scroller
-std.guikit.layout.scrolling  scroller.override def adopt(old: behavior)
-std.guikit.layout.scrolling  scroller.override def arrange()
-std.guikit.layout.scrolling  scroller.override def clips() : _int64
-std.guikit.layout.scrolling  scroller.override def drag_by(dx: decimal, dy: decimal)
-std.guikit.layout.scrolling  scroller.override def kind() : string
-std.guikit.layout.scrolling  scroller.override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)
-std.guikit.layout.scrolling  scroller.override def paint(p: painter)
-std.guikit.layout.scrolling  scroller.override def paint_over(p: painter)
-std.guikit.layout.scrolling  scroller.override def pointer(what: _int64, x: decimal, y: decimal)
-std.guikit.layout.scrolling  scroller.override def wheel(dx: decimal, dy: decimal) : _int64
-std.guikit.layout.scrolling  scroller.scroller(content: element, across: _int64)
+std.guikit.layout.scrolling  scroll_state.def animate_scroll_to(index: _int64)
+std.guikit.layout.scrolling  scroll_state.def is_smooth() : _int64
+std.guikit.layout.scrolling  scroll_state.def scroll_to(index: _int64)
+std.guikit.layout.scrolling  scroll_state.def take() : _int64
+std.guikit.layout.scrolling  scroll_state.override def take_from(other: state_cell)
 std.guikit.layout.stacking  class stack
 std.guikit.layout.stacking  stack.def add(child: element) : stack
 std.guikit.layout.stacking  stack.def center() : stack
@@ -3824,25 +3873,25 @@ std.guikit.three  camera.aim_y : decimal
 std.guikit.three  camera.aim_z : decimal
 std.guikit.three  camera.aimed : bool
 std.guikit.three  camera.away : decimal
-std.guikit.three  camera.def above(land: thing) : camera
-std.guikit.three  camera.def at(px: decimal, py: decimal, pz: decimal) : camera
+std.guikit.three  camera.def above(land: thing) : self
+std.guikit.three  camera.def at(px: decimal, py: decimal, pz: decimal) : self
 std.guikit.three  camera.def continue_from(old: camera)
 std.guikit.three  camera.def dragged(dx: decimal, dy: decimal)
-std.guikit.three  camera.def facing(degrees: decimal, down: decimal) : camera
-std.guikit.three  camera.def fly() : camera
-std.guikit.three  camera.def height(metres: decimal) : camera
-std.guikit.three  camera.def lens(degrees: decimal) : camera
-std.guikit.three  camera.def look_at(px: decimal, py: decimal, pz: decimal) : camera
+std.guikit.three  camera.def facing(degrees: decimal, down: decimal) : self
+std.guikit.three  camera.def fly() : self
+std.guikit.three  camera.def height(metres: decimal) : self
+std.guikit.three  camera.def lens(degrees: decimal) : self
+std.guikit.three  camera.def look_at(px: decimal, py: decimal, pz: decimal) : self
 std.guikit.three  camera.def looks_along() : decimal[]
-std.guikit.three  camera.def orbit() : camera
-std.guikit.three  camera.def orbit(px: decimal, py: decimal, pz: decimal, distance: decimal) : camera
-std.guikit.three  camera.def sees(near: decimal, far: decimal) : camera
+std.guikit.three  camera.def orbit() : self
+std.guikit.three  camera.def orbit(px: decimal, py: decimal, pz: decimal, distance: decimal) : self
+std.guikit.three  camera.def sees(near: decimal, far: decimal) : self
 std.guikit.three  camera.def settle_orbit()
-std.guikit.three  camera.def speed(metres_a_second: decimal) : camera
+std.guikit.three  camera.def speed(metres_a_second: decimal) : self
 std.guikit.three  camera.def stepped(f: frame) : bool
-std.guikit.three  camera.def swim() : camera
-std.guikit.three  camera.def walk() : camera
-std.guikit.three  camera.def walk(land: thing) : camera
+std.guikit.three  camera.def swim() : self
+std.guikit.three  camera.def walk() : self
+std.guikit.three  camera.def walk(land: thing) : self
 std.guikit.three  camera.def wheeled(turn: decimal) : bool
 std.guikit.three  camera.eye_height : decimal
 std.guikit.three  camera.furthest : decimal
@@ -3910,14 +3959,14 @@ std.guikit.three  def tube(length: decimal, bottom: decimal, top: decimal) : mes
 std.guikit.three  def tube(length: decimal, bottom: decimal, top: decimal, sides: _int64) : mesh
 std.guikit.three  def tube(length: decimal, thick: decimal) : mesh
 std.guikit.three  endless.cut : _int64
-std.guikit.three  endless.def colored(by: (decimal, decimal)(_int64)) : endless
+std.guikit.three  endless.def colored(by: (decimal, decimal)(_int64)) : self
 std.guikit.three  endless.def follow(px: decimal, pz: decimal) : bool
 std.guikit.three  endless.def high(px: decimal, pz: decimal) : decimal
 std.guikit.three  endless.def number_of(p: terrain) : decimal
 std.guikit.three  endless.def piece(n: _int64) : terrain
 std.guikit.three  endless.def piece_of(v: decimal) : _int64
 std.guikit.three  endless.def piece_under(px: decimal, pz: decimal) : terrain?
-std.guikit.three  endless.def reach(pieces_each_way: _int64) : endless
+std.guikit.three  endless.def reach(pieces_each_way: _int64) : self
 std.guikit.three  endless.def ready_round(px: decimal, pz: decimal)
 std.guikit.three  endless.def shown() : _int64
 std.guikit.three  endless.def steep_at(px: decimal, pz: decimal) : decimal
@@ -3927,27 +3976,19 @@ std.guikit.three  endless.paint : (decimal, decimal)(_int64)?
 std.guikit.three  endless.rise : (decimal, decimal)(decimal)?
 std.guikit.three  endless.rows_a_frame : _int64
 std.guikit.three  endless.tile : decimal
-std.guikit.three  flock.def at(px: decimal, py: decimal, pz: decimal) : flock
-std.guikit.three  flock.def circling(radius: decimal, seconds: decimal) : flock
-std.guikit.three  flock.def color(packed: _int64) : flock
-std.guikit.three  flock.def glow(amount: decimal) : flock
-std.guikit.three  flock.def no_shadow() : flock
 std.guikit.three  flock.def place_all()
-std.guikit.three  flock.def rough(amount: decimal) : flock
-std.guikit.three  flock.def speed(metres_a_second: decimal) : flock
-std.guikit.three  flock.def spread(metres: decimal) : flock
-std.guikit.three  flock.def sway(amount: decimal) : flock
-std.guikit.three  flock.def turn(degrees: decimal) : flock
+std.guikit.three  flock.def speed(metres_a_second: decimal) : self
+std.guikit.three  flock.def spread(metres: decimal) : self
 std.guikit.three  flock.flock(of: thing, how_many: _int64)
 std.guikit.three  flock.original : thing
 std.guikit.three  flock.reach : decimal
 std.guikit.three  flock.tall : decimal
 std.guikit.three  flock.wanted : _int64
 std.guikit.three  lamp.bright : decimal
-std.guikit.three  lamp.def at(px: decimal, py: decimal, pz: decimal) : lamp
-std.guikit.three  lamp.def color(packed: _int64) : lamp
-std.guikit.three  lamp.def reach(metres: decimal) : lamp
-std.guikit.three  lamp.def strength(amount: decimal) : lamp
+std.guikit.three  lamp.def at(px: decimal, py: decimal, pz: decimal) : self
+std.guikit.three  lamp.def color(packed: _int64) : self
+std.guikit.three  lamp.def reach(metres: decimal) : self
+std.guikit.three  lamp.def strength(amount: decimal) : self
 std.guikit.three  lamp.far : decimal
 std.guikit.three  lamp.on : thing?
 std.guikit.three  lamp.tinted : _int64
@@ -3957,34 +3998,34 @@ std.guikit.three  lamp.z : decimal
 std.guikit.three  mesh.blended : bool
 std.guikit.three  mesh.both_sides : bool
 std.guikit.three  mesh.corner_count : _int64
-std.guikit.three  mesh.def add(other: mesh) : mesh
-std.guikit.three  mesh.def also(other: mesh) : mesh
+std.guikit.three  mesh.def add(other: mesh) : self
+std.guikit.three  mesh.def also(other: mesh) : self
 std.guikit.three  mesh.def changed()
 std.guikit.three  mesh.def clear()
-std.guikit.three  mesh.def color(packed: _int64) : mesh
+std.guikit.three  mesh.def color(packed: _int64) : self
 std.guikit.three  mesh.def corner(x: decimal, y: decimal, z: decimal) : _int64
 std.guikit.three  mesh.def corner(x: decimal, y: decimal, z: decimal, nx: decimal, ny: decimal, nz: decimal) : _int64
 std.guikit.three  mesh.def corner(x: decimal, y: decimal, z: decimal, nx: decimal, ny: decimal, nz: decimal, u: decimal, v: decimal) : _int64
-std.guikit.three  mesh.def cut_out() : mesh
-std.guikit.three  mesh.def faceted() : mesh
+std.guikit.three  mesh.def cut_out() : self
+std.guikit.three  mesh.def faceted() : self
 std.guikit.three  mesh.def forget()
-std.guikit.three  mesh.def glow(amount: decimal) : mesh
-std.guikit.three  mesh.def moved(dx: decimal, dy: decimal, dz: decimal) : mesh
+std.guikit.three  mesh.def glow(amount: decimal) : self
+std.guikit.three  mesh.def moved(dx: decimal, dy: decimal, dz: decimal) : self
 std.guikit.three  mesh.def quad(a: _int64, b: _int64, c: _int64, d: _int64)
 std.guikit.three  mesh.def ready() : _int64
-std.guikit.three  mesh.def see_through() : mesh
+std.guikit.three  mesh.def see_through() : self
 std.guikit.three  mesh.def send(into: _int64)
-std.guikit.three  mesh.def shiny(amount: decimal) : mesh
-std.guikit.three  mesh.def smooth() : mesh
-std.guikit.three  mesh.def stretched(sx: decimal, sy: decimal, sz: decimal) : mesh
-std.guikit.three  mesh.def texture(id: _int64) : mesh
-std.guikit.three  mesh.def texture(path: string) : mesh
+std.guikit.three  mesh.def shiny(amount: decimal) : self
+std.guikit.three  mesh.def smooth() : self
+std.guikit.three  mesh.def stretched(sx: decimal, sy: decimal, sz: decimal) : self
+std.guikit.three  mesh.def texture(id: _int64) : self
+std.guikit.three  mesh.def texture(path: string) : self
 std.guikit.three  mesh.def texture_point(corner: _int64, u: decimal, v: decimal)
 std.guikit.three  mesh.def tint(corner: _int64, packed: _int64)
 std.guikit.three  mesh.def triangle(a: _int64, b: _int64, c: _int64)
-std.guikit.three  mesh.def turned(yaw: decimal, pitch: decimal, roll: decimal) : mesh
-std.guikit.three  mesh.def two_sided() : mesh
-std.guikit.three  mesh.def unlit() : mesh
+std.guikit.three  mesh.def turned(yaw: decimal, pitch: decimal, roll: decimal) : self
+std.guikit.three  mesh.def two_sided() : self
+std.guikit.three  mesh.def unlit() : self
 std.guikit.three  mesh.face_count : _int64
 std.guikit.three  mesh.faces : _int32[]
 std.guikit.three  mesh.holes : bool
@@ -3998,22 +4039,14 @@ std.guikit.three  mesh.points : decimal[]
 std.guikit.three  mesh.shine : decimal
 std.guikit.three  mesh.tints : _int64[]
 std.guikit.three  mesh.uvs : decimal[]
-std.guikit.three  motes.def at(px: decimal, py: decimal, pz: decimal) : motes
-std.guikit.three  motes.def bubbles() : motes
-std.guikit.three  motes.def circling(radius: decimal, seconds: decimal) : motes
-std.guikit.three  motes.def color(packed: _int64) : motes
-std.guikit.three  motes.def glow(amount: decimal) : motes
-std.guikit.three  motes.def no_shadow() : motes
-std.guikit.three  motes.def rising(metres_a_second: decimal) : motes
-std.guikit.three  motes.def rough(amount: decimal) : motes
-std.guikit.three  motes.def size(metres: decimal) : motes
-std.guikit.three  motes.def sway(amount: decimal) : motes
-std.guikit.three  motes.def turn(degrees: decimal) : motes
-std.guikit.three  motes.def wander(metres: decimal) : motes
-std.guikit.three  motes.def within(metres: decimal) : motes
+std.guikit.three  motes.def bubbles() : self
+std.guikit.three  motes.def rising(metres_a_second: decimal) : self
+std.guikit.three  motes.def size(metres: decimal) : self
+std.guikit.three  motes.def wander(metres: decimal) : self
+std.guikit.three  motes.def within(metres: decimal) : self
 std.guikit.three  motes.motes(how_many: _int64)
-std.guikit.three  plant.def bark(path: string) : plant
-std.guikit.three  plant.def leaves(path: string) : plant
+std.guikit.three  plant.def bark(path: string) : self
+std.guikit.three  plant.def leaves(path: string) : self
 std.guikit.three  plant.foliage : mesh
 std.guikit.three  plant.plant(trunk: mesh, crown: mesh)
 std.guikit.three  plant.simple : plant?
@@ -4023,24 +4056,16 @@ std.guikit.three  plants.static def whole(kind: string, seed: decimal) : plant
 std.guikit.three  scattering.area_set : bool
 std.guikit.three  scattering.arrangement : decimal
 std.guikit.three  scattering.cheaper : thing?
-std.guikit.three  scattering.def at(px: decimal, py: decimal, pz: decimal) : scattering
-std.guikit.three  scattering.def between(low: decimal, high: decimal) : scattering
-std.guikit.three  scattering.def circling(radius: decimal, seconds: decimal) : scattering
-std.guikit.three  scattering.def clear_of(px: decimal, pz: decimal, radius: decimal) : scattering
-std.guikit.three  scattering.def color(packed: _int64) : scattering
-std.guikit.three  scattering.def far(simpler: thing, from: decimal) : scattering
-std.guikit.three  scattering.def glow(amount: decimal) : scattering
-std.guikit.three  scattering.def no_shadow() : scattering
-std.guikit.three  scattering.def on(ground: thing) : scattering
+std.guikit.three  scattering.def between(low: decimal, high: decimal) : self
+std.guikit.three  scattering.def clear_of(px: decimal, pz: decimal, radius: decimal) : self
+std.guikit.three  scattering.def far(simpler: thing, from: decimal) : self
+std.guikit.three  scattering.def on(ground: thing) : self
 std.guikit.three  scattering.def place_copies()
-std.guikit.three  scattering.def rough(amount: decimal) : scattering
-std.guikit.three  scattering.def seed(n: decimal) : scattering
-std.guikit.three  scattering.def sizes(least: decimal, most: decimal) : scattering
-std.guikit.three  scattering.def slopes(most: decimal) : scattering
-std.guikit.three  scattering.def steeper(least: decimal) : scattering
-std.guikit.three  scattering.def sway(amount: decimal) : scattering
-std.guikit.three  scattering.def turn(degrees: decimal) : scattering
-std.guikit.three  scattering.def within(from_x: decimal, from_z: decimal, to_x: decimal, to_z: decimal) : scattering
+std.guikit.three  scattering.def seed(n: decimal) : self
+std.guikit.three  scattering.def sizes(least: decimal, most: decimal) : self
+std.guikit.three  scattering.def slopes(most: decimal) : self
+std.guikit.three  scattering.def steeper(least: decimal) : self
+std.guikit.three  scattering.def within(from_x: decimal, from_z: decimal, to_x: decimal, to_z: decimal) : self
 std.guikit.three  scattering.highest : decimal
 std.guikit.three  scattering.land : thing?
 std.guikit.three  scattering.largest : decimal
@@ -4058,9 +4083,9 @@ std.guikit.three  scattering.z0 : decimal
 std.guikit.three  scattering.z1 : decimal
 std.guikit.three  scene.behind : _int64
 std.guikit.three  scene.bloom_amount : decimal
-std.guikit.three  scene.def each_frame(what: (frame)()) : scene
+std.guikit.three  scene.def each_frame(what: (frame)()) : self
 std.guikit.three  scene.def hit_point() : decimal[]
-std.guikit.three  scene.def still() : scene
+std.guikit.three  scene.def still() : self
 std.guikit.three  scene.def under(px: decimal, py: decimal) : thing?
 std.guikit.three  scene.drawn : _int64
 std.guikit.three  scene.eye : camera
@@ -4100,18 +4125,18 @@ std.guikit.three  stage.static def adopt(fresh: thing)
 std.guikit.three  stage.static def fill(into: thing, block: ()())
 std.guikit.three  stage.static def the_scene(written: string) : scene
 std.guikit.three  sun.bright : decimal
-std.guikit.three  sun.def color(packed: _int64) : sun
-std.guikit.three  sun.def from(px: decimal, py: decimal, pz: decimal) : sun
-std.guikit.three  sun.def shadows() : sun
-std.guikit.three  sun.def shadows(reach: decimal) : sun
-std.guikit.three  sun.def strength(amount: decimal) : sun
+std.guikit.three  sun.def color(packed: _int64) : self
+std.guikit.three  sun.def from(px: decimal, py: decimal, pz: decimal) : self
+std.guikit.three  sun.def shadows() : self
+std.guikit.three  sun.def shadows(reach: decimal) : self
+std.guikit.three  sun.def strength(amount: decimal) : self
 std.guikit.three  sun.shadow_reach : decimal
 std.guikit.three  sun.shadowed : bool
 std.guikit.three  sun.tinted : _int64
 std.guikit.three  sun.x : decimal
 std.guikit.three  sun.y : decimal
 std.guikit.three  sun.z : decimal
-std.guikit.three  terrain.def colored(paint: (decimal, decimal)(_int64)) : terrain
+std.guikit.three  terrain.def colored(paint: (decimal, decimal)(_int64)) : self
 std.guikit.three  terrain.def land_height(px: decimal, pz: decimal) : decimal
 std.guikit.three  terrain.def steep_at(px: decimal, pz: decimal) : decimal
 std.guikit.three  terrain.heights : decimal[]
@@ -4128,50 +4153,50 @@ std.guikit.three  thing.circle_radius : decimal
 std.guikit.three  thing.circle_seconds : decimal
 std.guikit.three  thing.copies : _int64
 std.guikit.three  thing.deaf : bool
-std.guikit.three  thing.def add(kid: thing) : thing
-std.guikit.three  thing.def at(px: decimal, py: decimal, pz: decimal) : thing
-std.guikit.three  thing.def back(distance: decimal) : thing
-std.guikit.three  thing.def bob(height: decimal, rate: decimal) : thing
-std.guikit.three  thing.def circling(radius: decimal, seconds: decimal) : thing
-std.guikit.three  thing.def click(what: ()()) : thing
-std.guikit.three  thing.def color(packed: _int64) : thing
+std.guikit.three  thing.def add(kid: thing) : self
+std.guikit.three  thing.def at(px: decimal, py: decimal, pz: decimal) : self
+std.guikit.three  thing.def back(distance: decimal) : self
+std.guikit.three  thing.def bob(height: decimal, rate: decimal) : self
+std.guikit.three  thing.def circling(radius: decimal, seconds: decimal) : self
+std.guikit.three  thing.def click(what: ()()) : self
+std.guikit.three  thing.def color(packed: _int64) : self
 std.guikit.three  thing.def distance_to(other: thing) : decimal
-std.guikit.three  thing.def double_click(what: ()()) : thing
-std.guikit.three  thing.def empty() : thing
-std.guikit.three  thing.def face_camera() : thing
-std.guikit.three  thing.def flap(degrees: decimal, times_a_second: decimal) : thing
-std.guikit.three  thing.def forward(distance: decimal) : thing
-std.guikit.three  thing.def glow(amount: decimal) : thing
+std.guikit.three  thing.def double_click(what: ()()) : self
+std.guikit.three  thing.def empty() : self
+std.guikit.three  thing.def face_camera() : self
+std.guikit.three  thing.def flap(degrees: decimal, times_a_second: decimal) : self
+std.guikit.three  thing.def forward(distance: decimal) : self
+std.guikit.three  thing.def glow(amount: decimal) : self
 std.guikit.three  thing.def height_at(px: decimal, pz: decimal) : decimal
-std.guikit.three  thing.def hide() : thing
-std.guikit.three  thing.def move_by(dx: decimal, dy: decimal, dz: decimal) : thing
-std.guikit.three  thing.def no_shadow() : thing
+std.guikit.three  thing.def hide() : self
+std.guikit.three  thing.def move_by(dx: decimal, dy: decimal, dz: decimal) : self
+std.guikit.three  thing.def no_shadow() : self
 std.guikit.three  thing.def prepare()
 std.guikit.three  thing.def reach() : decimal[]?
-std.guikit.three  thing.def remove(kid: thing) : thing
-std.guikit.three  thing.def right_click(what: ()()) : thing
-std.guikit.three  thing.def rough(amount: decimal) : thing
-std.guikit.three  thing.def scale(s: decimal) : thing
-std.guikit.three  thing.def scale(sx: decimal, sy: decimal, sz: decimal) : thing
-std.guikit.three  thing.def shader(code: string) : thing
-std.guikit.three  thing.def shiny(amount: decimal) : thing
-std.guikit.three  thing.def show() : thing
-std.guikit.three  thing.def shown(yes: bool) : thing
-std.guikit.three  thing.def sideways(distance: decimal) : thing
-std.guikit.three  thing.def spin(degrees_a_second: decimal) : thing
-std.guikit.three  thing.def spin(heading_rate: decimal, pitch_rate: decimal, roll_rate: decimal) : thing
-std.guikit.three  thing.def sway(amount: decimal) : thing
-std.guikit.three  thing.def texture(id: _int64) : thing
-std.guikit.three  thing.def texture(id: _int64, times: decimal) : thing
-std.guikit.three  thing.def texture(path: string) : thing
-std.guikit.three  thing.def texture(path: string, times: decimal) : thing
+std.guikit.three  thing.def remove(kid: thing) : self
+std.guikit.three  thing.def right_click(what: ()()) : self
+std.guikit.three  thing.def rough(amount: decimal) : self
+std.guikit.three  thing.def scale(s: decimal) : self
+std.guikit.three  thing.def scale(sx: decimal, sy: decimal, sz: decimal) : self
+std.guikit.three  thing.def shader(code: string) : self
+std.guikit.three  thing.def shiny(amount: decimal) : self
+std.guikit.three  thing.def show() : self
+std.guikit.three  thing.def shown(yes: bool) : self
+std.guikit.three  thing.def sideways(distance: decimal) : self
+std.guikit.three  thing.def spin(degrees_a_second: decimal) : self
+std.guikit.three  thing.def spin(heading_rate: decimal, pitch_rate: decimal, roll_rate: decimal) : self
+std.guikit.three  thing.def sway(amount: decimal) : self
+std.guikit.three  thing.def texture(id: _int64) : self
+std.guikit.three  thing.def texture(id: _int64, times: decimal) : self
+std.guikit.three  thing.def texture(path: string) : self
+std.guikit.three  thing.def texture(path: string, times: decimal) : self
 std.guikit.three  thing.def touches(other: thing) : bool
-std.guikit.three  thing.def turn(degrees: decimal) : thing
-std.guikit.three  thing.def turn(degrees: decimal, nose_up: decimal, rolled: decimal) : thing
-std.guikit.three  thing.def turn_by(degrees: decimal) : thing
-std.guikit.three  thing.def unclickable() : thing
-std.guikit.three  thing.def unlit() : thing
-std.guikit.three  thing.def wag(degrees: decimal, times_a_second: decimal) : thing
+std.guikit.three  thing.def turn(degrees: decimal) : self
+std.guikit.three  thing.def turn(degrees: decimal, nose_up: decimal, rolled: decimal) : self
+std.guikit.three  thing.def turn_by(degrees: decimal) : self
+std.guikit.three  thing.def unclickable() : self
+std.guikit.three  thing.def unlit() : self
+std.guikit.three  thing.def wag(degrees: decimal, times_a_second: decimal) : self
 std.guikit.three  thing.faces_eye : bool
 std.guikit.three  thing.far_from : decimal
 std.guikit.three  thing.far_model : _int64
@@ -4475,591 +4500,80 @@ std.guikit.widgets.pickers  time_spinner.override def paint(p: painter)
 std.guikit.widgets.pickers  time_spinner.override def pointer(what: _int64, x: decimal, y: decimal)
 std.guikit.widgets.pickers  time_spinner.override def wheel(dx: decimal, dy: decimal) : _int64
 std.guikit.widgets.pickers  time_spinner.time_spinner(value: state<time_of_day>)
-std.io  atomic.atomic(initial_val : t)
-std.io  atomic.def operator!() : bool
-std.io  atomic.def operator!=(num : _int16) : bool
-std.io  atomic.def operator!=(num : _int32) : bool
-std.io  atomic.def operator!=(num : _int64) : bool
-std.io  atomic.def operator!=(num : _int8) : bool
-std.io  atomic.def operator!=(num : _uint16) : bool
-std.io  atomic.def operator!=(num : _uint32) : bool
-std.io  atomic.def operator!=(num : _uint64) : bool
-std.io  atomic.def operator!=(num : _uint8) : bool
-std.io  atomic.def operator!=(num : atomic<t>) : bool
-std.io  atomic.def operator!=(num : byte) : bool
-std.io  atomic.def operator!=(num : char) : bool
-std.io  atomic.def operator!=(num : decimal) : bool
-std.io  atomic.def operator!=(num : double) : bool
-std.io  atomic.def operator!=(num : int) : bool
-std.io  atomic.def operator!=(num : long) : bool
-std.io  atomic.def operator!=(num : short) : bool
-std.io  atomic.def operator!=(num : uchar) : bool
-std.io  atomic.def operator!=(num : uint) : bool
-std.io  atomic.def operator!=(num : ulong) : bool
-std.io  atomic.def operator!=(num : ushort) : bool
-std.io  atomic.def operator%(num : _int16) : t
-std.io  atomic.def operator%(num : _int32) : t
-std.io  atomic.def operator%(num : _int64) : t
-std.io  atomic.def operator%(num : _int8) : t
-std.io  atomic.def operator%(num : _uint16) : t
-std.io  atomic.def operator%(num : _uint32) : t
-std.io  atomic.def operator%(num : _uint64) : t
-std.io  atomic.def operator%(num : _uint8) : t
-std.io  atomic.def operator%(num : atomic<t>) : t
-std.io  atomic.def operator%(num : byte) : t
-std.io  atomic.def operator%(num : char) : t
-std.io  atomic.def operator%(num : decimal) : t
-std.io  atomic.def operator%(num : double) : t
-std.io  atomic.def operator%(num : int) : t
-std.io  atomic.def operator%(num : long) : t
-std.io  atomic.def operator%(num : short) : t
-std.io  atomic.def operator%(num : uchar) : t
-std.io  atomic.def operator%(num : uint) : t
-std.io  atomic.def operator%(num : ulong) : t
-std.io  atomic.def operator%(num : ushort) : t
-std.io  atomic.def operator%=(num : _int16) : atomic<t>
-std.io  atomic.def operator%=(num : _int32) : atomic<t>
-std.io  atomic.def operator%=(num : _int64) : atomic<t>
-std.io  atomic.def operator%=(num : _int8) : atomic<t>
-std.io  atomic.def operator%=(num : _uint16) : atomic<t>
-std.io  atomic.def operator%=(num : _uint32) : atomic<t>
-std.io  atomic.def operator%=(num : _uint64) : atomic<t>
-std.io  atomic.def operator%=(num : _uint8) : atomic<t>
-std.io  atomic.def operator%=(num : atomic<t>) : atomic<t>
-std.io  atomic.def operator%=(num : byte) : atomic<t>
-std.io  atomic.def operator%=(num : char) : atomic<t>
-std.io  atomic.def operator%=(num : decimal) : atomic<t>
-std.io  atomic.def operator%=(num : double) : atomic<t>
-std.io  atomic.def operator%=(num : int) : atomic<t>
-std.io  atomic.def operator%=(num : long) : atomic<t>
-std.io  atomic.def operator%=(num : short) : atomic<t>
-std.io  atomic.def operator%=(num : uchar) : atomic<t>
-std.io  atomic.def operator%=(num : uint) : atomic<t>
-std.io  atomic.def operator%=(num : ulong) : atomic<t>
-std.io  atomic.def operator%=(num : ushort) : atomic<t>
-std.io  atomic.def operator&&(num : _int16) : bool
-std.io  atomic.def operator&&(num : _int32) : bool
-std.io  atomic.def operator&&(num : _int64) : bool
-std.io  atomic.def operator&&(num : _int8) : bool
-std.io  atomic.def operator&&(num : _uint16) : bool
-std.io  atomic.def operator&&(num : _uint32) : bool
-std.io  atomic.def operator&&(num : _uint64) : bool
-std.io  atomic.def operator&&(num : _uint8) : bool
-std.io  atomic.def operator&&(num : atomic<t>) : bool
-std.io  atomic.def operator&&(num : byte) : bool
-std.io  atomic.def operator&&(num : char) : bool
-std.io  atomic.def operator&&(num : decimal) : bool
-std.io  atomic.def operator&&(num : double) : bool
-std.io  atomic.def operator&&(num : int) : bool
-std.io  atomic.def operator&&(num : long) : bool
-std.io  atomic.def operator&&(num : short) : bool
-std.io  atomic.def operator&&(num : uchar) : bool
-std.io  atomic.def operator&&(num : uint) : bool
-std.io  atomic.def operator&&(num : ulong) : bool
-std.io  atomic.def operator&&(num : ushort) : bool
-std.io  atomic.def operator&(num : _int16) : t
-std.io  atomic.def operator&(num : _int32) : t
-std.io  atomic.def operator&(num : _int64) : t
-std.io  atomic.def operator&(num : _int8) : t
-std.io  atomic.def operator&(num : _uint16) : t
-std.io  atomic.def operator&(num : _uint32) : t
-std.io  atomic.def operator&(num : _uint64) : t
-std.io  atomic.def operator&(num : _uint8) : t
-std.io  atomic.def operator&(num : atomic<t>) : t
-std.io  atomic.def operator&(num : byte) : t
-std.io  atomic.def operator&(num : char) : t
-std.io  atomic.def operator&(num : decimal) : t
-std.io  atomic.def operator&(num : double) : t
-std.io  atomic.def operator&(num : int) : t
-std.io  atomic.def operator&(num : long) : t
-std.io  atomic.def operator&(num : short) : t
-std.io  atomic.def operator&(num : uchar) : t
-std.io  atomic.def operator&(num : uint) : t
-std.io  atomic.def operator&(num : ulong) : t
-std.io  atomic.def operator&(num : ushort) : t
-std.io  atomic.def operator&=(num : _int16) : atomic<t>
-std.io  atomic.def operator&=(num : _int32) : atomic<t>
-std.io  atomic.def operator&=(num : _int64) : atomic<t>
-std.io  atomic.def operator&=(num : _int8) : atomic<t>
-std.io  atomic.def operator&=(num : _uint16) : atomic<t>
-std.io  atomic.def operator&=(num : _uint32) : atomic<t>
-std.io  atomic.def operator&=(num : _uint64) : atomic<t>
-std.io  atomic.def operator&=(num : _uint8) : atomic<t>
-std.io  atomic.def operator&=(num : atomic<t>) : atomic<t>
-std.io  atomic.def operator&=(num : byte) : atomic<t>
-std.io  atomic.def operator&=(num : char) : atomic<t>
-std.io  atomic.def operator&=(num : decimal) : atomic<t>
-std.io  atomic.def operator&=(num : double) : atomic<t>
-std.io  atomic.def operator&=(num : int) : atomic<t>
-std.io  atomic.def operator&=(num : long) : atomic<t>
-std.io  atomic.def operator&=(num : short) : atomic<t>
-std.io  atomic.def operator&=(num : uchar) : atomic<t>
-std.io  atomic.def operator&=(num : uint) : atomic<t>
-std.io  atomic.def operator&=(num : ulong) : atomic<t>
-std.io  atomic.def operator&=(num : ushort) : atomic<t>
-std.io  atomic.def operator*(num : _int16) : t
-std.io  atomic.def operator*(num : _int32) : t
-std.io  atomic.def operator*(num : _int64) : t
-std.io  atomic.def operator*(num : _int8) : t
-std.io  atomic.def operator*(num : _uint16) : t
-std.io  atomic.def operator*(num : _uint32) : t
-std.io  atomic.def operator*(num : _uint64) : t
-std.io  atomic.def operator*(num : _uint8) : t
-std.io  atomic.def operator*(num : atomic<t>) : t
-std.io  atomic.def operator*(num : byte) : t
-std.io  atomic.def operator*(num : char) : t
-std.io  atomic.def operator*(num : decimal) : t
-std.io  atomic.def operator*(num : double) : t
-std.io  atomic.def operator*(num : int) : t
-std.io  atomic.def operator*(num : long) : t
-std.io  atomic.def operator*(num : short) : t
-std.io  atomic.def operator*(num : uchar) : t
-std.io  atomic.def operator*(num : uint) : t
-std.io  atomic.def operator*(num : ulong) : t
-std.io  atomic.def operator*(num : ushort) : t
-std.io  atomic.def operator**(num : _int16) : t
-std.io  atomic.def operator**(num : _int32) : t
-std.io  atomic.def operator**(num : _int64) : t
-std.io  atomic.def operator**(num : _int8) : t
-std.io  atomic.def operator**(num : _uint16) : t
-std.io  atomic.def operator**(num : _uint32) : t
-std.io  atomic.def operator**(num : _uint64) : t
-std.io  atomic.def operator**(num : _uint8) : t
-std.io  atomic.def operator**(num : atomic<t>) : t
-std.io  atomic.def operator**(num : byte) : t
-std.io  atomic.def operator**(num : char) : t
-std.io  atomic.def operator**(num : decimal) : t
-std.io  atomic.def operator**(num : double) : t
-std.io  atomic.def operator**(num : int) : t
-std.io  atomic.def operator**(num : long) : t
-std.io  atomic.def operator**(num : short) : t
-std.io  atomic.def operator**(num : uchar) : t
-std.io  atomic.def operator**(num : uint) : t
-std.io  atomic.def operator**(num : ulong) : t
-std.io  atomic.def operator**(num : ushort) : t
-std.io  atomic.def operator*=(num : _int16) : atomic<t>
-std.io  atomic.def operator*=(num : _int32) : atomic<t>
-std.io  atomic.def operator*=(num : _int64) : atomic<t>
-std.io  atomic.def operator*=(num : _int8) : atomic<t>
-std.io  atomic.def operator*=(num : _uint16) : atomic<t>
-std.io  atomic.def operator*=(num : _uint32) : atomic<t>
-std.io  atomic.def operator*=(num : _uint64) : atomic<t>
-std.io  atomic.def operator*=(num : _uint8) : atomic<t>
-std.io  atomic.def operator*=(num : atomic<t>) : atomic<t>
-std.io  atomic.def operator*=(num : byte) : atomic<t>
-std.io  atomic.def operator*=(num : char) : atomic<t>
-std.io  atomic.def operator*=(num : decimal) : atomic<t>
-std.io  atomic.def operator*=(num : double) : atomic<t>
-std.io  atomic.def operator*=(num : int) : atomic<t>
-std.io  atomic.def operator*=(num : long) : atomic<t>
-std.io  atomic.def operator*=(num : short) : atomic<t>
-std.io  atomic.def operator*=(num : uchar) : atomic<t>
-std.io  atomic.def operator*=(num : uint) : atomic<t>
-std.io  atomic.def operator*=(num : ulong) : atomic<t>
-std.io  atomic.def operator*=(num : ushort) : atomic<t>
-std.io  atomic.def operator+(num : _int16) : t
-std.io  atomic.def operator+(num : _int32) : t
-std.io  atomic.def operator+(num : _int64) : t
-std.io  atomic.def operator+(num : _int8) : t
-std.io  atomic.def operator+(num : _uint16) : t
-std.io  atomic.def operator+(num : _uint32) : t
-std.io  atomic.def operator+(num : _uint64) : t
-std.io  atomic.def operator+(num : _uint8) : t
-std.io  atomic.def operator+(num : atomic<t>) : t
-std.io  atomic.def operator+(num : byte) : t
-std.io  atomic.def operator+(num : char) : t
-std.io  atomic.def operator+(num : decimal) : t
-std.io  atomic.def operator+(num : double) : t
-std.io  atomic.def operator+(num : int) : t
-std.io  atomic.def operator+(num : long) : t
-std.io  atomic.def operator+(num : short) : t
-std.io  atomic.def operator+(num : uchar) : t
-std.io  atomic.def operator+(num : uint) : t
-std.io  atomic.def operator+(num : ulong) : t
-std.io  atomic.def operator+(num : ushort) : t
-std.io  atomic.def operator++() : t
-std.io  atomic.def operator++(num : decimal) : t
-std.io  atomic.def operator+=(num : _int16) : atomic<t>
-std.io  atomic.def operator+=(num : _int32) : atomic<t>
-std.io  atomic.def operator+=(num : _int64) : atomic<t>
-std.io  atomic.def operator+=(num : _int8) : atomic<t>
-std.io  atomic.def operator+=(num : _uint16) : atomic<t>
-std.io  atomic.def operator+=(num : _uint32) : atomic<t>
-std.io  atomic.def operator+=(num : _uint64) : atomic<t>
-std.io  atomic.def operator+=(num : _uint8) : atomic<t>
-std.io  atomic.def operator+=(num : atomic<t>) : atomic<t>
-std.io  atomic.def operator+=(num : byte) : atomic<t>
-std.io  atomic.def operator+=(num : char) : atomic<t>
-std.io  atomic.def operator+=(num : decimal) : atomic<t>
-std.io  atomic.def operator+=(num : double) : atomic<t>
-std.io  atomic.def operator+=(num : int) : atomic<t>
-std.io  atomic.def operator+=(num : long) : atomic<t>
-std.io  atomic.def operator+=(num : short) : atomic<t>
-std.io  atomic.def operator+=(num : uchar) : atomic<t>
-std.io  atomic.def operator+=(num : uint) : atomic<t>
-std.io  atomic.def operator+=(num : ulong) : atomic<t>
-std.io  atomic.def operator+=(num : ushort) : atomic<t>
-std.io  atomic.def operator-(num : _int16) : t
-std.io  atomic.def operator-(num : _int32) : t
-std.io  atomic.def operator-(num : _int64) : t
-std.io  atomic.def operator-(num : _int8) : t
-std.io  atomic.def operator-(num : _uint16) : t
-std.io  atomic.def operator-(num : _uint32) : t
-std.io  atomic.def operator-(num : _uint64) : t
-std.io  atomic.def operator-(num : _uint8) : t
-std.io  atomic.def operator-(num : atomic<t>) : t
-std.io  atomic.def operator-(num : byte) : t
-std.io  atomic.def operator-(num : char) : t
-std.io  atomic.def operator-(num : decimal) : t
-std.io  atomic.def operator-(num : double) : t
-std.io  atomic.def operator-(num : int) : t
-std.io  atomic.def operator-(num : long) : t
-std.io  atomic.def operator-(num : short) : t
-std.io  atomic.def operator-(num : uchar) : t
-std.io  atomic.def operator-(num : uint) : t
-std.io  atomic.def operator-(num : ulong) : t
-std.io  atomic.def operator-(num : ushort) : t
-std.io  atomic.def operator--() : t
-std.io  atomic.def operator--(num : decimal) : t
-std.io  atomic.def operator-=(num : _int16) : atomic<t>
-std.io  atomic.def operator-=(num : _int32) : atomic<t>
-std.io  atomic.def operator-=(num : _int64) : atomic<t>
-std.io  atomic.def operator-=(num : _int8) : atomic<t>
-std.io  atomic.def operator-=(num : _uint16) : atomic<t>
-std.io  atomic.def operator-=(num : _uint32) : atomic<t>
-std.io  atomic.def operator-=(num : _uint64) : atomic<t>
-std.io  atomic.def operator-=(num : _uint8) : atomic<t>
-std.io  atomic.def operator-=(num : atomic<t>) : atomic<t>
-std.io  atomic.def operator-=(num : byte) : atomic<t>
-std.io  atomic.def operator-=(num : char) : atomic<t>
-std.io  atomic.def operator-=(num : decimal) : atomic<t>
-std.io  atomic.def operator-=(num : double) : atomic<t>
-std.io  atomic.def operator-=(num : int) : atomic<t>
-std.io  atomic.def operator-=(num : long) : atomic<t>
-std.io  atomic.def operator-=(num : short) : atomic<t>
-std.io  atomic.def operator-=(num : uchar) : atomic<t>
-std.io  atomic.def operator-=(num : uint) : atomic<t>
-std.io  atomic.def operator-=(num : ulong) : atomic<t>
-std.io  atomic.def operator-=(num : ushort) : atomic<t>
-std.io  atomic.def operator/(num : _int16) : t
-std.io  atomic.def operator/(num : _int32) : t
-std.io  atomic.def operator/(num : _int64) : t
-std.io  atomic.def operator/(num : _int8) : t
-std.io  atomic.def operator/(num : _uint16) : t
-std.io  atomic.def operator/(num : _uint32) : t
-std.io  atomic.def operator/(num : _uint64) : t
-std.io  atomic.def operator/(num : _uint8) : t
-std.io  atomic.def operator/(num : atomic<t>) : t
-std.io  atomic.def operator/(num : byte) : t
-std.io  atomic.def operator/(num : char) : t
-std.io  atomic.def operator/(num : decimal) : t
-std.io  atomic.def operator/(num : double) : t
-std.io  atomic.def operator/(num : int) : t
-std.io  atomic.def operator/(num : long) : t
-std.io  atomic.def operator/(num : short) : t
-std.io  atomic.def operator/(num : uchar) : t
-std.io  atomic.def operator/(num : uint) : t
-std.io  atomic.def operator/(num : ulong) : t
-std.io  atomic.def operator/(num : ushort) : t
-std.io  atomic.def operator/=(num : _int16) : atomic<t>
-std.io  atomic.def operator/=(num : _int32) : atomic<t>
-std.io  atomic.def operator/=(num : _int64) : atomic<t>
-std.io  atomic.def operator/=(num : _int8) : atomic<t>
-std.io  atomic.def operator/=(num : _uint16) : atomic<t>
-std.io  atomic.def operator/=(num : _uint32) : atomic<t>
-std.io  atomic.def operator/=(num : _uint64) : atomic<t>
-std.io  atomic.def operator/=(num : _uint8) : atomic<t>
-std.io  atomic.def operator/=(num : atomic<t>) : atomic<t>
-std.io  atomic.def operator/=(num : byte) : atomic<t>
-std.io  atomic.def operator/=(num : char) : atomic<t>
-std.io  atomic.def operator/=(num : decimal) : atomic<t>
-std.io  atomic.def operator/=(num : double) : atomic<t>
-std.io  atomic.def operator/=(num : int) : atomic<t>
-std.io  atomic.def operator/=(num : long) : atomic<t>
-std.io  atomic.def operator/=(num : short) : atomic<t>
-std.io  atomic.def operator/=(num : uchar) : atomic<t>
-std.io  atomic.def operator/=(num : uint) : atomic<t>
-std.io  atomic.def operator/=(num : ulong) : atomic<t>
-std.io  atomic.def operator/=(num : ushort) : atomic<t>
-std.io  atomic.def operator<(num : _int16) : bool
-std.io  atomic.def operator<(num : _int32) : bool
-std.io  atomic.def operator<(num : _int64) : bool
-std.io  atomic.def operator<(num : _int8) : bool
-std.io  atomic.def operator<(num : _uint16) : bool
-std.io  atomic.def operator<(num : _uint32) : bool
-std.io  atomic.def operator<(num : _uint64) : bool
-std.io  atomic.def operator<(num : _uint8) : bool
-std.io  atomic.def operator<(num : atomic<t>) : bool
-std.io  atomic.def operator<(num : byte) : bool
-std.io  atomic.def operator<(num : char) : bool
-std.io  atomic.def operator<(num : decimal) : bool
-std.io  atomic.def operator<(num : double) : bool
-std.io  atomic.def operator<(num : int) : bool
-std.io  atomic.def operator<(num : long) : bool
-std.io  atomic.def operator<(num : short) : bool
-std.io  atomic.def operator<(num : uchar) : bool
-std.io  atomic.def operator<(num : uint) : bool
-std.io  atomic.def operator<(num : ulong) : bool
-std.io  atomic.def operator<(num : ushort) : bool
-std.io  atomic.def operator<<(num : _int16) : t
-std.io  atomic.def operator<<(num : _int32) : t
-std.io  atomic.def operator<<(num : _int64) : t
-std.io  atomic.def operator<<(num : _int8) : t
-std.io  atomic.def operator<<(num : _uint16) : t
-std.io  atomic.def operator<<(num : _uint32) : t
-std.io  atomic.def operator<<(num : _uint64) : t
-std.io  atomic.def operator<<(num : _uint8) : t
-std.io  atomic.def operator<<(num : atomic<t>) : t
-std.io  atomic.def operator<<(num : byte) : t
-std.io  atomic.def operator<<(num : char) : t
-std.io  atomic.def operator<<(num : decimal) : t
-std.io  atomic.def operator<<(num : double) : t
-std.io  atomic.def operator<<(num : int) : t
-std.io  atomic.def operator<<(num : long) : t
-std.io  atomic.def operator<<(num : short) : t
-std.io  atomic.def operator<<(num : uchar) : t
-std.io  atomic.def operator<<(num : uint) : t
-std.io  atomic.def operator<<(num : ulong) : t
-std.io  atomic.def operator<<(num : ushort) : t
-std.io  atomic.def operator<=(num : _int16) : bool
-std.io  atomic.def operator<=(num : _int32) : bool
-std.io  atomic.def operator<=(num : _int64) : bool
-std.io  atomic.def operator<=(num : _int8) : bool
-std.io  atomic.def operator<=(num : _uint16) : bool
-std.io  atomic.def operator<=(num : _uint32) : bool
-std.io  atomic.def operator<=(num : _uint64) : bool
-std.io  atomic.def operator<=(num : _uint8) : bool
-std.io  atomic.def operator<=(num : atomic<t>) : bool
-std.io  atomic.def operator<=(num : byte) : bool
-std.io  atomic.def operator<=(num : char) : bool
-std.io  atomic.def operator<=(num : decimal) : bool
-std.io  atomic.def operator<=(num : double) : bool
-std.io  atomic.def operator<=(num : int) : bool
-std.io  atomic.def operator<=(num : long) : bool
-std.io  atomic.def operator<=(num : short) : bool
-std.io  atomic.def operator<=(num : uchar) : bool
-std.io  atomic.def operator<=(num : uint) : bool
-std.io  atomic.def operator<=(num : ulong) : bool
-std.io  atomic.def operator<=(num : ushort) : bool
-std.io  atomic.def operator=(num : _int16) : atomic<t>
-std.io  atomic.def operator=(num : _int32) : atomic<t>
-std.io  atomic.def operator=(num : _int64) : atomic<t>
-std.io  atomic.def operator=(num : _int8) : atomic<t>
-std.io  atomic.def operator=(num : _uint16) : atomic<t>
-std.io  atomic.def operator=(num : _uint32) : atomic<t>
-std.io  atomic.def operator=(num : _uint64) : atomic<t>
-std.io  atomic.def operator=(num : _uint8) : atomic<t>
-std.io  atomic.def operator=(num : atomic<t>) : atomic<t>
-std.io  atomic.def operator=(num : byte) : atomic<t>
-std.io  atomic.def operator=(num : char) : atomic<t>
-std.io  atomic.def operator=(num : decimal) : atomic<t>
-std.io  atomic.def operator=(num : double) : atomic<t>
-std.io  atomic.def operator=(num : int) : atomic<t>
-std.io  atomic.def operator=(num : long) : atomic<t>
-std.io  atomic.def operator=(num : short) : atomic<t>
-std.io  atomic.def operator=(num : uchar) : atomic<t>
-std.io  atomic.def operator=(num : uint) : atomic<t>
-std.io  atomic.def operator=(num : ulong) : atomic<t>
-std.io  atomic.def operator=(num : ushort) : atomic<t>
-std.io  atomic.def operator==(num : _int16) : bool
-std.io  atomic.def operator==(num : _int32) : bool
-std.io  atomic.def operator==(num : _int64) : bool
-std.io  atomic.def operator==(num : _int8) : bool
-std.io  atomic.def operator==(num : _uint16) : bool
-std.io  atomic.def operator==(num : _uint32) : bool
-std.io  atomic.def operator==(num : _uint64) : bool
-std.io  atomic.def operator==(num : _uint8) : bool
-std.io  atomic.def operator==(num : atomic<t>) : bool
-std.io  atomic.def operator==(num : byte) : bool
-std.io  atomic.def operator==(num : char) : bool
-std.io  atomic.def operator==(num : decimal) : bool
-std.io  atomic.def operator==(num : double) : bool
-std.io  atomic.def operator==(num : int) : bool
-std.io  atomic.def operator==(num : long) : bool
-std.io  atomic.def operator==(num : short) : bool
-std.io  atomic.def operator==(num : uchar) : bool
-std.io  atomic.def operator==(num : uint) : bool
-std.io  atomic.def operator==(num : ulong) : bool
-std.io  atomic.def operator==(num : ushort) : bool
-std.io  atomic.def operator>(num : _int16) : bool
-std.io  atomic.def operator>(num : _int32) : bool
-std.io  atomic.def operator>(num : _int64) : bool
-std.io  atomic.def operator>(num : _int8) : bool
-std.io  atomic.def operator>(num : _uint16) : bool
-std.io  atomic.def operator>(num : _uint32) : bool
-std.io  atomic.def operator>(num : _uint64) : bool
-std.io  atomic.def operator>(num : _uint8) : bool
-std.io  atomic.def operator>(num : atomic<t>) : bool
-std.io  atomic.def operator>(num : byte) : bool
-std.io  atomic.def operator>(num : char) : bool
-std.io  atomic.def operator>(num : decimal) : bool
-std.io  atomic.def operator>(num : double) : bool
-std.io  atomic.def operator>(num : int) : bool
-std.io  atomic.def operator>(num : long) : bool
-std.io  atomic.def operator>(num : short) : bool
-std.io  atomic.def operator>(num : uchar) : bool
-std.io  atomic.def operator>(num : uint) : bool
-std.io  atomic.def operator>(num : ulong) : bool
-std.io  atomic.def operator>(num : ushort) : bool
-std.io  atomic.def operator>=(num : _int16) : bool
-std.io  atomic.def operator>=(num : _int32) : bool
-std.io  atomic.def operator>=(num : _int64) : bool
-std.io  atomic.def operator>=(num : _int8) : bool
-std.io  atomic.def operator>=(num : _uint16) : bool
-std.io  atomic.def operator>=(num : _uint32) : bool
-std.io  atomic.def operator>=(num : _uint64) : bool
-std.io  atomic.def operator>=(num : _uint8) : bool
-std.io  atomic.def operator>=(num : atomic<t>) : bool
-std.io  atomic.def operator>=(num : byte) : bool
-std.io  atomic.def operator>=(num : char) : bool
-std.io  atomic.def operator>=(num : decimal) : bool
-std.io  atomic.def operator>=(num : double) : bool
-std.io  atomic.def operator>=(num : int) : bool
-std.io  atomic.def operator>=(num : long) : bool
-std.io  atomic.def operator>=(num : short) : bool
-std.io  atomic.def operator>=(num : uchar) : bool
-std.io  atomic.def operator>=(num : uint) : bool
-std.io  atomic.def operator>=(num : ulong) : bool
-std.io  atomic.def operator>=(num : ushort) : bool
-std.io  atomic.def operator>>(num : _int16) : t
-std.io  atomic.def operator>>(num : _int32) : t
-std.io  atomic.def operator>>(num : _int64) : t
-std.io  atomic.def operator>>(num : _int8) : t
-std.io  atomic.def operator>>(num : _uint16) : t
-std.io  atomic.def operator>>(num : _uint32) : t
-std.io  atomic.def operator>>(num : _uint64) : t
-std.io  atomic.def operator>>(num : _uint8) : t
-std.io  atomic.def operator>>(num : atomic<t>) : t
-std.io  atomic.def operator>>(num : byte) : t
-std.io  atomic.def operator>>(num : char) : t
-std.io  atomic.def operator>>(num : decimal) : t
-std.io  atomic.def operator>>(num : double) : t
-std.io  atomic.def operator>>(num : int) : t
-std.io  atomic.def operator>>(num : long) : t
-std.io  atomic.def operator>>(num : short) : t
-std.io  atomic.def operator>>(num : uchar) : t
-std.io  atomic.def operator>>(num : uint) : t
-std.io  atomic.def operator>>(num : ulong) : t
-std.io  atomic.def operator>>(num : ushort) : t
-std.io  atomic.def operator^(num : _int16) : t
-std.io  atomic.def operator^(num : _int32) : t
-std.io  atomic.def operator^(num : _int64) : t
-std.io  atomic.def operator^(num : _int8) : t
-std.io  atomic.def operator^(num : _uint16) : t
-std.io  atomic.def operator^(num : _uint32) : t
-std.io  atomic.def operator^(num : _uint64) : t
-std.io  atomic.def operator^(num : _uint8) : t
-std.io  atomic.def operator^(num : atomic<t>) : t
-std.io  atomic.def operator^(num : byte) : t
-std.io  atomic.def operator^(num : char) : t
-std.io  atomic.def operator^(num : decimal) : t
-std.io  atomic.def operator^(num : double) : t
-std.io  atomic.def operator^(num : int) : t
-std.io  atomic.def operator^(num : long) : t
-std.io  atomic.def operator^(num : short) : t
-std.io  atomic.def operator^(num : uchar) : t
-std.io  atomic.def operator^(num : uint) : t
-std.io  atomic.def operator^(num : ulong) : t
-std.io  atomic.def operator^(num : ushort) : t
-std.io  atomic.def operator^=(num : _int16) : atomic<t>
-std.io  atomic.def operator^=(num : _int32) : atomic<t>
-std.io  atomic.def operator^=(num : _int64) : atomic<t>
-std.io  atomic.def operator^=(num : _int8) : atomic<t>
-std.io  atomic.def operator^=(num : _uint16) : atomic<t>
-std.io  atomic.def operator^=(num : _uint32) : atomic<t>
-std.io  atomic.def operator^=(num : _uint64) : atomic<t>
-std.io  atomic.def operator^=(num : _uint8) : atomic<t>
-std.io  atomic.def operator^=(num : atomic<t>) : atomic<t>
-std.io  atomic.def operator^=(num : byte) : atomic<t>
-std.io  atomic.def operator^=(num : char) : atomic<t>
-std.io  atomic.def operator^=(num : decimal) : atomic<t>
-std.io  atomic.def operator^=(num : double) : atomic<t>
-std.io  atomic.def operator^=(num : int) : atomic<t>
-std.io  atomic.def operator^=(num : long) : atomic<t>
-std.io  atomic.def operator^=(num : short) : atomic<t>
-std.io  atomic.def operator^=(num : uchar) : atomic<t>
-std.io  atomic.def operator^=(num : uint) : atomic<t>
-std.io  atomic.def operator^=(num : ulong) : atomic<t>
-std.io  atomic.def operator^=(num : ushort) : atomic<t>
-std.io  atomic.def operator|(num : _int16) : t
-std.io  atomic.def operator|(num : _int32) : t
-std.io  atomic.def operator|(num : _int64) : t
-std.io  atomic.def operator|(num : _int8) : t
-std.io  atomic.def operator|(num : _uint16) : t
-std.io  atomic.def operator|(num : _uint32) : t
-std.io  atomic.def operator|(num : _uint64) : t
-std.io  atomic.def operator|(num : _uint8) : t
-std.io  atomic.def operator|(num : atomic<t>) : t
-std.io  atomic.def operator|(num : byte) : t
-std.io  atomic.def operator|(num : char) : t
-std.io  atomic.def operator|(num : decimal) : t
-std.io  atomic.def operator|(num : double) : t
-std.io  atomic.def operator|(num : int) : t
-std.io  atomic.def operator|(num : long) : t
-std.io  atomic.def operator|(num : short) : t
-std.io  atomic.def operator|(num : uchar) : t
-std.io  atomic.def operator|(num : uint) : t
-std.io  atomic.def operator|(num : ulong) : t
-std.io  atomic.def operator|(num : ushort) : t
-std.io  atomic.def operator|=(num : _int16) : atomic<t>
-std.io  atomic.def operator|=(num : _int32) : atomic<t>
-std.io  atomic.def operator|=(num : _int64) : atomic<t>
-std.io  atomic.def operator|=(num : _int8) : atomic<t>
-std.io  atomic.def operator|=(num : _uint16) : atomic<t>
-std.io  atomic.def operator|=(num : _uint32) : atomic<t>
-std.io  atomic.def operator|=(num : _uint64) : atomic<t>
-std.io  atomic.def operator|=(num : _uint8) : atomic<t>
-std.io  atomic.def operator|=(num : atomic<t>) : atomic<t>
-std.io  atomic.def operator|=(num : byte) : atomic<t>
-std.io  atomic.def operator|=(num : char) : atomic<t>
-std.io  atomic.def operator|=(num : decimal) : atomic<t>
-std.io  atomic.def operator|=(num : double) : atomic<t>
-std.io  atomic.def operator|=(num : int) : atomic<t>
-std.io  atomic.def operator|=(num : long) : atomic<t>
-std.io  atomic.def operator|=(num : short) : atomic<t>
-std.io  atomic.def operator|=(num : uchar) : atomic<t>
-std.io  atomic.def operator|=(num : uint) : atomic<t>
-std.io  atomic.def operator|=(num : ulong) : atomic<t>
-std.io  atomic.def operator|=(num : ushort) : atomic<t>
-std.io  atomic.def operator||(num : _int16) : bool
-std.io  atomic.def operator||(num : _int32) : bool
-std.io  atomic.def operator||(num : _int64) : bool
-std.io  atomic.def operator||(num : _int8) : bool
-std.io  atomic.def operator||(num : _uint16) : bool
-std.io  atomic.def operator||(num : _uint32) : bool
-std.io  atomic.def operator||(num : _uint64) : bool
-std.io  atomic.def operator||(num : _uint8) : bool
-std.io  atomic.def operator||(num : atomic<t>) : bool
-std.io  atomic.def operator||(num : byte) : bool
-std.io  atomic.def operator||(num : char) : bool
-std.io  atomic.def operator||(num : decimal) : bool
-std.io  atomic.def operator||(num : double) : bool
-std.io  atomic.def operator||(num : int) : bool
-std.io  atomic.def operator||(num : long) : bool
-std.io  atomic.def operator||(num : short) : bool
-std.io  atomic.def operator||(num : uchar) : bool
-std.io  atomic.def operator||(num : uint) : bool
-std.io  atomic.def operator||(num : ulong) : bool
-std.io  atomic.def operator||(num : ushort) : bool
-std.io  atomic.def read() : t
-std.io  atomic.override def to_string() : string?
-std.io  atomic_counter.atomic_counter()
-std.io  atomic_counter.atomic_counter(initial: decimal)
-std.io  atomic_counter.def add(amount: decimal) : decimal
-std.io  atomic_counter.def compare_and_set(expected: decimal, new_value: decimal) : bool
-std.io  atomic_counter.def decrement() : decimal
-std.io  atomic_counter.def exchange(new_value: decimal) : decimal
-std.io  atomic_counter.def fetch_add(amount: decimal) : decimal
-std.io  atomic_counter.def increment() : decimal
-std.io  atomic_counter.def raise_to(candidate: decimal) : decimal
-std.io  atomic_counter.def read() : decimal
-std.io  atomic_counter.def write(new_value: decimal)
-std.io  atomic_counter.override def to_string() : string?
-std.io  atomic_ref.atomic_ref(initial_val : t)
-std.io  atomic_ref.def to_string() : string
-std.io  atomic_ref.def write(write_func: (data: t)())
-std.io  atomic_ref.def write(write_func: (data: t, args: object[])(), args: object[])
-std.io  atomic_ref.value : t
+std.io  atomic_bool.atomic_bool()
+std.io  atomic_bool.atomic_bool(initial: bool)
+std.io  atomic_bool.def compare_and_set(expected: bool, value: bool) : bool
+std.io  atomic_bool.def exchange(value: bool) : bool
+std.io  atomic_bool.def operator!() : bool
+std.io  atomic_bool.def operator!=(other: bool) : bool
+std.io  atomic_bool.def operator=(value: bool) : atomic_bool
+std.io  atomic_bool.def operator==(other: bool) : bool
+std.io  atomic_bool.def read() : bool
+std.io  atomic_bool.def toggle() : bool
+std.io  atomic_bool.def write(value: bool)
+std.io  atomic_bool.override def to_string() : string?
+std.io  atomic_decimal.atomic_decimal()
+std.io  atomic_decimal.atomic_decimal(initial: decimal)
+std.io  atomic_decimal.def add(amount: decimal) : decimal
+std.io  atomic_decimal.def compare_and_set(expected: decimal, value: decimal) : bool
+std.io  atomic_decimal.def decrement() : decimal
+std.io  atomic_decimal.def exchange(value: decimal) : decimal
+std.io  atomic_decimal.def increment() : decimal
+std.io  atomic_decimal.def lower_to(most: decimal) : decimal
+std.io  atomic_decimal.def operator!=(other: decimal) : bool
+std.io  atomic_decimal.def operator++() : decimal
+std.io  atomic_decimal.def operator++(after: decimal) : decimal
+std.io  atomic_decimal.def operator+=(amount: decimal) : atomic_decimal
+std.io  atomic_decimal.def operator--() : decimal
+std.io  atomic_decimal.def operator--(after: decimal) : decimal
+std.io  atomic_decimal.def operator-=(amount: decimal) : atomic_decimal
+std.io  atomic_decimal.def operator<(other: decimal) : bool
+std.io  atomic_decimal.def operator<=(other: decimal) : bool
+std.io  atomic_decimal.def operator=(value: decimal) : atomic_decimal
+std.io  atomic_decimal.def operator==(other: decimal) : bool
+std.io  atomic_decimal.def operator>(other: decimal) : bool
+std.io  atomic_decimal.def operator>=(other: decimal) : bool
+std.io  atomic_decimal.def raise_to(least: decimal) : decimal
+std.io  atomic_decimal.def read() : decimal
+std.io  atomic_decimal.def subtract(amount: decimal) : decimal
+std.io  atomic_decimal.def update(change: (decimal)(decimal)) : decimal
+std.io  atomic_decimal.def write(value: decimal)
+std.io  atomic_decimal.override def to_string() : string?
+std.io  atomic_int.atomic_int()
+std.io  atomic_int.atomic_int(initial: _int64)
+std.io  atomic_int.def add(amount: _int64) : _int64
+std.io  atomic_int.def compare_and_set(expected: _int64, value: _int64) : bool
+std.io  atomic_int.def decrement() : _int64
+std.io  atomic_int.def exchange(value: _int64) : _int64
+std.io  atomic_int.def increment() : _int64
+std.io  atomic_int.def lower_to(most: _int64) : _int64
+std.io  atomic_int.def operator!=(other: _int64) : bool
+std.io  atomic_int.def operator++() : _int64
+std.io  atomic_int.def operator++(after: decimal) : _int64
+std.io  atomic_int.def operator+=(amount: _int64) : atomic_int
+std.io  atomic_int.def operator--() : _int64
+std.io  atomic_int.def operator--(after: decimal) : _int64
+std.io  atomic_int.def operator-=(amount: _int64) : atomic_int
+std.io  atomic_int.def operator<(other: _int64) : bool
+std.io  atomic_int.def operator<=(other: _int64) : bool
+std.io  atomic_int.def operator=(value: _int64) : atomic_int
+std.io  atomic_int.def operator==(other: _int64) : bool
+std.io  atomic_int.def operator>(other: _int64) : bool
+std.io  atomic_int.def operator>=(other: _int64) : bool
+std.io  atomic_int.def raise_to(least: _int64) : _int64
+std.io  atomic_int.def read() : _int64
+std.io  atomic_int.def subtract(amount: _int64) : _int64
+std.io  atomic_int.def update(change: (_int64)(_int64)) : _int64
+std.io  atomic_int.def write(value: _int64)
+std.io  atomic_int.override def to_string() : string?
+std.io  atomic_ref.atomic_ref(initial: t)
+std.io  atomic_ref.def compare_and_set(expected: t, value: t) : bool
+std.io  atomic_ref.def exchange(value: t) : t
+std.io  atomic_ref.def operator=(value: t) : atomic_ref<t>
+std.io  atomic_ref.def read() : t
+std.io  atomic_ref.def update(change: (t)(t)) : t
+std.io  atomic_ref.def write(value: t)
+std.io  atomic_ref.override def to_string() : string?
 std.io  binary_reader.binary_reader(buffer: byte_buffer)
 std.io  binary_reader.binary_reader(bytes: _int8[]?)
 std.io  binary_reader.def get_buffer() : byte_buffer
@@ -5196,9 +4710,10 @@ std.io  char_buffer.def substring(start: _int64, end: _int64) : string
 std.io  char_buffer.def to_array() : _int8[]?
 std.io  char_buffer.def truncate(new_length: _int64)
 std.io  char_buffer.override def to_string() : string?
-std.io  class atomic<t base base_number<t>
-std.io  class atomic_counter
-std.io  class atomic_ref<t>
+std.io  class atomic_bool
+std.io  class atomic_decimal
+std.io  class atomic_int
+std.io  class atomic_ref<t base object>
 std.io  class binary_reader
 std.io  class binary_writer
 std.io  class buffered_reader
@@ -5208,6 +4723,8 @@ std.io  class char_buffer
 std.io  class console_writer
 std.io  class directory_listing
 std.io  class directory_walker
+std.io  class disk_hal
+std.io  class disk_stream_hal
 std.io  class file
 std.io  class file_change
 std.io  class file_natives
@@ -5218,12 +4735,15 @@ std.io  class file_writer
 std.io  class folder_watch_filter
 std.io  class folder_watcher
 std.io  class io_strings
+std.io  class mock_disk_hal
+std.io  class mock_disk_stream_hal
 std.io  class path
 std.io  class string_text_reader
 std.io  class string_writer
 std.io  class temp_files
 std.io  class thread
 std.io  class thread_group
+std.io  component storage
 std.io  console_writer.override def close()
 std.io  console_writer.override def flush()
 std.io  console_writer.override def write(text: string)
@@ -5238,6 +4758,7 @@ std.io  def copy(src: _uint16[], src_start: _int32, src_end: _int32) : _uint16[]
 std.io  def copy(src: _uint32[], src_start: _int32, src_end: _int32) : _uint32[]?
 std.io  def copy(src: _uint64[], src_start: _int32, src_end: _int32) : _uint64[]?
 std.io  def copy(src: _uint8[], src_start: _int32, src_end: _int32) : _uint8[]?
+std.io  def copy(src: bool[], src_start: _int32, src_end: _int32) : bool[]?
 std.io  def copy(src: decimal[], src_start: _int32, src_end: _int32) : decimal[]?
 std.io  def copy(src: object, src_start: _int32, src_end: _int32) : object?
 std.io  def memcopy(src: _int16[], dest: _int16[], dest_start: _int32, src_start: _int32, src_end: _int32)
@@ -5248,6 +4769,7 @@ std.io  def memcopy(src: _uint16[], dest: _uint16[], dest_start: _int32, src_sta
 std.io  def memcopy(src: _uint32[], dest: _uint32[], dest_start: _int32, src_start: _int32, src_end: _int32)
 std.io  def memcopy(src: _uint64[], dest: _uint64[], dest_start: _int32, src_start: _int32, src_end: _int32)
 std.io  def memcopy(src: _uint8[], dest: _uint8[], dest_start: _int32, src_start: _int32, src_end: _int32)
+std.io  def memcopy(src: bool[], dest: bool[], dest_start: _int32, src_start: _int32, src_end: _int32)
 std.io  def memcopy(src: decimal[], dest: decimal[], dest_start: _int32, src_start: _int32, src_end: _int64)
 std.io  def memcopy(src: object[], dest: object[], dest_start: _int32, src_start: _int32, src_end: _int32)
 std.io  def realloc(data: _int16[]?, size: _int32)
@@ -5258,6 +4780,7 @@ std.io  def realloc(data: _uint16[]?, size: _int32)
 std.io  def realloc(data: _uint32[]?, size: _int32)
 std.io  def realloc(data: _uint64[]?, size: _int32)
 std.io  def realloc(data: _uint8[]?, size: _int32)
+std.io  def realloc(data: bool[]?, size: _int32)
 std.io  def realloc(data: decimal[]?, size: _int32)
 std.io  def realloc(data: object[]?, size: _int32)
 std.io  directory_listing.static def is_shell_enabled() : bool
@@ -5279,6 +4802,32 @@ std.io  directory_walker.def set_filter(accept: (file)(bool)) : directory_walker
 std.io  directory_walker.def set_max_depth(depth: decimal) : directory_walker
 std.io  directory_walker.def to_list() : list<file>
 std.io  directory_walker.directory_walker(root: file)
+std.io  disk_hal.override def absolute(file_path: string) : string
+std.io  disk_hal.override def attributes(file_path: string) : _int64
+std.io  disk_hal.override def can_access(file_path: string, access: _int64) : bool
+std.io  disk_hal.override def create(file_path: string)
+std.io  disk_hal.override def create_directory(file_path: string) : _int64
+std.io  disk_hal.override def current_directory() : string
+std.io  disk_hal.override def delete_directory(file_path: string) : decimal
+std.io  disk_hal.override def delete_file(file_path: string) : decimal
+std.io  disk_hal.override def disk_space(which: decimal) : decimal
+std.io  disk_hal.override def open(file_path: string, mode: string) : open_file?
+std.io  disk_hal.override def read(file_path: string) : string?
+std.io  disk_hal.override def rename(from_path: string, to_path: string) : decimal
+std.io  disk_hal.override def set_modified_time(file_path: string, time: _int64) : _int64
+std.io  disk_hal.override def set_permission(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64
+std.io  disk_hal.override def size(file_path: string) : decimal
+std.io  disk_hal.override def time_of(file_path: string, which: _int64) : _int64
+std.io  disk_hal.override def tree_files(dir_path: string) : string[]?
+std.io  disk_hal.override def write(file_path: string, text: string) : decimal
+std.io  disk_stream_hal.override def at_end() : bool
+std.io  disk_stream_hal.override def close()
+std.io  disk_stream_hal.override def flush()
+std.io  disk_stream_hal.override def move(offset: _int64, from: _int64) : bool
+std.io  disk_stream_hal.override def position() : _int64
+std.io  disk_stream_hal.override def read(into: _int8[], most: _int64) : _int64
+std.io  disk_stream_hal.override def write(from: _int8[], count: _int64) : _int64
+std.io  disk_stream_hal.static def open(path: string, mode: string) : open_file?
 std.io  enum thread_priority
 std.io  enum thread_result
 std.io  file.def exists() : bool
@@ -5334,11 +4883,15 @@ std.io  file_natives.static def delete_file(file_path: string) : decimal
 std.io  file_natives.static def disk_space(which: decimal) : decimal
 std.io  file_natives.static def join(dir: string, name: string) : string
 std.io  file_natives.static def normalize(file_path: string) : string
+std.io  file_natives.static def open(file_path: string, mode: string) : open_file?
 std.io  file_natives.static def read(file_path: string) : string?
+std.io  file_natives.static def real_disk_done()
+std.io  file_natives.static def real_disk_wanted()
 std.io  file_natives.static def rename(from_path: string, to_path: string) : decimal
 std.io  file_natives.static def set_modified_time(file_path: string, time: _int64) : _int64
 std.io  file_natives.static def set_permission(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64
 std.io  file_natives.static def size(file_path: string) : decimal
+std.io  file_natives.static def system() : file_system
 std.io  file_natives.static def time_of(file_path: string, which: _int64) : _int64
 std.io  file_natives.static def tree_files(dir_path: string) : string[]?
 std.io  file_natives.static def write(file_path: string, text: string) : decimal
@@ -5366,6 +4919,24 @@ std.io  file_stream.def write(data: _int8[]) : file_stream
 std.io  file_stream.def write(data: _int8[], count: _int64) : file_stream
 std.io  file_stream.def write_text(text: string) : file_stream
 std.io  file_stream.static def open(path: string, mode: string) : file_stream
+std.io  file_system.def absolute(file_path: string) : string
+std.io  file_system.def attributes(file_path: string) : _int64
+std.io  file_system.def can_access(file_path: string, access: _int64) : bool
+std.io  file_system.def create(file_path: string)
+std.io  file_system.def create_directory(file_path: string) : _int64
+std.io  file_system.def current_directory() : string
+std.io  file_system.def delete_directory(file_path: string) : decimal
+std.io  file_system.def delete_file(file_path: string) : decimal
+std.io  file_system.def disk_space(which: decimal) : decimal
+std.io  file_system.def open(file_path: string, mode: string) : open_file?
+std.io  file_system.def read(file_path: string) : string?
+std.io  file_system.def rename(from_path: string, to_path: string) : decimal
+std.io  file_system.def set_modified_time(file_path: string, time: _int64) : _int64
+std.io  file_system.def set_permission(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64
+std.io  file_system.def size(file_path: string) : decimal
+std.io  file_system.def time_of(file_path: string, which: _int64) : _int64
+std.io  file_system.def tree_files(dir_path: string) : string[]?
+std.io  file_system.def write(file_path: string, text: string) : decimal
 std.io  file_utils.static def append_text(file_path: string, text: string)
 std.io  file_utils.static def copy(from_path: string, to_path: string)
 std.io  file_utils.static def count_files(dir_path: string) : decimal
@@ -5405,6 +4976,8 @@ std.io  folder_watcher.def every(milliseconds: _int64) : folder_watcher
 std.io  folder_watcher.def only(accept: (file)(bool)) : folder_watcher
 std.io  folder_watcher.def wait(milliseconds: _int64) : list<file_change>
 std.io  folder_watcher.folder_watcher(folder: string)
+std.io  interface file_system
+std.io  interface open_file
 std.io  interface text_reader
 std.io  interface text_writer
 std.io  interface uncaught_exception_handler
@@ -5444,6 +5017,52 @@ std.io  io_strings.static def starts_with(s: string, prefix: string) : bool
 std.io  io_strings.static def to_lower(s: string) : string
 std.io  io_strings.static def to_upper(s: string) : string
 std.io  io_strings.static def trim(s: string) : string
+std.io  mock_disk_hal.def fail_reads() : self
+std.io  mock_disk_hal.def fail_writes() : self
+std.io  mock_disk_hal.def has(file_path: string) : bool
+std.io  mock_disk_hal.def has_folder(file_path: string) : bool
+std.io  mock_disk_hal.def held(name: string) : string
+std.io  mock_disk_hal.def hold(name: string, content: string) : bool
+std.io  mock_disk_hal.def paths() : list<string>
+std.io  mock_disk_hal.def put(file_path: string, content: string) : self
+std.io  mock_disk_hal.def put_folder(file_path: string) : self
+std.io  mock_disk_hal.def reading_fails() : bool
+std.io  mock_disk_hal.def stop_failing() : self
+std.io  mock_disk_hal.def text(file_path: string) : string
+std.io  mock_disk_hal.mock_disk_hal()
+std.io  mock_disk_hal.override def absolute(file_path: string) : string
+std.io  mock_disk_hal.override def attributes(file_path: string) : _int64
+std.io  mock_disk_hal.override def can_access(file_path: string, access: _int64) : bool
+std.io  mock_disk_hal.override def create(file_path: string)
+std.io  mock_disk_hal.override def create_directory(file_path: string) : _int64
+std.io  mock_disk_hal.override def current_directory() : string
+std.io  mock_disk_hal.override def delete_directory(file_path: string) : decimal
+std.io  mock_disk_hal.override def delete_file(file_path: string) : decimal
+std.io  mock_disk_hal.override def disk_space(which: decimal) : decimal
+std.io  mock_disk_hal.override def open(file_path: string, mode: string) : open_file?
+std.io  mock_disk_hal.override def read(file_path: string) : string?
+std.io  mock_disk_hal.override def rename(from_path: string, to_path: string) : decimal
+std.io  mock_disk_hal.override def set_modified_time(file_path: string, time: _int64) : _int64
+std.io  mock_disk_hal.override def set_permission(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64
+std.io  mock_disk_hal.override def size(file_path: string) : decimal
+std.io  mock_disk_hal.override def time_of(file_path: string, which: _int64) : _int64
+std.io  mock_disk_hal.override def tree_files(dir_path: string) : string[]?
+std.io  mock_disk_hal.override def write(file_path: string, text: string) : decimal
+std.io  mock_disk_stream_hal.mock_disk_stream_hal(files: mock_disk_hal, name: string, reads: bool, writes: bool, at_the_end: bool)
+std.io  mock_disk_stream_hal.override def at_end() : bool
+std.io  mock_disk_stream_hal.override def close()
+std.io  mock_disk_stream_hal.override def flush()
+std.io  mock_disk_stream_hal.override def move(offset: _int64, from: _int64) : bool
+std.io  mock_disk_stream_hal.override def position() : _int64
+std.io  mock_disk_stream_hal.override def read(into: _int8[], most: _int64) : _int64
+std.io  mock_disk_stream_hal.override def write(from: _int8[], count: _int64) : _int64
+std.io  open_file.def at_end() : bool
+std.io  open_file.def close()
+std.io  open_file.def flush()
+std.io  open_file.def move(offset: _int64, from: _int64) : bool
+std.io  open_file.def position() : _int64
+std.io  open_file.def read(into: _int8[], most: _int64) : _int64
+std.io  open_file.def write(from: _int8[], count: _int64) : _int64
 std.io  path.static def clean(p: string) : string
 std.io  path.static def extension(p: string) : string
 std.io  path.static def file_name(p: string) : string
@@ -5894,7 +5513,7 @@ std.io.fiber  fiber.exit_val : decimal
 std.io.fiber  fiber.fiber(name : string, main : (object[])(int))
 std.io.fiber  fiber.fiber(name : string, t: thread, main : (object[])(int))
 std.io.fiber  fiber.id : decimal
-std.io.fiber  fiber.main : (object[]?)(int)
+std.io.fiber  fiber.main : (object[])(int)
 std.io.fiber  fiber.name : string
 std.io.fiber  fiber.static def current() : fiber
 std.io.fiber  fiber.static def poll(t: thread?) : int
@@ -6403,8 +6022,8 @@ std.math  vector3.x : decimal
 std.math  vector3.y : decimal
 std.math  vector3.z : decimal
 std.net  class datagram
+std.net  class datagram_hal
 std.net  class dns
-std.net  class fake_http
 std.net  class http
 std.net  class http_client
 std.net  class http_error
@@ -6427,11 +6046,36 @@ std.net  class http_status_exception
 std.net  class http_text
 std.net  class http_timeout
 std.net  class http_types
+std.net  class mock_datagrams
+std.net  class mock_everyone
+std.net  class mock_http_exchange
+std.net  class mock_http_outcome
+std.net  class mock_http_request
+std.net  class mock_http_response
+std.net  class mock_http_route
+std.net  class mock_http_server
+std.net  class mock_network_hal
+std.net  class mock_socket
+std.net  class mock_socket_exchange
+std.net  class mock_socket_handler
+std.net  class mock_socket_registry
+std.net  class mock_socket_request
+std.net  class mock_socket_response
+std.net  class mock_tcp_server
+std.net  class mock_tcp_state
+std.net  class mock_udp_reply
+std.net  class mock_udp_server
+std.net  class mock_udp_state
+std.net  class mock_web_link
+std.net  class mock_web_socket_server
+std.net  class mock_web_socket_state
+std.net  class network_hal
 std.net  class openssl
 std.net  class posix_sockets
 std.net  class schannel
 std.net  class socket_address
 std.net  class socket_exception
+std.net  class socket_hal
 std.net  class socket_system
 std.net  class socket_time
 std.net  class socket_timeout
@@ -6448,6 +6092,7 @@ std.net  class web_socket
 std.net  class web_socket_exception
 std.net  class web_socket_turn
 std.net  class windows_sockets
+std.net  component networking
 std.net  connection.def close()
 std.net  connection.def read(most: _int64) : _int8[]
 std.net  connection.def write(data: _int8[], count: _int64) : _int64
@@ -6457,13 +6102,15 @@ std.net  datagram.def size() : _int64
 std.net  datagram.def text() : string
 std.net  datagram.host : string
 std.net  datagram.port : _int64
+std.net  datagram_hal.datagram_hal(port: _int64, local_only: bool)
+std.net  datagram_hal.override def allow_broadcast()
+std.net  datagram_hal.override def close()
+std.net  datagram_hal.override def port() : _int64
+std.net  datagram_hal.override def receive() : datagram
+std.net  datagram_hal.override def send(host: string, port: _int64, data: _int8[]?) : _int64
+std.net  datagram_hal.override def set_timeout(milliseconds: _int64)
 std.net  dns.static def first(host: string) : string
 std.net  dns.static def lookup(host: string) : list<string>
-std.net  fake_http.asked : list<http_request>
-std.net  fake_http.def answer(method: string, path: string, made: http_response) : fake_http
-std.net  fake_http.def answer(method: string, path: string, status: _int64, body: string) : fake_http
-std.net  fake_http.def last() : http_request
-std.net  fake_http.override def send(request: http_request) : http_response
 std.net  http.static def DELETE(address: string) : http_response
 std.net  http.static def DELETE(address: string, extras: (http_request)()) : http_response
 std.net  http.static def GET(address: string) : http_response
@@ -6477,6 +6124,7 @@ std.net  http.static def POST(address: string, extras: (http_request)()) : http_
 std.net  http.static def PUT(address: string) : http_response
 std.net  http.static def PUT(address: string, extras: (http_request)()) : http_response
 std.net  http.static def ask(method: string, address: string, extras: (http_request)()) : http_response
+std.net  http.static def client() : http_engine
 std.net  http.static def engine() : http_engine
 std.net  http.static def send(asked: http_request) : http_response
 std.net  http.static def use(other: http_engine)
@@ -6606,12 +6254,12 @@ std.net  http_response.status : _int64
 std.net  http_response_hook.http_response_hook(run: (http_response)())
 std.net  http_response_hook.run : (http_response)()
 std.net  http_route.def fits(path: list<string>, into: http_exchange?) : bool
-std.net  http_route.handler : (http_exchange)()
+std.net  http_route.handler : (http_exchange)()?
 std.net  http_route.http_route(method: string, parts: list<string>)
 std.net  http_route.is_socket : bool
 std.net  http_route.method : string
 std.net  http_route.parts : list<string>
-std.net  http_route.socket_handler : (web_socket)()
+std.net  http_route.socket_handler : (web_socket)()?
 std.net  http_server.def DELETE(route: string, handler: (http_exchange)())
 std.net  http_server.def GET(route: string, handler: (http_exchange)())
 std.net  http_server.def PATCH(route: string, handler: (http_exchange)())
@@ -6699,12 +6347,213 @@ std.net  http_types.static def of_name(name: string) : string
 std.net  http_types.static def reason(status: _int64) : string
 std.net  interface connection
 std.net  interface http_engine
+std.net  interface mock_reply
+std.net  interface mock_socket_peer
+std.net  interface network_system
+std.net  interface open_datagrams
+std.net  interface open_socket
+std.net  mock_datagrams.def deliver(one: datagram)
+std.net  mock_datagrams.mock_datagrams(registry: mock_socket_registry, number: _int64)
+std.net  mock_datagrams.override def allow_broadcast()
+std.net  mock_datagrams.override def close()
+std.net  mock_datagrams.override def port() : _int64
+std.net  mock_datagrams.override def receive() : datagram
+std.net  mock_datagrams.override def send(host: string, port: _int64, data: _int8[]?) : _int64
+std.net  mock_datagrams.override def set_timeout(milliseconds: _int64)
+std.net  mock_everyone.mock_everyone(links: list<mock_reply>)
+std.net  mock_everyone.override def break_off()
+std.net  mock_everyone.override def hang_up()
+std.net  mock_everyone.override def say(data: _int8[], textual: bool)
+std.net  mock_http_exchange.mock_http_exchange(request: mock_http_request, respond: mock_http_response)
+std.net  mock_http_exchange.request : mock_http_request
+std.net  mock_http_exchange.respond : mock_http_response
+std.net  mock_http_outcome.body : _int8[]
+std.net  mock_http_outcome.dropped : bool
+std.net  mock_http_outcome.headers : http_headers
+std.net  mock_http_outcome.silent : bool
+std.net  mock_http_outcome.status : _int64
+std.net  mock_http_request.def body<t>() : t
+std.net  mock_http_request.def body_json() : json_value
+std.net  mock_http_request.def body_text() : string
+std.net  mock_http_request.def header(name: string) : string?
+std.net  mock_http_request.def method() : string
+std.net  mock_http_request.def number(name: string) : decimal
+std.net  mock_http_request.def path() : string
+std.net  mock_http_request.def path(name: string) : string
+std.net  mock_http_request.def query(name: string) : string?
+std.net  mock_http_request.def query_or(name: string, fallback: string) : string
+std.net  mock_http_request.mock_http_request(verb: string, where: string, asked: string, headers: http_headers, body: _int8[], names: list<string>, values: list<string>)
+std.net  mock_http_request.override def to_string() : string?
+std.net  mock_http_response.def bytes(data: _int8[]?, type: string)
+std.net  mock_http_response.def drop()
+std.net  mock_http_response.def header(name: string, value: string) : self
+std.net  mock_http_response.def json(source: object?)
+std.net  mock_http_response.def redirect(to: string)
+std.net  mock_http_response.def status(number: _int64) : self
+std.net  mock_http_response.def text(value: string)
+std.net  mock_http_response.def timeout()
+std.net  mock_http_response.mock_http_response(into: mock_http_outcome)
+std.net  mock_http_route.def capture(path: list<string>, names: list<string>, values: list<string>)
+std.net  mock_http_route.def fits(path: list<string>) : bool
+std.net  mock_http_route.handler : (mock_http_exchange)()?
+std.net  mock_http_route.method : string
+std.net  mock_http_route.mock_http_route(method: string, written: string)
+std.net  mock_http_route.parts : list<string>
+std.net  mock_http_route.static def parts_of(path: string) : list<string>
+std.net  mock_http_route.written : string
+std.net  mock_http_server.def DELETE(route: string, handler: (mock_http_exchange)())
+std.net  mock_http_server.def GET(route: string, handler: (mock_http_exchange)())
+std.net  mock_http_server.def PATCH(route: string, handler: (mock_http_exchange)())
+std.net  mock_http_server.def POST(route: string, handler: (mock_http_exchange)())
+std.net  mock_http_server.def PUT(route: string, handler: (mock_http_exchange)())
+std.net  mock_http_server.def socket(route: string) : mock_web_socket_server
+std.net  mock_http_server.mock_http_server(routes: list<mock_http_route>, sockets: mock_socket_registry, host: string, port: _int64, prefix: string)
+std.net  mock_network_hal.def last() : mock_http_request
+std.net  mock_network_hal.def offline() : self
+std.net  mock_network_hal.def online() : self
+std.net  mock_network_hal.def requests() : list<mock_http_request>
+std.net  mock_network_hal.def requests(route: string) : list<mock_http_request>
+std.net  mock_network_hal.def server(address: string) : mock_http_server
+std.net  mock_network_hal.def tcp(host: string, port: _int64) : mock_tcp_server
+std.net  mock_network_hal.def udp(host: string, port: _int64) : mock_udp_server
+std.net  mock_network_hal.override def connect(host: string, port: _int64) : open_socket
+std.net  mock_network_hal.override def datagrams(port: _int64, local_only: bool) : open_datagrams
+std.net  mock_network_hal.override def send(request: http_request) : http_response
+std.net  mock_reply.def break_off()
+std.net  mock_reply.def hang_up()
+std.net  mock_reply.def say(data: _int8[], textual: bool)
+std.net  mock_socket.MOST_WAIT : _int64
+std.net  mock_socket.mock_socket(peer: mock_socket_peer)
+std.net  mock_socket.override def break_off()
+std.net  mock_socket.override def close()
+std.net  mock_socket.override def hang_up()
+std.net  mock_socket.override def read(most: _int64) : _int8[]
+std.net  mock_socket.override def say(data: _int8[], textual: bool)
+std.net  mock_socket.override def set_timeout(milliseconds: _int64)
+std.net  mock_socket.override def system_handle() : _int64
+std.net  mock_socket.override def write(data: _int8[], count: _int64) : _int64
+std.net  mock_socket_exchange.mock_socket_exchange(request: mock_socket_request, respond: mock_socket_response)
+std.net  mock_socket_exchange.request : mock_socket_request
+std.net  mock_socket_exchange.respond : mock_socket_response
+std.net  mock_socket_handler.def call(sent: _int8[], to: mock_reply, from_port: _int64, opening: mock_http_request?)
+std.net  mock_socket_handler.mock_socket_handler(run: (mock_socket_exchange)())
+std.net  mock_socket_handler.run : (mock_socket_exchange)()
+std.net  mock_socket_peer.def gone(link: mock_socket)
+std.net  mock_socket_peer.def got(link: mock_socket, sent: _int8[])
+std.net  mock_socket_registry.def bound(port: _int64) : mock_datagrams?
+std.net  mock_socket_registry.def carry(from: mock_datagrams, host: string, port: _int64, data: _int8[]) : _int64
+std.net  mock_socket_registry.def connect(host: string, port: _int64) : open_socket
+std.net  mock_socket_registry.def datagrams(port: _int64, local_only: bool) : open_datagrams
+std.net  mock_socket_registry.def tcp(host: string, port: _int64) : mock_tcp_server
+std.net  mock_socket_registry.def udp(host: string, port: _int64) : mock_udp_server
+std.net  mock_socket_registry.def unbound(socket: mock_datagrams)
+std.net  mock_socket_registry.def web(host: string, port: _int64, prefix: string, route: string) : mock_web_socket_server
+std.net  mock_socket_registry.down : bool
+std.net  mock_socket_registry.static def is_this_machine(host: string) : bool
+std.net  mock_socket_request.def bytes() : _int8[]
+std.net  mock_socket_request.def header(name: string) : string?
+std.net  mock_socket_request.def path() : string
+std.net  mock_socket_request.def path(name: string) : string
+std.net  mock_socket_request.def port() : _int64
+std.net  mock_socket_request.def query(name: string) : string?
+std.net  mock_socket_request.def size() : _int64
+std.net  mock_socket_request.def text() : string
+std.net  mock_socket_request.mock_socket_request(data: _int8[], from_host: string, from_port: _int64, opening: mock_http_request?)
+std.net  mock_socket_response.def bytes(data: _int8[]?) : self
+std.net  mock_socket_response.def close()
+std.net  mock_socket_response.def drop()
+std.net  mock_socket_response.def text(value: string) : self
+std.net  mock_socket_response.mock_socket_response(to: mock_reply)
+std.net  mock_tcp_server.def connections() : _int64
+std.net  mock_tcp_server.def on_connect(handler: (mock_socket_exchange)())
+std.net  mock_tcp_server.def on_data(handler: (mock_socket_exchange)())
+std.net  mock_tcp_server.def on_line(handler: (mock_socket_exchange)())
+std.net  mock_tcp_server.def received() : _int8[]
+std.net  mock_tcp_server.def received_lines() : list<string>
+std.net  mock_tcp_server.def received_text() : string
+std.net  mock_tcp_server.def refuse() : self
+std.net  mock_tcp_server.mock_tcp_server(state: mock_tcp_state)
+std.net  mock_tcp_server.respond : mock_socket_response
+std.net  mock_tcp_state.all : byte_buffer
+std.net  mock_tcp_state.connected : mock_socket_handler?
+std.net  mock_tcp_state.data : mock_socket_handler?
+std.net  mock_tcp_state.def joined(link: mock_socket)
+std.net  mock_tcp_state.host : string
+std.net  mock_tcp_state.line : mock_socket_handler?
+std.net  mock_tcp_state.lines : list<string>
+std.net  mock_tcp_state.links : list<mock_reply>
+std.net  mock_tcp_state.mock_tcp_state(host: string, port: _int64)
+std.net  mock_tcp_state.override def gone(link: mock_socket)
+std.net  mock_tcp_state.override def got(link: mock_socket, sent: _int8[])
+std.net  mock_tcp_state.port : _int64
+std.net  mock_tcp_state.refused : bool
+std.net  mock_udp_reply.mock_udp_reply(to: mock_datagrams, host: string, port: _int64)
+std.net  mock_udp_reply.override def break_off()
+std.net  mock_udp_reply.override def hang_up()
+std.net  mock_udp_reply.override def say(data: _int8[], textual: bool)
+std.net  mock_udp_server.def on_datagram(handler: (mock_socket_exchange)())
+std.net  mock_udp_server.def received() : list<datagram>
+std.net  mock_udp_server.def to(port: _int64) : mock_socket_response
+std.net  mock_udp_server.mock_udp_server(state: mock_udp_state, registry: mock_socket_registry)
+std.net  mock_udp_state.got : list<datagram>
+std.net  mock_udp_state.handler : mock_socket_handler?
+std.net  mock_udp_state.host : string
+std.net  mock_udp_state.mock_udp_state(host: string, port: _int64)
+std.net  mock_udp_state.port : _int64
+std.net  mock_web_link.def attach(socket: mock_socket)
+std.net  mock_web_link.mock_web_link(candidates: list<mock_web_socket_state>, where: string)
+std.net  mock_web_link.override def break_off()
+std.net  mock_web_link.override def close()
+std.net  mock_web_link.override def gone(link: mock_socket)
+std.net  mock_web_link.override def got(link: mock_socket, sent: _int8[])
+std.net  mock_web_link.override def hang_up()
+std.net  mock_web_link.override def read(most: _int64) : _int8[]
+std.net  mock_web_link.override def say(data: _int8[], textual: bool)
+std.net  mock_web_link.override def write(data: _int8[], count: _int64) : _int64
+std.net  mock_web_socket_server.def connections() : _int64
+std.net  mock_web_socket_server.def on_connect(handler: (mock_socket_exchange)())
+std.net  mock_web_socket_server.def on_message(handler: (mock_socket_exchange)())
+std.net  mock_web_socket_server.def received() : list<web_message>
+std.net  mock_web_socket_server.mock_web_socket_server(state: mock_web_socket_state)
+std.net  mock_web_socket_server.respond : mock_socket_response
+std.net  mock_web_socket_state.connected : mock_socket_handler?
+std.net  mock_web_socket_state.got : list<web_message>
+std.net  mock_web_socket_state.host : string
+std.net  mock_web_socket_state.links : list<mock_reply>
+std.net  mock_web_socket_state.message : mock_socket_handler?
+std.net  mock_web_socket_state.mock_web_socket_state(host: string, port: _int64, prefix: string, written: string)
+std.net  mock_web_socket_state.port : _int64
+std.net  mock_web_socket_state.prefix : string
+std.net  mock_web_socket_state.route : mock_http_route
+std.net  network_hal.override def connect(host: string, port: _int64) : open_socket
+std.net  network_hal.override def datagrams(port: _int64, local_only: bool) : open_datagrams
+std.net  network_hal.override def send(asked: http_request) : http_response
+std.net  network_system.def connect(host: string, port: _int64) : open_socket
+std.net  network_system.def datagrams(port: _int64, local_only: bool) : open_datagrams
+std.net  open_datagrams.def allow_broadcast()
+std.net  open_datagrams.def close()
+std.net  open_datagrams.def port() : _int64
+std.net  open_datagrams.def receive() : datagram
+std.net  open_datagrams.def send(host: string, port: _int64, data: _int8[]?) : _int64
+std.net  open_datagrams.def set_timeout(milliseconds: _int64)
+std.net  open_socket.def close()
+std.net  open_socket.def read(most: _int64) : _int8[]
+std.net  open_socket.def set_timeout(milliseconds: _int64)
+std.net  open_socket.def system_handle() : _int64
+std.net  open_socket.def write(data: _int8[], count: _int64) : _int64
 std.net  socket_address.address : c_uint
 std.net  socket_address.c_bytes : _int64
 std.net  socket_address.family : c_ushort
 std.net  socket_address.port : c_ushort
 std.net  socket_address.zero : c_char[]
 std.net  socket_exception.public socket_exception(message : string?) -> base(message)
+std.net  socket_hal.override def close()
+std.net  socket_hal.override def read(most: _int64) : _int8[]
+std.net  socket_hal.override def set_timeout(milliseconds: _int64)
+std.net  socket_hal.override def system_handle() : _int64
+std.net  socket_hal.override def write(data: _int8[], count: _int64) : _int64
+std.net  socket_hal.socket_hal(handle: _int64)
+std.net  socket_hal.static def connect(host: string, port: _int64) : open_socket
 std.net  socket_system.NONE : _int64
 std.net  socket_system.static def address(host_address: _int64, port: _int64) : socket_address
 std.net  socket_system.static def address_of(host: string) : _int64
@@ -7038,23 +6887,37 @@ std.system  class args_exception
 std.system  class args_option
 std.system  class args_parser
 std.system  class environment
+std.system  class environment_hal
 std.system  class gc
 std.system  class gc_hook
 std.system  class gc_stats
 std.system  class logger
+std.system  class mock_environment_hal
+std.system  class mock_process_hal
+std.system  class mock_program
+std.system  class mock_signal_hal
 std.system  class platform_info
 std.system  class process
+std.system  class process_hal
+std.system  class program_result
 std.system  class rotating_log_file
+std.system  class signal_hal
 std.system  class signal_hook
 std.system  class signals
 std.system  class subprocess
 std.system  class windows_environment_clear
+std.system  component interruptions
+std.system  component other_programs
+std.system  component surroundings
 std.system  enum gc_mode
 std.system  environment.static def has(name: string) : bool
 std.system  environment.static def put(name: string, value: string)
 std.system  environment.static def remove(name: string)
 std.system  environment.static def value(name: string) : string?
 std.system  environment.static def value_or(name: string, otherwise: string) : string
+std.system  environment_hal.override def put(name: string, value: string) : bool
+std.system  environment_hal.override def remove(name: string)
+std.system  environment_hal.override def value(name: string) : string?
 std.system  gc.static def allocated_since_collection() : _int64
 std.system  gc.static def collect()
 std.system  gc.static def collect_young()
@@ -7084,6 +6947,9 @@ std.system  gc_stats.memory_in_use : _int64
 std.system  gc_stats.memory_limit : _int64
 std.system  gc_stats.mode : gc_mode
 std.system  gc_stats.total_pause : decimal
+std.system  interface program_runner
+std.system  interface signal_source
+std.system  interface system_environment
 std.system  logger.def add_console() : logger
 std.system  logger.def add_file(target: file) : logger
 std.system  logger.def add_rotating_file(path: string, most_bytes: decimal, keep: decimal) : logger
@@ -7119,6 +6985,38 @@ std.system  logger.logger(name: string)
 std.system  logger.static def format_time(mills: decimal) : string
 std.system  logger.static def level_name(which: decimal) : string
 std.system  logger.static def level_of(word: string) : decimal
+std.system  mock_environment_hal.def inherit() : self
+std.system  mock_environment_hal.def names() : list<string>
+std.system  mock_environment_hal.override def put(name: string, value: string) : bool
+std.system  mock_environment_hal.override def remove(name: string)
+std.system  mock_environment_hal.override def value(name: string) : string?
+std.system  mock_process_hal.def any_other() : mock_program
+std.system  mock_process_hal.def command(line: string) : mock_program
+std.system  mock_process_hal.def commands_starting(start: string) : mock_program
+std.system  mock_process_hal.def input_of(command: string) : string
+std.system  mock_process_hal.def ran() : list<string>
+std.system  mock_process_hal.def was_run(command: string) : bool
+std.system  mock_process_hal.override def execute(command: string) : decimal
+std.system  mock_process_hal.override def run(command: string, input: string, has_input: bool, merged: bool) : program_result
+std.system  mock_process_hal.override def starts_live_programs() : bool
+std.system  mock_program.by_its_start : bool
+std.system  mock_program.code : decimal
+std.system  mock_program.command : string
+std.system  mock_program.def exits(exit_code: decimal) : self
+std.system  mock_program.def fits(asked: string) : bool
+std.system  mock_program.def prints(text: string) : self
+std.system  mock_program.def prints_error(text: string) : self
+std.system  mock_program.err : string
+std.system  mock_program.mock_program(command: string, by_its_start: bool)
+std.system  mock_program.out : string
+std.system  mock_signal_hal.def hangup() : self
+std.system  mock_signal_hal.def hangup_hooks() : _int64
+std.system  mock_signal_hal.def interrupt() : self
+std.system  mock_signal_hal.def interrupt_hooks() : _int64
+std.system  mock_signal_hal.def terminate() : self
+std.system  mock_signal_hal.def terminate_hooks() : _int64
+std.system  mock_signal_hal.override def add(which: _int64, hook: ()())
+std.system  mock_signal_hal.override def forget()
 std.system  platform_info.static def app_name() : string
 std.system  platform_info.static def app_version() : string
 std.system  platform_info.static def current_directory() : string
@@ -7153,16 +7051,34 @@ std.system  process.static def quote(argument: string) : string
 std.system  process.static def run(command: string) : process
 std.system  process.static def run_merged(command: string) : process
 std.system  process.static def run_with_input(command: string, input: string) : process
+std.system  process_hal.override def execute(command: string) : decimal
+std.system  process_hal.override def run(command: string, input: string, has_input: bool, merged: bool) : program_result
+std.system  process_hal.override def starts_live_programs() : bool
+std.system  program_result.code : decimal
+std.system  program_result.errors : string
+std.system  program_result.output : string
+std.system  program_runner.def execute(command: string) : decimal
+std.system  program_runner.def run(command: string, input: string, has_input: bool, merged: bool) : program_result
+std.system  program_runner.def starts_live_programs() : bool
 std.system  rotating_log_file.def close()
 std.system  rotating_log_file.def flush()
 std.system  rotating_log_file.def write_line(line: string, flush_now: bool)
 std.system  rotating_log_file.rotating_log_file(path: string, most: decimal, keep: decimal)
+std.system  signal_hal.override def add(which: _int64, hook: ()())
+std.system  signal_hal.override def forget()
 std.system  signal_hook.def run()
 std.system  signal_hook.signal_hook(work: ()())
+std.system  signal_source.def add(which: _int64, hook: ()())
+std.system  signal_source.def forget()
+std.system  signals.HANGUP : _int64
+std.system  signals.INTERRUPT : _int64
+std.system  signals.TERMINATE : _int64
 std.system  signals.static def forget_hooks()
+std.system  signals.static def listen(which: _int64, hook: ()())
 std.system  signals.static def on_hangup(hook: ()())
 std.system  signals.static def on_interrupt(hook: ()())
 std.system  signals.static def on_terminate(hook: ()())
+std.system  signals.static def stop_listening()
 std.system  subprocess.def close()
 std.system  subprocess.def close_input()
 std.system  subprocess.def command() : string
@@ -7182,10 +7098,15 @@ std.system  subprocess.def write(data: _int8[]) : subprocess
 std.system  subprocess.def write_text(text: string) : subprocess
 std.system  subprocess.static def run(program: string, arguments: string[]) : subprocess
 std.system  subprocess.static def run(program: string, arguments: string[], merge_errors: bool) : subprocess
+std.system  subprocess.static def run(program: string, arguments: string[], vm_options: string[]) : subprocess
+std.system  subprocess.static def run(program: string, arguments: string[], vm_options: string[], merge_errors: bool) : subprocess
 std.system  subprocess.static def start(command: string) : subprocess
 std.system  subprocess.static def start(command: string, merge_errors: bool) : subprocess
 std.system  subprocess.static def start_program(program: string, arguments: string[]) : subprocess
 std.system  subprocess.static def start_program(program: string, arguments: string[], merge_errors: bool) : subprocess
+std.system  system_environment.def put(name: string, value: string) : bool
+std.system  system_environment.def remove(name: string)
+std.system  system_environment.def value(name: string) : string?
 std.testing  call_check.call_check(call: mock_call)
 std.testing  call_check.def at_least(count: _int64)
 std.testing  call_check.def never()
@@ -7204,6 +7125,7 @@ std.testing  class mock_recorder
 std.testing  class mock_stub
 std.testing  class number_check
 std.testing  class stubbing
+std.testing  class subject_parts
 std.testing  class test_failure
 std.testing  class test_run
 std.testing  class test_skipped
@@ -7212,30 +7134,59 @@ std.testing  def after_each(step: ()())
 std.testing  def any_number() : decimal
 std.testing  def any_text() : string
 std.testing  def before_each(step: ()())
+std.testing  def expect(condition: bool)
+std.testing  def expect(condition: bool, what: string)
 std.testing  def expect(value: decimal) : number_check
 std.testing  def expect(value: string) : text_check
-std.testing  def expect_false(condition: decimal)
+std.testing  def expect_compared(left: _int64, right: _int64, operation: _int64)
+std.testing  def expect_compared(left: _uint64, right: _uint64, operation: _int64)
+std.testing  def expect_compared(left: bool, right: bool, operation: _int64)
+std.testing  def expect_compared(left: decimal, right: decimal, operation: _int64)
+std.testing  def expect_compared(left: string, right: string?, operation: _int64)
+std.testing  def expect_false(condition: bool)
+std.testing  def expect_false(condition: bool, what: string)
 std.testing  def expect_not_null(value: object?)
 std.testing  def expect_null(value: object?)
 std.testing  def expect_same(first: object?, second: object?)
 std.testing  def expect_throws<e>(body: ()())
-std.testing  def expect_true(condition: decimal)
+std.testing  def expect_true(condition: bool)
 std.testing  def fail_test(why: string)
 std.testing  def finish_tests()
 std.testing  def finish_tests(name: string)
 std.testing  def given(block: ()()) : stubbing
+std.testing  def mocked<t>(subject: object) : t
+std.testing  def mocked<t>(subject: object, field: string) : t
+std.testing  def note(what: string, value: _int64)
+std.testing  def note(what: string, value: bool)
+std.testing  def note(what: string, value: decimal)
+std.testing  def note(what: string, value: string)
+std.testing  def note(words: string)
 std.testing  def provide<t>(make: ()(t))
 std.testing  def show_only_failures()
 std.testing  def skip_test(why: string)
 std.testing  def test(name: string, body: ()())
+std.testing  def test_environment() : mock_environment_hal
+std.testing  def test_files() : mock_disk_hal
+std.testing  def test_network() : mock_network_hal
+std.testing  def test_programs() : mock_process_hal
+std.testing  def test_random() : mock_random_hal
+std.testing  def test_random(value: decimal) : mock_random_hal
+std.testing  def test_random(values: _int32[]) : mock_random_hal
+std.testing  def test_random(values: _int64[]) : mock_random_hal
+std.testing  def test_random(values: decimal[]) : mock_random_hal
+std.testing  def test_signals() : mock_signal_hal
+std.testing  def test_time() : mock_time_hal
+std.testing  def test_time(millis: decimal) : mock_time_hal
 std.testing  def tests(name: string, body: ()())
 std.testing  def verify(block: ()()) : call_check
 std.testing  def verify(on: mock, function: string) : call_check
 std.testing  def verify_nothing_else(stand_in: object)
 std.testing  def verify_order(block: ()()) : call_order
+std.testing  interface mock_holder
 std.testing  mock.def add_stub(stub: mock_stub)
 std.testing  mock.def answer(function: string) : object
 std.testing  mock.def answer(function: string, argument: object?) : object
+std.testing  mock.def answer_as<t>(function: string, found: object) : t
 std.testing  mock.def called(function: string)
 std.testing  mock.def called(function: string, argument: object?)
 std.testing  mock.def count_fitting(wanted: mock_stub) : _int64
@@ -7246,22 +7197,42 @@ std.testing  mock.def last_argument(function: string) : object?
 std.testing  mock.def mock_call(function: string, args: mock_args) : object?
 std.testing  mock.def mock_missing(function: string, gives: string)
 std.testing  mock.def mock_number(function: string, args: mock_args) : decimal
+std.testing  mock.def mock_object(function: string, args: mock_args) : object
+std.testing  mock.def mock_text(function: string, args: mock_args) : string
+std.testing  mock.def mock_truth(function: string, args: mock_args) : bool
+std.testing  mock.def mock_whole(function: string, args: mock_args) : _int64
 std.testing  mock.def number_in(function: string, found: object) : decimal
 std.testing  mock.def story() : string
 std.testing  mock.def times_called(function: string) : _int64
+std.testing  mock.def truth_in(function: string, found: object) : bool
 std.testing  mock.def unchecked_story() : string
+std.testing  mock.def whole_in(function: string, found: object) : _int64
 std.testing  mock.mock()
+std.testing  mock.override def mock_held() : mock
 std.testing  mock_arg.def accepts(real: mock_arg) : bool
+std.testing  mock_arg.def may_be_any_number() : bool
 std.testing  mock_arg.def words() : string
+std.testing  mock_arg.is_any_number : _int64
 std.testing  mock_arg.is_number : _int64
+std.testing  mock_arg.is_truth : _int64
+std.testing  mock_arg.is_whole : _int64
 std.testing  mock_arg.mock_arg(as_number: _int64, value: decimal, other: object?)
+std.testing  mock_arg.mock_arg(value: _int64)
+std.testing  mock_arg.mock_arg(value: bool)
 std.testing  mock_arg.number : decimal
 std.testing  mock_arg.thing : object?
+std.testing  mock_arg.whole : _int64
 std.testing  mock_args.def count() : _int64
 std.testing  mock_args.def first() : object?
 std.testing  mock_args.def fits(wanted: mock_args) : bool
+std.testing  mock_args.def mark_any_numbers(written: _int64, call: string)
+std.testing  mock_args.def number(value: _int64) : mock_args
 std.testing  mock_args.def number(value: decimal) : mock_args
+std.testing  mock_args.def thing(value: _int64?) : mock_args
+std.testing  mock_args.def thing(value: bool?) : mock_args
+std.testing  mock_args.def thing(value: decimal?) : mock_args
 std.testing  mock_args.def thing(value: object?) : mock_args
+std.testing  mock_args.def truth(value: bool) : mock_args
 std.testing  mock_args.def words() : string
 std.testing  mock_call.args : mock_args
 std.testing  mock_call.checked : _int64
@@ -7270,12 +7241,18 @@ std.testing  mock_call.function : string
 std.testing  mock_call.mock_call(on: mock, name: string, given_args: mock_args)
 std.testing  mock_call.number : _int64
 std.testing  mock_call.owner : mock
+std.testing  mock_holder.def mock_held() : mock
 std.testing  mock_noted.mock_noted() -> base("")
 std.testing  mock_recorder.ANY_NUMBER : decimal
+std.testing  mock_recorder.any_numbers : _int64
 std.testing  mock_recorder.any_text_mark : string
 std.testing  mock_recorder.made : _int64
 std.testing  mock_recorder.noted : list<mock_call>
 std.testing  mock_recorder.noting : _int64
+std.testing  mock_recorder.noting_on : thread?
+std.testing  mock_recorder.static def is_noting() : bool
+std.testing  mock_recorder.static def next_number() : _int64
+std.testing  mock_recorder.static def note_any_number()
 std.testing  mock_recorder.static def the_call_of(block: ()(), word: string) : mock_call
 std.testing  mock_stub.any_arguments : _int64
 std.testing  mock_stub.def fits(real: mock_call) : bool
@@ -7293,16 +7270,29 @@ std.testing  number_check.def should_be_between(low: decimal, high: decimal)
 std.testing  number_check.def should_be_near(wanted: decimal, slack: decimal)
 std.testing  number_check.def should_not_be(unwanted: decimal)
 std.testing  number_check.number_check(actual: decimal)
+std.testing  stubbing.def returns(value: _int64)
 std.testing  stubbing.def returns(value: _int8[])
+std.testing  stubbing.def returns(value: bool)
 std.testing  stubbing.def returns(value: decimal)
 std.testing  stubbing.def returns(value: object?)
 std.testing  stubbing.def returns(value: string)
 std.testing  stubbing.def throws(problem: throwable)
 std.testing  stubbing.def with_any_arguments() : stubbing
 std.testing  stubbing.stubbing(call: mock_call)
+std.testing  subject_parts.def belongs_to(subject: object)
+std.testing  subject_parts.def count() : _int64
+std.testing  subject_parts.def field_at(index: _int64) : string
+std.testing  subject_parts.def mock_at(index: _int64) : object
+std.testing  subject_parts.def put(field: string, stand_in: object)
+std.testing  subject_parts.static def begin() : subject_parts
+std.testing  subject_parts.static def end(parts: subject_parts)
+std.testing  subject_parts.static def forget()
+std.testing  subject_parts.static def of(subject: object) : subject_parts?
+std.testing  subject_parts.static def take(field: string, asker: object) : object?
 std.testing  test_failure.test_failure(message: string) -> base(message)
 std.testing  test_run.static def add_after(step: ()())
 std.testing  test_run.static def add_before(step: ()())
+std.testing  test_run.static def add_note(words: string)
 std.testing  test_run.static def count() : _int64
 std.testing  test_run.static def group(name: string, body: ()())
 std.testing  test_run.static def in_a_test() : bool
@@ -7797,6 +7787,8 @@ std.time  date_time.static def of(day: date, at: time_of_day): date_time
 std.time  date_time.static def of(year: decimal, month_number: decimal, day: decimal, hour: decimal, minute: decimal): date_time
 std.time  date_time.static def of(year: decimal, month_number: decimal, day: decimal, hour: decimal, minute: decimal, second: decimal): date_time
 std.time  date_time.static def of(year: decimal, month_number: decimal, day: decimal, hour: decimal, minute: decimal, second: decimal, nano: decimal): date_time
+std.time  date_time.static def of_epoch_milli(epoch_milli: decimal): date_time
+std.time  date_time.static def of_epoch_milli(epoch_milli: decimal, offset: zone_offset): date_time
 std.time  date_time.static def of_epoch_second(epoch_second: decimal, nano: decimal, offset: zone_offset): date_time
 std.time  date_time.static def of_instant(moment: instant, offset: zone_offset): date_time
 std.time  date_time.static def parse(text: string): date_time
@@ -8314,6 +8306,7 @@ std.util  class bit_flags
 std.util  class comparator<T>
 std.util  class comparators
 std.util  class counter
+std.util  class data_size
 std.util  class either<L, R>
 std.util  class hashing
 std.util  class id_generator
@@ -8358,6 +8351,60 @@ std.util  counter.def next(): decimal
 std.util  counter.def reset()
 std.util  counter.override def to_string(): string?
 std.util  counter.value : decimal
+std.util  data_size.data_size()
+std.util  data_size.data_size(bytes: decimal)
+std.util  data_size.def add(other: data_size) : self
+std.util  data_size.def bytes() : decimal
+std.util  data_size.def compare_to(other: data_size) : decimal
+std.util  data_size.def copy() : data_size
+std.util  data_size.def exabytes() : decimal
+std.util  data_size.def gigabytes() : decimal
+std.util  data_size.def holds(other: data_size) : bool
+std.util  data_size.def is_negative() : bool
+std.util  data_size.def is_zero() : bool
+std.util  data_size.def kilobytes() : decimal
+std.util  data_size.def megabytes() : decimal
+std.util  data_size.def multiply(factor: decimal) : self
+std.util  data_size.def operator!=(other: data_size) : bool
+std.util  data_size.def operator*(factor: decimal) : data_size
+std.util  data_size.def operator+(other: data_size) : data_size
+std.util  data_size.def operator-(other: data_size) : data_size
+std.util  data_size.def operator/(divisor: decimal) : data_size
+std.util  data_size.def operator<(other: data_size) : bool
+std.util  data_size.def operator<=(other: data_size) : bool
+std.util  data_size.def operator==(other: data_size) : bool
+std.util  data_size.def operator>(other: data_size) : bool
+std.util  data_size.def operator>=(other: data_size) : bool
+std.util  data_size.def petabytes() : decimal
+std.util  data_size.def set_bytes(count: decimal) : self
+std.util  data_size.def set_exabytes(count: decimal) : self
+std.util  data_size.def set_gigabytes(count: decimal) : self
+std.util  data_size.def set_kilobytes(count: decimal) : self
+std.util  data_size.def set_megabytes(count: decimal) : self
+std.util  data_size.def set_petabytes(count: decimal) : self
+std.util  data_size.def set_terabytes(count: decimal) : self
+std.util  data_size.def set_to(other: data_size) : self
+std.util  data_size.def set_yottabytes(count: decimal) : self
+std.util  data_size.def set_zettabytes(count: decimal) : self
+std.util  data_size.def subtract(other: data_size) : self
+std.util  data_size.def terabytes() : decimal
+std.util  data_size.def text(places: int) : string
+std.util  data_size.def yottabytes() : decimal
+std.util  data_size.def zettabytes() : decimal
+std.util  data_size.override def hash() : int
+std.util  data_size.override def to_string() : string?
+std.util  data_size.static def of_bytes(count: decimal) : data_size
+std.util  data_size.static def of_exabytes(count: decimal) : data_size
+std.util  data_size.static def of_gigabytes(count: decimal) : data_size
+std.util  data_size.static def of_kilobytes(count: decimal) : data_size
+std.util  data_size.static def of_megabytes(count: decimal) : data_size
+std.util  data_size.static def of_petabytes(count: decimal) : data_size
+std.util  data_size.static def of_terabytes(count: decimal) : data_size
+std.util  data_size.static def of_yottabytes(count: decimal) : data_size
+std.util  data_size.static def of_zettabytes(count: decimal) : data_size
+std.util  data_size.static def parse(text: string) : data_size
+std.util  data_size.static def parse_or_null(text: string) : data_size?
+std.util  data_size.step : decimal
 std.util  either.def if_left(action: (L)())
 std.util  either.def if_right(action: (R)())
 std.util  either.def is_left(): bool

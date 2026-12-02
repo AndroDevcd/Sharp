@@ -10,20 +10,21 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=a6ed62c5">
+<link rel="stylesheet" href="../site.css?v=bc99383f">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo.png?v=a6ed62c5" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=a6ed62c5" alt="Sharp" height="40"></a>
-    <span class="version">0.5.14</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=bc99383f" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=bc99383f" alt="Sharp" height="40"></a>
+    <span class="version">0.6.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
       <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
       <a href="../gui.html">GUI</a>
-      <a href="../debugger.html">Debugger</a>
+      <a href="../tools.html">Tools</a>
       <a href="../performance.html">Performance</a>
       <a href="../install.html">Download</a>
       <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
@@ -74,621 +75,113 @@
 <a class="modcard" href="std.io.coroutines.sync.html"><b>std.io.coroutines.sync</b><span>2 types, 16 functions</span><span class="names">mutex, semaphore</span></a>
 <a class="modcard" href="std.io.fiber.html"><b>std.io.fiber</b><span>5 types, 41 functions</span><span class="names">fiber, fiber_state, lock_stripes, wait_queue, waiter</span></a>
 </div>
-<p class="contents"><a href="#atomic">atomic</a> <a href="#atomic_counter">atomic_counter</a> <a href="#atomic_ref">atomic_ref</a> <a href="#binary_reader">binary_reader</a> <a href="#binary_writer">binary_writer</a> <a href="#buffered_reader">buffered_reader</a> <a href="#buffered_writer">buffered_writer</a> <a href="#byte_buffer">byte_buffer</a> <a href="#char_buffer">char_buffer</a> <a href="#console_writer">console_writer</a> <a href="#directory_listing">directory_listing</a> <a href="#directory_walker">directory_walker</a> <a href="#file">file</a> <a href="#file_change">file_change</a> <a href="#file_natives">file_natives</a> <a href="#file_reader">file_reader</a> <a href="#file_stream">file_stream</a> <a href="#file_utils">file_utils</a> <a href="#file_writer">file_writer</a> <a href="#folder_watch_filter">folder_watch_filter</a> <a href="#folder_watcher">folder_watcher</a> <a href="#io_strings">io_strings</a> <a href="#path">path</a> <a href="#string_text_reader">string_text_reader</a> <a href="#string_writer">string_writer</a> <a href="#temp_files">temp_files</a> <a href="#text_reader">text_reader</a> <a href="#text_writer">text_writer</a> <a href="#thread">thread</a> <a href="#thread_group">thread_group</a> <a href="#thread_priority">thread_priority</a> <a href="#thread_result">thread_result</a> <a href="#uncaught_exception_handler">uncaught_exception_handler</a> <a href="#functions">functions</a></p>
-<section class="type" id="atomic">
-<h2><span class="kind">class</span> atomic&lt;t base base_number&lt;t&gt;</h2>
-<p class="meta"><code>&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/atomic.sharp">source</a></p>
-
+<p class="contents"><a href="#atomic_bool">atomic_bool</a> <a href="#atomic_decimal">atomic_decimal</a> <a href="#atomic_int">atomic_int</a> <a href="#atomic_ref">atomic_ref</a> <a href="#binary_reader">binary_reader</a> <a href="#binary_writer">binary_writer</a> <a href="#buffered_reader">buffered_reader</a> <a href="#buffered_writer">buffered_writer</a> <a href="#byte_buffer">byte_buffer</a> <a href="#char_buffer">char_buffer</a> <a href="#console_writer">console_writer</a> <a href="#directory_listing">directory_listing</a> <a href="#directory_walker">directory_walker</a> <a href="#disk_hal">disk_hal</a> <a href="#disk_stream_hal">disk_stream_hal</a> <a href="#file">file</a> <a href="#file_change">file_change</a> <a href="#file_natives">file_natives</a> <a href="#file_reader">file_reader</a> <a href="#file_stream">file_stream</a> <a href="#file_system">file_system</a> <a href="#file_utils">file_utils</a> <a href="#file_writer">file_writer</a> <a href="#folder_watch_filter">folder_watch_filter</a> <a href="#folder_watcher">folder_watcher</a> <a href="#io_strings">io_strings</a> <a href="#mock_disk_hal">mock_disk_hal</a> <a href="#mock_disk_stream_hal">mock_disk_stream_hal</a> <a href="#open_file">open_file</a> <a href="#path">path</a> <a href="#storage">storage</a> <a href="#string_text_reader">string_text_reader</a> <a href="#string_writer">string_writer</a> <a href="#temp_files">temp_files</a> <a href="#text_reader">text_reader</a> <a href="#text_writer">text_writer</a> <a href="#thread">thread</a> <a href="#thread_group">thread_group</a> <a href="#thread_priority">thread_priority</a> <a href="#thread_result">thread_result</a> <a href="#uncaught_exception_handler">uncaught_exception_handler</a> <a href="#functions">functions</a></p>
+<section class="type" id="atomic_bool">
+<h2><span class="kind">class</span> atomic_bool</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/atomic.sharp">source</a></p>
+<p>TRUE OR FALSE, for many threads at once (the top of this file says all of it)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="atomic.atomic"><div class="sig"><b>atomic</b>(initial_val : t)</div></div>
-<div class="fn" id="atomic.operator_"><div class="sig">def <b>operator!</b>() : bool</div></div>
-<div class="fn" id="atomic.operator_-2"><div class="sig">def <b>operator!=</b>(num : atomic&lt;t&gt;) : bool</div></div>
-<div class="fn" id="atomic.operator_-3"><div class="sig">def <b>operator!=</b>(num : ulong) : bool</div></div>
-<div class="fn" id="atomic.operator_-4"><div class="sig">def <b>operator!=</b>(num : long) : bool</div></div>
-<div class="fn" id="atomic.operator_-5"><div class="sig">def <b>operator!=</b>(num : uint) : bool</div></div>
-<div class="fn" id="atomic.operator_-6"><div class="sig">def <b>operator!=</b>(num : int) : bool</div></div>
-<div class="fn" id="atomic.operator_-7"><div class="sig">def <b>operator!=</b>(num : ushort) : bool</div></div>
-<div class="fn" id="atomic.operator_-8"><div class="sig">def <b>operator!=</b>(num : short) : bool</div></div>
-<div class="fn" id="atomic.operator_-9"><div class="sig">def <b>operator!=</b>(num : byte) : bool</div></div>
-<div class="fn" id="atomic.operator_-10"><div class="sig">def <b>operator!=</b>(num : uchar) : bool</div></div>
-<div class="fn" id="atomic.operator_-11"><div class="sig">def <b>operator!=</b>(num : char) : bool</div></div>
-<div class="fn" id="atomic.operator_-12"><div class="sig">def <b>operator!=</b>(num : double) : bool</div></div>
-<div class="fn" id="atomic.operator_-13"><div class="sig">def <b>operator!=</b>(num : _uint8) : bool</div></div>
-<div class="fn" id="atomic.operator_-14"><div class="sig">def <b>operator!=</b>(num : _uint16) : bool</div></div>
-<div class="fn" id="atomic.operator_-15"><div class="sig">def <b>operator!=</b>(num : _uint32) : bool</div></div>
-<div class="fn" id="atomic.operator_-16"><div class="sig">def <b>operator!=</b>(num : _uint64) : bool</div></div>
-<div class="fn" id="atomic.operator_-17"><div class="sig">def <b>operator!=</b>(num : _int8) : bool</div></div>
-<div class="fn" id="atomic.operator_-18"><div class="sig">def <b>operator!=</b>(num : _int16) : bool</div></div>
-<div class="fn" id="atomic.operator_-19"><div class="sig">def <b>operator!=</b>(num : _int32) : bool</div></div>
-<div class="fn" id="atomic.operator_-20"><div class="sig">def <b>operator!=</b>(num : _int64) : bool</div></div>
-<div class="fn" id="atomic.operator_-21"><div class="sig">def <b>operator!=</b>(num : decimal) : bool</div></div>
-<div class="fn" id="atomic.operator_-22"><div class="sig">def <b>operator%</b>(num : atomic&lt;t&gt;) : t</div></div>
-<div class="fn" id="atomic.operator_-23"><div class="sig">def <b>operator%</b>(num : ulong) : t</div></div>
-<div class="fn" id="atomic.operator_-24"><div class="sig">def <b>operator%</b>(num : long) : t</div></div>
-<div class="fn" id="atomic.operator_-25"><div class="sig">def <b>operator%</b>(num : uint) : t</div></div>
-<div class="fn" id="atomic.operator_-26"><div class="sig">def <b>operator%</b>(num : int) : t</div></div>
-<div class="fn" id="atomic.operator_-27"><div class="sig">def <b>operator%</b>(num : ushort) : t</div></div>
-<div class="fn" id="atomic.operator_-28"><div class="sig">def <b>operator%</b>(num : short) : t</div></div>
-<div class="fn" id="atomic.operator_-29"><div class="sig">def <b>operator%</b>(num : byte) : t</div></div>
-<div class="fn" id="atomic.operator_-30"><div class="sig">def <b>operator%</b>(num : uchar) : t</div></div>
-<div class="fn" id="atomic.operator_-31"><div class="sig">def <b>operator%</b>(num : char) : t</div></div>
-<div class="fn" id="atomic.operator_-32"><div class="sig">def <b>operator%</b>(num : double) : t</div></div>
-<div class="fn" id="atomic.operator_-33"><div class="sig">def <b>operator%</b>(num : _uint8) : t</div></div>
-<div class="fn" id="atomic.operator_-34"><div class="sig">def <b>operator%</b>(num : _uint16) : t</div></div>
-<div class="fn" id="atomic.operator_-35"><div class="sig">def <b>operator%</b>(num : _uint32) : t</div></div>
-<div class="fn" id="atomic.operator_-36"><div class="sig">def <b>operator%</b>(num : _uint64) : t</div></div>
-<div class="fn" id="atomic.operator_-37"><div class="sig">def <b>operator%</b>(num : _int8) : t</div></div>
-<div class="fn" id="atomic.operator_-38"><div class="sig">def <b>operator%</b>(num : _int16) : t</div></div>
-<div class="fn" id="atomic.operator_-39"><div class="sig">def <b>operator%</b>(num : _int32) : t</div></div>
-<div class="fn" id="atomic.operator_-40"><div class="sig">def <b>operator%</b>(num : _int64) : t</div></div>
-<div class="fn" id="atomic.operator_-41"><div class="sig">def <b>operator%</b>(num : decimal) : t</div></div>
-<div class="fn" id="atomic.operator_-42"><div class="sig">def <b>operator%=</b>(num : atomic&lt;t&gt;) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-43"><div class="sig">def <b>operator%=</b>(num : ulong) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-44"><div class="sig">def <b>operator%=</b>(num : long) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-45"><div class="sig">def <b>operator%=</b>(num : uint) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-46"><div class="sig">def <b>operator%=</b>(num : int) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-47"><div class="sig">def <b>operator%=</b>(num : ushort) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-48"><div class="sig">def <b>operator%=</b>(num : short) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-49"><div class="sig">def <b>operator%=</b>(num : byte) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-50"><div class="sig">def <b>operator%=</b>(num : uchar) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-51"><div class="sig">def <b>operator%=</b>(num : char) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-52"><div class="sig">def <b>operator%=</b>(num : double) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-53"><div class="sig">def <b>operator%=</b>(num : _uint8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-54"><div class="sig">def <b>operator%=</b>(num : _uint16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-55"><div class="sig">def <b>operator%=</b>(num : _uint32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-56"><div class="sig">def <b>operator%=</b>(num : _uint64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-57"><div class="sig">def <b>operator%=</b>(num : _int8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-58"><div class="sig">def <b>operator%=</b>(num : _int16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-59"><div class="sig">def <b>operator%=</b>(num : _int32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-60"><div class="sig">def <b>operator%=</b>(num : _int64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-61"><div class="sig">def <b>operator%=</b>(num : decimal) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-62"><div class="sig">def <b>operator&amp;</b>(num : atomic&lt;t&gt;) : t</div></div>
-<div class="fn" id="atomic.operator_-63"><div class="sig">def <b>operator&amp;</b>(num : ulong) : t</div></div>
-<div class="fn" id="atomic.operator_-64"><div class="sig">def <b>operator&amp;</b>(num : long) : t</div></div>
-<div class="fn" id="atomic.operator_-65"><div class="sig">def <b>operator&amp;</b>(num : uint) : t</div></div>
-<div class="fn" id="atomic.operator_-66"><div class="sig">def <b>operator&amp;</b>(num : int) : t</div></div>
-<div class="fn" id="atomic.operator_-67"><div class="sig">def <b>operator&amp;</b>(num : ushort) : t</div></div>
-<div class="fn" id="atomic.operator_-68"><div class="sig">def <b>operator&amp;</b>(num : short) : t</div></div>
-<div class="fn" id="atomic.operator_-69"><div class="sig">def <b>operator&amp;</b>(num : byte) : t</div></div>
-<div class="fn" id="atomic.operator_-70"><div class="sig">def <b>operator&amp;</b>(num : uchar) : t</div></div>
-<div class="fn" id="atomic.operator_-71"><div class="sig">def <b>operator&amp;</b>(num : char) : t</div></div>
-<div class="fn" id="atomic.operator_-72"><div class="sig">def <b>operator&amp;</b>(num : double) : t</div></div>
-<div class="fn" id="atomic.operator_-73"><div class="sig">def <b>operator&amp;</b>(num : _uint8) : t</div></div>
-<div class="fn" id="atomic.operator_-74"><div class="sig">def <b>operator&amp;</b>(num : _uint16) : t</div></div>
-<div class="fn" id="atomic.operator_-75"><div class="sig">def <b>operator&amp;</b>(num : _uint32) : t</div></div>
-<div class="fn" id="atomic.operator_-76"><div class="sig">def <b>operator&amp;</b>(num : _uint64) : t</div></div>
-<div class="fn" id="atomic.operator_-77"><div class="sig">def <b>operator&amp;</b>(num : _int8) : t</div></div>
-<div class="fn" id="atomic.operator_-78"><div class="sig">def <b>operator&amp;</b>(num : _int16) : t</div></div>
-<div class="fn" id="atomic.operator_-79"><div class="sig">def <b>operator&amp;</b>(num : _int32) : t</div></div>
-<div class="fn" id="atomic.operator_-80"><div class="sig">def <b>operator&amp;</b>(num : _int64) : t</div></div>
-<div class="fn" id="atomic.operator_-81"><div class="sig">def <b>operator&amp;</b>(num : decimal) : t</div></div>
-<div class="fn" id="atomic.operator_-82"><div class="sig">def <b>operator&amp;&amp;</b>(num : atomic&lt;t&gt;) : bool</div></div>
-<div class="fn" id="atomic.operator_-83"><div class="sig">def <b>operator&amp;&amp;</b>(num : ulong) : bool</div></div>
-<div class="fn" id="atomic.operator_-84"><div class="sig">def <b>operator&amp;&amp;</b>(num : long) : bool</div></div>
-<div class="fn" id="atomic.operator_-85"><div class="sig">def <b>operator&amp;&amp;</b>(num : uint) : bool</div></div>
-<div class="fn" id="atomic.operator_-86"><div class="sig">def <b>operator&amp;&amp;</b>(num : int) : bool</div></div>
-<div class="fn" id="atomic.operator_-87"><div class="sig">def <b>operator&amp;&amp;</b>(num : ushort) : bool</div></div>
-<div class="fn" id="atomic.operator_-88"><div class="sig">def <b>operator&amp;&amp;</b>(num : short) : bool</div></div>
-<div class="fn" id="atomic.operator_-89"><div class="sig">def <b>operator&amp;&amp;</b>(num : byte) : bool</div></div>
-<div class="fn" id="atomic.operator_-90"><div class="sig">def <b>operator&amp;&amp;</b>(num : uchar) : bool</div></div>
-<div class="fn" id="atomic.operator_-91"><div class="sig">def <b>operator&amp;&amp;</b>(num : char) : bool</div></div>
-<div class="fn" id="atomic.operator_-92"><div class="sig">def <b>operator&amp;&amp;</b>(num : double) : bool</div></div>
-<div class="fn" id="atomic.operator_-93"><div class="sig">def <b>operator&amp;&amp;</b>(num : _uint8) : bool</div></div>
-<div class="fn" id="atomic.operator_-94"><div class="sig">def <b>operator&amp;&amp;</b>(num : _uint16) : bool</div></div>
-<div class="fn" id="atomic.operator_-95"><div class="sig">def <b>operator&amp;&amp;</b>(num : _uint32) : bool</div></div>
-<div class="fn" id="atomic.operator_-96"><div class="sig">def <b>operator&amp;&amp;</b>(num : _uint64) : bool</div></div>
-<div class="fn" id="atomic.operator_-97"><div class="sig">def <b>operator&amp;&amp;</b>(num : _int8) : bool</div></div>
-<div class="fn" id="atomic.operator_-98"><div class="sig">def <b>operator&amp;&amp;</b>(num : _int16) : bool</div></div>
-<div class="fn" id="atomic.operator_-99"><div class="sig">def <b>operator&amp;&amp;</b>(num : _int32) : bool</div></div>
-<div class="fn" id="atomic.operator_-100"><div class="sig">def <b>operator&amp;&amp;</b>(num : _int64) : bool</div></div>
-<div class="fn" id="atomic.operator_-101"><div class="sig">def <b>operator&amp;&amp;</b>(num : decimal) : bool</div></div>
-<div class="fn" id="atomic.operator_-102"><div class="sig">def <b>operator&amp;=</b>(num : atomic&lt;t&gt;) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-103"><div class="sig">def <b>operator&amp;=</b>(num : ulong) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-104"><div class="sig">def <b>operator&amp;=</b>(num : long) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-105"><div class="sig">def <b>operator&amp;=</b>(num : uint) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-106"><div class="sig">def <b>operator&amp;=</b>(num : int) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-107"><div class="sig">def <b>operator&amp;=</b>(num : ushort) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-108"><div class="sig">def <b>operator&amp;=</b>(num : short) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-109"><div class="sig">def <b>operator&amp;=</b>(num : byte) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-110"><div class="sig">def <b>operator&amp;=</b>(num : uchar) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-111"><div class="sig">def <b>operator&amp;=</b>(num : char) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-112"><div class="sig">def <b>operator&amp;=</b>(num : double) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-113"><div class="sig">def <b>operator&amp;=</b>(num : _uint8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-114"><div class="sig">def <b>operator&amp;=</b>(num : _uint16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-115"><div class="sig">def <b>operator&amp;=</b>(num : _uint32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-116"><div class="sig">def <b>operator&amp;=</b>(num : _uint64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-117"><div class="sig">def <b>operator&amp;=</b>(num : _int8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-118"><div class="sig">def <b>operator&amp;=</b>(num : _int16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-119"><div class="sig">def <b>operator&amp;=</b>(num : _int32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-120"><div class="sig">def <b>operator&amp;=</b>(num : _int64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-121"><div class="sig">def <b>operator&amp;=</b>(num : decimal) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-122"><div class="sig">def <b>operator*</b>(num : atomic&lt;t&gt;) : t</div></div>
-<div class="fn" id="atomic.operator_-123"><div class="sig">def <b>operator*</b>(num : ulong) : t</div></div>
-<div class="fn" id="atomic.operator_-124"><div class="sig">def <b>operator*</b>(num : long) : t</div></div>
-<div class="fn" id="atomic.operator_-125"><div class="sig">def <b>operator*</b>(num : uint) : t</div></div>
-<div class="fn" id="atomic.operator_-126"><div class="sig">def <b>operator*</b>(num : int) : t</div></div>
-<div class="fn" id="atomic.operator_-127"><div class="sig">def <b>operator*</b>(num : ushort) : t</div></div>
-<div class="fn" id="atomic.operator_-128"><div class="sig">def <b>operator*</b>(num : short) : t</div></div>
-<div class="fn" id="atomic.operator_-129"><div class="sig">def <b>operator*</b>(num : byte) : t</div></div>
-<div class="fn" id="atomic.operator_-130"><div class="sig">def <b>operator*</b>(num : uchar) : t</div></div>
-<div class="fn" id="atomic.operator_-131"><div class="sig">def <b>operator*</b>(num : char) : t</div></div>
-<div class="fn" id="atomic.operator_-132"><div class="sig">def <b>operator*</b>(num : double) : t</div></div>
-<div class="fn" id="atomic.operator_-133"><div class="sig">def <b>operator*</b>(num : _uint8) : t</div></div>
-<div class="fn" id="atomic.operator_-134"><div class="sig">def <b>operator*</b>(num : _uint16) : t</div></div>
-<div class="fn" id="atomic.operator_-135"><div class="sig">def <b>operator*</b>(num : _uint32) : t</div></div>
-<div class="fn" id="atomic.operator_-136"><div class="sig">def <b>operator*</b>(num : _uint64) : t</div></div>
-<div class="fn" id="atomic.operator_-137"><div class="sig">def <b>operator*</b>(num : _int8) : t</div></div>
-<div class="fn" id="atomic.operator_-138"><div class="sig">def <b>operator*</b>(num : _int16) : t</div></div>
-<div class="fn" id="atomic.operator_-139"><div class="sig">def <b>operator*</b>(num : _int32) : t</div></div>
-<div class="fn" id="atomic.operator_-140"><div class="sig">def <b>operator*</b>(num : _int64) : t</div></div>
-<div class="fn" id="atomic.operator_-141"><div class="sig">def <b>operator*</b>(num : decimal) : t</div></div>
-<div class="fn" id="atomic.operator_-142"><div class="sig">def <b>operator**</b>(num : atomic&lt;t&gt;) : t</div></div>
-<div class="fn" id="atomic.operator_-143"><div class="sig">def <b>operator**</b>(num : ulong) : t</div></div>
-<div class="fn" id="atomic.operator_-144"><div class="sig">def <b>operator**</b>(num : long) : t</div></div>
-<div class="fn" id="atomic.operator_-145"><div class="sig">def <b>operator**</b>(num : uint) : t</div></div>
-<div class="fn" id="atomic.operator_-146"><div class="sig">def <b>operator**</b>(num : int) : t</div></div>
-<div class="fn" id="atomic.operator_-147"><div class="sig">def <b>operator**</b>(num : ushort) : t</div></div>
-<div class="fn" id="atomic.operator_-148"><div class="sig">def <b>operator**</b>(num : short) : t</div></div>
-<div class="fn" id="atomic.operator_-149"><div class="sig">def <b>operator**</b>(num : byte) : t</div></div>
-<div class="fn" id="atomic.operator_-150"><div class="sig">def <b>operator**</b>(num : uchar) : t</div></div>
-<div class="fn" id="atomic.operator_-151"><div class="sig">def <b>operator**</b>(num : char) : t</div></div>
-<div class="fn" id="atomic.operator_-152"><div class="sig">def <b>operator**</b>(num : double) : t</div></div>
-<div class="fn" id="atomic.operator_-153"><div class="sig">def <b>operator**</b>(num : _uint8) : t</div></div>
-<div class="fn" id="atomic.operator_-154"><div class="sig">def <b>operator**</b>(num : _uint16) : t</div></div>
-<div class="fn" id="atomic.operator_-155"><div class="sig">def <b>operator**</b>(num : _uint32) : t</div></div>
-<div class="fn" id="atomic.operator_-156"><div class="sig">def <b>operator**</b>(num : _uint64) : t</div></div>
-<div class="fn" id="atomic.operator_-157"><div class="sig">def <b>operator**</b>(num : _int8) : t</div></div>
-<div class="fn" id="atomic.operator_-158"><div class="sig">def <b>operator**</b>(num : _int16) : t</div></div>
-<div class="fn" id="atomic.operator_-159"><div class="sig">def <b>operator**</b>(num : _int32) : t</div></div>
-<div class="fn" id="atomic.operator_-160"><div class="sig">def <b>operator**</b>(num : _int64) : t</div></div>
-<div class="fn" id="atomic.operator_-161"><div class="sig">def <b>operator**</b>(num : decimal) : t</div></div>
-<div class="fn" id="atomic.operator_-162"><div class="sig">def <b>operator*=</b>(num : atomic&lt;t&gt;) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-163"><div class="sig">def <b>operator*=</b>(num : ulong) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-164"><div class="sig">def <b>operator*=</b>(num : long) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-165"><div class="sig">def <b>operator*=</b>(num : uint) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-166"><div class="sig">def <b>operator*=</b>(num : int) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-167"><div class="sig">def <b>operator*=</b>(num : ushort) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-168"><div class="sig">def <b>operator*=</b>(num : short) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-169"><div class="sig">def <b>operator*=</b>(num : byte) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-170"><div class="sig">def <b>operator*=</b>(num : uchar) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-171"><div class="sig">def <b>operator*=</b>(num : char) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-172"><div class="sig">def <b>operator*=</b>(num : double) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-173"><div class="sig">def <b>operator*=</b>(num : _uint8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-174"><div class="sig">def <b>operator*=</b>(num : _uint16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-175"><div class="sig">def <b>operator*=</b>(num : _uint32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-176"><div class="sig">def <b>operator*=</b>(num : _uint64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-177"><div class="sig">def <b>operator*=</b>(num : _int8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-178"><div class="sig">def <b>operator*=</b>(num : _int16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-179"><div class="sig">def <b>operator*=</b>(num : _int32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-180"><div class="sig">def <b>operator*=</b>(num : _int64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-181"><div class="sig">def <b>operator*=</b>(num : decimal) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-182"><div class="sig">def <b>operator+</b>(num : atomic&lt;t&gt;) : t</div></div>
-<div class="fn" id="atomic.operator_-183"><div class="sig">def <b>operator+</b>(num : ulong) : t</div></div>
-<div class="fn" id="atomic.operator_-184"><div class="sig">def <b>operator+</b>(num : long) : t</div></div>
-<div class="fn" id="atomic.operator_-185"><div class="sig">def <b>operator+</b>(num : uint) : t</div></div>
-<div class="fn" id="atomic.operator_-186"><div class="sig">def <b>operator+</b>(num : int) : t</div></div>
-<div class="fn" id="atomic.operator_-187"><div class="sig">def <b>operator+</b>(num : ushort) : t</div></div>
-<div class="fn" id="atomic.operator_-188"><div class="sig">def <b>operator+</b>(num : short) : t</div></div>
-<div class="fn" id="atomic.operator_-189"><div class="sig">def <b>operator+</b>(num : byte) : t</div></div>
-<div class="fn" id="atomic.operator_-190"><div class="sig">def <b>operator+</b>(num : uchar) : t</div></div>
-<div class="fn" id="atomic.operator_-191"><div class="sig">def <b>operator+</b>(num : char) : t</div></div>
-<div class="fn" id="atomic.operator_-192"><div class="sig">def <b>operator+</b>(num : double) : t</div></div>
-<div class="fn" id="atomic.operator_-193"><div class="sig">def <b>operator+</b>(num : _uint8) : t</div></div>
-<div class="fn" id="atomic.operator_-194"><div class="sig">def <b>operator+</b>(num : _uint16) : t</div></div>
-<div class="fn" id="atomic.operator_-195"><div class="sig">def <b>operator+</b>(num : _uint32) : t</div></div>
-<div class="fn" id="atomic.operator_-196"><div class="sig">def <b>operator+</b>(num : _uint64) : t</div></div>
-<div class="fn" id="atomic.operator_-197"><div class="sig">def <b>operator+</b>(num : _int8) : t</div></div>
-<div class="fn" id="atomic.operator_-198"><div class="sig">def <b>operator+</b>(num : _int16) : t</div></div>
-<div class="fn" id="atomic.operator_-199"><div class="sig">def <b>operator+</b>(num : _int32) : t</div></div>
-<div class="fn" id="atomic.operator_-200"><div class="sig">def <b>operator+</b>(num : _int64) : t</div></div>
-<div class="fn" id="atomic.operator_-201"><div class="sig">def <b>operator+</b>(num : decimal) : t</div></div>
-<div class="fn" id="atomic.operator_-202"><div class="sig">def <b>operator++</b>() : t</div></div>
-<div class="fn" id="atomic.operator_-203"><div class="sig">def <b>operator++</b>(num : decimal) : t</div></div>
-<div class="fn" id="atomic.operator_-204"><div class="sig">def <b>operator+=</b>(num : atomic&lt;t&gt;) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-205"><div class="sig">def <b>operator+=</b>(num : ulong) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-206"><div class="sig">def <b>operator+=</b>(num : long) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-207"><div class="sig">def <b>operator+=</b>(num : uint) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-208"><div class="sig">def <b>operator+=</b>(num : int) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-209"><div class="sig">def <b>operator+=</b>(num : ushort) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-210"><div class="sig">def <b>operator+=</b>(num : short) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-211"><div class="sig">def <b>operator+=</b>(num : byte) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-212"><div class="sig">def <b>operator+=</b>(num : uchar) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-213"><div class="sig">def <b>operator+=</b>(num : char) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-214"><div class="sig">def <b>operator+=</b>(num : double) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-215"><div class="sig">def <b>operator+=</b>(num : _uint8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-216"><div class="sig">def <b>operator+=</b>(num : _uint16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-217"><div class="sig">def <b>operator+=</b>(num : _uint32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-218"><div class="sig">def <b>operator+=</b>(num : _uint64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-219"><div class="sig">def <b>operator+=</b>(num : _int8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-220"><div class="sig">def <b>operator+=</b>(num : _int16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-221"><div class="sig">def <b>operator+=</b>(num : _int32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-222"><div class="sig">def <b>operator+=</b>(num : _int64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-223"><div class="sig">def <b>operator+=</b>(num : decimal) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-224"><div class="sig">def <b>operator-</b>(num : atomic&lt;t&gt;) : t</div></div>
-<div class="fn" id="atomic.operator_-225"><div class="sig">def <b>operator-</b>(num : ulong) : t</div></div>
-<div class="fn" id="atomic.operator_-226"><div class="sig">def <b>operator-</b>(num : long) : t</div></div>
-<div class="fn" id="atomic.operator_-227"><div class="sig">def <b>operator-</b>(num : uint) : t</div></div>
-<div class="fn" id="atomic.operator_-228"><div class="sig">def <b>operator-</b>(num : int) : t</div></div>
-<div class="fn" id="atomic.operator_-229"><div class="sig">def <b>operator-</b>(num : ushort) : t</div></div>
-<div class="fn" id="atomic.operator_-230"><div class="sig">def <b>operator-</b>(num : short) : t</div></div>
-<div class="fn" id="atomic.operator_-231"><div class="sig">def <b>operator-</b>(num : byte) : t</div></div>
-<div class="fn" id="atomic.operator_-232"><div class="sig">def <b>operator-</b>(num : uchar) : t</div></div>
-<div class="fn" id="atomic.operator_-233"><div class="sig">def <b>operator-</b>(num : char) : t</div></div>
-<div class="fn" id="atomic.operator_-234"><div class="sig">def <b>operator-</b>(num : double) : t</div></div>
-<div class="fn" id="atomic.operator_-235"><div class="sig">def <b>operator-</b>(num : _uint8) : t</div></div>
-<div class="fn" id="atomic.operator_-236"><div class="sig">def <b>operator-</b>(num : _uint16) : t</div></div>
-<div class="fn" id="atomic.operator_-237"><div class="sig">def <b>operator-</b>(num : _uint32) : t</div></div>
-<div class="fn" id="atomic.operator_-238"><div class="sig">def <b>operator-</b>(num : _uint64) : t</div></div>
-<div class="fn" id="atomic.operator_-239"><div class="sig">def <b>operator-</b>(num : _int8) : t</div></div>
-<div class="fn" id="atomic.operator_-240"><div class="sig">def <b>operator-</b>(num : _int16) : t</div></div>
-<div class="fn" id="atomic.operator_-241"><div class="sig">def <b>operator-</b>(num : _int32) : t</div></div>
-<div class="fn" id="atomic.operator_-242"><div class="sig">def <b>operator-</b>(num : _int64) : t</div></div>
-<div class="fn" id="atomic.operator_-243"><div class="sig">def <b>operator-</b>(num : decimal) : t</div></div>
-<div class="fn" id="atomic.operator_-244"><div class="sig">def <b>operator--</b>() : t</div></div>
-<div class="fn" id="atomic.operator_-245"><div class="sig">def <b>operator--</b>(num : decimal) : t</div></div>
-<div class="fn" id="atomic.operator_-246"><div class="sig">def <b>operator-=</b>(num : atomic&lt;t&gt;) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-247"><div class="sig">def <b>operator-=</b>(num : ulong) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-248"><div class="sig">def <b>operator-=</b>(num : long) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-249"><div class="sig">def <b>operator-=</b>(num : uint) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-250"><div class="sig">def <b>operator-=</b>(num : int) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-251"><div class="sig">def <b>operator-=</b>(num : ushort) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-252"><div class="sig">def <b>operator-=</b>(num : short) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-253"><div class="sig">def <b>operator-=</b>(num : byte) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-254"><div class="sig">def <b>operator-=</b>(num : uchar) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-255"><div class="sig">def <b>operator-=</b>(num : char) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-256"><div class="sig">def <b>operator-=</b>(num : double) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-257"><div class="sig">def <b>operator-=</b>(num : _uint8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-258"><div class="sig">def <b>operator-=</b>(num : _uint16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-259"><div class="sig">def <b>operator-=</b>(num : _uint32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-260"><div class="sig">def <b>operator-=</b>(num : _uint64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-261"><div class="sig">def <b>operator-=</b>(num : _int8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-262"><div class="sig">def <b>operator-=</b>(num : _int16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-263"><div class="sig">def <b>operator-=</b>(num : _int32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-264"><div class="sig">def <b>operator-=</b>(num : _int64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-265"><div class="sig">def <b>operator-=</b>(num : decimal) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-266"><div class="sig">def <b>operator/</b>(num : atomic&lt;t&gt;) : t</div></div>
-<div class="fn" id="atomic.operator_-267"><div class="sig">def <b>operator/</b>(num : ulong) : t</div></div>
-<div class="fn" id="atomic.operator_-268"><div class="sig">def <b>operator/</b>(num : long) : t</div></div>
-<div class="fn" id="atomic.operator_-269"><div class="sig">def <b>operator/</b>(num : uint) : t</div></div>
-<div class="fn" id="atomic.operator_-270"><div class="sig">def <b>operator/</b>(num : int) : t</div></div>
-<div class="fn" id="atomic.operator_-271"><div class="sig">def <b>operator/</b>(num : ushort) : t</div></div>
-<div class="fn" id="atomic.operator_-272"><div class="sig">def <b>operator/</b>(num : short) : t</div></div>
-<div class="fn" id="atomic.operator_-273"><div class="sig">def <b>operator/</b>(num : byte) : t</div></div>
-<div class="fn" id="atomic.operator_-274"><div class="sig">def <b>operator/</b>(num : uchar) : t</div></div>
-<div class="fn" id="atomic.operator_-275"><div class="sig">def <b>operator/</b>(num : char) : t</div></div>
-<div class="fn" id="atomic.operator_-276"><div class="sig">def <b>operator/</b>(num : double) : t</div></div>
-<div class="fn" id="atomic.operator_-277"><div class="sig">def <b>operator/</b>(num : _uint8) : t</div></div>
-<div class="fn" id="atomic.operator_-278"><div class="sig">def <b>operator/</b>(num : _uint16) : t</div></div>
-<div class="fn" id="atomic.operator_-279"><div class="sig">def <b>operator/</b>(num : _uint32) : t</div></div>
-<div class="fn" id="atomic.operator_-280"><div class="sig">def <b>operator/</b>(num : _uint64) : t</div></div>
-<div class="fn" id="atomic.operator_-281"><div class="sig">def <b>operator/</b>(num : _int8) : t</div></div>
-<div class="fn" id="atomic.operator_-282"><div class="sig">def <b>operator/</b>(num : _int16) : t</div></div>
-<div class="fn" id="atomic.operator_-283"><div class="sig">def <b>operator/</b>(num : _int32) : t</div></div>
-<div class="fn" id="atomic.operator_-284"><div class="sig">def <b>operator/</b>(num : _int64) : t</div></div>
-<div class="fn" id="atomic.operator_-285"><div class="sig">def <b>operator/</b>(num : decimal) : t</div></div>
-<div class="fn" id="atomic.operator_-286"><div class="sig">def <b>operator/=</b>(num : atomic&lt;t&gt;) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-287"><div class="sig">def <b>operator/=</b>(num : ulong) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-288"><div class="sig">def <b>operator/=</b>(num : long) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-289"><div class="sig">def <b>operator/=</b>(num : uint) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-290"><div class="sig">def <b>operator/=</b>(num : int) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-291"><div class="sig">def <b>operator/=</b>(num : ushort) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-292"><div class="sig">def <b>operator/=</b>(num : short) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-293"><div class="sig">def <b>operator/=</b>(num : byte) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-294"><div class="sig">def <b>operator/=</b>(num : uchar) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-295"><div class="sig">def <b>operator/=</b>(num : char) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-296"><div class="sig">def <b>operator/=</b>(num : double) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-297"><div class="sig">def <b>operator/=</b>(num : _uint8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-298"><div class="sig">def <b>operator/=</b>(num : _uint16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-299"><div class="sig">def <b>operator/=</b>(num : _uint32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-300"><div class="sig">def <b>operator/=</b>(num : _uint64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-301"><div class="sig">def <b>operator/=</b>(num : _int8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-302"><div class="sig">def <b>operator/=</b>(num : _int16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-303"><div class="sig">def <b>operator/=</b>(num : _int32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-304"><div class="sig">def <b>operator/=</b>(num : _int64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-305"><div class="sig">def <b>operator/=</b>(num : decimal) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-306"><div class="sig">def <b>operator&lt;</b>(num : atomic&lt;t&gt;) : bool</div></div>
-<div class="fn" id="atomic.operator_-307"><div class="sig">def <b>operator&lt;</b>(num : ulong) : bool</div></div>
-<div class="fn" id="atomic.operator_-308"><div class="sig">def <b>operator&lt;</b>(num : long) : bool</div></div>
-<div class="fn" id="atomic.operator_-309"><div class="sig">def <b>operator&lt;</b>(num : uint) : bool</div></div>
-<div class="fn" id="atomic.operator_-310"><div class="sig">def <b>operator&lt;</b>(num : int) : bool</div></div>
-<div class="fn" id="atomic.operator_-311"><div class="sig">def <b>operator&lt;</b>(num : ushort) : bool</div></div>
-<div class="fn" id="atomic.operator_-312"><div class="sig">def <b>operator&lt;</b>(num : short) : bool</div></div>
-<div class="fn" id="atomic.operator_-313"><div class="sig">def <b>operator&lt;</b>(num : byte) : bool</div></div>
-<div class="fn" id="atomic.operator_-314"><div class="sig">def <b>operator&lt;</b>(num : uchar) : bool</div></div>
-<div class="fn" id="atomic.operator_-315"><div class="sig">def <b>operator&lt;</b>(num : char) : bool</div></div>
-<div class="fn" id="atomic.operator_-316"><div class="sig">def <b>operator&lt;</b>(num : double) : bool</div></div>
-<div class="fn" id="atomic.operator_-317"><div class="sig">def <b>operator&lt;</b>(num : _uint8) : bool</div></div>
-<div class="fn" id="atomic.operator_-318"><div class="sig">def <b>operator&lt;</b>(num : _uint16) : bool</div></div>
-<div class="fn" id="atomic.operator_-319"><div class="sig">def <b>operator&lt;</b>(num : _uint32) : bool</div></div>
-<div class="fn" id="atomic.operator_-320"><div class="sig">def <b>operator&lt;</b>(num : _uint64) : bool</div></div>
-<div class="fn" id="atomic.operator_-321"><div class="sig">def <b>operator&lt;</b>(num : _int8) : bool</div></div>
-<div class="fn" id="atomic.operator_-322"><div class="sig">def <b>operator&lt;</b>(num : _int16) : bool</div></div>
-<div class="fn" id="atomic.operator_-323"><div class="sig">def <b>operator&lt;</b>(num : _int32) : bool</div></div>
-<div class="fn" id="atomic.operator_-324"><div class="sig">def <b>operator&lt;</b>(num : _int64) : bool</div></div>
-<div class="fn" id="atomic.operator_-325"><div class="sig">def <b>operator&lt;</b>(num : decimal) : bool</div></div>
-<div class="fn" id="atomic.operator_-326"><div class="sig">def <b>operator&lt;&lt;</b>(num : atomic&lt;t&gt;) : t</div></div>
-<div class="fn" id="atomic.operator_-327"><div class="sig">def <b>operator&lt;&lt;</b>(num : ulong) : t</div></div>
-<div class="fn" id="atomic.operator_-328"><div class="sig">def <b>operator&lt;&lt;</b>(num : long) : t</div></div>
-<div class="fn" id="atomic.operator_-329"><div class="sig">def <b>operator&lt;&lt;</b>(num : uint) : t</div></div>
-<div class="fn" id="atomic.operator_-330"><div class="sig">def <b>operator&lt;&lt;</b>(num : int) : t</div></div>
-<div class="fn" id="atomic.operator_-331"><div class="sig">def <b>operator&lt;&lt;</b>(num : ushort) : t</div></div>
-<div class="fn" id="atomic.operator_-332"><div class="sig">def <b>operator&lt;&lt;</b>(num : short) : t</div></div>
-<div class="fn" id="atomic.operator_-333"><div class="sig">def <b>operator&lt;&lt;</b>(num : byte) : t</div></div>
-<div class="fn" id="atomic.operator_-334"><div class="sig">def <b>operator&lt;&lt;</b>(num : uchar) : t</div></div>
-<div class="fn" id="atomic.operator_-335"><div class="sig">def <b>operator&lt;&lt;</b>(num : char) : t</div></div>
-<div class="fn" id="atomic.operator_-336"><div class="sig">def <b>operator&lt;&lt;</b>(num : double) : t</div></div>
-<div class="fn" id="atomic.operator_-337"><div class="sig">def <b>operator&lt;&lt;</b>(num : _uint8) : t</div></div>
-<div class="fn" id="atomic.operator_-338"><div class="sig">def <b>operator&lt;&lt;</b>(num : _uint16) : t</div></div>
-<div class="fn" id="atomic.operator_-339"><div class="sig">def <b>operator&lt;&lt;</b>(num : _uint32) : t</div></div>
-<div class="fn" id="atomic.operator_-340"><div class="sig">def <b>operator&lt;&lt;</b>(num : _uint64) : t</div></div>
-<div class="fn" id="atomic.operator_-341"><div class="sig">def <b>operator&lt;&lt;</b>(num : _int8) : t</div></div>
-<div class="fn" id="atomic.operator_-342"><div class="sig">def <b>operator&lt;&lt;</b>(num : _int16) : t</div></div>
-<div class="fn" id="atomic.operator_-343"><div class="sig">def <b>operator&lt;&lt;</b>(num : _int32) : t</div></div>
-<div class="fn" id="atomic.operator_-344"><div class="sig">def <b>operator&lt;&lt;</b>(num : _int64) : t</div></div>
-<div class="fn" id="atomic.operator_-345"><div class="sig">def <b>operator&lt;&lt;</b>(num : decimal) : t</div></div>
-<div class="fn" id="atomic.operator_-346"><div class="sig">def <b>operator&lt;=</b>(num : atomic&lt;t&gt;) : bool</div></div>
-<div class="fn" id="atomic.operator_-347"><div class="sig">def <b>operator&lt;=</b>(num : ulong) : bool</div></div>
-<div class="fn" id="atomic.operator_-348"><div class="sig">def <b>operator&lt;=</b>(num : long) : bool</div></div>
-<div class="fn" id="atomic.operator_-349"><div class="sig">def <b>operator&lt;=</b>(num : uint) : bool</div></div>
-<div class="fn" id="atomic.operator_-350"><div class="sig">def <b>operator&lt;=</b>(num : int) : bool</div></div>
-<div class="fn" id="atomic.operator_-351"><div class="sig">def <b>operator&lt;=</b>(num : ushort) : bool</div></div>
-<div class="fn" id="atomic.operator_-352"><div class="sig">def <b>operator&lt;=</b>(num : short) : bool</div></div>
-<div class="fn" id="atomic.operator_-353"><div class="sig">def <b>operator&lt;=</b>(num : byte) : bool</div></div>
-<div class="fn" id="atomic.operator_-354"><div class="sig">def <b>operator&lt;=</b>(num : uchar) : bool</div></div>
-<div class="fn" id="atomic.operator_-355"><div class="sig">def <b>operator&lt;=</b>(num : char) : bool</div></div>
-<div class="fn" id="atomic.operator_-356"><div class="sig">def <b>operator&lt;=</b>(num : double) : bool</div></div>
-<div class="fn" id="atomic.operator_-357"><div class="sig">def <b>operator&lt;=</b>(num : _uint8) : bool</div></div>
-<div class="fn" id="atomic.operator_-358"><div class="sig">def <b>operator&lt;=</b>(num : _uint16) : bool</div></div>
-<div class="fn" id="atomic.operator_-359"><div class="sig">def <b>operator&lt;=</b>(num : _uint32) : bool</div></div>
-<div class="fn" id="atomic.operator_-360"><div class="sig">def <b>operator&lt;=</b>(num : _uint64) : bool</div></div>
-<div class="fn" id="atomic.operator_-361"><div class="sig">def <b>operator&lt;=</b>(num : _int8) : bool</div></div>
-<div class="fn" id="atomic.operator_-362"><div class="sig">def <b>operator&lt;=</b>(num : _int16) : bool</div></div>
-<div class="fn" id="atomic.operator_-363"><div class="sig">def <b>operator&lt;=</b>(num : _int32) : bool</div></div>
-<div class="fn" id="atomic.operator_-364"><div class="sig">def <b>operator&lt;=</b>(num : _int64) : bool</div></div>
-<div class="fn" id="atomic.operator_-365"><div class="sig">def <b>operator&lt;=</b>(num : decimal) : bool</div></div>
-<div class="fn" id="atomic.operator_-366"><div class="sig">def <b>operator=</b>(num : atomic&lt;t&gt;) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-367"><div class="sig">def <b>operator=</b>(num : ulong) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-368"><div class="sig">def <b>operator=</b>(num : long) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-369"><div class="sig">def <b>operator=</b>(num : uint) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-370"><div class="sig">def <b>operator=</b>(num : int) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-371"><div class="sig">def <b>operator=</b>(num : ushort) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-372"><div class="sig">def <b>operator=</b>(num : short) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-373"><div class="sig">def <b>operator=</b>(num : byte) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-374"><div class="sig">def <b>operator=</b>(num : uchar) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-375"><div class="sig">def <b>operator=</b>(num : char) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-376"><div class="sig">def <b>operator=</b>(num : double) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-377"><div class="sig">def <b>operator=</b>(num : _uint8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-378"><div class="sig">def <b>operator=</b>(num : _uint16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-379"><div class="sig">def <b>operator=</b>(num : _uint32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-380"><div class="sig">def <b>operator=</b>(num : _uint64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-381"><div class="sig">def <b>operator=</b>(num : _int8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-382"><div class="sig">def <b>operator=</b>(num : _int16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-383"><div class="sig">def <b>operator=</b>(num : _int32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-384"><div class="sig">def <b>operator=</b>(num : _int64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-385"><div class="sig">def <b>operator=</b>(num : decimal) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-386"><div class="sig">def <b>operator==</b>(num : atomic&lt;t&gt;) : bool</div></div>
-<div class="fn" id="atomic.operator_-387"><div class="sig">def <b>operator==</b>(num : ulong) : bool</div></div>
-<div class="fn" id="atomic.operator_-388"><div class="sig">def <b>operator==</b>(num : long) : bool</div></div>
-<div class="fn" id="atomic.operator_-389"><div class="sig">def <b>operator==</b>(num : uint) : bool</div></div>
-<div class="fn" id="atomic.operator_-390"><div class="sig">def <b>operator==</b>(num : int) : bool</div></div>
-<div class="fn" id="atomic.operator_-391"><div class="sig">def <b>operator==</b>(num : ushort) : bool</div></div>
-<div class="fn" id="atomic.operator_-392"><div class="sig">def <b>operator==</b>(num : short) : bool</div></div>
-<div class="fn" id="atomic.operator_-393"><div class="sig">def <b>operator==</b>(num : byte) : bool</div></div>
-<div class="fn" id="atomic.operator_-394"><div class="sig">def <b>operator==</b>(num : uchar) : bool</div></div>
-<div class="fn" id="atomic.operator_-395"><div class="sig">def <b>operator==</b>(num : char) : bool</div></div>
-<div class="fn" id="atomic.operator_-396"><div class="sig">def <b>operator==</b>(num : double) : bool</div></div>
-<div class="fn" id="atomic.operator_-397"><div class="sig">def <b>operator==</b>(num : _uint8) : bool</div></div>
-<div class="fn" id="atomic.operator_-398"><div class="sig">def <b>operator==</b>(num : _uint16) : bool</div></div>
-<div class="fn" id="atomic.operator_-399"><div class="sig">def <b>operator==</b>(num : _uint32) : bool</div></div>
-<div class="fn" id="atomic.operator_-400"><div class="sig">def <b>operator==</b>(num : _uint64) : bool</div></div>
-<div class="fn" id="atomic.operator_-401"><div class="sig">def <b>operator==</b>(num : _int8) : bool</div></div>
-<div class="fn" id="atomic.operator_-402"><div class="sig">def <b>operator==</b>(num : _int16) : bool</div></div>
-<div class="fn" id="atomic.operator_-403"><div class="sig">def <b>operator==</b>(num : _int32) : bool</div></div>
-<div class="fn" id="atomic.operator_-404"><div class="sig">def <b>operator==</b>(num : _int64) : bool</div></div>
-<div class="fn" id="atomic.operator_-405"><div class="sig">def <b>operator==</b>(num : decimal) : bool</div></div>
-<div class="fn" id="atomic.operator_-406"><div class="sig">def <b>operator&gt;</b>(num : atomic&lt;t&gt;) : bool</div></div>
-<div class="fn" id="atomic.operator_-407"><div class="sig">def <b>operator&gt;</b>(num : ulong) : bool</div></div>
-<div class="fn" id="atomic.operator_-408"><div class="sig">def <b>operator&gt;</b>(num : long) : bool</div></div>
-<div class="fn" id="atomic.operator_-409"><div class="sig">def <b>operator&gt;</b>(num : uint) : bool</div></div>
-<div class="fn" id="atomic.operator_-410"><div class="sig">def <b>operator&gt;</b>(num : int) : bool</div></div>
-<div class="fn" id="atomic.operator_-411"><div class="sig">def <b>operator&gt;</b>(num : ushort) : bool</div></div>
-<div class="fn" id="atomic.operator_-412"><div class="sig">def <b>operator&gt;</b>(num : short) : bool</div></div>
-<div class="fn" id="atomic.operator_-413"><div class="sig">def <b>operator&gt;</b>(num : byte) : bool</div></div>
-<div class="fn" id="atomic.operator_-414"><div class="sig">def <b>operator&gt;</b>(num : uchar) : bool</div></div>
-<div class="fn" id="atomic.operator_-415"><div class="sig">def <b>operator&gt;</b>(num : char) : bool</div></div>
-<div class="fn" id="atomic.operator_-416"><div class="sig">def <b>operator&gt;</b>(num : double) : bool</div></div>
-<div class="fn" id="atomic.operator_-417"><div class="sig">def <b>operator&gt;</b>(num : _uint8) : bool</div></div>
-<div class="fn" id="atomic.operator_-418"><div class="sig">def <b>operator&gt;</b>(num : _uint16) : bool</div></div>
-<div class="fn" id="atomic.operator_-419"><div class="sig">def <b>operator&gt;</b>(num : _uint32) : bool</div></div>
-<div class="fn" id="atomic.operator_-420"><div class="sig">def <b>operator&gt;</b>(num : _uint64) : bool</div></div>
-<div class="fn" id="atomic.operator_-421"><div class="sig">def <b>operator&gt;</b>(num : _int8) : bool</div></div>
-<div class="fn" id="atomic.operator_-422"><div class="sig">def <b>operator&gt;</b>(num : _int16) : bool</div></div>
-<div class="fn" id="atomic.operator_-423"><div class="sig">def <b>operator&gt;</b>(num : _int32) : bool</div></div>
-<div class="fn" id="atomic.operator_-424"><div class="sig">def <b>operator&gt;</b>(num : _int64) : bool</div></div>
-<div class="fn" id="atomic.operator_-425"><div class="sig">def <b>operator&gt;</b>(num : decimal) : bool</div></div>
-<div class="fn" id="atomic.operator_-426"><div class="sig">def <b>operator&gt;=</b>(num : atomic&lt;t&gt;) : bool</div></div>
-<div class="fn" id="atomic.operator_-427"><div class="sig">def <b>operator&gt;=</b>(num : ulong) : bool</div></div>
-<div class="fn" id="atomic.operator_-428"><div class="sig">def <b>operator&gt;=</b>(num : long) : bool</div></div>
-<div class="fn" id="atomic.operator_-429"><div class="sig">def <b>operator&gt;=</b>(num : uint) : bool</div></div>
-<div class="fn" id="atomic.operator_-430"><div class="sig">def <b>operator&gt;=</b>(num : int) : bool</div></div>
-<div class="fn" id="atomic.operator_-431"><div class="sig">def <b>operator&gt;=</b>(num : ushort) : bool</div></div>
-<div class="fn" id="atomic.operator_-432"><div class="sig">def <b>operator&gt;=</b>(num : short) : bool</div></div>
-<div class="fn" id="atomic.operator_-433"><div class="sig">def <b>operator&gt;=</b>(num : byte) : bool</div></div>
-<div class="fn" id="atomic.operator_-434"><div class="sig">def <b>operator&gt;=</b>(num : uchar) : bool</div></div>
-<div class="fn" id="atomic.operator_-435"><div class="sig">def <b>operator&gt;=</b>(num : char) : bool</div></div>
-<div class="fn" id="atomic.operator_-436"><div class="sig">def <b>operator&gt;=</b>(num : double) : bool</div></div>
-<div class="fn" id="atomic.operator_-437"><div class="sig">def <b>operator&gt;=</b>(num : _uint8) : bool</div></div>
-<div class="fn" id="atomic.operator_-438"><div class="sig">def <b>operator&gt;=</b>(num : _uint16) : bool</div></div>
-<div class="fn" id="atomic.operator_-439"><div class="sig">def <b>operator&gt;=</b>(num : _uint32) : bool</div></div>
-<div class="fn" id="atomic.operator_-440"><div class="sig">def <b>operator&gt;=</b>(num : _uint64) : bool</div></div>
-<div class="fn" id="atomic.operator_-441"><div class="sig">def <b>operator&gt;=</b>(num : _int8) : bool</div></div>
-<div class="fn" id="atomic.operator_-442"><div class="sig">def <b>operator&gt;=</b>(num : _int16) : bool</div></div>
-<div class="fn" id="atomic.operator_-443"><div class="sig">def <b>operator&gt;=</b>(num : _int32) : bool</div></div>
-<div class="fn" id="atomic.operator_-444"><div class="sig">def <b>operator&gt;=</b>(num : _int64) : bool</div></div>
-<div class="fn" id="atomic.operator_-445"><div class="sig">def <b>operator&gt;=</b>(num : decimal) : bool</div></div>
-<div class="fn" id="atomic.operator_-446"><div class="sig">def <b>operator&gt;&gt;</b>(num : atomic&lt;t&gt;) : t</div></div>
-<div class="fn" id="atomic.operator_-447"><div class="sig">def <b>operator&gt;&gt;</b>(num : ulong) : t</div></div>
-<div class="fn" id="atomic.operator_-448"><div class="sig">def <b>operator&gt;&gt;</b>(num : long) : t</div></div>
-<div class="fn" id="atomic.operator_-449"><div class="sig">def <b>operator&gt;&gt;</b>(num : uint) : t</div></div>
-<div class="fn" id="atomic.operator_-450"><div class="sig">def <b>operator&gt;&gt;</b>(num : int) : t</div></div>
-<div class="fn" id="atomic.operator_-451"><div class="sig">def <b>operator&gt;&gt;</b>(num : ushort) : t</div></div>
-<div class="fn" id="atomic.operator_-452"><div class="sig">def <b>operator&gt;&gt;</b>(num : short) : t</div></div>
-<div class="fn" id="atomic.operator_-453"><div class="sig">def <b>operator&gt;&gt;</b>(num : byte) : t</div></div>
-<div class="fn" id="atomic.operator_-454"><div class="sig">def <b>operator&gt;&gt;</b>(num : uchar) : t</div></div>
-<div class="fn" id="atomic.operator_-455"><div class="sig">def <b>operator&gt;&gt;</b>(num : char) : t</div></div>
-<div class="fn" id="atomic.operator_-456"><div class="sig">def <b>operator&gt;&gt;</b>(num : double) : t</div></div>
-<div class="fn" id="atomic.operator_-457"><div class="sig">def <b>operator&gt;&gt;</b>(num : _uint8) : t</div></div>
-<div class="fn" id="atomic.operator_-458"><div class="sig">def <b>operator&gt;&gt;</b>(num : _uint16) : t</div></div>
-<div class="fn" id="atomic.operator_-459"><div class="sig">def <b>operator&gt;&gt;</b>(num : _uint32) : t</div></div>
-<div class="fn" id="atomic.operator_-460"><div class="sig">def <b>operator&gt;&gt;</b>(num : _uint64) : t</div></div>
-<div class="fn" id="atomic.operator_-461"><div class="sig">def <b>operator&gt;&gt;</b>(num : _int8) : t</div></div>
-<div class="fn" id="atomic.operator_-462"><div class="sig">def <b>operator&gt;&gt;</b>(num : _int16) : t</div></div>
-<div class="fn" id="atomic.operator_-463"><div class="sig">def <b>operator&gt;&gt;</b>(num : _int32) : t</div></div>
-<div class="fn" id="atomic.operator_-464"><div class="sig">def <b>operator&gt;&gt;</b>(num : _int64) : t</div></div>
-<div class="fn" id="atomic.operator_-465"><div class="sig">def <b>operator&gt;&gt;</b>(num : decimal) : t</div></div>
-<div class="fn" id="atomic.operator_-466"><div class="sig">def <b>operator^</b>(num : atomic&lt;t&gt;) : t</div></div>
-<div class="fn" id="atomic.operator_-467"><div class="sig">def <b>operator^</b>(num : ulong) : t</div></div>
-<div class="fn" id="atomic.operator_-468"><div class="sig">def <b>operator^</b>(num : long) : t</div></div>
-<div class="fn" id="atomic.operator_-469"><div class="sig">def <b>operator^</b>(num : uint) : t</div></div>
-<div class="fn" id="atomic.operator_-470"><div class="sig">def <b>operator^</b>(num : int) : t</div></div>
-<div class="fn" id="atomic.operator_-471"><div class="sig">def <b>operator^</b>(num : ushort) : t</div></div>
-<div class="fn" id="atomic.operator_-472"><div class="sig">def <b>operator^</b>(num : short) : t</div></div>
-<div class="fn" id="atomic.operator_-473"><div class="sig">def <b>operator^</b>(num : byte) : t</div></div>
-<div class="fn" id="atomic.operator_-474"><div class="sig">def <b>operator^</b>(num : uchar) : t</div></div>
-<div class="fn" id="atomic.operator_-475"><div class="sig">def <b>operator^</b>(num : char) : t</div></div>
-<div class="fn" id="atomic.operator_-476"><div class="sig">def <b>operator^</b>(num : double) : t</div></div>
-<div class="fn" id="atomic.operator_-477"><div class="sig">def <b>operator^</b>(num : _uint8) : t</div></div>
-<div class="fn" id="atomic.operator_-478"><div class="sig">def <b>operator^</b>(num : _uint16) : t</div></div>
-<div class="fn" id="atomic.operator_-479"><div class="sig">def <b>operator^</b>(num : _uint32) : t</div></div>
-<div class="fn" id="atomic.operator_-480"><div class="sig">def <b>operator^</b>(num : _uint64) : t</div></div>
-<div class="fn" id="atomic.operator_-481"><div class="sig">def <b>operator^</b>(num : _int8) : t</div></div>
-<div class="fn" id="atomic.operator_-482"><div class="sig">def <b>operator^</b>(num : _int16) : t</div></div>
-<div class="fn" id="atomic.operator_-483"><div class="sig">def <b>operator^</b>(num : _int32) : t</div></div>
-<div class="fn" id="atomic.operator_-484"><div class="sig">def <b>operator^</b>(num : _int64) : t</div></div>
-<div class="fn" id="atomic.operator_-485"><div class="sig">def <b>operator^</b>(num : decimal) : t</div></div>
-<div class="fn" id="atomic.operator_-486"><div class="sig">def <b>operator^=</b>(num : atomic&lt;t&gt;) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-487"><div class="sig">def <b>operator^=</b>(num : ulong) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-488"><div class="sig">def <b>operator^=</b>(num : long) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-489"><div class="sig">def <b>operator^=</b>(num : uint) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-490"><div class="sig">def <b>operator^=</b>(num : int) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-491"><div class="sig">def <b>operator^=</b>(num : ushort) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-492"><div class="sig">def <b>operator^=</b>(num : short) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-493"><div class="sig">def <b>operator^=</b>(num : byte) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-494"><div class="sig">def <b>operator^=</b>(num : uchar) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-495"><div class="sig">def <b>operator^=</b>(num : char) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-496"><div class="sig">def <b>operator^=</b>(num : double) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-497"><div class="sig">def <b>operator^=</b>(num : _uint8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-498"><div class="sig">def <b>operator^=</b>(num : _uint16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-499"><div class="sig">def <b>operator^=</b>(num : _uint32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-500"><div class="sig">def <b>operator^=</b>(num : _uint64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-501"><div class="sig">def <b>operator^=</b>(num : _int8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-502"><div class="sig">def <b>operator^=</b>(num : _int16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-503"><div class="sig">def <b>operator^=</b>(num : _int32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-504"><div class="sig">def <b>operator^=</b>(num : _int64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-505"><div class="sig">def <b>operator^=</b>(num : decimal) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-506"><div class="sig">def <b>operator|</b>(num : atomic&lt;t&gt;) : t</div></div>
-<div class="fn" id="atomic.operator_-507"><div class="sig">def <b>operator|</b>(num : ulong) : t</div></div>
-<div class="fn" id="atomic.operator_-508"><div class="sig">def <b>operator|</b>(num : long) : t</div></div>
-<div class="fn" id="atomic.operator_-509"><div class="sig">def <b>operator|</b>(num : uint) : t</div></div>
-<div class="fn" id="atomic.operator_-510"><div class="sig">def <b>operator|</b>(num : int) : t</div></div>
-<div class="fn" id="atomic.operator_-511"><div class="sig">def <b>operator|</b>(num : ushort) : t</div></div>
-<div class="fn" id="atomic.operator_-512"><div class="sig">def <b>operator|</b>(num : short) : t</div></div>
-<div class="fn" id="atomic.operator_-513"><div class="sig">def <b>operator|</b>(num : byte) : t</div></div>
-<div class="fn" id="atomic.operator_-514"><div class="sig">def <b>operator|</b>(num : uchar) : t</div></div>
-<div class="fn" id="atomic.operator_-515"><div class="sig">def <b>operator|</b>(num : char) : t</div></div>
-<div class="fn" id="atomic.operator_-516"><div class="sig">def <b>operator|</b>(num : double) : t</div></div>
-<div class="fn" id="atomic.operator_-517"><div class="sig">def <b>operator|</b>(num : _uint8) : t</div></div>
-<div class="fn" id="atomic.operator_-518"><div class="sig">def <b>operator|</b>(num : _uint16) : t</div></div>
-<div class="fn" id="atomic.operator_-519"><div class="sig">def <b>operator|</b>(num : _uint32) : t</div></div>
-<div class="fn" id="atomic.operator_-520"><div class="sig">def <b>operator|</b>(num : _uint64) : t</div></div>
-<div class="fn" id="atomic.operator_-521"><div class="sig">def <b>operator|</b>(num : _int8) : t</div></div>
-<div class="fn" id="atomic.operator_-522"><div class="sig">def <b>operator|</b>(num : _int16) : t</div></div>
-<div class="fn" id="atomic.operator_-523"><div class="sig">def <b>operator|</b>(num : _int32) : t</div></div>
-<div class="fn" id="atomic.operator_-524"><div class="sig">def <b>operator|</b>(num : _int64) : t</div></div>
-<div class="fn" id="atomic.operator_-525"><div class="sig">def <b>operator|</b>(num : decimal) : t</div></div>
-<div class="fn" id="atomic.operator_-526"><div class="sig">def <b>operator|=</b>(num : atomic&lt;t&gt;) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-527"><div class="sig">def <b>operator|=</b>(num : ulong) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-528"><div class="sig">def <b>operator|=</b>(num : long) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-529"><div class="sig">def <b>operator|=</b>(num : uint) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-530"><div class="sig">def <b>operator|=</b>(num : int) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-531"><div class="sig">def <b>operator|=</b>(num : ushort) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-532"><div class="sig">def <b>operator|=</b>(num : short) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-533"><div class="sig">def <b>operator|=</b>(num : byte) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-534"><div class="sig">def <b>operator|=</b>(num : uchar) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-535"><div class="sig">def <b>operator|=</b>(num : char) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-536"><div class="sig">def <b>operator|=</b>(num : double) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-537"><div class="sig">def <b>operator|=</b>(num : _uint8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-538"><div class="sig">def <b>operator|=</b>(num : _uint16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-539"><div class="sig">def <b>operator|=</b>(num : _uint32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-540"><div class="sig">def <b>operator|=</b>(num : _uint64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-541"><div class="sig">def <b>operator|=</b>(num : _int8) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-542"><div class="sig">def <b>operator|=</b>(num : _int16) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-543"><div class="sig">def <b>operator|=</b>(num : _int32) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-544"><div class="sig">def <b>operator|=</b>(num : _int64) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-545"><div class="sig">def <b>operator|=</b>(num : decimal) : atomic&lt;t&gt;</div></div>
-<div class="fn" id="atomic.operator_-546"><div class="sig">def <b>operator||</b>(num : atomic&lt;t&gt;) : bool</div></div>
-<div class="fn" id="atomic.operator_-547"><div class="sig">def <b>operator||</b>(num : ulong) : bool</div></div>
-<div class="fn" id="atomic.operator_-548"><div class="sig">def <b>operator||</b>(num : long) : bool</div></div>
-<div class="fn" id="atomic.operator_-549"><div class="sig">def <b>operator||</b>(num : uint) : bool</div></div>
-<div class="fn" id="atomic.operator_-550"><div class="sig">def <b>operator||</b>(num : int) : bool</div></div>
-<div class="fn" id="atomic.operator_-551"><div class="sig">def <b>operator||</b>(num : ushort) : bool</div></div>
-<div class="fn" id="atomic.operator_-552"><div class="sig">def <b>operator||</b>(num : short) : bool</div></div>
-<div class="fn" id="atomic.operator_-553"><div class="sig">def <b>operator||</b>(num : byte) : bool</div></div>
-<div class="fn" id="atomic.operator_-554"><div class="sig">def <b>operator||</b>(num : uchar) : bool</div></div>
-<div class="fn" id="atomic.operator_-555"><div class="sig">def <b>operator||</b>(num : char) : bool</div></div>
-<div class="fn" id="atomic.operator_-556"><div class="sig">def <b>operator||</b>(num : double) : bool</div></div>
-<div class="fn" id="atomic.operator_-557"><div class="sig">def <b>operator||</b>(num : _uint8) : bool</div></div>
-<div class="fn" id="atomic.operator_-558"><div class="sig">def <b>operator||</b>(num : _uint16) : bool</div></div>
-<div class="fn" id="atomic.operator_-559"><div class="sig">def <b>operator||</b>(num : _uint32) : bool</div></div>
-<div class="fn" id="atomic.operator_-560"><div class="sig">def <b>operator||</b>(num : _uint64) : bool</div></div>
-<div class="fn" id="atomic.operator_-561"><div class="sig">def <b>operator||</b>(num : _int8) : bool</div></div>
-<div class="fn" id="atomic.operator_-562"><div class="sig">def <b>operator||</b>(num : _int16) : bool</div></div>
-<div class="fn" id="atomic.operator_-563"><div class="sig">def <b>operator||</b>(num : _int32) : bool</div></div>
-<div class="fn" id="atomic.operator_-564"><div class="sig">def <b>operator||</b>(num : _int64) : bool</div></div>
-<div class="fn" id="atomic.operator_-565"><div class="sig">def <b>operator||</b>(num : decimal) : bool</div></div>
-<div class="fn" id="atomic.read"><div class="sig">def <b>read</b>() : t</div></div>
-<div class="fn" id="atomic.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
+<div class="fn" id="atomic_bool.atomic_bool"><div class="sig"><b>atomic_bool</b>()</div><p>starts false</p></div>
+<div class="fn" id="atomic_bool.atomic_bool-2"><div class="sig"><b>atomic_bool</b>(initial: bool)</div></div>
+<div class="fn" id="atomic_bool.compare_and_set"><div class="sig">def <b>compare_and_set</b>(expected: bool, value: bool) : bool</div><p>becomes <code>value</code> only if it is <code>expected</code> right now; true when it did</p></div>
+<div class="fn" id="atomic_bool.exchange"><div class="sig">def <b>exchange</b>(value: bool) : bool</div><p>becomes <code>value</code>; gives what it WAS</p></div>
+<div class="fn" id="atomic_bool.operator_"><div class="sig">def <b>operator!</b>() : bool</div></div>
+<div class="fn" id="atomic_bool.operator_-2"><div class="sig">def <b>operator!=</b>(other: bool) : bool</div></div>
+<div class="fn" id="atomic_bool.operator_-3"><div class="sig">def <b>operator=</b>(value: bool) : atomic_bool</div></div>
+<div class="fn" id="atomic_bool.operator_-4"><div class="sig">def <b>operator==</b>(other: bool) : bool</div></div>
+<div class="fn" id="atomic_bool.read"><div class="sig">def <b>read</b>() : bool</div></div>
+<div class="fn" id="atomic_bool.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
+<div class="fn" id="atomic_bool.toggle"><div class="sig">def <b>toggle</b>() : bool</div><p>the other one; gives the new value</p></div>
+<div class="fn" id="atomic_bool.write"><div class="sig">def <b>write</b>(value: bool)</div></div>
 </div>
 </section>
-<section class="type" id="atomic_counter">
-<h2><span class="kind">class</span> atomic_counter</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/atomic_counter.sharp">source</a></p>
-<p>atomic_counter - a number that many fibers and threads can change at the same time without losing updates.</p>
-<p>USAGE hits := new atomic_counter();            // starts at 0 hits.increment();                        // from any fiber, any thread hits.add(5); n : decimal = hits.read(); if(hits.compare_and_set(6, 0)) { ... }   // &quot;set to 0, but only if it is still 6&quot;</p>
-<p>WHY NOT atomic&lt;int&gt; (std.io) atomic&lt;t&gt; returns a new number object from every ++ and takes its arguments as objects; this class works on native numbers (decimal) and allocates nothing, which matters when 10,000 coroutines count something. (atomic&lt;decimal&gt; itself does not compile.)</p>
-<p>Java equivalent: java.util.concurrent.atomic.AtomicLong. C++ equivalent: std::atomic&lt;long&gt; (implemented with a lock here, the runtime has no compare-and-swap instruction).</p>
-<p>LOCKING DISCIPLINE: lock(self) guards <code>value</code>. Every method takes it for a few instructions, never calls out while holding it, and never nests it.</p>
-<p>Nothing here suspends (a fiber that finds the lock taken waits for it, which lasts a few instructions).</p>
+<section class="type" id="atomic_decimal">
+<h2><span class="kind">class</span> atomic_decimal</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/atomic.sharp">source</a></p>
+<p>A DECIMAL many threads may change at once (the top of this file says all of it)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="atomic_counter.atomic_counter"><div class="sig"><b>atomic_counter</b>()</div><p>a counter that starts at 0</p></div>
-<div class="fn" id="atomic_counter.atomic_counter-2"><div class="sig"><b>atomic_counter</b>(initial: decimal)</div><p>a counter that starts at <code>initial</code></p></div>
-<div class="fn" id="atomic_counter.add"><div class="sig">def <b>add</b>(amount: decimal) : decimal</div><p>add <code>amount</code> (may be negative) and return the new value. Java: addAndGet(n)</p></div>
-<div class="fn" id="atomic_counter.compare_and_set"><div class="sig">def <b>compare_and_set</b>(expected: decimal, new_value: decimal) : bool</div><p>Set the value to <code>new_value</code> only if it is <code>expected</code> right now. @return true when the value was changed Java: compareAndSet(expected, new)</p></div>
-<div class="fn" id="atomic_counter.decrement"><div class="sig">def <b>decrement</b>() : decimal</div><p>subtract 1 and return the new value. Java: decrementAndGet()</p></div>
-<div class="fn" id="atomic_counter.exchange"><div class="sig">def <b>exchange</b>(new_value: decimal) : decimal</div><p>replace the value and return the old one. Java: getAndSet(v)</p></div>
-<div class="fn" id="atomic_counter.fetch_add"><div class="sig">def <b>fetch_add</b>(amount: decimal) : decimal</div><p>add <code>amount</code> and return the value from BEFORE the addition. Java: getAndAdd(n)</p></div>
-<div class="fn" id="atomic_counter.increment"><div class="sig">def <b>increment</b>() : decimal</div><p>add 1 and return the new value. Java: incrementAndGet()</p></div>
-<div class="fn" id="atomic_counter.raise_to"><div class="sig">def <b>raise_to</b>(candidate: decimal) : decimal</div><p>make the value at least <code>candidate</code>; returns the value afterwards</p></div>
-<div class="fn" id="atomic_counter.read"><div class="sig">def <b>read</b>() : decimal</div><p>the current value. Java: get()</p></div>
-<div class="fn" id="atomic_counter.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>the value as text, e.g. &quot;42&quot;</p></div>
-<div class="fn" id="atomic_counter.write"><div class="sig">def <b>write</b>(new_value: decimal)</div><p>replace the value. Java: set(v)</p></div>
+<div class="fn" id="atomic_decimal.atomic_decimal"><div class="sig"><b>atomic_decimal</b>()</div><p>starts at 0</p></div>
+<div class="fn" id="atomic_decimal.atomic_decimal-2"><div class="sig"><b>atomic_decimal</b>(initial: decimal)</div></div>
+<div class="fn" id="atomic_decimal.add"><div class="sig">def <b>add</b>(amount: decimal) : decimal</div><p><code>amount</code> more; gives the new value</p></div>
+<div class="fn" id="atomic_decimal.compare_and_set"><div class="sig">def <b>compare_and_set</b>(expected: decimal, value: decimal) : bool</div><p>becomes <code>value</code> only if it is <code>expected</code> right now (bit for bit: 0.0 is not -0.0); true when it did</p></div>
+<div class="fn" id="atomic_decimal.decrement"><div class="sig">def <b>decrement</b>() : decimal</div></div>
+<div class="fn" id="atomic_decimal.exchange"><div class="sig">def <b>exchange</b>(value: decimal) : decimal</div><p>becomes <code>value</code>; gives the value it HAD</p></div>
+<div class="fn" id="atomic_decimal.increment"><div class="sig">def <b>increment</b>() : decimal</div></div>
+<div class="fn" id="atomic_decimal.lower_to"><div class="sig">def <b>lower_to</b>(most: decimal) : decimal</div></div>
+<div class="fn" id="atomic_decimal.operator_"><div class="sig">def <b>operator!=</b>(other: decimal) : bool</div></div>
+<div class="fn" id="atomic_decimal.operator_-2"><div class="sig">def <b>operator++</b>() : decimal</div></div>
+<div class="fn" id="atomic_decimal.operator_-3"><div class="sig">def <b>operator++</b>(after: decimal) : decimal</div></div>
+<div class="fn" id="atomic_decimal.operator_-4"><div class="sig">def <b>operator+=</b>(amount: decimal) : atomic_decimal</div></div>
+<div class="fn" id="atomic_decimal.operator_-5"><div class="sig">def <b>operator--</b>() : decimal</div></div>
+<div class="fn" id="atomic_decimal.operator_-6"><div class="sig">def <b>operator--</b>(after: decimal) : decimal</div></div>
+<div class="fn" id="atomic_decimal.operator_-7"><div class="sig">def <b>operator-=</b>(amount: decimal) : atomic_decimal</div></div>
+<div class="fn" id="atomic_decimal.operator_-8"><div class="sig">def <b>operator&lt;</b>(other: decimal) : bool</div></div>
+<div class="fn" id="atomic_decimal.operator_-9"><div class="sig">def <b>operator&lt;=</b>(other: decimal) : bool</div></div>
+<div class="fn" id="atomic_decimal.operator_-10"><div class="sig">def <b>operator=</b>(value: decimal) : atomic_decimal</div></div>
+<div class="fn" id="atomic_decimal.operator_-11"><div class="sig">def <b>operator==</b>(other: decimal) : bool</div></div>
+<div class="fn" id="atomic_decimal.operator_-12"><div class="sig">def <b>operator&gt;</b>(other: decimal) : bool</div></div>
+<div class="fn" id="atomic_decimal.operator_-13"><div class="sig">def <b>operator&gt;=</b>(other: decimal) : bool</div></div>
+<div class="fn" id="atomic_decimal.raise_to"><div class="sig">def <b>raise_to</b>(least: decimal) : decimal</div></div>
+<div class="fn" id="atomic_decimal.read"><div class="sig">def <b>read</b>() : decimal</div></div>
+<div class="fn" id="atomic_decimal.subtract"><div class="sig">def <b>subtract</b>(amount: decimal) : decimal</div></div>
+<div class="fn" id="atomic_decimal.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
+<div class="fn" id="atomic_decimal.update"><div class="sig">def <b>update</b>(change: (decimal)(decimal)) : decimal</div><p>becomes what <code>change</code> makes of it; gives the new value. The block may run more than once.</p></div>
+<div class="fn" id="atomic_decimal.write"><div class="sig">def <b>write</b>(value: decimal)</div></div>
+</div>
+</section>
+<section class="type" id="atomic_int">
+<h2><span class="kind">class</span> atomic_int</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/atomic.sharp">source</a></p>
+<p>A WHOLE NUMBER many threads may change at once (the top of this file says all of it)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="atomic_int.atomic_int"><div class="sig"><b>atomic_int</b>()</div><p>starts at 0</p></div>
+<div class="fn" id="atomic_int.atomic_int-2"><div class="sig"><b>atomic_int</b>(initial: _int64)</div><p>starts at <code>initial</code></p></div>
+<div class="fn" id="atomic_int.add"><div class="sig">def <b>add</b>(amount: _int64) : _int64</div><p><code>amount</code> more (less, when negative); gives the new value</p></div>
+<div class="fn" id="atomic_int.compare_and_set"><div class="sig">def <b>compare_and_set</b>(expected: _int64, value: _int64) : bool</div><p>becomes <code>value</code> only if it is <code>expected</code> right now; true when it did</p></div>
+<div class="fn" id="atomic_int.decrement"><div class="sig">def <b>decrement</b>() : _int64</div><p>one less; gives the new value</p></div>
+<div class="fn" id="atomic_int.exchange"><div class="sig">def <b>exchange</b>(value: _int64) : _int64</div><p>becomes <code>value</code>; gives the value it HAD</p></div>
+<div class="fn" id="atomic_int.increment"><div class="sig">def <b>increment</b>() : _int64</div><p>one more; gives the new value</p></div>
+<div class="fn" id="atomic_int.lower_to"><div class="sig">def <b>lower_to</b>(most: _int64) : _int64</div><p>at most <code>most</code> from now on; gives the new value</p></div>
+<div class="fn" id="atomic_int.operator_"><div class="sig">def <b>operator!=</b>(other: _int64) : bool</div></div>
+<div class="fn" id="atomic_int.operator_-2"><div class="sig">def <b>operator++</b>() : _int64</div><p><code>++count</code>: one more; the new value</p></div>
+<div class="fn" id="atomic_int.operator_-3"><div class="sig">def <b>operator++</b>(after: decimal) : _int64</div><p><code>count++</code>: one more; the value it had</p></div>
+<div class="fn" id="atomic_int.operator_-4"><div class="sig">def <b>operator+=</b>(amount: _int64) : atomic_int</div></div>
+<div class="fn" id="atomic_int.operator_-5"><div class="sig">def <b>operator--</b>() : _int64</div></div>
+<div class="fn" id="atomic_int.operator_-6"><div class="sig">def <b>operator--</b>(after: decimal) : _int64</div></div>
+<div class="fn" id="atomic_int.operator_-7"><div class="sig">def <b>operator-=</b>(amount: _int64) : atomic_int</div></div>
+<div class="fn" id="atomic_int.operator_-8"><div class="sig">def <b>operator&lt;</b>(other: _int64) : bool</div></div>
+<div class="fn" id="atomic_int.operator_-9"><div class="sig">def <b>operator&lt;=</b>(other: _int64) : bool</div></div>
+<div class="fn" id="atomic_int.operator_-10"><div class="sig">def <b>operator=</b>(value: _int64) : atomic_int</div></div>
+<div class="fn" id="atomic_int.operator_-11"><div class="sig">def <b>operator==</b>(other: _int64) : bool</div></div>
+<div class="fn" id="atomic_int.operator_-12"><div class="sig">def <b>operator&gt;</b>(other: _int64) : bool</div></div>
+<div class="fn" id="atomic_int.operator_-13"><div class="sig">def <b>operator&gt;=</b>(other: _int64) : bool</div></div>
+<div class="fn" id="atomic_int.raise_to"><div class="sig">def <b>raise_to</b>(least: _int64) : _int64</div><p>at least <code>least</code> from now on; gives the new value</p></div>
+<div class="fn" id="atomic_int.read"><div class="sig">def <b>read</b>() : _int64</div><p>the value now</p></div>
+<div class="fn" id="atomic_int.subtract"><div class="sig">def <b>subtract</b>(amount: _int64) : _int64</div><p><code>amount</code> less; gives the new value</p></div>
+<div class="fn" id="atomic_int.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
+<div class="fn" id="atomic_int.update"><div class="sig">def <b>update</b>(change: (_int64)(_int64)) : _int64</div><p>Becomes what <code>change</code> makes of it; gives the new value. The block may run more than once (when another thread changed the value meanwhile): it must only work out a value.</p></div>
+<div class="fn" id="atomic_int.write"><div class="sig">def <b>write</b>(value: _int64)</div><p>becomes <code>value</code></p></div>
 </div>
 </section>
 <section class="type" id="atomic_ref">
-<h2><span class="kind">class</span> atomic_ref&lt;t&gt;</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/atomic_ref.sharp">source</a></p>
-
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>value</code></td><td><code>t</code></td><td></td></tr></table></div>
+<h2><span class="kind">class</span> atomic_ref&lt;t base object&gt;</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/atomic.sharp">source</a></p>
+<p>A REFERENCE TO AN OBJECT, for many threads at once (the top of this file says all of it). What is atomic is WHICH object it refers to: a reader gets the old object or the new one. The object itself is as safe as its own class makes it - the usual way is to never change an object once it is here, and to put a new one in its place.</p>
+<p><code>t</code> is a class (or <code>string</code>, an array ...): for a number or a bool there are atomic_int, atomic_decimal and atomic_bool. Write <code>atomic_ref&lt;shape?&gt;</code> for one that may hold null.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="atomic_ref.atomic_ref"><div class="sig"><b>atomic_ref</b>(initial_val : t)</div></div>
-<div class="fn" id="atomic_ref.to_string"><div class="sig">def <b>to_string</b>() : string</div></div>
-<div class="fn" id="atomic_ref.write"><div class="sig">def <b>write</b>(write_func: (data: t)())</div></div>
-<div class="fn" id="atomic_ref.write-2"><div class="sig">def <b>write</b>(write_func: (data: t, args: object[])(), args: object[])</div></div>
+<div class="fn" id="atomic_ref.atomic_ref"><div class="sig"><b>atomic_ref</b>(initial: t)</div></div>
+<div class="fn" id="atomic_ref.compare_and_set"><div class="sig">def <b>compare_and_set</b>(expected: t, value: t) : bool</div><p>refers to <code>value</code> only if it refers to <code>expected</code> right now - that very object, not one that looks alike; true when it did</p></div>
+<div class="fn" id="atomic_ref.exchange"><div class="sig">def <b>exchange</b>(value: t) : t</div><p>refers to <code>value</code> from now on; gives the object it referred to BEFORE</p></div>
+<div class="fn" id="atomic_ref.operator_"><div class="sig">def <b>operator=</b>(value: t) : atomic_ref&lt;t&gt;</div></div>
+<div class="fn" id="atomic_ref.read"><div class="sig">def <b>read</b>() : t</div><p>the object it refers to now</p></div>
+<div class="fn" id="atomic_ref.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
+<div class="fn" id="atomic_ref.update"><div class="sig">def <b>update</b>(change: (t)(t)) : t</div><p>Refers to what <code>change</code> makes of the object it refers to; gives the new one. The block may run more than once: it must MAKE an object from the one it is given, and change nothing.</p></div>
+<div class="fn" id="atomic_ref.write"><div class="sig">def <b>write</b>(value: t)</div><p>refers to <code>value</code> from now on</p></div>
 </div>
 </section>
 <section class="type" id="binary_reader">
 <h2><span class="kind">class</span> binary_reader</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/binary/binary_reader.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/binary/binary_reader.sharp">source</a></p>
 <p>Reads the values a binary_writer wrote, in the same order, from a byte_buffer (see binary_writer for an example and the formats).</p>
 <p>The reader has to ask for the same kinds of values in the same order as they were written: the data does not say what it contains.</p>
 <p>When the data ends before a value is complete the read functions throw out_of_bounds_exception; data that cannot be right (a boolean that is neither 0 nor 1, a number with too many bytes) throws io_exception. Not thread safe.</p>
@@ -718,7 +211,7 @@
 </section>
 <section class="type" id="binary_writer">
 <h2><span class="kind">class</span> binary_writer</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/binary/binary_writer.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/binary/binary_writer.sharp">source</a></p>
 <p>Writes values in a compact binary form into a byte_buffer; binary_reader reads them back in the same order.</p>
 <div class="code"><pre class="sharp">out := new binary_writer();
 out.write_string(&quot;player one&quot;);
@@ -756,7 +249,7 @@ score := input.read_int();            // 12500
 </section>
 <section class="type" id="buffered_reader">
 <h2><span class="kind">class</span> buffered_reader</h2>
-<p class="meta"><code>: text_reader, loopable&lt;string&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/readers/buffered_reader.sharp">source</a></p>
+<p class="meta"><code>: text_reader, loopable&lt;string&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/readers/buffered_reader.sharp">source</a></p>
 <p>Puts extras on top of any text_reader: stepping back, line and column counting, and reading in words and up to a given character - the things a hand written parser needs.</p>
 <div class="code"><pre class="sharp">input := new buffered_reader(new file_reader(&quot;points.txt&quot;));
 while(input.skip_whitespace() &amp;&amp; input.has_more()) {
@@ -790,7 +283,7 @@ input.close();</pre></div>
 </section>
 <section class="type" id="buffered_writer">
 <h2><span class="kind">class</span> buffered_writer</h2>
-<p class="meta"><code>: text_writer</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/writers/buffered_writer.sharp">source</a></p>
+<p class="meta"><code>: text_writer</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/writers/buffered_writer.sharp">source</a></p>
 <p>Puts a buffer in front of another text_writer: what is written collects here and is handed on in large pieces - when the buffer is full, on flush() and on close(). That saves work when the writer underneath is slow per call (the console prints every piece right away).</p>
 <div class="code"><pre class="sharp">out := new buffered_writer(new console_writer());
 for(i : decimal = 0; i &lt; 1000; i++) {
@@ -821,7 +314,7 @@ out.close();</pre></div>
 </section>
 <section class="type" id="byte_buffer">
 <h2><span class="kind">class</span> byte_buffer</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/binary/byte_buffer.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/binary/byte_buffer.sharp">source</a></p>
 <p>A growable array of bytes with a read position: binary data is put in at the end and taken out from the front.</p>
 <div class="code"><pre class="sharp">buf := new byte_buffer();
 buf.put_int32(1234);
@@ -885,7 +378,7 @@ d := buf.get_float64();               // 2.5</pre></div>
 </section>
 <section class="type" id="char_buffer">
 <h2><span class="kind">class</span> char_buffer</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/text/char_buffer.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/text/char_buffer.sharp">source</a></p>
 <p>A growable buffer of characters: the cheap way to build a string piece by piece.</p>
 <p><code>string += x</code> copies the whole string every time, so building a long text that way costs time proportional to the square of its length. A char_buffer keeps spare room at the end of its array and doubles it when it runs out, so appending is cheap, and the string is made once at the end with to_string().</p>
 <div class="code"><pre class="sharp">buf := new char_buffer();
@@ -921,7 +414,7 @@ text := buf.build();              // &quot;x = 42\n&quot;</pre></div>
 </section>
 <section class="type" id="console_writer">
 <h2><span class="kind">class</span> console_writer</h2>
-<p class="meta"><code>: text_writer</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/writers/console_writer.sharp">source</a></p>
+<p class="meta"><code>: text_writer</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/writers/console_writer.sharp">source</a></p>
 <p>A text_writer that prints to the console (standard output), so that code written for a text_writer can print as well as write files.</p>
 <div class="code"><pre class="sharp">out : text_writer = new console_writer();
 out.write_line(&quot;hello&quot;);</pre></div>
@@ -936,7 +429,7 @@ out.write_line(&quot;hello&quot;);</pre></div>
 </section>
 <section class="type" id="directory_listing">
 <h2><span class="kind">class</span> directory_listing</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/files/directory_listing.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/files/directory_listing.sharp">source</a></p>
 <p>Finds the names of the files and directories in a directory. This is the one place that knows how; file.list_names(), file.list_files() and directory_walker all come here.</p>
 <p>Why this is not a single call: the directory call of the runtime (file_natives.tree_files) reports the regular files of a whole tree and nothing else - no directories (so an empty directory cannot be seen) and nothing whose name starts with &#x27;.&#x27;. That is not enough to list, walk, copy or delete a directory correctly. So the names are found in two ways:</p>
 <p>1. the command line (the default): <code>ls -1Ap</code> on unix, <code>dir /b /a</code> on windows, with the output sent to a temporary file that is read back and deleted. This sees everything: directories, empty directories, hidden entries. It costs one small process per listed directory. 2. the runtime call, as a fallback when the command fails or the command line was switched off with set_shell_enabled(false): the names are worked out from the paths of the files in the tree. Fast and without a process, but empty directories and names starting with &#x27;.&#x27; are missing.</p>
@@ -952,7 +445,7 @@ out.write_line(&quot;hello&quot;);</pre></div>
 </section>
 <section class="type" id="directory_walker">
 <h2><span class="kind">class</span> directory_walker</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/files/directory_walker.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/files/directory_walker.sharp">source</a></p>
 <p>Walks through a directory and everything below it, one entry at a time.</p>
 <div class="code"><pre class="sharp">walker := new directory_walker(new file(&quot;src&quot;));
 walker.set_filter({ f: file -&gt; (bool) return f.has_extension(&quot;sharp&quot;); });
@@ -983,9 +476,50 @@ while(walker.has_next()) {
 <div class="fn" id="directory_walker.to_list"><div class="sig">def <b>to_list</b>() : list&lt;file&gt;</div><p>all remaining entries of the walk, in walking order</p></div>
 </div>
 </section>
+<section class="type" id="disk_hal">
+<h2><span class="kind">class</span> disk_hal</h2>
+<p class="meta"><code>: file_system</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/files/file_system.sharp">source</a></p>
+<p>The real disk: the file system calls of the runtime. This is the one place of the library that holds them.</p>
+<p>What the runtime offers: read a whole file, write a whole file, create an empty file or a directory, delete a file, delete an empty directory, rename, the size, kind, times and permissions of a file, the absolute form of an existing path, the current directory, the space on the disk, and a list of the regular files in a directory tree. There are no file handles here: a file is read or written in one piece.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="disk_hal.absolute"><div class="sig">override def <b>absolute</b>(file_path: string) : string</div></div>
+<div class="fn" id="disk_hal.attributes"><div class="sig">override def <b>attributes</b>(file_path: string) : _int64</div></div>
+<div class="fn" id="disk_hal.can_access"><div class="sig">override def <b>can_access</b>(file_path: string, access: _int64) : bool</div></div>
+<div class="fn" id="disk_hal.create"><div class="sig">override def <b>create</b>(file_path: string)</div></div>
+<div class="fn" id="disk_hal.create_directory"><div class="sig">override def <b>create_directory</b>(file_path: string) : _int64</div></div>
+<div class="fn" id="disk_hal.current_directory"><div class="sig">override def <b>current_directory</b>() : string</div></div>
+<div class="fn" id="disk_hal.delete_directory"><div class="sig">override def <b>delete_directory</b>(file_path: string) : decimal</div></div>
+<div class="fn" id="disk_hal.delete_file"><div class="sig">override def <b>delete_file</b>(file_path: string) : decimal</div></div>
+<div class="fn" id="disk_hal.disk_space"><div class="sig">override def <b>disk_space</b>(which: decimal) : decimal</div></div>
+<div class="fn" id="disk_hal.open"><div class="sig">override def <b>open</b>(file_path: string, mode: string) : open_file?</div></div>
+<div class="fn" id="disk_hal.read"><div class="sig">override def <b>read</b>(file_path: string) : string?</div></div>
+<div class="fn" id="disk_hal.rename"><div class="sig">override def <b>rename</b>(from_path: string, to_path: string) : decimal</div></div>
+<div class="fn" id="disk_hal.set_modified_time"><div class="sig">override def <b>set_modified_time</b>(file_path: string, time: _int64) : _int64</div></div>
+<div class="fn" id="disk_hal.set_permission"><div class="sig">override def <b>set_permission</b>(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64</div></div>
+<div class="fn" id="disk_hal.size"><div class="sig">override def <b>size</b>(file_path: string) : decimal</div></div>
+<div class="fn" id="disk_hal.time_of"><div class="sig">override def <b>time_of</b>(file_path: string, which: _int64) : _int64</div></div>
+<div class="fn" id="disk_hal.tree_files"><div class="sig">override def <b>tree_files</b>(dir_path: string) : string[]?</div></div>
+<div class="fn" id="disk_hal.write"><div class="sig">override def <b>write</b>(file_path: string, text: string) : decimal</div></div>
+</div>
+</section>
+<section class="type" id="disk_stream_hal">
+<h2><span class="kind">class</span> disk_stream_hal</h2>
+<p class="meta"><code>: open_file</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/files/file_stream.sharp">source</a></p>
+<p>an open file of the real disk: the C library&#x27;s stream, called directly (HAL: the layer over the system)</p>
+<h3>Functions</h3><div>
+<div class="fn" id="disk_stream_hal.at_end"><div class="sig">override def <b>at_end</b>() : bool</div></div>
+<div class="fn" id="disk_stream_hal.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="disk_stream_hal.flush"><div class="sig">override def <b>flush</b>()</div></div>
+<div class="fn" id="disk_stream_hal.move"><div class="sig">override def <b>move</b>(offset: _int64, from: _int64) : bool</div></div>
+<div class="fn" id="disk_stream_hal.open"><div class="sig">static def <b>open</b>(path: string, mode: string) : open_file?</div><p>the file at <code>path</code> opened in <code>mode</code>, or null when the system would not</p></div>
+<div class="fn" id="disk_stream_hal.position"><div class="sig">override def <b>position</b>() : _int64</div></div>
+<div class="fn" id="disk_stream_hal.read"><div class="sig">override def <b>read</b>(into: _int8[], most: _int64) : _int64</div></div>
+<div class="fn" id="disk_stream_hal.write"><div class="sig">override def <b>write</b>(from: _int8[], count: _int64) : _int64</div></div>
+</div>
+</section>
 <section class="type" id="file">
 <h2><span class="kind">class</span> file</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/file.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/file.sharp">source</a></p>
 <p>A file or a directory, by its path.</p>
 <p>A file object is only a path: creating one touches nothing on disk, and the file or directory it names does not have to exist.</p>
 <div class="code"><pre class="sharp">f := new file(&quot;notes/today.txt&quot;);
@@ -1036,7 +570,7 @@ files/file_tree.sharp    size, create_new, remove, mkdirs, list_files, walk,
 </section>
 <section class="type" id="file_change">
 <h2><span class="kind">class</span> file_change</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/files/folder_watcher.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/files/folder_watcher.sharp">source</a></p>
 <p>WATCHING A FOLDER: what was added, changed or removed since the last look</p>
 <div class="code"><pre class="sharp">watch := new folder_watcher(&quot;src&quot;);             // remembers what is there now
 while(true) {
@@ -1063,8 +597,9 @@ watch.every(100)                look more (or less) often than every 250 ms whil
 </section>
 <section class="type" id="file_natives">
 <h2><span class="kind">class</span> file_natives</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/files/file_natives.sharp">source</a></p>
-<p>The file system calls of the runtime, as plain static functions that take a path string. This is the lowest layer of the newer file functions (file.read_text, file.mkdirs, file.walk, file_utils, temp_files, ...); programs use those, not this class. It is the one place of the library that holds these calls.</p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/files/file_natives.sharp">source</a></p>
+<p>What the file functions ask of the system, as plain static functions that take a path string. This is the lowest layer of the newer file functions (file.read_text, file.mkdirs, file.walk, file_utils, temp_files, ...); programs use those, not this class.</p>
+<p>Each of them asks the <code>file_system</code> of the program (file_system.sharp): the real disk, <code>disk_hal</code>, where the runtime&#x27;s calls are - or, in a test, the files in memory that test_files() put in its place (std.testing). It asks EVERY time, so a <code>file</code> made before a test began is redirected too.</p>
 <p>Every function here hands the path to the runtime exactly as it is given. A path may be relative to the current directory, and it may name something that does not exist yet - writing a new file, asking for the size of a missing file and so on simply work (or report failure through their result), without exceptions about paths that cannot be resolved.</p>
 <p>What the runtime offers: read a whole file, write a whole file, create an empty file or a directory, delete a file, delete an empty directory, rename, the size, kind, times and permissions of a file, the absolute form of an existing path, the current directory, the space on the disk, and a list of the regular files in a directory tree. There are no file handles here: a file is read or written in one piece (file_stream reads and writes in parts).</p>
 <p>Results that are numbers follow the operating system: 0 means success. A path must not be empty (the runtime throws nullptr_exception for that).</p>
@@ -1081,11 +616,15 @@ watch.every(100)                look more (or less) often than every 250 ms whil
 <div class="fn" id="file_natives.disk_space"><div class="sig">static def <b>disk_space</b>(which: decimal) : decimal</div><p>Bytes of the disk the program runs on: <code>which</code> 0 gives the size of the disk, 1 the bytes that are not in use, 2 the bytes this program may use. -1 when the operating system does not tell.</p></div>
 <div class="fn" id="file_natives.join"><div class="sig">static def <b>join</b>(dir: string, name: string) : string</div><p><code>name</code> behind <code>dir</code>, with one separator between them. Nothing else is looked at or changed (path.join also cleans both and knows an absolute second part): this is for a directory and a name read from it.</p></div>
 <div class="fn" id="file_natives.normalize"><div class="sig">static def <b>normalize</b>(file_path: string) : string</div><p>A path the way this system writes it: the separators of the other system converted, repeated separators made one, and a separator at the end taken off - except where it is the path (&quot;/&quot;, &quot;C:\\&quot;, the &quot;\\\\&quot; a windows network path starts with).</p></div>
+<div class="fn" id="file_natives.open"><div class="sig">static def <b>open</b>(file_path: string, mode: string) : open_file?</div><p>open the file for a file_stream (&quot;r&quot;, &quot;w&quot;, &quot;a&quot;, &quot;r+&quot;, &quot;w+&quot;, &quot;a+&quot;); null when it cannot be opened</p></div>
 <div class="fn" id="file_natives.read"><div class="sig">static def <b>read</b>(file_path: string) : string?</div><p>The whole content of the file, every byte one character. Returns null when the file is empty, does not exist or cannot be read (the runtime does not tell these apart).</p></div>
+<div class="fn" id="file_natives.real_disk_done"><div class="sig">static def <b>real_disk_done</b>()</div></div>
+<div class="fn" id="file_natives.real_disk_wanted"><div class="sig">static def <b>real_disk_wanted</b>()</div><p>From here to real_disk_done(): the REAL disk, whatever a test put in its place. For the library&#x27;s own plumbing that the system outside has to see - the files a command&#x27;s output is sent to (process_hal) - not for a program&#x27;s files. The two are written as try / finally.</p></div>
 <div class="fn" id="file_natives.rename"><div class="sig">static def <b>rename</b>(from_path: string, to_path: string) : decimal</div><p>Rename (move) the file or directory at <code>from_path</code> to <code>to_path</code>. Returns 0 when it worked; it fails across disks, when the source does not exist, or when the directory of the destination does not exist.</p></div>
 <div class="fn" id="file_natives.set_modified_time"><div class="sig">static def <b>set_modified_time</b>(file_path: string, time: _int64) : _int64</div><p>set the time a file was last changed (seconds since 1970); answers that time when it worked, -1 when not</p></div>
 <div class="fn" id="file_natives.set_permission"><div class="sig">static def <b>set_permission</b>(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64</div><p>Allow or forbid one kind of access, for the owner only or for everybody. 0 when it worked (windows has no &quot;may run&quot;: -1).</p></div>
 <div class="fn" id="file_natives.size"><div class="sig">static def <b>size</b>(file_path: string) : decimal</div><p>the size of the file in bytes, or -1 when it does not exist (for a directory the number means nothing)</p></div>
+<div class="fn" id="file_natives.system"><div class="sig">static def <b>system</b>() : file_system</div><p>the file system every function here asks: the program&#x27;s (the real disk, or a test&#x27;s)</p></div>
 <div class="fn" id="file_natives.time_of"><div class="sig">static def <b>time_of</b>(file_path: string, which: _int64) : _int64</div><p>one of the times of a file, in seconds since 1970</p></div>
 <div class="fn" id="file_natives.tree_files"><div class="sig">static def <b>tree_files</b>(dir_path: string) : string[]?</div><p>The paths of all regular files below the directory, in every sub directory, as the runtime reports them (the directory + separator + the path below it), in no particular order; null when there are none.</p>
 <p>Limits of this runtime call: names that start with &#x27;.&#x27; are skipped (files and whole directories), and directories themselves are not reported, so an empty directory is invisible. directory_listing works around that.</p></div>
@@ -1094,7 +633,7 @@ watch.every(100)                look more (or less) often than every 250 ms whil
 </section>
 <section class="type" id="file_reader">
 <h2><span class="kind">class</span> file_reader</h2>
-<p class="meta"><code>base string_text_reader : loopable&lt;string&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/readers/file_reader.sharp">source</a></p>
+<p class="meta"><code>base string_text_reader : loopable&lt;string&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/readers/file_reader.sharp">source</a></p>
 <p>Reads a text file: character by character, line by line, or in pieces.</p>
 <div class="code"><pre class="sharp">input := new file_reader(&quot;settings.txt&quot;);
 foreach(line in input) {
@@ -1112,7 +651,7 @@ input.close();</pre></div>
 </section>
 <section class="type" id="file_stream">
 <h2><span class="kind">class</span> file_stream</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/files/file_stream.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/files/file_stream.sharp">source</a></p>
 <p>A FILE READ AND WRITTEN PIECE BY PIECE</p>
 <div class="code"><pre class="sharp">log := file_stream.open(&quot;server.log&quot;, &quot;a&quot;);     // &quot;r&quot; read, &quot;w&quot; write anew, &quot;a&quot; add at the end,
 log.write_text(&quot;started\n&quot;);                    // &quot;r+&quot; read and write what is there
@@ -1125,7 +664,8 @@ while(!big.at_end()) {
 big.close();</pre></div>
 <p>file.read_text() and file.write_text() take or make a WHOLE file. A stream is for a file that is too large for that, that grows while the program runs (a log), or of which only a part is wanted: it reads on from where it stands, and can be moved (seek) to any byte of the file.</p>
 <p>Bytes are bytes: nothing is changed on the way, a line end is what was written (&quot;\n&quot;, or &quot;\r\n&quot; in a file made on Windows - read_line() drops both).</p>
-<p>A stream is the C library&#x27;s own (fopen and its family, called directly). It collects what is written and hands it to the system in blocks; flush() does it now, close() always. An open stream holds the file: close it.</p>
+<p>The open file itself is asked of the program&#x27;s file_system (file_system.sharp, <code>open_file</code>): on the real disk it is the C library&#x27;s own stream (fopen and its family), which collects what is written and hands it to the system in blocks - flush() does it now, close() always. In a test with test_files() it is a file in memory like every other. An open stream holds the file: close it.</p>
+<p>A stream opened to read AND write (&quot;r+&quot;, &quot;w+&quot;, &quot;a+&quot;) may do either at any time: a read after a write sees what was written, a write after a read goes where the reading stopped. Nothing has to be flushed or moved in between.</p>
 <div class="code"><pre class="sharp">Java comparison: RandomAccessFile; Python: open(path, &quot;rb&quot;).</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="file_stream.at_end"><div class="sig">def <b>at_end</b>() : bool</div><p>has a read run into the end of the file? (true only AFTER a read came back short)</p></div>
@@ -1142,7 +682,8 @@ big.close();</pre></div>
 <div class="fn" id="file_stream.path"><div class="sig">def <b>path</b>() : string</div><p>the path it was opened with</p></div>
 <div class="fn" id="file_stream.position"><div class="sig">def <b>position</b>() : _int64</div><p>where the stream stands: how many bytes from the beginning of the file</p></div>
 <div class="fn" id="file_stream.read"><div class="sig">def <b>read</b>(most: _int64) : _int8[]</div><p>Read up to <code>most</code> bytes from where the stream stands. Fewer come back at the end of the file; an empty array means the end was reached before. Throws io_exception when reading fails.</p></div>
-<div class="fn" id="file_stream.read_line"><div class="sig">def <b>read_line</b>() : string?</div><p>Read one line: the text up to the next line end, which is not part of it (&quot;\n&quot; and &quot;\r\n&quot; both end a line). Null at the end of the file.</p></div>
+<div class="fn" id="file_stream.read_line"><div class="sig">def <b>read_line</b>() : string?</div><p>Read one line: the text up to the next line end, which is not part of it (&quot;\n&quot; and &quot;\r\n&quot; both end a line). Null at the end of the file. Throws io_exception when reading fails.</p>
+<p>The file is read in blocks of 64 KB and the lines are cut out of the block: the system is asked once for thousands of lines, not for each.</p></div>
 <div class="fn" id="file_stream.read_text"><div class="sig">def <b>read_text</b>(most: _int64) : string</div><p>read up to <code>most</code> bytes as a text</p></div>
 <div class="fn" id="file_stream.seek"><div class="sig">def <b>seek</b>(offset: _int64) : file_stream</div><p>stand at byte <code>offset</code> of the file (0: its beginning)</p></div>
 <div class="fn" id="file_stream.seek_end"><div class="sig">def <b>seek_end</b>() : file_stream</div><p>stand at the end of the file</p></div>
@@ -1153,9 +694,40 @@ big.close();</pre></div>
 <div class="fn" id="file_stream.write_text"><div class="sig">def <b>write_text</b>(text: string) : file_stream</div><p>write a text, as its bytes</p></div>
 </div>
 </section>
+<section class="type" id="file_system">
+<h2><span class="kind">interface</span> file_system</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/files/file_system.sharp">source</a></p>
+<p>THE FILE SYSTEM: what the file functions ask of the system.</p>
+<p><code>file</code>, <code>file_utils</code>, <code>temp_files</code> and the rest never call the runtime themselves: they ask a file_system (through file_natives). There are two:</p>
+<div class="code"><pre class="sharp">disk_hal        the real disk (HAL: the layer over the hardware) - the runtime&#x27;s calls. What a program gets.
+mock_disk_hal   files kept in memory (mock_disk_hal.sharp). What a test puts
+                in its place:  files := test_files();   (std.testing)</pre></div>
+<p>Which one is decided by the component below, the way a program decides its own edges (std.di): the definition is <code>replaceable</code>, so a test&#x27;s provide&lt;file_system&gt;() takes its place for that test and the real disk is back after it. Nothing in a program has to change for its file code to be tested without a disk.</p>
+<p>The functions take a path as it is given and follow the operating system in what they give back: 0 means it worked. file_natives says what each one does, in the same words.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="file_system.absolute"><div class="sig">def <b>absolute</b>(file_path: string) : string</div></div>
+<div class="fn" id="file_system.attributes"><div class="sig">def <b>attributes</b>(file_path: string) : _int64</div></div>
+<div class="fn" id="file_system.can_access"><div class="sig">def <b>can_access</b>(file_path: string, access: _int64) : bool</div></div>
+<div class="fn" id="file_system.create"><div class="sig">def <b>create</b>(file_path: string)</div></div>
+<div class="fn" id="file_system.create_directory"><div class="sig">def <b>create_directory</b>(file_path: string) : _int64</div></div>
+<div class="fn" id="file_system.current_directory"><div class="sig">def <b>current_directory</b>() : string</div></div>
+<div class="fn" id="file_system.delete_directory"><div class="sig">def <b>delete_directory</b>(file_path: string) : decimal</div></div>
+<div class="fn" id="file_system.delete_file"><div class="sig">def <b>delete_file</b>(file_path: string) : decimal</div></div>
+<div class="fn" id="file_system.disk_space"><div class="sig">def <b>disk_space</b>(which: decimal) : decimal</div></div>
+<div class="fn" id="file_system.open"><div class="sig">def <b>open</b>(file_path: string, mode: string) : open_file?</div><p>open the file for a file_stream: &quot;r&quot;, &quot;w&quot;, &quot;a&quot;, &quot;r+&quot;, &quot;w+&quot;, &quot;a+&quot;; null when it cannot be opened</p></div>
+<div class="fn" id="file_system.read"><div class="sig">def <b>read</b>(file_path: string) : string?</div></div>
+<div class="fn" id="file_system.rename"><div class="sig">def <b>rename</b>(from_path: string, to_path: string) : decimal</div></div>
+<div class="fn" id="file_system.set_modified_time"><div class="sig">def <b>set_modified_time</b>(file_path: string, time: _int64) : _int64</div></div>
+<div class="fn" id="file_system.set_permission"><div class="sig">def <b>set_permission</b>(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64</div></div>
+<div class="fn" id="file_system.size"><div class="sig">def <b>size</b>(file_path: string) : decimal</div></div>
+<div class="fn" id="file_system.time_of"><div class="sig">def <b>time_of</b>(file_path: string, which: _int64) : _int64</div></div>
+<div class="fn" id="file_system.tree_files"><div class="sig">def <b>tree_files</b>(dir_path: string) : string[]?</div></div>
+<div class="fn" id="file_system.write"><div class="sig">def <b>write</b>(file_path: string, text: string) : decimal</div></div>
+</div>
+</section>
 <section class="type" id="file_utils">
 <h2><span class="kind">class</span> file_utils</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/files/file_utils.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/files/file_utils.sharp">source</a></p>
 <p>File operations as plain functions that take paths as strings, for when making <code>file</code> objects is not worth it:</p>
 <div class="code"><pre class="sharp">file_utils.write_text(&quot;out/result.txt&quot;, &quot;done\n&quot;);    // creates &quot;out&quot; too
 file_utils.copy(&quot;out&quot;, &quot;backup/out&quot;);
@@ -1189,7 +761,7 @@ file_utils.delete_tree(&quot;out&quot;);</pre></div>
 </section>
 <section class="type" id="file_writer">
 <h2><span class="kind">class</span> file_writer</h2>
-<p class="meta"><code>: text_writer</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/writers/file_writer.sharp">source</a></p>
+<p class="meta"><code>: text_writer</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/writers/file_writer.sharp">source</a></p>
 <p>Writes text to a file.</p>
 <div class="code"><pre class="sharp">out := new file_writer(new file(&quot;log.txt&quot;));
 out.write_line(&quot;started&quot;);
@@ -1220,7 +792,7 @@ out.close();                      // now the file is written</pre></div>
 </section>
 <section class="type" id="folder_watch_filter">
 <h2><span class="kind">class</span> folder_watch_filter</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/files/folder_watcher.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/files/folder_watcher.sharp">source</a></p>
 
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>accept</code></td><td><code>(file)(bool)</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
@@ -1229,7 +801,7 @@ out.close();                      // now the file is written</pre></div>
 </section>
 <section class="type" id="folder_watcher">
 <h2><span class="kind">class</span> folder_watcher</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/files/folder_watcher.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/files/folder_watcher.sharp">source</a></p>
 
 <h3>Functions</h3><div>
 <div class="fn" id="folder_watcher.folder_watcher"><div class="sig"><b>folder_watcher</b>(folder: string)</div><p>watch that folder from now on. Throws io_exception when it is not a folder.</p></div>
@@ -1241,7 +813,7 @@ out.close();                      // now the file is written</pre></div>
 </section>
 <section class="type" id="io_strings">
 <h2><span class="kind">class</span> io_strings</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/text/io_strings.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/text/io_strings.sharp">source</a></p>
 <p>Small string helpers shared by the io, data and system libraries: slicing, searching, trimming, splitting, joining, and turning numbers into text and back.</p>
 <p>Everything is a static function, e.g. <code>io_strings.trim(line)</code>. No function changes the string it is given; each returns a new string.</p>
 <p>Positions count from 0. A range is always &quot;start up to but not including end&quot;. Characters are passed as their codes (&#x27;a&#x27;, 10, ...).</p>
@@ -1286,9 +858,95 @@ out.close();                      // now the file is written</pre></div>
 <div class="fn" id="io_strings.trim"><div class="sig">static def <b>trim</b>(s: string) : string</div><p><code>s</code> without the white space (see is_space) at its beginning and end</p></div>
 </div>
 </section>
+<section class="type" id="mock_disk_hal">
+<h2><span class="kind">class</span> mock_disk_hal</h2>
+<p class="meta"><code>: file_system</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/files/mock_disk_hal.sharp">source</a></p>
+<p>FILES KEPT IN MEMORY: a file_system for tests.</p>
+<div class="code"><pre class="sharp">files := test_files();                  // std.testing: every `file` of this test is one of these</pre></div>
+<div class="code"><pre class="sharp">log := new logger(&quot;logs&quot;);              // the program&#x27;s own code, as it is written
+log.event(&quot;radio&quot;, &quot;link up&quot;);</pre></div>
+<div class="code"><pre class="sharp">files.text(&quot;logs/today.log&quot;)            // what was written
+files.has(&quot;logs/today.log&quot;)
+files.paths()                           // every file there is, in the order they were first written</pre></div>
+<p>Nothing touches the disk and nothing is left behind: the files are gone with the object.</p>
+<p>IT BEHAVES LIKE THE DISK, also where the disk says no - a stand-in that is kinder than the real thing hides the mistakes a test is there to find:</p>
+<div class="code"><pre class="sharp">writing into a folder that does not exist fails       (make it: file.mkdirs())
+reading a file that is not there gives nothing
+a folder that holds something is not deleted</pre></div>
+<p>The folder a relative path starts from is &quot;/memory&quot;, and it exists.</p>
+<p>WHAT IS ALREADY THERE, for code that reads:</p>
+<div class="code"><pre class="sharp">files.put(&quot;settings/app.json&quot;, &quot;{ }&quot;);  // the folders on the way are made too</pre></div>
+<p>MAKING IT GO WRONG, for the code that must survive it:</p>
+<div class="code"><pre class="sharp">files.fail_writes();        // from now on nothing can be written, created, renamed or deleted
+files.fail_reads();         // from now on every read gives nothing
+files.stop_failing();       // both off</pre></div>
+<p>A path is the same file however it is written: &quot;logs/a.log&quot;, &quot;logs\\a.log&quot;, &quot;./logs/a.log&quot;, &quot;logs/../logs/a.log&quot; and &quot;/memory/logs/a.log&quot; name one file.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="mock_disk_hal.mock_disk_hal"><div class="sig"><b>mock_disk_hal</b>()</div></div>
+<div class="fn" id="mock_disk_hal.absolute"><div class="sig">override def <b>absolute</b>(file_path: string) : string</div></div>
+<div class="fn" id="mock_disk_hal.attributes"><div class="sig">override def <b>attributes</b>(file_path: string) : _int64</div></div>
+<div class="fn" id="mock_disk_hal.can_access"><div class="sig">override def <b>can_access</b>(file_path: string, access: _int64) : bool</div></div>
+<div class="fn" id="mock_disk_hal.create"><div class="sig">override def <b>create</b>(file_path: string)</div></div>
+<div class="fn" id="mock_disk_hal.create_directory"><div class="sig">override def <b>create_directory</b>(file_path: string) : _int64</div></div>
+<div class="fn" id="mock_disk_hal.current_directory"><div class="sig">override def <b>current_directory</b>() : string</div></div>
+<div class="fn" id="mock_disk_hal.delete_directory"><div class="sig">override def <b>delete_directory</b>(file_path: string) : decimal</div></div>
+<div class="fn" id="mock_disk_hal.delete_file"><div class="sig">override def <b>delete_file</b>(file_path: string) : decimal</div></div>
+<div class="fn" id="mock_disk_hal.disk_space"><div class="sig">override def <b>disk_space</b>(which: decimal) : decimal</div></div>
+<div class="fn" id="mock_disk_hal.fail_reads"><div class="sig">def <b>fail_reads</b>() : self</div><p>from now on every read gives nothing</p></div>
+<div class="fn" id="mock_disk_hal.fail_writes"><div class="sig">def <b>fail_writes</b>() : self</div><p>from now on nothing can be written, created, renamed or deleted: a full disk, a read-only card</p></div>
+<div class="fn" id="mock_disk_hal.has"><div class="sig">def <b>has</b>(file_path: string) : bool</div><p>is there such a file?</p></div>
+<div class="fn" id="mock_disk_hal.has_folder"><div class="sig">def <b>has_folder</b>(file_path: string) : bool</div><p>is there such a folder?</p></div>
+<div class="fn" id="mock_disk_hal.held"><div class="sig">def <b>held</b>(name: string) : string</div><p>(for an open stream) what the file at this key holds now; &quot;&quot; when it is gone</p></div>
+<div class="fn" id="mock_disk_hal.hold"><div class="sig">def <b>hold</b>(name: string, content: string) : bool</div><p>(for an open stream) put <code>content</code> into the file at this key; false when writing fails</p></div>
+<div class="fn" id="mock_disk_hal.open"><div class="sig">override def <b>open</b>(file_path: string, mode: string) : open_file?</div></div>
+<div class="fn" id="mock_disk_hal.paths"><div class="sig">def <b>paths</b>() : list&lt;string&gt;</div><p>every file there is, in the order they were first written (a path below the start folder is given without it)</p></div>
+<div class="fn" id="mock_disk_hal.put"><div class="sig">def <b>put</b>(file_path: string, content: string) : self</div><p>a file that is &quot;already there&quot;: its content, and every folder on the way to it</p></div>
+<div class="fn" id="mock_disk_hal.put_folder"><div class="sig">def <b>put_folder</b>(file_path: string) : self</div><p>a folder that is &quot;already there&quot;, with the folders on the way to it</p></div>
+<div class="fn" id="mock_disk_hal.read"><div class="sig">override def <b>read</b>(file_path: string) : string?</div></div>
+<div class="fn" id="mock_disk_hal.reading_fails"><div class="sig">def <b>reading_fails</b>() : bool</div><p>(for an open stream) does reading fail now?</p></div>
+<div class="fn" id="mock_disk_hal.rename"><div class="sig">override def <b>rename</b>(from_path: string, to_path: string) : decimal</div></div>
+<div class="fn" id="mock_disk_hal.set_modified_time"><div class="sig">override def <b>set_modified_time</b>(file_path: string, time: _int64) : _int64</div></div>
+<div class="fn" id="mock_disk_hal.set_permission"><div class="sig">override def <b>set_permission</b>(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64</div></div>
+<div class="fn" id="mock_disk_hal.size"><div class="sig">override def <b>size</b>(file_path: string) : decimal</div></div>
+<div class="fn" id="mock_disk_hal.stop_failing"><div class="sig">def <b>stop_failing</b>() : self</div><p>fail_writes and fail_reads are both off again: reading and writing go through</p></div>
+<div class="fn" id="mock_disk_hal.text"><div class="sig">def <b>text</b>(file_path: string) : string</div><p>what is in the file. Throws io_exception, with the files there are, when it was never written.</p></div>
+<div class="fn" id="mock_disk_hal.time_of"><div class="sig">override def <b>time_of</b>(file_path: string, which: _int64) : _int64</div></div>
+<div class="fn" id="mock_disk_hal.tree_files"><div class="sig">override def <b>tree_files</b>(dir_path: string) : string[]?</div></div>
+<div class="fn" id="mock_disk_hal.write"><div class="sig">override def <b>write</b>(file_path: string, text: string) : decimal</div></div>
+</div>
+</section>
+<section class="type" id="mock_disk_stream_hal">
+<h2><span class="kind">class</span> mock_disk_stream_hal</h2>
+<p class="meta"><code>: open_file</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/files/mock_disk_hal.sharp">source</a></p>
+<p>An open stream of a file in memory (what file_stream gets under test_files()). It reads and writes the file&#x27;s bytes at a place of its own, like a stream of the disk - and what it writes is in the file at once, so a test can look (<code>files.text(path)</code>) without the program closing anything.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="mock_disk_stream_hal.mock_disk_stream_hal"><div class="sig"><b>mock_disk_stream_hal</b>(files: mock_disk_hal, name: string, reads: bool, writes: bool, at_the_end: bool)</div></div>
+<div class="fn" id="mock_disk_stream_hal.at_end"><div class="sig">override def <b>at_end</b>() : bool</div></div>
+<div class="fn" id="mock_disk_stream_hal.close"><div class="sig">override def <b>close</b>()</div></div>
+<div class="fn" id="mock_disk_stream_hal.flush"><div class="sig">override def <b>flush</b>()</div></div>
+<div class="fn" id="mock_disk_stream_hal.move"><div class="sig">override def <b>move</b>(offset: _int64, from: _int64) : bool</div></div>
+<div class="fn" id="mock_disk_stream_hal.position"><div class="sig">override def <b>position</b>() : _int64</div></div>
+<div class="fn" id="mock_disk_stream_hal.read"><div class="sig">override def <b>read</b>(into: _int8[], most: _int64) : _int64</div></div>
+<div class="fn" id="mock_disk_stream_hal.write"><div class="sig">override def <b>write</b>(from: _int8[], count: _int64) : _int64</div></div>
+</div>
+</section>
+<section class="type" id="open_file">
+<h2><span class="kind">interface</span> open_file</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/files/file_stream.sharp">source</a></p>
+<p>ONE OPEN FILE, as file_stream asks it of the file system: a place in the file, and bytes read and written there. The real disk gives the C library&#x27;s stream (disk_stream_hal); files in memory give one of their own (mock_disk_hal.sharp).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="open_file.at_end"><div class="sig">def <b>at_end</b>() : bool</div><p>has a read come back short?</p></div>
+<div class="fn" id="open_file.close"><div class="sig">def <b>close</b>()</div></div>
+<div class="fn" id="open_file.flush"><div class="sig">def <b>flush</b>()</div></div>
+<div class="fn" id="open_file.move"><div class="sig">def <b>move</b>(offset: _int64, from: _int64) : bool</div><p>move by <code>offset</code> from the beginning (<code>from</code> 0), from where it stands (1) or from the end (2); false when it cannot</p></div>
+<div class="fn" id="open_file.position"><div class="sig">def <b>position</b>() : _int64</div><p>how many bytes from the beginning of the file the stream stands</p></div>
+<div class="fn" id="open_file.read"><div class="sig">def <b>read</b>(into: _int8[], most: _int64) : _int64</div><p>read up to <code>most</code> bytes into <code>into</code>; how many came (fewer at the end of the file), -1 when reading failed</p></div>
+<div class="fn" id="open_file.write"><div class="sig">def <b>write</b>(from: _int8[], count: _int64) : _int64</div><p>write the first <code>count</code> bytes of <code>from</code>; how many were written (fewer: it failed)</p></div>
+</div>
+</section>
 <section class="type" id="path">
 <h2><span class="kind">class</span> path</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/path.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/path.sharp">source</a></p>
 <p>Path arithmetic: taking paths apart and putting them together as text. Nothing here looks at the disk - the files do not have to exist - so the results depend only on the arguments (and, for the separator that is written, on the operating system).</p>
 <div class="code"><pre class="sharp">path.join(&quot;src&quot;, &quot;main.sharp&quot;)          &quot;src/main.sharp&quot;
 path.normalize(&quot;a/./b/../c//d/&quot;)        &quot;a/c/d&quot;
@@ -1325,9 +983,14 @@ path.relative_to(&quot;/a/b/c&quot;, &quot;/a/x&quot;)      &quot;../b/c&quot;</
 <p>Throws illegal_argument_exception when the path has no file name (&quot;&quot; or a root).</p></div>
 </div>
 </section>
+<section class="type" id="storage">
+<h2><span class="kind">component</span> storage</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/files/file_system.sharp">source</a></p>
+<p>Where a program&#x27;s files are kept: the real disk, unless a test put files in memory in its place (test_files(), std.testing).</p>
+</section>
 <section class="type" id="string_text_reader">
 <h2><span class="kind">class</span> string_text_reader</h2>
-<p class="meta"><code>: text_reader, loopable&lt;string&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/readers/string_text_reader.sharp">source</a></p>
+<p class="meta"><code>: text_reader, loopable&lt;string&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/readers/string_text_reader.sharp">source</a></p>
 <p>Reads from a string in memory: character by character, line by line, or in pieces of a given size.</p>
 <div class="code"><pre class="sharp">input := new string_text_reader(&quot;alpha\nbeta\n&quot;);
 first := input.read_line();       // &quot;alpha&quot;
@@ -1360,7 +1023,7 @@ rest := input.read_all();         // &quot;eta\n&quot;</pre></div>
 </section>
 <section class="type" id="string_writer">
 <h2><span class="kind">class</span> string_writer</h2>
-<p class="meta"><code>: text_writer</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/writers/string_writer.sharp">source</a></p>
+<p class="meta"><code>: text_writer</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/writers/string_writer.sharp">source</a></p>
 <p>A text_writer that collects what is written in memory; to_string() gives the text. Useful to build a string with code that writes to a text_writer, and in tests in place of a file or the console.</p>
 <div class="code"><pre class="sharp">out := new string_writer();
 out.write(&quot;a = &quot;);
@@ -1387,7 +1050,7 @@ text := out.to_string();        // &quot;a = 1\n&quot;</pre></div>
 </section>
 <section class="type" id="temp_files">
 <h2><span class="kind">class</span> temp_files</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/files/temp_files.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/files/temp_files.sharp">source</a></p>
 <p>Temporary files and directories: where they go, unique names for them, and removing them again.</p>
 <div class="code"><pre class="sharp">scratch := temp_files.create_file(&quot;report_&quot;, &quot;.csv&quot;);
 scratch.write_text(&quot;a,b\n&quot;);
@@ -1413,7 +1076,7 @@ temp_files.cleanup();        // deletes everything created through this class</p
 </section>
 <section class="type" id="text_reader">
 <h2><span class="kind">interface</span> text_reader</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/readers/text_reader.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/readers/text_reader.sharp">source</a></p>
 <p>Something text can be read from, character by character or line by line: a string in memory (string_text_reader), a file (file_reader), or another reader with extras on top (buffered_reader).</p>
 <p>Code that takes a text_reader works with all of them:</p>
 <div class="code"><pre class="sharp">def count_lines(input: text_reader) : decimal {
@@ -1433,7 +1096,7 @@ temp_files.cleanup();        // deletes everything created through this class</p
 </section>
 <section class="type" id="text_writer">
 <h2><span class="kind">interface</span> text_writer</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/writers/text_writer.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/writers/text_writer.sharp">source</a></p>
 <p>Something text can be written to: a string in memory (string_writer), a file (file_writer), the console (console_writer), or another writer with a buffer in front (buffered_writer).</p>
 <p>Code that takes a text_writer works with all of them:</p>
 <div class="code"><pre class="sharp">def write_report(out: text_writer) {
@@ -1452,7 +1115,7 @@ temp_files.cleanup();        // deletes everything created through this class</p
 </section>
 <section class="type" id="thread">
 <h2><span class="kind">class</span> thread</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/thread.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/thread.sharp">source</a></p>
 
 <h3>Functions</h3><div>
 <div class="fn" id="thread.thread"><div class="sig">public <b>thread</b>(name : string, main: (object[])(int))</div></div>
@@ -1496,7 +1159,7 @@ temp_files.cleanup();        // deletes everything created through this class</p
 </section>
 <section class="type" id="thread_group">
 <h2><span class="kind">class</span> thread_group</h2>
-<p class="meta"><code>: loopable&lt;thread&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/thread_group.sharp">source</a></p>
+<p class="meta"><code>: loopable&lt;thread&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/thread_group.sharp">source</a></p>
 
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>main_group</code></td><td><code></code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
@@ -1516,17 +1179,17 @@ temp_files.cleanup();        // deletes everything created through this class</p
 </section>
 <section class="type" id="thread_priority">
 <h2><span class="kind">enum</span> thread_priority</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/thread_priority.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/thread_priority.sharp">source</a></p>
 
 </section>
 <section class="type" id="thread_result">
 <h2><span class="kind">enum</span> thread_result</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/thread_result.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/thread_result.sharp">source</a></p>
 
 </section>
 <section class="type" id="uncaught_exception_handler">
 <h2><span class="kind">interface</span> uncaught_exception_handler</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/uncaught_exception_handler.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/uncaught_exception_handler.sharp">source</a></p>
 
 <h3>Functions</h3><div>
 <div class="fn" id="uncaught_exception_handler.uncaught_exception"><div class="sig">def <b>uncaught_exception</b>(err: throwable)</div></div>
@@ -1544,6 +1207,7 @@ temp_files.cleanup();        // deletes everything created through this class</p
 <div class="fn" id="copy-8"><div class="sig">def <b>copy</b>(src: _uint32[], src_start: _int32, src_end: _int32) : _uint32[]?</div></div>
 <div class="fn" id="copy-9"><div class="sig">def <b>copy</b>(src: _uint64[], src_start: _int32, src_end: _int32) : _uint64[]?</div></div>
 <div class="fn" id="copy-10"><div class="sig">def <b>copy</b>(src: _int64[], src_start: _int32, src_end: _int32) : _int64[]?</div></div>
+<div class="fn" id="copy-11"><div class="sig">def <b>copy</b>(src: bool[], src_start: _int32, src_end: _int32) : bool[]?</div></div>
 <div class="fn" id="memcopy"><div class="sig">def <b>memcopy</b>(src: object[], dest: object[], dest_start: _int32, src_start: _int32, src_end: _int32)</div></div>
 <div class="fn" id="memcopy-2"><div class="sig">def <b>memcopy</b>(src: decimal[], dest: decimal[], dest_start: _int32, src_start: _int32, src_end: _int64)</div></div>
 <div class="fn" id="memcopy-3"><div class="sig">def <b>memcopy</b>(src: _int8[], dest: _int8[], dest_start: _int32, src_start: _int32, src_end: _int32)</div></div>
@@ -1554,6 +1218,7 @@ temp_files.cleanup();        // deletes everything created through this class</p
 <div class="fn" id="memcopy-8"><div class="sig">def <b>memcopy</b>(src: _uint16[], dest: _uint16[], dest_start: _int32, src_start: _int32, src_end: _int32)</div></div>
 <div class="fn" id="memcopy-9"><div class="sig">def <b>memcopy</b>(src: _uint32[], dest: _uint32[], dest_start: _int32, src_start: _int32, src_end: _int32)</div></div>
 <div class="fn" id="memcopy-10"><div class="sig">def <b>memcopy</b>(src: _uint64[], dest: _uint64[], dest_start: _int32, src_start: _int32, src_end: _int32)</div></div>
+<div class="fn" id="memcopy-11"><div class="sig">def <b>memcopy</b>(src: bool[], dest: bool[], dest_start: _int32, src_start: _int32, src_end: _int32)</div></div>
 <div class="fn" id="realloc"><div class="sig">def <b>realloc</b>(data: object[]?, size: _int32)</div></div>
 <div class="fn" id="realloc-2"><div class="sig">def <b>realloc</b>(data: decimal[]?, size: _int32)</div></div>
 <div class="fn" id="realloc-3"><div class="sig">def <b>realloc</b>(data: _int8[]?, size: _int32)</div></div>
@@ -1564,12 +1229,13 @@ temp_files.cleanup();        // deletes everything created through this class</p
 <div class="fn" id="realloc-8"><div class="sig">def <b>realloc</b>(data: _uint16[]?, size: _int32)</div></div>
 <div class="fn" id="realloc-9"><div class="sig">def <b>realloc</b>(data: _uint32[]?, size: _int32)</div></div>
 <div class="fn" id="realloc-10"><div class="sig">def <b>realloc</b>(data: _uint64[]?, size: _int32)</div></div>
+<div class="fn" id="realloc-11"><div class="sig">def <b>realloc</b>(data: bool[]?, size: _int32)</div></div>
 </div></section>
     </main>
 </div></div>
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=a6ed62c5"></script>
+<script src="../site.js?v=bc99383f"></script>
 </body>
 </html>

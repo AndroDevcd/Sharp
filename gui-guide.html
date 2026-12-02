@@ -10,20 +10,21 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="site.css?v=a6ed62c5">
+<link rel="stylesheet" href="site.css?v=bc99383f">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="index.html"><img class="on-light" src="logo.png?v=a6ed62c5" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=a6ed62c5" alt="Sharp" height="40"></a>
-    <span class="version">0.5.14</span>
+    <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=bc99383f" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=bc99383f" alt="Sharp" height="40"></a>
+    <span class="version">0.6.0</span>
     <nav class="main" aria-label="Site">
       <a href="index.html">Home</a>
       <a href="guide/index.html">Guide</a>
       <a href="std/index.html">Library</a>
+      <a href="testing.html">Testing</a>
       <a href="gui.html" aria-current="page">GUI</a>
-      <a href="debugger.html">Debugger</a>
+      <a href="tools.html">Tools</a>
       <a href="performance.html">Performance</a>
       <a href="install.html">Download</a>
       <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
@@ -109,8 +110,8 @@ sharp hello</pre></div>
     }.gap(12);
 }</pre></div>
 <ul class="plainlist"><li><code>.gap(8)</code> is the room between the children.</li><li><code>spacer()</code> takes all the room that is left: here it pushes the button to the right.</li><li><code>.center()</code> puts the children in the middle.</li></ul>
-<p>More containers: <code>scroll { }</code> for content taller than the window, <code>grid_fit(170) { }</code> for cards that take as many columns as fit, <code>wrap { }</code> for things that flow onto the next line, <code>card { }</code>.</p>
-<p>A long list is a <code>lazy_column</code>. It only builds the rows that are in sight, so ten thousand rows cost the same as ten:</p>
+<p>More containers: <code>grid_fit(170) { }</code> for cards that take as many columns as fit, <code>wrap { }</code> for things that flow onto the next line, <code>card { }</code>.</p>
+<p>Anything that scrolls is a <code>lazy_column</code> (up-down) or a <code>lazy_row</code> (sideways). It only builds the rows that are in sight, so ten thousand rows cost the same as ten:</p>
 <div class="code"><pre class="sharp">def inbox(count: _int64) {
     lazy_column(modifier().fill().tag(&quot;inbox&quot;)) {
         items(count) { i: _int64 -&gt;
@@ -118,6 +119,30 @@ sharp hello</pre></div>
         };
     };
 }</pre></div>
+<p>A <code>lazy_row</code> is the same list sideways:</p>
+<div class="code"><pre class="sharp">def photo_strip(count: _int64) {
+    lazy_row(modifier().fill_width().height(120).tag(&quot;photos&quot;)) {
+        items(count) { i: _int64 -&gt;
+            text(&quot;photo &quot; + i, modifier().tag(&quot;photo_&quot; + i).width(160));
+        };
+    };
+}</pre></div>
+<p>The program can move a list too. Make a <code>scroll_state()</code>, give it to the list, then ask for a row:</p>
+<div class="code"><pre class="sharp">class jump_list base composable {
+    where := scroll_state();
+
+    override def build() : element {
+        return column(modifier().fill()) {
+            button(&quot;To row 500&quot;, modifier().tag(&quot;jump&quot;)) { where.scroll_to(500); };
+            lazy_column(where, modifier().fill().tag(&quot;rows&quot;)) {
+                items(1000) { i: _int64 -&gt;
+                    text(&quot;row &quot; + i, modifier().tag(&quot;row_&quot; + i).height(40));
+                };
+            };
+        };
+    }
+}</pre></div>
+<p><code>where.animate_scroll_to(500)</code> glides there.</p>
 <h2 id="the-modifier">The modifier</h2>
 <p>Every widget takes a modifier, and the modifier is the one place a widget&#x27;s box is changed. The settings chain:</p>
 <div class="code"><pre class="sharp">def price_tag(words: string) {
@@ -355,7 +380,7 @@ import (
 )
 
 def main(args: string[]) {
-    tests(&quot;the screens of the GUI guide&quot;) {
+    tests(&quot;gui_guide_screens&quot;) {
         ui_test(&quot;the counter counts&quot;) {
             set_content(counter());
             on_tag(&quot;total&quot;).should_say(&quot;Count: 0&quot;);
@@ -383,6 +408,13 @@ def main(args: string[]) {
             on_tag(&quot;mail_4000&quot;).should_not_exist();
             on_tag(&quot;inbox&quot;).scroll_to(on_tag(&quot;mail_4000&quot;));
             on_tag(&quot;mail_4000&quot;).should_be_shown();
+        };
+
+        ui_test(&quot;the program moves a list&quot;) {
+            set_content(jump_list());
+            on_tag(&quot;row_500&quot;).should_not_exist();
+            on_tag(&quot;jump&quot;).click();
+            on_tag(&quot;row_500&quot;).should_be_shown();
         };
 
         ui_test(&quot;the form: typing, ticking, choosing, saving&quot;) {
@@ -513,12 +545,12 @@ sharp guide_tests</pre></div>
 <p>Until <code>run_work()</code> nothing the model started has run, so a test can also check what the screen shows in between (&quot;Loading&quot;). In a <code>ui_test</code>, <code>run_work()</code> lets the screen follow what changed.</p>
 <h3 id="the-rest-of-testing">The rest of testing</h3>
 <p>The UI words sit on top of <code>std.testing</code>, and everything there works in a UI test too:</p>
-<ul class="plainlist"><li>Groups can hold groups: <code>tests(&quot;a&quot;) { tests(&quot;b&quot;) { test(...) }; };</code>. <code>before_each { }</code> and <code>after_each { }</code> of every group around a test run for it.</li><li><code>skip_test(&quot;why&quot;)</code> leaves a test, counted as skipped.</li><li><code>mock&lt;store&gt;()</code> makes a stand-in for an interface; <code>given { }</code>, <code>verify { }</code> and <code>verify_order { }.then { }</code> set it up and check how it was used.</li></ul>
+<ul class="plainlist"><li>Groups can hold groups: <code>tests(&quot;a&quot;) { tests(&quot;b&quot;) { test(...) }; };</code>. <code>before_each { }</code> and <code>after_each { }</code> of every group around a test run for it.</li><li><code>skip_test(&quot;why&quot;)</code> leaves a test, counted as skipped.</li><li><code>mock&lt;store&gt;()</code> makes a stand-in for an interface or a class, and <code>subject&lt;car&gt;()</code> builds a <code>car</code> with every injected field mocked; <code>given { }</code>, <code>verify { }</code> and <code>verify_order { }.then { }</code> set it up and check how it was used.</li></ul>
 <p>See <a href="std/std.guikit.testing.html">std.guikit.testing</a> and <a href="std/std.testing.html">std.testing</a> for every word.</p>
     </main>
 </div></div>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="site.js?v=a6ed62c5"></script>
+<script src="site.js?v=bc99383f"></script>
 </body>
 </html>

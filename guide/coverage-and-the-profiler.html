@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coverage and the profiler - Sharp guide</title>
+<meta name="description" content="The Sharp guide: Coverage and the profiler.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=bc99383f">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=bc99383f" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=bc99383f" alt="Sharp" height="40"></a>
+    <span class="version">0.6.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html" aria-current="page">Guide</a>
+      <a href="../std/index.html">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../performance.html">Performance</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib guide"><div class="wrap">
+    <aside>
+      <p class="eyebrow">Guide</p>
+      <ul class="mods">
+        <li><a href="index.html">Install</a></li>
+        <li><a href="your-first-program.html">Your first program</a></li>
+        <li><a href="a-program-with-a-class.html">A program with a class</a></li>
+        <li><a href="a-tour-of-the-language.html">A tour of the language</a></li>
+        <li><a href="dictionaries-with-and-apply.html">Dictionaries, with and apply</a></li>
+        <li><a href="null-fields-and-const.html">Null, fields and const</a></li>
+        <li><a href="your-first-test.html">Your first test</a></li>
+        <li><a href="mocks-and-stand-ins.html">Mocks and stand-ins</a></li>
+        <li class="on"><a href="coverage-and-the-profiler.html">Coverage and the profiler</a></li>
+        <li><a href="your-first-window.html">Your first window</a></li>
+        <li><a href="your-first-3d-scene.html">Your first 3D scene</a></li>
+        <li><a href="calling-a-c-library.html">Calling a C library</a></li>
+        <li><a href="where-to-go-next.html">Where to go next</a></li>
+        <li><a href="../projects.html">Projects</a></li>
+        <li><a href="../testing.html">Testing</a></li>
+        <li><a href="../gui.html">GUI development</a></li>
+        <li><a href="../gui-guide.html">The GUI guide</a></li>
+        <li><a href="../tools.html">Tools</a></li>
+        <li><a href="../debugger.html">Debugging with sdb</a></li>
+      </ul>
+    </aside>
+    <main>
+      <p class="crumbs">Guide / 9 of 13</p>
+      <h1>Coverage and the profiler</h1>
+<p>Coverage says which lines the tests ran. Two files, <code>till.sharp</code> and <code>till_tests.sharp</code>:</p>
+<div class="code"><pre class="sharp">mod shop;
+
+class till {
+    total : _int64 = 0;
+    items : _int64 = 0;
+
+    def add(price: _int64) {
+        if(price &lt; 0) {
+            throw new exception(&quot;a price cannot be negative&quot;);
+        }
+        total += price;
+        items++;
+    }
+
+    def discounted(percent: _int64) : _int64 {
+        if(percent &lt;= 0) {
+            return total;
+        }
+        if(percent &gt;= 100) {
+            return 0;
+        }
+        return total - (total * percent) / 100;
+    }
+
+    def receipt() : string {
+        return &quot;items: $items, total: $total&quot;;
+    }
+}</pre></div>
+<div class="code"><pre class="sharp">mod shop_tests;
+
+import ( std.testing, shop )
+
+def main() {
+    tests(&quot;till&quot;) {
+        test(&quot;prices add up&quot;) {
+            t := new till();
+            t.add(4);
+            t.add(6);
+            expect(t.total == 10);
+        };
+
+        test(&quot;a discount comes off&quot;) {
+            t := new till();
+            t.add(200);
+            expect(t.discounted(10) == 180);
+        };
+    };
+    finish_tests();
+}</pre></div>
+<div class="code"><pre>sharpc till.sharp till_tests.sharp -o till_tests -coverage</pre></div>
+<div class="code"><pre>till
+  ok    prices add up
+  ok    a discount comes off
+
+all 2 tests passed
+
+coverage: 69.2% of lines (9 of 13) in 1 file
+    till.sharp   69.2%   9 of 13    not run: 9, 17, 20, 26
+report: coverage/index.html   (for other tools: lcov.info, cobertura.xml)</pre></div>
+<ul class="plainlist"><li>Your own files are counted. The standard library and the tests are not.</li><li><code>coverage/index.html</code> shows each file with the lines that ran in green and the rest in red.</li><li><code>-coverage-min 80%</code> makes the run fail under that percentage.</li><li>In a project: <code>sharpc -p -tests -coverage</code>.</li></ul>
+<p>The profiler says where the time went:</p>
+<div class="code"><pre class="sharp">mod bakery;
+
+import ( std.io.coroutines )
+
+def knead(turns: _int64) : _int64 {
+    sum : _int64 = 0;
+    for(i : _int64 = 0; i &lt; turns; i++) {
+        sum += i;
+    }
+    return sum;
+}
+
+def label(loaf: _int64) : string {
+    return &quot;loaf &quot; + loaf;
+}
+
+def bake(loaves: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i &lt; loaves; i++) {
+        total += knead(250);
+        total += label(i).size();
+    }
+    return total;
+}
+
+def rest(millis: _int64) {
+    delay(millis);
+}
+
+def main() {
+    total : _int64 = 0;
+    for(day : _int64 = 0; day &lt; 3; day++) {
+        total += bake(100);
+    }
+
+    run_blocking {
+        rest(30);
+    };
+
+    println(&quot;baked $total&quot;);
+}</pre></div>
+<div class="code"><pre>sharpc bakery.sharp -o bakery -profile</pre></div>
+<div class="code"><pre>baked 9339570
+
+profile: ran 2.11 ms, waited 30.10 ms (the run lasted 45.48 ms); 1,025,414 instructions, 4,338 calls
+      own time           with calls     waiting         calls     instructions   function
+       1.38 ms  65.2%       1.38 ms        0 ns           300          978,300   bakery#knead
+      81.63 us   3.8%      82.16 us        0 ns             1               18   std.reflect#reflect.static_init&lt;reflect&gt;
+      75.21 us   3.5%      77.88 us        0 ns             1               16   std#list&lt;std.di#replacement&gt;.list
+      ...
+report: profile/index.html   (for other tools: callgrind.out, stacks.folded)</pre></div>
+<ul class="plainlist"><li>Every function that ran is listed, the library&#x27;s too: its calls, its own time, its time with what it calls, the time it waited, and how many instructions it ran.</li><li><code>profile/index.html</code> has the functions to sort and search, the call tree, a flame graph and the busiest lines.</li><li><code>-args &quot;orders.json 100&quot;</code> gives the program its arguments.</li></ul>
+<p>Both run on <code>sdb</code>, the debugger, so they are slower than a plain run. <a href="https://github.com/AndroDevcd/Sharp/blob/develop/debugger/doc/sdb.md">The sdb guide</a> has all of it.</p>
+      <div class="pager"><a href="mocks-and-stand-ins.html">&larr; Mocks and stand-ins</a><a href="your-first-window.html">Your first window &rarr;</a></div>
+    </main>
+</div></div>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=bc99383f"></script>
+</body>
+</html>

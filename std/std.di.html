@@ -10,20 +10,21 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=a6ed62c5">
+<link rel="stylesheet" href="../site.css?v=bc99383f">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo.png?v=a6ed62c5" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=a6ed62c5" alt="Sharp" height="40"></a>
-    <span class="version">0.5.14</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=bc99383f" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=bc99383f" alt="Sharp" height="40"></a>
+    <span class="version">0.6.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
       <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
       <a href="../gui.html">GUI</a>
-      <a href="../debugger.html">Debugger</a>
+      <a href="../tools.html">Tools</a>
       <a href="../performance.html">Performance</a>
       <a href="../install.html">Download</a>
       <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
@@ -61,10 +62,34 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.di</p>
 <h1>std.di <small>module</small></h1>
-<p class="contents"><a href="#replacements">replacements</a> <a href="#functions">functions</a></p>
+<p class="contents"><a href="#replacement">replacement</a> <a href="#replacement_of">replacement_of</a> <a href="#replacements">replacements</a> <a href="#functions">functions</a></p>
+<section class="type" id="replacement">
+<h2><span class="kind">interface</span> replacement</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/di/replaceable.sharp">source</a></p>
+<p>a place where a stand-in and a single&#x27;s real object are kept, whatever its type: what <code>replacements</code> empties</p>
+<h3>Functions</h3><div>
+<div class="fn" id="replacement.drop_real"><div class="sig">def <b>drop_real</b>()</div></div>
+<div class="fn" id="replacement.drop_stand_in"><div class="sig">def <b>drop_stand_in</b>()</div></div>
+<div class="fn" id="replacement.has_stand_in"><div class="sig">def <b>has_stand_in</b>() : bool</div></div>
+</div>
+</section>
+<section class="type" id="replacement_of">
+<h2><span class="kind">class</span> replacement_of&lt;t&gt;</h2>
+<p class="meta"><code>: replacement</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/di/replaceable.sharp">source</a></p>
+<p>THE PLACE OF ONE TYPE: the stand-in a test provided for t, and the one real object of each replaceable single of t. There is one for each t (its static field), so what is kept for <code>reader</code> is never given for <code>writer</code>, whatever else the object is.</p>
+<p>Two singles of ONE type - <code>single(&quot;fast&quot;) { replaceable&lt;worker&gt;() ... }</code> and <code>single(&quot;slow&quot;) { ... }</code> - are two definitions with an object each: the compiler numbers every such definition, and the real objects are kept by that number. (The stand-in is the type&#x27;s: provide&lt;worker&gt;() stands in for both.)</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>only</code></td><td><code>replacement_of&lt;t&gt;?</code></td><td></td></tr><tr><td><code>stand_in</code></td><td><code>t?</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="replacement_of.drop_real"><div class="sig">override def <b>drop_real</b>()</div></div>
+<div class="fn" id="replacement_of.drop_stand_in"><div class="sig">override def <b>drop_stand_in</b>()</div></div>
+<div class="fn" id="replacement_of.has_stand_in"><div class="sig">override def <b>has_stand_in</b>() : bool</div></div>
+<div class="fn" id="replacement_of.keep_real"><div class="sig">def <b>keep_real</b>(definition: _int64, real: t)</div></div>
+<div class="fn" id="replacement_of.real_of"><div class="sig">def <b>real_of</b>(definition: _int64) : t?</div><p>the object the single numbered <code>definition</code> made; null when it made none yet</p></div>
+</div>
+</section>
 <section class="type" id="replacements">
 <h2><span class="kind">class</span> replacements</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/di/replaceable.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/di/replaceable.sharp">source</a></p>
 <p>REPLACEABLE - a component definition that a test can swap for a stand-in.</p>
 <div class="code"><pre class="sharp">interface clock { def now() : string; }</pre></div>
 <div class="code"><pre class="sharp">component app {
@@ -80,27 +105,32 @@
     expect(greeter().greet()).should_be(&quot;It is 09:30&quot;);
 };</pre></div>
 <p>WHY IT IS NEEDED. Components are settled while the program is COMPILED: every <code>get</code> and <code>inject</code> is tied to its definition then, which is why a missing one is a compile error. The price is that nothing can re-wire them while the program runs - unless the definition itself asks &quot;has someone given me a replacement?&quot;. That question is all <code>replaceable</code> is.</p>
-<p>WRITE IT AS A <code>factory</code>. A <code>single</code> runs its definition once and keeps the result for good, so a replacement provided later would never be seen. For one shared object, use replaceable_single: it keeps the real one itself, and still gives the stand-in while a test provides one.</p>
+<p>IN A <code>single</code> OR A <code>factory</code> - the definition says which, the word is the same:</p>
+<div class="code"><pre class="sharp">factory { replaceable&lt;clock&gt;() { ... } }    a new clock for every request
+single { replaceable&lt;store&gt;() { ... } }     ONE store for the whole program</pre></div>
+<p>Either way a test&#x27;s stand-in takes its place for that test, and the real one is back after it. (A single keeps its ONE real object across tests; <code>replacements.forget_kept()</code> makes the next request build a fresh one.)</p>
+<p>EACH DEFINITION IS ASKED BY ITS OWN TYPE - the t it is written with, not what its object happens to be. With <code>replaceable&lt;reader&gt;()</code> and <code>replaceable&lt;writer&gt;()</code> that each make a <code>disk</code> (which is both), there are two disks, and provide&lt;reader&gt;() replaces the reader alone. The same for a class and a class below it: <code>replaceable&lt;animal&gt;()</code> and <code>replaceable&lt;dog&gt;()</code> are two definitions with an object each.</p>
 <p>WHAT TO MAKE REPLACEABLE: the edges of the program - the clock, files, the network, a database, anything slow or different on every run. Logic in the middle needs no stand-in; it is what the tests are for. (Koin: declare / loadKoinModules in tests. Hilt: @TestInstallIn. Dagger: a test component.)</p>
 <h3>Functions</h3><div>
 <div class="fn" id="replacements.clear"><div class="sig">static def <b>clear</b>()</div><p>take every stand-in away again (std.testing does this after each test)</p></div>
 <div class="fn" id="replacements.count"><div class="sig">static def <b>count</b>() : _int64</div><p>how many stand-ins are in place</p></div>
-<div class="fn" id="replacements.find"><div class="sig">static def <b>find</b>&lt;t&gt;() : t?</div><p>the newest stand-in that is a t, or null</p></div>
-<div class="fn" id="replacements.forget_kept"><div class="sig">static def <b>forget_kept</b>()</div><p>forget the real objects too: the next replaceable_single makes a fresh one (a test that wants a clean start)</p></div>
-<div class="fn" id="replacements.keep"><div class="sig">static def <b>keep</b>(real: object)</div></div>
-<div class="fn" id="replacements.kept_one"><div class="sig">static def <b>kept_one</b>&lt;t&gt;() : t?</div><p>the real object of type t that replaceable_single made earlier, or null</p></div>
-<div class="fn" id="replacements.put"><div class="sig">static def <b>put</b>(stand_in: object)</div><p>put a stand-in in place: every replaceable&lt;t&gt; gives it from now on, until clear()</p></div>
+<div class="fn" id="replacements.find"><div class="sig">static def <b>find</b>&lt;t&gt;() : t?</div><p>the stand-in that was put in place for t, or null</p></div>
+<div class="fn" id="replacements.forget_kept"><div class="sig">static def <b>forget_kept</b>()</div><p>forget the real objects too: the next request of a replaceable single makes a fresh one (a test that wants a clean start)</p></div>
+<div class="fn" id="replacements.keep"><div class="sig">static def <b>keep</b>&lt;t&gt;(definition: _int64, real: t)</div></div>
+<div class="fn" id="replacements.kept_one"><div class="sig">static def <b>kept_one</b>&lt;t&gt;(definition: _int64) : t?</div><p>the real object that the replaceable single of t numbered <code>definition</code> made earlier, or null</p></div>
+<div class="fn" id="replacements.put"><div class="sig">static def <b>put</b>&lt;t&gt;(stand_in: t)</div><p>put a stand-in in place: every replaceable&lt;t&gt; gives it from now on, until clear() (one put later for the same t takes its place)</p></div>
 </div>
 </section>
 <section class="type" id="functions"><h2>Functions</h2><div>
-<div class="fn" id="replaceable"><div class="sig">def <b>replaceable</b>&lt;t&gt;(make: ()(t)) : t</div><p>The stand-in a test provided for t - or, when there is none, what <code>make</code> builds. Write it as the value of a <code>factory</code> definition.</p></div>
-<div class="fn" id="replaceable_single"><div class="sig">def <b>replaceable_single</b>&lt;t&gt;(make: ()(t)) : t</div><p>The same for ONE shared object: <code>make</code> runs the first time and its result is kept and given every time after (what <code>single</code> does) - except while a test provides a stand-in, which then wins. Write it as the value of a <code>factory</code> definition too.</p></div>
+<div class="fn" id="replaceable"><div class="sig">def <b>replaceable</b>&lt;t&gt;(make: ()(t)) : t</div><p>The stand-in a test provided for t - or, when there is none, what <code>make</code> builds. Write it as the value of a <code>single</code> or a <code>factory</code> definition.</p></div>
+<div class="fn" id="replaceable_in_single"><div class="sig">def <b>replaceable_in_single</b>&lt;t&gt;(make: ()(t)) : t</div><p>What a compiler before 0.5.47 calls for <code>single { replaceable&lt;t&gt;() { ... } }</code> (it takes the first function of this name): one object for the type, whatever the definition. Kept in front of the one below so that such a compiler - the one that builds the next compiler - still builds this library.</p></div>
+<div class="fn" id="replaceable_in_single-2"><div class="sig">def <b>replaceable_in_single</b>&lt;t&gt;(make: ()(t), definition: _int64) : t</div><p>NOT WRITTEN BY HAND: what the compiler calls for <code>single { replaceable&lt;t&gt;() { ... } }</code>. <code>make</code> runs the first time and its result is kept and given every time after (what a <code>single</code> does) - except while a test provides a stand-in, which then wins. <code>definition</code> is the number the compiler gave this definition: every single keeps its own object, also two of one type.</p></div>
 </div></section>
     </main>
 </div></div>
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=a6ed62c5"></script>
+<script src="../site.js?v=bc99383f"></script>
 </body>
 </html>

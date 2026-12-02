@@ -10,20 +10,21 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=a6ed62c5">
+<link rel="stylesheet" href="../site.css?v=bc99383f">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo.png?v=a6ed62c5" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=a6ed62c5" alt="Sharp" height="40"></a>
-    <span class="version">0.5.14</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=bc99383f" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=bc99383f" alt="Sharp" height="40"></a>
+    <span class="version">0.6.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
       <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
       <a href="../gui.html">GUI</a>
-      <a href="../debugger.html">Debugger</a>
+      <a href="../tools.html">Tools</a>
       <a href="../performance.html">Performance</a>
       <a href="../install.html">Download</a>
       <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
@@ -84,11 +85,11 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / <a href="std.guikit.html">std.guikit</a> / std.guikit.layout.scrolling</p>
 <h1>std.guikit.layout.scrolling <small>module</small></h1>
-<p class="contents"><a href="#lazy_list">lazy_list</a> <a href="#scroller">scroller</a></p>
+<p class="contents"><a href="#lazy_list">lazy_list</a> <a href="#scroll_state">scroll_state</a></p>
 <section class="type" id="lazy_list">
 <h2><span class="kind">class</span> lazy_list</h2>
-<p class="meta"><code>base widget : behavior, clipper, wheel_target, drag_scroller, stateful, overlay_painter</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/layout/scrolling/lazy_list.sharp">source</a></p>
-<p>lazy_list - a scrolling list that only builds the rows you can see. Made with lazy_column(...).</p>
+<p class="meta"><code>base widget : behavior, clipper, wheel_target, drag_scroller, stateful, overlay_painter</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/guikit/layout/scrolling/lazy_list.sharp">source</a></p>
+<p>lazy_list - a scrolling list that only builds the items you can see. Made with lazy_column(...) - items under each other, scrolling up and down - or lazy_row(...) - items side by side, scrolling left and right.</p>
 <div class="code"><pre class="sharp">lazy_column(modifier().fill()) {
     item { text(&quot;Contacts&quot;).size(22).bold(); }          // one fixed row
     items(people.size()) { i: _int64 -&gt;           // one row per person,
@@ -96,62 +97,62 @@
     }
     item { text(&quot;end of list&quot;).dim(); }
 }.gap(4)</pre></div>
-<p>A plain scroll { } builds, measures and keeps EVERY child, visible or not: fine for dozens of rows, hopeless for fifty thousand. A lazy list is told HOW MANY rows there are and HOW to build row i, and it builds just the handful that fit the window - so a list of a million rows opens instantly and scrolls smoothly.</p>
-<p>.gap(n)      room between the rows</p>
-<p>ONLY item { } AND items(n) { i -&gt; } GO INSIDE lazy_column { }. A widget written straight into the block would be built eagerly, which is exactly what this list exists to avoid - so that is an error, and so is item or items anywhere else (scope.inside).</p>
-<p>(Android: RecyclerView with an adapter. Compose: LazyColumn with item / items. The idea is the same in all of them: &quot;virtualisation&quot;.)</p>
+<div class="code"><pre class="sharp">lazy_row(modifier().fill_width().height(120)) {   // a shelf of cards
+    items(photos.size()) { i: _int64 -&gt; photo_card(photos.at(i)); };
+}.gap(8)</pre></div>
+<p>These are THE scrolling lists: a widget is a noun, and &quot;scroll&quot; is the verb of a scroll_state (below) - there is no <code>scroll { }</code> word. A list that built, measured and kept EVERY item, visible or not, would be fine for dozens of rows and hopeless for fifty thousand. A lazy list is told HOW MANY items there are and HOW to build item i, and it builds just the handful that fit the window - so a list of a million rows opens instantly and scrolls smoothly, and a list of ten costs nothing extra.</p>
+<p>.gap(n)      room between the items</p>
+<p>THE PROGRAM CAN MOVE IT TOO (scroll_state.sharp): lazy_column(where, ...) { ... } or lazy_row(where, ...) { ... } with a scroll_state, then where.scroll_to(n) brings item n into view and where.animate_scroll_to(n) glides it there - the least that does it, so an item already in view moves nothing.</p>
+<p>ONLY item { } AND items(n) { i -&gt; } GO INSIDE lazy_column { } / lazy_row { }. A widget written straight into the block would be built eagerly, which is exactly what this list exists to avoid - so that is an error, and so is item or items anywhere else (gui.lazy_target).</p>
+<p>(Android: RecyclerView with a LinearLayoutManager, VERTICAL or HORIZONTAL. Compose: LazyColumn / LazyRow with item / items. The idea is the same in all of them: &quot;virtualisation&quot;.)</p>
 <p>HOW IT WORKS</p>
-<p>The scroll position is not a number of pixels (nobody knows how tall a million rows are without building them). It is &quot;which row is at the top, and how many pixels of that row have scrolled out&quot;: <code>first</code> and <code>first_cut</code>. (Compose&#x27;s LazyListState keeps the same pair: firstVisibleItemIndex and firstVisibleItemScrollOffset.)</p>
+<p>BOTH DIRECTIONS ARE ONE CLASS: <code>sideways</code> says which way is &quot;along&quot; - the way it scrolls; &quot;across&quot; is the other. The few places that differ ask long_of() / long_of_me() / measure_item() instead of naming width or height. The words below say &quot;row&quot; and &quot;top&quot; for the up-down case; read &quot;item&quot; and &quot;start&quot; for a lazy_row.</p>
+<p>The scroll position is not a number of pixels (nobody knows how long a million rows are without building them). It is &quot;which row is at the top, and how many pixels of that row have scrolled out&quot;: <code>first</code> and <code>first_cut</code>. (Compose&#x27;s LazyListState keeps the same pair: firstVisibleItemIndex and firstVisibleItemScrollOffset.)</p>
 <p>Every layout, <code>fill</code> works from that pair: 1. if the top row has scrolled DOWN past the top edge (first_cut below 0), build the rows before it until the gap is covered; 2. if the top row has scrolled entirely out, let it go and move on to the next; 3. from the top row, build and measure row after row until the window is full; 4. if the rows ran out before the window was full, the list was scrolled past its end: pull it back and go again.</p>
 <p>The rows that exist right now are the list&#x27;s children (<code>rows</code>, with <code>rows_first</code> the number of the first of them) - so painting, clicking and focus work on them like on any other widgets. Rows that leave the window are dropped; rows that come in are built by the section&#x27;s function.</p>
 <p>WHO REBUILDS: a row is built during layout, not during anyone&#x27;s build(). So the list remembers the composable that was building when the list itself was made (<code>owner</code>) and puts it back as &quot;the one building&quot; while a row&#x27;s function runs. A state read inside a row therefore signs up that composable; when the state changes, it rebuilds, makes a new lazy list, and the visible rows are built afresh from the new data.</p>
 <p>ACROSS A REBUILD the new list adopts the scroll position, and each row it builds takes over the memory of the old list&#x27;s row with the same number (the reconciler) - so a counter or a text field inside a visible row keeps what it had. A row that scrolls out of view is gone, and with it what only that row remembered; keep what matters in your own state.</p>
-<p>The scroll bar is an estimate: rows are assumed to be as tall, on average, as the ones built so far.</p>
+<p>The scroll bar is an estimate: rows are assumed to be as long, on average, as the ones built so far.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="lazy_list.lazy_list"><div class="sig"><b>lazy_list</b>()</div></div>
+<div class="fn" id="lazy_list.lazy_list"><div class="sig"><b>lazy_list</b>(where: scroll_state?, across: _int64)</div><p><code>where</code> is the handle the program moves the list with (scroll_state.sharp), or null for none; <code>across</code> 1 makes a lazy_row, 0 a lazy_column. The words lazy_column / lazy_row make these.</p></div>
 <div class="fn" id="lazy_list.add_section"><div class="sig">def <b>add_section</b>(how_many: _int64, each: (_int64)())</div><p>one more run of rows (called by item and items)</p></div>
 <div class="fn" id="lazy_list.adopt"><div class="sig">override def <b>adopt</b>(old: behavior)</div></div>
 <div class="fn" id="lazy_list.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="lazy_list.clips"><div class="sig">override def <b>clips</b>() : _int64</div></div>
 <div class="fn" id="lazy_list.content"><div class="sig">def <b>content</b>(block: ()()) : lazy_list</div><p>run the block that says what is in the list: item { } and items(n) { }</p></div>
 <div class="fn" id="lazy_list.drag_by"><div class="sig">override def <b>drag_by</b>(dx: decimal, dy: decimal)</div><p>the rows were dragged (a finger on a touch screen, or the mouse): move with it</p></div>
-<div class="fn" id="lazy_list.gap"><div class="sig">def <b>gap</b>(pixels: decimal) : lazy_list</div></div>
+<div class="fn" id="lazy_list.gap"><div class="sig">def <b>gap</b>(pixels: decimal) : lazy_list</div><p>room between the rows, in pixels</p></div>
 <div class="fn" id="lazy_list.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
 <div class="fn" id="lazy_list.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
 <div class="fn" id="lazy_list.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 <div class="fn" id="lazy_list.paint_over"><div class="sig">override def <b>paint_over</b>(p: painter)</div></div>
-<div class="fn" id="lazy_list.scroll_feel"><div class="sig">def <b>scroll_feel</b>(how: _int64) : lazy_list</div><p>how the rows behave while scrolling: SCROLL_PLAIN (the default) or SCROLL_STAGGER (stagger.sharp)</p></div>
+<div class="fn" id="lazy_list.scroll_feel"><div class="sig">def <b>scroll_feel</b>(how: _int64) : lazy_list</div><p>how the rows behave while scrolling: SCROLL_PLAIN (the default) or SCROLL_STAGGER (stagger.sharp; its lag is up-down, so a lazy_row stays plain)</p></div>
 <div class="fn" id="lazy_list.wheel"><div class="sig">override def <b>wheel</b>(dx: decimal, dy: decimal) : _int64</div></div>
 </div>
 </section>
-<section class="type" id="scroller">
-<h2><span class="kind">class</span> scroller</h2>
-<p class="meta"><code>base widget : behavior, clipper, wheel_target, pointer_target, drag_scroller, stateful, overlay_painter</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/layout/scrolling/scroller.sharp">source</a></p>
-<p>scroller - a window onto content that is bigger than the room there is.</p>
-<div class="code"><pre class="sharp">scroll(modifier().fill()) {                       // scrolls up and down
-    for(i : _int64 = 1; i &lt;= 200; i++) { text(&quot;row &quot; + i); }
+<section class="type" id="scroll_state">
+<h2><span class="kind">class</span> scroll_state</h2>
+<p class="meta"><code>: state_cell</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/guikit/layout/scrolling/scroll_state.sharp">source</a></p>
+<p>scroll_state - a handle on a lazy list&#x27;s position, so the PROGRAM can move the list, not only the user with the wheel. Made with a composable&#x27;s own scroll_state() (remembered like a state), or <code>new scroll_state()</code> in a model that lives as long as the screen.</p>
+<div class="code"><pre class="sharp">class settings base composable {
+    where := scroll_state();
+    chosen := state(0);</pre></div>
+<div class="code"><pre class="sharp">    override def build() : element {
+        where.animate_scroll_to(chosen.value);          // keep the chosen row in view
+        return lazy_column(where, modifier().fill()) {
+            items(rows.size()) { i: _int64 -&gt; row(i); };
+        };
+    }
 }</pre></div>
-<div class="code"><pre class="sharp">scroll_row(modifier().fill_width()) {             // scrolls sideways
-    for(i : _int64 = 0; i &lt; count; i++) { photo_card(i); }
-}</pre></div>
-<p>The content is laid out at its full size along the scrolling direction; the scroller shows the part that fits and lets the wheel (or dragging the bar) move it. Give the scroller a limit that way - modifier().fill(), .grow(1), .height(n) - otherwise it is simply as big as its content and there is nothing to scroll.</p>
-<p>A sideways scroller moves with the wheel too (and with a sideways wheel or touchpad swipe). When a scroller is already at its end, the turn of the wheel is passed on to a scroller around it.</p>
-<p>HOW IT WORKS: the scroll position is <code>offset</code>, the number of pixels the content has moved (up, or left). arrange() places the content that far before the scroller&#x27;s own corner, and the scroller is a <code>clipper</code>, so the view paints the content cut off at the scroller&#x27;s edges and the mouse cannot reach things that are scrolled out. Scrolling changes <code>offset</code> and arranges again - it does not rebuild anything.</p>
-<p>The offset is the scroller&#x27;s own memory (not your state), so it implements <code>stateful</code>: when the screen is rebuilt, the new scroller adopts the old one&#x27;s offset and the list stays where the user left it.</p>
-<p>Both directions are ONE class: <code>sideways</code> says which way is &quot;along&quot;. The few places that differ ask long_of_me() instead of naming width or height. (Compose: Modifier.verticalScroll / horizontalScroll. Android: ScrollView / HorizontalScrollView.)</p>
+<p>.scroll_to(n)            bring row n into view at once .animate_scroll_to(n)    bring row n into view with a glide</p>
+<p><code>n</code> is the ITEM NUMBER, from 0, counted across the list&#x27;s item { } and items(n) { } blocks in order - a row of a lazy_column, an item of a lazy_row. The list moves THE LEAST IT HAS TO: an item past the far edge of the window ends up at that edge, one before the near edge at that edge, and one already in view does not move the list at all. So asking for the highlighted item on every build is harmless, and pressing DOWN on the bottom row scrolls the list by one row - the way an Android list follows its selection. (Android: RecyclerView.scrollToPosition / smoothScrollToPosition. Compose: LazyListState.scrollToItem / animateScrollToItem.)</p>
+<p>HOW IT WORKS: the handle keeps only the REQUEST - which row, and whether to glide. The list it is given to (lazy_column(where, ...) or lazy_row(where, ...)) takes the request the next time it is laid out, when it knows where its items are, and moves itself; the position stays the list&#x27;s own memory, as it always was. That is what lets the handle work across rebuilds: the list is made anew every frame, the handle is not.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="scroller.scroller"><div class="sig"><b>scroller</b>(content: element, across: _int64)</div></div>
-<div class="fn" id="scroller.adopt"><div class="sig">override def <b>adopt</b>(old: behavior)</div></div>
-<div class="fn" id="scroller.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
-<div class="fn" id="scroller.clips"><div class="sig">override def <b>clips</b>() : _int64</div></div>
-<div class="fn" id="scroller.drag_by"><div class="sig">override def <b>drag_by</b>(dx: decimal, dy: decimal)</div><p>the content was dragged (a finger on a touch screen, or the mouse): move with it</p></div>
-<div class="fn" id="scroller.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="scroller.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
-<div class="fn" id="scroller.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
-<div class="fn" id="scroller.paint_over"><div class="sig">override def <b>paint_over</b>(p: painter)</div></div>
-<div class="fn" id="scroller.pointer"><div class="sig">override def <b>pointer</b>(what: _int64, x: decimal, y: decimal)</div></div>
-<div class="fn" id="scroller.scroll_feel"><div class="sig">def <b>scroll_feel</b>(how: _int64) : scroller</div><p>how the rows behave while scrolling: SCROLL_PLAIN (the default) or SCROLL_STAGGER (stagger.sharp)</p></div>
-<div class="fn" id="scroller.wheel"><div class="sig">override def <b>wheel</b>(dx: decimal, dy: decimal) : _int64</div></div>
+<div class="fn" id="scroll_state.animate_scroll_to"><div class="sig">def <b>animate_scroll_to</b>(index: _int64)</div><p>bring row <code>index</code> into view with a glide</p></div>
+<div class="fn" id="scroll_state.is_smooth"><div class="sig">def <b>is_smooth</b>() : _int64</div><p>FRAMEWORK USE: is the waiting request a glide?</p></div>
+<div class="fn" id="scroll_state.scroll_to"><div class="sig">def <b>scroll_to</b>(index: _int64)</div><p>bring row <code>index</code> into view at once</p></div>
+<div class="fn" id="scroll_state.take"><div class="sig">def <b>take</b>() : _int64</div><p>FRAMEWORK USE: the list takes the waiting request (-1: none), which clears it</p></div>
+<div class="fn" id="scroll_state.take_from"><div class="sig">override def <b>take_from</b>(other: state_cell)</div></div>
 </div>
 </section>
     </main>
@@ -159,6 +160,6 @@
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=a6ed62c5"></script>
+<script src="../site.js?v=bc99383f"></script>
 </body>
 </html>

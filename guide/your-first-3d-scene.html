@@ -10,20 +10,21 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=a6ed62c5">
+<link rel="stylesheet" href="../site.css?v=bc99383f">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo.png?v=a6ed62c5" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=a6ed62c5" alt="Sharp" height="40"></a>
-    <span class="version">0.5.14</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=bc99383f" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=bc99383f" alt="Sharp" height="40"></a>
+    <span class="version">0.6.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html" aria-current="page">Guide</a>
       <a href="../std/index.html">Library</a>
+      <a href="../testing.html">Testing</a>
       <a href="../gui.html">GUI</a>
-      <a href="../debugger.html">Debugger</a>
+      <a href="../tools.html">Tools</a>
       <a href="../performance.html">Performance</a>
       <a href="../install.html">Download</a>
       <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
@@ -41,19 +42,24 @@
         <li><a href="a-program-with-a-class.html">A program with a class</a></li>
         <li><a href="a-tour-of-the-language.html">A tour of the language</a></li>
         <li><a href="dictionaries-with-and-apply.html">Dictionaries, with and apply</a></li>
+        <li><a href="null-fields-and-const.html">Null, fields and const</a></li>
         <li><a href="your-first-test.html">Your first test</a></li>
+        <li><a href="mocks-and-stand-ins.html">Mocks and stand-ins</a></li>
+        <li><a href="coverage-and-the-profiler.html">Coverage and the profiler</a></li>
         <li><a href="your-first-window.html">Your first window</a></li>
         <li class="on"><a href="your-first-3d-scene.html">Your first 3D scene</a></li>
         <li><a href="calling-a-c-library.html">Calling a C library</a></li>
         <li><a href="where-to-go-next.html">Where to go next</a></li>
         <li><a href="../projects.html">Projects</a></li>
+        <li><a href="../testing.html">Testing</a></li>
         <li><a href="../gui.html">GUI development</a></li>
         <li><a href="../gui-guide.html">The GUI guide</a></li>
+        <li><a href="../tools.html">Tools</a></li>
         <li><a href="../debugger.html">Debugging with sdb</a></li>
       </ul>
     </aside>
     <main>
-      <p class="crumbs">Guide / 8 of 10</p>
+      <p class="crumbs">Guide / 11 of 13</p>
       <h1>Your first 3D scene</h1>
 <p>A scene is a widget, written the way a screen is: the block says what is in it.</p>
 <div class="code"><pre class="sharp">mod app;
@@ -81,13 +87,13 @@ def main() {
     });
 }</pre></div>
 <ul class="plainlist"><li><b>Things</b> are made by words - <code>cube</code>, <code>sphere</code>, <code>cylinder</code>, <code>cone</code>, <code>ground</code>, <code>tree</code>, <code>pine</code>, <code>model(&quot;file.gltf&quot;)</code> - and what a thing is like is chained onto it: <code>.at(x, y, z)</code>, <code>.turn(degrees)</code>, <code>.scale(s)</code>, <code>.color(0xRRGGBBAA)</code>, <code>.texture(path)</code>, <code>.shiny(...)</code>, <code>.spin(...)</code>, <code>.click { ... }</code>.</li><li><b>The space</b>: x to the right, y up, z towards you; one unit is a metre.</li><li><b>Colours are numbers</b>: <code>0xD63031FF</code> is red, green, blue and alpha, two hex digits each. One kept in a variable needs its type written: <code>red : _int64 = 0xD63031FF;</code>.</li><li><b>Your own models</b> come from <code>.obj</code>, <code>.gltf</code> and <code>.glb</code> files; your own shapes from <code>mesh</code> (corners and triangles). <code>terrain</code> makes land from a height function and <code>scatter(thing, count)</code> strews copies over it.</li><li><b>Your own code</b> runs before every frame in <code>on_frame { f: frame -&gt; ... }</code> (the keys, the time passed), and ordinary widgets go over the scene with <code>hud { ... }</code>.</li></ul>
-<p><a href="https://github.com/AndroDevcd/Sharp/blob/master/examples/gui/lantern_hunt"><code>examples/gui/lantern_hunt</code></a> is a complete small game built from these; <code>stdlib/std/guikit/words3d.sharp</code> lists every word.</p>
+<p><a href="https://github.com/AndroDevcd/Sharp/blob/develop/examples/gui/lantern_hunt"><code>examples/gui/lantern_hunt</code></a> is a complete small game built from these; <code>stdlib/std/guikit/words3d.sharp</code> lists the words of a scene, and <code>stdlib/std/guikit/three/pieces.sharp</code> the pieces shapes are made of.</p>
 <p>Scenes are drawn with OpenGL, which every PC has; on a Raspberry Pi it is OpenGL ES 2.</p>
       <div class="pager"><a href="your-first-window.html">&larr; Your first window</a><a href="calling-a-c-library.html">Calling a C library &rarr;</a></div>
     </main>
 </div></div>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=a6ed62c5"></script>
+<script src="../site.js?v=bc99383f"></script>
 </body>
 </html>

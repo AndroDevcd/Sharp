@@ -10,20 +10,21 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=a6ed62c5">
+<link rel="stylesheet" href="../site.css?v=bc99383f">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo.png?v=a6ed62c5" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=a6ed62c5" alt="Sharp" height="40"></a>
-    <span class="version">0.5.14</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=bc99383f" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=bc99383f" alt="Sharp" height="40"></a>
+    <span class="version">0.6.0</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
       <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../testing.html">Testing</a>
       <a href="../gui.html">GUI</a>
-      <a href="../debugger.html">Debugger</a>
+      <a href="../tools.html">Tools</a>
       <a href="../performance.html">Performance</a>
       <a href="../install.html">Download</a>
       <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
@@ -69,7 +70,7 @@
 <p class="contents"><a href="#ansi">ansi</a> <a href="#console">console</a> <a href="#console_line_end">console_line_end</a> <a href="#functions">functions</a></p>
 <section class="type" id="ansi">
 <h2><span class="kind">class</span> ansi</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/console/ansi.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/console/ansi.sharp">source</a></p>
 <p>ANSI escape sequences: the control codes terminals understand for colours, bold / underline, clearing the screen and moving the cursor.</p>
 <div class="code"><pre class="sharp">println(ansi.colored(&quot;error:&quot;, ansi.red) + &quot; file not found&quot;);
 println(ansi.styled(&quot;Title&quot;, ansi.bold));
@@ -97,7 +98,7 @@ print(ansi.clear_screen());</pre></div>
 </section>
 <section class="type" id="console">
 <h2><span class="kind">class</span> console</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/console/console.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/console/console.sharp">source</a></p>
 <p>Talking to the person at the terminal: printing numbers the short way, coloured output, clearing the screen, and asking for input with validation.</p>
 <div class="code"><pre class="sharp">console.print_line(&quot;Total: &quot; + io_strings.number_to_string(7.5));
 console.print_colored(&quot;warning&quot;, ansi.yellow);
@@ -137,7 +138,7 @@ if(console.confirm(&quot;Continue?&quot;)) { ... }</pre></div>
 </section>
 <section class="type" id="console_line_end">
 <h2><span class="kind">class</span> console_line_end</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/console/console_functions.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/console/console_functions.sharp">source</a></p>
 <p>what read_line() remembers between two lines</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>after_return</code></td><td><code>_int64</code></td><td>1 when the last line read ended with <code>\r</code>: a <code>\n</code> right after it belongs to that line end</td></tr></table></div>
 </section>
@@ -154,7 +155,7 @@ if(console.confirm(&quot;Continue?&quot;)) { ... }</pre></div>
 <p>(C: kbhit(). Java has no such thing: System.in.available() is the nearest.) It is false when the input is not a console at all (a file, a pipe that has ended).</p></div>
 <div class="fn" id="memory_size"><div class="sig">def <b>memory_size</b>(data: object) : _int64</div><p>how many bytes an object takes in memory (the object itself: not what its fields refer to)</p></div>
 <div class="fn" id="memory_size-2"><div class="sig">def <b>memory_size</b>(data: object[]) : _int64</div><p>how many bytes an array of objects takes in memory (the array itself: not its elements)</p></div>
-<div class="fn" id="nano_time"><div class="sig">def <b>nano_time</b>() : long</div><p>nanoseconds since 1970-01-01T00:00:00Z, good to about 256 of them</p></div>
+<div class="fn" id="nano_time"><div class="sig">def <b>nano_time</b>() : long</div><p>nanoseconds since 1970-01-01T00:00:00Z</p></div>
 <div class="fn" id="print"><div class="sig">def <b>print</b>(data: _int8[])</div><p>PRINTING. print() writes its value, println() the value and a line end.</p>
 <p>What is printed goes into a buffer of the runtime and reaches the screen (or the file, or the program that reads it) a few milliseconds later, in large pieces - at once when the program waits for input or ends. Nothing here flushes, and a program does not have to: flush() is for the rare case that the output must be out before the very next instruction.</p>
 <p>A text is handed to the runtime whole (<code>print_bytes</code>), a line end with it: println(&quot;...&quot;) is one step, however long the line.</p></div>
@@ -192,6 +193,6 @@ if(console.confirm(&quot;Continue?&quot;)) { ... }</pre></div>
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=a6ed62c5"></script>
+<script src="../site.js?v=bc99383f"></script>
 </body>
 </html>

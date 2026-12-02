@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Null, fields and const - Sharp guide</title>
+<meta name="description" content="The Sharp guide: Null, fields and const.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=bc99383f">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=bc99383f" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=bc99383f" alt="Sharp" height="40"></a>
+    <span class="version">0.6.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html" aria-current="page">Guide</a>
+      <a href="../std/index.html">Library</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../performance.html">Performance</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib guide"><div class="wrap">
+    <aside>
+      <p class="eyebrow">Guide</p>
+      <ul class="mods">
+        <li><a href="index.html">Install</a></li>
+        <li><a href="your-first-program.html">Your first program</a></li>
+        <li><a href="a-program-with-a-class.html">A program with a class</a></li>
+        <li><a href="a-tour-of-the-language.html">A tour of the language</a></li>
+        <li><a href="dictionaries-with-and-apply.html">Dictionaries, with and apply</a></li>
+        <li class="on"><a href="null-fields-and-const.html">Null, fields and const</a></li>
+        <li><a href="your-first-test.html">Your first test</a></li>
+        <li><a href="mocks-and-stand-ins.html">Mocks and stand-ins</a></li>
+        <li><a href="coverage-and-the-profiler.html">Coverage and the profiler</a></li>
+        <li><a href="your-first-window.html">Your first window</a></li>
+        <li><a href="your-first-3d-scene.html">Your first 3D scene</a></li>
+        <li><a href="calling-a-c-library.html">Calling a C library</a></li>
+        <li><a href="where-to-go-next.html">Where to go next</a></li>
+        <li><a href="../projects.html">Projects</a></li>
+        <li><a href="../testing.html">Testing</a></li>
+        <li><a href="../gui.html">GUI development</a></li>
+        <li><a href="../gui-guide.html">The GUI guide</a></li>
+        <li><a href="../tools.html">Tools</a></li>
+        <li><a href="../debugger.html">Debugging with sdb</a></li>
+      </ul>
+    </aside>
+    <main>
+      <p class="crumbs">Guide / 6 of 13</p>
+      <h1>Null, fields and const</h1>
+<div class="code"><pre class="sharp">mod app;
+
+class player {
+    name : string;
+    const lives : _int64 = 3;
+    private points : _int64 = 0;
+    best : _int64? = null;                          // a number that may be null
+    team : list&lt;string&gt; = new list&lt;string&gt;();       // cannot be null, so it is given a value
+    friend : player? = null;                        // may be missing
+    excuse coach : player;                          // set later
+
+    player(name: string) { self-&gt;name = name; }
+
+    def score(more: _int64) : self { points += more; return self; }
+
+    def finish() : self {
+        if(points &gt; (best ?: 0)) { best = points; }
+        points = 0;
+        return self;
+    }
+}
+
+def main() {
+    ada := new player(&quot;ada&quot;);
+    println(&quot;best so far: &quot; + (ada.best ?: 0));
+
+    ada.score(40).score(2).finish();
+    println(&quot;best now: &quot; + ada.best!!);
+
+    with(ada.best) as n {
+        println(&quot;one more would be &quot; + (n + 1));
+    } else {
+        println(&quot;no game yet&quot;);
+    }
+
+    println(&quot;friend: &quot; + (ada.friend?.name ?: &quot;nobody&quot;));
+    try {
+        println(ada.friend!!.name);
+    } catch(nobody: nullptr_exception) {
+        println(&quot;!! on null throws&quot;);
+    }
+}</pre></div>
+<div class="code"><pre>best so far: 0
+best now: 42
+one more would be 43
+friend: nobody
+!! on null throws</pre></div>
+<p>What that used:</p>
+<div class="scroll"><table class="cmds"><tr><th></th><th></th></tr><tr><td><code>best : _int64? = null</code></td><td>a number that may be null. The same for <code>decimal?</code>, <code>bool?</code> and the other number types.</td></tr><tr><td><code>best ?: 0</code>, <code>best!!</code>, <code>with(best) as n { }</code></td><td>it is used like any value that may be null. Inside the <code>with</code> block, <code>n</code> is the plain number.</td></tr><tr><td><code>x!!</code></td><td>throws <code>nullptr_exception</code> when <code>x</code> is null</td></tr><tr><td><code>team : list&lt;string&gt; = ...</code></td><td>a field that cannot be null must be given a value: where it is declared, in an <code>init { }</code> block, or in every constructor</td></tr><tr><td><code>friend : player? = null</code></td><td>a field that may be missing</td></tr><tr><td><code>excuse coach : player</code></td><td>a field that is set later. The compiler does not ask for its value.</td></tr><tr><td><code>def score(...) : self</code></td><td>the function returns the object it was called on, so calls chain: <code>ada.score(40).score(2)</code></td></tr><tr><td><code>const lives</code></td><td>keeps its value: giving it a new one is an error</td></tr><tr><td><code>private points</code></td><td>only the class itself can use it. <code>protected</code> also lets the classes based on it.</td></tr></table></div>
+<p>The compiler holds you to these. This program is refused:</p>
+<div class="code"><pre class="sharp">mod app;
+
+class engine { }
+
+class car {
+    const wheels : _int64 = 4;
+    private key : string = &quot;secret&quot;;
+    motor : engine;
+
+    private def unlock() { }
+}
+
+def main() {
+    c := new car();
+    c.wheels = 6;
+    c.unlock();
+    println(c.key);
+}</pre></div>
+<div class="code"><pre>error[E0727]: the field `motor` of `car` is not given a value
+error[E0714]: `wheels` is `const`: it cannot be given a new value
+error[E0700]: the function `unlock()` is private to `car`
+error[E0700]: `key` is private to `car`</pre></div>
+<p>Each error also shows the line and says how to fix it.</p>
+      <div class="pager"><a href="dictionaries-with-and-apply.html">&larr; Dictionaries, with and apply</a><a href="your-first-test.html">Your first test &rarr;</a></div>
+    </main>
+</div></div>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=bc99383f"></script>
+</body>
+</html>

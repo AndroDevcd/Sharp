@@ -10,20 +10,21 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="site.css?v=a6ed62c5">
+<link rel="stylesheet" href="site.css?v=bc99383f">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="index.html"><img class="on-light" src="logo.png?v=a6ed62c5" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=a6ed62c5" alt="Sharp" height="40"></a>
-    <span class="version">0.5.14</span>
+    <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=bc99383f" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=bc99383f" alt="Sharp" height="40"></a>
+    <span class="version">0.6.0</span>
     <nav class="main" aria-label="Site">
       <a href="index.html" aria-current="page">Home</a>
       <a href="guide/index.html">Guide</a>
       <a href="std/index.html">Library</a>
+      <a href="testing.html">Testing</a>
       <a href="gui.html">GUI</a>
-      <a href="debugger.html">Debugger</a>
+      <a href="tools.html">Tools</a>
       <a href="performance.html">Performance</a>
       <a href="install.html">Download</a>
       <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
@@ -39,7 +40,7 @@
         <h1>Dependency injection, mocks, tests and GUI apps, <em>all built in.</em></h1>
         <p class="lede">Sharp ships with the tools most projects have to piece together from third-party libraries. Programs compile with <code>sharpc</code> and run on the Sharp VM.</p>
         <div class="actions">
-          <a class="btn primary" href="install.html">Download Sharp 0.5.14</a>
+          <a class="btn primary" href="install.html">Download Sharp 0.6.0</a>
           <a class="btn" href="guide/index.html">Read the guide</a>
         </div>
         <div class="runs"><span>Runs on <b>Windows</b></span><span><b>Linux x86-64</b></span><span><b>Raspberry Pi</b> (ARM)</span></div>
@@ -49,8 +50,9 @@
         <div class="bar" role="tablist" aria-label="Examples">
           <button role="tab" id="tab-hello" aria-selected="true" data-show="hello">hello.sharp</button>
           <button role="tab" id="tab-di" aria-selected="false" data-show="di">inject.sharp</button>
-          <button role="tab" id="tab-mock" aria-selected="false" data-show="mock">mocks.sharp</button>
-          <button role="tab" id="tab-c" aria-selected="false" data-show="c">call_c.sharp</button>
+          <button role="tab" id="tab-subject" aria-selected="false" data-show="subject">test.sharp</button>
+          <button role="tab" id="tab-files" aria-selected="false" data-show="files">files.sharp</button>
+          <button role="tab" id="tab-null" aria-selected="false" data-show="null">null.sharp</button>
         </div>
         <pre data-sample="di" class="sharp" hidden>mod app;
 
@@ -75,42 +77,79 @@ component app {
 def main() {
     door().open("ada");
 }</pre>
-        <pre data-sample="c" class="sharp" hidden>mod app;
+        <pre data-sample="subject" class="sharp" hidden>mod app;
 
-import ( std.c )
+import ( std.testing, std.di )
 
-extern "c" {                                // C's own library, under its C names
-    def strlen(text: string) : c_size;
-    def abs(number: c_int) : c_int;
+class bank {
+    def charge(amount: _int64) : bool { return true; }
+}
+
+class checkout {
+    inject gateway : bank;
+
+    def sell(amount: _int64) : string {
+        if(gateway.charge(amount)) { return "sold"; }
+        return "declined";
+    }
+}
+
+component app {
+    factory { new bank() }
 }
 
 def main() {
-    println("strlen says " + strlen("hello, C"));
-    println("abs says " + abs(0 - 42));
-}</pre>
-        <pre data-sample="mock" class="sharp" hidden>mod app;
+    tests("checkout") {
+        test("the bank says no") {
+            desk := subject&lt;checkout&gt;();        // its bank is a mock
+            given { desk.gateway.charge(30); }.returns(false);
 
-import ( std.testing )
-
-interface weather {
-    def today() : string;
-}
-
-def advice(sky: weather) : string {
-    if(sky.today() == "rain") { return "take an umbrella"; }
-    return "enjoy the sun";
-}
-
-def main() {
-    tests("what to take") {
-        test("a rainy day needs an umbrella") {
-            sky := mock&lt;weather&gt;();                     // no fake class to write
-            given { sky.today(); }.returns("rain");     // pretend it is raining
-
-            expect(advice(sky)).should_be("take an umbrella");
+            expect(desk.sell(30)).should_be("declined");
         };
     };
     finish_tests();
+}</pre>
+        <pre data-sample="files" class="sharp" hidden>mod app;
+
+import ( std.testing, std.io, std.time )
+
+def write_diary(words: string) {
+    year := date_time.now().year();
+    new file("diary.txt").append_line("$year: $words");
+}
+
+def main() {
+    tests("diary") {
+        test("a line starts with the year") {
+            files := test_files();              // every file lives in memory
+            test_time(1764547200000);           // the time stands still
+
+            write_diary("first snow");
+
+            expect(files.text("diary.txt")).should_be("2025: first snow\n");
+        };
+    };
+    finish_tests();
+}</pre>
+        <pre data-sample="null" class="sharp" hidden>mod app;
+
+def place_of(words: string[], wanted: string) : _int64? {
+    for(i : _int64 = 0; i &lt; sizeof(words); i++) {
+        if(words[i] == wanted) { return i; }
+    }
+    return null;                                // a number that may be null
+}
+
+def main() {
+    shelf := new string[] { "tea", "milk" };
+
+    println("milk is at " + (place_of(shelf, "milk") ?: 0 - 1));
+
+    with(place_of(shelf, "salt")) as place {
+        println("salt is at " + place);
+    } else {
+        println("no salt");
+    }
 }</pre>
         <pre data-sample="hello" class="sharp">mod app;
 
@@ -122,12 +161,16 @@ def main() {
           <span class="label">Output</span>
           <pre data-out="hello">hello, world!</pre>
           <pre data-out="di" hidden>Good morning, ada!</pre>
-          <pre data-out="mock" hidden>what to take
-  ok    a rainy day needs an umbrella
+          <pre data-out="subject" hidden>checkout
+  ok    the bank says no
 
 all 1 tests passed</pre>
-          <pre data-out="c" hidden>strlen says 8
-abs says 42</pre>
+          <pre data-out="files" hidden>diary
+  ok    a line starts with the year
+
+all 1 tests passed</pre>
+          <pre data-out="null" hidden>milk is at 1
+no salt</pre>
         </div>
       </div>
     </div>
@@ -136,13 +179,31 @@ abs says 42</pre>
   <section class="band">
     <div class="wrap">
       <div class="section-head">
+        <p class="eyebrow">New in 0.6.0</p>
+        <h2>What this version adds.</h2>
+        <p>Since 0.5.14. <a href="https://github.com/AndroDevcd/Sharp/blob/develop/doc/CHANGELIST.md">The full change list</a></p>
+      </div>
+      <div class="tools">
+        <article><h3>The class under test in one line</h3><p><code>subject&lt;checkout&gt;()</code> makes the class with a mock in every field it injects.</p><a href="testing.html#subject">See subject</a></article>
+        <article><h3>Tests take over the system</h3><p><code>test_files()</code>, <code>test_time()</code>, <code>test_network()</code>: the disk, the clock and the network belong to the test.</p><a href="testing.html#stand-ins">See the stand-ins</a></article>
+        <article><h3>Mocks of classes</h3><p><code>mock&lt;printer&gt;()</code> works for an ordinary class, not only an interface.</p><a href="testing.html#a-mock-of-a-class">See mocks</a></article>
+        <article><h3>Code coverage</h3><p><code>sharpc -coverage</code> says which lines the tests ran.</p><a href="tools.html#coverage">See coverage</a></article>
+        <article><h3>A profiler</h3><p><code>sharpc -profile</code> says where the time went.</p><a href="tools.html#profiler">See the profiler</a></article>
+        <article><h3>Numbers that may be null</h3><p><code>count : _int64? = null;</code> And <code>private</code>, <code>const</code> and fields without a value are now errors.</p><a href="guide/null-fields-and-const.html">See the guide</a></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="plain">
+    <div class="wrap">
+      <div class="section-head">
         <p class="eyebrow">Why Sharp</p>
         <h2>Everything you'd normally install is already here.</h2>
       </div>
       <div class="why">
         <article><h3>Dependency injection</h3><p>Write <code>inject</code>, bind it in a <code>component</code>, and you're done. No framework, no container.</p></article>
-        <article><h3>Mocks without boilerplate</h3><p><code>mock&lt;mailer&gt;()</code> is all it takes. The compiler writes the class.</p></article>
-        <article><h3>Testing out of the box</h3><p><code>std.testing</code> comes with the language, so there's nothing to install or configure.</p></article>
+        <article><h3>Tests without writing fakes</h3><p><code>mock&lt;mailer&gt;()</code> and <code>subject&lt;checkout&gt;()</code> make the stand-ins. <code>test_files()</code> and <code>test_time()</code> take over the disk and the clock.</p></article>
+        <article><h3>Coverage, a profiler, a debugger</h3><p><code>-coverage</code> says which lines your tests ran, <code>-profile</code> where the time went. <code>sdb</code> stops the program so you can look inside.</p></article>
         <article><h3>GUI apps in about 30 lines</h3><p><code>std.guikit</code> is ready when you are. Change the state and the screen follows.</p></article>
         <article><h3>Concurrency that scales</h3><p>Coroutines and channels run thousands of tasks on just a few threads.</p></article>
         <article><h3>Modern by default</h3><p>Null safety, generics, closures and type inference from line one.</p></article>
@@ -150,7 +211,7 @@ abs says 42</pre>
     </div>
   </section>
 
-  <section class="plain">
+  <section class="band">
     <div class="wrap">
       <div class="fast">
         <div class="big">2.2&times;</div>
@@ -164,7 +225,7 @@ abs says 42</pre>
     </div>
   </section>
 
-  <section class="band">
+  <section class="plain">
     <div class="wrap">
       <div class="split">
         <div>
@@ -189,21 +250,21 @@ $ sharp hello
     </div>
   </section>
 
-  <section class="plain">
+  <section class="band">
     <div class="wrap">
       <div class="section-head">
         <p class="eyebrow">In the box</p>
         <h2>Tools included.</h2>
       </div>
       <div class="tools">
-        <article><h3>sdb, the debugger</h3><p>Breakpoints, threads and data inspection in the terminal.</p><a href="debugger.html">See the debugger</a></article>
-        <article><h3>Benchmarks</h3><p>Time and memory for every test. Run them yourself with one script.</p><a href="performance.html">See the numbers</a></article>
-        <article><h3>CLion plugin</h3><p>Syntax highlighting, project settings and run configurations for CLion.</p><a href="https://github.com/AndroDevcd/Sharp/tree/master/tools/clion-plugin">Get the plugin</a></article>
+        <article><h3>sdb, the debugger</h3><p>Breakpoints, variables, threads and coroutines in the terminal.</p><a href="debugger.html">See the debugger</a></article>
+        <article><h3>Coverage and the profiler</h3><p>Which lines the tests ran, and where the time went. Each writes a report to open in a browser.</p><a href="tools.html">See the tools</a></article>
+        <article><h3>CLion plugin</h3><p>Errors as you type, find usages, rename, run, debug and coverage in CLion.</p><a href="tools.html#clion">See the plugin</a></article>
       </div>
     </div>
   </section>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="site.js?v=a6ed62c5"></script>
+<script src="site.js?v=bc99383f"></script>
 </body>
 </html>

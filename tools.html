@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tools - Sharp</title>
+<meta name="description" content="The tools that come with Sharp: code coverage, a profiler, the debugger sdb and the CLion plugin.">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="site.css?v=bc99383f">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=bc99383f" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=bc99383f" alt="Sharp" height="40"></a>
+    <span class="version">0.6.0</span>
+    <nav class="main" aria-label="Site">
+      <a href="index.html">Home</a>
+      <a href="guide/index.html">Guide</a>
+      <a href="std/index.html">Library</a>
+      <a href="testing.html">Testing</a>
+      <a href="gui.html">GUI</a>
+      <a href="tools.html" aria-current="page">Tools</a>
+      <a href="performance.html">Performance</a>
+      <a href="install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="gui">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Tools</p>
+      <h1>Coverage, a profiler and a debugger.</h1>
+      <p>They come with Sharp. There is nothing to install.</p>
+    </div>
+
+    <div class="pair top" id="coverage">
+      <div class="col">
+        <h2>Code coverage</h2>
+        <p><code>-coverage</code> runs the tests and says which lines of your own files ran. The standard library and the tests are not counted.</p>
+        <div class="code"><pre>$ sharpc -P shop -tests -coverage
+
+till
+  ok    prices add up
+  ok    a discount comes off
+
+all 2 tests passed
+
+coverage: 52.9% of lines (9 of 17) in 2 files
+    src/main.sharp      0%   0 of 4    not run: 4-7
+    src/till.sharp   69.2%   9 of 13    not run: 9, 17, 20, 26</pre></div>
+        <ul class="plainlist">
+          <li>The report is in <code>build/coverage</code>: a page for each file, green for the lines that ran, red for the rest</li>
+          <li><code>lcov.info</code> and <code>cobertura.xml</code> are there for CI services and other tools</li>
+          <li><code>-coverage-min 80%</code> makes the run fail under that percentage</li>
+        </ul>
+      </div>
+      <figure class="shot"><img src="shots/coverage.png" alt="The coverage report for src/till.sharp: 69.2% of lines. The lines that ran are green with a count, the four that did not are red." width="1000" height="720"><figcaption>The report's page for till.sharp.</figcaption></figure>
+    </div>
+
+    <div class="col" id="profiler">
+      <h2>The profiler</h2>
+      <p><code>-profile</code> runs the program and says where the time went. Every function that ran is listed, the library's too.</p>
+      <div class="code"><pre>$ sharpc bakery.sharp -o bakery -profile
+baked 9339570
+
+profile: ran 2.11 ms, waited 30.10 ms (the run lasted 45.48 ms); 1,025,414 instructions, 4,338 calls
+      own time           with calls     waiting         calls     instructions   function
+       1.38 ms  65.2%       1.38 ms        0 ns           300          978,300   bakery#knead
+      81.63 us   3.8%      82.16 us        0 ns             1               18   std.reflect#reflect.static_init&lt;reflect&gt;
+      75.21 us   3.5%      77.88 us        0 ns             1               16   std#list&lt;std.di#replacement&gt;.list
+      69.48 us   3.2%      79.68 us        0 ns             1               22   std.io.coroutines#open_scope
+      65.20 us     3%     101.26 us    30.10 ms             1               34   std.io.coroutines#delay
+      ...
+report: profile/index.html   (for other tools: callgrind.out, stacks.folded)</pre></div>
+      <ul class="plainlist">
+        <li>For each function: its calls, its own time, its time with what it calls, the time it waited, and an exact count of instructions</li>
+        <li>The report is one page: the functions to sort and search, the call tree, a flame graph and the busiest lines</li>
+        <li><code>callgrind.out</code> opens in KCachegrind, <code>stacks.folded</code> in speedscope</li>
+        <li><code>-args "orders.json 100"</code> gives the program its arguments</li>
+      </ul>
+    </div>
+
+    <div class="pair top">
+      <figure class="shot"><img src="shots/profile.png" alt="The profile report: running 2.11 ms, waiting 30.10 ms, 1,025,414 instructions, 4,338 calls, and a table of functions with bakery#knead at the top" width="1000" height="600"><figcaption>The functions, sorted by their own time.</figcaption></figure>
+      <figure class="shot"><img src="shots/profile-flame.png" alt="The flame graph of the same run: bakery#main over bakery#bake over bakery#knead, which takes most of the width" width="1000" height="470"><figcaption>The flame graph of the same run.</figcaption></figure>
+    </div>
+
+    <div class="col"><p>Coverage and the profiler run on sdb, so they are slower than a plain run. <a href="sdb.html#code-coverage-which-lines-ran">The sdb guide</a> has every option.</p></div>
+
+    <div class="pair top">
+      <div class="col" id="debugger">
+        <h2>sdb, the debugger</h2>
+        <p>Stop the program, look at its variables, threads and coroutines, and change a value while it waits.</p>
+        <div class="code"><pre>$ sharpc bakery.sharp -dbg -o bakery
+$ sdb -plain bakery
+at the start of the program: bakery#main  bakery.sharp:31   (thread 0, fiber 0)
+->    31      total : _int64 = 0;
+<span class="k">(sdb)</span> break bakery.sharp:21
+breakpoint 1 at bakery#bake  bakery.sharp:21
+<span class="k">(sdb)</span> continue
+breakpoint 1: bakery#bake  bakery.sharp:21   (thread 0, fiber 0)
+->    21          total += label(i).size();
+<span class="k">(sdb)</span> locals
+loaves = 100
+total  = 31125
+i      = 0
+<span class="k">(sdb)</span> backtrace
+* 0  bakery#bake  bakery.sharp:21
+  1  bakery#main  bakery.sharp:33</pre></div>
+        <div><a class="btn" href="debugger.html">See the debugger</a></div>
+      </div>
+      <div class="col" id="clion">
+        <h2>The CLion plugin</h2>
+        <p>For CLion and IntelliJ IDEA. It is in the download, in the <code>clion-plugin</code> folder.</p>
+        <ul class="plainlist">
+          <li>Errors as you type, and a panel with every problem in the program</li>
+          <li>Find usages, rename, and Alt+Enter repairs</li>
+          <li>Run and debug from the arrow beside <code>def main</code></li>
+          <li>Tests in the test view, with coverage beside every line</li>
+          <li>Reformat code</li>
+        </ul>
+        <p>Install it with Settings &gt; Plugins &gt; Install Plugin from Disk.</p>
+        <div><a href="https://github.com/AndroDevcd/Sharp/tree/develop/tools/clion-plugin">The plugin on GitHub</a></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="site.js?v=bc99383f"></script>
+</body>
+</html>
