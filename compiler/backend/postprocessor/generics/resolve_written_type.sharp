@@ -381,11 +381,11 @@ def add_marks(prog: sharp_program, plain: resolved_type, written: sharp_type, en
  * Is this environment (or one around it) that of an instance whose type
  * arguments were refused by a bound (E0351), or of one made inside such?
  *
- *      new hash_map<string, (decimal)(decimal)>()      E0351: `v base _object_`
+ *      new hash_map<(decimal)(decimal), string>()      E0351: `k base _object_`
  *
  * The refused instance itself is never analysed (its `failed_constraint`).
  * But resolving its members makes the instances THEY name - here
- * `entry<string, (decimal)(decimal)?>` for its `data` field - and those have no
+ * `entry<(decimal)(decimal), string>` for its `data` field - and those have no
  * bound of their own to refuse the type. Analysed, their bodies would report
  * what the bound was there to prevent, inside the library, about code the
  * programmer cannot change: one mistake, many messages. So they are marked

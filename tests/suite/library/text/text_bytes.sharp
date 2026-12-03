@@ -9,7 +9,7 @@ import ( std.testing, std.io )
  * edges: no characters, the very end, bytes above 127.
  */
 
-/** string.hash() as the library worked it out itself, a character at a time */
+/** string.hash_code() as the library worked it out itself, a character at a time */
 def hash_by_hand(text: string) : _int64 {
     characters : _int8[]? = text.data;
     hash_value : _int64 = 0;
@@ -40,13 +40,13 @@ def joined_pieces(parts: list<string>) : string {
 def text_bytes_tests() {
     tests("text_bytes") {
         test("hash: the numbers are the ones they always were") {
-            expect(new string("").hash().value).named("no characters").should_be(0);
-            expect("a".hash().value).should_be(hash_by_hand("a"));
-            expect("hello world".hash().value).should_be(hash_by_hand("hello world"));
-            expect("The Quick Brown Fox 0123456789 !@#".hash().value).should_be(hash_by_hand("The Quick Brown Fox 0123456789 !@#"));
+            expect(new string("").hash_code()).named("no characters").should_be(0);
+            expect("a".hash_code()).should_be(hash_by_hand("a"));
+            expect("hello world".hash_code()).should_be(hash_by_hand("hello world"));
+            expect("The Quick Brown Fox 0123456789 !@#".hash_code()).should_be(hash_by_hand("The Quick Brown Fox 0123456789 !@#"));
             for(length : _int64 = 1; length < 400; length = length + 7) {
                 text := mixed_text(length, length * 31 + 7);
-                expect(text.hash().value).named("" + length + " mixed bytes").should_be(hash_by_hand(text));
+                expect(text.hash_code()).named("" + length + " mixed bytes").should_be(hash_by_hand(text));
             }
         };
 

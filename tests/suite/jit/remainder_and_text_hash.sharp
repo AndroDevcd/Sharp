@@ -3,7 +3,7 @@ import ( std.testing, std.collections )
 
 /**
  * `%` on whole numbers is done in machine code by the x64 JIT (the runtime is
- * asked only for a divisor of 0, which raises), and a text's hash() is worked
+ * asked only for a divisor of 0, which raises), and a text's hash_code() is worked
  * out in whole numbers with it. Both must give what they always gave: the
  * remainder its sign rules and its exception, the hash the very same numbers
  * (a map of texts lists its entries in the order its hashes give).
@@ -93,23 +93,23 @@ def remainder_and_text_hash_tests() {
             expect_throws<invalid_operation_exception>() { remainder_that_fails(50000); };
         };
         test("the hash of a text is the number it always was") {
-            expect("a".hash().value).should_be(1);
-            expect("b".hash().value).should_be(2);
-            expect("z".hash().value).should_be(26);
-            expect("ab".hash().value).should_be(63);
-            expect("hello".hash().value).should_be(14222002);
-            expect("Hello".hash().value).should_be(14221970);
-            expect("HELLO WORLD".hash().value).should_be(247269851);
-            expect("key number 17".hash().value).should_be(403516878);
-            expect("0123456789".hash().value).should_be(797509375);
-            expect("the quick brown fox jumps over the lazy dog".hash().value).should_be(0 - 872591776);
-            expect(" ".hash().value).should_be(0 - 64);
-            expect("A".hash().value).should_be(0 - 31);
-            expect("".hash().value).should_be(0);
+            expect("a".hash_code()).should_be(1);
+            expect("b".hash_code()).should_be(2);
+            expect("z".hash_code()).should_be(26);
+            expect("ab".hash_code()).should_be(63);
+            expect("hello".hash_code()).should_be(14222002);
+            expect("Hello".hash_code()).should_be(14221970);
+            expect("HELLO WORLD".hash_code()).should_be(247269851);
+            expect("key number 17".hash_code()).should_be(403516878);
+            expect("0123456789".hash_code()).should_be(797509375);
+            expect("the quick brown fox jumps over the lazy dog".hash_code()).should_be(0 - 872591776);
+            expect(" ".hash_code()).should_be(0 - 64);
+            expect("A".hash_code()).should_be(0 - 31);
+            expect("".hash_code()).should_be(0);
         };
         test("equal texts have equal hashes, however they were made") {
             joined := "key number " + 17;
-            expect(joined.hash().value).should_be("key number 17".hash().value);
+            expect(joined.hash_code()).should_be("key number 17".hash_code());
         };
         test("a map of texts finds every one of a thousand keys") {
             names := new hash_map<string, int>();

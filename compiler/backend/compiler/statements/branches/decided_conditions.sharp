@@ -1,0 +1,145 @@
+mod backend.compiler.statements.branches;
+
+import (
+    std.io,
+    frontend.lexer,
+    frontend.syntax.tree,
+    backend.types.typed_tree,
+    backend.compiler.context,
+    backend.compiler.expressions.operators,
+    backend.compiler.statements
+)
+
+/**
+ * WHAT A CONDITION CAN BE, BEFORE THE PROGRAM RUNS
+ *
+ * In generic code a condition may test a type parameter (`t is _int64`,
+ * expressions/operators/type_parameter_tests.sharp), whose answer is known in
+ * each instance. Then a part of an `if` or a clause of a `when` may be known
+ * never to run - and a part that never runs is left out of the instance: not
+ * analysed, not compiled, so it may do what only other types can.
+ *
+ *      if(t is car || t is animal) { ... }     decided: no test is left
+ *      if(t is _int64 && count > 0) { ... }    for an _int32: decided (false), `count > 0` never runs;
+ *                                              for an _int64: it depends on `count > 0`
+ *      if(ready() && t is _int64) { ... }      for an _int32: the then part can never run - but
+ *                                              `ready()` still does, so the test stays
+ *
+ * The condition is read as the program would run it, left to right with `&&`
+ * and `||` stopping early, `!` and parentheses as written. Each part gives
+ * three things:
+ *
+ *      may_be_true     can it give true?
+ *      may_be_false    can it give false?
+ *      runs_code       may something be run for it when the program runs - anything but a
+ *                      type-parameter test (a call, a comparison, a variable)?
+ *
+ *      t is X          known:   true or false, runs nothing
+ *      anything else   true or false, runs code
+ *      !a              true and false swapped
+ *      a && b          b is looked at only when a may be true;   true: both may be;  false: a or b may be
+ *      a || b          b is looked at only when a may be false;  true: a or b may be; false: both may be
+ *
+ * A condition that runs no code and is only true (or only false) is DECIDED:
+ * the test itself disappears and only the part it chooses is there. One that
+ * runs code stays a test - its code has to run - but a part it can never
+ * reach is still left out.
+ *
+ * A part kept only because the condition still depends on the running
+ * program is compiled for this instance like any code, and a mistake in it
+ * is a mistake: its message says why the part was kept
+ * (`analysis_context.undecided_condition`).
+ *
+ * In a generic class nothing uses (a stand-in) a type test is "not known":
+ * it may be true and false, and every part is analysed.
+ */
+class condition_outcome {
+    may_be_true : _int64 = 1;
+    may_be_false : _int64 = 1;
+    runs_code : _int64 = 0;
+    tests_type : _int64 = 0;        // a type-parameter test was decided in it
+
+    condition_outcome(may_be_true: _int64, may_be_false: _int64, runs_code: _int64) {
+        self->may_be_true = may_be_true;
+        self->may_be_false = may_be_false;
+        self->runs_code = runs_code;
+    }
+
+    /** true and nothing else, and nothing runs: the test can go */
+    def always_true() : _int64 {
+        return runs_code == 0 && may_be_true == 1 && may_be_false == 0;
+    }
+
+    /** false and nothing else, and nothing runs */
+    def always_false() : _int64 {
+        return runs_code == 0 && may_be_true == 0 && may_be_false == 1;
+    }
+
+    /** a decided type test made it lose a side it would otherwise have, or the code it still runs keeps it open */
+    def undecided_with_type_test() : _int64 {
+        return tests_type == 1 && runs_code == 1 && may_be_true == 1 && may_be_false == 1;
+    }
+}
+
+/** what the condition at `node` can be (the rules in the header) */
+def outcome_of(context: analysis_context, node: _int64) : condition_outcome {
+    tree : syntax_tree = context.tree;
+    kind : _int64 = tree.kinds!![node];
+    if(kind == N_PAREN && tree.first_child!![node] >= 0) { return outcome_of(context, tree.first_child!![node]); }
+
+    if(kind == N_IS) {
+        decided : _int64 = type_parameter_test(context, node);
+        if(decided == TYPE_TEST_HOLDS || decided == TYPE_TEST_FAILS) {
+            made := new condition_outcome(decided, 1 - decided, 0);       // (HOLDS is 1, FAILS 0)
+            made.tests_type = 1;
+            return made;
+        }
+        if(decided == TYPE_TEST_UNKNOWN) { return new condition_outcome(1, 1, 0); }
+        return new condition_outcome(1, 1, 1);
+    }
+
+    if(kind == N_UNARY && token_kind_at(context, node) == P_NOT && tree.first_child!![node] >= 0) {
+        inner := outcome_of(context, tree.first_child!![node]);
+        swapped := new condition_outcome(inner.may_be_false, inner.may_be_true, inner.runs_code);
+        swapped.tests_type = inner.tests_type;
+        return swapped;
+    }
+
+    if(kind == N_BINARY) {
+        operation : _int64 = token_kind_at(context, node);
+        left_node : _int64 = tree.first_child!![node];
+        right_node : _int64 = left_node >= 0 ? tree.next_sibling!![left_node] : 0 - 1;
+        if((operation == P_ANDAND || operation == P_OROR) && left_node >= 0 && right_node >= 0) {
+            left := outcome_of(context, left_node);
+            // the right side runs only when the left one did not decide the answer
+            if(operation == P_ANDAND && left.may_be_true == 0) { return left; }
+            if(operation == P_OROR && left.may_be_false == 0) { return left; }
+            right := outcome_of(context, right_node);
+            made := new condition_outcome(right.may_be_true, right.may_be_false, either(left.runs_code, right.runs_code));
+            if(operation == P_ANDAND) { made.may_be_false = either(left.may_be_false, right.may_be_false); }
+            else { made.may_be_true = either(left.may_be_true, right.may_be_true); }
+            made.tests_type = either(left.tests_type, right.tests_type);
+            return made;
+        }
+    }
+    return new condition_outcome(1, 1, 1);
+}
+
+/** 1 when either is 1 */
+def either(a: _int64, b: _int64) : _int64 {
+    if(a == 1 || b == 1) { return 1; }
+    return 0;
+}
+
+/**
+ * Analyse a part kept only because `outcome` still depends on the running program: a mistake in
+ * it says so (reporting.sharp adds the note).
+ */
+def analyse_kept_part(context: analysis_context, node: _int64, condition_node: _int64, outcome: condition_outcome) : bound_statement {
+    if(outcome.undecided_with_type_test() == 0) { return analyse_part(context, node); }
+    earlier : string = context.undecided_condition;
+    context.undecided_condition = source_text_of(context, condition_node);
+    part := analyse_part(context, node);
+    context.undecided_condition = earlier;
+    return part;
+}

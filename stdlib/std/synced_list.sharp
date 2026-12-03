@@ -172,14 +172,17 @@ class synced_list<T base _object_> : loopable<T> {
         return str.to_string();
     }
 
-    override def hash() : int {
+    override def hash_code() : _int64 {
         elements := to_array();
-        hash_value := 0;
-        multiplier := 0;
+        hash_value : _int32 = 0;
+        multiplier : _int32 = 0;
         const m := 1e9 + 9;
 
+        // (each sum is cut to 32 bits before the remainder: the numbers stay the ones this function always gave)
         for(i : _int64 = 0; i < sizeof(elements); i++) {
-            hash_value = (hash_value + elements[i].hash().value + multiplier) % m;
+            sum : _int32 = hash_value + elements[i].hash_code();
+            sum = sum + multiplier;
+            hash_value = sum % m;
             multiplier = (i + 1) * ((i + 1) % 10);
         }
 

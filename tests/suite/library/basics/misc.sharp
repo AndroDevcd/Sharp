@@ -7,7 +7,7 @@ import ( std.testing, std.io )
  *
  *   pair, triplet, quad, quint     fixed groups of values
  *   result<T, E>                   a value together with a possible error
- *   unique                         interface: hash() and guid()
+ *   unique                         interface: hash_code() and guid()
  *   deferred_init<T>               a value that is made the first time it is asked for
  *   char_array                     a wrapper around the characters of a text
  *   rand, rand_int, rand_double    random numbers - only what ALWAYS holds is
@@ -33,12 +33,12 @@ class badge : unique {
 
     badge(n: decimal) { number = n; }
 
-    override def hash() : int { return number * 31; }
+    override def hash_code() : _int64 { return number * 31; }
     override def guid() : int { return number; }
 }
 
 def hash_of(u: unique): decimal {
-    return u.hash().value;
+    return u.hash_code();
 }
 
 // ---- for deferred_init: a function that makes the value and counts how often it ran
@@ -199,14 +199,14 @@ def misc_tests() {
         };
 
         // ================= unique
-        test("hash() and guid() of a class that implements unique") {
+        test("hash_code() and guid() of a class that implements unique") {
             b := new badge(5);
-            expect(b.hash().value).named("hash()").should_be(155);
+            expect(b.hash_code()).named("hash_code()").should_be(155);
             expect(b.guid().value).named("guid()").should_be(5);
         };
         test("called through the interface") {
             u : unique = new badge(2);
-            expect(u.hash().value).named("hash()").should_be(62);
+            expect(u.hash_code()).named("hash_code()").should_be(62);
             expect(u.guid().value).named("guid()").should_be(2);
         };
         test("passed to a function that takes a unique") { expect(hash_of(new badge(5))).should_be(155); };

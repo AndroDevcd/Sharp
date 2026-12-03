@@ -299,14 +299,14 @@ def methods_tests() {
         test("nothing to walk in \"\"") { expect(count_char(nothing, 'a')).should_be(0); };
 
         // ---- hash: the same characters always give the same number
-        test("equal strings have equal hashes") { expect_true((abc.hash() == also_abc.hash())); };
-        test("different strings (here) have different hashes") { expect_false((abc.hash() == hello.hash())); };
+        test("equal strings have equal hashes") { expect_true((abc.hash_code() == also_abc.hash_code())); };
+        test("different strings (here) have different hashes") { expect_false((abc.hash_code() == hello.hash_code())); };
         test("asking twice gives the same hash") {
-            again := hello.hash();
-            expect_true((again == hello.hash()));
+            again := hello.hash_code();
+            expect_true((again == hello.hash_code()));
         };
         // 'a' counts 1, 'b' 2, 'c' 3; each position is worth 31 times the one before: 1 + 2 * 31 + 3 * 961
-        test("hash of \"abc\"") { expect(abc.hash().value).should_be(2946); };
+        test("hash of \"abc\"") { expect(abc.hash_code()).should_be(2946); };
 
         // ---- errors
         test("at(50)") {

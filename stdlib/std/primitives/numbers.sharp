@@ -42,10 +42,12 @@ public class number<T, NT> base base_number<NT> {
         value = initial_val;
     }
 
-    override def hash() : int {
-        return value;
+    /** The value as an `int` holds it: whole, cut to 32 bits (equal numbers of one class have equal hashes). */
+    override def hash_code() : _int64 {
+        code : _int32 = value;
+        return code;
     }
-    
+
     def operator!=(num : ulong) := value!=num.value;
     def operator==(num : ulong) := value==num.value;
     def operator!=(num : long) := value!=num.value;
@@ -897,7 +899,8 @@ class boolean {
     def operator&&(other : bool) : bool { return value && other; }
     def operator||(other : bool) : bool { return value || other; }
 
-    override def hash() : int {
+    /** 1 for true, 0 for false. */
+    override def hash_code() : _int64 {
         if(value) { return 1; }
         return 0;
     }

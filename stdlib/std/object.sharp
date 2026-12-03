@@ -27,7 +27,12 @@ stable class _object_ : printable, unique {
 
     def equals(obj: _object_) := (self as object) == (obj as object);
 
-    override def hash() : int {
+    /**
+     * The same number for every object: a class whose objects are keys of a
+     * map or elements of a set writes its own, from what makes two of them
+     * equal.
+     */
+    override def hash_code() : _int64 {
         /* must be implemented at a higher level */
         return 1;
     }

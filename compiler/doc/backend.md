@@ -5331,7 +5331,7 @@ none of which changes what is reported:
 
 1. **Names are looked up in a `name_table`, not in the library's
    `hash_map<string, ...>`** (`types/declarations/name_table.sharp`). The
-   library works out `string.hash()` with decimal arithmetic and an `int`
+   library worked out a text's hash (`string.hash()` then) with decimal arithmetic and an `int`
    object per character and compares keys with `string.operator==`: 6.5
    microseconds per question on the VM (measured with 20,000 lookups of
    200 names); the table, which keeps a plain-number hash (djb2) of each name
@@ -5884,7 +5884,7 @@ to the next stage; the editor's are the IDE stream's.
 | `f := tool.promise;` with `static def promise();` | accepted; the C++-built program dies at the call (SIGSEGV, checked) | `E0510`, as for a static call of it (lambdas/function_references.sharp) |
 | a misspelt base class: `class oops base exeption` | `E0301` plus `E0509` at `-> base(...)`, `E0612` / `E0613` at every throw and catch, `E0351` at every bound | `E0301` alone: a class whose bases are uncertain (`sharp_class.inherits_uncertainly()`) is not judged as a `throwable`, against a bound, or by its base's constructors |
 | a misspelt import: `import ( std.utils )` | `E0303` plus one `E0301` per use of every type the import was meant to bring | `E0303` alone: a type name that is not found, but is declared in a module the file does not import, is quiet when one of the modules the misspelt import most likely meant - the ones its `E0303` offers as "did you mean" - declares it (`sharp_file.meant_imports`, `brought_by_a_misspelt_import`). The same holds for a VALUE name (`range.of(1, 2)`, `sqrt(2.0)`: `E0400` held back in names/not_found.sharp). A name no such module declares is still reported [the verifier narrowed the rule from "any module the file does not import" and added the value names] |
-| `new hash_map<string, (decimal)(decimal)>()` (a type argument a bound refuses) | `E0351`, then `E0405` inside the library's `entry<...>`, which the refused instance had made | `E0351` alone: an instance made while resolving a refused instance is marked `inside_refused_instance` and its bodies are not analysed (generics/resolve_written_type.sharp) |
+| `new hash_map<(decimal)(decimal), string>()` (a type argument a bound refuses) | `E0351`, then `E0405` inside the library's `entry<...>`, which the refused instance had made | `E0351` alone: an instance made while resolving a refused instance is marked `inside_refused_instance` and its bodies are not analysed (generics/resolve_written_type.sharp) |
 | a function that returns values but declares no result type | `E0606`, then `E0406` at every caller (5 - 10 messages) | `E0606` alone (with its help `def total(...) : _int64`); a call of such a function is quiet (conversions/conversion_messages.sharp, looked up in the callee's tree once) |
 | `def point.twice()` clashing with `point.twice()` | `E0331`, then `E0421` / `E0400` from the body analysed as a module function | `E0331` alone: the refused function leaves the module's names and its body is not analysed until it is renamed (members/extension_functions.sharp `refuse_extension`) |
 | `def box<X>.f() : X` - an extension function with its own name for the class's `T` | `E0301` for every `X`, `E0400` for every field in the body, `E0402` at every call | accepted: `X` is box's `T` (names/renamed_type_parameters.sharp, the last lookup rule of a type name) [verifier] |
@@ -6132,7 +6132,7 @@ were made quiet by 10.10.
 By the verifying pass: `E0501` / `E0506` with ONE candidate and the wrong
 number of arguments ("give a value for `b` as well"; "`add` takes 2: remove
 `3`" - `add_count_fix`); `E0351` for a function type as a type argument
-(`hash_map<string, (decimal)(decimal)>`: the class to keep the function in,
+(`hash_map<(decimal)(decimal), string>`: the class to keep the function in,
 `class action { run : (decimal)(decimal); action(f: (decimal)(decimal)) {
 run = f; } }`, and `action` as the type argument).
 

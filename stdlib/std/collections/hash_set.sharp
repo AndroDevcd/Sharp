@@ -12,9 +12,9 @@ mod std.collections;
  *     seen.contains("a");     // 1
  *     seen.size();            // 1
  *
- * Elements are found through `hash()` and compared with `==`, so the element
+ * Elements are found through `hash_code()` and compared with `==`, so the element
  * type must give equal elements the same hash - int, string and the other
- * std value types do. For your own classes override hash().
+ * std value types do. For your own classes override hash_code().
  *
  * Looping over the set (foreach, iterator, to_array, to_list) visits the
  * elements in the order they were first added. That order is a guarantee:
@@ -24,10 +24,10 @@ mod std.collections;
  * Besides the single element operations there are the classic set
  * operations: union, intersect, subtract, contains_all.
  *
- * Limitation: the element type has to be an object type; native types such
- * as `decimal` cannot be used as T.
+ * An element may also be a plain number (`hash_set<_int64>`), stored as it is:
+ * no object is made for it.
  */
-class hash_set<T base _object_> : loopable<T>, iterable<T> {
+class hash_set<T> : loopable<T>, iterable<T> {
     /** the elements are the keys of this map (each key maps to itself) */
     private members : linked_hash_map<T, T>;
 

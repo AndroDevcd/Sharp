@@ -138,6 +138,13 @@ class stack_of<T> {
     }
 }
 
+/** a new array made with the open type, filled from one that was given: `new T[n]` and a written `T[]` must fit for every T, `point?` too */
+def copy_of<T>(items: T[]) : T[] {
+    made := new T[sizeof(items)];
+    for(i : _int64 = 0; i < sizeof(items); i++) { made[i] = items[i]; }
+    return made;
+}
+
 /* a generic class that uses another generic class with its own type */
 class history_of<T> {
     current : box<T>;
@@ -460,6 +467,23 @@ def basics_tests() {
             expect(names.now()).named("now").should_be("final");
             names.undo();
             expect(names.now()).named("after undo").should_be("draft");
+        };
+
+        // ---- an open type filled in with a type that may be null
+        test("stack_of<point?>: holds null and points") {
+            maybe := new stack_of<point?>(2);
+            maybe.push(null);
+            maybe.push(new point(1, 2));
+            expect(maybe.pop()!!.sum()).should_be(3);
+            expect_null(maybe.pop());
+        };
+        test("new T[n] with T = point?: its items may be null") {
+            given := new stack_of<point?>(2);
+            given.push(new point(4, 5));
+            given.push(null);
+            copied := copy_of<point?>(given.items);
+            expect(copied[0]!!.sum()).should_be(9);
+            expect_null(copied[1]);
         };
 
         // ---- an open type that must be a certain class

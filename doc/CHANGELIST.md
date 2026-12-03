@@ -21,7 +21,44 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
-    Since 0.6.0. Nothing yet.
+    Since 0.6.0.
+
+    # The standard library
+        * `hash_map`, `hash_table` and `dictionary` can hold plain numbers as values
+          (`hash_map<string, _int64>`, `decimal`, `bool`), stored as they are. A map of texts to
+          numbers counts about three times as fast as before, and every map lookup makes one
+          object fewer
+        * New on the maps: `update(key, start) { old -> new }` changes a key's value with one
+          lookup: `counts.update(word, 0) { old -> old + 1 };`
+        * Hashing has one name: `hash_code()`, which gives a plain number. Every class of the
+          library gives the same numbers as before, so maps and sets list their entries in the
+          same order
+        * A new, empty `hash_map` takes almost no memory: its table is made when the first entry
+          goes in. A program that keeps a map in every node of a tree, most of them never used,
+          runs about a quarter faster and needs less memory. Looking a key up also makes fewer
+          calls inside the map
+        * A map or set can have plain numbers as keys: `hash_map<_int64, node>`,
+          `hash_set<_int64>`, and the same for `hash_table`, `dictionary` and `linked_hash_map`. The
+          number is stored as it is - no object is made for it - so a tree of maps keyed by digits
+          runs about a fifth faster than with `hash_map<int, node>`
+
+    # The language
+        * A list, or any generic class, of a type that may be null (`list<part?>`) now compiles
+        * Generic code can ask what its type parameter is: `if(t is _int64) { ... } else { ... }` is
+          decided when the program is compiled, and each use of the class or function keeps only the
+          part its type takes - so a part may do what only that type can (`item * 2` for a number,
+          `item.sound()` for an animal) and costs no test when the program runs. It works with `&&`,
+          `||`, `!`, `else if` and in `when`, and `t is _int64` is also a plain true or false. When a
+          condition also depends on the running program (`if(ready() && t is _int64)`), it still runs;
+          a part that then has to be kept for a type it does not compile for is an error that says why
+
+    # Not compatible with 0.6.0
+        * A class used as a map key or set element writes `override def hash_code() : _int64`.
+          `override def hash() : int` and calls of `.hash()` no longer compile; the compiler's
+          message says what to write instead
+        * A map that stores null says so in its type: `hash_map<string, part?>`. `put(key, null)`
+          on a `hash_map<string, part>` no longer compiles. Such a map now lists its null values
+          in `values()` and `entries()`
 
 ##### Version 0.6.0 (December 2, 2026)
     Everything since 0.5.14.

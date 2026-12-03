@@ -418,14 +418,15 @@ class string_builder : loopable<_int8> {
         return new out_of_bounds_exception("Index out of bounds exception at: $pos with size of: ${size()}");
     }
 
-    /** A hash of the text: equal texts give equal hashes (the same formula as string.hash()). */
-    override def hash() : int {
+    /** A hash of the text: equal texts give equal hashes (the same formula as string.hash_code()). */
+    override def hash_code() : _int64 {
         const p := 31;
         const m := 1e9 + 9;
-        hash_value := 0;
+        hash_value : _int32 = 0;
         p_pow : decimal = 1;
         for(i : decimal = 0; i < cursor; i++) {
-            hash_value = (hash_value + (data[i] - 'a' + 1) * p_pow) % m;
+            sum : _int32 = hash_value + (data[i] - 'a' + 1) * p_pow;     // cut to 32 bits before the remainder, as string's
+            hash_value = sum % m;
             p_pow = (p_pow * p) % m;
         }
 

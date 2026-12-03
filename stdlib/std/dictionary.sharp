@@ -32,16 +32,22 @@ mod std;
  * a fraction a `double`. Write `as <key, value>` first for other types. When
  * the same key is written twice, the later value is kept.
  *
- * How it works: a hash table (key.hash() picks a bucket, a bucket's entries
+ * The value may be a plain number, stored as it is - the quickest way to count:
+ *
+ *     counts := { as <string, _int64> : };
+ *     counts.update(word, 0) { old -> old + 1 };     // one lookup: 1 the first time, then 2, 3 ...
+ *
+ * How it works: a hash table (key.hash_code() picks a bucket, a bucket's entries
  * form a chain searched with `==`), and every entry also knows the entry
  * added before and after it, which is the order a loop follows. Reading,
  * writing and removing are O(1) on average.
  *
- * Keys: equal keys must give the same hash() - string, int and the other
- * value types of the library do. Not thread safe.
+ * Keys: equal keys must give the same hash_code() - string, int and the other
+ * value types of the library do. A key may also be a plain number
+ * (`dictionary<_int64, string>`), stored as it is. Not thread safe.
  * (Python: dict. Kotlin: LinkedHashMap, mutableMapOf. JavaScript: Map.)
  */
-class dictionary<k base _object_, v base _object_> : loopable<pair<k,v> > {
+class dictionary<k, v> : loopable<pair<k,v> > {
     /** the buckets: slots[i] is the first entry of the chain of bucket i, or null */
     private slots : dictionary_entry<k, v>[];
     /** the entry added first and the one added last: the two ends of the order */
@@ -61,6 +67,22 @@ class dictionary<k base _object_, v base _object_> : loopable<pair<k,v> > {
         slots = new dictionary_entry<k, v>[16];
         for(i : _int64 = 0; i < sizeof(pairs); i++) {
             put(pairs[i].first, pairs[i].second);
+        }
+    }
+
+    /**
+     * The hash of a key: its hash_code() - or, for a key that is a plain number, the number
+     * itself (a decimal cut to a whole number, as its class `double` hashes it). Decided when
+     * the dictionary is compiled for its key type: a dictionary of numbers makes no object to hash.
+     */
+    private def code_of(key: k) : _int64 {
+        if(k is object) {
+            return key.hash_code();
+        } else if(k is decimal) {
+            code : _int32 = key;
+            return code;
+        } else {
+            return key;
         }
     }
 
@@ -109,7 +131,7 @@ class dictionary<k base _object_, v base _object_> : loopable<pair<k,v> > {
      * dictionary does not have the key; at() gives null then.
      */
     def operator[](key: k) : v {
-        found := entry_of(key, key.hash().value);
+        found := entry_of(key, code_of(key));
         if(found == null) {
             throw new no_such_element_exception("the dictionary has no key `" + key + "`");
         }
@@ -118,21 +140,21 @@ class dictionary<k base _object_, v base _object_> : loopable<pair<k,v> > {
 
     /** the value of a key, or null when the dictionary does not have the key */
     def at(key: k) : v? {
-        found := entry_of(key, key.hash().value);
+        found := entry_of(key, code_of(key));
         if(found == null) { return null; }
         return found!!.value;
     }
 
     /** the value of a key, or `fallback` when the dictionary does not have the key */
     def at_or_default(key: k, fallback: v) : v {
-        found := entry_of(key, key.hash().value);
+        found := entry_of(key, code_of(key));
         if(found == null) { return fallback; }
         return found!!.value;
     }
 
     /** does the dictionary have this key? */
     def contains_key(key: k) : bool {
-        return entry_of(key, key.hash().value) != null;
+        return entry_of(key, code_of(key)) != null;
     }
 
     /** does some key have this value (compared with `==`)? O(n). */
@@ -152,12 +174,38 @@ class dictionary<k base _object_, v base _object_> : loopable<pair<k,v> > {
      * @return true when the key is new
      */
     def put(key: k, value: v) : bool {
-        code : _int64 = key.hash().value;
+        code : _int64 = code_of(key);
         found := entry_of(key, code);
         if(found != null) {
             found!!.value = value;
             return false;
         }
+        add_entry(key, value, code);
+        return true;
+    }
+
+    /**
+     * Change the value of a key with one lookup: the block gets the value
+     * the key has - or `start` when the key is not there - and what it gives
+     * is stored (a new key goes to the end of the order). Returns the value
+     * stored. The block must not change the dictionary.
+     *
+     *     counts.update(word, 0) { old -> old + 1 };
+     */
+    def update(key: k, start: v, change: (v)(v)) : v {
+        code : _int64 = code_of(key);
+        found := entry_of(key, code);
+        if(found != null) {
+            found!!.value = change(found!!.value);
+            return found!!.value;
+        }
+        made : v = change(start);
+        add_entry(key, made, code);
+        return made;
+    }
+
+    /** a new entry at the end of the order, for a key that is not there (`code` its hash); the table grows first when it is full */
+    private def add_entry(key: k, value: v, code: _int64) {
         if(count >= grow_at) { grow(); }
 
         added := new dictionary_entry<k, v>(key, value, code);
@@ -169,7 +217,6 @@ class dictionary<k base _object_, v base _object_> : loopable<pair<k,v> > {
         else { newest!!.after = added; }
         newest = added;
         count = count + 1;
-        return true;
     }
 
     /** every pair of another dictionary put into this one (a key both have gets the other's value) */
@@ -187,7 +234,7 @@ class dictionary<k base _object_, v base _object_> : loopable<pair<k,v> > {
      * @return true when the key was there
      */
     def remove(key: k) : bool {
-        code : _int64 = key.hash().value;
+        code : _int64 = code_of(key);
         index : _int64 = slot_of(code);
         previous : dictionary_entry<k, v>? = null;
         item : dictionary_entry<k, v>? = slots[index];
@@ -272,7 +319,7 @@ class dictionary<k base _object_, v base _object_> : loopable<pair<k,v> > {
 class dictionary_entry<k, v> {
     key : k;
     value : v;
-    /** key.hash(), kept so growing the table hashes nothing again */
+    /** the key's hash (code_of), kept so growing the table hashes nothing again */
     code : _int64 = 0;
     /** the next entry of the same bucket (nothing when it is the last: the field is read into a `?` variable) */
     excuse next : dictionary_entry<k, v>;

@@ -1,0 +1,16 @@
+// expect: E0342
+// help: override def hash_code() : _int64
+// replace: override def hash() : int
+mod tests.helps;
+import (std, std.io);
+
+class plate {
+    number : _int64 = 7;
+    override def hash() : int { return number; }
+}
+
+def main() {
+    plates := new hash_map<plate, string>();
+    plates.put(new plate(), "a");
+    println(plates.size());
+}

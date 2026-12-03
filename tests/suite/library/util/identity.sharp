@@ -151,7 +151,7 @@ def check_uuid() {
         test("<") { expect_true((id < later)); };
         test(">") { expect_true((later > id)); };
         test("the first byte decides") { expect_true((uuid.parse("10000000-0000-0000-0000-000000000000") > uuid.parse("0fffffff-ffff-ffff-ffff-ffffffffffff"))); };
-        test("equal uuids have equal hashes") { expect_true((id.hash() == same.hash())); };
+        test("equal uuids have equal hashes") { expect_true((id.hash_code() == same.hash_code())); };
 
         test("is_valid") { expect_true(uuid.is_valid("123e4567-e89b-42d3-a456-426614174000")); };
         test("is_valid: too short") { expect_false(uuid.is_valid("123e4567-e89b-42d3-a456-42661417400")); };
@@ -285,7 +285,7 @@ def check_version() {
         test(">=") { expect_true((b >= a)); };
         test("==") { expect_true((a == v("1.2.3+meta"))); };
         test("!=") { expect_true((a != b)); };
-        test("equal versions have equal hashes") { expect_true((a.hash() == v("1.2.3+meta").hash())); };
+        test("equal versions have equal hashes") { expect_true((a.hash_code() == v("1.2.3+meta").hash_code())); };
 
         test("next_major") { expect(a.next_major().to_string()!!).should_be("2.0.0"); };
         test("next_minor") { expect(a.next_minor().to_string()!!).should_be("1.3.0"); };

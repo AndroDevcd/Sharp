@@ -136,7 +136,7 @@ def check_complex() {
         test("to_string") { expect(a.to_string()!!).should_be("3 + 4i"); };
         test("to_string negative im") { expect(b.to_string()!!).should_be("1 - 2i"); };
         test("to_string fractions") { expect(new complex(0.5, 0 - 1.25).to_string()!!).should_be("0.5 - 1.25i"); };
-        test("equal numbers have equal hashes") { expect_true((a.hash() == new complex(3, 4).hash())); };
+        test("equal numbers have equal hashes") { expect_true((a.hash_code() == new complex(3, 4).hash_code())); };
     };
 }
 
@@ -327,7 +327,7 @@ def check_fraction() {
         };
         test("from_decimal of a whole number") { expect(fraction.from_decimal(4, 10).numerator).should_be(4); };
         test("from_decimal(NaN) throws") { expect_throws<illegal_argument_exception>() { fraction.from_decimal(NaN, 10); }; };
-        test("equal fractions have equal hashes") { expect_true((half.hash() == new fraction(2, 4).hash())); };
+        test("equal fractions have equal hashes") { expect_true((half.hash_code() == new fraction(2, 4).hash_code())); };
     };
 }
 

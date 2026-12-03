@@ -54,6 +54,59 @@ def maps_tests() {
         // ================= hash_map with string keys and number values
         test("a new map has size 0") { expect(new hash_map<string, int>().size()).should_be(0); };
 
+        // ---- a new map has no buckets until its first entry: everything works on it all the same
+        tests("before_the_first_entry") {
+            test("at, contains_key and at_or_default find nothing") {
+                empty := new hash_map<string, _int64>();
+                expect_true(empty.at("ann") == null);
+                expect_false(empty.contains_key("ann"));
+                expect(empty.at_or_default("ann", 7)).should_be(7);
+            };
+            test("remove, take and contains_value find nothing") {
+                empty := new hash_map<string, int>();
+                expect_false(empty.remove("ann"));
+                expect_true(empty.take("ann") == null);
+                expect_false(empty.contains_value(31));
+            };
+            test("keys, values and entries are empty lists") {
+                empty := new hash_map<string, int>();
+                expect(empty.keys().size()).should_be(0);
+                expect(empty.values().size()).should_be(0);
+                expect(empty.entries().size()).should_be(0);
+            };
+            test("put_all of an empty map changes nothing, into an empty map takes everything") {
+                empty := new hash_map<string, int>();
+                ages := new hash_map<string, int>();
+                ages.put("ann", 31);
+                ages.put_all(empty);
+                expect(ages.size()).should_be(1);
+                empty.put_all(ages);
+                expect(empty.at("ann")!!.value).should_be(31);
+            };
+            test("set_threshold before the first entry is used when the buckets are made") {
+                counts := new hash_map<int, _int64>();
+                counts.set_threshold(0.5);
+                for(i : _int64 = 0; i < 40; i++) { counts.put(i, i * 2); }
+                expect(counts.size()).should_be(40);
+                expect(counts.at_or_default(39, 0)).should_be(78);
+            };
+            test("update and put_if_absent make the buckets too") {
+                counts := new hash_map<string, _int64>();
+                expect(counts.update("the", 0) { old -> old + 1 }).should_be(1);
+                fresh := new hash_map<string, int>();
+                expect_true(fresh.put_if_absent("ann", 31));
+                expect(fresh.at("ann")!!.value).should_be(31);
+            };
+            test("removing the last entry, then using the map again") {
+                ages := new hash_map<string, int>();
+                ages.put("ann", 31);
+                expect_true(ages.remove("ann"));
+                expect_false(ages.contains_key("ann"));
+                ages.put("bob", 45);
+                expect(ages.at("bob")!!.value).should_be(45);
+            };
+        };
+
         // ---- put says whether the key is new
         test("put of a new key returns true, for each new key") {
             ages := new hash_map<string, int>();
@@ -158,17 +211,22 @@ def maps_tests() {
                 expect(cities.size()).should_be(2);
             };
 
-            // ---- a null value can be stored
+            // ---- a null value can be stored in a map whose type says so: hash_map<string, city?>
             test("a null value counts as an entry, and comes back as null") {
-                cities.put("xx", null);
-                expect(cities.size()).should_be(3);
-                expect_null(cities.at("xx"));
+                maybe := new hash_map<string, city?>();
+                maybe.put("fr", paris);
+                maybe.put("xx", null);
+                expect(maybe.size()).should_be(2);
+                expect_null(maybe.at("xx"));
+                expect_true(maybe.contains_key("xx"));
+                expect_false(maybe.contains_key("de"));
             };
             test("a null value can be overwritten, without adding an entry") {
-                cities.put("xx", null);
-                cities.put("xx", new city("atlantis", 0));
-                expect(cities.at("xx")!!.name).should_be("atlantis");
-                expect(cities.size()).named("size").should_be(3);
+                maybe := new hash_map<string, city?>();
+                maybe.put("xx", null);
+                maybe.put("xx", new city("atlantis", 0));
+                expect(maybe.at("xx")!!.name).should_be("atlantis");
+                expect(maybe.size()).named("size").should_be(1);
             };
         };
 

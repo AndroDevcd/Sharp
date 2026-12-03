@@ -1,0 +1,102 @@
+mod backend.compiler.expressions.operators;
+
+import (
+    std.io,
+    frontend.syntax.tree,
+    backend.types.declarations,
+    backend.types.type_system,
+    backend.postprocessor.inheritance,
+    backend.compiler.context
+)
+
+/**
+ * A TEST OF A TYPE PARAMETER:  t is type
+ *
+ *      class probe<t> {
+ *          def code(item: t) : _int64 {
+ *              if(t is _int64) return item;            // probe<_int64> keeps only this
+ *              else return item.hash_code();           // ... every other instance only this
+ *          }
+ *      }
+ *
+ * A generic class or function is analysed once per instance, with its type
+ * arguments known (analysis_context.environment), so `t is _int64` is known
+ * too: it is the constant true or false of that instance. As a value it is
+ * just that (is_expression.sharp). In the condition of an `if` or of a clause
+ * of a `when` it decides more: the part that cannot run is left out of the
+ * instance - not analysed, not compiled (statements/branches/decided_conditions.sharp).
+ *
+ * The left side is the NAME of a type parameter of the class or function, or
+ * of one around it - which no value can be, so a value on the left stays the
+ * ordinary test of an object when the program runs. The test holds when the
+ * type parameter stands for
+ *
+ *      a number type       exactly that type: `t is _int64` fails for an _int32
+ *      a class             that class or one below it (an `?` is not looked at)
+ *      `object`            any class or array
+ *
+ * In a generic class nothing uses, analysed once with "not known" for its
+ * type parameters (driver/unused_blueprints.sharp), the answer is not known:
+ * TYPE_TEST_UNKNOWN, and nothing is decided.
+ *
+ *      C++ comparison: none; C++'s `if constexpr` and D's `static if` are the
+ *      same idea.
+ */
+
+const TYPE_TEST_NONE    : _int64 = 0 - 1;   // not a test of a type parameter: an ordinary `is`
+const TYPE_TEST_FAILS   : _int64 = 0;
+const TYPE_TEST_HOLDS   : _int64 = 1;
+const TYPE_TEST_UNKNOWN : _int64 = 2;       // the type parameter stands for "not known" (a stand-in instance)
+
+/** is the N_IS at `node` a test of a type parameter, and if so, does it hold here? */
+def type_parameter_test(context: analysis_context, node: _int64) : _int64 {
+    tree : syntax_tree = context.tree;
+    left : _int64 = tree.first_child!![node];
+    type_node : _int64 = tree.child_of_kind(node, N_TYPE);
+    if(left < 0 || type_node < 0 || tree.kinds!![left] != N_IDENTIFIER) { return TYPE_TEST_NONE; }
+    if(tree.first_child!![left] >= 0) { return TYPE_TEST_NONE; }           // (`k<int>` is no type parameter)
+
+    name : string = name_at(context, left);
+    // a local variable of that name is a value: the test is the ordinary one
+    if(context.scope != null && context.scope!!.find(name) != null) { return TYPE_TEST_NONE; }
+    stands_for := type_parameter_named(context, name);
+    if(stands_for == null) { return TYPE_TEST_NONE; }
+
+    argument : resolved_type = stands_for!!;
+    if(argument.kind == RT_ERROR || argument.kind == RT_TYPE_PARAMETER) { return TYPE_TEST_UNKNOWN; }
+    tested := resolve_type_at(context, type_node);
+    if(tested.kind == RT_ERROR) { return TYPE_TEST_UNKNOWN; }
+    return type_fits(context, argument, tested);
+}
+
+/** what the type parameter called `name` stands for here; null when no type parameter in force has that name */
+def type_parameter_named(context: analysis_context, name: string) : resolved_type? {
+    current : type_environment? = context.environment;
+    while(current != null) {
+        for(i : _int64 = 0; i < current!!.parameters.size() && i < current!!.arguments.size(); i++) {
+            if(current!!.parameters.at(i).name == name) { return current!!.arguments.at(i); }
+        }
+        current = current!!.outer;
+    }
+    return null;
+}
+
+/** does a type parameter that stands for `argument` pass `is tested` (the table in the header)? */
+def type_fits(context: analysis_context, argument: resolved_type, tested: resolved_type) : _int64 {
+    if(tested.is_number()) {
+        if(argument.kind == tested.kind && argument.bits == tested.bits && argument.is_signed == tested.is_signed
+           && argument.is_bool_type == tested.is_bool_type) { return TYPE_TEST_HOLDS; }
+        return TYPE_TEST_FAILS;
+    }
+    if(tested.kind == RT_OBJECT) {
+        if(argument.kind == RT_CLASS || argument.kind == RT_OBJECT) { return TYPE_TEST_HOLDS; }
+        return TYPE_TEST_FAILS;
+    }
+    if(tested.kind == RT_CLASS) {
+        if(argument.kind == RT_CLASS && argument.is_array == tested.is_array
+           && inherits_from(context.prog, argument.class_of!!, tested.class_of!!)) { return TYPE_TEST_HOLDS; }
+        return TYPE_TEST_FAILS;
+    }
+    if(argument == tested) { return TYPE_TEST_HOLDS; }      // (a function type: one object per type)
+    return TYPE_TEST_FAILS;
+}
