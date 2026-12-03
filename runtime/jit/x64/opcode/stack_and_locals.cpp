@@ -74,8 +74,7 @@ emit_result X64Generator::emit_stack_and_locals() {
             return emitted;
         case Opcode::IPUSHL:    // push (fp+a)->var
             push_stack_slot();
-            a.mov(rax, local_number(single));
-            a.mov(stack_number(), rax);
+            a.mov(stack_number(), slot_in_register(single, rax));   // [HOMES-OWN] from the home: memory may be behind
             return emitted;
         case Opcode::IPOPL:     // (fp+a)->var = pop
             a.mov(rax, stack_number());
@@ -98,19 +97,25 @@ emit_result X64Generator::emit_stack_and_locals() {
             return emitted;
 
         // ---- integer arithmetic straight on a local
+        // [HOMES-OWN] (these change the slot IN MEMORY: a slot with a home has it written back first, and read
+        //  again after - the slot forms, which the compiler writes for this today, work in the home)
         case Opcode::ADDL:      // (fp+b)->var += regs[a]
+            flush_slot_home(dual2);   // [HOMES-OWN]
             a.add(local_number(dual2), vm_register_value(dual1, rax)); sync_slot_home(dual2);
             return emitted;
         case Opcode::SUBL:
+            flush_slot_home(dual2);   // [HOMES-OWN]
             a.sub(local_number(dual2), vm_register_value(dual1, rax)); sync_slot_home(dual2);
             return emitted;
         case Opcode::MULL:
+            flush_slot_home(dual2);   // [HOMES-OWN]
             a.mov(rax, local_number(dual2));
             a.emit(x86::Inst::kIdImul, rax, vm_register(dual1));
             a.mov(local_number(dual2), rax); sync_slot_home(dual2);
             return emitted;
         case Opcode::MODL: {    // (fp+b)->var = vm_remainder(local, regs[a])
             Label zero = a.newLabel(), done = a.newLabel();
+            flush_slot_home(dual2);   // [HOMES-OWN]
             a.emit(x86::Inst::kIdMov, rcx, vm_register(dual1));
             a.mov(rax, local_number(dual2));
             divide_for_remainder(zero);
@@ -127,32 +132,37 @@ emit_result X64Generator::emit_stack_and_locals() {
             return emitted;
         }
         case Opcode::ANDL:
+            flush_slot_home(dual2);   // [HOMES-OWN]
             a.and_(local_number(dual2), vm_register_value(dual1, rax)); sync_slot_home(dual2);
             return emitted;
         case Opcode::ORL:
+            flush_slot_home(dual2);   // [HOMES-OWN]
             a.or_(local_number(dual2), vm_register_value(dual1, rax)); sync_slot_home(dual2);
             return emitted;
         case Opcode::XORL:
+            flush_slot_home(dual2);   // [HOMES-OWN]
             a.xor_(local_number(dual2), vm_register_value(dual1, rax)); sync_slot_home(dual2);
             return emitted;
         case Opcode::IADDL:     // (fp+a)->var += b
             if(whole_home(single) >= 0) {       // `i++` with i at home
                 a.add(whole_home_register(whole_home(single)), raw);
-                a.mov(local_number(single), whole_home_register(whole_home(single)));
-            } else { a.add(local_number(single), raw); sync_slot_home(single); }
+                write_through(single, whole_home_register(whole_home(single)));   // [HOMES-OWN]
+            } else { flush_slot_home(single); a.add(local_number(single), raw); sync_slot_home(single); }   // [HOMES-OWN]
             return emitted;
         case Opcode::ISUBL:
             if(whole_home(single) >= 0) {
                 a.sub(whole_home_register(whole_home(single)), raw);
-                a.mov(local_number(single), whole_home_register(whole_home(single)));
-            } else { a.sub(local_number(single), raw); sync_slot_home(single); }
+                write_through(single, whole_home_register(whole_home(single)));   // [HOMES-OWN]
+            } else { flush_slot_home(single); a.sub(local_number(single), raw); sync_slot_home(single); }   // [HOMES-OWN]
             return emitted;
         case Opcode::IMULL:
+            flush_slot_home(single);   // [HOMES-OWN]
             a.mov(rax, local_number(single));
             a.imul(rax, rax, raw);
             a.mov(local_number(single), rax); sync_slot_home(single);
             return emitted;
         case Opcode::IMODL:
+            flush_slot_home(single);   // [HOMES-OWN]
             if(raw != 0) {                      // (0: the runtime raises, below)
                 a.mov(rax, local_number(single));
                 constant_remainder((int64_t)raw);
@@ -169,32 +179,32 @@ emit_result X64Generator::emit_stack_and_locals() {
 
         // ---- decimal arithmetic straight on a local
         case Opcode::DADDL:     // (fp+b)->var.d += regs[a].d
-            a.movsd(xmm0, local_number(dual2)); a.addsd(xmm0, vm_register_decimal(dual1, xmm1)); a.movsd(local_number(dual2), xmm0); sync_slot_home(dual2);
+            flush_slot_home(dual2); a.movsd(xmm0, local_number(dual2)); a.addsd(xmm0, vm_register_decimal(dual1, xmm1)); a.movsd(local_number(dual2), xmm0); sync_slot_home(dual2);   // [HOMES-OWN]
             return emitted;
         case Opcode::DSUBL:
-            a.movsd(xmm0, local_number(dual2)); a.subsd(xmm0, vm_register_decimal(dual1, xmm1)); a.movsd(local_number(dual2), xmm0); sync_slot_home(dual2);
+            flush_slot_home(dual2); a.movsd(xmm0, local_number(dual2)); a.subsd(xmm0, vm_register_decimal(dual1, xmm1)); a.movsd(local_number(dual2), xmm0); sync_slot_home(dual2);   // [HOMES-OWN]
             return emitted;
         case Opcode::DMULL:
-            a.movsd(xmm0, local_number(dual2)); a.mulsd(xmm0, vm_register_decimal(dual1, xmm1)); a.movsd(local_number(dual2), xmm0); sync_slot_home(dual2);
+            flush_slot_home(dual2); a.movsd(xmm0, local_number(dual2)); a.mulsd(xmm0, vm_register_decimal(dual1, xmm1)); a.movsd(local_number(dual2), xmm0); sync_slot_home(dual2);   // [HOMES-OWN]
             return emitted;
         case Opcode::DDIVL:
-            a.movsd(xmm0, local_number(dual2)); a.divsd(xmm0, vm_register_decimal(dual1, xmm1)); a.movsd(local_number(dual2), xmm0); sync_slot_home(dual2);
+            flush_slot_home(dual2); a.movsd(xmm0, local_number(dual2)); a.divsd(xmm0, vm_register_decimal(dual1, xmm1)); a.movsd(local_number(dual2), xmm0); sync_slot_home(dual2);   // [HOMES-OWN]
             return emitted;
         case Opcode::DIADDL:    // (fp+a)->var.d += (double)b
             load_decimal_constant((double)raw);
-            a.movsd(xmm0, local_number(single)); a.addsd(xmm0, xmm1); a.movsd(local_number(single), xmm0); sync_slot_home(single);
+            flush_slot_home(single); a.movsd(xmm0, local_number(single)); a.addsd(xmm0, xmm1); a.movsd(local_number(single), xmm0); sync_slot_home(single);   // [HOMES-OWN]
             return emitted;
         case Opcode::DISUBL:
             load_decimal_constant((double)raw);
-            a.movsd(xmm0, local_number(single)); a.subsd(xmm0, xmm1); a.movsd(local_number(single), xmm0); sync_slot_home(single);
+            flush_slot_home(single); a.movsd(xmm0, local_number(single)); a.subsd(xmm0, xmm1); a.movsd(local_number(single), xmm0); sync_slot_home(single);   // [HOMES-OWN]
             return emitted;
         case Opcode::DIMULL:
             load_decimal_constant((double)raw);
-            a.movsd(xmm0, local_number(single)); a.mulsd(xmm0, xmm1); a.movsd(local_number(single), xmm0); sync_slot_home(single);
+            flush_slot_home(single); a.movsd(xmm0, local_number(single)); a.mulsd(xmm0, xmm1); a.movsd(local_number(single), xmm0); sync_slot_home(single);   // [HOMES-OWN]
             return emitted;
         case Opcode::DIDIVL:
             load_decimal_constant((double)raw);
-            a.movsd(xmm0, local_number(single)); a.divsd(xmm0, xmm1); a.movsd(local_number(single), xmm0); sync_slot_home(single);
+            flush_slot_home(single); a.movsd(xmm0, local_number(single)); a.divsd(xmm0, xmm1); a.movsd(local_number(single), xmm0); sync_slot_home(single);   // [HOMES-OWN]
             return emitted;
 
         default:

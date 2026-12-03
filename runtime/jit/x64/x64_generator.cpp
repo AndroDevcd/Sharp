@@ -210,6 +210,12 @@ void X64Generator::save_vm_registers() {
         a.mov(vm_register_in_memory(HOME_VM_REGISTER[i]), HOME_CPU_REGISTER[i]);
 }
 
+/** [HOMES-OWN] register mode -> memory mode from instruction code: the frame (the homes written back) and the register array made right for C++ */
+void X64Generator::enter_memory_mode() {
+    flush_slot_homes();
+    save_vm_registers();
+}
+
 void X64Generator::load_vm_registers() {
     load_vm_registers_only();
     load_slot_homes();          // C++ ran: it is free to use their registers
@@ -230,19 +236,46 @@ void X64Generator::load_vm_registers_only() {
 //      r8 r9 r10 r11           four slots used as whole numbers
 //      xmm2 xmm3 xmm4 xmm5     four slots used as decimals
 //
-// A home is a COPY that saves the reads. Every write goes to memory AND to the home (store_slot,
-// store_slot_decimal, store_slot_constant; sync_slot_home after a write that went to memory only),
-// so the slot in memory is right at every moment: the interpreter can take over at any
-// instruction, the collector and C++ see what they expect, and there is no second "mode". What a
-// loop gains is that `i`, `total` and the like no longer go through memory to reach the next
-// instruction - the adds and compares are register to register.
+// THE HOME OWNS THE NUMBER while the function's machine code runs: a write goes to the home only
+// (store_slot, store_slot_decimal, store_slot_constant), and the slot in memory is behind until
+// the homes are written back. A loop then neither reads nor writes `i` and `total` in memory.
+//
+// The homes are WRITTEN BACK (flush_slot_homes) wherever anything else may read the frame - that
+// is, wherever the code leaves register mode or the frame:
+//      - before C++ runs: enter_memory_mode(), which prepare_runtime_call() and every other way from
+//        an instruction to C++ use, and the start of every slow path
+//      - before a direct call (the callee uses the same registers), and at RET (the caller reads
+//        the result in slot 0 from memory)
+//      - before the computed jump (dispatch loads the homes from memory) and before declining
+// So whatever reads the frame - C++, the collector, a handler, the interpreter after a decline,
+// the function continued after a context switch - finds memory right: a compiled function never
+// has to be continued by the interpreter in the middle of a stretch the homes own.
+// An instruction that reads or changes a slot IN MEMORY (the older register forms: addl, ipushl
+// ...) writes that slot's home back first (flush_slot_home) and reads the home again after
+// (sync_slot_home).
 //
 // The homes are read again (load_slot_homes) whenever memory may have changed behind them or the
 // registers were given away:
 //      - after C++ ran: load_vm_registers(), which every return to register mode goes through
 //      - when fp is loaded: load_stack_registers() (the stack moved, another frame ran)
 //      - at the direct door, and after a direct call comes back (the callee has homes of its own
-//        in the same registers)
+//        in the same registers) - before anything else, so a home is never written back with the
+//        callee's number in it
+//
+// SHARP_X64_WRITE_THROUGH=1 in the environment: every write goes to memory as well, and nothing
+// is written back - the way it was before the homes owned the numbers (to compare).
+//
+// FOR A DEBUGGER (sdb running compiled code - not built yet, read this first). While the homes own
+// the numbers, the frame in memory is RIGHT ONLY at the write-back points listed above, not after
+// every instruction: a debugger that stops at an instruction in the middle of a loop and reads a
+// local from the frame would see an old value, and one that changes a local in memory would have
+// the change overwritten by the next write-back. The one switch is homes_may_own_slots() (below):
+// when it answers false for a function, that function is compiled the old way - every write goes
+// to memory too, every write-back emits nothing - so memory is right after EVERY instruction, as
+// the interpreter keeps it. A debugger that compiles code must make it answer false (a session
+// flag, set before anything is compiled), or write the homes back itself at every stop.
+// Every place that depends on the homes owning the numbers carries the tag [HOMES-OWN]:
+//      grep -rn "HOMES-OWN" runtime/jit/x64
 //
 // A slot is 64 bits that are a whole number or a decimal; a home holds the bits either way, the
 // kind only decides which register is the cheaper one. A function with an instruction that writes
@@ -281,6 +314,38 @@ void X64Generator::sync_slot_home(Int slot) {
     if(home >= 0) a.movsd(DECIMAL_HOME[home], local_number(slot));
 }
 
+/**
+ * [HOMES-OWN] May the slot homes own their numbers in the code compiled now? THE switch a debugger
+ * turns off (see FOR A DEBUGGER above): false = the old way, memory right after every instruction.
+ * Today only the environment decides: SHARP_X64_WRITE_THROUGH=1 is false.
+ */
+bool X64Generator::homes_may_own_slots() {
+    static const bool writeThrough = [] {
+        const char *text = getenv("SHARP_X64_WRITE_THROUGH");
+        return text != nullptr && text[0] == '1';
+    }();
+    return !writeThrough;
+}
+
+// [HOMES-OWN] the write-backs: they emit nothing when the homes do not own the numbers
+void X64Generator::flush_slot_homes() {
+    if(!homesOwnSlots) return;
+    for(int i = 0; i < wholeHomeCount; i++) a.mov(local_number(wholeHomes[i]), WHOLE_HOME[i]);
+    for(int i = 0; i < decimalHomeCount; i++) a.movsd(local_number(decimalHomes[i]), DECIMAL_HOME[i]);
+}
+
+void X64Generator::flush_slot_home(Int slot) {
+    if(!homesOwnSlots) return;
+    int home = whole_home(slot);
+    if(home >= 0) a.mov(local_number(slot), WHOLE_HOME[home]);
+    home = decimal_home(slot);
+    if(home >= 0) a.movsd(local_number(slot), DECIMAL_HOME[home]);
+}
+
+void X64Generator::write_through(Int slot, const x86::Gp &home) {
+    if(!homesOwnSlots) a.mov(local_number(slot), home);
+}
+
 x86::Gp X64Generator::slot_in_register(Int slot, const x86::Gp &scratch) {
     int home = whole_home(slot);
     if(home >= 0) return WHOLE_HOME[home];
@@ -295,6 +360,7 @@ x86::Gp X64Generator::slot_in_register(Int slot, const x86::Gp &scratch) {
 Operand X64Generator::slot_operand(Int slot) {
     int home = whole_home(slot);
     if(home >= 0) return WHOLE_HOME[home];
+    flush_slot_home(slot);          // [HOMES-OWN] a decimal home: memory is behind it (a store the read that follows waits for)
     return local_number(slot);
 }
 
@@ -310,6 +376,7 @@ x86::Xmm X64Generator::slot_in_decimal_register(Int slot, const x86::Xmm &scratc
 Operand X64Generator::slot_decimal_operand(Int slot) {
     int home = decimal_home(slot);
     if(home >= 0) return DECIMAL_HOME[home];
+    flush_slot_home(slot);          // [HOMES-OWN] (the same, the other way round)
     return local_number(slot);
 }
 
@@ -329,24 +396,33 @@ x86::Xmm X64Generator::decimal_result_register(Int slot, Int unlessSlot) {
     return home >= 0 && slot != unlessSlot ? DECIMAL_HOME[home] : xmm0;
 }
 
+// [HOMES-OWN] the three stores: a slot with a home is written in the home only (memory too when the homes do not own the numbers)
 void X64Generator::store_slot(Int slot, const x86::Gp &from) {
-    a.mov(local_number(slot), from);
-    int home = whole_home(slot);
-    if(home >= 0 && WHOLE_HOME[home].id() != from.id()) a.mov(WHOLE_HOME[home], from);
-    home = decimal_home(slot);
-    if(home >= 0) a.movq(DECIMAL_HOME[home], from);
+    int whole = whole_home(slot), decimal = decimal_home(slot);
+    if(!homesOwnSlots || (whole < 0 && decimal < 0)) a.mov(local_number(slot), from);
+    if(whole >= 0 && WHOLE_HOME[whole].id() != from.id()) a.mov(WHOLE_HOME[whole], from);
+    if(decimal >= 0) a.movq(DECIMAL_HOME[decimal], from);
 }
 
 void X64Generator::store_slot_decimal(Int slot, const x86::Xmm &from) {
-    a.movsd(local_number(slot), from);
-    int home = decimal_home(slot);
-    if(home >= 0 && DECIMAL_HOME[home].id() != from.id()) a.movaps(DECIMAL_HOME[home], from);
-    home = whole_home(slot);
-    if(home >= 0) a.movq(WHOLE_HOME[home], from);
+    int whole = whole_home(slot), decimal = decimal_home(slot);
+    if(!homesOwnSlots || (whole < 0 && decimal < 0)) a.movsd(local_number(slot), from);
+    if(decimal >= 0 && DECIMAL_HOME[decimal].id() != from.id()) a.movaps(DECIMAL_HOME[decimal], from);
+    if(whole >= 0) a.movq(WHOLE_HOME[whole], from);
 }
 
 void X64Generator::store_slot_constant(Int slot, uint64_t bits) {
     int whole = whole_home(slot), decimal = decimal_home(slot);
+    if(homesOwnSlots && (whole >= 0 || decimal >= 0)) {         // the home only
+        if(whole >= 0) {
+            if(bits == 0) a.xor_(WHOLE_HOME[whole].r32(), WHOLE_HOME[whole].r32());
+            else a.mov(WHOLE_HOME[whole], bits);
+        } else {
+            if(bits == 0) a.xorps(DECIMAL_HOME[decimal], DECIMAL_HOME[decimal]);
+            else { a.mov(rax, bits); a.movq(DECIMAL_HOME[decimal], rax); }
+        }
+        return;
+    }
     if((int64_t)bits == (int64_t)(int32_t)bits && decimal < 0) {
         a.mov(local_number(slot), (int32_t)bits);       // sign-extended to 64 bits
         if(whole >= 0) {
@@ -372,6 +448,7 @@ void X64Generator::pick_slot_homes() {
         const char *text = getenv("SHARP_X64_SLOT_HOMES");
         return text == nullptr || text[0] != '0';
     }();
+    homesOwnSlots = homes_may_own_slots();
     if(!wanted) return;
 
     // how deep in loops each instruction is
@@ -639,7 +716,7 @@ bool X64Generator::constant_remainder(int64_t divisor) {
 void X64Generator::prepare_runtime_call() {       // jit_runtime.h, rule 2
     set_current_instruction(pc);
     save_stack_registers();
-    save_vm_registers();
+    enter_memory_mode();                            // [HOMES-OWN] (the homes written back)
 }
 
 // ---------------------------------------------------------------------------------
@@ -814,7 +891,7 @@ bool X64Generator::before_conditional_jump(Int target) {
 
 /** goto the instruction whose pc is in rax (BRH / IFE / IFNE) */
 void X64Generator::jump_to_computed_instruction() {
-    save_vm_registers();                                // dispatch is a memory mode section
+    enter_memory_mode();                                // [HOMES-OWN] dispatch is a memory mode section (and loads the homes from memory)
     a.jmp(dispatch);
 }
 

@@ -377,6 +377,24 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         }
     }
 
+    // ---- a counting loop that provably ends and does nothing (its sums gone above, or taken out by
+    // dead code) is not run at all (passes/control/dead_loops.sharp); before rotation, as the formulas
+    if(settings.runs("dead-loops")) {
+        for(i : _int64 = 0; i < chosen.size(); i++) {
+            code : ir_function = chosen.at(i).ir!!;
+            before : _int64 = code.instructions.size();
+            started : _int64 = now();
+            removed : _int64 = remove_dead_loops(kept.at(i));
+            report.took("dead-loops", started);
+            if(removed > 0) {
+                run_local_passes(kept.at(i), passes, report);
+                report.count("dead-loops", removed, before - code.instructions.size());
+                show_trace(passes, code, "dead-loops");
+                changed.replace(i, 1);
+            }
+        }
+    }
+
     // ---- loops: the test to the bottom
     if(settings.runs("loop-rotation")) {
         for(i : _int64 = 0; i < chosen.size(); i++) {
@@ -456,14 +474,15 @@ def note_function_facts(layout: program_layout, report: optimizer_report) {
 
 /** the local passes, in the order they run (run_local_passes) */
 const PASS_COPIES       : _int64 = 0;
-const PASS_BOXES        : _int64 = 1;
-const PASS_CONSTANTS    : _int64 = 2;
-const PASS_COALESCING   : _int64 = 3;
-const PASS_DEAD_STORES  : _int64 = 4;
-const PASS_DEAD_CODE    : _int64 = 5;
-const PASS_JUMPS        : _int64 = 6;
-const PASS_UNREACHABLE  : _int64 = 7;
-const LOCAL_PASSES      : _int64 = 8;
+const PASS_CASTS        : _int64 = 1;
+const PASS_BOXES        : _int64 = 2;
+const PASS_CONSTANTS    : _int64 = 3;
+const PASS_COALESCING   : _int64 = 4;
+const PASS_DEAD_STORES  : _int64 = 5;
+const PASS_DEAD_CODE    : _int64 = 6;
+const PASS_JUMPS        : _int64 = 7;
+const PASS_UNREACHABLE  : _int64 = 8;
+const LOCAL_PASSES      : _int64 = 9;
 
 /** which local passes run, decided once from the settings (-n<name>), with their names for -Oreport */
 class local_passes {
@@ -478,6 +497,7 @@ class local_passes {
         trace = settings.trace;
         names = new string[LOCAL_PASSES];
         names[PASS_COPIES] = "copy-propagation";
+        names[PASS_CASTS] = "known-casts";
         names[PASS_BOXES] = "box-elimination";
         names[PASS_CONSTANTS] = "constant-propagation";
         names[PASS_COALESCING] = "copy-coalescing";
@@ -541,6 +561,7 @@ def show_trace(passes: local_passes, code: ir_function, pass: string) {
 /** one local pass over the function: the number of changes it made */
 def run_local_pass(pass: _int64, analyses: function_analyses, passes: local_passes) : _int64 {
     if(pass == PASS_COPIES) { return propagate_copies(analyses, passes.numbers, passes.references); }
+    if(pass == PASS_CASTS) { return eliminate_known_casts(analyses); }
     if(pass == PASS_BOXES) { return eliminate_boxes(analyses, analyses.parameters); }
     if(pass == PASS_CONSTANTS) { return propagate_constants(analyses, passes.immediates); }
     if(pass == PASS_COALESCING) { return coalesce_copies(analyses); }

@@ -13,7 +13,7 @@
 //                      remembered yet (opcode/objects.cpp): remember it
 //
 // All of them are entered in REGISTER MODE and call into C++, so each starts
-// with save_vm_registers(); the ones that come back end with load_vm_registers().
+// [HOMES-OWN] with enter_memory_mode(); the ones that come back end with load_vm_registers().
 //
 
 #include "../x64_generator.h"
@@ -25,7 +25,7 @@ namespace x64jit {
 void X64Generator::emit_slow_paths() {
     for(slow_path_request &path : slowPaths) {
         a.bind(path.entry);
-        save_vm_registers();                    // rax, rcx, rdx are not homes: an index in rcx survives
+        enter_memory_mode();                    // [HOMES-OWN] rax, rcx, rdx are not homes: an index in rcx survives
         set_current_instruction(path.pc);
 
         switch(path.kind) {

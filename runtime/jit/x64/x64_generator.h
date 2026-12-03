@@ -257,7 +257,8 @@ private:
     void store_vm_register_constant(Int vmRegister, uint64_t bits);                 // regs[n] = bits
     asmjit::x86::Xmm vm_register_decimal(Int vmRegister, const asmjit::x86::Xmm &scratch);  // the decimal, in scratch
     void store_vm_register_decimal(Int vmRegister, const asmjit::x86::Xmm &from);   // regs[n].d = from
-    void save_vm_registers();                                                       // register mode -> memory mode
+    void save_vm_registers();                                                       // the homes of the VM registers -> the array
+    void enter_memory_mode();                                                       // register mode -> memory mode: the slot homes AND the VM registers
     void load_vm_registers();                                                     // memory mode -> register mode (and the slot homes)
     void load_vm_registers_only();                                                // ... when the frame is no longer ours (leaving)
 
@@ -271,8 +272,16 @@ private:
     int decimal_home(Int slot);
     asmjit::x86::Gp whole_home_register(int home);
     asmjit::x86::Xmm decimal_home_register(int home);
+    // [HOMES-OWN] true: a write goes to the home only, and the homes are written back at the points
+    // x64_generator.cpp lists. false (homes_may_own_slots(): SHARP_X64_WRITE_THROUGH=1, and what a
+    // debugger needs): every write goes to memory too, the old way. Read "FOR A DEBUGGER" there.
+    bool homesOwnSlots = true;
+    static bool homes_may_own_slots();
     void load_slot_homes();                 // every home = its slot (after C++ ran, or with a new fp)
     void sync_slot_home(Int slot);          // one home = its slot (after a write that went to memory only)
+    void flush_slot_homes();                // every slot = its home (before anything else reads the frame)
+    void flush_slot_home(Int slot);         // one slot = its home (before an instruction reads or changes the slot in memory)
+    void write_through(Int slot, const asmjit::x86::Gp &home);    // after a change made in the home: memory too, the old way only
     asmjit::x86::Gp slot_in_register(Int slot, const asmjit::x86::Gp &scratch);            // to READ: its home, or loaded into scratch
     asmjit::Operand slot_operand(Int slot);                                                // its whole-number home, or memory
     asmjit::x86::Xmm slot_in_decimal_register(Int slot, const asmjit::x86::Xmm &scratch);

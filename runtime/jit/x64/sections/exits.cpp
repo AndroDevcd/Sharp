@@ -40,7 +40,7 @@ void X64Generator::emit_exits() {
 
     // the jump table sends "not an instruction" here, in register mode
     a.bind(declineFromRegisters);
-    save_vm_registers();
+    enter_memory_mode();   // [HOMES-OWN]
     a.bind(decline);
     a.mov(x86::eax, JIT_CONTEXT_SWITCH);
 
@@ -53,7 +53,7 @@ void X64Generator::emit_exits() {
 
     // ---- register mode code that needs the resume check (a signal after a call)
     a.bind(resumeFromRegisters);
-    save_vm_registers();
+    enter_memory_mode();   // [HOMES-OWN]
     a.jmp(resumeCheck);
 }
 

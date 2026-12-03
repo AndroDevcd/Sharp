@@ -63,6 +63,19 @@ not know the language: what can be done now, or what behaves differently.
           condition also depends on the running program (`if(ready() && t is _int64)`), it still runs;
           a part that then has to be kept for a type it does not compile for is an error that says why
 
+    # The compiler
+        * With `-O`, a number made with `:=` (`total := 0`, `sum := 0.5`) and changed in a loop
+          (`total += x`) is a plain number in the compiled code, not an object: about four times as
+          fast in such a loop. A value that nothing reads is no longer computed even where it shares
+          a place with one that is read, and a counting loop that does nothing - and provably ends -
+          is not run at all
+
+    # The virtual machine
+        * The compiled machine code keeps a function's busiest local numbers in the processor's
+          registers and writes them to memory only when something else may look at them (a call, an
+          exception, the thread being switched). Programs run about 13% faster on average, number
+          loops up to a third faster
+
     # Not compatible with 0.6.0
         * A class used as a map key or set element writes `override def hash_code() : _int64`.
           `override def hash() : int` and calls of `.hash()` no longer compile; the compiler's
