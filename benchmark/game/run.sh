@@ -19,8 +19,9 @@
 #     results.md        the same as tables
 #
 # Environment:
-#   SIZE        small | medium | full          how big the inputs are (default medium;
-#               full is the site's own sizes: slow languages then take many minutes a test)
+#   SIZE        small | medium | full | track  how big the inputs are (default medium;
+#               full is the site's own sizes: slow languages then take many minutes a test;
+#               track is what benchmark/track.sh uses, from track_settings.json)
 #   TESTS       only these tests               (default: all six)
 #   RUNS        how often each program is timed; the best run counts   (default 1)
 #   TIMEOUT     seconds one run may take                               (default 600)
@@ -30,7 +31,12 @@
 #               has in results.json (they must be of the same SIZE):  UPDATE=1 run.sh sharp sharp_O
 #   SHARP       the Sharp runtime              (default: the one build-scripts/build.sh made,
 #   SHARPC      the Sharp compiler              ~/sharp_work; else `sharp` and `sharpc` on the PATH)
-#   LIB         the standard library for -L
+#   LIB         a library folder, given as LIB_FLAG says (default -L: one more library; -stdlib: the standard library)
+#   SHARPC_FLAGS  compiler options for every Sharp build              (default -j 1)
+#   SHARP_FLAGS   runtime options for every Sharp run                 (default none)
+#   SOURCES     a folder of Sharp programs, <test>.sharp, to build instead of <test>/<test>.sharp
+#               (an older version of Sharp, written in its own dialect)
+#   C_BUILD     how the C programs are built   (default gcc -O3 -march=native -ffp-contract=off)
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-$HOME/sharp_game}
 BIN=$OUT/bin; LOGS=$OUT/logs
@@ -48,6 +54,8 @@ if [ -z "$SHARP" ] && [ -x "$WORK/sharp_dev/sharp" ] && [ -f "$WORK/out/boot/sha
     SHARP="$WORK/sharp_dev/sharp"; SHARPC="$SHARP $WORK/out/boot/sharpc_boot"; LIB=${LIB:-$WORK/stdlib}
 fi
 SHARP=${SHARP:-sharp}; SHARPC=${SHARPC:-sharpc}
+SHARPC_FLAGS=${SHARPC_FLAGS--j 1}
+C_BUILD=${C_BUILD:-gcc -O3 -march=native -ffp-contract=off}
 
 # ---- the inputs
 size_of() {     # $1 = test: its small input, and the input that is timed
@@ -58,7 +66,10 @@ size_of() {     # $1 = test: its small input, and the input that is timed
         binarytrees:small) echo 14 ;;           binarytrees:medium) echo 17 ;;          binarytrees:full) echo 21 ;;
         mandelbrot:small) echo 1000 ;;          mandelbrot:medium) echo 4000 ;;         mandelbrot:full) echo 16000 ;;
         fasta:small) echo 250000 ;;             fasta:medium) echo 2500000 ;;           fasta:full) echo 25000000 ;;
-        *) echo "SIZE is small, medium or full" >&2; exit 2 ;;
+        # track: the sizes benchmark/track.sh measures every release with, kept in track_settings.json
+        *:track) python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["game"][sys.argv[2]])' \
+                     "$(dirname "$HERE")/track_settings.json" "$1" ;;
+        *) echo "SIZE is small, medium, full or track" >&2; exit 2 ;;
     esac
 }
 check_size_of() {
@@ -104,15 +115,16 @@ source_of() {   # $1 = language: the ending of its source files
 # build <language> <test>: makes what `command_of` then starts. Nothing to do for a language that runs its source.
 build() {
     local lang=$1 t=$2 src="$HERE/$2/$2.$(source_of "$1")" log="$LOGS/$2.$1.build.txt"
+    case "$lang" in sharp|sharp_O) [ -n "$SOURCES" ] && src="$SOURCES/$t.sharp" ;; esac
     [ -f "$src" ] || return 1
     case "$lang" in
-        c)       gcc -O3 -march=native -ffp-contract=off "$src" -o "$BIN/$t.c" -lm > "$log" 2>&1 ;;
+        c)       $C_BUILD "$src" -o "$BIN/$t.c" -lm > "$log" 2>&1 ;;
         rust)    rustc -C opt-level=3 -C target-cpu=native "$src" -o "$BIN/$t.rust" > "$log" 2>&1 ;;
         go)      ( cd "$BIN" && go build -o "$BIN/$t.go.bin" "$src" ) > "$log" 2>&1 ;;
         java)    mkdir -p "$BIN/java" && javac -d "$BIN/java" "$src" > "$log" 2>&1 ;;
         csharp)  mcs -optimize+ -out:"$BIN/$t.exe" "$src" > "$log" 2>&1 ;;
-        sharp)   rm -f "$BIN/$t.sharp";   $SHARPC "$src" -j 1 -o "$BIN/$t.sharp" ${LIB:+-L "$LIB"} > "$log" 2>&1;      [ -f "$BIN/$t.sharp" ] ;;
-        sharp_O) rm -f "$BIN/$t.sharp_O"; $SHARPC "$src" -j 1 -o "$BIN/$t.sharp_O" ${LIB:+-L "$LIB"} -O > "$log" 2>&1; [ -f "$BIN/$t.sharp_O" ] ;;
+        sharp)   rm -f "$BIN/$t.sharp";   $SHARPC "$src" $SHARPC_FLAGS -o "$BIN/$t.sharp" ${LIB:+${LIB_FLAG:--L} "$LIB"} > "$log" 2>&1;      [ -f "$BIN/$t.sharp" ] ;;
+        sharp_O) rm -f "$BIN/$t.sharp_O"; $SHARPC "$src" $SHARPC_FLAGS -o "$BIN/$t.sharp_O" ${LIB:+${LIB_FLAG:--L} "$LIB"} -O > "$log" 2>&1; [ -f "$BIN/$t.sharp_O" ] ;;
         *)       true ;;
     esac
 }

@@ -17,15 +17,15 @@ import ( std.math, std.text, std.collections )
  */
 
 class node {
-    children : hash_map<int, node> = new hash_map<int, node>();
-    terminal : decimal = 0;
+    children : hash_map<_int64, node> = new hash_map<_int64, node>();
+    terminal : _int64 = 0;
 }
 
 class sieve {
-    limit : decimal;
+    limit : _int64;
     prime : _int8[];
 
-    sieve(upper: decimal) {
+    sieve(upper: _int64) {
         limit = upper;
         prime = new _int8[upper + 1];
     }
@@ -34,20 +34,20 @@ class sieve {
         result := new list<int>();
         result.add(2);
         result.add(3);
-        for(p : decimal = 5; p <= limit; p++) {
+        for(p : _int64 = 5; p <= limit; p++) {
             if(prime[p]) { result.add(p); }
         }
         return result;
     }
 
-    def loop_y(x: decimal) {
-        max : decimal = limit;
-        y : decimal = 1;
+    def loop_y(x: _int64) {
+        max : _int64 = limit;
+        y : _int64 = 1;
         while(y * y < max) {
             // step 1
-            n : decimal = 4 * x * x + y * y;
+            n : _int64 = 4 * x * x + y * y;
             if(n <= max) {
-                m : decimal = n % 12;
+                m : _int64 = n % 12;
                 if(m == 1 || m == 5) { prime[n] = !prime[n]; }
             }
 
@@ -64,7 +64,7 @@ class sieve {
     }
 
     def loop_x() {
-        x : decimal = 1;
+        x : _int64 = 1;
         while(x * x < limit) {
             loop_y(x);
             x++;
@@ -72,11 +72,11 @@ class sieve {
     }
 
     def omit_squares() {
-        r : decimal = 5;
+        r : _int64 = 5;
         while(r * r < limit) {
             if(prime[r]) {
-                step : decimal = r * r;
-                i : decimal = step;
+                step : _int64 = r * r;
+                i : _int64 = step;
                 while(i < limit) {
                     prime[i] = 0;
                     i += step;
@@ -94,18 +94,19 @@ class sieve {
 
 def generate_trie(primes: list<int>) : node {
     root := new node();
-    count : decimal = primes.size();
+    count : _int64 = primes.size();
 
-    for(i : decimal = 0; i < count; i++) {
+    for(i : _int64 = 0; i < count; i++) {
         digits := number_to_fixed(primes.at(i).value, 0).to_bytes();
         head := root;
 
-        for(d : decimal = 0; d < sizeof(digits); d++) {
-            key : int = digits[d];
+        for(d : _int64 = 0; d < sizeof(digits); d++) {
+            key : _int64 = digits[d];
             next := head.children.at(key);
             if(next == null) {
-                next = new node();
-                head.children.put(key, next);
+                made := new node();
+                head.children.put(key, made);
+                next = made;
             }
             head = next!!;
         }
@@ -115,7 +116,7 @@ def generate_trie(primes: list<int>) : node {
 }
 
 /** the primes up to `upper_bound` that start with the digits of `prefix`, in ascending order; null if there are none */
-def find(upper_bound: decimal, prefix: decimal) : decimal[]? {
+def find(upper_bound: _int64, prefix: _int64) : _int64[]? {
     primes := new sieve(upper_bound);
     primes.calc();
 
@@ -123,8 +124,8 @@ def find(upper_bound: decimal, prefix: decimal) : decimal[]? {
     head := generate_trie(primes.to_list());
 
     prefix_digits := str_prefix.to_bytes();
-    for(d : decimal = 0; d < sizeof(prefix_digits); d++) {
-        key : int = prefix_digits[d];
+    for(d : _int64 = 0; d < sizeof(prefix_digits); d++) {
+        key : _int64 = prefix_digits[d];
         next := head.children.at(key);
         if(next == null) { return null; }
         head = next!!;
@@ -135,33 +136,33 @@ def find(upper_bound: decimal, prefix: decimal) : decimal[]? {
     queue_values := new list<int>();
     queue_nodes.add(head);
     queue_values.add(prefix);
-    front : decimal = 0;
+    front : _int64 = 0;
 
     found := new list<int>();
     while(front < queue_nodes.size()) {
         top := queue_nodes.at(front);
-        value : decimal = queue_values.at(front).value;
+        value : _int64 = queue_values.at(front).value;
         front++;
 
         if(top.terminal) { found.add(value); }
 
         keys := top.children.keys();
-        for(k : decimal = 0; k < keys.size(); k++) {
+        for(k : _int64 = 0; k < keys.size(); k++) {
             digit := keys.at(k);
             queue_nodes.add(top.children.at(digit)!!);
-            queue_values.add(value * 10 + (digit.value - '0'));
+            queue_values.add(value * 10 + (digit - '0'));
         }
     }
 
-    result := new decimal[found.size()];
-    for(i : decimal = 0; i < sizeof(result); i++) {
+    result := new _int64[found.size()];
+    for(i : _int64 = 0; i < sizeof(result); i++) {
         result[i] = found.at(i).value;
     }
 
     // insertion sort: the list is short
-    for(i : decimal = 1; i < sizeof(result); i++) {
-        current : decimal = result[i];
-        j : decimal = i - 1;
+    for(i : _int64 = 1; i < sizeof(result); i++) {
+        current : _int64 = result[i];
+        j : _int64 = i - 1;
         while(j >= 0 && result[j] > current) {
             result[j + 1] = result[j];
             j--;
@@ -171,12 +172,12 @@ def find(upper_bound: decimal, prefix: decimal) : decimal[]? {
     return result;
 }
 
-def to_text(values: decimal[]?) : string {
+def to_text(values: _int64[]?) : string {
     if(values == null) { return "None"; }
 
     text := new string_builder();
     text += "[";
-    for(i : decimal = 0; i < sizeof(values); i++) {
+    for(i : _int64 = 0; i < sizeof(values); i++) {
         if(i > 0) { text += ", "; }
         text += number_to_fixed(values!![i], 0);
     }
@@ -193,8 +194,8 @@ def verify() {
 }
 
 def main(args: string[]) {
-    upper_bound : decimal = 5000000;
-    prefix : decimal = 32338;
+    upper_bound : _int64 = 5000000;
+    prefix : _int64 = 32338;
     if(sizeof(args) > 0) { upper_bound = args[0].to_int(); }
     if(sizeof(args) > 1) { prefix = args[1].to_int(); }
 

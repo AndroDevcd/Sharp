@@ -18,34 +18,34 @@ import ( std.math, std.text )
  * The last line is `time: <seconds>`.
  */
 
-def build_matrix(n: decimal, seed: decimal) : decimal[] {
+def build_matrix(n: _int64, seed: decimal) : decimal[] {
     t : decimal = seed / n / n;
     m := new decimal[n * n];
 
-    for(i : decimal = 0; i < n; i++) {
-        for(j : decimal = 0; j < n; j++) {
+    for(i : _int64 = 0; i < n; i++) {
+        for(j : _int64 = 0; j < n; j++) {
             m[i * n + j] = t * (i - j) * (i + j);
         }
     }
     return m;
 }
 
-def matmul(a: decimal[], b: decimal[], n: decimal) : decimal[] {
+def matmul(a: decimal[], b: decimal[], n: _int64) : decimal[] {
     // c = b transposed
     c := new decimal[n * n];
-    for(i : decimal = 0; i < n; i++) {
-        for(j : decimal = 0; j < n; j++) {
+    for(i : _int64 = 0; i < n; i++) {
+        for(j : _int64 = 0; j < n; j++) {
             c[i * n + j] = b[j * n + i];
         }
     }
 
     d := new decimal[n * n];
-    for(i : decimal = 0; i < n; i++) {
-        row : decimal = i * n;
-        for(j : decimal = 0; j < n; j++) {
-            col : decimal = j * n;
+    for(i : _int64 = 0; i < n; i++) {
+        row : _int64 = i * n;
+        for(j : _int64 = 0; j < n; j++) {
+            col : _int64 = j * n;
             s : decimal = 0;
-            for(k : decimal = 0; k < n; k++) {
+            for(k : _int64 = 0; k < n; k++) {
                 s += a[row + k] * c[col + k];
             }
             d[row + j] = s;
@@ -54,18 +54,18 @@ def matmul(a: decimal[], b: decimal[], n: decimal) : decimal[] {
     return d;
 }
 
-def calc(size: decimal) : decimal {
-    n : decimal = floor(size / 2) * 2;
+def calc(size: _int64) : decimal {
+    n : _int64 = size / 2 * 2;
     a := build_matrix(n, 1);
     b := build_matrix(n, 2);
 
     d := matmul(a, b, n);
-    half : decimal = n / 2;
+    half : _int64 = n / 2;
     return d[half * n + half];
 }
 
 def main(args: string[]) {
-    n : decimal = 100;
+    n : _int64 = 100;
     if(sizeof(args) > 0) { n = args[0].to_int(); }
 
     left : decimal = calc(101);

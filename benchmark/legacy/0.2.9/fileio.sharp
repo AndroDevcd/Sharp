@@ -1,0 +1,91 @@
+mod main;
+
+import std.io;
+
+/**
+ * File I/O - writes a large text file and reads it back, again and again;
+ * written for Sharp 0.2.9 (2020).
+ *
+ *      sharp fileio [megabytes] [rounds]          (default 16 and 10)
+ *
+ * The text is `megabytes` blocks of 1 MB; a block is 32768 lines of 32
+ * characters ("00000000,abcdefghijklmnopqrstuv\n" with the line's number).
+ * Each round writes the whole text to the file `fileio.txt` in the folder
+ * the program runs in, then reads the whole file back and checks its size.
+ * After the last round the text read back must equal the text written.
+ *
+ * Only whole-file writing and reading is used (0.2.9: file.write and
+ * file.read_all_text), so every version of Sharp does the same work.
+ *
+ * Measured: the writing and reading. Not measured: making the text (here
+ * written straight into a byte array), the last check and removing the
+ * file. The last line is `time: <seconds>`.
+ */
+
+def whole_number(x: var) : string {
+    // 0.2.9 prints numbers with C's %g (six digits) or %.Nf, where N = 0
+    // means six places: so one place is asked for and the ".0" taken off
+    string.fmt('f'); string.set_precision(1);
+    text := string.parse(x);
+    return text.substring(0, text.size() - 2);
+}
+
+def fixed3(x: var) : string {
+    string.fmt('f'); string.set_precision(3);
+    return string.parse(x);
+}
+
+def main(args: string[]) {
+    megabytes : var = 16;
+    rounds : var = 10;
+    if(sizeof(args) > 0) { megabytes = int.parse(args[0]); }
+    if(sizeof(args) > 1) { rounds = int.parse(args[1]); }
+
+    // one block of 32768 lines, then the block over and over
+    tail : string = ",abcdefghijklmnopqrstuv\n";
+    letters := tail.get_data();
+    block := new _int8[32768 * 32];
+    for(i : var = 0; i < 32768; i++) {
+        at : var = i * 32;
+        rest : var = i;
+        for(d : var = 7; d >= 0; d--) {
+            digit : var = rest % 10;
+            block[at + d] = '0' + digit;
+            rest = (rest - digit) / 10;
+        }
+        for(k : var = 0; k < 24; k++) { block[at + 8 + k] = letters[k]; }
+    }
+    bytes := new _int8[megabytes * 32768 * 32];
+    for(i : var = 0; i < megabytes; i++) {
+        memcopy(block, bytes, i * 32768 * 32, 0, 32768 * 32);
+    }
+    text := new string(bytes);
+
+    f := new file("fileio.txt");
+    // (0.2.9's write() needs the file to be there: it looks up its full path first)
+    f.create();
+    back : string = "";
+    total : var = 0;
+
+    start : var = nano_time();
+    for(r : var = 0; r < rounds; r++) {
+        f.write(text);
+        back = f.read_all_text();
+        if(back.size() != text.size()) {
+            println("round " + whole_number(r) + ": read " + whole_number(back.size())
+                    + " characters, wrote " + whole_number(text.size()));
+            exit();
+        }
+        total += back.size();
+    }
+    seconds : var = (nano_time() - start) / 1000000000;
+
+    if(back != text) {
+        println("the text read back is not the text written");
+        exit();
+    }
+    f.delete();
+
+    println("rounds: " + whole_number(rounds) + ", bytes read: " + whole_number(total));
+    println("time: " + fixed3(seconds));
+}

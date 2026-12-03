@@ -1,0 +1,247 @@
+mod main;
+
+/**
+ * Primes - the "primes" test of github.com/kostya/benchmarks, written for
+ * Sharp 0.2.9 (2020).
+ *
+ *      sharp primes [upper bound] [prefix]        (default 5000000 and 32338)
+ *
+ * Finds the primes up to the upper bound with the sieve of Atkin, puts their
+ * decimal digits into a prefix tree (trie) whose nodes keep their children in
+ * a hash map, then collects every prime that starts with the prefix, walking
+ * the tree breadth first. The result is printed sorted.
+ *
+ * The hash map is 0.2.9's hashmap with 16 buckets (today's default); it has
+ * no keys(), so child_map adds one that walks the buckets as today's does.
+ *
+ * Measured: all of that. Not measured: the self test.
+ * The last line is `time: <seconds>`.
+ */
+
+class child_map base hashmap<int, node> {
+    child_map() -> base(16) {}
+
+    /** a new list with every key, in bucket order */
+    def keys() : list<int> {
+        result := new list<int>();
+        for(i : var = 0; i < sizeof(data); i++) {
+            item := data[i];
+            while(item != null) {
+                result.add(item.key);
+                item = item.next;
+            }
+        }
+        return result;
+    }
+}
+
+class node {
+    children : child_map = new child_map();
+    terminal : var = 0;
+}
+
+class sieve {
+    limit : var;
+    prime : _int8[];
+
+    sieve(upper: var) {
+        limit = upper;
+        prime = new _int8[upper + 1];
+    }
+
+    def to_list() : list<int> {
+        result := new list<int>();
+        result.add(new int(2));
+        result.add(new int(3));
+        for(p : var = 5; p <= limit; p++) {
+            if(prime[p]) { result.add(new int(p)); }
+        }
+        return result;
+    }
+
+    def loop_y(x: var) {
+        max : var = limit;
+        y : var = 1;
+        while(y * y < max) {
+            // step 1
+            n : var = 4 * x * x + y * y;
+            if(n <= max) {
+                m : var = n % 12;
+                if(m == 1 || m == 5) { prime[n] = !prime[n]; }
+            }
+
+            // step 2
+            n = 3 * x * x + y * y;
+            if(n <= max && n % 12 == 7) { prime[n] = !prime[n]; }
+
+            // step 3
+            n = 3 * x * x - y * y;
+            if(x > y && n <= max && n % 12 == 11) { prime[n] = !prime[n]; }
+
+            y++;
+        }
+    }
+
+    def loop_x() {
+        x : var = 1;
+        while(x * x < limit) {
+            loop_y(x);
+            x++;
+        }
+    }
+
+    def omit_squares() {
+        r : var = 5;
+        while(r * r < limit) {
+            if(prime[r]) {
+                step : var = r * r;
+                i : var = step;
+                while(i < limit) {
+                    prime[i] = 0;
+                    i += step;
+                }
+            }
+            r++;
+        }
+    }
+
+    def calc() {
+        loop_x();
+        omit_squares();
+    }
+}
+
+/** a whole number as text */
+def whole(x: var) : string {
+    // 0.2.9 prints numbers with C's %g (six digits) or %.Nf, where N = 0
+    // means six places: so one place is asked for and the ".0" taken off
+    string.fmt('f'); string.set_precision(1);
+    text := string.parse(x);
+    return text.substring(0, text.size() - 2);
+}
+
+/** the digits of a whole number */
+def digits_of(x: var) : _int8[] {
+    return whole(x).get_data();
+}
+
+def generate_trie(primes: list<int>) : node {
+    root := new node();
+    count : var = primes.size();
+
+    for(i : var = 0; i < count; i++) {
+        digits := digits_of(primes.at(i).value);
+        head := root;
+
+        for(d : var = 0; d < sizeof(digits); d++) {
+            key := new int(digits[d]);
+            next := head.children.at(key);
+            if(next == null) {
+                made := new node();
+                head.children.put(key, made);
+                next = made;
+            }
+            head = next;
+        }
+        head.terminal = 1;
+    }
+    return root;
+}
+
+/** the primes up to `upper_bound` that start with the digits of `prefix`, in ascending order; null if there are none */
+def find(upper_bound: var, prefix: var) : var[] {
+    primes := new sieve(upper_bound);
+    primes.calc();
+
+    head := generate_trie(primes.to_list());
+
+    prefix_digits := digits_of(prefix);
+    for(d : var = 0; d < sizeof(prefix_digits); d++) {
+        key := new int(prefix_digits[d]);
+        next := head.children.at(key);
+        if(next == null) { return null; }
+        head = next;
+    }
+
+    // breadth first: a queue of nodes and the number each one spells
+    queue_nodes := new list<node>();
+    queue_values := new list<int>();
+    queue_nodes.add(head);
+    queue_values.add(new int(prefix));
+    front : var = 0;
+
+    found := new list<int>();
+    while(front < queue_nodes.size()) {
+        top := queue_nodes.at(front);
+        value : var = queue_values.at(front).value;
+        front++;
+
+        if(top.terminal) { found.add(new int(value)); }
+
+        keys := top.children.keys();
+        for(k : var = 0; k < keys.size(); k++) {
+            digit := keys.at(k);
+            queue_nodes.add(top.children.at(digit));
+            queue_values.add(new int(value * 10 + (digit.value - '0')));
+        }
+    }
+
+    result := new var[found.size()];
+    for(i : var = 0; i < sizeof(result); i++) {
+        result[i] = found.at(i).value;
+    }
+
+    // insertion sort: the list is short
+    for(i : var = 1; i < sizeof(result); i++) {
+        current : var = result[i];
+        j : var = i - 1;
+        while(j >= 0 && result[j] > current) {
+            result[j + 1] = result[j];
+            j--;
+        }
+        result[j + 1] = current;
+    }
+    return result;
+}
+
+def to_text(values: var[]) : string {
+    if(values == null) { return "None"; }
+
+    text := new string_builder();
+    text += "[";
+    for(i : var = 0; i < sizeof(values); i++) {
+        if(i > 0) { text += ", "; }
+        text += whole(values[i]);
+    }
+    text += "]";
+    return text.to_string();
+}
+
+def fixed3(x: var) : string {
+    string.fmt('f'); string.set_precision(3);
+    return string.parse(x);
+}
+
+def verify() {
+    right := to_text(find(100, 2));
+    if(right != "[2, 23, 29]") {
+        println("self test failed: [2, 23, 29] != " + right);
+        exit();
+    }
+}
+
+def main(args: string[]) {
+    upper_bound : var = 5000000;
+    prefix : var = 32338;
+    if(sizeof(args) > 0) { upper_bound = int.parse(args[0]); }
+    if(sizeof(args) > 1) { prefix = int.parse(args[1]); }
+
+    verify();
+
+    start : var = nano_time();
+    results := find(upper_bound, prefix);
+    seconds : var = (nano_time() - start) / 1000000000;
+
+    println(to_text(results));
+    println("time: " + fixed3(seconds));
+}
