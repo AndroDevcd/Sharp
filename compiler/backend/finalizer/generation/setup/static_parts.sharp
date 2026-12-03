@@ -87,23 +87,37 @@ def generate_enum_value(g: generator, owner: class_layout, value: sharp_enum_val
     text := g.b.emit(IR_TEXT);
     text.target = name;
     text.number = g.layout.strings.number_of(value.name);
+    // the number goes in the kind the constructor's `ord` takes: _int64 since 0.6.1, decimal before (a
+    // library of either age is compiled right, which keeps the seed compiler safe across the change)
+    wanted : _int64 = SLOT_DEC;
+    ord_type := constructor!!.parameters.at(1).value_type;
+    if(ord_type != null && slot_kind_of(ord_type!!) == SLOT_INT) { wanted = SLOT_INT; }
     number : _int64 = 0 - 1;
     if(value.constant != null) {
-        number = g.b.temp(SLOT_DEC);
-        fixed : decimal = value.constant!!.integer;
-        if(value.constant!!.kind == CONST_DECIMAL) { fixed = value.constant!!.number; }
-        g.b.decimal_constant(number, fixed, null);
+        number = g.b.temp(wanted);
+        if(wanted == SLOT_INT) {
+            whole : _int64 = value.constant!!.integer;
+            if(value.constant!!.kind == CONST_DECIMAL) { whole = value.constant!!.number as _int64; }
+            g.b.int_constant(number, whole);
+        } else {
+            fixed : decimal = value.constant!!.integer;
+            if(value.constant!!.kind == CONST_DECIMAL) { fixed = value.constant!!.number; }
+            g.b.decimal_constant(number, fixed, null);
+        }
     } else if(value.bound_value != null) {
         worked_out : _int64 = value_of(g, value.bound_value!!);
-        if(g.b.kind_of(worked_out) == SLOT_DEC) { number = worked_out; }
+        if(g.b.kind_of(worked_out) == wanted) { number = worked_out; }
         else {
-            number = g.b.temp(SLOT_DEC);
-            g.b.convert(number, worked_out, CONVERT_INT_TO_DECIMAL, NARROW_NONE);
+            number = g.b.temp(wanted);
+            how : _int64 = CONVERT_INT_TO_DECIMAL;
+            if(wanted == SLOT_INT) { how = CONVERT_DECIMAL_TO_INT; }
+            g.b.convert(number, worked_out, how, NARROW_NONE);
             g.b.release(worked_out);
         }
     } else {
-        number = g.b.temp(SLOT_DEC);
-        g.b.decimal_constant(number, unused_enum_number(owner.of, value), null);
+        number = g.b.temp(wanted);
+        if(wanted == SLOT_INT) { g.b.int_constant(number, unused_enum_number(owner.of, value)); }
+        else { g.b.decimal_constant(number, unused_enum_number(owner.of, value), null); }
     }
     arguments := new number_list();
     arguments.add(made);

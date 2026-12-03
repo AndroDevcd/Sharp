@@ -181,7 +181,7 @@ def json_tests() {
             };
             test("at outside") { expect_throws<json_exception>() { seven_items().at(7); }; };
             test("at negative") { expect_throws<json_exception>() { seven_items().at(0 - 1); }; };
-            test("at fraction") { expect_throws<json_exception>() { seven_items().at(0.5); }; };
+            test("at fraction cuts it off") { expect_true(seven_items().at(1.5).equals_value(seven_items().at(1))); };
             test("put on array") { expect_throws<json_exception>() { seven_items().put("k", json_value.of_null()); }; };
             test("insert_at outside") { expect_throws<json_exception>() { seven_items().insert_at(9, json_value.of_null()); }; };
             test("clear") {

@@ -21,7 +21,7 @@ import ( std.io )
  * Everything is static. Malformed input throws parse_exception.
  */
 class hex {
-    private static def digit(value: decimal, upper: decimal) : decimal {
+    private static def digit(value: _int64, upper: bool) : _int64 {
         if(value < 10) {
             return '0' + value;
         }
@@ -33,17 +33,17 @@ class hex {
 
     /** the bytes of `data` (one per character) as lower case hexadecimal, two digits per byte; "" gives "" */
     static def encode(data: string) : string {
-        return encode_with(data.data, 0, 0 - 1);
+        return encode_with(data.data, false, 0 - 1);
     }
 
     /** the bytes of `data` as upper case hexadecimal */
     static def encode_upper(data: string) : string {
-        return encode_with(data.data, 1, 0 - 1);
+        return encode_with(data.data, true, 0 - 1);
     }
 
     /** `bytes` as lower case hexadecimal; null gives "" */
     static def encode_bytes(bytes: _int8[]?) : string {
-        return encode_with(bytes, 0, 0 - 1);
+        return encode_with(bytes, false, 0 - 1);
     }
 
     /**
@@ -51,18 +51,18 @@ class hex {
      * `separator` between the bytes: encode_separated("Hi!", ':') gives
      * "48:69:21" (the way network addresses and fingerprints are written).
      */
-    static def encode_separated(data: string, separator: decimal) : string {
-        return encode_with(data.data, 0, separator);
+    static def encode_separated(data: string, separator: _int64) : string {
+        return encode_with(data.data, false, separator);
     }
 
-    private static def encode_with(bytes: _int8[]?, upper: decimal, separator: decimal) : string {
-        n : decimal = sizeof(bytes);
+    private static def encode_with(bytes: _int8[]?, upper: bool, separator: _int64) : string {
+        n : _int64 = sizeof(bytes);
         if(n == 0) {
             return "";
         }
         buf := new char_buffer(n * 3);
-        for(i : decimal = 0; i < n; i++) {
-            b : decimal = bytes[i] & 0xff;
+        for(i : _int64 = 0; i < n; i++) {
+            b : _int64 = bytes[i] & 0xff;
             if(i > 0 && separator >= 0) {
                 buf.append_char(separator);
             }
@@ -92,23 +92,23 @@ class hex {
 
     /** the bytes that the hexadecimal text encodes as an array; null when there are none. Accepts and throws like decode(). */
     static def decode_bytes(text: string) : _int8[]? {
-        n : decimal = sizeof(text.data);
+        n : _int64 = sizeof(text.data);
         buf := new char_buffer(n / 2 + 2);
-        i : decimal = 0;
+        i : _int64 = 0;
         if(n >= 2 && text.data[0] == '0' && (text.data[1] == 'x' || text.data[1] == 'X')) {
             i = 2;
         }
 
-        high : decimal = 0 - 1; // the first digit of the byte being read, or -1
+        high : _int64 = 0 - 1; // the first digit of the byte being read, or -1
         for(; i < n; i++) {
-            ch : decimal = text.data[i];
+            ch : _int64 = text.data[i];
             if(ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == ':' || ch == '-') {
                 if(high >= 0) {
                     throw new parse_exception("hex: a byte is cut in two at position " + io_strings.int_to_string(i));
                 }
                 continue;
             }
-            value : decimal = character.digit_value(ch, 16);
+            value : _int64 = character.digit_value(ch, 16);
             if(value < 0) {
                 throw new parse_exception("hex: illegal character with code " + io_strings.int_to_string(ch & 0xff)
                     + " at position " + io_strings.int_to_string(i));
@@ -153,17 +153,17 @@ class hex {
      * than 16 digits.
      */
     static def to_number(text: string) : decimal {
-        n : decimal = sizeof(text.data);
-        i : decimal = 0;
+        n : _int64 = sizeof(text.data);
+        i : _int64 = 0;
         if(n >= 2 && text.data[0] == '0' && (text.data[1] == 'x' || text.data[1] == 'X')) {
             i = 2;
         }
         if(i >= n || n - i > 16) {
             throw new parse_exception("hex: not a hexadecimal number: \"" + text + "\"");
         }
-        value : decimal = 0;
+        value : decimal = 0;                // a decimal on purpose: 16 digits can exceed 2^63
         for(; i < n; i++) {
-            d : decimal = character.digit_value(text.data[i], 16);
+            d : _int64 = character.digit_value(text.data[i], 16);
             if(d < 0) {
                 throw new parse_exception("hex: not a hexadecimal number: \"" + text + "\"");
             }
@@ -185,28 +185,28 @@ class hex {
 
     /** a hex dump of `bytes` (see dump()); null gives "" */
     static def dump_bytes(bytes: _int8[]?) : string {
-        n : decimal = sizeof(bytes);
+        n : _int64 = sizeof(bytes);
         buf := new char_buffer(n * 5 + 16);
-        for(line : decimal = 0; line < n; line += 16) {
+        for(line : _int64 = 0; line < n; line += 16) {
             buf.append(io_strings.int_to_hex(line, 8));
             buf.append_char(' ');
-            for(k : decimal = 0; k < 16; k++) {
+            for(k : _int64 = 0; k < 16; k++) {
                 if(k == 8) {
                     buf.append_char(' ');
                 }
                 buf.append_char(' ');
                 if(line + k < n) {
-                    b : decimal = bytes[line + k] & 0xff;
-                    buf.append_char(digit(b >> 4, 0));
-                    buf.append_char(digit(b & 15, 0));
+                    b : _int64 = bytes[line + k] & 0xff;
+                    buf.append_char(digit(b >> 4, false));
+                    buf.append_char(digit(b & 15, false));
                 } else {
                     buf.append_char(' ');
                     buf.append_char(' ');
                 }
             }
             buf.append("  |");
-            for(k : decimal = 0; k < 16 && line + k < n; k++) {
-                b : decimal = bytes[line + k] & 0xff;
+            for(k : _int64 = 0; k < 16 && line + k < n; k++) {
+                b : _int64 = bytes[line + k] & 0xff;
                 if(b >= 32 && b < 127) {
                     buf.append_char(b);
                 } else {

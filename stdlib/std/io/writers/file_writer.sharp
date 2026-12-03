@@ -29,9 +29,9 @@ class file_writer : text_writer {
     private target : file;
     /** the complete content the file will have */
     private buf : char_buffer;
-    private closed : decimal = 0;
+    private closed : bool = false;
     /** something was written (or the writer is new) since the last flush */
-    private dirty : decimal = 1;
+    private dirty : bool = true;
 
     /**
      * A writer that replaces the content of `target`.
@@ -71,14 +71,14 @@ class file_writer : text_writer {
     override def write(text: string) {
         check_open();
         buf.append(text);
-        dirty = 1;
+        dirty = true;
     }
 
     /** add one character given as its code. Throws io_exception when closed. */
-    override def write_char(ch: decimal) {
+    override def write_char(ch: _int64) {
         check_open();
         buf.append_char(ch);
-        dirty = 1;
+        dirty = true;
     }
 
     /** add `text` and a line end ("\n"). Throws io_exception when closed. */
@@ -86,28 +86,28 @@ class file_writer : text_writer {
         check_open();
         buf.append(text);
         buf.append_char('\n');
-        dirty = 1;
+        dirty = true;
     }
 
     /** add a line end ("\n"). Throws io_exception when closed. */
     def new_line() {
         check_open();
         buf.append_char('\n');
-        dirty = 1;
+        dirty = true;
     }
 
     /** add a whole number in decimal ("42", "-7"). Throws io_exception when closed. */
     def write_int(value: decimal) {
         check_open();
         buf.append_int(value);
-        dirty = 1;
+        dirty = true;
     }
 
     /** add a number the short way ("3", "0.5" - see io_strings.number_to_string). Throws io_exception when closed. */
     def write_number(value: decimal) {
         check_open();
         buf.append_number(value);
-        dirty = 1;
+        dirty = true;
     }
 
     /**
@@ -122,7 +122,7 @@ class file_writer : text_writer {
         check_open();
         if(dirty) {
             target.write_text(buf.build());
-            dirty = 0;
+            dirty = false;
         }
     }
 
@@ -137,16 +137,16 @@ class file_writer : text_writer {
         if(closed) {
             return;
         }
-        closed = 1;
+        closed = true;
         if(dirty) {
-            dirty = 0;
+            dirty = false;
             target.write_text(buf.build());
         }
     }
 
     /** true once close() was called */
     def is_closed() : bool {
-        return closed != 0;
+        return closed;
     }
 
     /** the file this writer writes to */
@@ -155,7 +155,7 @@ class file_writer : text_writer {
     }
 
     /** the number of characters the file will have when it is written now (in append mode that includes what was there before) */
-    def length() : decimal {
+    def length() : _int64 {
         return buf.length();
     }
 }

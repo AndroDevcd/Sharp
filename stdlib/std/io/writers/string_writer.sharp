@@ -15,7 +15,7 @@ mod std.io;
  */
 class string_writer : text_writer {
     private buf : char_buffer;
-    private closed : decimal = 0;
+    private closed : bool = false;
 
     /** an empty writer */
     string_writer() {
@@ -23,7 +23,7 @@ class string_writer : text_writer {
     }
 
     /** an empty writer with room for `capacity` characters before its buffer has to grow */
-    string_writer(capacity: decimal) {
+    string_writer(capacity: _int64) {
         buf = new char_buffer(capacity);
     }
 
@@ -40,7 +40,7 @@ class string_writer : text_writer {
     }
 
     /** add one character given as its code. Throws io_exception when closed. */
-    override def write_char(ch: decimal) {
+    override def write_char(ch: _int64) {
         check_open();
         buf.append_char(ch);
     }
@@ -76,16 +76,16 @@ class string_writer : text_writer {
 
     /** finish writing; the collected text stays available. Closing twice is fine. */
     override def close() {
-        closed = 1;
+        closed = true;
     }
 
     /** true once close() was called */
     def is_closed() : bool {
-        return closed != 0;
+        return closed;
     }
 
     /** the number of characters written so far */
-    def length() : decimal {
+    def length() : _int64 {
         return buf.length();
     }
 

@@ -29,12 +29,12 @@ class stopwatch {
     private started_at : instant;
     /** the total of all finished runs */
     private accumulated : duration;
-    private running : decimal = 0;
+    private running : bool = false;
 
     /** the elapsed() value at the moment of the last lap (or zero) */
     private last_lap_mark : duration;
     private lap_times : duration[];
-    private lap_total : decimal = 0;
+    private lap_total : _int64 = 0;
 
     /** a stopped stopwatch on the system clock, showing zero */
     stopwatch() {
@@ -53,7 +53,7 @@ class stopwatch {
         last_lap_mark = duration.zero;
         lap_times = new duration[8];
         lap_total = 0;
-        running = 0;
+        running = false;
     }
 
     /** a new stopwatch on the system clock that is already running */
@@ -79,7 +79,7 @@ class stopwatch {
             throw new illegal_state_exception("the stopwatch is already running");
         }
         started_at = source.now();
-        running = 1;
+        running = true;
         return self;
     }
 
@@ -93,7 +93,7 @@ class stopwatch {
             throw new illegal_state_exception("the stopwatch is not running");
         }
         accumulated = accumulated.plus(current_run());
-        running = 0;
+        running = false;
         return accumulated;
     }
 
@@ -111,7 +111,7 @@ class stopwatch {
 
     /** 1 while the stopwatch is measuring */
     def is_running(): bool {
-        return running != 0;
+        return running;
     }
 
     /**
@@ -152,7 +152,7 @@ class stopwatch {
 
         if(lap_total >= sizeof(lap_times)) {
             bigger : duration[] = new duration[sizeof(lap_times) * 2];
-            for(i : decimal = 0; i < lap_total; i++) {
+            for(i : _int64 = 0; i < lap_total; i++) {
                 bigger[i] = lap_times[i];
             }
             lap_times = bigger;
@@ -182,7 +182,7 @@ class stopwatch {
     /** all recorded lap times in order, as a new array (empty when there are none) */
     def laps(): duration[] {
         result : duration[] = new duration[lap_total];
-        for(i : decimal = 0; i < lap_total; i++) {
+        for(i : _int64 = 0; i < lap_total; i++) {
             result[i] = lap_times[i];
         }
         return result;

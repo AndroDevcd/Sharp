@@ -285,7 +285,7 @@ class json_value {
      * Throws json_exception when this is not an array or the index is not
      * in 0 .. size() - 1.
      */
-    def at(index: decimal) : json_value {
+    def at(index: _int64) : json_value {
         expect_kind(kind_array);
         check_index(index);
         return items[index];
@@ -297,7 +297,7 @@ class json_value {
      * Throws json_exception when this is not an array or the index is not
      * in 0 .. size() - 1.
      */
-    def put_at(index: decimal, value: json_value?) : json_value {
+    def put_at(index: _int64, value: json_value?) : json_value {
         expect_kind(kind_array);
         check_index(index);
         old := items[index];
@@ -315,10 +315,10 @@ class json_value {
      * Throws json_exception when this is not an array or the index is not
      * in 0 .. size().
      */
-    def insert_at(index: decimal, value: json_value) : json_value {
+    def insert_at(index: _int64, value: json_value) : json_value {
         expect_kind(kind_array);
-        if(index < 0 || index > count || floor(index) != index) {
-            throw new json_exception("index " + io_strings.number_to_string(index) + " is outside an array of "
+        if(index < 0 || index > count) {
+            throw new json_exception("index " + io_strings.int_to_string(index) + " is outside an array of "
                 + io_strings.int_to_string(count) + " elements");
         }
         make_room();
@@ -336,7 +336,7 @@ class json_value {
      * Throws json_exception when this is not an array or the index is not
      * in 0 .. size() - 1.
      */
-    def remove_at(index: decimal) : json_value {
+    def remove_at(index: _int64) : json_value {
         expect_kind(kind_array);
         check_index(index);
         removed := items[index];
@@ -386,9 +386,9 @@ class json_value {
         }
     }
 
-    private def check_index(index: decimal) {
-        if(index < 0 || index >= count || floor(index) != index) {
-            throw new json_exception("index " + io_strings.number_to_string(index) + " is outside an array of "
+    private def check_index(index: _int64) {
+        if(index < 0 || index >= count) {
+            throw new json_exception("index " + io_strings.int_to_string(index) + " is outside an array of "
                 + io_strings.int_to_string(count) + " elements");
         }
     }
@@ -625,7 +625,7 @@ class json_value {
      * Throws json_exception when this is not an object or the index is not
      * in 0 .. size() - 1.
      */
-    def key_at(index: decimal) : string {
+    def key_at(index: _int64) : string {
         expect_kind(kind_object);
         check_index(index);
         return new string(names[index]);
@@ -638,7 +638,7 @@ class json_value {
      * Throws json_exception when this is not an object or the index is not
      * in 0 .. size() - 1.
      */
-    def shared_key_at(index: decimal) : string {
+    def shared_key_at(index: _int64) : string {
         expect_kind(kind_object);
         check_index(index);
         return names[index];
@@ -650,7 +650,7 @@ class json_value {
      * Throws json_exception for the other kinds and when the index is not
      * in 0 .. size() - 1.
      */
-    def value_at(index: decimal) : json_value {
+    def value_at(index: _int64) : json_value {
         size();
         check_index(index);
         return items[index];

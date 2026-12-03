@@ -16,16 +16,16 @@ class tree_map_iterator<K, V> : iterator<map_entry<K, V> > {
     private current : tree_node<K, V>?;
     /** the walk ends in front of this node; null = walk to the end of the tree */
     private stop : tree_node<K, V>?;
-    /** 1 = ascending keys, 0 = descending keys */
-    private forward : decimal;
+    /** true = ascending keys, false = descending keys */
+    private forward : bool;
 
     /**
      * @param start   the first node to return, null for "nothing to walk"
      * @param stop    the node at which to stop (it is NOT returned), null to
      *                walk to the end
-     * @param forward 1 for ascending key order, 0 for descending
+     * @param forward true for ascending key order, false for descending
      */
-    tree_map_iterator(start: tree_node<K, V>?, stop: tree_node<K, V>?, forward: decimal) {
+    tree_map_iterator(start: tree_node<K, V>?, stop: tree_node<K, V>?, forward: bool) {
         current = start;
         self->stop = stop;
         self->forward = forward;

@@ -504,8 +504,8 @@ def check_id_generator() {
             other := new id_generator();
             expect(other.next_id()).should_be(1);
         };
-        test("a fractional start throws") {
-            expect_throws<illegal_argument_exception>() { new id_generator(1.5); };
+        test("a fractional start is cut to a whole number") {
+            expect(new id_generator(1.5).next_id()).should_be(new id_generator(1).next_id());
         };
     };
 }
@@ -624,7 +624,6 @@ def check_bit_flags() {
 
         test("bad masks throw") {
             expect_throws<illegal_argument_exception>() { access.add(0 - 1); };
-            expect_throws<illegal_argument_exception>() { access.has(1.5); };
             expect_throws<illegal_argument_exception>() { new bit_flags(4294967296); };
             expect_throws<illegal_argument_exception>() { bit_flags.flag(32); };
         };

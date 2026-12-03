@@ -76,13 +76,13 @@ class console {
     }
 
     /** print one character given as its code, without a line end */
-    static def print_char(ch: decimal) {
+    static def print_char(ch: _int64) {
         print(io_strings.from_char(ch));
     }
 
     /** print `count` line ends (blank lines) */
-    static def new_lines(count: decimal) {
-        for(i : decimal = 0; i < count; i++) {
+    static def new_lines(count: _int64) {
+        for(i : _int64 = 0; i < count; i++) {
             println();
         }
     }
@@ -92,7 +92,7 @@ class console {
      * e.g. ansi.red) without a line end.
      * Throws illegal_argument_exception when color is not 0..15.
      */
-    static def print_colored(text: string, color: decimal) {
+    static def print_colored(text: string, color: _int64) {
         print(ansi.colored(text, color));
     }
 
@@ -100,12 +100,12 @@ class console {
      * Print `text` in the colour `color` and a line end.
      * Throws illegal_argument_exception when color is not 0..15.
      */
-    static def println_colored(text: string, color: decimal) {
+    static def println_colored(text: string, color: _int64) {
         println(ansi.colored(text, color));
     }
 
     /** print `text` in a style of the class ansi (ansi.bold, ansi.underline, ...) without a line end */
-    static def print_styled(text: string, style: decimal) {
+    static def print_styled(text: string, style: _int64) {
         print(ansi.styled(text, style));
     }
 
@@ -120,7 +120,7 @@ class console {
     }
 
     /** put the cursor at `row`, `column` (both from 1). Throws illegal_argument_exception when one is below 1. */
-    static def move_cursor(row: decimal, column: decimal) {
+    static def move_cursor(row: _int64, column: _int64) {
         print_text(ansi.move_to(row, column));
     }
 
@@ -135,7 +135,7 @@ class console {
      */
     static def read_line_or_null() : string? {
         buf := new char_buffer(80);
-        ch : decimal = read_char().value;
+        ch : _int64 = read_char().value;
         if(ch == 0 - 1) {
             return null;
         }
@@ -257,12 +257,12 @@ class console {
      * Throws io_exception when the input has ended and
      * illegal_argument_exception when there are no choices.
      */
-    static def choose(message: string, choices: list<string>) : decimal {
-        count : decimal = choices.size();
+    static def choose(message: string, choices: list<string>) : _int64 {
+        count : _int64 = choices.size();
         if(count == 0) {
             throw new illegal_argument_exception("choose: there are no choices");
         }
-        for(i : decimal = 0; i < count; i++) {
+        for(i : _int64 = 0; i < count; i++) {
             println("  " + io_strings.int_to_string(i + 1) + ") " + choices.at(i));
         }
         return read_int_between(message, 1, count) - 1;

@@ -39,18 +39,18 @@ import ( std.io )
  */
 class csv_reader {
     private chars : _int8[]?;
-    private count : decimal = 0;
-    private pos : decimal = 0;
+    private count : _int64 = 0;
+    private pos : _int64 = 0;
 
-    private separator : decimal = ',';
-    private quote : decimal = '"';
-    private skip_empty : decimal = 1;
-    private trim : decimal = 0;
+    private separator : _int64 = ',';
+    private quote : _int64 = '"';
+    private skip_empty : bool = true;
+    private trim : bool = false;
 
     /** the names read by read_header(), or null */
     private header : list<string>?;
     /** how many rows next_row() has returned (the header counts) */
-    private rows_read : decimal = 0;
+    private rows_read : _int64 = 0;
 
     /** a reader for the CSV text `text` (null or "" is a text without rows) */
     csv_reader(text: string) {
@@ -66,7 +66,7 @@ class csv_reader {
     }
 
     /** all rows of `text` with the fields separated by `separator`. Throws csv_exception for malformed text or an impossible separator. */
-    static def parse(text: string, separator: decimal) : list<csv_row> {
+    static def parse(text: string, separator: _int64) : list<csv_row> {
         reader := new csv_reader(text);
         reader.set_separator(separator);
         return reader.read_all();
@@ -86,7 +86,7 @@ class csv_reader {
      * this reader.
      * Throws csv_exception when `ch` is the quote character or a line end.
      */
-    def set_separator(ch: decimal) : csv_reader {
+    def set_separator(ch: _int64) : csv_reader {
         if(ch == quote || ch == '\n' || ch == '\r') {
             throw new csv_exception("the separator cannot be the quote character or a line end");
         }
@@ -99,7 +99,7 @@ class csv_reader {
      * (the single quote is sometimes used). Returns this reader.
      * Throws csv_exception when `ch` is the separator or a line end.
      */
-    def set_quote(ch: decimal) : csv_reader {
+    def set_quote(ch: _int64) : csv_reader {
         if(ch == separator || ch == '\n' || ch == '\r') {
             throw new csv_exception("the quote character cannot be the separator or a line end");
         }
@@ -109,7 +109,7 @@ class csv_reader {
 
     /** skip lines without any character (true, the default) or report them as a row with one empty field (false). Returns this reader. */
     def set_skip_empty_lines(enabled: bool) : csv_reader {
-        if(enabled) { skip_empty = 1; } else { skip_empty = 0; }
+        skip_empty = enabled;
         return self;
     }
 
@@ -120,7 +120,7 @@ class csv_reader {
      * allowed. Returns this reader.
      */
     def set_trim(enabled: bool) : csv_reader {
-        if(enabled) { trim = 1; } else { trim = 0; }
+        trim = enabled;
         return self;
     }
 
@@ -172,18 +172,18 @@ class csv_reader {
             }
 
             if(pos < count && chars[pos] == quote) {
-                opening : decimal = pos;
+                opening : _int64 = pos;
                 pos++;
-                closed : decimal = 0;
+                closed : bool = false;
                 while(pos < count) {
-                    ch : decimal = chars[pos];
+                    ch : _int64 = chars[pos];
                     if(ch == quote) {
                         if(pos + 1 < count && chars[pos + 1] == quote) {
                             buf.append_char(quote); // a doubled quote is one quote
                             pos += 2;
                         } else {
                             pos++;
-                            closed = 1;
+                            closed = true;
                             break;
                         }
                     } else {
@@ -204,11 +204,11 @@ class csv_reader {
                 }
                 row.add(buf.build());
             } else {
-                start : decimal = pos;
+                start : _int64 = pos;
                 while(pos < count && chars[pos] != separator && chars[pos] != '\n' && chars[pos] != '\r') {
                     pos++;
                 }
-                end : decimal = pos;
+                end : _int64 = pos;
                 if(trim) {
                     while(end > start && (chars[end - 1] == ' ' || chars[end - 1] == '\t')) {
                         end--;
@@ -271,12 +271,12 @@ class csv_reader {
      * compared exactly (case matters).
      * Throws illegal_state_exception when read_header() was not called.
      */
-    def column_index(name: string) : decimal {
+    def column_index(name: string) : _int64 {
         if(header == null) {
             throw new illegal_state_exception("csv_reader: column_index() needs read_header() first");
         }
-        total : decimal = header!!.size();
-        for(i : decimal = 0; i < total; i++) {
+        total : _int64 = header!!.size();
+        for(i : _int64 = 0; i < total; i++) {
             if(io_strings.equals(header!!.at(i), name)) {
                 return i;
             }
@@ -285,15 +285,15 @@ class csv_reader {
     }
 
     /** how many rows have been read so far (the header counts as one) */
-    def get_rows_read() : decimal {
+    def get_rows_read() : _int64 {
         return rows_read;
     }
 
     /** throw a csv_exception about the character at index `at` */
-    private def fail(what: string, at: decimal) {
-        line : decimal = 1;
-        column : decimal = 1;
-        for(i : decimal = 0; i < at && i < count; i++) {
+    private def fail(what: string, at: _int64) {
+        line : _int64 = 1;
+        column : _int64 = 1;
+        for(i : _int64 = 0; i < at && i < count; i++) {
             if(chars[i] == '\n') {
                 line++;
                 column = 1;

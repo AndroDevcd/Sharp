@@ -26,13 +26,13 @@ class buffered_reader : text_reader, loopable<string> {
     private source : text_reader;
     /** characters given back with unread(), used as a stack: the last element is read next */
     private pushed : _int8[];
-    private pushed_count : decimal = 0;
+    private pushed_count : _int64 = 0;
 
-    private line_number : decimal = 1;
-    private column_number : decimal = 1;
+    private line_number : _int64 = 1;
+    private column_number : _int64 = 1;
     /** the last character taken was "\r": a "\n" that follows belongs to the same line end */
-    private after_return : decimal = 0;
-    private closed : decimal = 0;
+    private after_return : bool = false;
+    private closed : bool = false;
 
     /** a buffered reader that takes its characters from `source` */
     buffered_reader(source: text_reader) {
@@ -47,7 +47,7 @@ class buffered_reader : text_reader, loopable<string> {
     }
 
     /** the next character from the pushed-back ones or the source, without any counting */
-    private def raw_read() : decimal {
+    private def raw_read() : _int64 {
         if(pushed_count > 0) {
             pushed_count--;
             return pushed[pushed_count] & 0xff;
@@ -56,9 +56,9 @@ class buffered_reader : text_reader, loopable<string> {
     }
 
     /** the next character (0..255), or -1 at the end. Throws io_exception when closed. */
-    override def read_char() : decimal {
+    override def read_char() : _int64 {
         check_open();
-        ch : decimal = raw_read();
+        ch : _int64 = raw_read();
         if(ch < 0) {
             return ch;
         }
@@ -68,20 +68,20 @@ class buffered_reader : text_reader, loopable<string> {
                 line_number++;
             }
             column_number = 1;
-            after_return = 0;
+            after_return = false;
         } else if(ch == '\r') {
             line_number++;
             column_number = 1;
-            after_return = 1;
+            after_return = true;
         } else {
             column_number++;
-            after_return = 0;
+            after_return = false;
         }
         return ch;
     }
 
     /** the next character without taking it, or -1 at the end. Throws io_exception when closed. */
-    override def peek_char() : decimal {
+    override def peek_char() : _int64 {
         check_open();
         if(pushed_count > 0) {
             return pushed[pushed_count - 1] & 0xff;
@@ -98,12 +98,15 @@ class buffered_reader : text_reader, loopable<string> {
      * line end they are ahead until it is read again.
      * Throws io_exception when closed.
      */
-    def unread(ch: decimal) {
+    def unread(ch: _int64) {
         check_open();
         if(pushed_count >= sizeof(pushed)) {
             bigger := new _int8[sizeof(pushed) * 2];
             memcopy(pushed, bigger, 0, 0, pushed_count);
             pushed = bigger;
+        }
+        if(ch > 127) {
+            ch = (ch & 0xff) - 256; // keep the element in -128..127 (see char_buffer.append_char)
         }
         pushed[pushed_count++] = ch;
         if(ch != '\n' && ch != '\r' && column_number > 1) {
@@ -123,7 +126,7 @@ class buffered_reader : text_reader, loopable<string> {
         }
 
         buf := new char_buffer(80);
-        ch : decimal = read_char();
+        ch : _int64 = read_char();
         while(ch >= 0 && ch != '\n' && ch != '\r') {
             buf.append_char(ch);
             ch = read_char();
@@ -138,7 +141,7 @@ class buffered_reader : text_reader, loopable<string> {
     override def read_all() : string {
         check_open();
         buf := new char_buffer(256);
-        ch : decimal = read_char();
+        ch : _int64 = read_char();
         while(ch >= 0) {
             buf.append_char(ch);
             ch = read_char();
@@ -160,7 +163,7 @@ class buffered_reader : text_reader, loopable<string> {
      */
     def skip_whitespace() : bool {
         check_open();
-        ch : decimal = peek_char();
+        ch : _int64 = peek_char();
         while(ch >= 0 && character.is_whitespace(ch)) {
             read_char();
             ch = peek_char();
@@ -176,7 +179,7 @@ class buffered_reader : text_reader, loopable<string> {
     def read_word() : string {
         skip_whitespace();
         buf := new char_buffer(32);
-        ch : decimal = peek_char();
+        ch : _int64 = peek_char();
         while(ch >= 0 && !character.is_whitespace(ch)) {
             buf.append_char(read_char());
             ch = peek_char();
@@ -189,10 +192,10 @@ class buffered_reader : text_reader, loopable<string> {
      * not returned. When `stop` does not come any more the rest of the text
      * is returned. Throws io_exception when closed.
      */
-    def read_until(stop: decimal) : string {
+    def read_until(stop: _int64) : string {
         check_open();
         buf := new char_buffer(64);
-        ch : decimal = read_char();
+        ch : _int64 = read_char();
         while(ch >= 0 && ch != stop) {
             buf.append_char(ch);
             ch = read_char();
@@ -205,14 +208,14 @@ class buffered_reader : text_reader, loopable<string> {
      * Throws illegal_argument_exception for a negative length and
      * io_exception when closed.
      */
-    def read(length: decimal) : string {
+    def read(length: _int64) : string {
         check_open();
         if(length < 0) {
             throw new illegal_argument_exception("read: negative length");
         }
         buf := new char_buffer(length);
-        for(i : decimal = 0; i < length; i++) {
-            ch : decimal = read_char();
+        for(i : _int64 = 0; i < length; i++) {
+            ch : _int64 = read_char();
             if(ch < 0) {
                 break;
             }
@@ -222,12 +225,12 @@ class buffered_reader : text_reader, loopable<string> {
     }
 
     /** the number of the line the next character is on, counting from 1 */
-    def line() : decimal {
+    def line() : _int64 {
         return line_number;
     }
 
     /** the place of the next character within its line, counting from 1 */
-    def column() : decimal {
+    def column() : _int64 {
         return column_number;
     }
 
@@ -251,12 +254,12 @@ class buffered_reader : text_reader, loopable<string> {
      */
     override def get_elements() : string[]? {
         lines := read_lines();
-        count : decimal = lines.size();
+        count : _int64 = lines.size();
         if(count == 0) {
             return null;
         }
         result := new string[count];
-        for(i : decimal = 0; i < count; i++) {
+        for(i : _int64 = 0; i < count; i++) {
             result[i] = lines.at(i);
         }
         return result;
@@ -265,7 +268,7 @@ class buffered_reader : text_reader, loopable<string> {
     /** close this reader and the reader underneath; reading afterwards throws io_exception. Closing twice is fine. */
     override def close() {
         if(!closed) {
-            closed = 1;
+            closed = true;
             source.close();
         }
     }

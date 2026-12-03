@@ -7,7 +7,7 @@ mod std.io;
  * per call (the console prints every piece right away).
  *
  *     out := new buffered_writer(new console_writer());
- *     for(i : decimal = 0; i < 1000; i++) {
+ *     for(i : _int64 = 0; i < 1000; i++) {
  *         out.write_int(i);
  *         out.new_line();
  *     }
@@ -26,13 +26,13 @@ class buffered_writer : text_writer {
     private target : text_writer;
     private buf : char_buffer;
     /** hand the buffer on when it holds this many characters */
-    private capacity : decimal = 4096;
+    private capacity : _int64 = 4096;
     private line_separator : string = "\n";
-    private auto_flush : decimal = 0;
-    private closed : decimal = 0;
+    private auto_flush : bool = false;
+    private closed : bool = false;
 
-    private chars_written : decimal = 0;
-    private lines_written : decimal = 0;
+    private chars_written : _int64 = 0;
+    private lines_written : _int64 = 0;
 
     /** a buffered writer in front of `target` that hands text on every 4096 characters */
     buffered_writer(target: text_writer) {
@@ -45,7 +45,7 @@ class buffered_writer : text_writer {
      * `capacity` characters.
      * Throws illegal_argument_exception when capacity is below 1.
      */
-    buffered_writer(target: text_writer, capacity: decimal) {
+    buffered_writer(target: text_writer, capacity: _int64) {
         if(capacity < 1) {
             throw new illegal_argument_exception("buffered_writer: the capacity must be at least 1");
         }
@@ -79,7 +79,7 @@ class buffered_writer : text_writer {
     }
 
     /** add one character given as its code. Throws io_exception when closed. */
-    override def write_char(ch: decimal) {
+    override def write_char(ch: _int64) {
         check_open();
         buf.append_char(ch);
         chars_written++;
@@ -123,25 +123,21 @@ class buffered_writer : text_writer {
 
     /** flush at every line end (true) or only when the buffer is full (false, the default) */
     def set_auto_flush(enabled: bool) {
-        if(enabled) {
-            auto_flush = 1;
-        } else {
-            auto_flush = 0;
-        }
+        auto_flush = enabled;
     }
 
     /** the number of characters written through this writer so far (line separators included) */
-    def get_chars_written() : decimal {
+    def get_chars_written() : _int64 {
         return chars_written;
     }
 
     /** the number of line ends written with write_line() and new_line() so far */
-    def get_lines_written() : decimal {
+    def get_lines_written() : _int64 {
         return lines_written;
     }
 
     /** how many characters are waiting in the buffer */
-    def buffered() : decimal {
+    def buffered() : _int64 {
         return buf.length();
     }
 
@@ -164,7 +160,7 @@ class buffered_writer : text_writer {
             return;
         }
         drain();
-        closed = 1;
+        closed = true;
         target.close();
     }
 }

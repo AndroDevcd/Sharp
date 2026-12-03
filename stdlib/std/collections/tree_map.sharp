@@ -39,7 +39,7 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
     /** top of the tree, null when the map is empty */
     private root : tree_node<K, V>?;
     /** number of key/value pairs */
-    private count : decimal;
+    private count : _int64;
     /** the ordering of the keys, see the class comment */
     private compare : (K, K)(decimal);
 
@@ -54,7 +54,7 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
     }
 
     /** Number of key/value pairs. O(1). */
-    def size() : decimal {
+    def size() : _int64 {
         return count;
     }
 
@@ -72,7 +72,7 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
      * Number of levels of the tree (0 for an empty map). Only interesting
      * for tests and diagnostics: it never exceeds about 1.44 * log2(size + 2).
      */
-    def height() : decimal {
+    def height() : _int64 {
         if(root == null) return 0;
         return root!!.height;
     }
@@ -267,28 +267,28 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
 
     /** The largest key that is <= `key`, or null when every key is larger. O(log n). */
     def floor_key(key: K) : K? {
-        node := floor_node(key, 1);
+        node := floor_node(key, true);
         if(node == null) return null;
         return node!!.key;
     }
 
     /** The smallest key that is >= `key`, or null when every key is smaller. O(log n). */
     def ceiling_key(key: K) : K? {
-        node := ceiling_node(key, 1);
+        node := ceiling_node(key, true);
         if(node == null) return null;
         return node!!.key;
     }
 
     /** The largest key that is strictly < `key`, or null when there is none. O(log n). */
     def lower_key(key: K) : K? {
-        node := floor_node(key, 0);
+        node := floor_node(key, false);
         if(node == null) return null;
         return node!!.key;
     }
 
     /** The smallest key that is strictly > `key`, or null when there is none. O(log n). */
     def higher_key(key: K) : K? {
-        node := ceiling_node(key, 0);
+        node := ceiling_node(key, false);
         if(node == null) return null;
         return node!!.key;
     }
@@ -308,7 +308,7 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
     /** A new array with all keys in ascending order (length 0 when empty). O(n). */
     def key_array() : K[] {
         result := new K[count];
-        i : decimal = 0;
+        i : _int64 = 0;
         node := first_node();
         while(node != null) {
             current := node!!;
@@ -349,7 +349,7 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
      */
     def range_keys(from: K, to: K) : list<K> {
         result := new list<K>();
-        node := ceiling_node(from, 1);
+        node := ceiling_node(from, true);
         while(node != null) {
             current := node!!;
             if(compare(current.key, to) >= 0) break;
@@ -365,7 +365,7 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
      */
     def sub_map(from: K, to: K) : tree_map<K, V> {
         result := new tree_map<K, V>(compare);
-        node := ceiling_node(from, 1);
+        node := ceiling_node(from, true);
         while(node != null) {
             current := node!!;
             if(compare(current.key, to) >= 0) break;
@@ -391,7 +391,7 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
     /** A new, independent map with the pairs whose keys are >= `from`. O(m log m). */
     def tail_map(from: K) : tree_map<K, V> {
         result := new tree_map<K, V>(compare);
-        node := ceiling_node(from, 1);
+        node := ceiling_node(from, true);
         while(node != null) {
             current := node!!;
             result.put(current.key, current.value);
@@ -407,7 +407,7 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
     override def get_elements() : map_entry<K, V>[]? {
         if(count == 0) return null;
         result := new map_entry<K, V>[count];
-        i : decimal = 0;
+        i : _int64 = 0;
         node := first_node();
         while(node != null) {
             current := node!!;
@@ -422,14 +422,14 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
      * directly: do not change the map while using it.
      */
     override def iterator() : iterator<map_entry<K, V> > {
-        return new tree_map_iterator<K, V>(first_node(), null, 1);
+        return new tree_map_iterator<K, V>(first_node(), null, true);
     }
 
     /** An iterator over the pairs in descending key order. Do not change the map while using it. */
     def descending_iterator() : iterator<map_entry<K, V> > {
         last : tree_node<K, V>? = null;
         if(root != null) last = root!!.rightmost();
-        return new tree_map_iterator<K, V>(last, null, 0);
+        return new tree_map_iterator<K, V>(last, null, false);
     }
 
     /**
@@ -437,9 +437,9 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
      * ascending order. Nothing is copied. Do not change the map while using it.
      */
     def range_iterator(from: K, to: K) : iterator<map_entry<K, V> > {
-        start := ceiling_node(from, 1);
-        stop := ceiling_node(to, 1);
-        return new tree_map_iterator<K, V>(start, stop, 1);
+        start := ceiling_node(from, true);
+        stop := ceiling_node(to, true);
+        return new tree_map_iterator<K, V>(start, stop, true);
     }
 
     // ------------------------------------------------------------------
@@ -468,10 +468,10 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
     /**
      * The node with the largest key below `key`.
      *
-     * @param inclusive 1: a node equal to `key` counts (floor),
-     *                  0: it does not (lower)
+     * @param inclusive true: a node equal to `key` counts (floor),
+     *                  false: it does not (lower)
      */
-    private def floor_node(key: K, inclusive: decimal) : tree_node<K, V>? {
+    private def floor_node(key: K, inclusive: bool) : tree_node<K, V>? {
         best : tree_node<K, V>? = null;
         node := root;
         while(node != null) {
@@ -492,10 +492,10 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
     /**
      * The node with the smallest key above `key`.
      *
-     * @param inclusive 1: a node equal to `key` counts (ceiling),
-     *                  0: it does not (higher)
+     * @param inclusive true: a node equal to `key` counts (ceiling),
+     *                  false: it does not (higher)
      */
-    private def ceiling_node(key: K, inclusive: decimal) : tree_node<K, V>? {
+    private def ceiling_node(key: K, inclusive: bool) : tree_node<K, V>? {
         best : tree_node<K, V>? = null;
         node := root;
         while(node != null) {
@@ -559,15 +559,15 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
     }
 
     /** Height of a sub tree; an empty sub tree has height 0. */
-    private def height_of(node: tree_node<K, V>?) : decimal {
+    private def height_of(node: tree_node<K, V>?) : _int64 {
         if(node == null) return 0;
         return node!!.height;
     }
 
     /** Recompute the height of a node from its two sub trees. */
     private def update_height(node: tree_node<K, V>) {
-        l : decimal = height_of(node.left);
-        r : decimal = height_of(node.right);
+        l : _int64 = height_of(node.left);
+        r : _int64 = height_of(node.right);
         if(l > r) node.height = l + 1;
         else node.height = r + 1;
     }
@@ -581,7 +581,7 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
         while(walk != null) {
             node := walk!!;
             update_height(node);
-            balance : decimal = height_of(node.left) - height_of(node.right);
+            balance : _int64 = height_of(node.left) - height_of(node.right);
 
             if(balance > 1) {
                 // left side too deep; a left-right shape needs a first rotation to become left-left

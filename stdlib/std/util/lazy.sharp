@@ -26,8 +26,8 @@ mod std.util;
 class lazy<T> {
     private supplier : ()(T)?;          // null for a lazy made with of_value()
     private item : T?;
-    private computed : decimal = 0;
-    private has_supplier : decimal = 1;
+    private computed : bool = false;
+    private has_supplier : bool = true;
 
     /** a lazy value that will be produced by calling `supplier` */
     lazy(supplier: ()(T)) {
@@ -41,13 +41,13 @@ class lazy<T> {
     static def of_value(value: T): lazy<T> {
         result := new lazy<T>();
         result.item = value;
-        result.computed = 1;
+        result.computed = true;
         return result;
     }
 
     /** internal: a lazy without a supplier, used by of_value() */
     private lazy() {
-        has_supplier = 0;
+        has_supplier = false;
     }
 
     /**
@@ -58,14 +58,14 @@ class lazy<T> {
     def value(): T {
         if(!computed) {
             item = supplier!!();
-            computed = 1;
+            computed = true;
         }
         return item!!;
     }
 
     /** true when the value has been computed (or was given ready-made) */
     def is_initialized(): bool {
-        return computed != 0;
+        return computed;
     }
 
     /**
@@ -75,7 +75,7 @@ class lazy<T> {
      */
     def reset() {
         if(has_supplier) {
-            computed = 0;
+            computed = false;
             item = null;
         }
     }

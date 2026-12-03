@@ -16,11 +16,11 @@ import (
  *
  *     launch(numbers, { s: object ->                   // the producer (state object: THE CLOSURE RULE)
  *         out := s as channel<int>;
- *         for(i : decimal = 0; i < 100; i++) { out.send(i); }
+ *         for(i : _int64 = 0; i < 100; i++) { out.send(i); }
  *         out.close();
  *     });
  *
- *     total : decimal = 0;
+ *     total : _int64 = 0;
  *     for( ;; ) {                                      // the consumer
  *         n := numbers.receive_or_null();
  *         if(n == null) { break; }                     // closed and empty
@@ -66,16 +66,16 @@ class channel<t> : send_channel<t>, receive_channel<t> {
 
     private lk : object = lock_stripes.next();
     /** 0 rendezvous, n > 0 buffered, -1 unlimited, -2 conflated (see `channels`) */
-    private capacity : decimal = 0;
+    private capacity : _int64 = 0;
     /** 1 for channels.UNLIMITED */
-    private unlimited : decimal = 0;
+    private unlimited : _int64 = 0;
     /** 1 for channels.CONFLATED */
-    private conflated : decimal = 0;
+    private conflated : _int64 = 0;
     private buffer : deque<t> = new deque<t>();
     private senders : wait_queue = new wait_queue();
     private receivers : wait_queue = new wait_queue();
-    private closed : decimal = 0;
-    private cancelled : decimal = 0;
+    private closed : _int64 = 0;
+    private cancelled : _int64 = 0;
 
     /** A rendezvous channel: every send waits for a receive. Kotlin: Channel() */
     channel() {}
@@ -85,7 +85,7 @@ class channel<t> : send_channel<t>, receive_channel<t> {
      *                 or channels.CONFLATED
      * @throws illegal_argument_exception for any other negative number
      */
-    channel(capacity: decimal) {
+    channel(capacity: _int64) {
         // (compared with the named constants: a negative literal inside a longer
         //  condition, like `c == -1 || ...`, is parsed as -(1 || ...))
         if(capacity < channels.CONFLATED) {
@@ -101,13 +101,13 @@ class channel<t> : send_channel<t>, receive_channel<t> {
     }
 
     /** the capacity the channel was created with */
-    def get_capacity() : decimal {
+    def get_capacity() : _int64 {
         return capacity;
     }
 
     /** number of elements waiting in the buffer right now */
-    def size() : decimal {
-        count : decimal = 0;
+    def size() : _int64 {
+        count : _int64 = 0;
         lock(lk) {
             count = buffer.size();
         }
@@ -139,7 +139,7 @@ class channel<t> : send_channel<t>, receive_channel<t> {
 
         w : waiter? = null;
         taker : waiter? = null;
-        refused : decimal = 0;
+        refused : _int64 = 0;
 
         lock(lk) {
             if(closed != 0) {
@@ -171,7 +171,7 @@ class channel<t> : send_channel<t>, receive_channel<t> {
             return;
         }
 
-        outcome : decimal = await_waiter(w!!, -1);
+        outcome : _int64 = await_waiter(w!!, -1);
         if(outcome == 1) {          // a receiver took the element
             return;
         }
@@ -194,7 +194,7 @@ class channel<t> : send_channel<t>, receive_channel<t> {
      */
     override def try_send(value: t) : bool {
         taker : waiter? = null;
-        accepted : decimal = 0;
+        accepted : _int64 = 0;
 
         lock(lk) {
             if(closed == 0) {
@@ -245,14 +245,14 @@ class channel<t> : send_channel<t>, receive_channel<t> {
     }
 
     /** the one implementation of receive: `strict` decides between exception and null for a closed channel */
-    private def take(strict: decimal) : t? {
+    private def take(strict: _int64) : t? {
         ensure_active();
 
         w : waiter? = null;
         giver : waiter? = null;
         element : object? = null;
-        have : decimal = 0;
-        finished : decimal = 0;
+        have : _int64 = 0;
+        finished : _int64 = 0;
 
         lock(lk) {
             if(buffer.size() > 0) {
@@ -291,7 +291,7 @@ class channel<t> : send_channel<t>, receive_channel<t> {
             return null;
         }
 
-        outcome : decimal = await_waiter(w!!, -1);
+        outcome : _int64 = await_waiter(w!!, -1);
         if(outcome == 1) {          // a sender handed its element over
             return w!!.item as t;
         }
@@ -318,7 +318,7 @@ class channel<t> : send_channel<t>, receive_channel<t> {
     override def try_receive() : t? {
         giver : waiter? = null;
         element : object? = null;
-        have : decimal = 0;
+        have : _int64 = 0;
 
         lock(lk) {
             if(buffer.size() > 0) {
@@ -477,7 +477,7 @@ class channel<t> : send_channel<t>, receive_channel<t> {
 
     /** true when the channel is closed and nothing is left to receive. Kotlin: isClosedForReceive */
     override def is_closed_for_receive() : bool {
-        done : decimal = 0;
+        done : _int64 = 0;
         lock(lk) {
             if(closed != 0 && buffer.size() == 0 && senders.size() == 0) {
                 done = 1;

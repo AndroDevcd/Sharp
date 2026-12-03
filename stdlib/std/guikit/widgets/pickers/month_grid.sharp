@@ -88,8 +88,8 @@ stable class month_grid base widget : behavior, pointer_target, stateful {
         if(x < me.x || x >= me.x + me.w || y < top || y >= top + 6 * CELL) {
             return 0;
         }
-        across : _int64 = num.whole((x - me.x) / (me.w / 7));
-        down : _int64 = num.whole((y - top) / CELL);
+        across : _int64 = num.whole_int((x - me.x) / (me.w / 7));
+        down : _int64 = num.whole_int((y - top) / CELL);
         day : _int64 = down * 7 + across - lead_in() + 1;
         length : _int64 = date.days_in_month(shown_year, shown_month);
         if(day < 1 || day > length) {
@@ -165,7 +165,7 @@ stable class month_grid base widget : behavior, pointer_target, stateful {
         for(day : _int64 = 1; day <= length; day++) {
             place : _int64 = lead + day - 1;
             cx : decimal = me.x + cell_w * (place % 7) + cell_w / 2;
-            cy : decimal = top + CELL * num.whole(place / 7) + CELL / 2;
+            cy : decimal = top + CELL * (place / 7) + CELL / 2;
 
             is_chosen : _int64 = 0;
             if(chosen.year() == shown_year && chosen.month_value() == shown_month && chosen.day() == day) { is_chosen = 1; }

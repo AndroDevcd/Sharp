@@ -26,20 +26,20 @@ mod std.math;
  */
 class matrix {
     /** number of rows (read only) */
-    rows : decimal = 0;
+    rows : _int64 = 0;
         private set v -> { rows = v; }
 
     /** number of columns (read only) */
-    columns : decimal = 0;
+    columns : _int64 = 0;
         private set v -> { columns = v; }
 
     private cells : decimal[];
 
     /**
      * A matrix of the given size filled with zeros.
-     * Throws illegal_argument_exception when a size is < 1 or not whole.
+     * Throws illegal_argument_exception when a size is < 1.
      */
-    matrix(rows: decimal, columns: decimal) {
+    matrix(rows: _int64, columns: _int64) {
         check_size(rows, columns);
         self->rows = rows;
         self->columns = columns;
@@ -53,7 +53,7 @@ class matrix {
      * Throws illegal_argument_exception when a size is < 1 or the array does
      * not hold exactly rows * columns values.
      */
-    matrix(rows: decimal, columns: decimal, values: decimal[]) {
+    matrix(rows: _int64, columns: _int64, values: decimal[]) {
         check_size(rows, columns);
         if(sizeof(values) != rows * columns)
             throw new illegal_argument_exception("matrix: expected " + number_to_string(rows * columns)
@@ -62,7 +62,7 @@ class matrix {
         self->rows = rows;
         self->columns = columns;
         cells = new decimal[rows * columns];
-        for(i : decimal = 0; i < sizeof(values); i++) {
+        for(i : _int64 = 0; i < sizeof(values); i++) {
             cells[i] = values[i];
         }
     }
@@ -72,13 +72,13 @@ class matrix {
         rows = other.rows;
         columns = other.columns;
         cells = new decimal[rows * columns];
-        for(i : decimal = 0; i < rows * columns; i++) {
+        for(i : _int64 = 0; i < rows * columns; i++) {
             cells[i] = other.cells[i];
         }
     }
 
-    private static def check_size(rows: decimal, columns: decimal) {
-        if(rows < 1 || columns < 1 || floor(rows) != rows || floor(columns) != columns)
+    private static def check_size(rows: _int64, columns: _int64) {
+        if(rows < 1 || columns < 1)
             throw new illegal_argument_exception("matrix: rows and columns must be whole numbers >= 1");
     }
 
@@ -86,16 +86,16 @@ class matrix {
      * The n x n identity matrix: 1 on the diagonal, 0 elsewhere. Multiplying
      * by it changes nothing.
      */
-    static def identity(n: decimal): matrix {
+    static def identity(n: _int64): matrix {
         result := new matrix(n, n);
-        for(i : decimal = 0; i < n; i++) {
+        for(i : _int64 = 0; i < n; i++) {
             result.cells[i * n + i] = 1;
         }
         return result;
     }
 
     /** a rows x columns matrix with every cell set to `value` */
-    static def filled(rows: decimal, columns: decimal, value: decimal): matrix {
+    static def filled(rows: _int64, columns: _int64, value: decimal): matrix {
         result := new matrix(rows, columns);
         result.fill(value);
         return result;
@@ -106,9 +106,9 @@ class matrix {
      * Throws illegal_argument_exception when the array is empty.
      */
     static def diagonal(values: decimal[]): matrix {
-        n : decimal = sizeof(values);
+        n : _int64 = sizeof(values);
         result := new matrix(n, n);
-        for(i : decimal = 0; i < n; i++) {
+        for(i : _int64 = 0; i < n; i++) {
             result.cells[i * n + i] = values[i];
         }
         return result;
@@ -118,7 +118,7 @@ class matrix {
      * The cell in row `row`, column `column` (both counted from 0).
      * Throws out_of_bounds_exception when the position is outside the matrix.
      */
-    def at(row: decimal, column: decimal): decimal {
+    def at(row: _int64, column: _int64): decimal {
         check_position(row, column);
         return cells[row * columns + column];
     }
@@ -127,12 +127,12 @@ class matrix {
      * Store `value` in row `row`, column `column`.
      * Throws out_of_bounds_exception when the position is outside the matrix.
      */
-    def put(row: decimal, column: decimal, value: decimal) {
+    def put(row: _int64, column: _int64, value: decimal) {
         check_position(row, column);
         cells[row * columns + column] = value;
     }
 
-    private def check_position(row: decimal, column: decimal) {
+    private def check_position(row: _int64, column: _int64) {
         if(row < 0 || row >= rows || column < 0 || column >= columns)
             throw new out_of_bounds_exception("matrix: no cell (" + number_to_string(row) + ", "
                 + number_to_string(column) + ") in a " + number_to_string(rows) + " x "
@@ -141,7 +141,7 @@ class matrix {
 
     /** set every cell to `value` */
     def fill(value: decimal) {
-        for(i : decimal = 0; i < rows * columns; i++) {
+        for(i : _int64 = 0; i < rows * columns; i++) {
             cells[i] = value;
         }
     }
@@ -160,10 +160,10 @@ class matrix {
      * Row `row` as a new array of `columns` numbers.
      * Throws out_of_bounds_exception when there is no such row.
      */
-    def row(row: decimal): decimal[] {
+    def row(row: _int64): decimal[] {
         check_position(row, 0);
         result := new decimal[columns];
-        for(c : decimal = 0; c < columns; c++) {
+        for(c : _int64 = 0; c < columns; c++) {
             result[c] = cells[row * columns + c];
         }
         return result;
@@ -173,10 +173,10 @@ class matrix {
      * Column `column` as a new array of `rows` numbers.
      * Throws out_of_bounds_exception when there is no such column.
      */
-    def column(column: decimal): decimal[] {
+    def column(column: _int64): decimal[] {
         check_position(0, column);
         result := new decimal[rows];
-        for(r : decimal = 0; r < rows; r++) {
+        for(r : _int64 = 0; r < rows; r++) {
             result[r] = cells[r * columns + column];
         }
         return result;
@@ -185,7 +185,7 @@ class matrix {
     /** all cells, row after row, as a new array of rows * columns numbers */
     def to_array(): decimal[] {
         result := new decimal[rows * columns];
-        for(i : decimal = 0; i < rows * columns; i++) {
+        for(i : _int64 = 0; i < rows * columns; i++) {
             result[i] = cells[i];
         }
         return result;
@@ -200,7 +200,7 @@ class matrix {
             throw new illegal_argument_exception("matrix: cannot add " + size_text() + " and " + other.size_text());
 
         result := new matrix(rows, columns);
-        for(i : decimal = 0; i < rows * columns; i++) {
+        for(i : _int64 = 0; i < rows * columns; i++) {
             result.cells[i] = cells[i] + other.cells[i];
         }
         return result;
@@ -215,7 +215,7 @@ class matrix {
             throw new illegal_argument_exception("matrix: cannot subtract " + other.size_text() + " from " + size_text());
 
         result := new matrix(rows, columns);
-        for(i : decimal = 0; i < rows * columns; i++) {
+        for(i : _int64 = 0; i < rows * columns; i++) {
             result.cells[i] = cells[i] - other.cells[i];
         }
         return result;
@@ -224,7 +224,7 @@ class matrix {
     /** every cell negated */
     def operator-(): matrix {
         result := new matrix(rows, columns);
-        for(i : decimal = 0; i < rows * columns; i++) {
+        for(i : _int64 = 0; i < rows * columns; i++) {
             result.cells[i] = 0 - cells[i];
         }
         return result;
@@ -233,7 +233,7 @@ class matrix {
     /** every cell multiplied by a number */
     def operator*(factor: decimal): matrix {
         result := new matrix(rows, columns);
-        for(i : decimal = 0; i < rows * columns; i++) {
+        for(i : _int64 = 0; i < rows * columns; i++) {
             result.cells[i] = cells[i] * factor;
         }
         return result;
@@ -252,10 +252,10 @@ class matrix {
             throw new illegal_argument_exception("matrix: cannot multiply " + size_text() + " by " + other.size_text());
 
         result := new matrix(rows, other.columns);
-        for(r : decimal = 0; r < rows; r++) {
-            for(c : decimal = 0; c < other.columns; c++) {
+        for(r : _int64 = 0; r < rows; r++) {
+            for(c : _int64 = 0; c < other.columns; c++) {
                 total : decimal = 0;
-                for(k : decimal = 0; k < columns; k++) {
+                for(k : _int64 = 0; k < columns; k++) {
                     total += cells[r * columns + k] * other.cells[k * other.columns + c];
                 }
                 result.cells[r * other.columns + c] = total;
@@ -267,7 +267,7 @@ class matrix {
     /** true when both matrices have the same size and exactly equal cells */
     def operator==(other: matrix): bool {
         if(rows != other.rows || columns != other.columns) return false;
-        for(i : decimal = 0; i < rows * columns; i++) {
+        for(i : _int64 = 0; i < rows * columns; i++) {
             if(cells[i] != other.cells[i]) return false;
         }
         return true;
@@ -281,7 +281,7 @@ class matrix {
     /** true when both matrices have the same size and every pair of cells differs by at most `tolerance` */
     def approx_equals(other: matrix, tolerance: decimal): bool {
         if(rows != other.rows || columns != other.columns) return false;
-        for(i : decimal = 0; i < rows * columns; i++) {
+        for(i : _int64 = 0; i < rows * columns; i++) {
             if(abs(cells[i] - other.cells[i]) > tolerance) return false;
         }
         return true;
@@ -299,9 +299,9 @@ class matrix {
             throw new illegal_argument_exception("matrix: the vector needs " + number_to_string(columns) + " numbers");
 
         result := new decimal[rows];
-        for(r : decimal = 0; r < rows; r++) {
+        for(r : _int64 = 0; r < rows; r++) {
             total : decimal = 0;
-            for(c : decimal = 0; c < columns; c++) {
+            for(c : _int64 = 0; c < columns; c++) {
                 total += cells[r * columns + c] * vector[c];
             }
             result[r] = total;
@@ -312,8 +312,8 @@ class matrix {
     /** the matrix flipped over its diagonal: rows become columns (an n x m matrix becomes m x n) */
     def transpose(): matrix {
         result := new matrix(columns, rows);
-        for(r : decimal = 0; r < rows; r++) {
-            for(c : decimal = 0; c < columns; c++) {
+        for(r : _int64 = 0; r < rows; r++) {
+            for(c : _int64 = 0; c < columns; c++) {
                 result.cells[c * rows + r] = cells[r * columns + c];
             }
         }
@@ -327,7 +327,7 @@ class matrix {
     def trace(): decimal {
         require_square("trace");
         total : decimal = 0;
-        for(i : decimal = 0; i < rows; i++) {
+        for(i : _int64 = 0; i < rows; i++) {
             total += cells[i * columns + i];
         }
         return total;
@@ -345,14 +345,14 @@ class matrix {
      */
     def determinant(): decimal {
         require_square("determinant");
-        n : decimal = rows;
+        n : _int64 = rows;
         work := to_array();
         result : decimal = 1;
 
-        for(col : decimal = 0; col < n; col++) {
+        for(col : _int64 = 0; col < n; col++) {
             // find the pivot: the largest value in this column, at or below the diagonal
-            pivot : decimal = col;
-            for(r : decimal = col + 1; r < n; r++) {
+            pivot : _int64 = col;
+            for(r : _int64 = col + 1; r < n; r++) {
                 if(abs(work[r * n + col]) > abs(work[pivot * n + col])) {
                     pivot = r;
                 }
@@ -361,7 +361,7 @@ class matrix {
             if(work[pivot * n + col] == 0) return 0;
 
             if(pivot != col) {
-                for(c : decimal = 0; c < n; c++) {
+                for(c : _int64 = 0; c < n; c++) {
                     held : decimal = work[col * n + c];
                     work[col * n + c] = work[pivot * n + c];
                     work[pivot * n + c] = held;
@@ -371,9 +371,9 @@ class matrix {
 
             result = result * work[col * n + col];
 
-            for(r : decimal = col + 1; r < n; r++) {
+            for(r : _int64 = col + 1; r < n; r++) {
                 factor : decimal = work[r * n + col] / work[col * n + col];
-                for(c : decimal = col; c < n; c++) {
+                for(c : _int64 = col; c < n; c++) {
                     work[r * n + c] = work[r * n + c] - factor * work[col * n + c];
                 }
             }
@@ -395,14 +395,14 @@ class matrix {
      */
     def inverse(): matrix {
         require_square("inverse");
-        n : decimal = rows;
+        n : _int64 = rows;
         work := to_array();
         result := identity(n);
         out := result.cells;
 
-        for(col : decimal = 0; col < n; col++) {
-            pivot : decimal = col;
-            for(r : decimal = col + 1; r < n; r++) {
+        for(col : _int64 = 0; col < n; col++) {
+            pivot : _int64 = col;
+            for(r : _int64 = col + 1; r < n; r++) {
                 if(abs(work[r * n + col]) > abs(work[pivot * n + col])) {
                     pivot = r;
                 }
@@ -412,7 +412,7 @@ class matrix {
                 throw new arithmetic_exception("matrix: the matrix is singular and has no inverse");
 
             if(pivot != col) {
-                for(c : decimal = 0; c < n; c++) {
+                for(c : _int64 = 0; c < n; c++) {
                     held : decimal = work[col * n + c];
                     work[col * n + c] = work[pivot * n + c];
                     work[pivot * n + c] = held;
@@ -425,17 +425,17 @@ class matrix {
 
             // scale the pivot row so the diagonal cell becomes 1
             divisor : decimal = work[col * n + col];
-            for(c : decimal = 0; c < n; c++) {
+            for(c : _int64 = 0; c < n; c++) {
                 work[col * n + c] = work[col * n + c] / divisor;
                 out[col * n + c] = out[col * n + c] / divisor;
             }
 
             // clear this column in every other row
-            for(r : decimal = 0; r < n; r++) {
+            for(r : _int64 = 0; r < n; r++) {
                 if(r != col) {
                     factor : decimal = work[r * n + col];
                     if(factor != 0) {
-                        for(c : decimal = 0; c < n; c++) {
+                        for(c : _int64 = 0; c < n; c++) {
                             work[r * n + c] = work[r * n + c] - factor * work[col * n + c];
                             out[r * n + c] = out[r * n + c] - factor * out[col * n + c];
                         }
@@ -466,22 +466,22 @@ class matrix {
      * pow(0) is the identity.
      *
      * Throws illegal_argument_exception when the matrix is not square or
-     * exponent is negative or not whole (use inverse().power(n) for A^-n).
+     * exponent is negative (use inverse().power(n) for A^-n).
      */
-    def power(exponent: decimal): matrix {
+    def power(exponent: _int64): matrix {
         require_square("power");
-        if(exponent < 0 || floor(exponent) != exponent)
+        if(exponent < 0)
             throw new illegal_argument_exception("matrix: the exponent must be a whole number >= 0");
 
         result := identity(rows);
         factor := new matrix(self);
-        remaining : decimal = exponent;
+        remaining : _int64 = exponent;
 
         while(remaining > 0) {
-            if((remaining % 2) == 1) {
+            if((remaining & 1) == 1) {
                 result = result * factor;
             }
-            remaining = floor(remaining / 2);
+            remaining = remaining >> 1;
             if(remaining > 0) {
                 factor = factor * factor;
             }
@@ -496,16 +496,16 @@ class matrix {
      * Throws out_of_bounds_exception when the position is outside the matrix
      * and illegal_argument_exception when the matrix has only one row or column.
      */
-    def minor(row: decimal, column: decimal): matrix {
+    def minor(row: _int64, column: _int64): matrix {
         check_position(row, column);
         if(rows < 2 || columns < 2)
             throw new illegal_argument_exception("matrix: a matrix with one row or column has no minor");
 
         result := new matrix(rows - 1, columns - 1);
-        target : decimal = 0;
-        for(r : decimal = 0; r < rows; r++) {
+        target : _int64 = 0;
+        for(r : _int64 = 0; r < rows; r++) {
             if(r != row) {
-                for(c : decimal = 0; c < columns; c++) {
+                for(c : _int64 = 0; c < columns; c++) {
                     if(c != column) {
                         result.cells[target++] = cells[r * columns + c];
                     }
@@ -531,10 +531,10 @@ class matrix {
      */
     override def to_string(): string? {
         text : string = "[";
-        for(r : decimal = 0; r < rows; r++) {
+        for(r : _int64 = 0; r < rows; r++) {
             if(r > 0) text = text + ", ";
             text = text + "[";
-            for(c : decimal = 0; c < columns; c++) {
+            for(c : _int64 = 0; c < columns; c++) {
                 if(c > 0) text = text + ", ";
                 text = text + number_to_string(cells[r * columns + c]);
             }

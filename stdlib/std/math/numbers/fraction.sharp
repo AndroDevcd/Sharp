@@ -98,9 +98,9 @@ class fraction {
      * division_by_zero_exception when the denominator is 0.
      */
     static def parse(text: string): fraction {
-        length : decimal = text.size();
-        slash : decimal = 0 - 1;
-        for(i : decimal = 0; i < length; i++) {
+        length : _int64 = text.size();
+        slash : _int64 = 0 - 1;
+        for(i : _int64 = 0; i < length; i++) {
             if(text.at(i).value == '/') {
                 slash = i;
                 break;
@@ -114,9 +114,9 @@ class fraction {
     }
 
     /** read the whole number in text[from .. to), with an optional leading sign */
-    private static def parse_whole(text: string, from: decimal, to: decimal): decimal {
-        position : decimal = from;
-        negative : decimal = 0;
+    private static def parse_whole(text: string, from: _int64, to: _int64): decimal {
+        position : _int64 = from;
+        negative : bool = false;
 
         if(position < to && (text.at(position).value == '-' || text.at(position).value == '+')) {
             negative = text.at(position).value == '-';
@@ -126,9 +126,9 @@ class fraction {
         if(position >= to)
             throw new number_format_exception("fraction: not a fraction: " + text);
 
-        result : decimal = 0;
+        result : decimal = 0;           // a decimal on purpose: the text may have more digits than 64 bits hold
         while(position < to) {
-            digit : decimal = text.at(position).value - '0';
+            digit : _int64 = text.at(position).value - '0';
             if(digit < 0 || digit > 9)
                 throw new number_format_exception("fraction: not a fraction: " + text);
             result = result * 10 + digit;
@@ -168,7 +168,7 @@ class fraction {
         h_last : decimal = 1;
         k_last : decimal = 0;
 
-        for(step : decimal = 0; step < 64; step++) {
+        for(step : _int64 = 0; step < 64; step++) {
             term : decimal = floor(remaining);
             h_next : decimal = term * h_last + h_before;
             k_next : decimal = term * k_last + k_before;

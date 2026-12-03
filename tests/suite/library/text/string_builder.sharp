@@ -115,7 +115,6 @@ def string_builder_tests() {
             test("ends_with") { expect_true(words.ends_with("one")); };
             test("ends_with the whole text") { expect_true(words.ends_with("one two one")); };
             test("ends_with other text") { expect_false(words.ends_with("two")); };
-            // (find(...) with a literal is ambiguous between find(string) and find(string_builder))
             test("find") {
                 two : string = "two";
                 expect_true(words.find(two));
@@ -124,6 +123,10 @@ def string_builder_tests() {
                 three : string = "three";
                 expect_false(words.find(three));
             };
+            test("find a literal") { expect_true(words.find("two one")); };
+            test("find a literal, not there") { expect_false(words.find("one one")); };
+            test("find an empty literal") { expect_true(words.find("")); };
+            test("find a builder") { expect_true(words.find(new string_builder("two"))); };
             test("index_of") { expect(words.index_of("one")).should_be(0); };
             test("index_of with a start") { expect(words.index_of("one", 1)).should_be(8); };
             test("index_of, not found") { expect(words.index_of("x")).should_be(0 - 1); };

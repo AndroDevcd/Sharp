@@ -92,15 +92,15 @@ import (
 class waiter {
 
     /** not claimed yet: the owner fiber is (or is about to be) asleep */
-    static const WAITING : decimal = 0;
+    static const WAITING : _int64 = 0;
     /** the event happened: the resource was handed over, the job finished, ... */
-    static const RESUMED : decimal = 1;
+    static const RESUMED : _int64 = 1;
     /** the job of the waiting coroutine was cancelled */
-    static const CANCELLED : decimal = 2;
+    static const CANCELLED : _int64 = 2;
     /** park_for() ran out of time */
-    static const TIMED_OUT : decimal = 3;
+    static const TIMED_OUT : _int64 = 3;
     /** the resource was closed or shut down while the fiber waited */
-    static const CLOSED : decimal = 4;
+    static const CLOSED : _int64 = 4;
 
     /** the fiber that waits (the one that created this waiter) */
     fib : fiber?;
@@ -108,20 +108,20 @@ class waiter {
     guard : object?;
 
     /** WAITING, RESUMED, CANCELLED, TIMED_OUT or CLOSED */
-    state : decimal = 0;
+    state : _int64 = 0;
     /** 1 as soon as `state` is not WAITING any more. This is the field the sleep sequence reads. */
-    wake : decimal = 0;
+    wake : _int64 = 0;
     /** 1 when the owner fiber claimed the waiter itself (abandon / timeout): nobody will call unpark() */
-    self_claimed : decimal = 0;
+    self_claimed : _int64 = 0;
     /** owner -> waker: "I have seen `wake`, stop trying to unsuspend me" */
-    done : decimal = 0;
+    done : _int64 = 0;
     /** waker -> owner: "unpark() is finished, I will not touch your fiber again" */
-    unparked : decimal = 0;
+    unparked : _int64 = 0;
 
     /** a value passed between the two sides (channel element, result, ...) */
     item : object?;
     /** a number the resource may use for its own purpose (permits wanted, reader or writer, ...) */
-    tag : decimal = 0;
+    tag : _int64 = 0;
 
     /**
      * 1 when the owner is the first fiber of a thread other than the main
@@ -136,7 +136,7 @@ class waiter {
      * in the function a thread was created with. With the runtime fixed the id
      * is no longer 0 and this mode switches itself off.
      */
-    polling : decimal = 0;
+    polling : _int64 = 0;
 
     /** links of the wait_queue this waiter is in (null when it is in none) */
     next : waiter?;
@@ -187,7 +187,7 @@ class waiter {
      *         or resumed by somebody else): the caller must look for another
      *         waiter and must NOT call unpark().
      */
-    def resume(new_state: decimal) : bool {
+    def resume(new_state: _int64) : bool {
         if(state != 0) {
             return false;
         }
@@ -201,7 +201,7 @@ class waiter {
      * resume() that also hands a value to the waiting fiber (it reads `item`
      * after park() returns). Same rules as resume().
      */
-    def resume_with(new_state: decimal, value: object?) : bool {
+    def resume_with(new_state: _int64, value: object?) : bool {
         if(state != 0) {
             return false;
         }
@@ -222,7 +222,7 @@ class waiter {
      *         the owner must still call park() to finish the handshake and
      *         then act on `state`.
      */
-    def abandon(new_state: decimal) : bool {
+    def abandon(new_state: _int64) : bool {
         if(state != 0) {
             return false;
         }
@@ -261,7 +261,7 @@ class waiter {
         }
 
         for( ;; ) {
-            id : decimal = owner.id;
+            id : _int64 = owner.id;
 
             // 0 = the fiber was suspended (it is on a ready queue now), or it does not exist any more
             if(unsuspend_raw(id) == 0) {
@@ -275,7 +275,7 @@ class waiter {
 
             // 1 = running, 2 = suspended: it is on its way to the sleep call, try again.
             // anything else: the fiber is dead or was never started, nobody is left to wake.
-            st : decimal = state_raw(id);
+            st : _int64 = state_raw(id);
             if(st != 1 && st != 2) {
                 break;
             }
@@ -305,7 +305,7 @@ class waiter {
         owner := fib!!;
 
         if(polling != 0) {
-            nap : decimal = 1;
+            nap : _int64 = 1;
             while(wake == 0) {
                 sleep_raw(nap);
                 if(nap < 8) {
@@ -405,7 +405,7 @@ class waiter {
      * C++ equivalent of what happens inside the runtime:
      *     if(!w->wake) suspend_task(id);   // as one indivisible step
      */
-    private static def suspend_unless_woken(w: waiter, id: decimal) {
+    private static def suspend_unless_woken(w: waiter, id: _int64) {
         target : _int64 = id - ((id + 1) * w.wake);
 
         asm {
@@ -420,7 +420,7 @@ class waiter {
      *     wake == 1  ->  delay(0)         only gives other fibers a turn
      * DO NOT add an if, a call or an object creation to this function.
      */
-    private static def delay_unless_woken(w: waiter, ms: decimal) {
+    private static def delay_unless_woken(w: waiter, ms: _int64) {
         mills : _int64 = ms - (ms * w.wake);
 
         asm {
@@ -434,7 +434,7 @@ class waiter {
      * @return 0 the fiber was suspended and may run again (or there is no such fiber),
      *         1 the fiber is not suspended
      */
-    private static def unsuspend_raw(id: _int64) : decimal {
+    private static def unsuspend_raw(id: _int64) : _int64 {
         result : _int64 = 0;
 
         asm {
@@ -447,7 +447,7 @@ class waiter {
     }
 
     /** the runtime state of fiber `id`: 0 created, 1 running, 2 suspended, 3 killed, -1 no such fiber */
-    private static def state_raw(id: _int64) : decimal {
+    private static def state_raw(id: _int64) : _int64 {
         result : _int64 = 0;
 
         asm {

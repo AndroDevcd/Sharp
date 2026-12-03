@@ -34,13 +34,14 @@ class time_of_day {
     /** the latest time: 23:59:59.999999999 */
     static const max : time_of_day = new time_of_day(23, 59, 59, 999999999);
 
-    private h : decimal = 0;
-    private mi : decimal = 0;
-    private s : decimal = 0;
-    private n : decimal = 0;
+    // always whole numbers: every way to make a time checks or computes whole values
+    private h : _int64 = 0;
+    private mi : _int64 = 0;
+    private s : _int64 = 0;
+    private n : _int64 = 0;
 
     /** use time_of_day.of(...); the constructor does not validate */
-    private time_of_day(hour: decimal, minute: decimal, second: decimal, nano: decimal) {
+    private time_of_day(hour: _int64, minute: _int64, second: _int64, nano: _int64) {
         h = hour;
         mi = minute;
         s = second;
@@ -80,8 +81,8 @@ class time_of_day {
      */
     static def of_second_of_day(second_of_day: decimal): time_of_day {
         time_math.check_range("second of day", second_of_day, 0, seconds_per_day - 1);
-        return new time_of_day(time_math.trunc_div(second_of_day, 3600),
-            time_math.trunc_div(second_of_day, 60) % 60, second_of_day % 60, 0);
+        total : _int64 = second_of_day;         // whole and >= 0: `/` drops the fraction
+        return new time_of_day(total / 3600, (total / 60) % 60, total % 60, 0);
     }
 
     /**
@@ -90,9 +91,9 @@ class time_of_day {
      */
     static def of_nano_of_day(nano_of_day: decimal): time_of_day {
         time_math.check_range("nanosecond of day", nano_of_day, 0, nanos_per_day - 1);
-        seconds : decimal = time_math.trunc_div(nano_of_day, nanos_per_second);
-        return new time_of_day(time_math.trunc_div(seconds, 3600), time_math.trunc_div(seconds, 60) % 60,
-            seconds % 60, nano_of_day - seconds * nanos_per_second);
+        total : _int64 = nano_of_day;           // whole and >= 0: `/` drops the fraction
+        seconds : _int64 = total / 1000000000;
+        return new time_of_day(seconds / 3600, (seconds / 60) % 60, seconds % 60, total - seconds * 1000000000);
     }
 
     /** the current time of day in UTC, read from the system clock */
@@ -118,11 +119,11 @@ class time_of_day {
     /** the fraction of the second in nanoseconds: 0 .. 999,999,999 */
     def nano(): decimal { return n; }
     /** the fraction of the second in whole milliseconds: 0 .. 999 */
-    def milli(): decimal { return time_math.trunc_div(n, 1000000); }
+    def milli(): decimal { return n / 1000000; }
 
     /** the hour on a 12-hour clock: 12, 1, 2 ... 11 (midnight and noon are 12) */
     def hour_12(): decimal {
-        twelve : decimal = h % 12;
+        twelve : _int64 = h % 12;
         if(twelve == 0) {
             return 12;
         }
@@ -155,15 +156,15 @@ class time_of_day {
     /** `minutes` minutes later (earlier when negative), wrapping around midnight */
     def plus_minutes(minutes: decimal): time_of_day {
         time_math.check_whole("minutes", minutes);
-        total : decimal = time_math.floor_mod(h * 60 + mi + minutes, 1440);
-        return new time_of_day(time_math.trunc_div(total, 60), total % 60, s, n);
+        total : _int64 = time_math.floor_mod(h * 60 + mi + minutes, 1440);
+        return new time_of_day(total / 60, total % 60, s, n);
     }
 
     /** `seconds` seconds later (earlier when negative), wrapping around midnight */
     def plus_seconds(seconds: decimal): time_of_day {
         time_math.check_whole("seconds", seconds);
-        total : decimal = time_math.floor_mod(to_second_of_day() + seconds, seconds_per_day);
-        return new time_of_day(time_math.trunc_div(total, 3600), time_math.trunc_div(total, 60) % 60, total % 60, n);
+        total : _int64 = time_math.floor_mod(to_second_of_day() + seconds, seconds_per_day);
+        return new time_of_day(total / 3600, (total / 60) % 60, total % 60, n);
     }
 
     /**
@@ -294,11 +295,11 @@ class time_of_day {
 
     /** reads a time at the cursor of `r` and leaves the cursor after it (shared with date_time) */
     static def read_from(r: time_text_reader): time_of_day {
-        hour : decimal = r.read_digits(2, 2);
+        hour : _int64 = r.read_digits(2, 2);
         r.expect(':');
-        minute : decimal = r.read_digits(2, 2);
-        second : decimal = 0;
-        nano : decimal = 0;
+        minute : _int64 = r.read_digits(2, 2);
+        second : _int64 = 0;
+        nano : _int64 = 0;
         if(r.accept(':')) {
             second = r.read_digits(2, 2);
             if(r.accept('.') || r.accept(',')) {

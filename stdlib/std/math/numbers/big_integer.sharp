@@ -21,26 +21,27 @@ mod std.math;
  * numbers (and as Java's BigInteger): -7 / 2 == -3, -7 % 2 == -1.
  *
  * REPRESENTATION
- * A sign flag plus the magnitude in an array of "limbs". Each limb holds 7
- * decimal digits (base 10 000 000), the least significant limb first:
+ * A sign flag plus the magnitude in an array of "limbs". Each limb holds 9
+ * decimal digits (base 1 000 000 000), the least significant limb first:
  *
- *     123456789012  ->  limbs { 6789012, 12345 }
+ *     123456789012345  ->  limbs { 789012345, 123456 }
  *
- * Base 10^7 is used because the product of two limbs (< 10^14) plus carries
- * stays far below 2^53, so all limb arithmetic is exact in native numbers,
- * and because converting to and from decimal text needs no division.
+ * The limbs are 64-bit whole numbers (_int64). Base 10^9 is used because the
+ * school multiplication step limb + limb * limb + carry stays below
+ * 10^18 < 2^63 (every carry is below the base), so all limb arithmetic is
+ * exact, and because converting to and from decimal text needs no division.
  * The array never has leading zero limbs (zero is the single limb { 0 }) and
  * zero is never negative, so equal numbers always have equal fields.
  */
 class big_integer {
-    private static const BASE : decimal = 10000000;
-    private static const BASE_DIGITS : decimal = 7;
+    private static const BASE : _int64 = 1000000000;
+    private static const BASE_DIGITS : _int64 = 9;
 
-    /** 1 when the number is below zero, otherwise 0 */
-    private negative : decimal = 0;
+    /** true when the number is below zero */
+    private negative : bool = false;
 
-    /** the magnitude, 7 decimal digits per element, least significant first */
-    private limbs : decimal[];
+    /** the magnitude, 9 decimal digits per element, least significant first */
+    private limbs : _int64[];
 
     /**
      * The whole native number `value` as a big_integer: big_integer.of(42).
@@ -56,14 +57,13 @@ class big_integer {
         if(floor(value) != value || abs(value) > 9007199254740992)
             throw new illegal_argument_exception("big_integer: not an exact whole number (pass the digits as text)");
 
-        // split the magnitude into at most three limbs (2^53 < 10^21)
-        remaining : decimal = abs(value);
-        found := new decimal[3];
-        count : decimal = 0;
+        // split the magnitude into at most two limbs (2^53 < 10^18)
+        remaining : _int64 = abs(value);
+        found := new _int64[2];
+        count : _int64 = 0;
         do {
-            high : decimal = floor(remaining / BASE);
-            found[count++] = remaining - high * BASE;
-            remaining = high;
+            found[count++] = remaining % BASE;
+            remaining = remaining / BASE;
         } while(remaining > 0);
 
         return new big_integer(value < 0, found);
@@ -78,8 +78,8 @@ class big_integer {
      * a decimal point, letters).
      */
     big_integer(text: string) {
-        length : decimal = text.size();
-        start : decimal = 0;
+        length : _int64 = text.size();
+        start : _int64 = 0;
 
         if(length > 0 && (text.at(0).value == '-' || text.at(0).value == '+')) {
             negative = text.at(0).value == '-';
@@ -89,24 +89,24 @@ class big_integer {
         if(start >= length)
             throw new number_format_exception("big_integer: not a whole number: " + text);
 
-        for(i : decimal = start; i < length; i++) {
-            ch : decimal = text.at(i).value;
+        for(i : _int64 = start; i < length; i++) {
+            ch : _int64 = text.at(i).value;
             if(ch < '0' || ch > '9')
                 throw new number_format_exception("big_integer: not a whole number: " + text);
         }
 
-        // take the digits in groups of 7, starting at the END of the text
-        digits : decimal = length - start;
-        count : decimal = ceil(digits / BASE_DIGITS);
-        result := new decimal[count];
-        group_end : decimal = length;
+        // take the digits in groups of 9, starting at the END of the text
+        digits : _int64 = length - start;
+        count : _int64 = (digits + BASE_DIGITS - 1) / BASE_DIGITS;     // whole division, rounded up
+        result := new _int64[count];
+        group_end : _int64 = length;
 
-        for(limb : decimal = 0; limb < count; limb++) {
-            group_start : decimal = group_end - BASE_DIGITS;
+        for(limb : _int64 = 0; limb < count; limb++) {
+            group_start : _int64 = group_end - BASE_DIGITS;
             if(group_start < start) group_start = start;
 
-            value : decimal = 0;
-            for(i : decimal = group_start; i < group_end; i++) {
+            value : _int64 = 0;
+            for(i : _int64 = group_start; i < group_end; i++) {
                 value = value * 10 + (text.at(i).value - '0');
             }
             result[limb] = value;
@@ -115,7 +115,7 @@ class big_integer {
 
         limbs = trimmed(result);
         if(sizeof(limbs) == 1 && limbs[0] == 0) {
-            negative = 0;       // "-0" is plain zero
+            negative = false;       // "-0" is plain zero
         }
     }
 
@@ -126,11 +126,11 @@ class big_integer {
     }
 
     /** internal: build directly from a sign and a magnitude (the magnitude is trimmed here) */
-    private big_integer(is_negative: decimal, magnitude: decimal[]) {
+    private big_integer(is_negative: bool, magnitude: _int64[]) {
         limbs = trimmed(magnitude);
         negative = is_negative;
         if(sizeof(limbs) == 1 && limbs[0] == 0) {
-            negative = 0;
+            negative = false;
         }
     }
 
@@ -158,7 +158,7 @@ class big_integer {
             throw new illegal_argument_exception("big_integer: factorial needs a whole number >= 0");
 
         result := of(1);
-        for(i : decimal = 2; i <= n; i++) {
+        for(i : _int64 = 2; i <= n; i++) {
             result = result * i;
         }
         return result;
@@ -177,7 +177,7 @@ class big_integer {
         current := of(1);
         if(n == 0) return previous;
 
-        for(i : decimal = 1; i < n; i++) {
+        for(i : _int64 = 1; i < n; i++) {
             following := previous + current;
             previous = current;
             current = following;
@@ -190,29 +190,29 @@ class big_integer {
     // ------------------------------------------------------------------
 
     /** `magnitude` without leading zero limbs (the same array when there are none); zero keeps one limb */
-    private static def trimmed(magnitude: decimal[]): decimal[] {
-        used : decimal = sizeof(magnitude);
+    private static def trimmed(magnitude: _int64[]): _int64[] {
+        used : _int64 = sizeof(magnitude);
         while(used > 1 && magnitude[used - 1] == 0) {
             used--;
         }
 
         if(used == sizeof(magnitude)) return magnitude;
 
-        result := new decimal[used];
-        for(i : decimal = 0; i < used; i++) {
+        result := new _int64[used];
+        for(i : _int64 = 0; i < used; i++) {
             result[i] = magnitude[i];
         }
         return result;
     }
 
     /** compare two trimmed magnitudes: -1, 0 or 1 */
-    private static def compare_magnitude(a: decimal[], b: decimal[]): decimal {
+    private static def compare_magnitude(a: _int64[], b: _int64[]): _int64 {
         if(sizeof(a) != sizeof(b)) {
             if(sizeof(a) < sizeof(b)) return 0 - 1;
             return 1;
         }
 
-        for(i : decimal = sizeof(a) - 1; i >= 0; i--) {
+        for(i : _int64 = sizeof(a) - 1; i >= 0; i--) {
             if(a[i] != b[i]) {
                 if(a[i] < b[i]) return 0 - 1;
                 return 1;
@@ -222,14 +222,14 @@ class big_integer {
     }
 
     /** a + b, limb by limb with a carry (the school method) */
-    private static def add_magnitude(a: decimal[], b: decimal[]): decimal[] {
-        longest : decimal = sizeof(a);
+    private static def add_magnitude(a: _int64[], b: _int64[]): _int64[] {
+        longest : _int64 = sizeof(a);
         if(sizeof(b) > longest) longest = sizeof(b);
 
-        result := new decimal[longest + 1];
-        carry : decimal = 0;
-        for(i : decimal = 0; i < longest; i++) {
-            total : decimal = carry;
+        result := new _int64[longest + 1];
+        carry : _int64 = 0;
+        for(i : _int64 = 0; i < longest; i++) {
+            total : _int64 = carry;
             if(i < sizeof(a)) total += a[i];
             if(i < sizeof(b)) total += b[i];
 
@@ -246,11 +246,11 @@ class big_integer {
     }
 
     /** a - b for a >= b, limb by limb with a borrow */
-    private static def subtract_magnitude(a: decimal[], b: decimal[]): decimal[] {
-        result := new decimal[sizeof(a)];
-        borrow : decimal = 0;
-        for(i : decimal = 0; i < sizeof(a); i++) {
-            difference : decimal = a[i] - borrow;
+    private static def subtract_magnitude(a: _int64[], b: _int64[]): _int64[] {
+        result := new _int64[sizeof(a)];
+        borrow : _int64 = 0;
+        for(i : _int64 = 0; i < sizeof(a); i++) {
+            difference : _int64 = a[i] - borrow;
             if(i < sizeof(b)) difference -= b[i];
 
             if(difference < 0) {
@@ -268,31 +268,34 @@ class big_integer {
      * a * b by the school method: every limb of a times every limb of b,
      * added into position i + j. O(n * m) limb multiplications.
      */
-    private static def multiply_magnitude(a: decimal[], b: decimal[]): decimal[] {
-        result := new decimal[sizeof(a) + sizeof(b)];
+    private static def multiply_magnitude(a: _int64[], b: _int64[]): _int64[] {
+        result := new _int64[sizeof(a) + sizeof(b)];
 
-        for(i : decimal = 0; i < sizeof(a); i++) {
-            if(a[i] != 0) {
-                carry : decimal = 0;
-                for(j : decimal = 0; j < sizeof(b); j++) {
-                    // < 10^7 + 10^14 + 10^7: exact
-                    current : decimal = result[i + j] + a[i] * b[j] + carry;
-                    carry = floor(current / BASE);
+        for(i : _int64 = 0; i < sizeof(a); i++) {
+            factor : _int64 = a[i];
+            if(factor != 0) {
+                carry : _int64 = 0;
+                for(j : _int64 = 0; j < sizeof(b); j++) {
+                    // every limb and every carry is <= BASE - 1, so this is at most
+                    // (BASE - 1) + (BASE - 1)^2 + (BASE - 1) = BASE^2 - 1 = 10^18 - 1 < 2^63,
+                    // and the next carry, current / BASE, is again <= BASE - 1
+                    current : _int64 = result[i + j] + factor * b[j] + carry;
+                    carry = current / BASE;
                     result[i + j] = current - carry * BASE;
                 }
-                result[i + sizeof(b)] = result[i + sizeof(b)] + carry;
+                result[i + sizeof(b)] = carry;      // nothing was written there yet: the rows before end one lower
             }
         }
         return result;
     }
 
     /** a * factor for a single limb factor (0 <= factor < BASE) */
-    private static def multiply_small(a: decimal[], factor: decimal): decimal[] {
-        result := new decimal[sizeof(a) + 1];
-        carry : decimal = 0;
-        for(i : decimal = 0; i < sizeof(a); i++) {
-            current : decimal = a[i] * factor + carry;
-            carry = floor(current / BASE);
+    private static def multiply_small(a: _int64[], factor: _int64): _int64[] {
+        result := new _int64[sizeof(a) + 1];
+        carry : _int64 = 0;
+        for(i : _int64 = 0; i < sizeof(a); i++) {
+            current : _int64 = a[i] * factor + carry;
+            carry = current / BASE;
             result[i] = current - carry * BASE;
         }
         result[sizeof(a)] = carry;
@@ -302,11 +305,12 @@ class big_integer {
     /**
      * The value of the limbs of `magnitude` from position `from` upward as
      * one (rounded) native number: sum of magnitude[k] * BASE^(k - from).
-     * Used to estimate quotient digits.
+     * Used to estimate quotient digits. Four limbs reach 10^36, far beyond
+     * 2^63, so the total is a decimal on purpose.
      */
-    private static def approximate(magnitude: decimal[], from: decimal): decimal {
+    private static def approximate(magnitude: _int64[], from: _int64): decimal {
         total : decimal = 0;
-        for(k : decimal = sizeof(magnitude) - 1; k >= from; k--) {
+        for(k : _int64 = sizeof(magnitude) - 1; k >= from; k--) {
             total = total * BASE + magnitude[k];
         }
         return total;
@@ -323,36 +327,41 @@ class big_integer {
      * (it can be off by one in either direction) by adding or subtracting
      * the divisor. The caller guarantees the divisor is not zero.
      */
-    private static def divide_magnitude(a: decimal[], b: decimal[]): big_integer[] {
+    private static def divide_magnitude(a: _int64[], b: _int64[]): big_integer[] {
         answer := new big_integer[2];
 
         if(compare_magnitude(a, b) < 0) {
-            answer[0] = new big_integer(0, new decimal[1]);
-            answer[1] = new big_integer(0, a);
+            answer[0] = new big_integer(false, new _int64[1]);
+            answer[1] = new big_integer(false, a);
             return answer;
         }
 
-        quotient := new decimal[sizeof(a)];
-        remainder := new decimal[1];
+        quotient := new _int64[sizeof(a)];
+        remainder := new _int64[1];
 
         // the estimate ignores all but the three leading limbs of the divisor
-        low : decimal = sizeof(b) - 3;
+        low : _int64 = sizeof(b) - 3;
         if(low < 0) low = 0;
-        divisor_estimate : decimal = approximate(b, low);
+        divisor_estimate : decimal = approximate(b, low);        // up to 10^27: stays a decimal
 
-        for(i : decimal = sizeof(a) - 1; i >= 0; i--) {
+        for(i : _int64 = sizeof(a) - 1; i >= 0; i--) {
             // remainder = remainder * BASE + a[i]
-            shifted := new decimal[sizeof(remainder) + 1];
+            shifted := new _int64[sizeof(remainder) + 1];
             shifted[0] = a[i];
-            for(k : decimal = 0; k < sizeof(remainder); k++) {
+            for(k : _int64 = 0; k < sizeof(remainder); k++) {
                 shifted[k + 1] = remainder[k];
             }
             remainder = trimmed(shifted);
 
-            digit : decimal = 0;
+            digit : _int64 = 0;
             if(compare_magnitude(remainder, b) >= 0) {
-                digit = floor(approximate(remainder, low) / divisor_estimate);
-                if(digit >= BASE) digit = BASE - 1;
+                // estimated as decimals (the leading limbs reach 10^36); a quotient digit is below BASE
+                estimate : decimal = floor(approximate(remainder, low) / divisor_estimate);
+                if(estimate >= BASE) {
+                    digit = BASE - 1;
+                } else {
+                    digit = estimate;
+                }
 
                 product := trimmed(multiply_small(b, digit));
                 while(compare_magnitude(product, remainder) > 0) {
@@ -371,8 +380,8 @@ class big_integer {
             quotient[i] = digit;
         }
 
-        answer[0] = new big_integer(0, quotient);
-        answer[1] = new big_integer(0, remainder);
+        answer[0] = new big_integer(false, quotient);
+        answer[1] = new big_integer(false, remainder);
         return answer;
     }
 
@@ -390,7 +399,7 @@ class big_integer {
             return new big_integer(negative, add_magnitude(limbs, other.limbs));
         }
 
-        order : decimal = compare_magnitude(limbs, other.limbs);
+        order : _int64 = compare_magnitude(limbs, other.limbs);
         if(order == 0) return of(0);
         if(order > 0) {
             return new big_integer(negative, subtract_magnitude(limbs, other.limbs));
@@ -506,13 +515,13 @@ class big_integer {
 
         result := of(1);
         factor := self;
-        remaining : decimal = exponent;
+        remaining : _int64 = exponent;
 
         while(remaining > 0) {
-            if((remaining % 2) == 1) {
+            if((remaining & 1) == 1) {
                 result = result * factor;
             }
-            remaining = floor(remaining / 2);
+            remaining = remaining >> 1;
             if(remaining > 0) {
                 factor = factor * factor;
             }
@@ -569,7 +578,7 @@ class big_integer {
 
     /** the number without its sign */
     def abs(): big_integer {
-        return new big_integer(0, limbs);
+        return new big_integer(false, limbs);
     }
 
     // ------------------------------------------------------------------
@@ -583,7 +592,7 @@ class big_integer {
             return 1;
         }
 
-        order : decimal = compare_magnitude(limbs, other.limbs);
+        order : _int64 = compare_magnitude(limbs, other.limbs);
         if(negative) return 0 - order;
         return order;
     }
@@ -637,7 +646,7 @@ class big_integer {
 
     /** true when the number is below 0 */
     def is_negative(): bool {
-        return negative != 0;
+        return negative;
     }
 
     /** true when the number is divisible by 2 (the base is even, so only the lowest limb matters) */
@@ -652,10 +661,10 @@ class big_integer {
 
     /** the number of decimal digits, not counting the sign: 0 has 1 digit, -1000 has 4 */
     def digit_count(): decimal {
-        top : decimal = limbs[sizeof(limbs) - 1];
-        count : decimal = 1;
+        top : _int64 = limbs[sizeof(limbs) - 1];
+        count : _int64 = 1;
         while(top >= 10) {
-            top = floor(top / 10);
+            top = top / 10;
             count++;
         }
         return (sizeof(limbs) - 1) * BASE_DIGITS + count;
@@ -674,7 +683,7 @@ class big_integer {
      */
     def to_var(): decimal {
         total : decimal = 0;
-        for(i : decimal = sizeof(limbs) - 1; i >= 0; i--) {
+        for(i : _int64 = sizeof(limbs) - 1; i >= 0; i--) {
             total = total * BASE + limbs[i];
         }
         if(negative) return 0 - total;
@@ -694,19 +703,20 @@ class big_integer {
     /**
      * All decimal digits, with a leading "-" for negative numbers.
      * The most significant limb is written as it is, every following limb
-     * padded with zeros to 7 digits.
+     * padded with zeros to 9 digits.
      */
     override def to_string(): string? {
-        digits : decimal = digit_count();
-        length : decimal = digits + negative;
+        sign_width : _int64 = 0;
+        if(negative) sign_width = 1;
+        length : _int64 = digit_count() + sign_width;
         text := new _int8[length];
-        position : decimal = length - 1;
+        position : _int64 = length - 1;
 
-        for(i : decimal = 0; i < sizeof(limbs); i++) {
-            value : decimal = limbs[i];
-            // every limb gives 7 digits, except the top one which stops at the sign
-            for(d : decimal = 0; d < BASE_DIGITS && position >= negative; d++) {
-                high : decimal = floor(value / 10);
+        for(i : _int64 = 0; i < sizeof(limbs); i++) {
+            value : _int64 = limbs[i];
+            // every limb gives 9 digits, except the top one which stops at the sign
+            for(d : _int64 = 0; d < BASE_DIGITS && position >= sign_width; d++) {
+                high : _int64 = value / 10;
                 text[position--] = '0' + (value - high * 10);
                 value = high;
             }
@@ -718,11 +728,38 @@ class big_integer {
         return new string(text);
     }
 
-    /** a hash code built from the sign and all limbs (equal numbers have equal hashes) */
+    /**
+     * A hash code built from the sign and all digits (equal numbers have
+     * equal hashes). It is computed over groups of 7 decimal digits, least
+     * significant first - the limbs of the base 10^7 this class used before
+     * base 10^9 - so every number keeps the hash it always had.
+     */
     override def hash_code() : _int64 {
-        result : decimal = 17 + negative;
-        for(i : decimal = 0; i < sizeof(limbs); i++) {
-            result = (result * 31 + limbs[i]) % 2147483647;
+        result : _int64 = 17;
+        if(negative) result = 18;
+
+        group : _int64 = 0;         // the 7-digit group being collected
+        scale : _int64 = 1;         // the place value of the next digit in it
+        filled : _int64 = 0;        // how many digits it has
+        top : _int64 = sizeof(limbs) - 1;
+        for(i : _int64 = 0; i <= top; i++) {
+            value : _int64 = limbs[i];
+            for(d : _int64 = 0; d < BASE_DIGITS; d++) {
+                if(i == top && d > 0 && value == 0) break;     // the top limb has no leading zeros
+                group += (value % 10) * scale;
+                value = value / 10;
+                scale = scale * 10;
+                filled++;
+                if(filled == 7) {
+                    result = (result * 31 + group) % 2147483647;
+                    group = 0;
+                    scale = 1;
+                    filled = 0;
+                }
+            }
+        }
+        if(filled > 0) {
+            result = (result * 31 + group) % 2147483647;
         }
         return result;
     }

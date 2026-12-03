@@ -392,7 +392,7 @@ def test_ansi_console() {
         test("strip cursor codes") { expect(ansi.strip("a" + ansi.move_to(1, 1) + "b" + ansi.clear_screen() + "c")).should_be("abc"); };
         test("colour 16") { expect_throws<illegal_argument_exception>() { ansi.foreground(16); }; };
         test("negative colour") { expect_throws<illegal_argument_exception>() { ansi.background(0 - 1); }; };
-        test("fractional colour") { expect_throws<illegal_argument_exception>() { ansi.colored("x", 2.5); }; };
+        test("fractional colour is cut off") { expect(ansi.colored("x", 2.5)).should_be(ansi.colored("x", 2)); };
         test("row 0") { expect_throws<illegal_argument_exception>() { ansi.move_to(0, 1); }; };
 
         tests("disabled") {

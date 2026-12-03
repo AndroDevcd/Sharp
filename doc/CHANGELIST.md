@@ -41,6 +41,17 @@ not know the language: what can be done now, or what behaves differently.
           `hash_set<_int64>`, and the same for `hash_table`, `dictionary` and `linked_hash_map`. The
           number is stored as it is - no object is made for it - so a tree of maps keyed by digits
           runs about a fifth faster than with `hash_map<int, node>`
+        * Whole numbers inside the library are whole numbers (`_int64`) instead of `decimal`:
+          counters, positions, sizes, indexes and character codes in text building, readers and
+          writers, binary data, collections, csv, json, hashing, big numbers, matrices and bits.
+          Every result is the same as before (the same hashes, the same random sequences), only
+          faster; `big_integer` keeps 9 digits in each part instead of 7
+        * `long` is exact over its whole range when written in another base or read back
+          (`to_hex_string()`, `to_string_radix()`, `parse_radix()`, `parse_or()`): past 2^53 they
+          used to round, and the smallest and largest `long` were "too large"
+        * `bit_set` keeps 64 bits in each word instead of 30
+        * `string_builder.find("text")` compiles with a text literal (it used to say two versions
+          of `find` fit equally well)
 
     # The language
         * A list, or any generic class, of a type that may be null (`list<part?>`) now compiles
@@ -59,6 +70,19 @@ not know the language: what can be done now, or what behaves differently.
         * A map that stores null says so in its type: `hash_map<string, part?>`. `put(key, null)`
           on a `hash_map<string, part>` no longer compiles. Such a map now lists its null values
           in `values()` and `entries()`
+        * Library functions that give a size, a count, a position, an index or a character code
+          give `_int64` instead of `decimal`, and those that take one take `_int64`: `size()` of
+          every collection, `index_of`, `char_array.length()`, `csv_row.at`, `json_value.at`,
+          `matrix.rows`, `byte_buffer` and the binary readers' whole numbers,
+          `text_reader.read_char()` and `text_writer.write_char()` (a class of your own that
+          implements them changes the same way), `version.major`, `uuid.to_bytes()`,
+          `seeded_random.next_int()`, `permutation()` and more. An enum value's `ordinal` is an
+          `_int64`. Code that stores such a result in a `decimal` still compiles; an array result
+          (`permutation()`, `to_bytes()`) is now an `_int64[]`. A fraction passed where a whole
+          number is taken is cut off instead of throwing (`json_value.at(1.5)` reads item 1)
+        * `collection_functions.ordered_by_number` / `ordered_by_text` take `backwards: bool`
+        * `int.max_value` and the other whole-number limits are whole numbers, so
+          `int.max_value / 2` is 1073741823 (it was 1073741823.5)
 
 ##### Version 0.6.0 (December 2, 2026)
     Everything since 0.5.14.

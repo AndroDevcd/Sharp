@@ -81,29 +81,29 @@ import (
 class job : coroutine_body {
 
     /** the body is running, or has not started yet */
-    static const ACTIVE : decimal = 1;
+    static const ACTIVE : _int64 = 1;
     /** the body is finished, children are still running */
-    static const COMPLETING : decimal = 2;
+    static const COMPLETING : _int64 = 2;
     /** cancelled or failed; waiting for the body and the children to stop */
-    static const CANCELLING : decimal = 3;
+    static const CANCELLING : _int64 = 3;
     /** finished normally (final) */
-    static const COMPLETED : decimal = 4;
+    static const COMPLETED : _int64 = 4;
     /** finished after a cancellation or a failure (final) */
-    static const CANCELLED : decimal = 5;
+    static const CANCELLED : _int64 = 5;
 
     // ---- set before the job starts ---------------------------------------------------
     protected lk : object = lock_stripes.next();
     protected parent : job?;
     /** 1 when this job is in its parent's list of children (0: no parent, or the parent was finished already) */
-    protected attached : decimal = 0;
+    protected attached : _int64 = 0;
     /** 1: failing children do not cancel this job */
-    protected supervisor : decimal = 0;
+    protected supervisor : _int64 = 0;
     /** 1: an in-line scope (coroutine_scope { }, with_timeout { }): its failure is rethrown to the caller, not pushed to the parent */
-    protected scoped : decimal = 0;
+    protected scoped : _int64 = 0;
     /** 0: there is no code to run (a scope object); the job completes when complete() or cancel() is called */
-    protected has_body : decimal = 1;
+    protected has_body : _int64 = 1;
     /** 1: a failure is kept for whoever asks (deferred.await) and never reported as uncaught */
-    protected quiet : decimal = 0;
+    protected quiet : _int64 = 0;
     /** where children of this job run unless they ask for something else */
     protected dispatcher : coroutine_dispatcher?;
     protected block0 : ()()?;           // the code of the coroutine, when it takes nothing ...
@@ -113,22 +113,22 @@ class job : coroutine_body {
     protected fib : fiber?;
 
     // ---- guarded by lk ----------------------------------------------------------------
-    protected state : decimal = 1;
+    protected state : _int64 = 1;
     /** 1 once the job was cancelled or failed; what the cancellation points look at */
-    protected cancel_flag : decimal = 0;
-    protected body_done : decimal = 0;
+    protected cancel_flag : _int64 = 0;
+    protected body_done : _int64 = 0;
     /** why the job was cancelled: the exception of the failure, or the cancellation_exception */
     protected failure : throwable?;
     /** 1 when `failure` is a real error and not a cancellation */
-    protected failed : decimal = 0;
+    protected failed : _int64 = 0;
     /** the waiter the fiber of this job is sleeping on right now (so cancel() can wake it) */
     protected waiting : waiter?;
     protected joiners : wait_queue?;
     protected handlers : completion_node?;
     protected first_child : job?;
-    protected n_children : decimal = 0;
+    protected n_children : _int64 = 0;
     /** a failure nobody else will see: 0 not reported, 1 being reported (the job is not final before it is), 2 reported */
-    private told : decimal = 0;
+    private told : _int64 = 0;
 
     // ---- results of begin_cancel() / make_final(), see LOCKING DISCIPLINE ----------------
     private out_kids : job[]?;
@@ -186,7 +186,7 @@ class job : coroutine_body {
     }
 
     /** ACTIVE, COMPLETING, CANCELLING, COMPLETED or CANCELLED as a number */
-    def get_state() : decimal {
+    def get_state() : _int64 {
         return state;
     }
 
@@ -219,7 +219,7 @@ class job : coroutine_body {
     }
 
     /** how many children are not finished yet */
-    def child_count() : decimal {
+    def child_count() : _int64 {
         return n_children;
     }
 
@@ -272,7 +272,7 @@ class job : coroutine_body {
      * Kotlin: CompletableJob.complete()
      */
     def complete() : bool {
-        changed : decimal = 0;
+        changed : _int64 = 0;
         lock(lk) {
             if(has_body == 0 && body_done == 0 && state == 1) {
                 body_done = 1;
@@ -364,7 +364,7 @@ class job : coroutine_body {
     def invoke_on_completion(handler: (job)()) {
         node := new completion_node(handler);
 
-        run_now : decimal = 0;
+        run_now : _int64 = 0;
         lock(lk) {
             if(state > 3) {
                 run_now = 1;
@@ -404,8 +404,8 @@ class job : coroutine_body {
      * Make `child` a child of this job. Returns 0 when this job is cancelled or
      * finished already: the child is then not attached and must not start.
      */
-    protected def attach_child(child: job) : decimal {
-        ok : decimal = 0;
+    protected def attach_child(child: job) : _int64 {
+        ok : _int64 = 0;
         lock(lk) {
             if(state < 3) {
                 child.prev_sibling = null;
@@ -443,7 +443,7 @@ class job : coroutine_body {
     /** the children as an array. Hold `lk`. */
     private def snapshot_children() : job[] {
         kids := new job[n_children];
-        index : decimal = 0;
+        index : _int64 = 0;
         child := first_child;
         while(child != null) {
             kids[index] = child!!;
@@ -460,7 +460,7 @@ class job : coroutine_body {
      * @param cause   what cancellation points throw / what a scope rethrows
      * @param failing 1 when `cause` is a real error (a child failed), 0 for a cancellation
      */
-    protected def cancel_with(cause: throwable, failing: decimal) {
+    protected def cancel_with(cause: throwable, failing: _int64) {
         first := new step();
         first.kind = 1;
         first.target = self;
@@ -474,8 +474,8 @@ class job : coroutine_body {
      * call moved the job to CANCELLING; out_kids and out_sleeper then hold the
      * children to cancel and the waiter to wake.
      */
-    private def begin_cancel(cause: throwable, failing: decimal) : decimal {
-        changed : decimal = 0;
+    private def begin_cancel(cause: throwable, failing: _int64) : _int64 {
+        changed : _int64 = 0;
         lock(lk) {
             if(state < 3) {
                 state = 3;
@@ -515,8 +515,8 @@ class job : coroutine_body {
      * this again - so the report is out before a join() goes on, and a program
      * that ends right after the join has not lost it.
      */
-    private def make_final() : decimal {
-        finished : decimal = 0;
+    private def make_final() : _int64 {
+        finished : _int64 = 0;
         lock(lk) {
             if(state < 4 && body_done != 0 && n_children == 0 && told == 0 && failed != 0 && quiet == 0 && scoped == 0
                     && ((attached != 0 && parent != null && parent!!.supervisor != 0) || (attached == 0 && has_body != 0))) {
@@ -620,7 +620,7 @@ class job : coroutine_body {
             finished := current!!;
             current = null;
 
-            made : decimal = finished.make_final();
+            made : _int64 = finished.make_final();
             if(made == 2) {
                 // a coroutine without a parent, or under a supervisor, failed: reported first, final after
                 coroutine_exceptions.report(finished, finished.failure!!);
@@ -680,7 +680,7 @@ class job : coroutine_body {
     /** push one cancel step per job on the work stack and return the new top */
     private static def push_cancels(top: step?, kids: job[], cause: throwable) : step? {
         result := top;
-        for(i : decimal = 0; i < sizeof(kids); i++) {
+        for(i : _int64 = 0; i < sizeof(kids); i++) {
             s := new step();
             s.kind = 1;
             s.target = kids[i];
@@ -693,7 +693,7 @@ class job : coroutine_body {
 
     /** end the sleep of a fiber whose job was cancelled; it finds waiter.CANCELLED and throws */
     private static def wake_cancelled(sleeper: waiter) {
-        won : decimal = 0;
+        won : _int64 = 0;
         guard := sleeper.guard;
         lock(guard) {
             won = sleeper.resume(2);        // waiter.CANCELLED
@@ -709,8 +709,8 @@ class job : coroutine_body {
      * cancel() can wake it. Returns 0 when the job is cancelled already (the
      * fiber must not sleep).
      */
-    protected def set_waiter(w: waiter) : decimal {
-        ok : decimal = 0;
+    protected def set_waiter(w: waiter) : _int64 {
+        ok : _int64 = 0;
         lock(lk) {
             if(cancel_flag == 0) {
                 waiting = w;
@@ -729,7 +729,7 @@ class job : coroutine_body {
     /** throw what a cancellation point of this job throws */
     protected def throw_cancelled() {
         cause : throwable? = null;
-        real_error : decimal = 0;
+        real_error : _int64 = 0;
         lock(lk) {
             cause = failure;
             real_error = failed;
@@ -774,7 +774,7 @@ class job : coroutine_body {
         set_current_job(self);
 
         error : throwable? = null;
-        cancellation : decimal = 0;
+        cancellation : _int64 = 0;
 
         // a coroutine that was cancelled before it got to run never runs its body
         if(cancel_flag == 0) {
@@ -797,7 +797,7 @@ class job : coroutine_body {
      * The body returned (error == null) or threw.
      * @param cancellation 1 when `error` is a cancellation_exception
      */
-    protected def finish_body(error: throwable?, cancellation: decimal) {
+    protected def finish_body(error: throwable?, cancellation: _int64) {
         kids : job[]? = null;
 
         lock(lk) {
@@ -897,10 +897,10 @@ class job : coroutine_body {
     /** one entry of the work stack of settle() */
     class step {
         /** 1 = cancel `target` with `cause`, 2 = see whether `target` can be made final */
-        kind : decimal = 0;
+        kind : _int64 = 0;
         target : job?;
         cause : throwable?;
-        failing : decimal = 0;
+        failing : _int64 = 0;
         next : step?;
     }
 }

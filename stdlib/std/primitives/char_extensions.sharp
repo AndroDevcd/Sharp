@@ -66,7 +66,7 @@ mutate char {
      * the letters a .. z / A .. Z give 10 .. 35 (so the result is usable for
      * any base up to 36). -1 for every other character.
      */
-    def digit_value(): decimal {
+    def digit_value(): _int64 {
         return character.digit_value(value, 36);
     }
 
@@ -75,8 +75,8 @@ mutate char {
      * give 'a' .. 'z' (the opposite of digit_value()).
      * Throws illegal_argument_exception when digit is outside 0 .. 35.
      */
-    static def from_digit(digit: decimal): char {
-        if(digit < 0 || digit > 35 || digit != (digit as _int64))
+    static def from_digit(digit: _int64): char {
+        if(digit < 0 || digit > 35)
             throw new illegal_argument_exception("char.from_digit: the digit must be a whole number in 0 .. 35");
         return new char(character.for_digit(digit, 36));
     }

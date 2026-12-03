@@ -29,8 +29,8 @@ import ( platform )
  * Everything is static.
  */
 class directory_listing {
-    /** 1 when the command line may be used, 0 for the runtime call only */
-    private static shell_enabled : decimal = 1;
+    /** true when the command line may be used, false for the runtime call only */
+    private static shell_enabled : bool = true;
 
     /**
      * Allow (true, the default) or forbid (false) the use of the command
@@ -38,16 +38,12 @@ class directory_listing {
      * class comment describes.
      */
     static def set_shell_enabled(enabled: bool) {
-        if(enabled) {
-            shell_enabled = 1;
-        } else {
-            shell_enabled = 0;
-        }
+        shell_enabled = enabled;
     }
 
     /** true when the command line is used for listings (see set_shell_enabled) */
     static def is_shell_enabled() : bool {
-        return shell_enabled != 0;
+        return shell_enabled;
     }
 
     /**
@@ -84,7 +80,7 @@ class directory_listing {
                 + io_strings.shell_quote(output.path) + " 2>/dev/null";
         }
 
-        status : decimal = sys(command).value;
+        status : _int64 = sys(command).value;
         if(!output.exists()) {
             return null;
         }
@@ -100,10 +96,10 @@ class directory_listing {
         }
 
         lines := io_strings.split_lines(text!!);
-        count : decimal = lines.size();
-        for(i : decimal = 0; i < count; i++) {
+        count : _int64 = lines.size();
+        for(i : _int64 = 0; i < count; i++) {
             name := lines.at(i);
-            n : decimal = sizeof(name.data);
+            n : _int64 = sizeof(name.data);
             // `ls -p` marks a directory with a slash at the end
             if(n > 0 && name.data[n - 1] == '/') {
                 name = io_strings.slice(name, 0, n - 1);
@@ -134,14 +130,14 @@ class directory_listing {
 
         // every reported path is "<dir><separator><name>[<separator>...]"
         dir_text := dir.path;
-        skip : decimal = sizeof(dir_text.data);
+        skip : _int64 = sizeof(dir_text.data);
         if(skip > 0 && dir_text.data[skip - 1] != '/' && dir_text.data[skip - 1] != '\\') {
             skip++;
         }
 
         foreach(full in paths) {
-            n : decimal = sizeof(full.data);
-            end : decimal = skip;
+            n : _int64 = sizeof(full.data);
+            end : _int64 = skip;
             while(end < n && full.data[end] != '/' && full.data[end] != '\\') {
                 end++;
             }
@@ -153,8 +149,8 @@ class directory_listing {
         // sort, then drop the repeats (a sub directory shows up once per file in it)
         io_strings.sort(result);
         unique := new list<string>();
-        count : decimal = result.size();
-        for(i : decimal = 0; i < count; i++) {
+        count : _int64 = result.size();
+        for(i : _int64 = 0; i < count; i++) {
             if(i == 0 || io_strings.compare(result.at(i), result.at(i - 1)) != 0) {
                 unique.add(result.at(i));
             }

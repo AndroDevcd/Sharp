@@ -32,7 +32,7 @@ class linked_list<T> : loopable<T>, iterable<T> {
     /** last node, null when the list is empty */
     private tail : linked_node<T>?;
     /** number of elements */
-    private count : decimal;
+    private count : _int64;
 
     /** Create an empty list. */
     linked_list() {
@@ -42,12 +42,12 @@ class linked_list<T> : loopable<T>, iterable<T> {
     /** Create a list holding the elements of an array, in the same order. O(n). */
     linked_list(items: T[]) {
         count = 0;
-        for(i : decimal = 0; i < sizeof(items); i++)
+        for(i : _int64 = 0; i < sizeof(items); i++)
             add_last(items[i]);
     }
 
     /** Number of elements in the list. O(1). */
-    def size() : decimal {
+    def size() : _int64 {
         return count;
     }
 
@@ -91,8 +91,8 @@ class linked_list<T> : loopable<T>, iterable<T> {
 
     /** Append every element of a `list`, keeping their order. O(n) in the size of `other`. */
     def add_all(other: list<T>) {
-        n : decimal = other.size();
-        for(i : decimal = 0; i < n; i++)
+        n : _int64 = other.size();
+        for(i : _int64 = 0; i < n; i++)
             add_last(other.at(i));
     }
 
@@ -183,7 +183,7 @@ class linked_list<T> : loopable<T>, iterable<T> {
      * @throws out_of_bounds_exception when index < 0 or index > size()
      */
     def insert(index: int, element: T) {
-        i : decimal = index.value;
+        i : _int64 = index.value;
         if(i < 0 || i > count) throw bounds_error(i);
 
         if(i == 0) {
@@ -235,8 +235,8 @@ class linked_list<T> : loopable<T>, iterable<T> {
      * Position of the first element that equals `element`, or -1 when the
      * list does not contain it. O(n).
      */
-    def index_of(element: T) : decimal {
-        i : decimal = 0;
+    def index_of(element: T) : _int64 {
+        i : _int64 = 0;
         node := head;
         while(node != null) {
             current := node!!;
@@ -277,7 +277,7 @@ class linked_list<T> : loopable<T>, iterable<T> {
     /** A new array with the elements in list order (length 0 for an empty list). O(n). */
     def to_array() : T[] {
         items := new T[count];
-        i : decimal = 0;
+        i : _int64 = 0;
         node := head;
         while(node != null) {
             current := node!!;
@@ -310,29 +310,29 @@ class linked_list<T> : loopable<T>, iterable<T> {
 
     /** An iterator from the first element to the last. */
     override def iterator() : iterator<T> {
-        return new linked_list_iterator<T>(head, 1);
+        return new linked_list_iterator<T>(head, true);
     }
 
     /** An iterator from the last element to the first. */
     def descending_iterator() : iterator<T> {
-        return new linked_list_iterator<T>(tail, 0);
+        return new linked_list_iterator<T>(tail, false);
     }
 
     /**
      * Find the node at an index, walking from the head for the front half of
      * the list and from the tail for the back half.
      */
-    private def node_at(index: decimal) : linked_node<T> {
+    private def node_at(index: _int64) : linked_node<T> {
         if(index < 0 || index >= count) throw bounds_error(index);
 
         if(index < count / 2) {
             node := head!!;
-            for(i : decimal = 0; i < index; i++)
+            for(i : _int64 = 0; i < index; i++)
                 node = node.next!!;
             return node;
         } else {
             node := tail!!;
-            for(i : decimal = count - 1; i > index; i--)
+            for(i : _int64 = count - 1; i > index; i--)
                 node = node.prev!!;
             return node;
         }
@@ -354,7 +354,7 @@ class linked_list<T> : loopable<T>, iterable<T> {
         count--;
     }
 
-    private def bounds_error(index: decimal) : out_of_bounds_exception {
+    private def bounds_error(index: _int64) : out_of_bounds_exception {
         i : int = index;
         n : int = count;
         return new out_of_bounds_exception("linked_list: index $i is out of bounds (size $n)");

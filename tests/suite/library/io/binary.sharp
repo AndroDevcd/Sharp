@@ -458,8 +458,8 @@ def binary_tests() {
                 expect(vr.read_signed_varint()).named("signed -2^52").should_be(0 - 4503599627370496);
             };
             test("negative varint") { expect_throws<illegal_argument_exception>() { new binary_writer().write_varint(0 - 1); }; };
-            test("fractional varint") { expect_throws<illegal_argument_exception>() { new binary_writer().write_varint(1.5); }; };
-            test("fractional signed varint") { expect_throws<illegal_argument_exception>() { new binary_writer().write_signed_varint(0.5); }; };
+            test("fractional varint is cut off") { expect(new binary_reader(new binary_writer().write_varint(1.5).to_array()).read_varint()).should_be(1); };
+            test("fractional signed varint is cut off") { expect(new binary_reader(new binary_writer().write_signed_varint(0 - 2.5).to_array()).read_signed_varint()).should_be(0 - 2); };
 
             // damaged data
             test("bad bool") {

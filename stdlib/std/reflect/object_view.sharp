@@ -30,7 +30,7 @@ import ( std.io )
 class object_view {
     target : object;
     shape : class_info;
-    private opened : decimal;
+    private opened : bool = false;
 
     object_view(target: object) {
         found := reflect.of(target);
@@ -43,7 +43,7 @@ class object_view {
     def open() : object_view {
         made := new object_view(target);
         made.shape = shape.open();
-        made.opened = 1;
+        made.opened = true;
         return made;
     }
 
@@ -221,7 +221,7 @@ class object_view {
     }
 
     /** an object as text: a string in itself, a list as [a, b], any other object as class(field=value, ...); 6 deep at most. `every`: private fields too. */
-    private static def show(text: string_builder, held: object?, depth: _int64, every: decimal) {
+    private static def show(text: string_builder, held: object?, depth: _int64, every: bool) {
         if(held == null) { text.append("null"); return; }
         mine := reflect.of(held);
         if(mine == null) {

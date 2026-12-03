@@ -41,7 +41,7 @@ class tree_set<T> : loopable<T>, iterable<T> {
     }
 
     /** Number of elements. O(1). */
-    def size() : decimal {
+    def size() : _int64 {
         return members.size();
     }
 
@@ -65,11 +65,11 @@ class tree_set<T> : loopable<T>, iterable<T> {
      *
      * @return how many elements were actually added
      */
-    def add_all(elements: list<T>) : decimal {
-        added : decimal = 0;
-        n : decimal = elements.size();
-        for(i : decimal = 0; i < n; i++)
-            added += add(elements.at(i));
+    def add_all(elements: list<T>) : _int64 {
+        added : _int64 = 0;
+        n : _int64 = elements.size();
+        for(i : _int64 = 0; i < n; i++)
+            if(add(elements.at(i))) added++;
         return added;
     }
 
@@ -169,7 +169,7 @@ class tree_set<T> : loopable<T>, iterable<T> {
         result := new list<T>();
         items := members.key_array();
         compare := members.comparison();
-        for(i : decimal = 0; i < sizeof(items); i++) {
+        for(i : _int64 = 0; i < sizeof(items); i++) {
             if(compare(items[i], to) >= 0) break;
             result.add(items[i]);
         }
@@ -216,9 +216,9 @@ class tree_set<T> : loopable<T>, iterable<T> {
     /** An iterator over a snapshot of the elements in descending order. O(n) to create. */
     def descending_iterator() : iterator<T> {
         items := members.key_array();
-        n : decimal = sizeof(items);
+        n : _int64 = sizeof(items);
         reversed := new T[n];
-        for(i : decimal = 0; i < n; i++)
+        for(i : _int64 = 0; i < n; i++)
             reversed[i] = items[n - 1 - i];
         return new array_iterator<T>(reversed);
     }

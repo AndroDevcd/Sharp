@@ -57,7 +57,7 @@ def with_timeout(ms: decimal, block: ()()) {
 
     outer := current_job();
     failure : throwable? = null;
-    cancellation : decimal = 0;
+    cancellation : _int64 = 0;
 
     mark_scope(8);
     set_current_job(scope_job);
@@ -101,7 +101,7 @@ def with_timeout_or_null(ms: decimal, block: ()(object)) : object? {
 
     outer := current_job();
     failure : throwable? = null;
-    cancellation : decimal = 0;
+    cancellation : _int64 = 0;
     result : object? = null;
 
     mark_scope(16);
@@ -119,7 +119,7 @@ def with_timeout_or_null(ms: decimal, block: ()(object)) : object? {
 
     ticking.cancel();
 
-    timed_out : decimal = 0;
+    timed_out : _int64 = 0;
     try {
         close_scope(scope_job, failure, cancellation);
     } catch(late: timeout_cancellation_exception) {

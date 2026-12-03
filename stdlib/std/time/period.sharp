@@ -71,8 +71,9 @@ class period {
      *     2024-03-15 -> 2024-01-10   P-2M-5D
      */
     static def between(start: date, end: date): period {
-        total_months : decimal = (end.year() * 12 + end.month_value()) - (start.year() * 12 + start.month_value());
-        days : decimal = end.day() - start.day();
+        // whole numbers well inside the range (years are at most 999,999)
+        total_months : _int64 = (end.year() * 12 + end.month_value()) - (start.year() * 12 + start.month_value());
+        days : _int64 = end.day() - start.day();
         if(total_months > 0 && days < 0) {
             total_months--;
             days = start.plus_months(total_months).days_until(end);
@@ -80,8 +81,8 @@ class period {
             total_months++;
             days -= end.length_of_month();
         }
-        years : decimal = time_math.trunc_div(total_months, 12);
-        months : decimal = total_months % 12;
+        years : _int64 = total_months / 12;          // whole division: towards zero, as trunc_div
+        months : _int64 = total_months % 12;
         return new period(years, months, days);
     }
 
@@ -217,9 +218,9 @@ class period {
      */
     static def parse(text: string): period {
         r := new time_text_reader(text, "period");
-        negate : decimal = 0;
+        negate : bool = false;
         if(r.accept('-')) {
-            negate = 1;
+            negate = true;
         } else {
             r.accept('+');
         }
@@ -227,22 +228,22 @@ class period {
             throw r.failure("expected 'P'");
         }
 
-        years : decimal = 0;
-        months : decimal = 0;
-        days : decimal = 0;
-        parts : decimal = 0;
+        years : _int64 = 0;
+        months : _int64 = 0;
+        days : _int64 = 0;
+        parts : _int64 = 0;
         // 1 = years, 2 = months, 3 = weeks, 4 = days: each at most once, in this order
-        last_unit : decimal = 0;
+        last_unit : _int64 = 0;
         while(!r.at_end()) {
-            sign : decimal = 1;
+            sign : _int64 = 1;
             if(r.accept('-')) {
                 sign = 0 - 1;
             } else {
                 r.accept('+');
             }
-            amount : decimal = sign * r.read_digits(1, 15);
-            unit : decimal = time_text_reader.lower(r.next());
-            order : decimal = 0;
+            amount : _int64 = sign * r.read_digits(1, 15);
+            unit : _int64 = time_text_reader.lower(r.next());
+            order : _int64 = 0;
             if(unit == 'y') {
                 years = amount;
                 order = 1;

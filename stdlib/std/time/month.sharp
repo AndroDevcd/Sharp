@@ -37,9 +37,9 @@ class month {
     static const december : month = new month(12);
 
     /** 1 (January) .. 12 (December) */
-    private number : decimal = 1;
+    private number : _int64 = 1;
 
-    private month(n: decimal) {
+    private month(n: _int64) {
         number = n;
     }
 
@@ -76,7 +76,7 @@ class month {
      */
     static def parse(text: string): month {
         r := new time_text_reader(text, "month");
-        index : decimal = r.accept_word(full_names);
+        index : _int64 = r.accept_word(full_names);
         if(index < 0) {
             index = r.accept_word(short_names);
         }
@@ -134,8 +134,8 @@ class month {
      * 1 for January, 32 for February, 60 or (leap year) 61 for March ...
      */
     def first_day_of_year(leap_year: decimal): decimal {
-        day : decimal = 1;
-        for(m : decimal = 1; m < number; m++) {
+        day : _int64 = 1;
+        for(m : _int64 = 1; m < number; m++) {
             day += of(m).length(leap_year);
         }
         return day;
@@ -143,7 +143,7 @@ class month {
 
     /** the quarter of the year the month is in: 1 (Jan-Mar) .. 4 (Oct-Dec) */
     def quarter(): decimal {
-        return time_math.trunc_div(number - 1, 3) + 1;
+        return (number - 1) / 3 + 1;        // whole numbers, number - 1 >= 0
     }
 
     /**

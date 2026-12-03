@@ -24,24 +24,24 @@ class var_arrays {
      * same length.
      */
     static def sort(items: decimal[]) {
-        n : decimal = sizeof(items);
+        n : _int64 = sizeof(items);
         if(n < 2) return;
 
         source := items;            // the array the current runs are in
         target := new decimal[n];       // the array they are merged into
-        in_items : decimal = 1;         // is `source` the caller's array?
+        in_items : bool = true;         // is `source` the caller's array?
 
-        for(width : decimal = 1; width < n; width = width * 2) {
-            for(low : decimal = 0; low < n; low = low + width * 2) {
-                middle : decimal = low + width;
+        for(width : _int64 = 1; width < n; width = width * 2) {
+            for(low : _int64 = 0; low < n; low = low + width * 2) {
+                middle : _int64 = low + width;
                 if(middle > n) middle = n;
-                high : decimal = low + width * 2;
+                high : _int64 = low + width * 2;
                 if(high > n) high = n;
 
                 // merge source[low, middle) and source[middle, high) into target[low, high)
-                left : decimal = low;
-                right : decimal = middle;
-                out : decimal = low;
+                left : _int64 = low;
+                right : _int64 = middle;
+                out : _int64 = low;
                 while(left < middle && right < high) {
                     if(source[left] <= source[right]) target[out++] = source[left++];
                     else target[out++] = source[right++];
@@ -58,7 +58,7 @@ class var_arrays {
 
         // after an odd number of passes the result is in the temporary array
         if(!in_items) {
-            for(i : decimal = 0; i < n; i++)
+            for(i : _int64 = 0; i < n; i++)
                 items[i] = source[i];
         }
     }
@@ -114,7 +114,7 @@ class var_arrays {
 
     /** true when no number is smaller than the one in front of it. O(n). */
     static def is_sorted(items: decimal[]) : bool {
-        for(i : decimal = 1; i < sizeof(items); i++) {
+        for(i : _int64 = 1; i < sizeof(items); i++) {
             if(items[i - 1] > items[i]) return false;
         }
         return true;
@@ -129,11 +129,11 @@ class var_arrays {
      *         the key would have to be inserted at to keep the array sorted.
      *         The result is >= 0 exactly when the key was found.
      */
-    static def binary_search(items: decimal[], key: decimal) : decimal {
-        low : decimal = 0;
-        high : decimal = sizeof(items) - 1;
+    static def binary_search(items: decimal[], key: decimal) : _int64 {
+        low : _int64 = 0;
+        high : _int64 = sizeof(items) - 1;
         while(low <= high) {
-            middle : decimal = (low + high) >> 1;
+            middle : _int64 = (low + high) >> 1;
             if(items[middle] == key) return middle;
             if(items[middle] < key) low = middle + 1;
             else high = middle - 1;
@@ -143,8 +143,8 @@ class var_arrays {
 
     /** Reverse the order of the numbers in place. O(n). */
     static def reverse(items: decimal[]) {
-        low : decimal = 0;
-        high : decimal = sizeof(items) - 1;
+        low : _int64 = 0;
+        high : _int64 = sizeof(items) - 1;
         while(low < high) {
             held : decimal = items[low];
             items[low] = items[high];
@@ -156,7 +156,7 @@ class var_arrays {
 
     /** Store the same number in every slot. O(n). */
     static def fill(items: decimal[], value: decimal) {
-        for(i : decimal = 0; i < sizeof(items); i++)
+        for(i : _int64 = 0; i < sizeof(items); i++)
             items[i] = value;
     }
 
@@ -167,14 +167,14 @@ class var_arrays {
      *
      * @throws illegal_argument_exception when new_length is negative
      */
-    static def copy_of(items: decimal[], new_length: decimal) : decimal[] {
+    static def copy_of(items: decimal[], new_length: _int64) : decimal[] {
         if(new_length < 0)
             throw new illegal_argument_exception("var_arrays.copy_of: negative length");
 
         result := new decimal[new_length];
-        n : decimal = sizeof(items);
+        n : _int64 = sizeof(items);
         if(new_length < n) n = new_length;
-        for(i : decimal = 0; i < n; i++)
+        for(i : _int64 = 0; i < n; i++)
             result[i] = items[i];
         return result;
     }
@@ -184,19 +184,19 @@ class var_arrays {
      *
      * @throws out_of_bounds_exception when from < 0, to > length or from > to
      */
-    static def copy_of_range(items: decimal[], from: decimal, to: decimal) : decimal[] {
+    static def copy_of_range(items: decimal[], from: _int64, to: _int64) : decimal[] {
         if(from < 0 || to > sizeof(items) || from > to)
             throw new out_of_bounds_exception("var_arrays.copy_of_range: the range is outside the array");
 
         result := new decimal[to - from];
-        for(i : decimal = from; i < to; i++)
+        for(i : _int64 = from; i < to; i++)
             result[i - from] = items[i];
         return result;
     }
 
     /** Index of the first number equal to `value`, or -1. O(n). */
-    static def index_of(items: decimal[], value: decimal) : decimal {
-        for(i : decimal = 0; i < sizeof(items); i++) {
+    static def index_of(items: decimal[], value: decimal) : _int64 {
+        for(i : _int64 = 0; i < sizeof(items); i++) {
             if(items[i] == value) return i;
         }
         return -1;
@@ -216,7 +216,7 @@ class var_arrays {
         if(sizeof(items) == 0)
             throw new illegal_argument_exception("var_arrays.min: the array is empty");
         best : decimal = items[0];
-        for(i : decimal = 1; i < sizeof(items); i++) {
+        for(i : _int64 = 1; i < sizeof(items); i++) {
             if(items[i] < best) best = items[i];
         }
         return best;
@@ -231,7 +231,7 @@ class var_arrays {
         if(sizeof(items) == 0)
             throw new illegal_argument_exception("var_arrays.max: the array is empty");
         best : decimal = items[0];
-        for(i : decimal = 1; i < sizeof(items); i++) {
+        for(i : _int64 = 1; i < sizeof(items); i++) {
             if(items[i] > best) best = items[i];
         }
         return best;
@@ -240,7 +240,7 @@ class var_arrays {
     /** All numbers added up (0 for an empty array). O(n). */
     static def sum(items: decimal[]) : decimal {
         total : decimal = 0;
-        for(i : decimal = 0; i < sizeof(items); i++)
+        for(i : _int64 = 0; i < sizeof(items); i++)
             total += items[i];
         return total;
     }
@@ -259,7 +259,7 @@ class var_arrays {
     /** true when both arrays have the same length and the same number at every position. O(n). */
     static def equals(first: decimal[], second: decimal[]) : bool {
         if(sizeof(first) != sizeof(second)) return false;
-        for(i : decimal = 0; i < sizeof(first); i++) {
+        for(i : _int64 = 0; i < sizeof(first); i++) {
             if(first[i] != second[i]) return false;
         }
         return true;
@@ -268,7 +268,7 @@ class var_arrays {
     /** A new `list` with every number boxed as a `double`, in the same order. O(n). */
     static def to_list(items: decimal[]) : list<double> {
         result := new list<double>();
-        for(i : decimal = 0; i < sizeof(items); i++)
+        for(i : _int64 = 0; i < sizeof(items); i++)
             result.add(new double(items[i]));
         return result;
     }

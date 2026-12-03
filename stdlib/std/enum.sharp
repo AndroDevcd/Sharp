@@ -16,10 +16,11 @@ import (
 stable ext class _enum_ {
     public name : _int8[]?;
         private set value -> { name = value; }
-    public ordinal : decimal;
+    public ordinal : _int64;
         private set value -> { ordinal = value; }
 
-    _enum_(n: _int8[], ord : decimal) {
+    // the compiler makes every enum value with this constructor (it passes `ord` in the kind it is declared)
+    _enum_(n: _int8[], ord : _int64) {
         ordinal = ord;
         name = n;
     }

@@ -29,7 +29,7 @@ class temp_files {
     /** the temporary directory once it is known, "" before */
     private static directory_path : string = "";
     /** counts the names handed out, so two names made in the same millisecond differ */
-    private static counter : decimal = 0;
+    private static counter : _int64 = 0;
     /**
      * Differs from one running program to the next, so two programs started at the same
      * moment do not pick the same name between looking for it and creating it (0: not made yet).
@@ -106,7 +106,7 @@ class temp_files {
      * the temporary directory.
      */
     static def new_path_in(dir: string, prefix: string, suffix: string) : string {
-        sep : decimal = std.io#path.separator();
+        sep : _int64 = std.io#path.separator();
         if(run_token == 0) {
             run_token = vm.time_in_nanoseconds().value % 1000000000000 + 1;
         }
@@ -179,7 +179,7 @@ class temp_files {
     }
 
     /** how many files and directories created through this class cleanup() would try to delete */
-    static def pending() : decimal {
+    static def pending() : _int64 {
         return created.size();
     }
 
@@ -188,10 +188,10 @@ class temp_files {
      * through this class and still exists. Returns how many were deleted.
      * Things that were already deleted by the program are skipped quietly.
      */
-    static def cleanup() : decimal {
-        deleted : decimal = 0;
-        count : decimal = created.size();
-        for(i : decimal = 0; i < count; i++) {
+    static def cleanup() : _int64 {
+        deleted : _int64 = 0;
+        count : _int64 = created.size();
+        for(i : _int64 = 0; i < count; i++) {
             f := new file(created.at(i));
             if(f.exists()) {
                 if(f.delete_recursively()) {

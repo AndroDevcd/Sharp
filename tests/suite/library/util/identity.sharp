@@ -137,8 +137,8 @@ def check_uuid() {
             expect_true((rebuilt == id));
         };
         test("from_bytes text") {
-            counting := new decimal[16];
-            for(i : decimal = 0; i < 16; i++) { counting[i] = i * 17; }
+            counting := new _int64[16];
+            for(i : _int64 = 0; i < 16; i++) { counting[i] = i * 17; }
             expect(uuid.from_bytes(counting).to_string()!!).should_be("00112233-4455-6677-8899-aabbccddeeff");
         };
 
@@ -167,8 +167,8 @@ def check_uuid() {
             expect_throws<parse_exception>() { uuid.parse("z23e4567-e89b-42d3-a456-426614174000"); };
         };
         test("bad bytes throw") {
-            expect_throws<illegal_argument_exception>() { uuid.from_bytes(new decimal[15]); };
-            wrong := new decimal[16];
+            expect_throws<illegal_argument_exception>() { uuid.from_bytes(new _int64[15]); };
+            wrong := new _int64[16];
             wrong[5] = 256;
             expect_throws<illegal_argument_exception>() { uuid.from_bytes(wrong); };
         };
@@ -345,7 +345,9 @@ def check_version() {
         };
         test("bad numbers throw illegal_argument_exception") {
             expect_throws<illegal_argument_exception>() { new version(0 - 1, 0, 0); };
-            expect_throws<illegal_argument_exception>() { new version(1, 2.5, 0); };
+        };
+        test("a fractional part is cut to a whole number") {
+            expect(new version(1, 2.5, 0).to_string()!!).should_be("1.2.0");
         };
     };
 }

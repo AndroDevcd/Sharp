@@ -20,7 +20,7 @@ public class thread {
 		parent_group.add(self);
     }
 
-	public thread(name : string, daemon: decimal, main: (object[])(int)) {
+	public thread(name : string, daemon: _int64, main: (object[])(int)) {
         self->main = main;
         self->name = name;
         self->daemon = daemon;
@@ -32,7 +32,7 @@ public class thread {
 		parent_group.add(self);
     }
 
-    public thread(name : string, main: (object[])(int), stack_size : decimal) {
+    public thread(name : string, main: (object[])(int), stack_size : _int64) {
         self->main = main;
         self->name = name;
         self->stack_size = stack_size;
@@ -44,7 +44,7 @@ public class thread {
 		parent_group.add(self);
     }
 
-    public thread(name : string, daemon: decimal, main: (object[])(int), stack_size : decimal) {
+    public thread(name : string, daemon: _int64, main: (object[])(int), stack_size : _int64) {
         self->main = main;
         self->name = name;
         self->stack_size = stack_size;
@@ -57,7 +57,7 @@ public class thread {
 		parent_group.add(self);
     }
 
-    public thread(name : string, main: (object[])(int), stack_size : decimal, group : thread_group) {
+    public thread(name : string, main: (object[])(int), stack_size : _int64, group : thread_group) {
         self->main = main;
         self->name = name;
         self->stack_size = stack_size;
@@ -80,7 +80,7 @@ public class thread {
 		parent_group.add(self);
     }
 
-    public thread(name : string, daemon: decimal, main: (object[])(int), stack_size : decimal, group : thread_group) {
+    public thread(name : string, daemon: _int64, main: (object[])(int), stack_size : _int64, group : thread_group) {
         self->main = main;
         self->name = name;
         self->daemon = daemon;
@@ -154,7 +154,7 @@ public class thread {
     }
 
     /** the thread does nothing for this many microseconds (a thousand of them are a millisecond) */
-    public static def sleep_micros(micros : decimal) {
+    public static def sleep_micros(micros : _int64) {
         if(micros < 0)
             throw new error("cannot sleep for negative time: $micros");
 
@@ -166,7 +166,7 @@ public class thread {
         }
     }
 
-    public static def exit(code : decimal) {
+    public static def exit(code : _int64) {
         current().set_finished(code);
         asm { hlt }
     }
@@ -215,18 +215,18 @@ public class thread {
     public def operator==(t : thread) : bool = id==t.id;
 
     private exit_code : int;
-    private native_handle : decimal;
-    private id : decimal;
+    private native_handle : _int64;
+    private id : _int64;
     private excuse priority : thread_priority;
-    private daemon : decimal; // not supported as of now
-    private exited : decimal;
+    private daemon : _int64; // not supported as of now
+    private exited : _int64;
     private name : string = "";
 	private excuse parent_group : thread_group;
-    private started : decimal;
-	private suspended : decimal;
-    private stack_size : decimal;
+    private started : _int64;
+	private suspended : _int64;
+    private stack_size : _int64;
     private excuse main: (object[])(int);
 	private error_handler: uncaught_exception_handler?;
-	private static id_generator : decimal;
+	private static id_generator : _int64;
 	private fib: fiber?;
 }

@@ -2689,7 +2689,7 @@ D42). Numbering **[D15]**:
   (they compare equal).
 
 Each value is an OBJECT, built when the program starts by
-`std#_enum_(name: _int8[], ordinal: decimal)` (`well_known.enum_constructor`)
+`std#_enum_(name: _int8[], ordinal: _int64)` (`decimal` before 0.6.1; the generator passes the kind it is declared with) (`well_known.enum_constructor`)
 and stored in a static field of the enum's type; the initialisation is part of
 the enum's `static_initializers` (4.2). Its number is read as
 `color.blue.ordinal` (a `decimal` property with a private setter) and its

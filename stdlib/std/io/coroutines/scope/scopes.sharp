@@ -115,7 +115,7 @@ def coroutine_scope(block: ()()) {
 
     outer := current_job();
     error : throwable? = null;
-    cancellation : decimal = 0;
+    cancellation : _int64 = 0;
 
     mark_scope(1);
     set_current_job(scope_job);
@@ -150,7 +150,7 @@ def supervisor_scope(block: ()()) {
 
     outer := current_job();
     error : throwable? = null;
-    cancellation : decimal = 0;
+    cancellation : _int64 = 0;
 
     mark_scope(2);
     set_current_job(scope_job);
@@ -173,7 +173,7 @@ def supervisor_scope(block: ()()) {
  * root when there is none). For the scope functions of this module.
  * A cancellation point: throws when the current coroutine is cancelled.
  */
-def open_scope(supervising: decimal) : job {
+def open_scope(supervising: _int64) : job {
     ensure_active();
 
     outer := current_job();
@@ -209,7 +209,7 @@ def open_scope(supervising: decimal) : job {
  * @param error        what the block threw, or null
  * @param cancellation 1 when `error` is a cancellation_exception
  */
-def close_scope(scope_job: job, error: throwable?, cancellation: decimal) {
+def close_scope(scope_job: job, error: throwable?, cancellation: _int64) {
     scope_job.finish_body(error, cancellation);
 
     // not interruptible on purpose: a cancellation of the caller arrives through
