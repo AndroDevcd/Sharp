@@ -95,7 +95,7 @@ object SharpToolchains {
         )
     }
 
-    /** The first Sharp whose compiler knows a project's tests (`-tests`, `-testdir`) and whose std.testing runs a part of them. */
+    /** The first Sharp whose compiler builds a program's tests (`-tests`) and whose std.testing runs a part of them. */
     const val FIRST_WITH_PROJECT_TESTS = "0.5.7"
 
     /** The first Sharp whose compiler builds for a coverage run (`-coverage-build`) and whose sdb measures one (`-coverage`). */
@@ -104,17 +104,24 @@ object SharpToolchains {
     /** The first Sharp whose compiler reads the text of the editor before it is saved (`unsaved.txt` in the `-ide` folder, doc/ide.md 4.2). */
     const val FIRST_WITH_UNSAVED_TEXT = "0.5.15"
 
-    /** `0.4.0` against `0.10.1`: number by number, a missing number counts as 0, anything that is not a number as -1. */
+    /**
+     * `0.4.0` against `0.10.1`: number by number, a missing number counts as 0. A part is read up to its
+     * first sign that is not a digit, so the development install `0.6.1-dev` counts as 0.6.1 (it has
+     * everything 0.6.1 has); a part that does not start with a digit counts as -1.
+     */
     fun compareVersions(a: String, b: String): Int {
         val left = a.split('.')
         val right = b.split('.')
         for (i in 0 until maxOf(left.size, right.size)) {
-            val x = left.getOrNull(i)?.let { it.toIntOrNull() ?: -1 } ?: 0
-            val y = right.getOrNull(i)?.let { it.toIntOrNull() ?: -1 } ?: 0
+            val x = left.getOrNull(i)?.let { numberOf(it) } ?: 0
+            val y = right.getOrNull(i)?.let { numberOf(it) } ?: 0
             if (x != y) return x.compareTo(y)
         }
         return 0
     }
+
+    /** `1` -> 1, `0-dev` -> 0, `12rc` -> 12, `dev` -> -1 */
+    private fun numberOf(part: String): Int = part.takeWhile { it.isDigit() }.toIntOrNull() ?: -1
 
     /** What to tell someone whose machine has no installation in `configuredHome`. */
     fun notInstalledMessage(configuredHome: String): String {

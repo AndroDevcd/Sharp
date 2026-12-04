@@ -1,0 +1,52 @@
+mod suite.isolated.testing_ide_names;
+
+import ( std.testing )
+
+/**
+ * A second small test program for suite.isolated.testing_ide (built on its
+ * own as `isolated_testing_ide_names`), for what -test-only does with names
+ * that several groups end in: a name that is a group's full name, a group
+ * inside the group that answered - and what the run does with a test or a
+ * group started inside a test (`test_run.one` / `test_run.group` called
+ * there: as declarations the compiler refuses them, E0105 / E0104).
+ */
+tests "a" {
+    test "top a" { expect(true); }
+}
+
+tests "x" {
+    tests "a" {                                         // ends in `a`, which is the full name of the group above
+        test "x.a test" { expect(true); }
+    }
+    tests "ab" {
+        test "x.ab test" { expect(true); }
+    }
+}
+
+tests "shop" {
+    tests "basket" {
+        test "outer basket" { expect(true); }
+        tests "basket" {                                // inside the group it is named like
+            test "inner basket" { expect(true); }
+        }
+    }
+}
+
+tests "y" {
+    tests "late" {                                      // stands BEFORE the group whose full name is `late`
+        test "y.late test" { expect(true); }
+    }
+}
+
+tests "late" {
+    test "top late" { expect(true); }
+}
+
+tests "nesting" {
+    test "a test inside a test" {
+        test_run.one("inner") { expect(true); };
+    }
+    test "a group inside a test" {
+        test_run.group("inner") { };
+    }
+}

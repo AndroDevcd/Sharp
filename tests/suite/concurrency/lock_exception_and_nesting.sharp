@@ -49,29 +49,27 @@ def is_free(guard: object) : decimal {
     return probe_result.value;
 }
 
-def lock_exception_and_nesting_tests() {
-    tests("lock_exception_and_nesting") {
-        test("free after a normal block") {
-            plain := new box();
-            lock(plain) { plain.value = 1; }
-            expect(is_free(plain)).should_be(1);
-        };
+tests "suite.concurrency.lock_exception_and_nesting" {
+    test "free after a normal block" {
+        plain := new box();
+        lock(plain) { plain.value = 1; }
+        expect(is_free(plain)).should_be(1);
+    }
 
-        test("free after an exception left the block") {
-            thrown := new box();
-            expect_throws<illegal_state_exception>() { thrower(thrown); };
-            expect(is_free(thrown)).should_be(1);
-        };
+    test "free after an exception left the block" {
+        thrown := new box();
+        expect_throws<illegal_state_exception>() { thrower(thrown); };
+        expect(is_free(thrown)).should_be(1);
+    }
 
-        test("nested: the outer block still holds the lock after the inner one") {
-            nested := new box();
-            still_held : decimal = 0;
-            lock(nested) {
-                lock(nested) { }
-                // the outer block is not finished: nobody else may get the lock here
-                if(is_free(nested) == 0) { still_held = 1; }
-            }
-            expect(still_held).should_be(1);
-        };
-    };
+    test "nested: the outer block still holds the lock after the inner one" {
+        nested := new box();
+        still_held : decimal = 0;
+        lock(nested) {
+            lock(nested) { }
+            // the outer block is not finished: nobody else may get the lock here
+            if(is_free(nested) == 0) { still_held = 1; }
+        }
+        expect(still_held).should_be(1);
+    }
 }

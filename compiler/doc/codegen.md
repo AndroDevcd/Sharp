@@ -34,10 +34,13 @@ not gone through. What this document does not say yet (the sources are right):
 - **Conversions (6.3):** `CONV_BOX`, a plain number to a number that may be null; a cast to a
   type that may be null lets null through.
 - **What is kept (5.5):** a coverage build keeps every function of the program's own files, and
-  a constructor the compiler added only when it is used (`backend/finalizer/layout/kept.sharp`).
+  a constructor the compiler added only when it is used (`backend/finalizer/layout/kept.sharp`);
+  test code is never "the program's own" (3.7).
+- **Tests written as declarations (6.15, 3.7; 4 Dec 2026):** a tests build starts at `test_run@entry`;
+  the function record ends with a byte that marks test code (file version 7).
 - **The options (8.2, 9.5):** `-stdlib` names the standard library (`-L` only adds libraries);
   `-coverage`, `-coverage-build`, `-coverage-min`, `-coverage-out`, `-tests`, `-test-only`,
-  `-testdir`, `-watch`, `-ide`, `-files`, `-cxx`, `-nolazylib` are not in the table; the options
+  `-watch`, `-ide`, `-files`, `-cxx`, `-nolazylib` are not in the table; the options
   that look inside the compiler belong to the debug compiler only (`configuration/build_kind.sharp`).
 - **The map of the source (section 0):** newer files are missing, among them `backend/finalizer/sni/`,
   `backend/stand_ins/`, `backend/ide/`, `native_build.sharp`, `watch.sharp` and the optimizer
@@ -432,7 +435,7 @@ in any order but each exactly once (the loader counts them: `HEADER_SIZE` is
 | `06` | int32 | entry function: the address of `platform.kernel#platform.srt_init` | (until stage 4 a test could name another with `-entry f`) |
 | `07` | int32 | number of functions (records in the data section) | |
 | `08` | int32 | number of classes | |
-| `09` | number text | file version; 5 or 6 (`min_file_vers` .. `file_vers`); this compiler writes 6 (3.9) | `6` |
+| `09` | number text | file version; the VM takes 7 only (`min_file_vers` = `file_vers`), which this compiler writes (3.7, 3.9) | `7` |
 | `0C` | int32 | number of strings | |
 | `0E` | number text | target platform; must be at most 3 (`alpha_cr4`) | `2` (`alpha`, the C++ default) or what `-target` says |
 | `0F` | int32 | number of source files (records in the meta section) | |
@@ -627,7 +630,17 @@ and its address field must be k: the loader fills `vm.methods` by position):
     int32 parameter count    { type  flag-char array }*     (a lambda's hidden record parameter included)
     int32 line count         { int32 pc  int32 line }*      ascending pc
     int32 try count          { try record }*                (3.8)
+    byte  whose              `t` test code, `-` anything else (below)
 ```
+
+"Whose", per function: `t` marks TEST CODE - a test written as a
+declaration (`tests@ui`, `test@basket@12`: compiler/doc/tests.md), a lambda inside one, the
+entry a tests build starts at (`test_run@entry`), and every function of a test file
+(`layout/kept.sharp`, `is_test_code`). A coverage report leaves these out (`sdb -coverage`
+skips them), and `-coverage-build` does not force them in. It is said per function because one
+file may hold both: a program file with its tests beside its `main` keeps ONE file record (3.9),
+the program's, and only its tests are marked - two records for one path would break sdb's
+`break file:line`.
 
 The "delegate address" is how virtual calls work (4.6): `invoke_delegate`
 looks, in the object's class and the classes above it, for the method whose
@@ -663,14 +676,17 @@ Meta: `06`, then one record per source file, then `0A 1D`:
 
 ```
 2C  text file name       the absolute path, as the stack traces print it
-    byte whose           file version 6 on: `p` the program's own, `P` the same in a build that kept every
+    byte whose           `p` the program's own, `P` the same in a build that kept every
                          function of the program (-coverage), `t` a test's, `l` the standard library's,
                          `w` written by the compiler (mock<t>(), subject<t>())
     [int32 length  <the file's text>  00]      only when the manifest's debug flag is '1'
 ```
 
 "Whose" is what a coverage report goes by (`sdb -coverage`, debugger/coverage): only
-the program's own files are counted. A file of version 5 has no such byte.
+the program's own files are counted. A test file - in the
+tests folder, or one that imports std.testing - is `t`, unless it is "really mixed": it holds the
+program's `main` (with test declarations beside it or not: no `main` runs tests), or a file of the
+program that is no test file sees its module. Then it is the program's, and its tests are marked per function (3.7).
 
 A function's "source file" is the file its body is written in; for a function
 of a generic instance, the blueprint's file; for a synthesized function, the
@@ -2134,6 +2150,15 @@ followed as it stands.
 
 `srt_init` (library code) then calls `static_init()`, `tls_init()` and the
 `main` field.
+
+**A tests build with test declarations** (`-tests`, compiler/doc/tests.md) has no `main` of its
+own to start at: `analysed.main_function` is `test_run@entry`, a function the analysis wrote into
+std.testing's file (`backend/compiler/testing/tests_entry.sharp`), of the form `main()`
+(`MAIN_NO_ARGS`, so `main3` is filled in). Nothing here differs: it is generated, kept and
+started like any `main`. It is a straight list of static calls - `test_run.start()`, the
+functions of the declarations (`tests@ui`, ...) with a `test_run.close()` after each group,
+`test_run.finish(name)` - and, like those functions, is never inlined into or split (`-O`), so
+a failure's place is found in the frames of the user's file.
 
 **The order (Q1, decided).** What the C++ compiler does, read and probed:
 every enum's values are made first, inline in `platform.static_init`; then the

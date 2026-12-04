@@ -1,51 +1,67 @@
 mod std.testing;
 
-import ( std.di, std.reflect, platform )
+import ( std.di, std.reflect, std.io.coroutines, platform )
 
 /**
  * TESTING - small programs that check that your code does what you meant.
  *
- *      import ( std.testing )
+ *      mod basket_tests;
  *
- *      def main() {
- *          tests("shopping_basket") {
- *              test("a new basket is empty") {
- *                  b := basket();
- *                  expect(b.count()).should_be(0);
- *              };
+ *      import ( std.testing, shop )
  *
- *              test("adding an item puts it in the basket") {
- *                  b := basket();
- *                  b.add("milk");
- *                  expect(b.count()).should_be(1);
- *                  expect(b.at(0)).should_be("milk");
- *              };
+ *      tests "shopping_basket" {
+ *          test "a new basket is empty" {
+ *              b := basket();
+ *              expect(b.count()).should_be(0);
+ *          }
  *
- *              test("taking from an empty basket is refused") {
- *                  b := basket();
- *                  expect_throws<illegal_state_exception>() { b.take(); };
- *              };
- *          };
+ *          test "adding an item puts it in the basket" {
+ *              b := basket();
+ *              b.add("milk");
+ *              expect(b.count()).should_be(1);
+ *              expect(b.at(0)).should_be("milk");
+ *          }
  *
- *          finish_tests();
+ *          test "taking from an empty basket is refused" {
+ *              b := basket();
+ *              expect_throws<illegal_state_exception>() { b.take(); };
+ *          }
  *      }
+ *
+ *      sharpc -P shop -tests -run              a project's tests (its tests/ folder is the standard place)
+ *      sharpc -tests basket_tests.sharp shop.sharp -o basket_tests      the tests of the files named
+ *
+ * There is no main: a tests build (-tests) starts at an entry the compiler
+ * writes, runs every group and test in a fixed order, prints the summary, and
+ * ends with exit code 0 when every test passed, 1 when any failed (so a build
+ * script can tell). Every other build leaves the tests out. The rules - names,
+ * where a declaration may stand, the order - are in compiler/doc/tests.md.
  *
  * THE WORDS
  *
- *      tests(name) { ... }         a group of tests that belong together; its name is one word
+ *      tests "name" { ... }        a group of tests that belong together; its name is one word
  *                                  of letters, digits and _ ("shopping_basket")
- *      test(name) { ... }          one test: one thing the code should do, said as a sentence
+ *      test "name" { ... }         one test: one thing the code should do, said as a sentence
  *      expect(value).should_be(...)       a check. When it does not hold, the test fails THERE and the
  *                                  rest of that test is skipped (expect.sharp lists the checks)
  *      expect_throws<e>() { ... }    the block must throw an exception of class e
  *      provide<t>() { ... }        for this test, the program gets this object wherever it asks for a t
  *      mock, verify(...)           a stand-in that remembers how it was used (both: mock.sharp)
- *      before_each { ... }         run before every test of the group (make what each test needs)
- *      after_each { ... }          run after every test of the group, also when it failed (clean up)
+ *      before_each { ... }         in a group: run before every test of the group (make what each test needs)
+ *      after_each { ... }          in a group: run after every test of the group, also when it failed (clean up)
+ *      before_all { ... }          in a group: run once, before the first of its tests
+ *      after_all { ... }           in a group: run once, when the group ends
  *      skip_test("why")            leave the test here, counted as skipped and not as failed
- *      show_only_failures()        say nothing about tests that pass (for a program with thousands of them)
- *      finish_tests()              print the summary and end the program: exit code 0 when every
- *                                  test passed, 1 when any failed (so a build script can tell)
+ *      test_run.at_end_of_test { ... }    inside a test: run this when the test ends, pass or fail -
+ *                                  for a library's word that sets something up for one test
+ *                                  (std.guikit.testing's set_content: the screen closes with the test)
+ *
+ * A test written outside every group belongs to a group named after its file
+ * (`basket_tests.sharp` gives `basket_tests`).
+ *
+ * FOR A PROGRAM WITH THOUSANDS OF TESTS: started with the argument
+ * `-only-failures`, it says nothing about the tests that pass - only the
+ * failures and the summary.
  *
  * IN AN EDITOR. A test program started with the argument `-ide-tests`
  * (`sharp basket_tests -ide-tests`) reports for a program instead of a
@@ -66,7 +82,7 @@ import ( std.di, std.reflect, platform )
  * A group can be named by the END of its name as well as by all of it: the
  * group `unit.common.system_clock` answers to `system_clock`, to
  * `common.system_clock` and to its full name. So a group can be run from the
- * file it is written in, without knowing which groups it is called inside.
+ * file it is written in, without knowing which groups it is inside.
  * When several groups answer to one name the run FAILS: the first of them was
  * run, the others were not, and the summary lists them all by their full
  * names - give more of the name to say which one is meant. Two cases are not
@@ -75,10 +91,10 @@ import ( std.di, std.reflect, platform )
  * inside the group that answered belongs to it (with `shop.basket` and
  * `shop.basket.basket`, `basket` is the outer one and everything in it).
  *
- * (The groups are only known as the program runs, so with `-test-only` every
- * group is looked into for the one that is named: the lines of a group itself
- * run, its tests do not, and nothing is said about a group that holds nothing
- * that was asked for.)
+ * (With `-test-only` every group is looked into for the one that is named:
+ * the lines of a group itself run - a test made in a loop gets its name only
+ * there - its tests do not, and nothing is said about a group that holds
+ * nothing that was asked for.)
  *
  * The summary then says that only a part was run. A name that fits no group
  * or test is a failure: a misspelled name does not pass with nothing run.
@@ -89,12 +105,12 @@ import ( std.di, std.reflect, platform )
  *
  * NOTES. A test can say what it is doing, and show a value, as it goes:
  *
- *      test("the basket adds up") {
+ *      test "the basket adds up" {
  *          note("three things go in");
  *          basket.add(...);
  *          note("the total", basket.total());
  *          expect(basket.total()).should_be(12);
- *      };
+ *      }
  *
  *      ok    the basket adds up
  *              - three things go in
@@ -103,7 +119,7 @@ import ( std.di, std.reflect, platform )
  * The notes of a test stand under its line, in the order they were written -
  * for a test that failed, above what went wrong: the story up to the failure.
  * In an editor's test view they are the output of that test. With
- * show_only_failures() only the notes of failed tests are printed.
+ * `-only-failures` only the notes of failed tests are printed.
  *
  * WHAT A FAILURE LOOKS LIKE
  *
@@ -122,18 +138,20 @@ import ( std.di, std.reflect, platform )
  * (JUnit: @Test, assertEquals, assertThrows, @BeforeEach. Kotest and Jest:
  * describe / it / expect - whose shape this follows.)
  *
- * HOW IT WORKS: tests(...) runs its block straight away; every test(...) in it
- * runs straight away too, inside a try. A check that does not hold throws a
- * test_failure; test(...) catches it (and anything else thrown) and writes the
- * failure down. Nothing is collected first and run later - what you read from
- * top to bottom is what happens.
+ * HOW IT WORKS: the compiler turns each group into a call of test_run.group
+ * (or open / lines / close) and each test into test_run.one, below. A group
+ * runs its block straight away; every test in it runs straight away too,
+ * inside a try. A check that does not hold throws a test_failure; the test
+ * catches it (and anything else thrown) and writes the failure down. Nothing
+ * is collected first and run later - what you read from top to bottom is what
+ * happens.
  */
 stable class test_run {
     private static group_name : string = "";        // the open group, with the groups around it: "shop.basket"
     private static inside_group : _int64 = 0;
     private static inside_test : _int64 = 0;
     private static levels : list<test_group> = new list<test_group>();     // the open groups, the outermost first
-    private static quiet : _int64 = 0;              // 1: say nothing about a test that passed (show_only_failures)
+    private static quiet : _int64 = 0;              // 1: say nothing about a test that passed (-only-failures)
 
     private static passed : _int64 = 0;
     private static failed : _int64 = 0;
@@ -141,6 +159,9 @@ stable class test_run {
     private static failures : list<string> = new list<string>();        // "group > test" of every test that failed
     private static notes : list<string> = new list<string>();           // what the running test said about itself (note)
     private static running : string = "";                               // the name of the running test, for an editor
+    private static end_steps : list<test_step> = new list<test_step>(); // what runs when the running test ends (at_end_of_test)
+    private static steps_closed : bool = true;                          // the running test's steps have all run: no more are taken (under lock(end_steps))
+    private static wrong_so_far : string = "";                          // the running test's failure, once it is known ("" while none)
 
     // -test-only: what to run ("group", "group.inner", or "group > test"); empty: everything
     private static only : list<string> = new list<string>();
@@ -164,15 +185,15 @@ stable class test_run {
     /**
      * A GROUP MAY HOLD GROUPS:
      *
-     *      tests("basket") {
+     *      tests "basket" {
      *          before_each { ... }                     // before every test below, the inner group's too
-     *          test("a new basket is empty") { ... };
+     *          test "a new basket is empty" { ... }
      *
-     *          tests("three_things") {
+     *          tests "three_things" {
      *              before_each { ... }                 // after the outer one, before these tests only
-     *              test("the total is their sum") { ... };
-     *          };
-     *      };
+     *              test "the total is their sum" { ... }
+     *          }
+     *      }
      *
      * A GROUP'S NAME is one word: letters, digits and _ only. Its full name is
      * the groups around it and itself, joined by dots (`basket.three_things`);
@@ -187,75 +208,286 @@ stable class test_run {
      * it. When such a line throws, the group fails (it is listed as
      * "<group> > the group's own lines") and the tests after it in that group do
      * not run; the groups after it do.
+     *
+     * This form, told no place, is for a library's own word that makes a group
+     * while the program runs, inside a declared one (a test made the same way
+     * is `one(name, body)`): its place is then found from a stack trace. A
+     * declaration becomes the form below.
      */
     static def group(name: string, body: ()()) {
+        open_level(name, "", 0 - 1);
+        lines(body);
+        close();
+    }
+
+    /**
+     * The same group, told where it is written (`file` as a failure's trace
+     * names it, and the line): what a `tests "name" { }` declaration becomes.
+     * The place then comes from the compiler instead of a stack trace.
+     */
+    static def group(name: string, file: string, line: _int64, body: ()()) {
+        open(name, file, line);
+        lines(body);
+        close();
+    }
+
+    /**
+     * A group's three steps, apart - for a group whose lines and whose
+     * children are run by different callers (a declaration in one file, the
+     * groups that name it as their parent in others).
+     *
+     *      open    the group starts: it is a level from now on, even when it is not
+     *              to be run (-test-only), so that `close` always has one to end
+     *      lines   the group's own block: its lines run, and the tests and groups
+     *              written in it - nothing when this level, or one around it, is not run
+     *      close   after_all when it is due, the group ends
+     *
+     * When a group's lines throw (or call skip_test), a group opened under it
+     * afterwards - one from another file that names it as its parent - does not
+     * run: it would run against a parent that never finished setting up, and
+     * the parent's failure (or skip) already stands for it.
+     */
+    static def open(name: string, file: string, line: _int64) {
+        open_level(name, file, line);
+    }
+
+    /** see `open`. `line` below 0: the place is found from a stack trace (a group a library's word makes: `group(name, body)`) */
+    private static def open_level(name: string, file: string, line: _int64) {
         if(inside_test == 1) {
-            throw new illegal_state_exception("`tests(\"" + name + "\") { ... }` was written inside a `test { ... }`: a group holds tests, a test does not hold groups");
+            throw new illegal_state_exception("the group \"" + name + "\" was started inside a `test \"...\" { }`: a group holds tests, a test does not hold groups");
         }
         if(!is_group_name(name)) {
-            throw new illegal_state_exception("`tests(\"" + name + "\")`: a group's name is one word of letters, digits and _ "
-                + "(it is what -test-only takes, joined by dots). Write `tests(\"" + as_group_name(name) + "\")`; "
+            throw new illegal_state_exception("`tests \"" + name + "\"`: a group's name is one word of letters, digits and _ "
+                + "(it is what -test-only takes, joined by dots). Write `tests \"" + as_group_name(name) + "\"`; "
                 + "the tests in it keep their sentences");
         }
+        read_arguments();
         full : string = new string(name);
         if(levels.size() > 0) { full = group_name + "." + name; }
-        wanted : _int64 = group_wanted(full);
-        if(wanted == 0) { return; }                 // a second group that answers to a name: not run (the summary says so)
 
-        outer : string = group_name;
-        group_name = full;
-        inside_group = 1;
+        // 0: not run - a second group that answers to a name (the summary says so), or one inside such a
+        // group, or one opened after its parent's lines were cut short (a throw or skip_test): what the
+        // parent was setting up is not there, and its failure or skip already stands for the rest of it
+        wanted : _int64 = 0;
+        if(levels.size() == 0 || (levels.last().wanted != 0 && levels.last().lines_ended == 0)) { wanted = group_wanted(full); }
+
         level := new test_group();
         level.name = name;
+        level.full = full;
         level.wanted = wanted;
-        if(to_editor()) { level.place = written_at(); }
+        if(levels.size() > 0) { level.after_parent_lines = levels.last().lines_done; }
+        if(wanted != 0 && to_editor()) {
+            if(line >= 0) { level.place = location_hint(file, line); }
+            else { level.place = written_at(); }
+        }
         levels.add(level);
+        group_name = full;
+        inside_group = 1;
 
         // a group that was asked for says so now; one that is only looked into (-test-only names
-        // something that may be inside it) says so when a test of it runs - or never
-        if(wanted == 1) { announce_groups(); }
+        // something that may be inside it) says so when a test of it runs - or never. The
+        // before_all of the groups around it come first: its lines may need what they set up.
+        // So they do for a group only looked into on the way to a test or group named in it
+        // ("ui.login > logs in" opens ui and ui.login); one with nothing named in it sets nothing up
+        if(wanted == 1) {
+            run_due_before_alls();
+            announce_groups();
+        } else if(wanted == 2 && may_hold_a_named(full)) {
+            run_due_before_alls();
+        }
+    }
+
+    /**
+     * Could a -test-only name lie inside the group `full`, by the names alone?
+     * A test named in it ("ui.login > logs in" for ui.login), or a group whose
+     * name begins with something `full` answers to ("ui.login.inner" for ui and
+     * for ui.login). A name given by its end only ("login.inner") is known to be
+     * inside a group only from the group it ends in (ui.login, not ui).
+     */
+    private static def may_hold_a_named(full: string) : bool {
+        for(i : _int64 = 0; i < only.size(); i++) {
+            named : string = only.at(i);
+            its_group : string = group_of_name(named);
+            if(test_of_name(named).size() > 0 && fits(full, its_group)) { return true; }
+            for(at : _int64 = 0; at < its_group.size(); at++) {
+                if(its_group.at(at).value == '.' && fits(full, part(its_group, 0, at))) { return true; }
+            }
+        }
+        return false;
+    }
+
+    /** the lines of the group that was opened last: see `open` */
+    static def lines(body: ()()) {
+        if(levels.size() == 0) {
+            throw new illegal_state_exception("test_run.lines: no group is open");
+        }
+        level := levels.last();
+        if(level.wanted == 0) { return; }
+        // A group only looked into (-test-only named something else) still runs its lines: which groups
+        // they hold is only known by running them, and a name may be the end of a group's (`inner`).
+        // A group of ANOTHER file that names this one as its parent (`tests "ui.login"`) runs after
+        // its parent's lines, and the parent's before_all is where set-up for such lines belongs
+        // (doc/tests.md): in a full run it has run by then. So it runs now, also when nothing under it
+        // was named - else an unrelated -test-only run fails on set-up that was never done. (A group
+        // written inside its parent's block is part of those lines, and is left as it was: a before_all
+        // of a group with nothing named under it does not run for it. Its own before_all is never
+        // among these: it is added while its lines run, and wraps its children only.)
+        if(level.wanted == 2 && level.after_parent_lines == 1) { run_due_before_alls(); }
         try {
             body();
+            level.lines_done = 1;
         } catch(left: test_skipped) {
-            if(level.announced == 0) {
-                // only looked into: nothing of it was asked for
-            } else {
-            skipped = skipped + 1;
-            if(to_editor()) {
-                tell_editor("testIgnored name='" + escaped("the rest of the group") + "' message='" + escaped(left.get_message()) + "'");
-            } else if(quiet == 0) {
-                println(moved_in(levels.size() - 1) + "  " + painted("skip", yellow) + "  the rest of the group   (" + left.get_message() + ")");
-            }
-            }
+            level.lines_done = 1;
+            level.lines_ended = 1;
+            skip_rest_of_group(level, left.get_message());
         } catch(broke: throwable) {
-            // a line of the group itself threw: that is a failure with a name, not the end of the program
-            announce_groups();
-            inside_test = 0;
-            failed = failed + 1;
-            failures.add(full + " > the group's own lines");
-            problem : string = unexpected(broke);
-            if(to_editor()) {
-                tell_editor("testStarted name='the group|'s own lines'");
-                tell_editor("testFailed name='the group|'s own lines'" + failure_for_editor(problem));
-                tell_editor("testFinished name='the group|'s own lines'");
+            level.lines_done = 1;
+            level.lines_ended = 1;
+            blocked : string = why_blocked();
+            if(blocked.size() > 0) {
+                // a before_all around it failed: what it set up is missing, and that failure was said once
+                skip_rest_of_group(level, blocked);
             } else {
-                if(quiet == 1) { println("  " + painted("FAIL", red) + "  " + full + " > the group's own lines"); }
-                else { println(moved_in(levels.size() - 1) + "  " + painted("FAIL", red) + "  the group's own lines"); }
-                print_indented(problem);
+                // a line of the group itself threw: that is a failure with a name, not the end of the program
+                announce_groups();
+                inside_test = 0;
+                group_failed(levels.size() - 1, "the group's own lines", unexpected(broke));
+            }
+        }
+    }
+
+    /** the group that was opened last ends: its after_all when due (see `after_all_due`), then it is closed */
+    static def close() {
+        if(levels.size() == 0) {
+            throw new illegal_state_exception("test_run.close: no group is open");
+        }
+        level := levels.last();
+        if(level.wanted != 0 && after_all_due(level)) {
+            try {
+                for(i : _int64 = 0; i < level.after_all.size(); i++) {
+                    level.after_all.at(i).run();
+                }
+            } catch(broke: throwable) {
+                announce_groups();
+                group_failed(levels.size() - 1, "after_all", problem_of(broke));
             }
         }
         if(level.announced == 1 && to_editor()) {
-            tell_editor("testSuiteFinished name='" + escaped(name) + "'");
+            tell_editor("testSuiteFinished name='" + escaped(level.name) + "'");
         }
 
         levels.pop_last();
-        group_name = outer;
-        if(levels.size() == 0) { inside_group = 0; }
+        if(levels.size() == 0) {
+            group_name = "";
+            inside_group = 0;
+        } else {
+            group_name = levels.last().full;
+        }
+    }
+
+    /** the rest of a group's lines are left: counted as one skip (when anything of the group was asked for) */
+    private static def skip_rest_of_group(level: test_group, why: string) {
+        if(level.announced == 0) { return; }        // only looked into: nothing of it was asked for
+        skipped = skipped + 1;
+        if(to_editor()) {
+            tell_editor("testIgnored name='" + escaped("the rest of the group") + "' message='" + escaped(why) + "'");
+        } else if(quiet == 0) {
+            println(moved_in(levels.size() - 1) + "  " + painted("skip", yellow) + "  the rest of the group   (" + why + ")");
+        }
+    }
+
+    /**
+     * Something of the group `depth` deep failed that is not a test - its own
+     * lines, its before_all, its after_all: a failure listed as
+     * "<group> > <what>", said where the group's tests are said.
+     */
+    private static def group_failed(depth: _int64, what: string, problem: string) {
+        full : string = levels.at(depth).full;
+        failed = failed + 1;
+        failures.add(full + " > " + what);
+        if(to_editor()) {
+            tell_editor("testStarted name='" + escaped(what) + "'");
+            tell_editor("testFailed name='" + escaped(what) + "'" + failure_for_editor(problem));
+            tell_editor("testFinished name='" + escaped(what) + "'");
+        } else {
+            if(quiet == 1) { println("  " + painted("FAIL", red) + "  " + full + " > " + what); }
+            else { println(moved_in(depth) + "  " + painted("FAIL", red) + "  " + what); }
+            print_indented(problem);
+        }
+    }
+
+    /** what a set-up or clean-up block threw, as words: a check's own words and place, anything else as `unexpected` */
+    private static def problem_of(thrown: throwable) : string {
+        if(thrown is test_failure) { return thrown.get_message() + place_of(thrown); }
+        return unexpected(thrown);
+    }
+
+    // ------------------------------------------------------------ before_all and after_all
+
+    /**
+     * A group's before_all runs ONCE, late: when the first test under the
+     * group that is to be run is about to start, or the first group inside it
+     * that is to be run is about to run its lines - never for a group with
+     * nothing to run under it (-test-only). The group's own lines beside it
+     * have run by then: before_all wraps the group's children, not its block.
+     * The outermost group's first.
+     *
+     * When one throws, that is one failure, "<group> > before_all", and every
+     * test under that group after it is skipped for that reason (`why_blocked`).
+     * When one calls skip_test (no display on this machine, say), that is no
+     * failure: every test under the group is skipped with its words.
+     */
+    private static def run_due_before_alls() {
+        for(i : _int64 = 0; i < levels.size(); i++) {
+            level := levels.at(i);
+            if(level.before_all_state >= 2) { return; }     // failed or skipped: the groups inside it are not set up
+            if(level.before_all_state == 1 || level.before_all.size() == 0) { continue; }
+            level.before_all_state = 1;
+            try {
+                for(s : _int64 = 0; s < level.before_all.size(); s++) {
+                    level.before_all.at(s).run();
+                }
+            } catch(left: test_skipped) {
+                level.before_all_state = 3;
+                level.before_all_skip = left.get_message();
+                return;
+            } catch(broke: throwable) {
+                level.before_all_state = 2;
+                announce_groups_to(i + 1);          // (the failure is said inside its own group, not a deeper one)
+                group_failed(i, "before_all", problem_of(broke));
+                return;
+            }
+        }
+    }
+
+    /** why nothing more under the open groups can run: "before_all of <group> failed", the words of its skip_test, or "" */
+    private static def why_blocked() : string {
+        for(i : _int64 = 0; i < levels.size(); i++) {
+            if(levels.at(i).before_all_state == 2) { return "before_all of " + levels.at(i).full + " failed"; }
+            if(levels.at(i).before_all_state == 3) { return levels.at(i).before_all_skip; }
+        }
+        return "";
+    }
+
+    /**
+     * Does the group's after_all run as it closes? When its before_all ran
+     * (whether or not it threw: what it began is cleaned up), or - for a group
+     * with no before_all - when any test under it ran.
+     */
+    private static def after_all_due(level: test_group) : bool {
+        if(level.after_all.size() == 0) { return false; }
+        if(level.before_all.size() > 0) { return level.before_all_state != 0; }
+        return level.tests_ran > 0;
     }
 
     /** say that the open groups have started - each once, the outermost first */
     private static def announce_groups() {
-        for(i : _int64 = 0; i < levels.size(); i++) {
+        announce_groups_to(levels.size());
+    }
+
+    /** the same, for the `count` outermost open groups only */
+    private static def announce_groups_to(count: _int64) {
+        for(i : _int64 = 0; i < count; i++) {
             level := levels.at(i);
             if(level.announced == 1) { continue; }
             level.announced = 1;
@@ -308,28 +540,40 @@ stable class test_run {
         return room;
     }
 
+    // (A `before_each { }` declaration always stands directly in a group - the compiler sees to it -
+    //  so what these four refuse can only be a call of them written by hand: they name the call.)
+
+    /** run this before every test of the open group, and of the groups inside it */
     static def add_before(step: ()()) {
-        must_be_in_group("before_each { ... }");
+        must_be_in_group("test_run.add_before(...)");
         levels.last().before.add(new test_step(step));
     }
 
+    /** run this after every test of the open group and of the groups inside it, also when the test failed */
     static def add_after(step: ()()) {
-        must_be_in_group("after_each { ... }");
+        must_be_in_group("test_run.add_after(...)");
         levels.last().after.add(new test_step(step));
+    }
+
+    /** run this once before the first test under the open group that runs (see `run_due_before_alls`) */
+    static def add_before_all(step: ()()) {
+        must_be_in_group("test_run.add_before_all(...)");
+        levels.last().before_all.add(new test_step(step));
+    }
+
+    /** run this once as the open group closes, after everything under it (see `after_all_due`) */
+    static def add_after_all(step: ()()) {
+        must_be_in_group("test_run.add_after_all(...)");
+        levels.last().after_all.add(new test_step(step));
     }
 
     private static def must_be_in_group(written: string) {
         if(inside_group == 0) {
-            throw new illegal_state_exception("`" + written + "` only works inside `tests(\"...\") { ... }`");
+            throw new illegal_state_exception("`" + written + "` only works inside a `tests \"...\" { }` group");
         }
         if(inside_test == 1) {
-            throw new illegal_state_exception("`" + written + "` was written inside a `test { ... }`: put it in the group, next to the tests");
+            throw new illegal_state_exception("`" + written + "` was written inside a `test \"...\" { }`: put it in the group, next to the tests");
         }
-    }
-
-    /** from now on, print only the tests that fail (and the summary) */
-    static def only_failures() {
-        quiet = 1;
     }
 
     /** is a test running right now? */
@@ -337,13 +581,76 @@ stable class test_run {
         return inside_test != 0;
     }
 
+    /** the name of the running test, as it is written: "a new basket is empty" ("" outside a test) */
+    static def test_name() : string {
+        if(inside_test == 0) { return ""; }
+        return running;
+    }
+
+    /**
+     * Run `step` when the running test ends - for a library's word that sets
+     * something up inside a test and must take it down again whatever
+     * happens (std.guikit.testing's set_content puts up a screen and closes it
+     * this way):
+     *
+     *      test_run.at_end_of_test { screen.close(); };
+     *
+     * It runs ONCE, at the end of the test it was given in, whether that test
+     * passed, failed or was skipped, and is then forgotten: the next test
+     * starts with none. The steps of a test run after its after_each blocks
+     * and before its result is said, THE LAST ONE GIVEN FIRST - what was set
+     * up last is taken down first, as with nested set-up.
+     *
+     * A step that fails (a check that does not hold, or any exception) fails
+     * the test: a test that had passed is reported as failed for it, and when
+     * the test had already failed, its own failure is reported and the step's
+     * is added below it. Either way the steps after it still run.
+     * failure_so_far() tells a step whether the test failed, and with what.
+     *
+     * Outside a test - in a group's lines, in before_all, in the program
+     * itself - it is refused: there is no test for it to end with. So is a
+     * step that comes (from a thread the test started) after the test's steps
+     * have all run: that test has ended, and the step must not run at the end
+     * of the next one.
+     */
+    static def at_end_of_test(step: ()()) {
+        if(inside_test == 0) {
+            throw new illegal_state_exception("`test_run.at_end_of_test(...)` only works inside a `test \"...\" { }`: "
+                + "it runs when that test ends");
+        }
+        too_late : bool = false;
+        lock(end_steps) {
+            // (a test may hand a step on from a thread it started: the list is only touched under this lock)
+            if(steps_closed) { too_late = true; }
+            else { end_steps.add(new test_step(step)); }
+        }
+        if(too_late) {
+            throw new illegal_state_exception("`test_run.at_end_of_test(...)` came after the steps of the test had all run: "
+                + "that test has ended, and there is no test for the step to end with");
+        }
+    }
+
+    /**
+     * What has gone wrong in the running test so far, in the words its report
+     * will use: "" while nothing has. The test's own failure is known once its
+     * block has ended (a failing check ends it), so this is for what runs
+     * after it: an after_each block, or a step given to at_end_of_test - one
+     * that keeps a window up when the test failed, say. A step is also told of
+     * a coroutine the test started that died with an exception nobody caught
+     * (an after_each is not: that is looked for after it).
+     */
+    static def failure_so_far() : string {
+        if(inside_test == 0) { return ""; }
+        return wrong_so_far;
+    }
+
     /**
      * `written` is a word for tests only (mock<...>(), given, verify: mock.sharp).
-     * Outside a `tests("...") { ... }` group - in the program itself - it is refused.
+     * Outside a `tests "..." { }` group - in the program itself - it is refused.
      */
     static def only_in_tests(written: string) {
         if(inside_group == 0) {
-            throw new illegal_state_exception("`" + written + "` only works inside `tests(\"...\") { ... }`: "
+            throw new illegal_state_exception("`" + written + "` only works inside a `tests \"...\" { }` group: "
                 + "a mock is a stand-in for tests, not for the running program");
         }
     }
@@ -351,9 +658,58 @@ stable class test_run {
     // ------------------------------------------------------------ one test
 
     static def one(name: string, body: ()()) {
-        must_be_in_group("test(\"" + name + "\") { ... }");
+        run_test(name, "", 0 - 1, body);
+    }
+
+    /**
+     * The same test, told where it is written (`file` as a failure's trace
+     * names it, and the line): what a `test "name" { }` declaration becomes.
+     */
+    static def one(name: string, file: string, line: _int64, body: ()()) {
+        run_test(name, file, line, body);
+    }
+
+    /**
+     * One test. `line` below 0: where it is written is found from a stack
+     * trace (for an editor): a test made by a library's own word as the program runs.
+     *
+     * Each test of a group needs a name of its own - a name made as the
+     * program runs ("adds $n" in a loop) included: a second test with the
+     * name of one that ran before it in the group fails, and does not run.
+     */
+    private static def run_test(name: string, file: string, line: _int64, body: ()()) {
+        must_be_in_group("test \"" + name + "\" { }");
+        if(levels.last().wanted == 0) { return; }
         if(!test_wanted(group_name, name)) { return; }
+        run_due_before_alls();
         announce_groups();
+        place : string = "";
+        if(to_editor()) {
+            if(line >= 0) { place = location_hint(file, line); }
+            else { place = written_at(); }
+        }
+
+        // a before_all around it failed: the test is not run, and is counted as skipped for that reason
+        blocked : string = why_blocked();
+        if(blocked.size() > 0) {
+            skipped = skipped + 1;
+            if(to_editor()) {
+                tell_editor("testStarted name='" + escaped(name) + "'" + place);
+                tell_editor("testIgnored name='" + escaped(name) + "' message='" + escaped(blocked) + "'");
+                tell_editor("testFinished name='" + escaped(name) + "' duration='0'");
+            } else if(quiet == 0) {
+                println(moved_in(levels.size() - 1) + "  " + painted("skip", yellow) + "  " + name + "   (" + blocked + ")");
+            }
+            return;
+        }
+
+        names : hash_map<string, _int64> = levels.last().test_names;
+        second : bool = names.contains_key(name);
+        if(!second) { names.put(name, 1); }
+        for(g : _int64 = 0; g < levels.size(); g++) {
+            levels.at(g).tests_ran = levels.at(g).tests_ran + 1;
+        }
+
         inside_test = 1;
         notes.clear();
         running = name;
@@ -361,7 +717,7 @@ stable class test_run {
         went_wrong : _int64 = 0;
         began : _int64 = 0;
         if(to_editor()) {
-            tell_editor("testStarted name='" + escaped(name) + "'" + written_at());
+            tell_editor("testStarted name='" + escaped(name) + "'" + place);
             began = real_millis();
         }
 
@@ -369,36 +725,92 @@ stable class test_run {
         // clean-up (the innermost first): the clean-up runs whatever happened before it
         left_out : _int64 = 0;
         why_left_out : string = "";
-        try {
-            for(g : _int64 = 0; g < levels.size(); g++) {
-                before : list<test_step> = levels.at(g).before;
-                for(i : _int64 = 0; i < before.size(); i++) {
-                    before.at(i).run();
-                }
-            }
-            body();
-        } catch(left: test_skipped) {
-            left_out = 1;
-            why_left_out = left.get_message();
-        } catch(failure: test_failure) {
+        if(second) {
             went_wrong = 1;
-            problem = failure.get_message() + place_of(failure);
-        } catch(other: throwable) {
-            went_wrong = 1;
-            problem = unexpected(other);
-        }
-        try {
-            for(g : _int64 = levels.size() - 1; g >= 0; g--) {
-                after : list<test_step> = levels.at(g).after;
-                for(i : _int64 = 0; i < after.size(); i++) {
-                    after.at(i).run();
+            problem = "a second test called `" + name + "` in `" + group_name + "`: each test needs a name of its own";
+        } else {
+            lock(end_steps) { steps_closed = false; }   // the test takes steps for its end from here on
+            coroutine_exceptions.hold();            // a coroutine that dies while the test runs fails the test (below)
+            try {
+                for(g : _int64 = 0; g < levels.size(); g++) {
+                    before : list<test_step> = levels.at(g).before;
+                    for(i : _int64 = 0; i < before.size(); i++) {
+                        before.at(i).run();
+                    }
                 }
-            }
-        } catch(late: throwable) {
-            if(went_wrong == 0) {
+                body();
+            } catch(left: test_skipped) {
+                left_out = 1;
+                why_left_out = left.get_message();
+            } catch(failure: test_failure) {
                 went_wrong = 1;
-                problem = "the test itself passed, but after_each threw:\n" + unexpected(late);
+                problem = failure.get_message() + place_of(failure);
+            } catch(other: throwable) {
+                went_wrong = 1;
+                problem = unexpected(other);
             }
+            wrong_so_far = problem;
+            try {
+                for(g : _int64 = levels.size() - 1; g >= 0; g--) {
+                    after : list<test_step> = levels.at(g).after;
+                    for(i : _int64 = 0; i < after.size(); i++) {
+                        after.at(i).run();
+                    }
+                }
+            } catch(late: throwable) {
+                if(went_wrong == 0) {
+                    went_wrong = 1;
+                    problem = "the test itself passed, but after_each threw:\n" + unexpected(late);
+                    wrong_so_far = problem;
+                }
+            }
+            // a coroutine the test started that already died is the test's failure: known before the
+            // steps below, so that failure_so_far() tells them (one that dies while they run: further down)
+            died_early : list<throwable> = coroutine_exceptions.held_so_far();
+            if(died_early.size() > 0 && went_wrong == 0 && left_out == 0) {
+                went_wrong = 1;
+                problem = coroutine_died(died_early);
+                wrong_so_far = problem;
+            }
+            // the steps given to at_end_of_test, the last one first; each runs, whatever the one before did.
+            // One is taken at a time under the lock (a thread the test started may still give one); when none
+            // is left the steps are closed in the same hold of the lock, so none given later stays behind
+            // for the next test
+            more : bool = true;
+            while(more) {
+                next_step : test_step? = null;
+                lock(end_steps) {
+                    if(end_steps.size() == 0) {
+                        steps_closed = true;
+                        more = false;
+                    } else {
+                        next_step = end_steps.last();
+                        end_steps.pop_last();
+                    }
+                }
+                if(next_step == null) { continue; }
+                step : test_step = next_step!!;
+                try {
+                    step.run();
+                } catch(late: throwable) {
+                    if(went_wrong == 0) {
+                        went_wrong = 1;
+                        if(left_out == 1) { problem = "the test was skipped (" + why_left_out + "), but a step at its end failed:\n" + problem_of(late); }
+                        else { problem = "the test itself passed, but a step at its end failed:\n" + problem_of(late); }
+                    } else {
+                        problem = problem + "\n\nand then a step at the end of the test failed too:\n" + problem_of(late);
+                    }
+                    wrong_so_far = problem;
+                }
+            }
+            wrong_so_far = "";
+            // a coroutine the test started ended with an exception nobody caught: that is the test's failure
+            died : list<throwable> = coroutine_exceptions.release();
+            if(died.size() > 0 && went_wrong == 0 && left_out == 0) {
+                went_wrong = 1;
+                problem = coroutine_died(died);
+            }
+            test_delays.let_go();                   // delays still waiting on the test's clock end with the test
         }
         inside_test = 0;
         replacements.clear();                   // the stand-ins a test provided end with it (mock.sharp)
@@ -481,13 +893,17 @@ stable class test_run {
 
     // ------------------------------------------------------------ reporting for an editor
 
-    /** the names `-test-only` gave, read once */
-    private static def read_only_names() {
+    /**
+     * What the program was started with, read once: the names `-test-only`
+     * gave, and `-only-failures` (say nothing about the tests that pass).
+     */
+    private static def read_arguments() {
         if(only_read == 1) { return; }
         only_read = 1;
         given : string[] = program_arguments();
-        for(i : _int64 = 0; i + 1 < sizeof(given); i++) {
-            if(given[i] == "-test-only") { only.add(given[i + 1]); }
+        for(i : _int64 = 0; i < sizeof(given); i++) {
+            if(given[i] == "-test-only" && i + 1 < sizeof(given)) { only.add(given[i + 1]); }
+            if(given[i] == "-only-failures") { quiet = 1; }
         }
     }
 
@@ -535,7 +951,7 @@ stable class test_run {
      *        only looked into
      */
     private static def group_wanted(full: string) : _int64 {
-        read_only_names();
+        read_arguments();
         if(only.size() == 0) { return 1; }
 
         wanted : _int64 = 2;
@@ -562,7 +978,7 @@ stable class test_run {
 
     /** is this test of the group `full` (the open group) to be run? */
     private static def test_wanted(full: string, test: string) : bool {
-        read_only_names();
+        read_arguments();
         if(only.size() == 0) { return true; }
 
         wanted : bool = levels.last().wanted == 1;                      // its group, or a group around it, was named
@@ -731,11 +1147,12 @@ stable class test_run {
     }
 
     /**
-     * Where the tests(...) or test(...) being started is written, for the editor
-     * to jump to: ` locationHint='sharp://<file>:<line>'`, or "" when not known.
-     * (Found the way a failure's place is: an exception thrown here remembers
-     * the calls that led to it, and the deepest one in the program's own files
-     * is the line that says tests(...) or test(...).)
+     * Where the group or test being started is written, for the editor to
+     * jump to: ` locationHint='sharp://<file>:<line>'`, or "" when not known.
+     * For one the compiler did not place (test_run.group / one without a file
+     * and line: a library's own word, made as the program runs). Found the way a failure's place
+     * is: an exception thrown here remembers the calls that led to it, and the
+     * deepest one in the program's own files is the line that started it.
      */
     private static def written_at() : string {
         try {
@@ -746,6 +1163,11 @@ stable class test_run {
             }
         }
         return "";
+    }
+
+    /** the same, for a place the caller knows: no stack trace is needed */
+    private static def location_hint(file: string, line: _int64) : string {
+        return " locationHint='sharp://" + escaped(file) + ":" + line + "'";
     }
 
     /**
@@ -795,7 +1217,7 @@ stable class test_run {
      * object that was null, a cast that failed): then the class stands alone.
      *
      * THE CALLS ARE THE TEST'S. What led to the test's own lines - the
-     * program's start, `tests(...)`, this framework running the test - is
+     * program's start, the group around it, this framework running the test - is
      * the same for every test and says nothing about the mistake, so it is
      * left off the front. And when the exception was thrown INSIDE this
      * framework - a `verify { }` block that called no mock - its own calls
@@ -811,6 +1233,13 @@ stable class test_run {
         words = words + "\n\n" + class_name_of(thrown);
         if(said.size() > 0) { words = words + ": " + said; }
         return words;
+    }
+
+    /** the failure of a test whose coroutines died with exceptions nobody caught (`died`: at least one) */
+    private static def coroutine_died(died: list<throwable>) : string {
+        words : string = "a coroutine this test started ended with an exception that nobody caught";
+        if(died.size() > 1) { words = words + " (the first of " + died.size() + ")"; }
+        return words + ":\n" + unexpected(died.at(0));
     }
 
     /**
@@ -983,7 +1412,43 @@ stable class test_run {
         return words.substring(from, to);
     }
 
-    // ------------------------------------------------------------ the end
+    // ------------------------------------------------------------ the start and the end
+
+    /**
+     * Before the first group: read what the program was started with
+     * (-test-only, -ide-tests, -only-failures). A tests program whose entry
+     * the compiler writes calls this first and `finish` last.
+     */
+    static def start() {
+        read_arguments();
+        to_editor();
+    }
+
+    /**
+     * Print the summary, then one more last line that a script can look for,
+     * and end the program - exit code 0 when every test passed, 1 when any
+     * failed (or a -test-only name fit nothing):
+     *
+     *      RESULT PASS <name> (<n> tests)
+     *      RESULT FAIL <name> (<k> of <n> tests failed)
+     *      RESULT FAIL <name> (<n> tests run, none failed: a -test-only name fit no group or test, or several)
+     *
+     * (A -test-only name that fit nothing fails the run, but it is no test: it is
+     * said apart, so that the count of failed tests is never more than the tests run.)
+     */
+    static def finish(name: string) {
+        wrong : _int64 = summary();
+        total : _int64 = count();
+        if(wrong > 0) {
+            said : string = "" + failed + " of " + total + " tests failed";
+            if(failed == 0) { said = "" + total + " tests run, none failed"; }
+            if(wrong > failed) { said = said + ": a -test-only name fit no group or test, or several"; }
+            println("RESULT FAIL " + name + " (" + said + ")");
+            exit(new int(1));
+        }
+        println("RESULT PASS " + name + " (" + total + " tests)");
+        exit(new int(0));
+    }
 
     /** how many tests ran so far, passed and failed together */
     static def count() : _int64 {
@@ -1000,9 +1465,9 @@ stable class test_run {
         return skipped;
     }
 
-    /** print the summary. Gives how many tests failed (and -test-only names that fit nothing). */
-    static def summary() : _int64 {
-        read_only_names();                          // (when no group ever asked)
+    /** print the summary (for `finish`). Gives how many tests failed (and -test-only names that fit nothing). */
+    private static def summary() : _int64 {
+        read_arguments();                          // (when no group ever asked)
         println("");
         missing : string = names_not_met();
         wrong_names : _int64 = 0;
@@ -1050,11 +1515,21 @@ stable class test_run {
     }
 }
 
-/** one open group: the before_each and after_each blocks written in it */
+/** one open group: the before_each, after_each, before_all and after_all blocks written in it */
 local stable class test_group {
     before : list<test_step> = new list<test_step>();
     after : list<test_step> = new list<test_step>();
+    before_all : list<test_step> = new list<test_step>();
+    after_all : list<test_step> = new list<test_step>();
+    before_all_state : _int64 = 0;  // 0 not run yet, 1 ran, 2 threw, 3 skip_test (nothing under the group runs after 2 or 3)
+    before_all_skip : string = "";  // the words of that skip_test
+    lines_ended : _int64 = 0;       // 1: its lines were cut short (a throw or skip_test): no group opened after that under it runs
+    lines_done : _int64 = 0;        // 1: its lines have run (to the end or cut short)
+    after_parent_lines : _int64 = 0;    // 1: opened after the lines of the group around it were done (a group of another file)
+    tests_ran : _int64 = 0;         // tests under it (in groups inside it too) that were run
+    test_names : hash_map<string, _int64> = new hash_map<string, _int64>();    // the names of its own tests that ran
     name : string = "";             // its own name, without the groups around it
+    full : string = "";             // its full name, with the groups around it: "shop.basket"
     place : string = "";            // for an editor: where it is written (` locationHint='...'`), taken when it started
     announced : _int64 = 0;         // 1: it was said that the group started (0: only looked into so far, -test-only)
     wanted : _int64 = 1;            // 1: all of it runs; 2: only looked into for what -test-only named (group_wanted)
@@ -1084,26 +1559,9 @@ stable class test_skipped base exception {
 }
 
 // ============================================================================ the words
-
-/** a group of tests that belong together */
-def tests(name: string, body: ()()) {
-    test_run.group(name, body);
-}
-
-/** one test: one thing the code should do, said as a sentence */
-def test(name: string, body: ()()) {
-    test_run.one(name, body);
-}
-
-/**
- * Print only the tests that fail, and the summary - not a line for every test
- * that passed. For a program with thousands of small tests (checks made in a
- * loop), where the passing lines would bury the one that matters. Call it
- * before the first tests(...).
- */
-def show_only_failures() {
-    test_run.only_failures();
-}
+//
+// (`tests "g" { }`, `test "t" { }` and the set-up words are declarations, which the compiler turns
+// into calls of test_run above; what a test says inside its block are these functions)
 
 /**
  * Leave the test here: it is counted as SKIPPED - not passed, not failed - and
@@ -1111,57 +1569,15 @@ def show_only_failures() {
  * (another system, something not built yet) and should stay visible instead of
  * being deleted or commented out:
  *
- *      test("the tray icon follows the theme") {
+ *      test "the tray icon follows the theme" {
  *          if(!on_windows()) { skip_test("only Windows has a tray"); }
  *          ...
- *      };
+ *      }
  *
  * Written among the lines of a group, it skips the rest of that group.
  */
 def skip_test(why: string) {
     throw new test_skipped(why);
-}
-
-/** run this before every test of the group - and of the groups inside it */
-def before_each(step: ()()) {
-    test_run.add_before(step);
-}
-
-/** run this after every test of the group and of the groups inside it, also when the test failed */
-def after_each(step: ()()) {
-    test_run.add_after(step);
-}
-
-/**
- * Print the summary and end the program: exit code 0 when every test passed,
- * 1 when any failed. The last line of a test program's main.
- */
-def finish_tests() {
-    if(test_run.summary() > 0) {
-        exit(new int(1));
-    }
-    exit(new int(0));
-}
-
-/**
- * The same, and one more last line that a script can look for - the form the
- * Sharp test suite's tools have always read:
- *
- *      RESULT PASS <name> (<n> tests)
- *      RESULT FAIL <name> (<k> of <n> tests failed)
- *
- * For a test program that is run by a script which decides by that line
- * rather than by the exit code.
- */
-def finish_tests(name: string) {
-    failed : _int64 = test_run.summary();
-    total : _int64 = test_run.count();
-    if(failed > 0) {
-        println("RESULT FAIL " + name + " (" + failed + " of " + total + " tests failed)");
-        exit(new int(1));
-    }
-    println("RESULT PASS " + name + " (" + total + " tests)");
-    exit(new int(0));
 }
 
 /**

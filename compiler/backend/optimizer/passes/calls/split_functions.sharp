@@ -136,6 +136,8 @@ def may_be_split(function: function_layout) : _int64 {
     if(function.made_from != MADE_FROM_BODY) { return 0; }
     if(function.kind != FUNCTION_NORMAL && function.kind != FUNCTION_OPERATOR) { return 0; }
     if(function.of.takes_record != 0 || function.of.closure != null || function.of.is_lambda == 1) { return 0; }
+    // (tests written as declarations and their entry keep their frames whole: inline_calls.sharp, can_be_inlined)
+    if(function.of.is_test_declaration == 1 || function.of.is_tests_entry == 1) { return 0; }
     code : ir_function = function.ir!!;
     if(code.tries.size() > 0 || !can_be_optimized(code)) { return 0; }
     if(code.instructions.size() > MAX_SPLIT_INSTRUCTIONS) { return 0; }

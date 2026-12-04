@@ -79,77 +79,75 @@ class office {
     inject closes : seal;
 }
 
-def replaceables_tests() {
-    tests("replaceables") {
-        test("a class and a class below it: the single of each has its own object") {
-            z := new zoo();
-            expect(z.pet.name()).should_be("dog");
-            expect(z.any.name()).should_be("animal");
-            expect_false(z.any is dog);
-        };
-        test("two interfaces one class implements: each single runs its own definition") {
-            d := new desk();
-            expect(disk.made).should_be(2);
-            expect(d.source.read()).should_be("disk 1 read");
-            expect(d.target.write()).should_be("disk 2 write");
-        };
-        test("... and each keeps its one object") {
-            first := new desk();
-            second := new desk();
-            expect(disk.made).should_be(2);
-            expect(first.source == second.source);
-            expect(first.target == second.target);
-        };
-        test("a stand-in for one interface does not replace the other it happens to implement") {
-            provide<reader>() { return new fake_both("fake") as reader; };
-            d := new desk();
-            expect(d.source.read()).should_be("fake read");
-            expect(d.target.write()).should_be("disk 2 write");
-        };
-        test("... after the test both are the real ones again") {
-            d := new desk();
-            expect(d.source.read()).should_be("disk 1 read");
-            expect(d.target.write()).should_be("disk 2 write");
-        };
-        test("a stand-in for a class does not replace the single of the class above it") {
-            provide<dog>() { return new dog(); };
-            z := new zoo();
-            expect(z.pet.name()).should_be("dog");
-            expect(z.any.name()).should_be("animal");
-        };
-        test("the same in a factory: the stand-in is for the type it was provided for") {
-            provide<seal>() { return new blue_tool() as seal; };
-            o := new office();
-            expect(o.marks.ink()).should_be("red ink");
-            expect(o.closes.wax()).should_be("blue wax");
-        };
-        test("a stand-in for each of the two") {
-            provide<stamp>() { return new blue_tool() as stamp; };
-            provide<seal>() { return new blue_tool() as seal; };
-            o := new office();
-            expect(o.marks.ink()).should_be("blue ink");
-            expect(o.closes.wax()).should_be("blue wax");
-        };
-        test("a second stand-in for one type takes the place of the first") {
-            before : _int64 = replacements.count();
-            provide<reader>() { return new fake_both("first") as reader; };
-            provide<reader>() { return new fake_both("second") as reader; };
-            expect(new desk().source.read()).should_be("second read");
-            expect(replacements.count()).should_be(before + 1);
-        };
-        test("two named singles of one type are two objects, each made once") {    // (once: one object for both, the second definition never ran)
-            fast := get<runner>("fast");
-            slow := get<runner>("slow");
-            expect_true(fast != slow);
-            expect_true(get<runner>("fast") == fast);
-            expect_true(get<runner>("slow") == slow);
-            expect(runner.made).should_be(2);
-        };
-        test("... and nothing of it is left for the next test") {
-            o := new office();
-            expect(o.marks.ink()).should_be("red ink");
-            expect(o.closes.wax()).should_be("red wax");
-            expect(new desk().source.read()).should_be("disk 1 read");
-        };
-    };
+tests "suite.library.testing.replaceables" {
+    test "a class and a class below it: the single of each has its own object" {
+        z := new zoo();
+        expect(z.pet.name()).should_be("dog");
+        expect(z.any.name()).should_be("animal");
+        expect_false(z.any is dog);
+    }
+    test "two interfaces one class implements: each single runs its own definition" {
+        d := new desk();
+        expect(disk.made).should_be(2);
+        expect(d.source.read()).should_be("disk 1 read");
+        expect(d.target.write()).should_be("disk 2 write");
+    }
+    test "... and each keeps its one object" {
+        first := new desk();
+        second := new desk();
+        expect(disk.made).should_be(2);
+        expect(first.source == second.source);
+        expect(first.target == second.target);
+    }
+    test "a stand-in for one interface does not replace the other it happens to implement" {
+        provide<reader>() { return new fake_both("fake") as reader; };
+        d := new desk();
+        expect(d.source.read()).should_be("fake read");
+        expect(d.target.write()).should_be("disk 2 write");
+    }
+    test "... after the test both are the real ones again" {
+        d := new desk();
+        expect(d.source.read()).should_be("disk 1 read");
+        expect(d.target.write()).should_be("disk 2 write");
+    }
+    test "a stand-in for a class does not replace the single of the class above it" {
+        provide<dog>() { return new dog(); };
+        z := new zoo();
+        expect(z.pet.name()).should_be("dog");
+        expect(z.any.name()).should_be("animal");
+    }
+    test "the same in a factory: the stand-in is for the type it was provided for" {
+        provide<seal>() { return new blue_tool() as seal; };
+        o := new office();
+        expect(o.marks.ink()).should_be("red ink");
+        expect(o.closes.wax()).should_be("blue wax");
+    }
+    test "a stand-in for each of the two" {
+        provide<stamp>() { return new blue_tool() as stamp; };
+        provide<seal>() { return new blue_tool() as seal; };
+        o := new office();
+        expect(o.marks.ink()).should_be("blue ink");
+        expect(o.closes.wax()).should_be("blue wax");
+    }
+    test "a second stand-in for one type takes the place of the first" {
+        before : _int64 = replacements.count();
+        provide<reader>() { return new fake_both("first") as reader; };
+        provide<reader>() { return new fake_both("second") as reader; };
+        expect(new desk().source.read()).should_be("second read");
+        expect(replacements.count()).should_be(before + 1);
+    }
+    test "two named singles of one type are two objects, each made once" {    // (once: one object for both, the second definition never ran)
+        fast := get<runner>("fast");
+        slow := get<runner>("slow");
+        expect_true(fast != slow);
+        expect_true(get<runner>("fast") == fast);
+        expect_true(get<runner>("slow") == slow);
+        expect(runner.made).should_be(2);
+    }
+    test "... and nothing of it is left for the next test" {
+        o := new office();
+        expect(o.marks.ink()).should_be("red ink");
+        expect(o.closes.wax()).should_be("red wax");
+        expect(new desk().source.read()).should_be("disk 1 read");
+    }
 }

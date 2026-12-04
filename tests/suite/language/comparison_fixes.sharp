@@ -17,20 +17,18 @@ import ( std.testing )
 
 def same(a: decimal, b: decimal): decimal { return a == b; }
 
-def comparison_fixes_tests() {
-    tests("comparison_fixes") {
-        x : decimal;
-        y : decimal;
-        z : decimal;
-        before_each {
-            x = 0.1;
-            y = 0.2;
-            z = 0.3;
-        };
+tests "suite.language.comparison_fixes" {
+    x : decimal;
+    y : decimal;
+    z : decimal;
+    before_each {
+        x = 0.1;
+        y = 0.2;
+        z = 0.3;
+    }
 
-        test("x + y == z (variables)") { expect_false(x + y == z); };
-        test("same(x + y, z)") { expect(same(x + y, z)).should_be(0); };
-        test("0.1 + 0.2 == 0.3 (literals)") { expect_false(0.1 + 0.2 == 0.3); };
-        test("0.1 + 0.2 != 0.3 (literals)") { expect(0.1 + 0.2 != 0.3); };
-    };
+    test "x + y == z (variables)" { expect_false(x + y == z); }
+    test "same(x + y, z)" { expect(same(x + y, z)).should_be(0); }
+    test "0.1 + 0.2 == 0.3 (literals)" { expect_false(0.1 + 0.2 == 0.3); }
+    test "0.1 + 0.2 != 0.3 (literals)" { expect(0.1 + 0.2 != 0.3); }
 }

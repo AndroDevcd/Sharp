@@ -41,27 +41,25 @@ def sum_while_shrinking(numbers: _int64[]) : _int64 {
     return total;
 }
 
-def grown_inline_tests() {
-    tests("grown_inline") {
-        test("a bag that grows by realloc keeps all forty it was given") {
-            b := new bag();
-            rooms := "";
-            for(i : _int64 = 0; i < 40; i++) {
-                b.add(i);
-                if(i % 8 == 7) { rooms = rooms + b.room() + " "; }
-            }
-            expect(b.size()).named("forty were added").should_be(40);
-            expect(rooms).named("the room grew each time it ran out").should_be("8 16 26 36 42 ");
-            total : _int64 = 0;
-            for(i : _int64 = 0; i < b.size(); i++) { total += b.at(i); }
-            expect(total).named("every element is there").should_be(780);
-        };
+tests "suite.arrays.grown_inline" {
+    test "a bag that grows by realloc keeps all forty it was given" {
+        b := new bag();
+        rooms := "";
+        for(i : _int64 = 0; i < 40; i++) {
+            b.add(i);
+            if(i % 8 == 7) { rooms = rooms + b.room() + " "; }
+        }
+        expect(b.size()).named("forty were added").should_be(40);
+        expect(rooms).named("the room grew each time it ran out").should_be("8 16 26 36 42 ");
+        total : _int64 = 0;
+        for(i : _int64 = 0; i < b.size(); i++) { total += b.at(i); }
+        expect(total).named("every element is there").should_be(780);
+    }
 
-        test("a loop over an array that gets shorter stops at its new end") {
-            numbers := new _int64[10];
-            for(i : _int64 = 0; i < 10; i++) { numbers[i] = i + 1; }
-            expect(sum_while_shrinking(numbers)).named("the sum").should_be(10);
-            expect(sizeof(numbers)).named("the array is the shorter one").should_be(4);
-        };
-    };
+    test "a loop over an array that gets shorter stops at its new end" {
+        numbers := new _int64[10];
+        for(i : _int64 = 0; i < 10; i++) { numbers[i] = i + 1; }
+        expect(sum_while_shrinking(numbers)).named("the sum").should_be(10);
+        expect(sizeof(numbers)).named("the array is the shorter one").should_be(4);
+    }
 }

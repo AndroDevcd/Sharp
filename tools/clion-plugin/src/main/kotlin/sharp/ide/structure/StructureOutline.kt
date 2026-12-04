@@ -55,6 +55,23 @@ object StructureOutline {
         return top.sortedBy { it.offset }
     }
 
+    /**
+     * The groups and tests the file declares, by their FULL names, as the tree they make - read from the
+     * text now (sharp.ide.testing.SharpTestTargets), not from the index:
+     *
+     *       basket
+     *           basket > a new basket is empty
+     *           basket.three_things
+     *               basket.three_things > the total is their sum
+     *       basket_tests                                 <- the file's loose tests
+     *           basket_tests > prices are never negative
+     */
+    fun testsOf(text: CharSequence, fileName: String): List<OutlineNode> {
+        fun node(row: sharp.ide.testing.TestOutline): OutlineNode =
+            OutlineNode(row.label, if (row.isGroup) "group" else "test", row.offset, row.children.map { node(it) })
+        return sharp.ide.testing.SharpTestTargets.scan(text, fileName).outline.map { node(it) }
+    }
+
     private fun node(view: FileView, c: ClassInfo): OutlineNode? {
         val offset = view.toCurrent(c.at.from) ?: return null
         val members = ArrayList<OutlineNode>()

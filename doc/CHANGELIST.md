@@ -54,6 +54,28 @@ not know the language: what can be done now, or what behaves differently.
           of `find` fit equally well)
         * `std.reflect`: `functions()` of a class no longer lists the functions the optimizer
           adds with `-O` (`move$rare`, `scale$value`)
+        * `std.testing`: two tests with the same name in one group are no longer both counted: the
+          second one fails ("a second test called `<name>` in `<group>`: each test needs a name of
+          its own") and does not run - names made as the program runs (in a loop) included
+        * `std.testing`: a test program started with `-only-failures` prints only the tests that
+          fail, and the summary
+        * `std.testing` runs the tests written as declarations (below, under The compiler): groups
+          that are opened, run and closed by their file and line, and set-up that runs once for a
+          group (`before_all`, `after_all`)
+        * `std.testing`: a word used where it does not work says so in the words of the
+          declarations: "`mock<...>()` only works inside a `tests "..." { }` group", "`provide<...>()
+          { ... }` only works inside a `test "..." { }`", and a group's name that is not one word is
+          answered with `tests "a_view_model"`
+        * The documentation of `std.testing`, `std.guikit.testing`, the mocks and the stand-ins shows
+          tests written as declarations (`tests "x" { test "y" { } }`, built with `-tests`), and a
+          UI test that is watched is told to call `watch_ui_tests()` in a group's `before_all`
+        * `std.testing`: `test_run.at_end_of_test { ... }` runs a step when the running test ends,
+          passed, failed or skipped - after its `after_each`, before its result is said, the last
+          one given first; a step that fails fails the test. `test_run.test_name()` and
+          `test_run.failure_so_far()` tell it which test it is and what went wrong
+        * `std.guikit.testing`: the screen `set_content` puts up belongs to the test: when the test
+          ends, passed or failed, the screen is closed and every timer stopped, and a watched
+          test's window is titled with the test's name
 
     # The language
         * A list, or any generic class, of a type that may be null (`list<part?>`) now compiles
@@ -81,8 +103,41 @@ not know the language: what can be done now, or what behaves differently.
           function, and only the rare path is still a call. A call that takes the common path costs
           nothing; one that takes the rare path costs the one call it always did. The Brainfuck
           benchmark runs mandel.b in 21.5 s instead of 52.5 s. `-nfunction-splitting` turns it off
+        * Tests can be written as declarations - `tests "basket" { }`, `test "a new basket is
+          empty" { }`, and `before_each { }` / `after_each` / `before_all` / `after_all` in a group -
+          in any file, with no `main`. `sharpc -P app -tests` (or
+          `sharpc -tests a.sharp b.sharp -o t` for files without a project) runs every one of them
+          in a fixed order: the files by their paths, a group's own block, then the groups of other
+          files that name it as their parent (`tests "ui.login"`), with the parent's set-up around
+          them. Any other build leaves them out, so a program file may hold its tests beside its
+          `main`. The compiler says at once when a declaration stands where it cannot (in a
+          function, in an `if`, a test in a test), when a group's name is not one word, when a
+          test's name is empty or has a space at an end, when a name is given twice - in one group,
+          or for two groups anywhere in the build - when a parent group is declared nowhere, and
+          when a `;` follows the `}`. Tests in a project's `src/` run with a warning that they
+          belong in `tests/`; a `main` in the tests folder is not called, with a warning. A program
+          built without `-tests` that has only tests and no `main` - or whose tests are all in its
+          tests folder - is told to build them with `-tests`. The editor's check
+          (`-ide`) reads them too, with the tests folder. `test`, `tests` and the set-up words are
+          not reserved: functions and variables with those names keep working. sdb, the debugger,
+          opens a tests build at the start of the tests. A library's tests are never built into a
+          program's tests, the mocks they ask for included. With `-test-only`, a group in another file that names a parent runs its own
+          lines after the parent's `before_all` also when something else was named, so they can read
+          what it set up; the last line of a run whose `-test-only` name fit nothing says so apart
+          from the count of failed tests
+        * A coverage report (`-coverage`) leaves out every line of test code - the tests, and the
+          helpers of a test file - also in a file that holds the program and its tests together,
+          where only the program's lines are counted, and in such a file that only other such files
+          use
+        * A coverage report counts a file that imports std.testing and holds a `main` as the
+          program's, with or without tests beside the `main`
+        * `sharpc --new-project` makes its first test as a declaration, `tests "hello_world" { }`
+          in `tests/main_tests.sharp`, with no `main`; `sharpc --h` says that `-tests` builds the
+          declared tests of a project or of the files named
 
     # The virtual machine
+        * Programs are written in file version 7: each function says whether it is test code, which
+          a coverage report leaves out. The VM reads version 7 only
         * The compiled machine code keeps a function's busiest local numbers in the processor's
           registers and writes them to memory only when something else may look at them (a call, an
           exception, the thread being switched). Programs run about 13% faster on average, number
@@ -96,6 +151,50 @@ not know the language: what can be done now, or what behaves differently.
         * A stack trace names a function the optimizer made from one of the program's own (the
           rare path of a split function, the twins of native returns) by the program's name for it:
           `tape.move()`, not `tape.move$rare()`. Its file and lines were already the function's
+
+    # Tools
+        * The language's own test suite (tests/suite, about 11,400 tests) is written as test
+          declarations and built as a tests build: each folder's `entry.sharp` declares the folder's
+          group, and a file's group names it as its parent, so a new file needs no list to be added
+          to. The tests that need a process of their own (tests/suite/isolated) are programs of
+          their own, built beside the suite with the same compiler and options - a file whose tests
+          start a child is built twice, as those tests and as the child. `bash test.sh suite` builds
+          it the way every other test script does
+        * The examples (examples/testing, examples/gui/ui_tests), sdb's own tests, GETTING_STARTED,
+          the README, the GUI guide and the site show and use tests written as declarations, built
+          with `-tests`. `examples/testing/mock_checks` is also built as a program: its `main`
+          checks that the mock words are refused outside a group. sdb's tests stop at a breakpoint
+          on a program line and on a test line of a file that holds both, and at a loose test by
+          the name of its function (`break test@till_mixed@24`)
+        * The editor's files (`-ide`) list every group and test written as a declaration by its
+          full name, with its file and place (`tests` in declarations.json)
+
+    # CLion plugin (0.5.14)
+        * Tests written as declarations: `tests "group" { }`, `test "name" { }` and the set-up words
+          (`before_each { }` ...) are coloured as words of the language; a green arrow stands beside
+          every group and test of any file of the program that declares them, and on the module's
+          name for all the tests of the file. A group runs by its full name (`ui.login`); a file's
+          loose tests by the file's name. A plain folder (no settings.json) runs its tests too
+        * Help with group names: typing `tests "ui.` lists every group of the program whose name
+          starts so, each with its file - a group to put the new one inside (`ui.` is written),
+          and the names inside groups struck out as taken; a name that is already taken, or a parent that is declared
+          nowhere, is marked as it is typed (Alt+Enter: go to the other one, change to the closest
+          name, or create `tests "ui" { }` in a new file of the tests folder); Ctrl+click on `ui` in
+          `"ui.login"` goes to the group `ui`; a group has an arrow to its groups in other files
+        * The Structure view lists a file's groups and tests by their full names, and Go to Symbol
+          finds every group and test of the program
+        * Completion offers `tests` and `test` where a declaration may stand (in any file, no import
+          needed), and the set-up words inside a group; new test files and a new project's first
+          test are written as declarations, a new test file's group named after what it tests
+          (`basket_tests.sharp`: `tests "basket"`)
+        * (0.5.15) Override completion, as in Android Studio: in a class body, the first letters of a
+          function the class can override list it (`override def now_ms() : _int64 {...}`, the
+          interface or class that declares it on the right) - what it owes first (no body in an
+          interface or in a class above it), then what it may write again; choosing one writes the
+          whole member with an empty body and the caret inside. Works after `def ` and `override `
+          too, keeping what is typed; what the class already writes is not offered. Where a member
+          starts, such a function is listed once, as the override (not also as a function to call)
+        * (0.5.15) New > Sharp File > UI Test writes a `test "..." { }` that calls `set_content`
 
     # Not compatible with 0.6.0
         * A class used as a map key or set element writes `override def hash_code() : _int64`.
@@ -117,6 +216,9 @@ not know the language: what can be done now, or what behaves differently.
         * `collection_functions.ordered_by_number` / `ordered_by_text` take `backwards: bool`
         * `int.max_value` and the other whole-number limits are whole numbers, so
           `int.max_value / 2` is 1073741823 (it was 1073741823.5)
+        * The call form of tests (`tests(...)`, `test(...)`, `before_each(...)`, `after_each(...)`,
+          `finish_tests()`, `show_only_failures()`) and `sharpc -testdir` are removed
+        * `ui_test(...)` is removed: a UI test is a `test "..." { }` that calls `set_content`
 
 ##### Version 0.6.0 (December 2, 2026)
     Everything since 0.5.14.

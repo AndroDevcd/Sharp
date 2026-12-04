@@ -301,7 +301,8 @@ internal class LineBreaks(private val text: FormatText) {
             if (chain.breakable.size >= 2 && chain.breakable.any { it.dot == i } && breakLinks(chain.breakable)) return true
         }
         val calls = here.filter { i ->
-            // (one word or one string between the brackets has nowhere to go: `test("a long name") {` stays)
+            // (one word or one string between the brackets has nowhere to go: `test_run.one("a long name") {` stays; a test
+            //  declaration, `test "a long name" {`, has no brackets at all - and no `;` after its `}`)
             text.match[i] in (i + 1)..last && text.nextCode(text.nextCode(i)) < text.match[i] &&
                 ((atoms[i].type == SharpTokenKinds.LPAREN && isCallParen(i)) || isListBracket(i))
         }

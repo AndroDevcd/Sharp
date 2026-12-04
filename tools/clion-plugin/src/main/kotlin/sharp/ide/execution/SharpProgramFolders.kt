@@ -80,6 +80,9 @@ object SharpProgramFolders {
         return folders
     }
 
+    /** Forget the program folders kept for a moment (the settings changed). */
+    fun forget(project: Project) = project.putUserData(KEPT, null)
+
     /** The folders the settings name by hand, made absolute; empty when the choice is automatic. */
     fun chosen(project: Project): List<String> {
         val base = ProgramFiles.normalise(project.basePath ?: "")
@@ -125,6 +128,17 @@ object SharpProgramFolders {
         }
         return file.parent?.let { ProgramFiles.normalise(it.path) }
     }
+
+    /**
+     * The folders a plain folder's TESTS build leaves out (`sharpc -tests <files>`): the
+     * plugin's list without `tests` - that is on it so that a folder of broken samples is not checked as
+     * code, but the folder where tests belong is part of a tests build, as a project's tests folder is
+     * (SharpProjectSettings.programSettings). The gutter, the group help and the run agree on it.
+     */
+    fun excludedInATestsBuild(excluded: List<String>): List<String> = excluded.filter { it != TESTS_FOLDER }
+
+    /** The standard name of the folder that holds a program's tests (a project's "tests_folder" when it names none). */
+    const val TESTS_FOLDER = "tests"
 
     private fun relativeToProject(project: Project, path: String): String {
         val base = ProgramFiles.normalise(project.basePath ?: "")
@@ -205,7 +219,8 @@ class NewSharpProjectAction : AnAction() {
                     // ... and its first test, which the gutter's arrow beside it runs
                     if (folder.findChild("tests") == null) {
                         val tests = folder.createChildDirectory(this, "tests")
-                        VfsUtil.saveText(tests.createChildData(this, "main_tests.sharp"), SharpProjectFiles.newTestsText())
+                        VfsUtil.saveText(tests.createChildData(this, "main_tests.sharp"),
+                            SharpProjectFiles.newTestsText())
                     }
                 }
             }

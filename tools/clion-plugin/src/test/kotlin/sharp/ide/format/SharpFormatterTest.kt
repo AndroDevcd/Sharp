@@ -151,7 +151,7 @@ class SharpFormatterTest {
         def f() {
             if(found < least) { least = found; best = i; }
             run({ p: path -> p.to(0, 1); p.to(1, 1); });
-            tests("a") { test("one") { x(); } test("two") { y(); } }
+            group("a") { item("one") { x(); } item("two") { y(); } }
             if(a) { x(); } else { y(); }
         }
         """,
@@ -169,9 +169,9 @@ class SharpFormatterTest {
                 p.to(0, 1);
                 p.to(1, 1);
             });
-            tests("a") {
-                test("one") { x(); }
-                test("two") { y(); }
+            group("a") {
+                item("one") { x(); }
+                item("two") { y(); }
             }
             if(a) { x(); } else { y(); }
         }
@@ -449,10 +449,49 @@ class SharpFormatterTest {
     fun aLongLineWithNoPlaceToBreakIsLeft() = same(
         """
         def f() {
-            test("a name that is long: the base constructor that was chosen runs between the inits and its work is seen") {
+            check("a name that is long: the base constructor that was chosen runs between the inits and its work is seen") {
                 x();
             }
             words := "written `" + name_at(context, declared) + " := " + untyped + ";` the variable would get its type from it";
+        }
+        """,
+    )
+
+    // ---------------------------------------------------------------- tests written as declarations
+
+    @Test
+    fun testDeclarationsAreBlocksWithoutASemicolon() = check(
+        """
+        tests "basket" { b : basket; before_each { b = new basket(); } test "is empty" { expect(b.count() == 0); } tests "three" { test "sum" { x(); y(); } } }
+        test "loose" { z(); }
+        """,
+        """
+        tests "basket" {
+            b : basket;
+            before_each { b = new basket(); }
+            test "is empty" { expect(b.count() == 0); }
+            tests "three" {
+                test "sum" {
+                    x();
+                    y();
+                }
+            }
+        }
+        test "loose" { z(); }
+        """,
+    )
+
+    @Test
+    fun aTestDeclarationWithALongNameIsLeftAndItsBlockIndented() = same(
+        """
+        tests "ui.login" {
+            test "a name that is long: the base constructor that was chosen runs between the inits and its work is seen" {
+                x();
+            }
+
+            test_run.one("a test a library makes as the program runs, with a long name of its own") {
+                x();
+            };
         }
         """,
     )

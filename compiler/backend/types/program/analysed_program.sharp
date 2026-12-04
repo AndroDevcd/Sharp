@@ -97,6 +97,10 @@ class analysed_program {
     reached_fields : list<sharp_field>;         // fields and globals
     reached_for_runtime : _int64 = 0;           // how many of `required_classes` nothing in the program led to
 
+    // per source file: 1 a test file, 0 not (finalizer/layout/kept.sharp, is_test_file - asked once per file)
+    test_file_answers : name_table<numbered_answer> = new name_table<numbered_answer>();
+    test_files_settled : _int64 = 0;        // 1: test_file_answers holds every file of the program (all are settled together)
+
     errors : _int64 = 0;                    // errors of the whole build AFTER the warning switches (-werror makes
     warnings : _int64 = 0;                  // warnings errors, -w drops them): code generation runs only when errors is 0
 
@@ -110,6 +114,15 @@ class analysed_program {
         reached_functions = new list<sharp_function>();
         reached_classes = new list<sharp_class>();
         reached_fields = new list<sharp_field>();
+    }
+}
+
+/** a number kept in a name_table (which holds objects): one answer per name */
+class numbered_answer {
+    value : _int64;
+
+    numbered_answer(value: _int64) {
+        self->value = value;
     }
 }
 

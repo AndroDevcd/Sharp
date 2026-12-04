@@ -42,20 +42,18 @@ class holder<T> {
     }
 }
 
-def isolated_and_nested_tests() {
-    tests("isolated_and_nested") {
-        // ---- bug 1: the local `one` and the class's field `one` live side by side
-        test("the field of the generic class and the local of the same name") {
-            one := new box<decimal>(1);
-            h := new holder<decimal>(5);
-            expect(h.one).named("the field of the generic class").should_be(5);
-            expect(one.take()).named("the local of the same name").should_be(1);
-        };
+tests "suite.generics.isolated_and_nested" {
+    // ---- bug 1: the local `one` and the class's field `one` live side by side
+    test "the field of the generic class and the local of the same name" {
+        one := new box<decimal>(1);
+        h := new holder<decimal>(5);
+        expect(h.one).named("the field of the generic class").should_be(5);
+        expect(one.take()).named("the local of the same name").should_be(1);
+    }
 
-        // ---- bug 2
-        test("box<box<var>>") {
-            nested := new box<box<decimal>>(new box<decimal>(3));
-            expect(nested.take().take()).should_be(3);
-        };
-    };
+    // ---- bug 2
+    test "box<box<var>>" {
+        nested := new box<box<decimal>>(new box<decimal>(3));
+        expect(nested.take().take()).should_be(3);
+    }
 }

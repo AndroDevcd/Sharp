@@ -49,7 +49,10 @@ std::vector<sharp_function*> functions_named(const string &name, bool &ambiguous
  */
 bool is_library_function(sharp_function *function);
 
-/** the program's own `main` functions: where a person's code starts (empty when none is found) */
+/**
+ * Where a person's code starts (empty when none is found): the program's own `main` functions - or,
+ * in a tests build, only the entry the compiler wrote (`test_run@entry`)
+ */
 std::vector<sharp_function*> main_functions();
 
 // ---- classes

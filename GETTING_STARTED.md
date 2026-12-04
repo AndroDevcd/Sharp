@@ -411,7 +411,7 @@ Each error also shows the line and says how to fix it.
 
 ## 7. Your first test
 
-Tests are an ordinary program that uses `std.testing`:
+Tests are declared: groups of tests, written with `std.testing`. There is no `main`:
 
 ```javascript
 mod app;
@@ -422,29 +422,25 @@ import (
 
 def add(a: decimal, b: decimal) : decimal { return a + b; }
 
-def main() {
-    tests("adding") {
-        test("two and two is four") {
-            expect(add(2, 2) == 4);
-        };
-        test("adding zero changes nothing") {
-            note("seven and zero", add(7, 0));
-            expect(add(7, 0)).should_be(7);
-        };
-    };
+tests "adding" {
+    test "two and two is four" {
+        expect(add(2, 2) == 4);
+    }
+    test "adding zero changes nothing" {
+        note("seven and zero", add(7, 0));
+        expect(add(7, 0)).should_be(7);
+    }
+}
 
-    tests("dividing") {
-        test("two whole numbers give a whole number") {
-            expect(7 / 2 == 3);
-        };
-    };
-
-    finish_tests();
+tests "dividing" {
+    test "two whole numbers give a whole number" {
+        expect(7 / 2 == 3);
+    }
 }
 ```
 
 ```
-sharpc add_tests.sharp -o add_tests
+sharpc -tests add_tests.sharp -o add_tests
 sharp add_tests
 ```
 
@@ -458,16 +454,21 @@ dividing
   ok    two whole numbers give a whole number
 
 all 3 tests passed
+RESULT PASS add (3 tests)
 ```
 
 | | |
 |---|---|
-| `tests("adding") { ... }` | a group of tests. Its name is one word. |
-| `test("...") { ... }` | one test |
+| `tests "adding" { ... }` | a group of tests. Its name is one word. |
+| `test "..." { ... }` | one test |
 | `expect(a == b);` | a check. `expect(value).should_be(...)` is another way to write one. |
 | `expect_throws<e>() { ... }` | the block must throw an exception of class `e` |
 | `note("words", value)` | a line under the test |
-| `finish_tests()` | prints the summary. The exit code is 0 only when every test passed. |
+| `before_each { ... }` | in a group: runs before each of its tests (`after_each`, `before_all`, `after_all` too) |
+
+`-tests` builds the tests: the compiler writes the start of the program. It runs every test,
+prints the summary, and ends with exit code 0 only when every test passed. A build without
+`-tests` leaves the tests out.
 
 A check that fails shows both sides:
 
@@ -495,7 +496,8 @@ all 1 tests passed
 A group inside a group is named with dots: `-test-only shop.basket`. The end of the name is
 enough: `-test-only basket`.
 
-In a project the tests live in the `tests` folder. `sharpc -p -tests -run` builds and runs them.
+In a project the tests live in the `tests` folder. `sharpc -p -tests -run` builds and runs them
+with the program's code.
 
 ## 8. Mocks and stand-ins
 
@@ -520,23 +522,20 @@ def report(out: printer) : string {
     return "out of paper";
 }
 
-def main() {
-    tests("report") {
-        test("the page is printed") {
-            out := mock<printer>();
-            given { out.print("sales"); }.returns(true);
+tests "report" {
+    test "the page is printed" {
+        out := mock<printer>();
+        given { out.print("sales"); }.returns(true);
 
-            expect(report(out)).should_be("printed");
-        };
+        expect(report(out)).should_be("printed");
+    }
 
-        test("the printer is out of paper") {
-            out := mock<printer>();             // print(...) answers false until told otherwise
+    test "the printer is out of paper" {
+        out := mock<printer>();             // print(...) answers false until told otherwise
 
-            expect(report(out)).should_be("out of paper");
-            verify { out.print("sales"); }.once();
-        };
-    };
-    finish_tests();
+        expect(report(out)).should_be("out of paper");
+        verify { out.print("sales"); }.once();
+    }
 }
 ```
 
@@ -587,24 +586,21 @@ component app {
     factory { new mailer() }
 }
 
-def main() {
-    tests("checkout") {
-        test("a sale that is paid sends a receipt") {
-            desk := subject<checkout>();                    // gateway and mail are mocks
-            given { desk.gateway.charge(30); }.returns(true);
+tests "checkout" {
+    test "a sale that is paid sends a receipt" {
+        desk := subject<checkout>();                    // gateway and mail are mocks
+        given { desk.gateway.charge(30); }.returns(true);
 
-            expect_true(desk.sell("ada", 30));
-            verify { desk.mail.receipt("ada", 30); }.once();
-        };
+        expect_true(desk.sell("ada", 30));
+        verify { desk.mail.receipt("ada", 30); }.once();
+    }
 
-        test("a payment that fails sends nothing") {
-            desk := subject<checkout>();                    // charge(...) answers false until told otherwise
+    test "a payment that fails sends nothing" {
+        desk := subject<checkout>();                    // charge(...) answers false until told otherwise
 
-            expect_false(desk.sell("ada", 30));
-            verify { desk.mail.receipt("ada", 30); }.never();
-        };
-    };
-    finish_tests();
+        expect_false(desk.sell("ada", 30));
+        verify { desk.mail.receipt("ada", 30); }.never();
+    }
 }
 ```
 
@@ -631,25 +627,22 @@ def write_diary(words: string) {
     new file("diary.txt").append_line("${date_time.now().year()}: $words");
 }
 
-def main() {
-    tests("diary") {
-        test("a line starts with the year") {
-            files := test_files();                  // every file lives in memory
-            test_time(1764547200000);               // the time stands still: 1 December 2025
+tests "diary" {
+    test "a line starts with the year" {
+        files := test_files();                  // every file lives in memory
+        test_time(1764547200000);               // the time stands still: 1 December 2025
 
-            write_diary("first snow");
+        write_diary("first snow");
 
-            expect(files.text("diary.txt")).should_be("2025: first snow\n");
-        };
+        expect(files.text("diary.txt")).should_be("2025: first snow\n");
+    }
 
-        test("a full disk") {
-            files := test_files();
-            files.fail_writes();
+    test "a full disk" {
+        files := test_files();
+        files.fail_writes();
 
-            expect_throws<io_exception>() { write_diary("lost"); };
-        };
-    };
-    finish_tests();
+        expect_throws<io_exception>() { write_diary("lost"); };
+    }
 }
 ```
 
@@ -713,27 +706,24 @@ mod shop_tests;
 
 import ( std.testing, shop )
 
-def main() {
-    tests("till") {
-        test("prices add up") {
-            t := new till();
-            t.add(4);
-            t.add(6);
-            expect(t.total == 10);
-        };
+tests "till" {
+    test "prices add up" {
+        t := new till();
+        t.add(4);
+        t.add(6);
+        expect(t.total == 10);
+    }
 
-        test("a discount comes off") {
-            t := new till();
-            t.add(200);
-            expect(t.discounted(10) == 180);
-        };
-    };
-    finish_tests();
+    test "a discount comes off" {
+        t := new till();
+        t.add(200);
+        expect(t.discounted(10) == 180);
+    }
 }
 ```
 
 ```
-sharpc till.sharp till_tests.sharp -o till_tests -coverage
+sharpc -tests till.sharp till_tests.sharp -o till_tests -coverage
 ```
 
 ```

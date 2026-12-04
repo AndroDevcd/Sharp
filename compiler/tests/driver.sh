@@ -61,9 +61,20 @@
 #  21. a module that is missing because `-ignoredir` left its file out: the E0303 says which file
 #      declares it and that it was left out (left_out_modules.sharp)
 #  22. THE TESTS OF A PROJECT (project.sharp): the `tests` folder is left out of the program;
-#      `-tests` builds program and tests together as <output>_tests and starts at the tests' main,
-#      which may call the program's own main; "tests_folder" names another folder; -tests without
-#      a tests folder, or without a project, is refused; -testdir does the same for listed files
+#      `-tests` builds program and tests together as <output>_tests and starts at the entry the
+#      compiler writes - a test may call the program's own main, a main in the tests folder is not
+#      called (W1046, two of them are no E0930); "tests_folder" names another folder; -tests with
+#      nothing to run is E0933, also when the tests folder holds a main
+#  22b. TESTS WRITTEN AS DECLARATIONS (`tests "g" { }`, backend/compiler/testing): a project's groups in
+#      several files run in the fixed order, a parent's set-up around its children; loose tests are
+#      the file's group; test_run.group inside a declared group; W1046 for a tests-folder main and
+#      none for the program's; the functions are in the tests' executable and not in the program's;
+#      two builds are the same bytes; -test-only of a child runs its parent's set-up first; -tests of
+#      files named; a failure's place is the same with -O; an editor's place of a group is the file a
+#      trace names; W1047 for tests in src/; E0975's note when a normal build left tests out; E0934;
+#      a library's tests ask for no mocks; two loose tests on one line; a group called `entry`;
+#      -test-only of a sibling of a child that reads its parent's set-up; the last line when a
+#      -test-only name fits nothing; E0941's words for a file's group; E0975 for a left-out tests folder
 #  23. A LIBRARY'S MAIN is never where the program starts (main_function.sharp): a program built
 #      with another program as a library starts at its own main, also when both are the same
 #      function of `mod main`; the library's code still calls the library's; none of its own: E0931
@@ -332,50 +343,334 @@ printf 'mod main;
 def price(count: _int64) : _int64 { return count * 3; }
 def main() { println("the program"); }
 ' > market/src/main.sharp
-printf 'mod market_tests;
-import (main)
-def main() { println("the tests: " + price(2)); main#main(); }
-' > market/tests/price_tests.sharp
+cat > market/tests/price_tests.sharp <<'EOF'
+mod market_tests;
+import ( std.testing, main )
+tests "prices" {
+    test "two cost six" { println("the tests: " + price(2)); main#main(); expect(price(2) == 6); }
+    test "none cost nothing" { expect(price(0) == 0); }
+}
+EOF
 compile project_program.txt -P market
 if [ -f market/build/outputs/market ] && [ "$("$SHARP" market/build/outputs/market 2>&1 | head -1)" = "the program" ]; then pass; else fail "project_program" "the program of a project with a tests folder was not built, or is not the program:" "$(tail -3 project_program.txt)"; fi
+# the tests' build starts at the entry the compiler writes (not at the program's main, which a test may call)
 compile project_tests.txt -P market -tests
-if [ -f market/build/outputs/market_tests ] && [ "$("$SHARP" market/build/outputs/market_tests 2>&1 | tr '\n' '|')" = "the tests: 6|the program|" ]; then pass; else fail "project_tests" "-tests did not build market_tests, or it does not start at the tests' main:" "$(tail -3 project_tests.txt)"; fi
+"$SHARP" market/build/outputs/market_tests > project_tests_run.txt 2>&1
+if [ -f market/build/outputs/market_tests ] && [ "$(grep -A1 '^the tests: 6$' project_tests_run.txt | tr '\n' '|')" = "the tests: 6|the program|" ] \
+   && grep -q "^RESULT PASS market (2 tests)" project_tests_run.txt; then pass
+else fail "project_tests" "-tests did not build market_tests, or its tests did not run:" "$(tail -3 project_tests.txt)" "$(tail -3 project_tests_run.txt)"; fi
 # (the program is still the program after the tests were built)
 compile project_program_again.txt -P market
 if [ "$("$SHARP" market/build/outputs/market 2>&1 | head -1)" = "the program" ]; then pass; else fail "project_program_again" "after a tests build the program is no longer the program"; fi
-# two mains in the tests folder are two entry points
-printf 'mod more_tests;\ndef main() { }\n' > market/tests/second.sharp
-exits_with project_tests_two_mains 1 -P market -tests
-grep -q "error\[E0930\]" project_tests_two_mains.txt && pass || fail "project_tests_two_mains" "two mains in the tests folder are not E0930:" "$(grep "^error" project_tests_two_mains.txt | head -2)"
-rm market/tests/second.sharp
+# two mains in the tests folder are not two entry points: neither is called, each gets W1046
+printf 'mod more_tests;\ndef main() { println("a main of the tests folder"); }\n' > market/tests/second.sharp
+printf 'mod third_tests;\ndef main(args: string[]) { println("another main of the tests folder"); }\n' > market/tests/third.sharp
+compile project_tests_two_mains.txt -P market -tests
+if [ "$(grep -c '^warning\[W1046\]' project_tests_two_mains.txt)" = 2 ] && ! grep -q "^error" project_tests_two_mains.txt \
+   && "$SHARP" market/build/outputs/market_tests 2>&1 | grep -q "^RESULT PASS market (2 tests)" \
+   && ! "$SHARP" market/build/outputs/market_tests 2>&1 | grep -q "main of the tests folder"; then pass
+else fail "project_tests_two_mains" "two mains in the tests folder did not get a W1046 each, or one was called:" "$(grep '^error\|^warning' project_tests_two_mains.txt | head -3)"; fi
+rm market/tests/second.sharp market/tests/third.sharp
 # another folder name
 mv market/tests market/checks
 printf '{ "output": "market", "tests_folder": "checks", "extern_lib": [ "%s" ] }\n' "$LIBRARY" > market/settings.json
 compile project_tests_named.txt -P market -tests
-if [ "$("$SHARP" market/build/outputs/market_tests 2>&1 | head -1)" = "the tests: 6" ]; then pass; else fail "project_tests_named" "\"tests_folder\" was not used:" "$(tail -3 project_tests_named.txt)"; fi
+if "$SHARP" market/build/outputs/market_tests 2>&1 | grep -q "^the tests: 6$" && ! grep -q "^warning\[W1047\]" project_tests_named.txt; then pass
+else fail "project_tests_named" "\"tests_folder\" was not used:" "$(tail -3 project_tests_named.txt)"; fi
 compile project_program_named.txt -P market
 if [ "$("$SHARP" market/build/outputs/market 2>&1 | head -1)" = "the program" ]; then pass; else fail "project_program_named" "the folder \"tests_folder\" names was not left out of the program:" "$(tail -3 project_program_named.txt)"; fi
-# -tests -run runs them; -test-only runs a part (the tests here print, they do not use std.testing: the
-# argument reaching the program is what is checked)
-printf 'mod market_tests;
-import (main, platform)
-def main() { given := program_arguments(); println("tests got " + sizeof(given) + (sizeof(given) == 2 ? ": " + given[0] + " " + given[1] : "")); }
-' > market/checks/price_tests.sharp
+# -tests -run runs them; -test-only runs a part (the name reaches the tests' program, and only that test runs)
 PATH="$WORK/bin:$PATH" compile project_tests_run.txt -P market -tests -run
-grep -q "^tests got 0" project_tests_run.txt && pass || fail "project_tests_run" "-tests -run did not run the tests:" "$(tail -3 project_tests_run.txt)"
+grep -q "^RESULT PASS market (2 tests)" project_tests_run.txt && pass || fail "project_tests_run" "-tests -run did not run the tests:" "$(tail -3 project_tests_run.txt)"
 PATH="$WORK/bin:$PATH" compile project_tests_run_only.txt -P market -tests -run -test-only "prices > two cost six"
-grep -q "^tests got 2: -test-only prices > two cost six" project_tests_run_only.txt && pass || fail "project_tests_run_only" "-test-only did not reach the tests:" "$(tail -3 project_tests_run_only.txt)"
-# no tests folder; no project
+if grep -q "ok    two cost six" project_tests_run_only.txt && ! grep -q "none cost nothing" project_tests_run_only.txt \
+   && grep -q "^RESULT PASS market (1 tests)" project_tests_run_only.txt; then pass
+else fail "project_tests_run_only" "-test-only did not reach the tests:" "$(tail -3 project_tests_run_only.txt)"; fi
+# no tests folder and no test declaration; files named without a project, none either: nothing to run (E0933)
 printf '{ "output": "market", "extern_lib": [ "%s" ] }\n' "$LIBRARY" > market/settings.json
-exits_with project_no_tests 1 -P market -tests
-grep -q "the project has no tests" project_no_tests.txt && pass || fail "project_no_tests" "no message about the missing tests folder:" "$(head -2 project_no_tests.txt)"
+mkdir -p bare/src
+printf '{ "output": "bare", "extern_lib": [ "%s" ] }\n' "$LIBRARY" > bare/settings.json
+cp market/src/main.sharp bare/src/main.sharp
+exits_with project_no_tests 1 -P bare -tests
+grep -q "error\[E0933\]: this tests build has no tests" project_no_tests.txt && pass || fail "project_no_tests" "no E0933 for a tests build with nothing to run:" "$(head -2 project_no_tests.txt)"
 exits_with tests_without_project 1 market/src/main.sharp -L "$LIBRARY" -tests -c
-grep -q "there is no project here" tests_without_project.txt && pass || fail "tests_without_project" "no message for -tests without a project:" "$(head -2 tests_without_project.txt)"
-# -testdir: the same choice of main for files that are listed
-exits_with testdir_two_mains 1 market/src/main.sharp market/checks/price_tests.sharp -L "$LIBRARY" -c
-grep -q "error\[E0930\]" testdir_two_mains.txt && pass || fail "testdir_two_mains" "without -testdir the two mains are not E0930"
-compile testdir.txt market/src/main.sharp market/checks/price_tests.sharp -j 1 -L "$LIBRARY" -testdir market/checks -o testdir.exe
-if [ "$("$SHARP" testdir.exe 2>&1 | head -1)" = "tests got 0" ]; then pass; else fail "testdir" "-testdir did not make the tests' main the entry point:" "$(tail -3 testdir.txt)"; fi
+grep -q "error\[E0933\]" tests_without_project.txt && pass || fail "tests_without_project" "-tests of files without declarations is not E0933 (the program's main is no tests' main):" "$(head -2 tests_without_project.txt)"
+# a tests folder whose only code is a `main`: no tests build starts there - E0933, and
+# the main gets its W1046; a program build of the same project is the program
+mkdir -p bare/tests
+printf 'mod bare_tests;\ndef main() { println("a main of the tests folder"); }\n' > bare/tests/old_tests.sharp
+exits_with project_main_tests_only 1 -P bare -tests
+if grep -q "error\[E0933\]" project_main_tests_only.txt && [ "$(grep -c '^warning\[W1046\]' project_main_tests_only.txt)" = 1 ]; then pass
+else fail "project_main_tests_only" "a tests folder with only a main did not give E0933 and one W1046:" "$(grep '^error\|^warning' project_main_tests_only.txt | head -3)"; fi
+rm -rf bare/tests
+
+# 22b. TESTS WRITTEN AS DECLARATIONS (backend/compiler/testing, doc/tests.md). (a) a project whose
+#      group `ui` (before_all, before_each, after_all) is in tests/ui.sharp and `ui.login`, `ui.signup`
+#      in other files runs in the fixed order - files by path, the children inside their parent, its
+#      before_all once and lazily (a line of ui.login sees what it set up), its after_all last;
+#      (b) loose tests are the file's group; (j) a tests-folder main is not called (W1046 - and
+#      nothing for the program's own main); a group made with test_run.group (as a library's
+#      wrapper makes one) inside a declared one runs inside it
+mkdir -p decl/src decl/tests/ui
+printf '{ "output": "decl", "extern_lib": [ "%s" ] }\n' "$LIBRARY" > decl/settings.json
+cat > decl/src/main.sharp <<'EOF'
+mod main;
+def greeting() : string { return "hello"; }
+def main() { println("the program"); }
+EOF
+cat > decl/tests/ui.sharp <<'EOF'
+mod ui_tests;
+import ( std.testing, main )
+window : string = "closed";
+tests "ui" {
+    before_all { println("ui set up"); window = "open"; }
+    before_each { println("ui before_each"); }
+    after_all { println("ui cleaned up"); }
+    test "greets" { expect(greeting() == "hello"); }
+}
+EOF
+cat > decl/tests/ui/login.sharp <<'EOF'
+mod login_tests;
+import ( std.testing, ui_tests )
+tests "ui.login" {
+    seen := window;
+    test "uses ui's set-up" { println("login saw " + seen); expect(seen == "open"); }
+}
+EOF
+cat > decl/tests/ui/signup.sharp <<'EOF'
+mod signup_tests;
+import ( std.testing )
+tests "ui.signup" {
+    test "signs up" { expect(2 + 2 == 4); }
+}
+EOF
+cat > decl/tests/basket.sharp <<'EOF'
+mod basket_tests;
+import ( std.testing )
+test "adds up" { expect(1 + 2 == 3); }
+test "is empty at first" { expect(true); }
+EOF
+cat > decl/tests/old.sharp <<'EOF'
+mod old_tests;
+import ( std.testing )
+def main() { println("a main of the tests folder"); }
+def written_as_calls() { test_run.group("as_calls") { test_run.one("a call inside a declared group") { expect(true); }; }; }
+tests "mixed" { written_as_calls(); }
+EOF
+cat > decl_expected.txt <<'EOF'
+
+basket
+  ok    adds up
+  ok    is empty at first
+
+mixed
+
+  as_calls
+    ok    a call inside a declared group
+
+ui
+ui set up
+ui before_each
+  ok    greets
+
+  login
+ui before_each
+login saw open
+    ok    uses ui's set-up
+
+  signup
+ui before_each
+    ok    signs up
+ui cleaned up
+
+all 6 tests passed
+RESULT PASS decl (6 tests)
+EOF
+compile decl_tests.txt -P decl -tests
+"$SHARP" decl/build/outputs/decl_tests > decl_run.txt 2>&1
+if [ $? = 0 ] && diff decl_expected.txt decl_run.txt > /dev/null; then pass
+else fail "declarations_run" "the tests of a project with declarations did not run as expected:" "$(tail -3 decl_tests.txt)" "$(diff decl_expected.txt decl_run.txt | head -12)"; fi
+if [ "$(grep -c '^warning\[W1046\]' decl_tests.txt)" = 1 ] && grep -A1 '^warning\[W1046\]' decl_tests.txt | grep -q "decl/tests/old.sharp:3"; then pass
+else fail "declarations_main_in_tests" "a main in the tests folder did not get one W1046 (and the program's own main none):" "$(grep -A1 '^warning' decl_tests.txt | head -6)"; fi
+# (c) the tests' executable holds the functions of the declarations and test_run's, called from the entry;
+#     a build of the program from the same files has none of them, and is the program
+if grep -aq "tests@ui.login" decl/build/outputs/decl_tests && grep -aq "test@basket@3" decl/build/outputs/decl_tests \
+   && grep -aq "std.testing#test_run.lines" decl/build/outputs/decl_tests && grep -aq "test_run@entry" decl/build/outputs/decl_tests; then pass
+else fail "declarations_functions" "the functions of the declarations are not in the tests' executable"; fi
+compile decl_program.txt -P decl
+if [ "$("$SHARP" decl/build/outputs/decl 2>&1)" = "the program" ] && ! grep -aq "tests@\|test@basket\|std.testing#test_run" decl/build/outputs/decl \
+   && ! grep -q "^warning\[W104[67]\]" decl_program.txt; then pass
+else fail "declarations_left_out" "a build of the program kept something of the tests, or said something about them:" "$(grep '^warning\|^error' decl_program.txt | head -3)"; fi
+# (g) two builds give the same bytes
+cp decl/build/outputs/decl_tests decl_tests_first
+compile decl_tests_again.txt -P decl -tests -cacheoff
+cmp -s decl_tests_first decl/build/outputs/decl_tests && pass || fail "declarations_same_bytes" "two tests builds of one project are not the same bytes"
+# (i) -test-only one test of ui.login: ui's set-up runs first (its lines are looked into, its before_all runs
+#     before the child's lines), nothing else runs, its after_all still ends it
+"$SHARP" decl/build/outputs/decl_tests -test-only "ui.login > uses ui's set-up" > decl_only.txt 2>&1
+if [ "$(grep -n 'ui set up' decl_only.txt | cut -d: -f1)" -lt "$(grep -n 'login saw open' decl_only.txt | cut -d: -f1)" ] 2>/dev/null \
+   && grep -q "ui cleaned up" decl_only.txt && ! grep -q "greets\|signs up\|adds up" decl_only.txt && grep -q "^all 1 tests passed" decl_only.txt; then pass
+else fail "declarations_test_only" "-test-only of a test of ui.login did not run ui's set-up first, or ran more:" "$(head -12 decl_only.txt)"; fi
+# (d) -tests in file mode: a file of the program with tests beside its main; its main is not called
+#     (and says nothing: it is the program's); no W1047 without a project. Built normally it is the program
+cat > src/decl_file.sharp <<'EOF'
+mod main;
+import ( std.testing )
+def double(n: _int64) : _int64 { return n * 2; }
+def broken() : _int64 { throw new illegal_state_exception("the till is closed"); }
+def main() { println("the program"); }
+tests "doubling" {
+    test "twice two" { expect(double(2) == 4); }
+}
+test "a loose one" { expect(double(0) == 0); }
+EOF
+compile decl_file.txt src/decl_file.sharp -j 1 -L "$LIBRARY" -tests -o file_tests.exe
+"$SHARP" file_tests.exe > decl_file_run.txt 2>&1
+if grep -q "^RESULT PASS file (2 tests)" decl_file_run.txt && ! grep -q "the program" decl_file_run.txt && ! grep -q "^warning\[W104[67]\]" decl_file.txt; then pass
+else fail "declarations_file_mode" "-tests of files named did not run their declarations:" "$(tail -3 decl_file.txt)" "$(tail -3 decl_file_run.txt)"; fi
+builds_and_prints declarations_file_program "the program" src/decl_file.sharp -j 1 -L "$LIBRARY"
+# (f) -O keeps the place of a failure: a failed check and an exception say the same lines plain and with -O;
+# (h) the place an editor is told for a group (-ide-tests) is the file a failure's trace names
+cat > src/decl_fails.sharp <<'EOF'
+mod decl_fails;
+import ( std.testing )
+def total(a: _int64, b: _int64) : _int64 { return a + b; }
+def broken() : _int64 { throw new illegal_state_exception("the till is closed"); }
+tests "sums" {
+    test "adds" { expect(total(1, 2) == 4); }
+    test "throws" { broken(); }
+}
+EOF
+mkdir -p plain_build O_build
+compile decl_fails.txt src/decl_fails.sharp -j 1 -L "$LIBRARY" -tests -o plain_build/fails
+compile decl_fails_O.txt src/decl_fails.sharp -j 1 -L "$LIBRARY" -tests -O -o O_build/fails
+"$SHARP" plain_build/fails > decl_fails_run.txt 2>&1
+"$SHARP" O_build/fails > decl_fails_run_O.txt 2>&1
+if grep -q "decl_fails.sharp, line 6$" decl_fails_run.txt && grep -q 'decl_fails.sharp", line 7, in ' decl_fails_run.txt \
+   && grep -q 'decl_fails.sharp", line 4, in decl_fails#broken()' decl_fails_run.txt && cmp -s decl_fails_run.txt decl_fails_run_O.txt; then pass
+else fail "declarations_failure_place" "a failure's place is not the test's line, or -O changed it:" "$(diff decl_fails_run.txt decl_fails_run_O.txt | head -6)" "$(grep 'line' decl_fails_run.txt | head -4)"; fi
+"$SHARP" plain_build/fails -ide-tests > decl_fails_ide.txt 2>&1
+hinted=$(sed -n "s/.*testSuiteStarted name='sums' locationHint='sharp:\/\/\(.*\):5'.*/\1/p" decl_fails_ide.txt)
+traced=$(sed -n 's/.*Source "\([^"]*\)", line 7, in .*/\1/p' decl_fails_run.txt | head -1)
+if [ -n "$hinted" ] && [ "$hinted" = "$traced" ]; then pass
+else fail "declarations_editor_place" "the place an editor is told for a group is not the file a trace names:" "hint:  $hinted" "trace: $traced"; fi
+# (e) W1047: tests among the program's sources run, with a warning (once per file); a build of the program
+#     leaves them out and says nothing; E0975 says what a normal build of only tests left out
+mkdir -p insrc/src only_tests/src
+printf '{ "output": "insrc", "extern_lib": [ "%s" ] }\n' "$LIBRARY" > insrc/settings.json
+cat > insrc/src/main.sharp <<'EOF'
+mod main;
+import ( std.testing )
+def main() { println("the program"); }
+tests "in_sources" { test "runs" { expect(true); } }
+test "a loose one" { expect(true); }
+EOF
+compile insrc_tests.txt -P insrc -tests
+if [ "$(grep -c '^warning\[W1047\]' insrc_tests.txt)" = 1 ] && "$SHARP" insrc/build/outputs/insrc_tests 2>&1 | grep -q "^RESULT PASS insrc (2 tests)"; then pass
+else fail "declarations_in_sources" "tests in src/ did not run with one W1047:" "$(grep -A2 '^warning\|^error' insrc_tests.txt | head -6)"; fi
+compile insrc_program.txt -P insrc
+if [ "$("$SHARP" insrc/build/outputs/insrc 2>&1)" = "the program" ] && ! grep -q "^warning\[W1047\]" insrc_program.txt; then pass
+else fail "declarations_in_sources_program" "a build of the program from sources with tests is not the program, or warns:" "$(grep '^warning' insrc_program.txt | head -2)"; fi
+printf '{ "output": "only_tests", "extern_lib": [ "%s" ] }\n' "$LIBRARY" > only_tests/settings.json
+printf 'mod checks;\nimport ( std.testing )\ntests "checks" { test "one" { expect(true); } }\ntest "two" { expect(true); }\n' > only_tests/src/checks.sharp
+exits_with declarations_without_tests 1 -P only_tests
+grep -q "this build left out 2 test declarations (\`tests \"checks\" { }\`, ...)" declarations_without_tests.txt \
+   && grep -q "build them with -tests" declarations_without_tests.txt && pass \
+   || fail "declarations_without_tests" "E0975 does not say that the build left the tests out:" "$(grep -A5 'E0975' declarations_without_tests.txt | head -6)"
+# E0934: a standard library whose std.testing has not got what the declarations become
+rm -rf "testing library without start"; cp -r "$LIBRARY" "testing library without start"
+sed -i 's/static def start() {/static def begin() {/' "testing library without start/std/testing/testing.sharp"
+exits_with declarations_runner_missing 1 src/decl_file.sharp -j 1 -stdlib "testing library without start" -tests -c
+if [ "$(grep -c '^error' declarations_runner_missing.txt)" = 1 ] && grep -q "error\[E0934\]: the tests cannot be built with this standard library: std.testing#test_run has no \`start\`" declarations_runner_missing.txt; then pass
+else fail "declarations_runner_missing" "a std.testing without test_run.start did not give one E0934:" "$(grep '^error' declarations_runner_missing.txt | head -3)"; fi
+# a library's tests are never collected - nor are the mock<t>() / subject<t>() asks in them: a subject of an
+# interface there (E0717 if it were written) must not stop the tests build of a program that uses the library
+mkdir -p uses_lib/src uses_lib/tests common_lib
+printf '{ "output": "uses_lib", "standard_library": "%s", "extern_lib": [ "../common_lib" ] }\n' "$LIBRARY" > uses_lib/settings.json
+cat > common_lib/store.sharp <<'EOF'
+mod common;
+import ( std.testing )
+interface vault { def open() : bool; }
+def stored() : _int64 { return 4; }
+test "saves" { s := subject<vault>(); expect(true); }
+EOF
+printf 'mod main;\nimport ( common )\ndef main() { println("stored " + stored()); }\n' > uses_lib/src/main.sharp
+printf 'mod app_tests;\nimport ( std.testing, common )\ntests "app" { test "stored" { expect(stored() == 4); } }\n' > uses_lib/tests/app_tests.sharp
+compile library_asks.txt -P uses_lib -tests
+if ! grep -q "E0717" library_asks.txt && "$SHARP" uses_lib/build/outputs/uses_lib_tests 2>&1 | grep -q "^RESULT PASS uses_lib (1 tests)"; then pass
+else fail "declarations_library_asks" "a subject asked for in a library's test was written into the program's tests build:" "$(grep -A3 '^error' library_asks.txt | head -4)"; fi
+# two loose tests that start on one line have functions of two names (`test@<file>@<line>` and `...@<line>.2`)
+cat > src/one_line.sharp <<'EOF'
+mod one_line;
+import ( std.testing )
+test "first" { expect(true); } test "second" { expect(true); }
+EOF
+compile one_line.txt src/one_line.sharp -j 1 -L "$LIBRARY" -tests -o one_line.exe
+if grep -aq "test@one_line@3\.2" one_line.exe && grep -aq "test@one_line@3" one_line.exe && "$SHARP" one_line.exe 2>&1 | grep -q "^RESULT PASS one_line (2 tests)"; then pass
+else fail "declarations_one_line" "two loose tests on one line do not have functions of their own names:" "$(tail -2 one_line.txt)"; fi
+# a group called `entry`: its function `tests@entry` is not the entry point the compiler writes (`test_run@entry`)
+printf 'mod entry_group;\nimport ( std.testing )\ntests "entry" { test "runs once" { expect(true); } }\n' > src/entry_group.sharp
+compile entry_group.txt src/entry_group.sharp -j 1 -L "$LIBRARY" -tests -o entry_group.exe
+if grep -aq "test_run@entry" entry_group.exe && grep -aq "tests@entry" entry_group.exe && [ "$("$SHARP" entry_group.exe 2>&1 | grep -c 'ok    runs once')" = 1 ]; then pass
+else fail "declarations_entry_name" "a group called entry is not told apart from the entry point:" "$(tail -3 entry_group.txt)"; fi
+# -test-only names a sibling: a group of another file whose lines read what its parent's before_all set up
+# (ui.login) still runs its lines - after that before_all - so the run passes
+mkdir -p lazy/src lazy/tests/ui
+printf '{ "output": "lazy", "extern_lib": [ "%s" ] }\n' "$LIBRARY" > lazy/settings.json
+printf 'mod main;\nclass window { title : string = "home"; }\ndef main() { }\n' > lazy/src/main.sharp
+cat > lazy/tests/ui.sharp <<'EOF'
+mod ui_tests;
+import ( std.testing, main )
+shown : window? = null;
+tests "ui" {
+    before_all { shown = new window(); }
+    test "has a window" { expect(shown != null); }
+}
+EOF
+cat > lazy/tests/ui/login.sharp <<'EOF'
+mod login_tests;
+import ( std.testing, ui_tests )
+tests "ui.login" {
+    title := shown!!.title;
+    test "shows home" { expect(title == "home"); }
+}
+EOF
+printf 'mod signup_tests;\nimport ( std.testing )\ntests "ui.signup" { test "signs up" { expect(true); } }\n' > lazy/tests/ui/signup.sharp
+printf 'mod zz_tests;\nimport ( std.testing )\ntest "last" { expect(true); }\n' > lazy/tests/zz.sharp
+compile lazy.txt -P lazy -tests
+lazy_ok=1
+for only in "ui.signup" "zz"; do
+    "$SHARP" lazy/build/outputs/lazy_tests -test-only "$only" > "lazy_$only.txt" 2>&1 || lazy_ok=0
+    grep -q "^RESULT PASS lazy (1 tests)" "lazy_$only.txt" || lazy_ok=0
+done
+"$SHARP" lazy/build/outputs/lazy_tests > lazy_all.txt 2>&1 && grep -q "^RESULT PASS lazy (4 tests)" lazy_all.txt || lazy_ok=0
+[ $lazy_ok = 1 ] && pass || fail "declarations_only_sibling" "-test-only of a sibling ran a child's lines without its parent's set-up:" "$(grep 'FAIL' lazy_ui.signup.txt lazy_zz.txt | head -3)"
+# a -test-only name that fits nothing fails the run, and the last line does not count it as a failed test
+"$SHARP" lazy/build/outputs/lazy_tests -test-only nothing > lazy_nothing.txt 2>&1
+if [ $? = 1 ] && grep -q "^RESULT FAIL lazy (0 tests run, none failed: a -test-only name fit no group or test, or several)" lazy_nothing.txt; then pass
+else fail "declarations_only_nothing" "the last line of a run whose -test-only name fit nothing is wrong:" "$(tail -1 lazy_nothing.txt)"; fi
+# E0941's words: a declared group and a file's group of loose tests with one name - no advice to name it as a
+# parent (that is E0943), and the help names the file
+cat > src/util.sharp <<'EOF'
+mod util_tests;
+import ( std.testing )
+test "loose" { expect(true); }
+tests "util" { test "declared" { expect(true); } }
+EOF
+exits_with declarations_group_twice_words 1 src/util.sharp -j 1 -L "$LIBRARY" -tests -c
+if grep -q "error\[E0941\]" declarations_group_twice_words.txt && ! grep -q "naming it as a parent" declarations_group_twice_words.txt \
+   && grep -q 'help: rename the group "util", or wrap the loose tests of `util.sharp` in a group of another name' declarations_group_twice_words.txt; then pass
+else fail "declarations_group_twice_words" "E0941 for a file's group of loose tests gives the wrong advice:" "$(grep -A8 'E0941' declarations_group_twice_words.txt | grep '= ' | head -3)"; fi
+# E0975 in a program build of a project whose tests are all in its tests folder (left out before parsing):
+# the note says the folder was left out, and the help names -tests
+mkdir -p nomain/src nomain/tests
+printf '{ "output": "nomain", "extern_lib": [ "%s" ] }\n' "$LIBRARY" > nomain/settings.json
+printf 'mod lib;\ndef answer() : _int64 { return 42; }\n' > nomain/src/lib.sharp
+printf 'mod lib_tests;\nimport ( std.testing, lib )\ntests "lib" { test "answers" { expect(answer() == 42); } }\n' > nomain/tests/lib_tests.sharp
+exits_with declarations_folder_left_out 1 -P nomain
+if grep -q "error\[E0975\]" declarations_folder_left_out.txt && grep -q 'the tests folder (`tests/`) is left out of a build that is not a tests build' declarations_folder_left_out.txt \
+   && grep -q "build them with -tests" declarations_folder_left_out.txt; then pass
+else fail "declarations_folder_left_out" "E0975 of a project with a tests folder does not point at -tests:" "$(grep -A4 'E0975' declarations_folder_left_out.txt | head -5)"; fi
 
 # 23. a program built with ANOTHER PROGRAM as a library: it starts at its own main, the library's
 #     main stays an ordinary function that the library's code still calls - even when both are
@@ -484,24 +779,24 @@ cat > src/mock_enum.sharp <<'EOF'
 mod main;
 import ( std.testing )
 enum colour { red, green }
-def main(args: string[]) { tests("m") { test("t") { made := mock<colour>(); }; }; finish_tests(); }
+tests "m" { test "t" { made := mock<colour>(); } }
 EOF
-refused mock_enum "E0717" src/mock_enum.sharp -j 1 -stdlib "$LIBRARY"
+refused mock_enum "E0717" src/mock_enum.sharp -j 1 -stdlib "$LIBRARY" -tests
 grep -q "takes a class or an interface" mock_enum.txt && pass || fail "mock_enum" "E0717 does not say what mock<...>() takes:" "$(head -3 mock_enum.txt)"
 cat > src/mock_number.sharp <<'EOF'
 mod main;
 import ( std.testing )
-def main(args: string[]) { tests("m") { test("t") { made := mock<_int64>(); }; }; finish_tests(); }
+tests "m" { test "t" { made := mock<_int64>(); } }
 EOF
-refused mock_number "takes a class or an interface" src/mock_number.sharp -j 1 -stdlib "$LIBRARY"
+refused mock_number "takes a class or an interface" src/mock_number.sharp -j 1 -stdlib "$LIBRARY" -tests
 # a function without a written result type whose value is nothing a mock can answer with: E0716, at the function
 cat > src/mock_no_answer.sharp <<'EOF'
 mod main;
 import ( std.testing )
 class gauge { level : _int64? = null; def read() := level; }
-def main(args: string[]) { tests("m") { test("t") { made := mock<gauge>(); }; }; finish_tests(); }
+tests "m" { test "t" { made := mock<gauge>(); } }
 EOF
-refused mock_no_answer "E0716" src/mock_no_answer.sharp -j 1 -stdlib "$LIBRARY"
+refused mock_no_answer "E0716" src/mock_no_answer.sharp -j 1 -stdlib "$LIBRARY" -tests
 grep -q "cannot stand in for .gauge.read." mock_no_answer.txt && pass || fail "mock_no_answer" "E0716 does not name the function:" "$(head -3 mock_no_answer.txt)"
 # ... and it is the ONE message: the text the compiler wrote for the mock is not called a gap of the compiler as well
 if grep -q "E0991" mock_no_answer.txt || ! grep -q "^1 error(s)" mock_no_answer.txt; then
@@ -517,12 +812,11 @@ class engine {
     def mock_state() : _int64 { return 1; }
     def mock_made() : _int64 { return 2; }
 }
-def main(args: string[]) {
-    tests("m") { test("t") { e := mock<engine>(); given { e.mock_state(); }.returns(7); expect(e.mock_state() + e.mock_made()).should_be(7); }; };
-    finish_tests();
+tests "m" {
+    test "t" { e := mock<engine>(); given { e.mock_state(); }.returns(7); expect(e.mock_state() + e.mock_made()).should_be(7); }
 }
 EOF
-compile mock_names.txt src/mock_names.sharp -j 1 -stdlib "$LIBRARY" -o mock_names.exe
+compile mock_names.txt src/mock_names.sharp -j 1 -stdlib "$LIBRARY" -tests -o mock_names.exe
 if [ ! -f mock_names.exe ]; then fail "mock_names" "nothing was written:" "$(grep -m1 -A3 "^error" mock_names.txt | head -4)"
 elif grep -q "^warning" mock_names.txt; then fail "mock_names" "a warning about the written class:" "$(grep -m1 -A2 "^warning" mock_names.txt)"
 elif ! "$SHARP" mock_names.exe 2>&1 | grep -q "all 1 tests passed"; then fail "mock_names" "the test in it does not pass:" "$("$SHARP" mock_names.exe 2>&1 | tail -3)"
@@ -558,40 +852,40 @@ cat > src/mock_function_value.sharp <<'EOF'
 mod main;
 import ( std.testing )
 class gauge { def reader() : ()(_int64) { return { -> (_int64) return 1; }; } }
-def main(args: string[]) { tests("m") { test("t") { made := mock<gauge>(); }; }; finish_tests(); }
+tests "m" { test "t" { made := mock<gauge>(); } }
 EOF
-refused mock_function_value "gives back a function value" src/mock_function_value.sharp -j 1 -stdlib "$LIBRARY"
+refused mock_function_value "gives back a function value" src/mock_function_value.sharp -j 1 -stdlib "$LIBRARY" -tests
 cat > src/mock_generic_function.sharp <<'EOF'
 mod main;
 import ( std.testing )
 class gauge { def read<t>(x: t) : _int64 { return 12; } }
-def main(args: string[]) { tests("m") { test("t") { made := mock<gauge>(); }; }; finish_tests(); }
+tests "m" { test "t" { made := mock<gauge>(); } }
 EOF
-refused mock_generic_function "gauge.read. has type parameters" src/mock_generic_function.sharp -j 1 -stdlib "$LIBRARY"
+refused mock_generic_function "gauge.read. has type parameters" src/mock_generic_function.sharp -j 1 -stdlib "$LIBRARY" -tests
 grep -q "mock_generic_function.sharp:4:" mock_generic_function.txt && pass || fail "mock_generic_function" "the error is not at the line that asks for the mock:" "$(head -3 mock_generic_function.txt)"
 cat > src/mock_nothing.sharp <<'EOF'
 mod main;
 import ( std.testing )
-def main(args: string[]) { tests("m") { test("t") { made := mock<nowhere>(); }; }; finish_tests(); }
+tests "m" { test "t" { made := mock<nowhere>(); } }
 EOF
-refused mock_nothing "there is no type named .nowhere." src/mock_nothing.sharp -j 1 -stdlib "$LIBRARY"
+refused mock_nothing "there is no type named .nowhere." src/mock_nothing.sharp -j 1 -stdlib "$LIBRARY" -tests
 [ "$(grep -c "^error" mock_nothing.txt)" = 1 ] && pass || fail "mock_nothing" "a type that does not exist gave more than its one error:" "$(grep "^error" mock_nothing.txt | head -3)"
 cat > src/subject_nothing.sharp <<'EOF'
 mod main;
 import ( std.testing )
 interface clock { def now() : _int64; }
-def main(args: string[]) { tests("m") { test("t") { made := subject<clock>(); }; }; finish_tests(); }
+tests "m" { test "t" { made := subject<clock>(); } }
 EOF
-refused subject_nothing "subject<...>() makes a CLASS" src/subject_nothing.sharp -j 1 -stdlib "$LIBRARY"
+refused subject_nothing "subject<...>() makes a CLASS" src/subject_nothing.sharp -j 1 -stdlib "$LIBRARY" -tests
 cat > src/subject_field.sharp <<'EOF'
 mod main;
 import ( std.testing )
 class gauge { def read<t>(x: t) : _int64 { return 12; } }
 class car { inject dial : gauge; }
 component parts { factory { new gauge() } }
-def main(args: string[]) { tests("m") { test("t") { made := subject<car>(); }; }; finish_tests(); }
+tests "m" { test "t" { made := subject<car>(); } }
 EOF
-refused subject_field "its field .car.dial. injects a .gauge., and a mock cannot be written for that class" src/subject_field.sharp -j 1 -stdlib "$LIBRARY"
+refused subject_field "its field .car.dial. injects a .gauge., and a mock cannot be written for that class" src/subject_field.sharp -j 1 -stdlib "$LIBRARY" -tests
 # a class of the program that is NAMED subject or mock is still a class: `new subject<...>(...)` is not the built-in
 cat > src/subject_named.sharp <<'EOF'
 mod main;
@@ -610,14 +904,13 @@ cat > src/mock_cached.sharp <<'EOF'
 mod main;
 import ( std.io, std.testing )
 interface clock { def now() : _int64; }
-def main(args: string[]) {
-    tests("m") { test("t") { c := mock<clock>(); given { c.now(); }.returns(5); expect(c.now()).should_be(5); }; };
-    finish_tests();
+tests "m" {
+    test "t" { c := mock<clock>(); given { c.now(); }.returns(5); expect(c.now()).should_be(5); }
 }
 EOF
-compile mock_cached_1.txt src/mock_cached.sharp -j 1 -stdlib "$LIBRARY" -cache mock_cache -o mock_cached.exe
+compile mock_cached_1.txt src/mock_cached.sharp -j 1 -stdlib "$LIBRARY" -tests -cache mock_cache -o mock_cached.exe
 rm -f mock_cached.exe
-compile mock_cached_2.txt src/mock_cached.sharp -j 1 -stdlib "$LIBRARY" -cache mock_cache -o mock_cached.exe
+compile mock_cached_2.txt src/mock_cached.sharp -j 1 -stdlib "$LIBRARY" -tests -cache mock_cache -o mock_cached.exe
 if [ -f mock_cached.exe ] && "$SHARP" mock_cached.exe 2>&1 | grep -q "all 1 tests passed"; then pass
 else fail "mock_cached" "a mock in a file read back from the build cache was not written:" "$(grep -m1 -A3 "error" mock_cached_2.txt | head -4)"; fi
 
@@ -632,16 +925,13 @@ class till {
     def sell() : _int64 { if(!open) { throw new illegal_state_exception("the till is closed"); } return 1; }
     def ask_helper() : _int64 { return helper!!.sell(); }
 }
-def main(args: string[]) {
-    tests("m") {
-        test("says something") { new till().sell(); };
-        test("says nothing") { new till().ask_helper(); };
-        test("after them") { expect(1 + 1).should_be(2); };
-    };
-    finish_tests();
+tests "m" {
+    test "says something" { new till().sell(); }
+    test "says nothing" { new till().ask_helper(); }
+    test "after them" { expect(1 + 1).should_be(2); }
 }
 EOF
-compile unexpected.txt src/unexpected.sharp -j 1 -stdlib "$LIBRARY" -o unexpected.exe
+compile unexpected.txt src/unexpected.sharp -j 1 -stdlib "$LIBRARY" -tests -o unexpected.exe
 "$SHARP" unexpected.exe > unexpected_run.txt 2>&1
 if grep -q "Unhandled exception in this test (most recent call last):" unexpected_run.txt \
    && grep -q "illegal_state_exception: the till is closed" unexpected_run.txt \
@@ -664,12 +954,10 @@ interface clock { def now() : _int64; }
 def check_nothing() {
     verify { }.once();
 }
-def main(args: string[]) {
-    tests("m") { test("t") { c := mock<clock>(); check_nothing(); }; };
-    finish_tests();
-}
+// the test below is on line 8: the trace must name that line
+tests "m" { test "t" { c := mock<clock>(); check_nothing(); } }
 EOF
-compile verify_nothing.txt src/verify_nothing.sharp -j 1 -stdlib "$LIBRARY" -o verify_nothing.exe
+compile verify_nothing.txt src/verify_nothing.sharp -j 1 -stdlib "$LIBRARY" -tests -o verify_nothing.exe
 "$SHARP" verify_nothing.exe > verify_nothing_run.txt 2>&1
 if grep -q 'verify_nothing.sharp", line 8, in ' verify_nothing_run.txt \
    && grep -q 'verify_nothing.sharp", line 5, in main#check_nothing()' verify_nothing_run.txt \

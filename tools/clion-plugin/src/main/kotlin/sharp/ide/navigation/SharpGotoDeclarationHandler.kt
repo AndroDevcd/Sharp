@@ -37,7 +37,10 @@ class SharpGotoDeclarationHandler : GotoDeclarationHandler {
             val file = sourceElement?.containingFile ?: return null
             val virtualFile = file.virtualFile ?: return null
             val project = file.project
-            val place = targetFor(project, virtualFile, editor.document.text, offset) ?: return null
+            // `tests "ui.login"`: Ctrl+click on `ui` goes to the group `ui` (sharp.ide.testing); else the compiler's table of uses
+            val text = editor.document.text
+            val place = sharp.ide.testing.SharpTestGroupNavigation.parentAt(project, virtualFile, text, offset)
+                ?: targetFor(project, virtualFile, text, offset) ?: return null
             val targetPsi = PsiManager.getInstance(project).findFile(place.first) ?: return null
             val at = place.second.coerceIn(0, maxOf(0, targetPsi.textLength - 1))
             val leaf = targetPsi.findElementAt(at) ?: return null

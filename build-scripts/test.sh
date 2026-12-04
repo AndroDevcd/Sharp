@@ -113,18 +113,18 @@ grep -q "^unknown: 0 " $W/out/boot/lib.txt || { echo "library: expressions witho
 if [ "$n" != 0 ] || [ $done_ = no ]; then ok=0; grep "^error" $W/out/boot/lib.txt | sed 's/`[^`]*`/X/g' | sort | uniq -c | sort -rn | head -15; tail -4 $W/out/boot/lib.txt; fi
 }
 
-test_3() { echo "== [3] the suite compiles (tests/suite, one project, with the library; -c: not written, not run)"
+test_3() { echo "== [3] the suite compiles (tests/suite, one project of tests, with the library; -c -tests: not written, not run)"
 # (in a copy of its folder: test 8 builds the suite in $W/suite at the same time)
 check=$W/out/boot/suite_check; mkdir -p $check
 rsync -a --delete --exclude /build $W/suite/ $check/
 out=$W/out/boot/suite_check.txt; rm -f $out $out.crash $out.again
-timeout -s KILL 1200 $RUN -P $check -c -stdlib $STDLIB > $out 2>&1
+timeout -s KILL 1200 $RUN -P $check -c -tests -stdlib $STDLIB > $out 2>&1
 # A VM crash (SIGSEGV) while compiling is a FAILURE. The suite is compiled once more, so the report
 # says whether the crash comes back - but it counts as failing either way.
 crashes=0
 if ! grep -q "^analysis complete" $out && ! grep -q "^error" $out && grep -q "SIGSEGV\|Unhandled exception" $out; then
   crashes=1; cp $out $out.crash
-  timeout -s KILL 1200 $RUN -P $check -c -stdlib $STDLIB > $out.again 2>&1
+  timeout -s KILL 1200 $RUN -P $check -c -tests -stdlib $STDLIB > $out.again 2>&1
   grep -q "^analysis complete" $out.again && again="passed" || again="FAILED again"
   echo "VM CRASH while compiling the suite (output kept: $out.crash); compiled again: $again"
 fi

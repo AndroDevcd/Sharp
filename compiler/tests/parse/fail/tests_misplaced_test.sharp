@@ -1,0 +1,58 @@
+// expect: E0105 E0105 E0105 E0105 E0105 E0105 E0105 E0105 E0105 E0105 E0105 E0105
+// says: inside `def string.shout()`
+// says: inside `def operator+()`
+// never: inside `def string()`
+// never: inside `def operator()`
+//
+// A `test` stands at the top of a file, directly in a group, or in a loop directly in a group (E0105).
+mod tests.fail;
+
+def check() {
+    test "in a function" { }
+}
+
+class shop {
+    test "in a class" { }
+
+    init {
+        test "in an init block" { }
+    }
+}
+
+tests "basket" {
+    test "outer" {
+        test "inner" { }                        // a test cannot hold another test
+    }
+    if(on_windows()) {
+        test "only on windows" { }              // chosen with `if`: skip_test instead
+    }
+    when(n) {
+        1 -> test "chosen" { }                  // chosen with `when`
+    }
+    try {
+        test "tried" { }
+    } catch(e: exception) { }
+    before_each {
+        test "in set-up" { }
+    }
+    {
+        test "in a block" { }
+    }
+}
+
+def looped() {
+    for(i : _int64 = 0; i < 2; i++) {
+        test "case $i" { }                      // a loop, but in a function
+    }
+}
+
+def string.shout() {
+    test "loud" { }                             // the label names the extension function as written
+}
+
+class money {
+    def operator+(o: money) : money {
+        test "adds" { }                         // ... and an operator by its sign
+        return o;
+    }
+}

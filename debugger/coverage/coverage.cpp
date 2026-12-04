@@ -51,6 +51,15 @@ static bool file_counts(char whose) {
     return whose == 'p' || whose == 'P';
 }
 
+/**
+ * is the function test code (its record says so: runtime/types/sharp_function.h)?
+ * A file of the program's own may hold tests beside the program (`test "..." { }` next to `main`):
+ * only the program's functions of it count.
+ */
+static bool is_test_code(sharp_function *function) {
+    return function->whose == 't';
+}
+
 static file_data* file_of(sharp_function *function) {
     if(function->sourceFile < 0 || function->sourceFile >= (long) vm.mdata.files.size) return nullptr;
     return vm.mdata.files.node_at(function->sourceFile)->data;
@@ -65,7 +74,7 @@ static uint32_t** make_counters() {
     for(Int i = 0; i < vm.mf.methods; i++) {
         sharp_function *function = &vm.methods[i];
         file_data *file = file_of(function);
-        if(file == nullptr || !file_counts(file->whose) || function->bytecodeSize <= 0) continue;
+        if(file == nullptr || !file_counts(file->whose) || is_test_code(function) || function->bytecodeSize <= 0) continue;
         made[i] = (uint32_t*) calloc(function->bytecodeSize, sizeof(uint32_t));
     }
     counters.store(made);
@@ -103,7 +112,7 @@ static coverage_result collect() {
     for(Int i = 0; i < vm.mf.methods; i++) {
         sharp_function *function = &vm.methods[i];
         file_data *source = file_of(function);
-        if(source == nullptr || !file_counts(source->whose) || function->bytecodeSize <= 0) continue;
+        if(source == nullptr || !file_counts(source->whose) || is_test_code(function) || function->bytecodeSize <= 0) continue;
         if(function->lineTable.size == 0) continue;
 
         covered_file &file = files[function->sourceFile];
@@ -192,18 +201,11 @@ string lines_not_run(const covered_file &file, int most) {
 // ---------------------------------------------------------------------------------
 
 int coverage_report(int exitCode) {
-    bool said = false, whole = true;
+    bool whole = true;
     for(Int i = 0; i < (Int) vm.mdata.files.size; i++) {
-        char whose = vm.mdata.files.node_at(i)->data->whose;
-        if(whose != 0) said = true;
-        if(whose == 'p') whole = false;
+        if(vm.mdata.files.node_at(i)->data->whose == 'p') whole = false;
     }
     cout << endl;
-    if(vm.mdata.files.size == 0 || !said) {
-        cout << "coverage: nothing was measured - this program was built by a compiler that does not say whose each" << endl
-             << "source file is. Build it again:  sharpc -coverage ..." << endl;
-        return exitCode != 0 ? exitCode : 1;
-    }
 
     coverage_result result = collect();
     if(result.files.empty()) {

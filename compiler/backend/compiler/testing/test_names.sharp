@@ -1,0 +1,492 @@
+mod backend.compiler.testing;
+
+import (
+    std.io,
+    frontend.lexer,
+    frontend.syntax.tree,
+    frontend.syntax.parser,
+    frontend.diagnostics,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system,
+    backend.compiler.context,
+    backend.compiler.driver
+)
+
+/**
+ * THE GROUPS OF THE WHOLE BUILD: what only all the files together can say
+ *
+ * The parser checks each file on its own (parse_tests.sharp: where a declaration stands, the
+ * form of its name, a name given twice in one block). Here the declarations of every file of the
+ * build are put together:
+ *
+ *      tests "ui" { }                  tests/ui.sharp          a group at the top of a file
+ *      tests "ui.login" { }            tests/ui/login.sharp    a group that names `ui` as its parent
+ *      test "adds up" { }              tests/basket.sharp      a loose test: the file's group, "basket"
+ *
+ * and checked:
+ *
+ *      E0941   two groups with one full name - in any files, at the top or inside a group, or a
+ *              group named like a file's group of loose tests (nothing is merged)
+ *      E0942   a dotted name whose parent is declared nowhere
+ *      E0943   ... whose parent is a file's group of loose tests (it is not declared)
+ *      E0944   ... whose parent is declared only inside another group: a group inside a group
+ *              opens, runs and closes inside its parent's block, so a group from another file
+ *              could never run inside it - a parent of other files stands at the top of a file
+ *      E0934   std.testing is missing, or has not got the functions the declarations become:
+ *              said once, and nothing is lowered
+ *      W1047   tests in the program's sources, outside the project's tests folder: they run, but
+ *              they belong there (only a project has a tests folder: files named on the command
+ *              line get no such warning)
+ *
+ * THE ORDER, which the entry point follows (tests_entry.sharp) and which two builds must agree on
+ * to the byte: the files by their paths (`\` read as `/`, compared byte by byte: the same on
+ * Windows, WSL and Linux - the units are parsed in the order they finish, so this is explicit),
+ * then the declarations of a file in the order they are written. The roots are the groups at the
+ * top of files whose names have no dot, and every file's group of loose tests, which stands where
+ * its first loose test stands. A group runs its own block, then the groups that name it as their
+ * parent, in that same order.
+ *
+ *      analyse_tests       the way in, called by the driver after the modules' bodies
+ */
+
+const GROUP_AT_TOP     : _int64 = 0;    // tests "ui" { } at the top of a file (it has a function of its own)
+const GROUP_NESTED     : _int64 = 1;    // tests "login" { } inside another group
+const GROUP_OF_A_FILE  : _int64 = 2;    // the loose tests of a file: the group named after the file
+
+/** one group of the build */
+class test_group_node {
+    full : string;                          // its full name: "ui.login"
+    name : string;                          // its own: "login"
+    kind : _int64;                          // GROUP_...
+    unit : source_unit;
+    node : _int64;                          // its declaration; for a file's group, its first loose test
+    function : sharp_function?;             // the function of a group at the top of a file
+    children := new list<test_group_node>();        // the groups at the top of files that name it as their parent
+    loose := new list<sharp_function>();            // a file's group: the functions of its loose tests, in order
+
+    test_group_node(full: string, name: string, kind: _int64, unit: source_unit, node: _int64) {
+        self->full = full;
+        self->name = name;
+        self->kind = kind;
+        self->unit = unit;
+        self->node = node;
+    }
+}
+
+/**
+ * The tests written as declarations, in a build that collects them: put in order, checked
+ * across files, lowered (their functions are analysed), and - in a tests build - the entry
+ * point that runs them written.
+ */
+def analyse_tests(session: analysis_session) {
+    prog : sharp_program = session.prog;
+    if(prog.collects_tests == 0 || prog.test_declarations.size() == 0) { return; }
+
+    put_in_order(prog.test_declarations);
+    roots := new list<test_group_node>();
+    sound : _int64 = build_group_tree(session, roots);
+    record_test_places(prog);
+    warn_about_tests_in_sources(session);
+    if(check_testing_library(session) == 0) { return; }
+    prog.tests_library_ready = 1;
+
+    for(i : _int64 = 0; i < prog.test_declarations.size(); i++) {
+        analyse_function_body(session, prog.test_declarations.at(i));
+    }
+    if(prog.runs_tests == 1 && sound == 1) { write_tests_entry(session, roots); }
+}
+
+// ---------------------------------------------------------------------------
+// the order
+// ---------------------------------------------------------------------------
+
+/** the functions in the order of their files' paths, then of their places in the file */
+def put_in_order(functions: list<sharp_function>) {
+    for(i : _int64 = 1; i < functions.size(); i++) {
+        for(j : _int64 = i; j > 0 && stands_before(functions.at(j), functions.at(j - 1)); j--) {
+            held := functions.at(j);
+            functions.put(j, functions.at(j - 1));
+            functions.put(j - 1, held);
+        }
+    }
+}
+
+/** does `a` come before `b`: an earlier file by its path, or earlier in the same file? */
+def stands_before(a: sharp_function, b: sharp_function) : _int64 {
+    order : _int64 = compare_paths(a.unit.file, b.unit.file);
+    if(order != 0) { return order < 0; }
+    return a.node < b.node;
+}
+
+/** two paths compared byte by byte, `\` read as `/`: below 0, 0 or above 0 */
+def compare_paths(a: string, b: string) : _int64 {
+    size_a : _int64 = sizeof(a.data);
+    size_b : _int64 = sizeof(b.data);
+    for(i : _int64 = 0; i < size_a && i < size_b; i++) {
+        x : _int64 = a.data!![i] & 255;
+        y : _int64 = b.data!![i] & 255;
+        if(x == '\\') { x = '/'; }
+        if(y == '\\') { y = '/'; }
+        if(x != y) { return x - y; }
+    }
+    return size_a - size_b;
+}
+
+// ---------------------------------------------------------------------------
+// the group tree, and its mistakes
+// ---------------------------------------------------------------------------
+
+/**
+ * Every group of the build by its full name, the roots in order and each group's children.
+ * @return 1 when nothing is wrong (the entry point can be written)
+ */
+def build_group_tree(session: analysis_session, roots: list<test_group_node>) : _int64 {
+    prog : sharp_program = session.prog;
+    sound : _int64 = 1;
+    named := new name_table<test_group_node>();
+    at_top := new list<test_group_node>();
+    // a file's group of loose tests, by the file's path
+    of_files := new name_table<test_group_node>();
+
+    // 1. every group, in order: E0941 for a name already taken
+    for(i : _int64 = 0; i < prog.test_declarations.size(); i++) {
+        function := prog.test_declarations.at(i);
+        unit := function.unit;
+        p : parse_state = unit.parsed!!;
+        if(p.tree.kinds!![function.node] == N_TESTS) {
+            full : string = written_name(p, function.node);
+            made := new test_group_node(full, last_segment(full), GROUP_AT_TOP, unit, function.node);
+            made.function = function;
+            at_top.add(made);
+            if(remember_group(session, named, made) == 0) { sound = 0; }
+            if(add_nested_groups(session, named, unit, function.node, full) == 0) { sound = 0; }
+        } else {
+            found := of_files.at(unit.file);
+            if(found == null) {
+                file_group : string = default_group_name(unit.file);
+                made := new test_group_node(file_group, file_group, GROUP_OF_A_FILE, unit, function.node);
+                of_files.put(unit.file, made);
+                at_top.add(made);
+                if(remember_group(session, named, made) == 0) { sound = 0; }
+                found = made;
+            }
+            found!!.loose.add(function);
+        }
+    }
+
+    // 2. where each one at the top hangs: a root, or under the group its dotted name names
+    for(i : _int64 = 0; i < at_top.size(); i++) {
+        made := at_top.at(i);
+        dot : _int64 = last_dot(made.full);
+        if(made.kind == GROUP_OF_A_FILE || dot < 0) {
+            roots.add(made);
+            continue;
+        }
+        parent_name : string = made.full.substring(0, dot);
+        parent := named.at(parent_name);
+        if(parent == null) {
+            report_missing_parent(session, made, parent_name, at_top);
+            sound = 0;
+        } else if(parent!!.kind == GROUP_NESTED) {
+            report_nested_parent(session, made, parent!!);
+            sound = 0;
+        } else if(parent!!.kind == GROUP_OF_A_FILE) {
+            report_file_group_parent(session, made, parent!!);
+            sound = 0;
+        } else {
+            parent!!.children.add(made);
+        }
+    }
+    return sound;
+}
+
+/** the groups written inside a group's block (and inside those), by their full names */
+def add_nested_groups(session: analysis_session, named: name_table<test_group_node>, unit: source_unit,
+                      group: _int64, full: string) : _int64 {
+    p : parse_state = unit.parsed!!;
+    tree : syntax_tree = p.tree;
+    sound : _int64 = 1;
+    lambda_node : _int64 = tree.child_of_kind(group, N_LAMBDA);
+    if(lambda_node < 0) { return 1; }
+    block : _int64 = tree.child_of_kind(lambda_node, N_BLOCK);
+    if(block < 0) { return 1; }
+    child : _int64 = tree.first_child!![block];
+    while(child >= 0) {
+        if(tree.kinds!![child] == N_TESTS) {
+            name : string = written_name(p, child);
+            inner : string = full + "." + name;
+            if(remember_group(session, named, new test_group_node(inner, name, GROUP_NESTED, unit, child)) == 0) { sound = 0; }
+            if(add_nested_groups(session, named, unit, child, inner) == 0) { sound = 0; }
+        }
+        child = tree.next_sibling!![child];
+    }
+    return sound;
+}
+
+// ---------------------------------------------------------------------------
+// every group and test by its full name, for an editor
+// ---------------------------------------------------------------------------
+
+/**
+ * prog.test_places: every group of the build - at the top of a file, inside a group, a file's
+ * group of loose tests - and every test whose name is written out, by its full name
+ * (`ui.login`, `ui.login > logs in`), in the order of the declarations. `-ide` writes them
+ * (declarations.json `tests`, backend/ide/declarations/test_records.sharp): an editor offers
+ * the groups of the whole program while a dotted name is typed, and lists them. A test made in a
+ * loop (`test "adds $n"`) has no name before the program runs, and is not listed.
+ */
+def record_test_places(prog: sharp_program) {
+    files_with_loose := new name_table<string>();
+    for(i : _int64 = 0; i < prog.test_declarations.size(); i++) {
+        function := prog.test_declarations.at(i);
+        unit := function.unit;
+        p : parse_state = unit.parsed!!;
+        if(p.tree.kinds!![function.node] == N_TESTS) {
+            full : string = written_name(p, function.node);
+            prog.test_places.add(new test_place(full, TEST_PLACE_GROUP, unit, function.node));
+            record_places_inside(prog, unit, function.node, full);
+        } else {
+            file_group : string = default_group_name(unit.file);
+            if(files_with_loose.at(unit.file) == null) {
+                files_with_loose.put(unit.file, file_group);
+                prog.test_places.add(new test_place(file_group, TEST_PLACE_FILE, unit, function.node));
+            }
+            record_test_place(prog, unit, function.node, file_group);
+        }
+    }
+}
+
+/** the groups and tests written directly in a group's block (and in those groups), by their full names */
+def record_places_inside(prog: sharp_program, unit: source_unit, group: _int64, full: string) {
+    p : parse_state = unit.parsed!!;
+    tree : syntax_tree = p.tree;
+    lambda_node : _int64 = tree.child_of_kind(group, N_LAMBDA);
+    if(lambda_node < 0) { return; }
+    block : _int64 = tree.child_of_kind(lambda_node, N_BLOCK);
+    if(block < 0) { return; }
+    child : _int64 = tree.first_child!![block];
+    while(child >= 0) {
+        if(tree.kinds!![child] == N_TESTS) {
+            inner : string = full + "." + written_name(p, child);
+            prog.test_places.add(new test_place(inner, TEST_PLACE_NESTED, unit, child));
+            record_places_inside(prog, unit, child, inner);
+        } else if(tree.kinds!![child] == N_TEST) {
+            record_test_place(prog, unit, child, full);
+        }
+        child = tree.next_sibling!![child];
+    }
+}
+
+/** a test of the group `group`, when its name is written out */
+def record_test_place(prog: sharp_program, unit: source_unit, test: _int64, group: string) {
+    p : parse_state = unit.parsed!!;
+    name : _int64 = name_node_of(p.tree, test);
+    if(name < 0 || p.tree.kinds!![name] != N_LITERAL) { return; }
+    prog.test_places.add(new test_place(group + " > " + written_name(p, test), TEST_PLACE_TEST, unit, test));
+}
+
+/** where the last `.` of a name is; -1 when it has none */
+def last_dot(name: string) : _int64 {
+    found : _int64 = 0 - 1;
+    for(i : _int64 = 0; i < name.size(); i++) {
+        if(name.at(i).value == '.') { found = i; }
+    }
+    return found;
+}
+
+/** E0941: a second group with a full name that is taken. @return 1 when the name was free */
+def remember_group(session: analysis_session, named: name_table<test_group_node>, made: test_group_node) : _int64 {
+    first := named.at(made.full);
+    if(first == null) {
+        named.put(made.full, made);
+        return 1;
+    }
+    d := error_at_node("E0941", "two groups are called \"" + made.full + "\"", made.unit, made.node);
+    if(made.kind == GROUP_OF_A_FILE) {
+        d.with_label("the loose tests of this file are the group \"" + made.full + "\" (the file's name)");
+    } else {
+        d.with_label("a second group \"" + made.full + "\"");
+    }
+    if(first!!.kind == GROUP_OF_A_FILE) {
+        d.with_related_place(place_of_node(first!!.unit, first!!.node, "\"" + made.full + "\" is already the group of the loose tests of this file"));
+    } else {
+        d.with_related_place(place_of_node(first!!.unit, first!!.node, "\"" + made.full + "\" is already declared here"));
+    }
+    // (a file's group of loose tests can have no children - naming it as a parent is E0943 - so the
+    //  advice to add to a group from another file is only given when both are declared groups)
+    if(made.kind == GROUP_OF_A_FILE && first!!.kind == GROUP_OF_A_FILE) {
+        d.with_note("the loose tests of a file are a group with the file's name, and two files of the tests have that name");
+        d.with_help("wrap the loose tests of one of the files in a group of another name: `tests \"...\" { ... }`");
+    } else if(made.kind == GROUP_OF_A_FILE || first!!.kind == GROUP_OF_A_FILE) {
+        loose : test_group_node = made;
+        if(first!!.kind == GROUP_OF_A_FILE) { loose = first!!; }
+        d.with_note("the loose tests of a file are a group with the file's name; that group can have no groups inside it");
+        d.with_help("rename the group \"" + made.full + "\", or wrap the loose tests of `" + default_group_name(loose.unit.file)
+                    + ".sharp` in a group of another name: `tests \"...\" { ... }`");
+    } else {
+        d.with_note("a group is declared in one place; another file can add to it by naming it as a parent (`tests \""
+                    + made.full + ".more\"`), not by declaring it again");
+        d.with_help("rename one of them, or make one a group inside the other");
+    }
+    session.problems.add(d);
+    return 0;
+}
+
+/** E0942: `tests "iu.login"` and no group `iu` anywhere */
+def report_missing_parent(session: analysis_session, made: test_group_node, parent_name: string, at_top: list<test_group_node>) {
+    d := error_at_node("E0942", "\"" + made.full + "\" names the group \"" + parent_name + "\", which is declared nowhere",
+                       made.unit, made.node);
+    d.with_label("there is no group \"" + parent_name + "\" in this build");
+    d.with_note("a dotted name puts this group inside the group named before its last dot; that group must be declared once, with `tests \""
+                + parent_name + "\" { }`");
+    known := new list<string>();
+    for(i : _int64 = 0; i < at_top.size(); i++) {
+        if(at_top.at(i).kind == GROUP_AT_TOP) { known.add(at_top.at(i).full); }
+    }
+    nearest := closest_names(parent_name, known, 1);
+    if(nearest.size() > 0) {
+        d.with_help("did you mean \"" + nearest.at(0) + "." + made.name + "\"?");
+    } else {
+        d.with_help("declare the group \"" + parent_name + "\" at the top of a file of the tests: `tests \"" + parent_name + "\" { }`");
+    }
+    session.problems.add(d);
+}
+
+/** E0944: the parent is declared only inside another group */
+def report_nested_parent(session: analysis_session, made: test_group_node, parent: test_group_node) {
+    holder : string = parent.full.substring(0, last_dot(parent.full));
+    d := error_at_node("E0944", "\"" + made.full + "\" names the group \"" + parent.full + "\", which is declared inside \"" + holder + "\"",
+                       made.unit, made.node);
+    d.with_label("its parent is a group inside a group");
+    d.with_related_place(place_of_node(parent.unit, parent.node, parent.full + " is declared here, inside `tests \"" + holder + "\"`"));
+    d.with_note("a group inside a group runs inside its parent's block; a group that other files add to must stand at the top of a file, so that its set-up wraps them all");
+    d.with_help("declare it at the top level: `tests \"" + parent.full + "\" { }`, and move its body there");
+    session.problems.add(d);
+}
+
+/** E0943: the parent is a file's group of loose tests */
+def report_file_group_parent(session: analysis_session, made: test_group_node, parent: test_group_node) {
+    d := error_at_node("E0943", "\"" + made.full + "\" names a file's group of loose tests as its parent", made.unit, made.node);
+    d.with_label("\"" + parent.full + "\" is not a declared group");
+    d.with_related_place(place_of_node(parent.unit, parent.node, "the loose tests of this file are the group \"" + parent.full + "\""));
+    d.with_note("the loose tests of a file - the tests outside every group - make a group named after the file; it holds them only");
+    d.with_help("declare it: `tests \"" + parent.full + "\" { ... }`, and move the loose tests into it");
+    session.problems.add(d);
+}
+
+// ---------------------------------------------------------------------------
+// tests outside the tests folder; the library
+// ---------------------------------------------------------------------------
+
+/**
+ * W1047: tests declared in a file of a project outside its tests folder - once per file, at its
+ * first declaration. They run all the same: the language works either way, and leads to the folder.
+ */
+def warn_about_tests_in_sources(session: analysis_session) {
+    prog : sharp_program = session.prog;
+    folder : string = prog.project_tests_folder;
+    if(sizeof(folder.data) == 0) { return; }
+    folder_name : string = folder;
+    from : _int64 = 0;
+    for(i : _int64 = 0; i < folder.size(); i++) {
+        if(folder.at(i).value == '/' || folder.at(i).value == '\\') { from = i + 1; }
+    }
+    if(from > 0 && from < folder.size()) { folder_name = folder.substring(from, folder.size()); }
+
+    said := new name_table<sharp_function>();
+    for(i : _int64 = 0; i < prog.test_declarations.size(); i++) {
+        function := prog.test_declarations.at(i);
+        if(is_in_folder(function.unit.file, folder) == 1 || said.at(function.unit.file) != null) { continue; }
+        said.put(function.unit.file, function);
+        d := error_at_node("W1047", "tests in the program's sources: they run, but they belong in the tests folder (`" + folder_name + "/`)",
+                           function.unit, function.node);
+        d.with_label("declared outside `" + folder_name + "/`");
+        d.with_note("a build of the program leaves these tests out; a tests build runs them wherever they stand");
+        d.with_help("move them into a file of `" + folder_name + "/`; the program's own code stays where it is");
+        d.as_warning();
+        session.problems.add(d);
+    }
+}
+
+/**
+ * E0934: std.testing has every function the declarations become calls of, with exactly the
+ * parameters they are called with - or the build has no std.testing at all. Said once, at the
+ * first declaration; without the check the lowering would meet calls of nothing.
+ * @return 1 when the declarations can be lowered
+ */
+def check_testing_library(session: analysis_session) : _int64 {
+    prog : sharp_program = session.prog;
+    first := prog.test_declarations.at(0);
+    runner := test_run_class(prog);
+    if(prog.find_module("std.testing") == null) {
+        d := error_at_node("E0934", "the tests need the library std.testing, which is not in this build", first.unit, first.node);
+        d.with_label("a test declaration");
+        d.with_note("`tests \"...\" { }` and `test \"...\" { }` are run by std.testing; a build of them needs the standard library with it");
+        d.with_help("build with the standard library (`-stdlib <folder>`, or \"standard_library\" in settings.json)");
+        session.problems.add(d);
+        return 0;
+    }
+    wanted := split_on_spaces("start: open:ssi lines:f close: group:ssif one:ssif add_before:f add_after:f add_before_all:f add_after_all:f finish:s");
+    for(i : _int64 = 0; i < wanted.size(); i++) {
+        if(runner != null && has_runner_function(runner!!, wanted.at(i)) == 1) { continue; }
+        what : string = "std.testing has no class `test_run`, which runs them";
+        if(runner != null) { what = "std.testing#test_run has no `" + wanted.at(i).substring(0, index_of_colon(wanted.at(i))) + "` of the form they are run with"; }
+        d := error_at_node("E0934", "the tests cannot be built with this standard library: " + what, first.unit, first.node);
+        d.with_label("a test declaration");
+        session.problems.add(d);
+        return 0;
+    }
+    return 1;
+}
+
+/**
+ * Has test_run a static function of this form? `shape` is the name, a `:` and one letter per
+ * parameter: s a string, i a whole number, f a function value.
+ */
+def has_runner_function(runner: sharp_class, shape: string) : _int64 {
+    colon : _int64 = index_of_colon(shape);
+    name : string = shape.substring(0, colon);
+    letters : string = shape.substring(colon + 1, shape.size());
+    for(i : _int64 = 0; i < runner.functions.size(); i++) {
+        function := runner.functions.at(i);
+        if(function.name != name || !function.has(FLAG_STATIC) || function.parameters.size() != letters.size()) { continue; }
+        fits : _int64 = 1;
+        for(j : _int64 = 0; j < letters.size(); j++) {
+            if(parameter_letter(function.parameters.at(j).value_type) != letters.at(j).value) { fits = 0; }
+        }
+        if(fits == 1) { return 1; }
+    }
+    return 0;
+}
+
+/** what a parameter takes, as one letter of has_runner_function's shapes ('?' for anything else) */
+def parameter_letter(type: resolved_type?) : _int64 {
+    if(type == null) { return '?'; }
+    found : resolved_type = type!!;
+    if(found.is_array == 1) { return '?'; }
+    if(found.kind == RT_FUNCTION) { return 'f'; }
+    if(found.kind == RT_INTEGER) { return 'i'; }
+    if(found.kind == RT_CLASS && found.class_of != null && found.class_of!!.name == "string") { return 's'; }
+    return '?';
+}
+
+def index_of_colon(text: string) : _int64 {
+    for(i : _int64 = 0; i < text.size(); i++) {
+        if(text.at(i).value == ':') { return i; }
+    }
+    return text.size();
+}
+
+/** "a b c" -> [a, b, c] */
+def split_on_spaces(text: string) : list<string> {
+    words := new list<string>();
+    start : _int64 = 0;
+    for(i : _int64 = 0; i <= text.size(); i++) {
+        if(i == text.size() || text.at(i).value == ' ') {
+            if(i > start) { words.add(text.substring(start, i)); }
+            start = i + 1;
+        }
+    }
+    return words;
+}

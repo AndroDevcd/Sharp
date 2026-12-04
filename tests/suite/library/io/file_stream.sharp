@@ -27,293 +27,291 @@ def write_blocks(at: string) {
     bytes.close();
 }
 
-def file_stream_tests() {
-    tests("file_stream") {
-        folder : file;
-        path : string;
+tests "suite.library.io.file_stream" {
+    folder : file;
+    path : string;
+    before_each {
+        folder = new file(temp_files.directory() + "/sharp_suite_io_stream");
+        folder.delete_recursively();
+        folder.mkdirs();
+        path = folder.path + "/stream.txt";
+    }
+    after_each { folder.delete_recursively(); }
+
+    // ---- write
+    test "open for writing" {
+        out := file_stream.open(path, "w");
+        expect_true(out.is_open());
+        out.close();
+    }
+    test "path" {
+        out := file_stream.open(path, "w");
+        expect(out.path()).should_be(path);
+        out.close();
+    }
+    test "position after writing" {
+        out := file_stream.open(path, "w");
+        out.write_text("first line\n").write_text("second line\r\n").write_text("third");
+        expect(out.position()).should_be(11 + 13 + 5);
+        out.close();
+    }
+    test "closed, and a second close does nothing" {
+        out := file_stream.open(path, "w");
+        out.write_text("first line\n");
+        out.close();
+        expect_false(out.is_open());
+        out.close();
+    }
+    test "the file is there" {
+        write_three_lines(path);
+        expect(new file(path).size()).should_be(29);
+    }
+
+    // ---- read back piece by piece
+    tests "reading" {
+        reader : file_stream;
         before_each {
-            folder = new file(temp_files.directory() + "/sharp_suite_io_stream");
-            folder.delete_recursively();
-            folder.mkdirs();
-            path = folder.path + "/stream.txt";
-        };
-        after_each { folder.delete_recursively(); };
-
-        // ---- write
-        test("open for writing") {
-            out := file_stream.open(path, "w");
-            expect_true(out.is_open());
-            out.close();
-        };
-        test("path") {
-            out := file_stream.open(path, "w");
-            expect(out.path()).should_be(path);
-            out.close();
-        };
-        test("position after writing") {
-            out := file_stream.open(path, "w");
-            out.write_text("first line\n").write_text("second line\r\n").write_text("third");
-            expect(out.position()).should_be(11 + 13 + 5);
-            out.close();
-        };
-        test("closed, and a second close does nothing") {
-            out := file_stream.open(path, "w");
-            out.write_text("first line\n");
-            out.close();
-            expect_false(out.is_open());
-            out.close();
-        };
-        test("the file is there") {
             write_three_lines(path);
-            expect(new file(path).size()).should_be(29);
-        };
+            reader = file_stream.open(path, "r");
+        }
+        after_each { reader.close(); }
 
-        // ---- read back piece by piece
-        tests("reading") {
-            reader : file_stream;
-            before_each {
-                write_three_lines(path);
-                reader = file_stream.open(path, "r");
-            };
-            after_each { reader.close(); };
+        test "size" { expect(reader.size()).should_be(29); }
+        test "size leaves the position alone" {
+            reader.size();
+            expect(reader.position()).should_be(0);
+        }
+        test "read 5" { expect(reader.read_text(5)).should_be("first"); }
+        test "position" {
+            reader.read_text(5);
+            expect(reader.position()).should_be(5);
+        }
+        test "read_line from the middle of a line to the end of the file" {
+            reader.read_text(5);
+            expect(reader.read_line()!!).named("the rest of the line").should_be(" line");
+            expect(reader.read_line()!!).named("a line that ends \\r\\n").should_be("second line");
+            expect(reader.read_line()!!).named("the last line has no line end").should_be("third");
+            expect_null(reader.read_line());
+            expect_true(reader.at_end());
+            expect(sizeof(reader.read(10))).named("a read at the end gives nothing").should_be(0);
+        }
 
-            test("size") { expect(reader.size()).should_be(29); };
-            test("size leaves the position alone") {
-                reader.size();
-                expect(reader.position()).should_be(0);
-            };
-            test("read 5") { expect(reader.read_text(5)).should_be("first"); };
-            test("position") {
-                reader.read_text(5);
-                expect(reader.position()).should_be(5);
-            };
-            test("read_line from the middle of a line to the end of the file") {
-                reader.read_text(5);
-                expect(reader.read_line()!!).named("the rest of the line").should_be(" line");
-                expect(reader.read_line()!!).named("a line that ends \\r\\n").should_be("second line");
-                expect(reader.read_line()!!).named("the last line has no line end").should_be("third");
-                expect_null(reader.read_line());
-                expect_true(reader.at_end());
-                expect(sizeof(reader.read(10))).named("a read at the end gives nothing").should_be(0);
-            };
+        // ---- moving about
+        test "seek, then read" {
+            reader.seek(11);
+            expect(reader.read_text(6)).should_be("second");
+        }
+        test "skip back" {
+            reader.seek(11);
+            reader.read_text(6);
+            reader.skip(0 - 6);
+            expect(reader.read_text(6)).should_be("second");
+        }
+        test "seek_end" {
+            reader.seek_end();
+            expect(reader.position()).should_be(29);
+        }
+        test "a read that asks for more than there is" {
+            reader.seek_end();
+            reader.seek(0);
+            expect(sizeof(reader.read(1000))).should_be(29);
+        }
+    }
 
-            // ---- moving about
-            test("seek, then read") {
-                reader.seek(11);
-                expect(reader.read_text(6)).should_be("second");
-            };
-            test("skip back") {
-                reader.seek(11);
-                reader.read_text(6);
-                reader.skip(0 - 6);
-                expect(reader.read_text(6)).should_be("second");
-            };
-            test("seek_end") {
-                reader.seek_end();
-                expect(reader.position()).should_be(29);
-            };
-            test("a read that asks for more than there is") {
-                reader.seek_end();
-                reader.seek(0);
-                expect(sizeof(reader.read(1000))).should_be(29);
-            };
-        };
+    // ---- appending
+    test "append: four lines now, the last one appended" {
+        write_three_lines(path);
+        more := file_stream.open(path, "a");
+        more.write_text("\nfourth\n");
+        more.close();
+        again := file_stream.open(path, "r");
+        lines : decimal = 0;
+        last : string = "";
+        while(true) {
+            line := again.read_line();
+            if(line == null) { break; }
+            lines++;
+            last = line!!;
+        }
+        again.close();
+        expect(lines).should_be(4);
+        expect(last).should_be("fourth");
+    }
 
-        // ---- appending
-        test("append: four lines now, the last one appended") {
-            write_three_lines(path);
-            more := file_stream.open(path, "a");
-            more.write_text("\nfourth\n");
-            more.close();
-            again := file_stream.open(path, "r");
-            lines : decimal = 0;
-            last : string = "";
+    // ---- read and write in one stream: a part in the middle replaced
+    test "r+: what was written is read" {
+        write_three_lines(path);
+        both := file_stream.open(path, "r+");
+        both.seek(0);
+        both.write_text("FIRST");
+        both.seek(0);
+        line := both.read_line()!!;
+        both.close();
+        expect(line).should_be("FIRST line");
+    }
+
+    // ---- bytes: every value, in blocks, and a line longer than the stream's own buffer
+    tests "bytes" {
+        back : file_stream;
+        before_each {
+            write_blocks(folder.path + "/bytes.bin");
+            back = file_stream.open(folder.path + "/bytes.bin", "r");
+        }
+        after_each { back.close(); }
+
+        test "102410 bytes written" { expect(back.size()).should_be(102410); }
+        test "a read across the end of a block" {
+            back.seek(256 * 398 + 200);
+            part := back.read(100);
+            expect(sizeof(part)).should_be(100);
+            expect(part[0] & 0xFF).named("byte 200").should_be(200);
+            expect(part[55] & 0xFF).named("byte 255").should_be(255);
+            expect(part[56] & 0xFF).named("and 0 of the next").should_be(0);
+        }
+        test "read to the end in pieces" {
+            total : decimal = 0;
+            back.seek(0);
             while(true) {
-                line := again.read_line();
-                if(line == null) { break; }
-                lines++;
-                last = line!!;
+                piece := back.read(4096);
+                if(sizeof(piece) == 0) { break; }
+                total += sizeof(piece);
             }
-            again.close();
-            expect(lines).should_be(4);
-            expect(last).should_be("fourth");
-        };
+            expect(total).should_be(102410);
+        }
+    }
 
-        // ---- read and write in one stream: a part in the middle replaced
-        test("r+: what was written is read") {
-            write_three_lines(path);
-            both := file_stream.open(path, "r+");
-            both.seek(0);
-            both.write_text("FIRST");
-            both.seek(0);
-            line := both.read_line()!!;
-            both.close();
-            expect(line).should_be("FIRST line");
-        };
+    test "a line of 10000 characters, and the line after it" {
+        long_path : string = folder.path + "/long.txt";
+        long_out := file_stream.open(long_path, "w");
+        for(i : decimal = 0; i < 1000; i++) { long_out.write_text("0123456789"); }
+        long_out.write_text("\nshort\n");
+        long_out.close();
+        long_in := file_stream.open(long_path, "r");
+        long_line := long_in.read_line()!!;
+        after : string = long_in.read_line()!!;
+        long_in.close();
+        expect(sizeof(long_line.data)).should_be(10000);
+        expect(long_line.data!![9999]).named("its end").should_be('9');
+        expect(after).named("the line after it").should_be("short");
+    }
 
-        // ---- bytes: every value, in blocks, and a line longer than the stream's own buffer
-        tests("bytes") {
-            back : file_stream;
-            before_each {
-                write_blocks(folder.path + "/bytes.bin");
-                back = file_stream.open(folder.path + "/bytes.bin", "r");
-            };
-            after_each { back.close(); };
+    // ---- lines are cut out of blocks of 64 KB: what lies across the end of a block
+    test "a line longer than a block, and lines after it" {
+        long_path : string = folder.path + "/longer.txt";
+        long_out := file_stream.open(long_path, "w");
+        for(i : decimal = 0; i < 15000; i++) { long_out.write_text("0123456789"); }
+        long_out.write_text("\r\nsecond\nthird");
+        long_out.close();
+        long_in := file_stream.open(long_path, "r");
+        long_line := long_in.read_line()!!;
+        expect(sizeof(long_line.data)).named("150000 characters, without the \\r").should_be(150000);
+        expect(long_line.data!![149999]).named("its end").should_be('9');
+        expect(long_in.read_line()!!).should_be("second");
+        expect_false(long_in.at_end());
+        expect(long_in.read_line()!!).named("the last line has no line end").should_be("third");
+        expect_true(long_in.at_end());
+        expect_null(long_in.read_line());
+        long_in.close();
+    }
+    test "a \\r\\n that lies across the end of a block" {
+        across_path : string = folder.path + "/across.txt";
+        across_out := file_stream.open(across_path, "w");
+        // 65535 characters, then "\r" as the last byte of the first block and "\n" as the first of the second
+        for(i : decimal = 0; i < 65535; i++) { across_out.write_text("x"); }
+        across_out.write_text("\r\nnext\r\n");
+        across_out.close();
+        across_in := file_stream.open(across_path, "r");
+        first := across_in.read_line()!!;
+        expect(sizeof(first.data)).should_be(65535);
+        expect(across_in.read_line()!!).should_be("next");
+        expect_null(across_in.read_line());
+        across_in.close();
+    }
+    test "many lines: every one, in order" {
+        many_path : string = folder.path + "/many.txt";
+        many_out := file_stream.open(many_path, "w");
+        for(i : _int64 = 0; i < 30000; i++) { many_out.write_text("line " + i + "\n"); }
+        many_out.close();
+        many_in := file_stream.open(many_path, "r");
+        count : _int64 = 0;
+        wrong : _int64 = 0;
+        while(true) {
+            line : string? = many_in.read_line();
+            if(line == null) { break; }
+            if(line!! != "line " + count) { wrong++; }
+            count++;
+        }
+        many_in.close();
+        expect(count).should_be(30000);
+        expect(wrong).named("lines that were not the next one").should_be(0);
+    }
+    test "after a line: the position, a read, a seek are where the program has read up to" {
+        write_three_lines(path);
+        mixed := file_stream.open(path, "r");
+        expect(mixed.read_line()!!).should_be("first line");
+        expect(mixed.position()).named("behind the first line, not behind the block that was read").should_be(11);
+        expect(mixed.read_text(6)).should_be("second");
+        expect(mixed.position()).should_be(17);
+        mixed.skip(0 - 6);
+        expect(mixed.read_line()!!).should_be("second line");
+        expect(mixed.size()).should_be(29);
+        expect(mixed.read_text(100)).named("the rest, across what was read ahead and the file").should_be("third");
+        expect_true(mixed.at_end());
+        mixed.seek(0);
+        expect_false(mixed.at_end());
+        expect(mixed.read_line()!!).should_be("first line");
+        mixed.close();
+    }
+    test "r+: a write after a line goes where the reading stopped" {
+        write_three_lines(path);
+        both := file_stream.open(path, "r+");
+        expect(both.read_line()!!).should_be("first line");
+        both.write_text("SECOND");
+        both.close();
+        expect(new file(path).read_text()).should_be("first line\nSECOND line\r\nthird");
+    }
 
-            test("102410 bytes written") { expect(back.size()).should_be(102410); };
-            test("a read across the end of a block") {
-                back.seek(256 * 398 + 200);
-                part := back.read(100);
-                expect(sizeof(part)).should_be(100);
-                expect(part[0] & 0xFF).named("byte 200").should_be(200);
-                expect(part[55] & 0xFF).named("byte 255").should_be(255);
-                expect(part[56] & 0xFF).named("and 0 of the next").should_be(0);
-            };
-            test("read to the end in pieces") {
-                total : decimal = 0;
-                back.seek(0);
-                while(true) {
-                    piece := back.read(4096);
-                    if(sizeof(piece) == 0) { break; }
-                    total += sizeof(piece);
-                }
-                expect(total).should_be(102410);
-            };
-        };
+    // ---- file.append_text writes at the end only
+    test "append_text and append_line" {
+        log := new file(folder.path + "/log.txt");
+        log.append_line("one");
+        log.append_text("two");
+        log.append_text("");
+        log.append_line(" and three");
+        expect(log.read_text()).should_be("one\ntwo and three\n");
+        for(i : _int64 = 0; i < 500; i++) { log.append_line("more"); }
+        expect(log.read_lines().size()).should_be(502);
+        expect(log.size()).should_be(18 + 500 * 5);
+    }
 
-        test("a line of 10000 characters, and the line after it") {
-            long_path : string = folder.path + "/long.txt";
-            long_out := file_stream.open(long_path, "w");
-            for(i : decimal = 0; i < 1000; i++) { long_out.write_text("0123456789"); }
-            long_out.write_text("\nshort\n");
-            long_out.close();
-            long_in := file_stream.open(long_path, "r");
-            long_line := long_in.read_line()!!;
-            after : string = long_in.read_line()!!;
-            long_in.close();
-            expect(sizeof(long_line.data)).should_be(10000);
-            expect(long_line.data!![9999]).named("its end").should_be('9');
-            expect(after).named("the line after it").should_be("short");
-        };
+    // ---- what is refused
+    test "a file that is not there, a folder that is not there" {
+        expect_throws<io_exception>() { file_stream.open(folder.path + "/not_there.txt", "r"); };
+        expect_throws<io_exception>() { file_stream.open(folder.path + "/no/such/folder/x.txt", "w"); };
+    }
+    test "a mode that is none" {
+        write_three_lines(path);
+        expect_throws<illegal_argument_exception>() { file_stream.open(path, "x"); };
+    }
+    test "a closed stream refuses to be used" {
+        write_three_lines(path);
+        reader := file_stream.open(path, "r");
+        reader.close();
+        out := file_stream.open(folder.path + "/other.txt", "w");
+        out.close();
+        expect_throws<io_exception>() { reader.read(1); };
+        expect_throws<io_exception>() { reader.position(); };
+        expect_throws<io_exception>() { out.write_text("x"); };
+    }
+    test "a negative position" {
+        write_three_lines(path);
+        open_again := file_stream.open(path, "r");
+        expect_throws<illegal_argument_exception>() { open_again.seek(0 - 1); };
+        open_again.close();
+    }
 
-        // ---- lines are cut out of blocks of 64 KB: what lies across the end of a block
-        test("a line longer than a block, and lines after it") {
-            long_path : string = folder.path + "/longer.txt";
-            long_out := file_stream.open(long_path, "w");
-            for(i : decimal = 0; i < 15000; i++) { long_out.write_text("0123456789"); }
-            long_out.write_text("\r\nsecond\nthird");
-            long_out.close();
-            long_in := file_stream.open(long_path, "r");
-            long_line := long_in.read_line()!!;
-            expect(sizeof(long_line.data)).named("150000 characters, without the \\r").should_be(150000);
-            expect(long_line.data!![149999]).named("its end").should_be('9');
-            expect(long_in.read_line()!!).should_be("second");
-            expect_false(long_in.at_end());
-            expect(long_in.read_line()!!).named("the last line has no line end").should_be("third");
-            expect_true(long_in.at_end());
-            expect_null(long_in.read_line());
-            long_in.close();
-        };
-        test("a \\r\\n that lies across the end of a block") {
-            across_path : string = folder.path + "/across.txt";
-            across_out := file_stream.open(across_path, "w");
-            // 65535 characters, then "\r" as the last byte of the first block and "\n" as the first of the second
-            for(i : decimal = 0; i < 65535; i++) { across_out.write_text("x"); }
-            across_out.write_text("\r\nnext\r\n");
-            across_out.close();
-            across_in := file_stream.open(across_path, "r");
-            first := across_in.read_line()!!;
-            expect(sizeof(first.data)).should_be(65535);
-            expect(across_in.read_line()!!).should_be("next");
-            expect_null(across_in.read_line());
-            across_in.close();
-        };
-        test("many lines: every one, in order") {
-            many_path : string = folder.path + "/many.txt";
-            many_out := file_stream.open(many_path, "w");
-            for(i : _int64 = 0; i < 30000; i++) { many_out.write_text("line " + i + "\n"); }
-            many_out.close();
-            many_in := file_stream.open(many_path, "r");
-            count : _int64 = 0;
-            wrong : _int64 = 0;
-            while(true) {
-                line : string? = many_in.read_line();
-                if(line == null) { break; }
-                if(line!! != "line " + count) { wrong++; }
-                count++;
-            }
-            many_in.close();
-            expect(count).should_be(30000);
-            expect(wrong).named("lines that were not the next one").should_be(0);
-        };
-        test("after a line: the position, a read, a seek are where the program has read up to") {
-            write_three_lines(path);
-            mixed := file_stream.open(path, "r");
-            expect(mixed.read_line()!!).should_be("first line");
-            expect(mixed.position()).named("behind the first line, not behind the block that was read").should_be(11);
-            expect(mixed.read_text(6)).should_be("second");
-            expect(mixed.position()).should_be(17);
-            mixed.skip(0 - 6);
-            expect(mixed.read_line()!!).should_be("second line");
-            expect(mixed.size()).should_be(29);
-            expect(mixed.read_text(100)).named("the rest, across what was read ahead and the file").should_be("third");
-            expect_true(mixed.at_end());
-            mixed.seek(0);
-            expect_false(mixed.at_end());
-            expect(mixed.read_line()!!).should_be("first line");
-            mixed.close();
-        };
-        test("r+: a write after a line goes where the reading stopped") {
-            write_three_lines(path);
-            both := file_stream.open(path, "r+");
-            expect(both.read_line()!!).should_be("first line");
-            both.write_text("SECOND");
-            both.close();
-            expect(new file(path).read_text()).should_be("first line\nSECOND line\r\nthird");
-        };
-
-        // ---- file.append_text writes at the end only
-        test("append_text and append_line") {
-            log := new file(folder.path + "/log.txt");
-            log.append_line("one");
-            log.append_text("two");
-            log.append_text("");
-            log.append_line(" and three");
-            expect(log.read_text()).should_be("one\ntwo and three\n");
-            for(i : _int64 = 0; i < 500; i++) { log.append_line("more"); }
-            expect(log.read_lines().size()).should_be(502);
-            expect(log.size()).should_be(18 + 500 * 5);
-        };
-
-        // ---- what is refused
-        test("a file that is not there, a folder that is not there") {
-            expect_throws<io_exception>() { file_stream.open(folder.path + "/not_there.txt", "r"); };
-            expect_throws<io_exception>() { file_stream.open(folder.path + "/no/such/folder/x.txt", "w"); };
-        };
-        test("a mode that is none") {
-            write_three_lines(path);
-            expect_throws<illegal_argument_exception>() { file_stream.open(path, "x"); };
-        };
-        test("a closed stream refuses to be used") {
-            write_three_lines(path);
-            reader := file_stream.open(path, "r");
-            reader.close();
-            out := file_stream.open(folder.path + "/other.txt", "w");
-            out.close();
-            expect_throws<io_exception>() { reader.read(1); };
-            expect_throws<io_exception>() { reader.position(); };
-            expect_throws<io_exception>() { out.write_text("x"); };
-        };
-        test("a negative position") {
-            write_three_lines(path);
-            open_again := file_stream.open(path, "r");
-            expect_throws<illegal_argument_exception>() { open_again.seek(0 - 1); };
-            open_again.close();
-        };
-
-        test("cleanup") {
-            write_three_lines(path);
-            expect_true(folder.delete_recursively());
-        };
-    };
+    test "cleanup" {
+        write_three_lines(path);
+        expect_true(folder.delete_recursively());
+    }
 }

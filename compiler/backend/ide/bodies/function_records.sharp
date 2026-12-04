@@ -26,6 +26,7 @@ import (
  *      the instances of generic classes           (`sharp_program.generic_instances`)
  *      the instances of generic functions         (`sharp_program.pending_functions`)
  *      every lambda                               (`sharp_program.lambdas`)
+ *      every test declared at the top of a file   (`sharp_program.test_declarations`: `tests@ui`)
  *
  * GENERIC CODE. A generic class as written has no typed bodies; each of its
  * INSTANCES (`box<string>`, `box<int>`) has. The editor needs one account of
@@ -112,6 +113,8 @@ def gather_functions(prog: sharp_program, job: bodies_job) {
     for(i : _int64 = 0; i < prog.generic_instances.size(); i++) { gather_class(job, prog.generic_instances.at(i), 0); }
     for(i : _int64 = 0; i < prog.pending_functions.size(); i++) { consider_function(job, prog.pending_functions.at(i)); }
     for(i : _int64 = 0; i < prog.lambdas.size(); i++) { consider_function(job, prog.lambdas.at(i)); }
+    // the functions of the tests written as declarations at the top of a file (an -ide build collects them)
+    for(i : _int64 = 0; i < prog.test_declarations.size(); i++) { consider_function(job, prog.test_declarations.at(i)); }
 
     // a lambda knows the function it is written in
     for(i : _int64 = 0; i < job.files.count(); i++) {

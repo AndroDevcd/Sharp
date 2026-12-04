@@ -142,22 +142,20 @@ def fold(v: _int64) : _int64 {
     return v % 1000000007 + (v >> 32) % 998244353 + (v >> 13) % 1000003;
 }
 
-def numbers_tests() {
-    tests("numbers") {
-        test("2 to the 32nd") { expect(big).should_be(4294967296); };
-        test("one round of shifts, not compiled") { expect(fold(slow_shifts())).should_be(fold(shifts(1))); };
+tests "suite.jit.numbers" {
+    test "2 to the 32nd" { expect(big).should_be(4294967296); }
+    test "one round of shifts, not compiled" { expect(fold(slow_shifts())).should_be(fold(shifts(1))); }
 
-        // The expected numbers are from a run without the compiler of machine code (sharp -nojit).
-        test("shifts") { expect(fold(shifts(3000))).should_be(0 - 134039140); };
-        test("products") { expect(fold(products(200000))).should_be(0 - 1495279171); };
-        test("products of 10") { expect(fold(products(10))).should_be(372740039); };
-        test("comparisons") { expect(fold(comparisons(300000))).should_be(746638243); };
-        test("comparisons of 21") { expect(comparisons(21)).should_be(12022209); };
-        test("narrow kinds") { expect(fold(narrow(300000))).should_be(876047610); };
-        test("decimals") {
-            whole : _int64 = decimals(200000) / 1000000000.0;
-            expect(fold(whole)).should_be(633467172);
-        };
-        test("objects") { expect(fold(objects(300000))).should_be(727619129); };
-    };
+    // The expected numbers are from a run without the compiler of machine code (sharp -nojit).
+    test "shifts" { expect(fold(shifts(3000))).should_be(0 - 134039140); }
+    test "products" { expect(fold(products(200000))).should_be(0 - 1495279171); }
+    test "products of 10" { expect(fold(products(10))).should_be(372740039); }
+    test "comparisons" { expect(fold(comparisons(300000))).should_be(746638243); }
+    test "comparisons of 21" { expect(comparisons(21)).should_be(12022209); }
+    test "narrow kinds" { expect(fold(narrow(300000))).should_be(876047610); }
+    test "decimals" {
+        whole : _int64 = decimals(200000) / 1000000000.0;
+        expect(fold(whole)).should_be(633467172);
+    }
+    test "objects" { expect(fold(objects(300000))).should_be(727619129); }
 }

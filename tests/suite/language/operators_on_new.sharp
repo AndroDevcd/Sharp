@@ -29,16 +29,14 @@ class money {
     }
 }
 
-def operators_on_new_tests() {
-    tests("operators_on_new") {
-        test("new on the left of +") {
-            a := new money(1, 0);
-            total := new money(5, 0) + a;                   // the compiler used to stop here
-            expect(total.amount).should_be(6);
-        };
-        test("new on the left of >") {
-            a := new money(1, 0);
-            expect_true((new money(5, 0) > a));
-        };
-    };
+tests "suite.language.operators_on_new" {
+    test "new on the left of +" {
+        a := new money(1, 0);
+        total := new money(5, 0) + a;                   // the compiler used to stop here
+        expect(total.amount).should_be(6);
+    }
+    test "new on the left of >" {
+        a := new money(1, 0);
+        expect_true((new money(5, 0) > a));
+    }
 }

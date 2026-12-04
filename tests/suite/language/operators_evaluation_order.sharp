@@ -19,18 +19,16 @@ def mark(digit: decimal): decimal {
     return digit;
 }
 
-def operators_evaluation_order_tests() {
-    tests("operators_evaluation_order") {
-        before_each { trace = 0; };
+tests "suite.language.operators_evaluation_order" {
+    before_each { trace = 0; }
 
-        test("a + b evaluates b first") {
-            x : decimal = mark(1) + mark(2);
-            expect(trace).should_be(21);
-        };
+    test "a + b evaluates b first" {
+        x : decimal = mark(1) + mark(2);
+        expect(trace).should_be(21);
+    }
 
-        test("a - b * c evaluates c, then b, then a") {
-            x : decimal = mark(1) - mark(2) * mark(3);
-            expect(trace).should_be(321);
-        };
-    };
+    test "a - b * c evaluates c, then b, then a" {
+        x : decimal = mark(1) - mark(2) * mark(3);
+        expect(trace).should_be(321);
+    }
 }

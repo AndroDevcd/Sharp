@@ -23,12 +23,10 @@ import ( std.testing )
 def kind_of(a: decimal): decimal { return 1; }
 def kind_of(s: string): decimal { return 10; }
 
-def fixes_tests() {
-    tests("fixes") {
-        test("overload with a var variable") {      // always compiled
-            y : decimal = 5;
-            expect(kind_of(y)).should_be(1);
-        };
-        test("overload with a number literal") { expect(kind_of(5)).should_be(1); };    // before the fix: error S807, ambiguous
-    };
+tests "suite.functions.fixes" {
+    test "overload with a var variable" {      // always compiled
+        y : decimal = 5;
+        expect(kind_of(y)).should_be(1);
+    }
+    test "overload with a number literal" { expect(kind_of(5)).should_be(1); }    // before the fix: error S807, ambiguous
 }

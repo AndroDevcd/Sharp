@@ -117,133 +117,131 @@ class typed_crate {
     }
 }
 
-def subject_typed_tests() {
-    tests("subject_typed") {
-        tests("above") {
-            test("the class above has a type argument: its functions take and give that type") {
-                tag := mock<typed_label>();
-                tag.keep("price");
-                verify { tag.keep("price"); }.once();
-                expect_null(tag.held());
-                given { tag.held(); }.returns("sale");
-                expect(tag.held()!!).should_be("sale");
-                expect_false(tag.filled());
-                expect(tag.shown()).should_be("");
-            };
-            test("... and the real class is as it was") {
-                tag := new typed_label();
-                tag.keep("price");
-                expect(tag.held()!!).should_be("price");
-                expect_true(tag.filled());
-            };
-            test("an interface that extends one with a type argument: every function is there") {
-                feed := mock<typed_texts>();
-                expect_null(feed.next());
-                given { feed.next(); }.returns("word");
-                given { feed.left(); }.returns(2);
-                given { feed.language(); }.returns("en");
-                expect(feed.next()!!).should_be("word");
-                expect(feed.left()).should_be(2);
-                expect(feed.language()).should_be("en");
-            };
-            test("the class above is in another module: its functions are stood in for with its own types") {
-                stall := mock<typed_stall>();
-                expect_false(stall.sell(30));
-                expect(stall.pays_through()).should_be("");
-                given { stall.sell(30); }.returns(true);
-                expect_true(stall.sell(30));
-                expect_false(stall.open());
-                expect_true(new typed_stall().open());
-            };
-        };
+tests "suite.library.testing.subject_typed" {
+    tests "above" {
+        test "the class above has a type argument: its functions take and give that type" {
+            tag := mock<typed_label>();
+            tag.keep("price");
+            verify { tag.keep("price"); }.once();
+            expect_null(tag.held());
+            given { tag.held(); }.returns("sale");
+            expect(tag.held()!!).should_be("sale");
+            expect_false(tag.filled());
+            expect(tag.shown()).should_be("");
+        }
+        test "... and the real class is as it was" {
+            tag := new typed_label();
+            tag.keep("price");
+            expect(tag.held()!!).should_be("price");
+            expect_true(tag.filled());
+        }
+        test "an interface that extends one with a type argument: every function is there" {
+            feed := mock<typed_texts>();
+            expect_null(feed.next());
+            given { feed.next(); }.returns("word");
+            given { feed.left(); }.returns(2);
+            given { feed.language(); }.returns("en");
+            expect(feed.next()!!).should_be("word");
+            expect(feed.left()).should_be(2);
+            expect(feed.language()).should_be("en");
+        }
+        test "the class above is in another module: its functions are stood in for with its own types" {
+            stall := mock<typed_stall>();
+            expect_false(stall.sell(30));
+            expect(stall.pays_through()).should_be("");
+            given { stall.sell(30); }.returns(true);
+            expect_true(stall.sell(30));
+            expect_false(stall.open());
+            expect_true(new typed_stall().open());
+        }
+    }
 
-        tests("names") {
-            test("T through an alias is the class the alias stands for") {
-                tag := mock<typed_tag>();
-                expect_true(tag is typed_label);
-                given { tag.shown(); }.returns("aliased");
-                expect(tag.shown()).should_be("aliased");
-            };
-            test("T a class inside a class") {
-                nested := mock<typed_outer.typed_inner>();
-                expect(nested.depth()).should_be(0);
-                given { nested.depth(); }.returns(9);
-                expect(nested.depth()).should_be(9);
-                expect(new typed_outer().inner().depth()).should_be(2);
-            };
-        };
+    tests "names" {
+        test "T through an alias is the class the alias stands for" {
+            tag := mock<typed_tag>();
+            expect_true(tag is typed_label);
+            given { tag.shown(); }.returns("aliased");
+            expect(tag.shown()).should_be("aliased");
+        }
+        test "T a class inside a class" {
+            nested := mock<typed_outer.typed_inner>();
+            expect(nested.depth()).should_be(0);
+            given { nested.depth(); }.returns(9);
+            expect(nested.depth()).should_be(9);
+            expect(new typed_outer().inner().depth()).should_be(2);
+        }
+    }
 
-        tests("subjects") {
-            test("a class with a type parameter: made by its constructor, its injected fields mocks") {
-                before_boxes : _int64 = typed_work.boxes_made;
-                before_parts : _int64 = typed_work.parts_made;
-                box := subject<typed_box<string>>("fragile");
-                expect(box.label).should_be("fragile");
-                expect(typed_work.boxes_made - before_boxes).should_be(1);
-                expect(typed_work.parts_made - before_parts).named("no real part was made").should_be(0);
-                expect_true(box.part is mock_holder);
-                expect_true(box.inside is mock_holder);
-            };
-            test("the field whose type uses the parameter is a mock of that instance") {
-                box := subject<typed_box<string>>("fragile");
-                given { box.part.weight(); }.returns(10);
-                given { box.inside.filled(); }.returns(true);
-                expect(box.weighs()).should_be(11);
-                box.put("glass");
-                verify { box.inside.keep("glass"); }.once();
-            };
-            test("another type argument is another subject, with mocks of its own types") {
-                box := subject<typed_box<typed_part>>("spare");
-                expect_true(box.inside is typed_holder<typed_part>);
-                expect_true(box.inside is mock_holder);
-                expect(box.weighs()).should_be(0);
-            };
-            test("made the ordinary way it is filled from the component") {
-                box := new typed_box<string>("plain");
-                expect_false(box.part is mock_holder);
-                expect(box.weighs()).should_be(5);
-                box.put("x");
-                expect(box.weighs()).should_be(6);
-            };
-            test("constructor parameters named like the maker's own words") {
-                crate := subject<typed_crate>("oak", 3, 0);
-                expect(crate.made).should_be("oak");
-                expect(crate.parts).should_be(3);
-                expect_true(crate.part is mock_holder);
-            };
-        };
+    tests "subjects" {
+        test "a class with a type parameter: made by its constructor, its injected fields mocks" {
+            before_boxes : _int64 = typed_work.boxes_made;
+            before_parts : _int64 = typed_work.parts_made;
+            box := subject<typed_box<string>>("fragile");
+            expect(box.label).should_be("fragile");
+            expect(typed_work.boxes_made - before_boxes).should_be(1);
+            expect(typed_work.parts_made - before_parts).named("no real part was made").should_be(0);
+            expect_true(box.part is mock_holder);
+            expect_true(box.inside is mock_holder);
+        }
+        test "the field whose type uses the parameter is a mock of that instance" {
+            box := subject<typed_box<string>>("fragile");
+            given { box.part.weight(); }.returns(10);
+            given { box.inside.filled(); }.returns(true);
+            expect(box.weighs()).should_be(11);
+            box.put("glass");
+            verify { box.inside.keep("glass"); }.once();
+        }
+        test "another type argument is another subject, with mocks of its own types" {
+            box := subject<typed_box<typed_part>>("spare");
+            expect_true(box.inside is typed_holder<typed_part>);
+            expect_true(box.inside is mock_holder);
+            expect(box.weighs()).should_be(0);
+        }
+        test "made the ordinary way it is filled from the component" {
+            box := new typed_box<string>("plain");
+            expect_false(box.part is mock_holder);
+            expect(box.weighs()).should_be(5);
+            box.put("x");
+            expect(box.weighs()).should_be(6);
+        }
+        test "constructor parameters named like the maker's own words" {
+            crate := subject<typed_crate>("oak", 3, 0);
+            expect(crate.made).should_be("oak");
+            expect(crate.parts).should_be(3);
+            expect_true(crate.part is mock_holder);
+        }
+    }
 
-        tests("signatures") {
-            test("parameters named like the written class's own words") {
-                desk := mock<typed_desk>();
-                given { desk.take("a", 1, "b"); }.returns("taken");
-                expect(desk.take("a", 1, "b")).should_be("taken");
-                expect(desk.take("a", 2, "b")).should_be("");
-                verify { desk.take("a", 1, "b"); }.once();
-            };
-            test("a bool as an argument is told apart") {
-                desk := mock<typed_desk>();
-                given { desk.turn(true); }.returns(true);
-                expect_true(desk.turn(true));
-                expect_false(desk.turn(false));
-                verify { desk.turn(true); }.once();
-                verify { desk.turn(false); }.once();
-            };
-            test("a number and a bool that may be null: null, or what a given says") {
-                desk := mock<typed_desk>();
-                expect_true(desk.level() == null);
-                expect_true(desk.ready() == null);
-                given { desk.level(); }.returns(7);
-                given { desk.ready(); }.returns(1);
-                expect(desk.level()!!).should_be(7);
-                expect_true(desk.ready()!!);
-            };
-            test("`object` as a result: null, or the object given") {
-                desk := mock<typed_desk>();
-                expect_null(desk.anything());
-                given { desk.anything(); }.returns("given");
-                expect_true(desk.anything() is string);
-            };
-        };
-    };
+    tests "signatures" {
+        test "parameters named like the written class's own words" {
+            desk := mock<typed_desk>();
+            given { desk.take("a", 1, "b"); }.returns("taken");
+            expect(desk.take("a", 1, "b")).should_be("taken");
+            expect(desk.take("a", 2, "b")).should_be("");
+            verify { desk.take("a", 1, "b"); }.once();
+        }
+        test "a bool as an argument is told apart" {
+            desk := mock<typed_desk>();
+            given { desk.turn(true); }.returns(true);
+            expect_true(desk.turn(true));
+            expect_false(desk.turn(false));
+            verify { desk.turn(true); }.once();
+            verify { desk.turn(false); }.once();
+        }
+        test "a number and a bool that may be null: null, or what a given says" {
+            desk := mock<typed_desk>();
+            expect_true(desk.level() == null);
+            expect_true(desk.ready() == null);
+            given { desk.level(); }.returns(7);
+            given { desk.ready(); }.returns(1);
+            expect(desk.level()!!).should_be(7);
+            expect_true(desk.ready()!!);
+        }
+        test "`object` as a result: null, or the object given" {
+            desk := mock<typed_desk>();
+            expect_null(desk.anything());
+            given { desk.anything(); }.returns("given");
+            expect_true(desk.anything() is string);
+        }
+    }
 }

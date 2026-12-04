@@ -17,30 +17,28 @@ def worker(args: object[]) : int {
     return 1;
 }
 
-def thread_exit_tests() {
-    tests("thread_exit") {
-        test("the thread ran up to exit, ended with its code and has exited") {
-            reached = 0;
-            first := new thread("worker", worker);
-            first.start();
-            first.join();
-            expect(reached).named("ran up to exit").should_be(1);
-            expect_true(first.get_exit_code() == 7);
-            expect_true(first.is_exited());
-        };
+tests "suite.concurrency.thread_exit" {
+    test "the thread ran up to exit, ended with its code and has exited" {
+        reached = 0;
+        first := new thread("worker", worker);
+        first.start();
+        first.join();
+        expect(reached).named("ran up to exit").should_be(1);
+        expect_true(first.get_exit_code() == 7);
+        expect_true(first.is_exited());
+    }
 
-        test("a second thread that exits does not find the first one in its way") {
-            reached = 0;
-            first := new thread("worker", worker);
-            first.start();
-            first.join();
+    test "a second thread that exits does not find the first one in its way" {
+        reached = 0;
+        first := new thread("worker", worker);
+        first.start();
+        first.join();
 
-            reached = 0;
-            second := new thread("worker again", worker);
-            second.start();
-            second.join();
-            expect(reached).named("the second thread ran up to exit").should_be(1);
-            expect_true(second.get_exit_code() == 7);
-        };
-    };
+        reached = 0;
+        second := new thread("worker again", worker);
+        second.start();
+        second.join();
+        expect(reached).named("the second thread ran up to exit").should_be(1);
+        expect_true(second.get_exit_code() == 7);
+    }
 }

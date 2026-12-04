@@ -12,15 +12,17 @@
  *                                                              }
  *                                                          }
  *
- *     Unit Test    the module line, the import of std.testing and a function named after the file
- *                  that holds one group with one small test:  expect(1 + 1).should_be(2);
+ *     Unit Test    the module line, the import of std.testing and one group named after the file
+ *                  with one small test:                    tests "basket_tests" {
+ *                                                              test "one and one is two" { ... }
+ *                                                          }
  *
- *     UI Test      the same for std.guikit.testing: one ui_test that puts up a text and checks
- *                  what it says (it imports std.testing and std.guikit.* too: the group, the
+ *     UI Test      the same for std.guikit.testing: one test that puts up a text (set_content) and
+ *                  checks what it says (it imports std.testing and std.guikit.* too: the group, the
  *                  widgets and the UI words are in three modules)
  *
- * A test's function and its group are named after the file, as a name of the language
- * (`basket-tests.sharp` gives `def basket_tests()`); the tests' `main` calls it.
+ * The group is named after the file, as a group's name (`basket-tests.sharp` gives `basket_tests`);
+ * tests are declarations, and no `main` runs them (compiler/doc/tests.md).
  *
  * THE MODULE comes from the folders: the ones below the nearest `src` folder above the file,
  * joined with dots - `shop/src/gui/screens` gives `gui.screens`. With no `src` above the file, or
@@ -91,37 +93,50 @@ object SharpNewFiles {
         return NewSharpFileText(text, if (module.isEmpty()) "mod ".length else text.indexOf("{\n") + 1)
     }
 
-    /** A function named after the file with one group and one small test in it (std.testing). */
+    /** One group named after what the file tests (groupNameFor) with one small test in it (std.testing). */
     fun unitTestText(module: String, name: String): NewSharpFileText {
-        val function = asName(name)
+        val group = groupNameFor(name)
         return testText(module,
             ImportList.text(listOf("std.testing")) + "\n\n" +
-                "def $function() {\n" +
-                "    tests(\"$function\") {\n" +
-                "        test(\"one and one is two\") {\n" +
-                "            expect(1 + 1).should_be(2);\n" +
-                "        };\n" +
-                "    };\n" +
+                "tests \"$group\" {\n" +
+                "    test \"one and one is two\" {\n" +
+                "        expect(1 + 1).should_be(2);\n" +
+                "    }\n" +
                 "}\n",
             "expect(")
     }
 
-    /** The same for a screen: one ui_test that puts up a text and checks what it says (std.guikit.testing). */
+    /**
+     * The same for a screen: one test that puts up a text and checks what it says (std.guikit.testing).
+     * A UI test is an ordinary test that calls set_content; the screen ends with the test.
+     */
     fun uiTestText(module: String, name: String): NewSharpFileText {
-        val function = asName(name)
+        val group = groupNameFor(name)
         return testText(module,
             ImportList.text(listOf("std.testing", "std.guikit.*", "std.guikit.testing")) + "\n\n" +
-                "def $function() {\n" +
-                "    tests(\"$function\") {\n" +
-                "        ui_test(\"the screen says hello\") {\n" +
-                "            set_content {\n" +
-                "                text(\"Hello\", modifier().tag(\"greeting\"));\n" +
-                "            };\n\n" +
-                "            on_tag(\"greeting\").should_say(\"Hello\");\n" +
-                "        };\n" +
-                "    };\n" +
+                "tests \"$group\" {\n" +
+                "    test \"the screen says hello\" {\n" +
+                "        set_content {\n" +
+                "            text(\"Hello\", modifier().tag(\"greeting\"));\n" +
+                "        };\n\n" +
+                "        on_tag(\"greeting\").should_say(\"Hello\");\n" +
+                "    }\n" +
                 "}\n",
             "set_content")
+    }
+
+    /**
+     * The group a new test file declares: named after what is tested, never after the whole file - the
+     * file's name is the group of its loose tests (SharpTestTargets.defaultGroupName), and a loose test
+     * added later would make the same name twice (E0941). `basket_tests` -> basket, `basket_test` ->
+     * basket; a name without such an end gets one: `basket` -> basket_tests.
+     */
+    fun groupNameFor(fileName: String): String {
+        val whole = sharp.ide.testing.SharpTestTargets.asGroupName(fileName)
+        for (end in listOf("_tests", "_test")) {
+            if (whole.length > end.length && whole.endsWith(end)) return whole.dropLast(end.length)
+        }
+        return whole + "_tests"
     }
 
     /** The module line and `body`; the cursor at `start` in the body, or where the module's name goes when there is none. */

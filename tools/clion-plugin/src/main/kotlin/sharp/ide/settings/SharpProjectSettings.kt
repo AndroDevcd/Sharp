@@ -80,24 +80,6 @@ class SharpProjectSettings(private val project: Project) : PersistentStateCompon
     }
 
     /**
-     * The tests folder of the program's project, when it has one: the check after a save compiles it
-     * with the program and tells the compiler so (`-testdir`), which makes the tests' `main` the
-     * entry point there and the program's own an ordinary function - not "a second main".
-     */
-    fun testsFolderOfProgram(): String? {
-        val plain = ProgramSettings(
-            baseDirectory = project.basePath ?: "",
-            sourceRoots = state.sourceRoots.toList(),
-            excludedFolders = state.excludedFolders.toList(),
-            libraryPath = state.libraryPath,
-            installedLibrary = SharpApplicationSettings.getInstance().toolchain()?.library ?: "",
-        )
-        return sharp.ide.paths.ProgramFiles.layoutOf(plain).sourceRoots
-            .flatMap { sharp.ide.project.SharpProjectFiles.inOrBelow(it) }
-            .firstOrNull { it.hasTests() }?.testsPath
-    }
-
-    /**
      * The libraries the program's project names ("extern_lib"), as folders. The check after a save has
      * their files in its list like the program's own, and tells the compiler which folders they are
      * (`-L`): a `main` in a library is an ordinary function, not "a second main" - a project that

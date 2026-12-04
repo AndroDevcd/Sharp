@@ -72,54 +72,51 @@ component app {
 
 // ============================================================================ the tests
 
-def main() {
-    tests("checkout") {
-        test("a sale charges, takes from the shelf and sends a receipt") {
-            desk := subject<checkout>("EUR");
-            given { desk.shelf.left("tea"); }.returns(10);
-            given { desk.gateway.charge(30, "EUR"); }.returns(true);
+tests "checkout" {
+    test "a sale charges, takes from the shelf and sends a receipt" {
+        desk := subject<checkout>("EUR");
+        given { desk.shelf.left("tea"); }.returns(10);
+        given { desk.gateway.charge(30, "EUR"); }.returns(true);
 
-            expect_true(desk.sell("ada", "tea", 3, 10));
+        expect_true(desk.sell("ada", "tea", 3, 10));
 
-            verify { desk.shelf.take("tea", 3); }.once();
-            verify { desk.mail.receipt("ada", 30); }.once();
-        };
+        verify { desk.shelf.take("tea", 3); }.once();
+        verify { desk.mail.receipt("ada", 30); }.once();
+    }
 
-        test("too few on the shelf: nothing is charged") {
-            desk := subject<checkout>("EUR");
-            given { desk.shelf.left("tea"); }.returns(2);
+    test "too few on the shelf: nothing is charged" {
+        desk := subject<checkout>("EUR");
+        given { desk.shelf.left("tea"); }.returns(2);
 
-            expect_false(desk.sell("ada", "tea", 3, 10));
+        expect_false(desk.sell("ada", "tea", 3, 10));
 
-            verify { desk.gateway.charge(30, "EUR"); }.never();
-            verify { desk.mail.receipt("ada", 30); }.never();
-        };
+        verify { desk.gateway.charge(30, "EUR"); }.never();
+        verify { desk.mail.receipt("ada", 30); }.never();
+    }
 
-        test("the payment fails: the shelf is left alone") {
-            desk := subject<checkout>("EUR");
-            given { desk.shelf.left("tea"); }.returns(10);
-            // (charge(...) answers false unless a given says otherwise)
+    test "the payment fails: the shelf is left alone" {
+        desk := subject<checkout>("EUR");
+        given { desk.shelf.left("tea"); }.returns(10);
+        // (charge(...) answers false unless a given says otherwise)
 
-            expect_false(desk.sell("ada", "tea", 3, 10));
+        expect_false(desk.sell("ada", "tea", 3, 10));
 
-            verify { desk.shelf.take("tea", 3); }.never();
-        };
+        verify { desk.shelf.take("tea", 3); }.never();
+    }
 
-        test("two checkouts: each has its own gateway") {
-            euros := subject<checkout>("EUR");
-            dollars := subject<checkout>("USD");
-            given { euros.shelf.left("tea"); }.returns(10);
-            given { dollars.shelf.left("tea"); }.returns(10);
-            given { euros.gateway.charge(30, "EUR"); }.returns(true);
+    test "two checkouts: each has its own gateway" {
+        euros := subject<checkout>("EUR");
+        dollars := subject<checkout>("USD");
+        given { euros.shelf.left("tea"); }.returns(10);
+        given { dollars.shelf.left("tea"); }.returns(10);
+        given { euros.gateway.charge(30, "EUR"); }.returns(true);
 
-            expect_true(euros.sell("ada", "tea", 3, 10));
-            expect_false(dollars.sell("bob", "tea", 3, 10));
-        };
+        expect_true(euros.sell("ada", "tea", 3, 10));
+        expect_false(dollars.sell("bob", "tea", 3, 10));
+    }
 
-        test("a checkout made the ordinary way gets the real classes") {
-            real := new checkout("EUR");
-            expect_true(real.sell("ada", "tea", 3, 10));
-        };
-    };
-    finish_tests();
+    test "a checkout made the ordinary way gets the real classes" {
+        real := new checkout("EUR");
+        expect_true(real.sell("ada", "tea", 3, 10));
+    }
 }

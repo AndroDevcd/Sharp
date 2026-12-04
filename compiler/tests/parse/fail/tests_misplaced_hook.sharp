@@ -1,0 +1,25 @@
+// expect: E0106 E0106 E0106 E0106 E0106 E0106
+//
+// Set-up and clean-up stand directly in a `tests` group (E0106).
+mod tests.fail;
+
+before_all { }                                  // at the top of a file: the loose tests have no set-up
+
+class shop {
+    before_each { }                             // in a class
+}
+
+tests "basket" {
+    test "adds one" {
+        before_each { }                         // in a test
+    }
+    if(ready()) {
+        before_each { }                         // in an `if`
+    }
+    for(i : _int64 = 0; i < 2; i++) {
+        after_each { }                          // in a loop
+    }
+    before_all {
+        after_all { }                           // in another set-up block
+    }
+}

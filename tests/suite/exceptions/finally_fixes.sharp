@@ -33,20 +33,18 @@ def cleanup_with_its_own_finally() {
     mark("X");                                  // must NOT run: the exception is still pending
 }
 
-def finally_fixes_tests() {
-    tests("finally_fixes") {
-        before_each { trail = ""; };
+tests "suite.exceptions.finally_fixes" {
+    before_each { trail = ""; }
 
-        test("a try/finally inside a finally body keeps the pending exception") {
-            caught : decimal = 0;
-            try {
-                cleanup_with_its_own_finally();
-            } catch(e: illegal_state_exception) {
-                caught = 1;
-            }
-            expect(caught).named("the exception still reaches the caller").should_be(1);
-            expect(trail).named("nothing after the outer statement runs").should_be("12345");
-        };
+    test "a try/finally inside a finally body keeps the pending exception" {
+        caught : decimal = 0;
+        try {
+            cleanup_with_its_own_finally();
+        } catch(e: illegal_state_exception) {
+            caught = 1;
+        }
+        expect(caught).named("the exception still reaches the caller").should_be(1);
+        expect(trail).named("nothing after the outer statement runs").should_be("12345");
+    }
 
-    };
 }

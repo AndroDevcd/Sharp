@@ -79,48 +79,46 @@ def make_zoo() : animal[] {
     return zoo;
 }
 
-def calls_tests() {
-    tests("calls") {
-        test("legs of the zoo, once") { expect(count_legs(make_zoo(), 1)).should_be(34); };
-        test("legs of the zoo, many times") { expect(count_legs(make_zoo(), 20000)).should_be(680000); };
+tests "suite.jit.calls" {
+    test "legs of the zoo, once" { expect(count_legs(make_zoo(), 1)).should_be(34); }
+    test "legs of the zoo, many times" { expect(count_legs(make_zoo(), 20000)).should_be(680000); }
 
-        // a null receiver raises, also once the place is hot
-        test("an overridden call on null raises once the place is hot, and the place works again") {
-            zoo := make_zoo();
-            count_legs(zoo, 20000);         // makes the place hot
-            nobody := new animal[1];        // (its one element is null)
-            expect_throws<exception>() { count_legs(nobody, 1); };
-            expect(count_legs(zoo, 1)).named("the place works again").should_be(34);
-        };
+    // a null receiver raises, also once the place is hot
+    test "an overridden call on null raises once the place is hot, and the place works again" {
+        zoo := make_zoo();
+        count_legs(zoo, 20000);         // makes the place hot
+        nobody := new animal[1];        // (its one element is null)
+        expect_throws<exception>() { count_legs(nobody, 1); };
+        expect(count_legs(zoo, 1)).named("the place works again").should_be(34);
+    }
 
-        // ---- function values: a function, a lambda, a lambda with a captured variable
-        test("a function as a value") {
-            plain : (_int64)(_int64) = triple;
-            expect(apply(plain, 100000)).should_be(1350000);
-        };
-        test("a lambda") {
-            squared : (_int64)(_int64) = { n: _int64 -> (_int64) return n * n; };
-            expect(apply(squared, 100000)).should_be(2850000);
-        };
-        test("a lambda with a captured variable, and captured again with another value") {
-            step : _int64 = 4;
-            stepped : (_int64)(_int64) = { n: _int64 -> (_int64) return n + step; };
-            expect(apply(stepped, 100000)).named("step 4").should_be(850000);
-            step = 9;
-            stepped = { n: _int64 -> (_int64) return n + step; };
-            expect(apply(stepped, 100000)).named("captured again, step 9").should_be(1350000);
-        };
+    // ---- function values: a function, a lambda, a lambda with a captured variable
+    test "a function as a value" {
+        plain : (_int64)(_int64) = triple;
+        expect(apply(plain, 100000)).should_be(1350000);
+    }
+    test "a lambda" {
+        squared : (_int64)(_int64) = { n: _int64 -> (_int64) return n * n; };
+        expect(apply(squared, 100000)).should_be(2850000);
+    }
+    test "a lambda with a captured variable, and captured again with another value" {
+        step : _int64 = 4;
+        stepped : (_int64)(_int64) = { n: _int64 -> (_int64) return n + step; };
+        expect(apply(stepped, 100000)).named("step 4").should_be(850000);
+        step = 9;
+        stepped = { n: _int64 -> (_int64) return n + step; };
+        expect(apply(stepped, 100000)).named("captured again, step 9").should_be(1350000);
+    }
 
-        // ---- a recursion that makes the stack grow under callers that are waiting
-        test("depth 100") { expect(depth(100)).should_be(100); };
-        test("depth 20000") { expect(depth(20000)).should_be(20000); };
-        test("depth 20000 again") {
-            depth(20000);                   // the first time: the stack has grown already
-            expect(depth(20000)).should_be(20000);
-        };
+    // ---- a recursion that makes the stack grow under callers that are waiting
+    test "depth 100" { expect(depth(100)).should_be(100); }
+    test "depth 20000" { expect(depth(20000)).should_be(20000); }
+    test "depth 20000 again" {
+        depth(20000);                   // the first time: the stack has grown already
+        expect(depth(20000)).should_be(20000);
+    }
 
-        // ---- exceptions that cross a call, in a hot loop
-        test("every fifth call throws") { expect(sum_with_catches(50000)).should_be(1010000000); };
+    // ---- exceptions that cross a call, in a hot loop
+    test "every fifth call throws" { expect(sum_with_catches(50000)).should_be(1010000000); }
 
-    };
 }

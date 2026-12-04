@@ -21,6 +21,8 @@
  *               it is based on writes; type arguments are put in
  *               (`comparable<T>` on `class money : comparable<money>` gives `compare(other: money)`)
  *     plan      the change of the text: the functions go in front of the class's closing `}`
+ *     overridable  every function the class MAY write with `override` - what completion offers
+ *               in a class body (OverrideCompletion): owed or not, written further up or not
  *
  *   "Written" is decided by name and number of parameters: a function of the right name with
  *   other parameter types counts as written, so nothing is offered twice (the compiler says so
@@ -32,10 +34,16 @@ import sharp.ide.completion.TextChange
 import sharp.ide.editor.FileView
 import sharp.ide.index.ClassInfo
 import sharp.ide.index.FunctionInfo
+import sharp.ide.index.MemberEntry
 import sharp.ide.index.MemberFilter
 
-/** One function to write: its name, its signature as text (`now_ms() : _int64`) and the interface that asks for it. */
-class MissingMember(val name: String, val signature: String, val askedBy: String)
+/**
+ * One function to write: its name, its signature as text (`now_ms() : _int64`), the class or interface that
+ * asks for it, that one's id (`std#_object_` for `to_string`, `hash_code` ...), and whether it is OWED: declared
+ * without a body there (an interface's function, or one of a class above that acts as an abstract class), so the
+ * class has to write it - not merely may.
+ */
+class MissingMember(val name: String, val signature: String, val askedBy: String, val askedById: String = "", val owed: Boolean = true)
 
 object ImplementMembers {
     private const val INDENT = "    "
@@ -62,19 +70,48 @@ object ImplementMembers {
             if (!current.isInterface) current.functions.filter { !it.isAbstract }.forEach { written.add(keyOf(it)) }
             current = view.index.baseOf(current)
         }
-        // (a compiler older than 0.5.15 does not say which functions have no body: then every function of an interface counts)
-        val marksAbstract = view.index.marksAbstract
-        return view.lookup.membersOfClass(c, emptyList(), MemberFilter.INSTANCE, c)
-            .filter { entry ->
-                val f = entry.declaration as? FunctionInfo ?: return@filter false
-                val owed = if (marksAbstract) f.isAbstract else entry.declaredIn.isInterface
-                // (a function the class declares without a body itself is its own business)
-                owed && entry.declaredIn.id != c.id && keyOf(f) !in written
-            }
-            .map { MissingMember(it.declaration.name, it.signature ?: (it.declaration as FunctionInfo).signature, it.declaredIn.name) }
+        return fromAbove(view, c) { f, entry -> isBodyLess(view, f, entry) && keyOf(f) !in written }
     }
 
-    private fun keyOf(f: FunctionInfo) = f.name + "/" + f.parameters.size
+    /**
+     * The functions `c` may write with `override` (the compiler's rule: postprocessor/inheritance/overrides.sharp):
+     * every function of an override family above it - declared without a body, or itself an `override` (a class
+     * below a class that wrote it may write it again; `to_string` and `hash_code` of `_object_` are such) - that
+     * the class does not write yet. A function with a body that is not an `override` is never replaced at run time
+     * (`override` on it is E0342); a `static`, `native` or generic function, an operator and a constructor take no
+     * part. "Written" is the rule of `missing` - name and number of parameters - over the class's functions in the
+     * index and `writtenNow` (`name/count` keys read from the text typed since the last run).
+     */
+    fun overridable(view: FileView, c: ClassInfo, writtenNow: Set<String> = emptySet()): List<MissingMember> {
+        val written = c.functions.map { keyOf(it) }.toHashSet()
+        return fromAbove(view, c) { f, entry ->
+            (isBodyLess(view, f, entry) || f.hasFlag("override")) &&
+                !f.isStatic && !f.hasFlag("native") && f.typeParameters.isEmpty() && !f.isOperator && !f.isConstructor &&
+                keyOf(f) !in written && keyOf(f) !in writtenNow
+        }
+    }
+
+    /** The functions `c` sees from above (its own left out) that `keep` accepts, with the type arguments put in. */
+    private fun fromAbove(view: FileView, c: ClassInfo, keep: (FunctionInfo, MemberEntry) -> Boolean): List<MissingMember> =
+        view.lookup.membersOfClass(c, emptyList(), MemberFilter.INSTANCE, c)
+            .filter { entry ->
+                val f = entry.declaration as? FunctionInfo ?: return@filter false
+                // (a function the class declares without a body itself is its own business)
+                entry.declaredIn.id != c.id && keep(f, entry)
+            }
+            .map {
+                val f = it.declaration as FunctionInfo
+                MissingMember(f.name, it.signature ?: f.signature, it.declaredIn.name, it.declaredIn.id, isBodyLess(view, f, it))
+            }
+
+    // (a compiler older than 0.5.15 does not say which functions have no body: then every function of an interface counts)
+    private fun isBodyLess(view: FileView, f: FunctionInfo, entry: MemberEntry): Boolean =
+        if (view.index.marksAbstract) f.isAbstract else entry.declaredIn.isInterface
+
+    private fun keyOf(f: FunctionInfo) = keyOf(f.name, f.parameters.size)
+
+    /** How "written" is told: `now_ms/0`. */
+    fun keyOf(name: String, parameters: Int) = "$name/$parameters"
 
     /** The functions as text, put in front of the closing `}` of `c`; null when that brace cannot be found in the text now. */
     fun plan(view: FileView, c: ClassInfo, members: List<MissingMember>): TextChange? {

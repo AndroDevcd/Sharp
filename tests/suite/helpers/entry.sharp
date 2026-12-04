@@ -14,9 +14,18 @@ class isolated_run {
 }
 
 /**
- * Run the isolated tests `name` (suite.isolated) in a process of their own:
- * this very program, started again as `suite isolated <name>`. Waits for
- * it to end. Only runs and gives back: the test that calls it checks.
+ * The program of isolated/<name>.sharp: built on its own and copied beside
+ * the suite (compiler/tests/suite_program.sh) as `isolated_<name>`.
+ */
+def isolated_program(name: string) : string {
+    return program_folder() + "/isolated_" + name;
+}
+
+/**
+ * Run the isolated tests `name` (isolated/<name>.sharp, a tests build of
+ * their own beside this program) in a process of their own, with
+ * `-only-failures`. Waits for it to end. Only runs and gives back: the test
+ * that calls it checks.
  */
 def run_isolated(name: string) : isolated_run {
     return run_isolated(name, new string[0]);
@@ -28,7 +37,7 @@ def run_isolated(name: string) : isolated_run {
  * with: one that needs a setting names it here.
  */
 def run_isolated(name: string, vm_options: string[]) : isolated_run {
-    child := subprocess.run(program_path(), { "isolated", name }, vm_options, true);
+    child := subprocess.run(isolated_program(name), { "-only-failures" }, vm_options, true);
     ran := new isolated_run();
     ran.said = child.read_all_text();
     ran.code = child.wait();

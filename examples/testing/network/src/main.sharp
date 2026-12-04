@@ -20,7 +20,8 @@ import (
  *      it.request      is what the program sent
  *      it.respond      is what the program gets back
  *
- * and nothing leaves the program. Run it: it needs no internet.
+ * and nothing leaves the program. Build the tests (`sharpc -tests
+ * src/main.sharp -o network_tests`) and run them: they need no internet.
  * (The real thing, against the real GitHub: examples/http_github.sharp.)
  */
 
@@ -111,133 +112,129 @@ def a_repo(id: _int64, full_name: string, stars: _int64) : repo {
     return made;
 }
 
-def main() {
-    // ------------------------------------------------------------------------
-    // HTTP: the test plays GitHub
-    // ------------------------------------------------------------------------
-    tests("github") {
-        net : mock_network_hal;
-        hub : mock_http_server;
-        before_each {
-            net = test_network();
-            hub = net.server("https://api.github.com");
+// ------------------------------------------------------------------------
+// HTTP: the test plays GitHub
+// ------------------------------------------------------------------------
+tests "github" {
+    net : mock_network_hal;
+    hub : mock_http_server;
+    before_each {
+        net = test_network();
+        hub = net.server("https://api.github.com");
 
-            // what the pretend GitHub usually answers; a test may write a route again to change it
-            hub.GET("/repos/{owner}/{name}") {
-                if(it.request.path("name") == "missing") { it.respond.status(404); }
-                else { it.respond.json(a_repo(7, it.request.path("owner") + "/" + it.request.path("name"), 42)); }
-            };
+        // what the pretend GitHub usually answers; a test may write a route again to change it
+        hub.GET("/repos/{owner}/{name}") {
+            if(it.request.path("name") == "missing") { it.respond.status(404); }
+            else { it.respond.json(a_repo(7, it.request.path("owner") + "/" + it.request.path("name"), 42)); }
+        };
+    }
+
+    test "a repository comes back as an object" {
+        found := new github("t0ken").repo("octocat", "hello");
+        expect(found!!.full_name).should_be("octocat/hello");
+        expect(found!!.stargazers_count).should_be(42);
+    }
+
+    test "one that is not there is null" {
+        expect(new github("t0ken").repo("octocat", "missing") == null);
+    }
+
+    test "create sends the name, privately, with the token" {
+        hub.POST("/user/repos") {
+            wanted := it.request.body<new_repo>();                  // what the program sent
+            it.respond.status(201).json(a_repo(99, "me/" + wanted.name, 0));    // what it gets back
         };
 
-        test("a repository comes back as an object") {
-            found := new github("t0ken").repo("octocat", "hello");
-            expect(found!!.full_name).should_be("octocat/hello");
-            expect(found!!.stargazers_count).should_be(42);
+        made := new github("t0ken").create("my-repo", true);
+        expect(made.id).should_be(99);
+
+        sent := net.last();                                         // ... and after: what really went out
+        note("the request", sent.method() + " " + sent.path() + "  " + sent.body_text());
+        expect(sent.body<new_repo>().name).should_be("my-repo");
+        expect(sent.body<new_repo>().is_private);
+        expect(sent.header("Authorization")!!).should_be("Bearer t0ken");
+    }
+
+    test "GitHub is silent: a timeout, after the service tried three times" {
+        hub.GET("/repos/{owner}/{name}") { it.respond.timeout(); };
+        expect_throws<http_timeout>() { new github("t0ken").repo("octocat", "hello"); };
+        expect(net.requests().size()).should_be(3);
+    }
+
+    test "no network at all" {
+        net.offline();
+        expect_throws<http_exception>() { new github("t0ken").repo("octocat", "hello"); };
+    }
+}
+
+// ------------------------------------------------------------------------
+// A CONNECTION: the test plays the radio
+// ------------------------------------------------------------------------
+tests "radio" {
+    radio : mock_tcp_server;
+    before_each {
+        net := test_network();
+        radio = net.tcp("192.168.4.1", 9000);
+        radio.on_connect { it.respond.text("READY\n"); };
+        radio.on_line {
+            if(it.request.text() == "ARM") { it.respond.text("OK\n"); }
+            else { it.respond.text("ERR unknown command\n"); }
+        };
+    }
+
+    test "a command the radio knows is taken" {
+        link := new radio_link("192.168.4.1", 9000);
+        expect(link.command("ARM"));
+        expect(radio.received_lines().at(0)).should_be("ARM");
+    }
+
+    test "one it does not know is not" {
+        link := new radio_link("192.168.4.1", 9000);
+        expect_false(link.command("DANCE"));
+    }
+
+    test "something else at that address is noticed" {
+        radio.on_connect { it.respond.text("220 mail server\n"); };
+        expect_throws<io_exception>() { new radio_link("192.168.4.1", 9000); };
+    }
+
+    test "the radio breaks the connection in the middle" {
+        radio.on_line { it.respond.drop(); };
+        link := new radio_link("192.168.4.1", 9000);
+        expect_throws<socket_exception>() { link.command("ARM"); };
+    }
+}
+
+// ------------------------------------------------------------------------
+// DATAGRAMS: the test plays the devices
+// ------------------------------------------------------------------------
+tests "devices" {
+    test "every device that answers is found" {
+        net := test_network();
+        everyone := net.udp("255.255.255.255", 9100);
+        everyone.on_datagram {
+            it.respond.text("camera");
+            it.respond.text("thermostat");
         };
 
-        test("one that is not there is null") {
-            expect(new github("t0ken").repo("octocat", "missing") == null);
-        };
+        found := find_devices(50);
+        expect(found.size()).should_be(2);
+        expect(found.at(1)).should_be("thermostat");
+        expect(everyone.received().at(0).text()).should_be("who is there?");
+    }
+}
 
-        test("create sends the name, privately, with the token") {
-            hub.POST("/user/repos") {
-                wanted := it.request.body<new_repo>();                  // what the program sent
-                it.respond.status(201).json(a_repo(99, "me/" + wanted.name, 0));    // what it gets back
-            };
+// ------------------------------------------------------------------------
+// A WEB SOCKET: the test plays the chat
+// ------------------------------------------------------------------------
+tests "chat" {
+    test "the room answers what was said" {
+        net := test_network();
+        room := net.server("wss://chat.example").socket("/room/{id}");
+        room.on_connect { it.respond.text("welcome to " + it.request.path("id")); };
+        room.on_message { it.respond.text("[" + it.request.text() + "]"); };
 
-            made := new github("t0ken").create("my-repo", true);
-            expect(made.id).should_be(99);
-
-            sent := net.last();                                         // ... and after: what really went out
-            note("the request", sent.method() + " " + sent.path() + "  " + sent.body_text());
-            expect(sent.body<new_repo>().name).should_be("my-repo");
-            expect(sent.body<new_repo>().is_private);
-            expect(sent.header("Authorization")!!).should_be("Bearer t0ken");
-        };
-
-        test("GitHub is silent: a timeout, after the service tried three times") {
-            hub.GET("/repos/{owner}/{name}") { it.respond.timeout(); };
-            expect_throws<http_timeout>() { new github("t0ken").repo("octocat", "hello"); };
-            expect(net.requests().size()).should_be(3);
-        };
-
-        test("no network at all") {
-            net.offline();
-            expect_throws<http_exception>() { new github("t0ken").repo("octocat", "hello"); };
-        };
-    };
-
-    // ------------------------------------------------------------------------
-    // A CONNECTION: the test plays the radio
-    // ------------------------------------------------------------------------
-    tests("radio") {
-        radio : mock_tcp_server;
-        before_each {
-            net := test_network();
-            radio = net.tcp("192.168.4.1", 9000);
-            radio.on_connect { it.respond.text("READY\n"); };
-            radio.on_line {
-                if(it.request.text() == "ARM") { it.respond.text("OK\n"); }
-                else { it.respond.text("ERR unknown command\n"); }
-            };
-        };
-
-        test("a command the radio knows is taken") {
-            link := new radio_link("192.168.4.1", 9000);
-            expect(link.command("ARM"));
-            expect(radio.received_lines().at(0)).should_be("ARM");
-        };
-
-        test("one it does not know is not") {
-            link := new radio_link("192.168.4.1", 9000);
-            expect_false(link.command("DANCE"));
-        };
-
-        test("something else at that address is noticed") {
-            radio.on_connect { it.respond.text("220 mail server\n"); };
-            expect_throws<io_exception>() { new radio_link("192.168.4.1", 9000); };
-        };
-
-        test("the radio breaks the connection in the middle") {
-            radio.on_line { it.respond.drop(); };
-            link := new radio_link("192.168.4.1", 9000);
-            expect_throws<socket_exception>() { link.command("ARM"); };
-        };
-    };
-
-    // ------------------------------------------------------------------------
-    // DATAGRAMS: the test plays the devices
-    // ------------------------------------------------------------------------
-    tests("devices") {
-        test("every device that answers is found") {
-            net := test_network();
-            everyone := net.udp("255.255.255.255", 9100);
-            everyone.on_datagram {
-                it.respond.text("camera");
-                it.respond.text("thermostat");
-            };
-
-            found := find_devices(50);
-            expect(found.size()).should_be(2);
-            expect(found.at(1)).should_be("thermostat");
-            expect(everyone.received().at(0).text()).should_be("who is there?");
-        };
-    };
-
-    // ------------------------------------------------------------------------
-    // A WEB SOCKET: the test plays the chat
-    // ------------------------------------------------------------------------
-    tests("chat") {
-        test("the room answers what was said") {
-            net := test_network();
-            room := net.server("wss://chat.example").socket("/room/{id}");
-            room.on_connect { it.respond.text("welcome to " + it.request.path("id")); };
-            room.on_message { it.respond.text("[" + it.request.text() + "]"); };
-
-            expect(say_in_room("lobby", "hello")).should_be("[hello]");
-            expect(room.received().at(0).text()).should_be("hello");
-        };
-    };
-
-    finish_tests();
+        expect(say_in_room("lobby", "hello")).should_be("[hello]");
+        expect(room.received().at(0).text()).should_be("hello");
+    }
 }

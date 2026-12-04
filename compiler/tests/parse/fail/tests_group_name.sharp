@@ -1,0 +1,22 @@
+// expect: E0107 E0107 E0107 E0107 E0107 E0107 E0107 E0107 E0107 E0107
+// says: write `tests "x_y"`
+// never: write `tests "x.y"`
+// says: a letter outside a-z and A-Z is not allowed in a group's name
+// never: only the letters a-z and A-Z are allowed
+//
+// A group's name is one word of letters, digits and _, joined by single dots at the top of a file (E0107).
+mod tests.fail;
+
+tests "a view model" { }
+tests "shop..basket" { }
+tests ".x" { }
+tests "x." { }
+tests "" { }
+tests "a bad name!" { }
+
+tests "basket" {
+    tests "n$x" { }                             // a group's name is written out
+    tests "with space" { }
+    tests "x..y" { }                            // inside a group the help cannot be a dotted name (E0108)
+    tests "café" { }                            // digits and _ are allowed, a letter outside a-z / A-Z is not
+}

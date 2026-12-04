@@ -428,6 +428,28 @@ class CompletionEngineTest {
     }
 
     @Test
+    fun theTestDeclarationWordsWhereATestMayStand() {
+        val top = "mod t;\nimport ( std.testing )\n\nte"
+        val r = CompletionEngine.complete(null, top, top.length)
+        assertEquals(Insertion.NAME_TEXT, item(r, "tests")!!.insertion)
+        assertNotNull(item(r, "test"))
+        assertNull("a set-up word only in a group", item(r, "before_each"))
+        val group = "mod t;\nimport ( std.testing )\n\ntests \"a\" {\n    be\n}\n"
+        val inGroup = CompletionEngine.complete(null, group, group.indexOf("be") + 2)
+        assertEquals(Insertion.BLOCK, item(inGroup, "before_each")!!.insertion)
+        assertNotNull(item(inGroup, "after_all"))
+        // with the index too, above the keywords
+        val view = sharp.ide.editor.FileView(shop.index, null, null, group)
+        val indexed = CompletionEngine.complete(view, group, group.indexOf("be") + 2)
+        assertTrue(item(indexed, "before_each")!!.priority > 40)
+        // a fresh file needs no import to declare tests (tests.md 7): offered there too, below the keywords
+        val fresh = item(CompletionEngine.complete(null, "mod fresh_tests;\n\nte", 20), "tests")
+        assertNotNull("the first test of a new file", fresh)
+        assertTrue(fresh!!.priority < 40)
+        assertNull("not inside a function", item(CompletionEngine.complete(null, "mod t;\n\ndef f() {\n    te\n}\n", 24), "tests"))
+    }
+
+    @Test
     fun aFileTheCompilerNeverSawStillGetsDeclarationsByName() {
         val text = "mod shop;\nimport ( std.io )\n\ndef scratch() {\n    local_one := new book(\"a\");\n    local_one.\n}\n"
         val view = sharp.ide.editor.FileView(shop.index, null, null, text)

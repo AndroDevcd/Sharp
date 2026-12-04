@@ -79,9 +79,14 @@
         <!-- the green arrow beside a program's `def main`: builds and runs the program the file belongs to -->
         <runLineMarkerContributor language="Sharp" implementationClass="sharp.ide.execution.SharpMainRunLineMarker"/>
 
-        <!-- a project's tests: the green arrows beside tests, groups and functions in its tests folder, and what they run (sharp.ide.testing) -->
+        <!-- tests written as declarations: the green arrows beside tests and groups in any file that declares them, and what they run (sharp.ide.testing) -->
         <runLineMarkerContributor language="Sharp" implementationClass="sharp.ide.testing.SharpTestRunLineMarker"/>
         <runConfigurationProducer implementation="sharp.ide.testing.SharpTestRunProducer"/>
+        <!-- the help with group names: a duplicate or a missing parent marked as you type, the arrows between a parent and its children in other files -->
+        <annotator language="Sharp" implementationClass="sharp.ide.testing.SharpTestGroupAnnotator"/>
+        <codeInsight.lineMarkerProvider language="Sharp" implementationClass="sharp.ide.testing.SharpTestGroupLineMarker"/>
+        <!-- ... and the completion list opens by itself in `tests "ui.` (it never does in other strings) -->
+        <completion.confidence language="Sharp" implementationClass="sharp.ide.completion.SharpTestNameConfidence" order="first"/>
 
         <!-- File > New > Project: "Sharp" makes the chosen folder a Sharp project with a run configuration -->
         <directoryProjectGenerator implementation="sharp.ide.project.SharpProjectGenerator"/>

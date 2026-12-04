@@ -1,0 +1,24 @@
+mod mixed;
+
+import ( std.testing )
+
+/**
+ * A program and its tests in ONE file (debugger/tests/run.sh, step 4): built with -tests
+ * -coverage-build, the program's lines count and the tests' do not.
+ * THE LINE NUMBERS ARE WHAT THE TEST EXPECTS.
+ */
+def with_tax(amount: _int64) : _int64 {
+    return amount + amount / 5;
+}
+
+def never_called() : _int64 {
+    return 7;
+}
+
+def main() { println("the program: " + with_tax(10)); }
+
+tests "mixed" {
+    test "tax is a fifth" { expect(with_tax(10) == 12); }
+}
+
+test "nothing costs nothing" { expect(with_tax(0) == 0); }

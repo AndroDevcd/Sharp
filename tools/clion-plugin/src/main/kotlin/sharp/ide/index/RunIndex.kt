@@ -25,6 +25,8 @@ class RunIndex(
     private val bodies: Map<Int, FileBodies>,
     /** Every `single { }` / `factory { }` of the program's components, by its number (doc/ide.md 4.6). */
     val definitions: List<DefinitionInfo> = emptyList(),
+    /** Every group and test written as a declaration, by its full name (doc/ide.md 4.6 `tests`): Go to Symbol lists them. */
+    val tests: List<TestPlaceInfo> = emptyList(),
 ) {
     /** Does this run say which functions are abstract (a compiler from 0.5.15 on)? */
     val marksAbstract: Boolean by lazy { allClasses.any { c -> c.functions.any { it.isAbstract } } }

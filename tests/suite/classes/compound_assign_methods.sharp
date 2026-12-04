@@ -45,15 +45,13 @@ def global_captured(): decimal {
     return read();
 }
 
-def compound_assign_methods_tests() {
-    tests("compound_assign_methods") {
-        test("local += method()") { expect(new node().one_plus_seven()).should_be(8); };
-        test("local += field!!.method()") {
-            n := new node();
-            n.left = new node();
-            expect(n.total()).should_be((3 + (3 - 7) * 7 - 7) * 7);
-        };
-        test("captured local after += in a method") { expect(new node().captured()).should_be(12); };
-        test("captured local after += in a function") { expect(global_captured()).should_be(9); };
-    };
+tests "suite.classes.compound_assign_methods" {
+    test "local += method()" { expect(new node().one_plus_seven()).should_be(8); }
+    test "local += field!!.method()" {
+        n := new node();
+        n.left = new node();
+        expect(n.total()).should_be((3 + (3 - 7) * 7 - 7) * 7);
+    }
+    test "captured local after += in a method" { expect(new node().captured()).should_be(12); }
+    test "captured local after += in a function" { expect(global_captured()).should_be(9); }
 }

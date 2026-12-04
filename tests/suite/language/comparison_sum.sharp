@@ -13,12 +13,10 @@ import ( std.testing )
  */
 def plain(a: decimal) : decimal { return a + 1; }
 
-def comparison_sum_tests() {
-    tests("comparison_sum") {
-        test("(two < 3) + (4 > two)") {
-            two : decimal = 2;
-            expect(((two < 3) as _int32) + ((4 > two) as _int32)).should_be(2);
-        };
-        test("with calls") { expect(((plain(1) < 3) as _int32) + ((4 > plain(1)) as _int32)).should_be(2); };
-    };
+tests "suite.language.comparison_sum" {
+    test "(two < 3) + (4 > two)" {
+        two : decimal = 2;
+        expect(((two < 3) as _int32) + ((4 > two) as _int32)).should_be(2);
+    }
+    test "with calls" { expect(((plain(1) < 3) as _int32) + ((4 > plain(1)) as _int32)).should_be(2); }
 }

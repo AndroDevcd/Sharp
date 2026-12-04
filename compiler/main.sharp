@@ -126,12 +126,10 @@ def compile_from_command_line(args: string[]) : int {
         add_project_files(files);
         // settings.json: the options of the project, and the library version it is built with
         process_settings();
-        // the project's tests folder: left out of the program, or (-tests) where the build starts
+        // the project's tests folder: left out of the program, or kept by a build that collects tests
         apply_tests_folder();
-    } else if(options.tests) {
-        error_with_help("-tests builds the tests of a PROJECT: there is no project here",
-                        "name the project (`-P <folder>`), or name the tests folder itself: `-testdir <folder>`");
     }
+    // (`-tests a.sharp b.sharp`: the tests declared in the files named - there is no tests folder)
     // (-analysis and -ir show the last file of the program: noted before the library's files,
     //  which are added after it)
     if(files.size() > 0) { options.inspected_file = files.at(files.size() - 1); }
@@ -171,6 +169,25 @@ def throttle_max_threads() {
     if(threads > 3)
        threads /= 2;
     dispatchers.set_parallelism(threads.value);
+}
+
+/** the folders whose files are a library's (-L, "extern_lib", the standard library): whose `main` and tests are never this program's */
+def library_folders_of_build() : list<string> {
+    folders := new list<string>();
+    for(i := 0; i < options.libraries.size(); i++) { folders.add(options.libraries.at(i)); }
+    if(options.standard_library.size() > 0) { folders.add(options.standard_library); }
+    return folders;
+}
+
+/**
+ * E0933: a tests build (-tests) that found nothing to run. It has no place in
+ * the source - there is nothing to point at.
+ */
+def report_no_tests() {
+    println("error[E0933]: this tests build has no tests");
+    println("  = note: tests are `tests \"group\" { }` and `test \"name\" { }` declarations, in any file of the build");
+    println("  = help: write one - in the tests folder of a project: `tests \"basket\" { test \"a new basket is empty\" { ... } }`");
+    println("1 error(s)");
 }
 
 /** the clock, in milliseconds: for timing the stages */
@@ -238,11 +255,15 @@ def exec_runtime(files: list<string>) : int {
     //      program's declarations. So a program that asks for one is declared a first time here,
     //      without those classes; they are written out and join the program as units of their own
     //      (backend/stand_ins/stand_ins.sharp). A program that asks for neither skips all of this.
+    // (the tests written as declarations are part of a build that collects them, and of no other:
+    //  project.sharp, collects_test_declarations)
+    collects_tests : _int64 = collects_test_declarations() ? 1 : 0;
+    library_folders := library_folders_of_build();
     stand_ins_missing : _int64 = 0;
-    asks := find_stand_in_asks(units);
+    asks := find_stand_in_asks(units, collects_tests, library_folders);
     if(asks.size() > 0) {
         first_found := new list<diagnostic>();
-        declared_first := pre_process(units, first_found);
+        declared_first := pre_process(units, first_found, collects_tests, library_folders);
         process_imports(declared_first, first_found);
         resolve_type_names(declared_first, first_found);
         check_classes(declared_first, first_found);
@@ -281,13 +302,15 @@ def exec_runtime(files: list<string>) : int {
     // ---- names: what every file declares, and what every type name means
     found := new list<diagnostic>();
     stage_started = now_ms();
-    whole_program := pre_process(units, found);
+    whole_program := pre_process(units, found, collects_tests, library_folders);
     whole_program.stand_ins_not_written = stand_ins_missing;
     // whose code each file is - the program's, its tests', a library's: which `main` the program
-    // starts at (backend/compiler/program/main_function.sharp)
+    // starts at (backend/compiler/program/main_function.sharp), which files are test code (coverage)
     whole_program.tests_folder = options.tests_dir;
-    for(i := 0; i < options.libraries.size(); i++) { whole_program.library_folders.add(options.libraries.at(i)); }
-    if(options.standard_library.size() > 0) { whole_program.library_folders.add(options.standard_library); }
+    // a tests build: the compiler writes the entry point that runs the declarations (backend/compiler/testing)
+    whole_program.runs_tests = options.tests ? 1 : 0;
+    whole_program.project_tests_folder = project_tests_folder();
+    whole_program.tests_run_name = tests_run_name();
     // a build that trusts the standard library leaves its bodies for later (library_trust.sharp)
     if(leaves_library_for_later()) { mark_library_on_demand(whole_program, units); }
     // (no standard library at all: said once, alone, before its missing names set off
@@ -428,6 +451,12 @@ def exec_runtime(files: list<string>) : int {
     if(sizeof(hidden_line.data) > 0) { progress(hidden_line); }
     if(name_errors > 0) {
         println("" + (name_errors as _int64) + " error(s)");
+        return 1;
+    }
+    // a tests build with nothing to run: no test declaration anywhere (E0933; doc/tests.md). A `main`
+    // runs no tests - wherever it stands, a tests build never starts at one
+    if(options.tests && analysed != null && whole_program.test_declarations.size() == 0) {
+        report_no_tests();
         return 1;
     }
     progress("names resolved in " + whole_program.module_list.size() + " module(s)");

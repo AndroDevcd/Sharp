@@ -1,16 +1,19 @@
 # Sharp test suite
 
 Tests for the Sharp compiler, runtime and standard library, written in Sharp. The whole suite is
-ONE program: a project (`settings.json`, `main.sharp`) whose folders hold the tests.
+ONE program: a project (`settings.json`) of test declarations - `tests "..." { }` and
+`test "..." { }` (compiler/doc/tests.md) - built as a tests build, whose folders hold the tests.
 
 ```
 tests/suite/
-    settings.json    the project: its program is build/outputs/suite
-    main.sharp       the program: calls the top folders, one group each
+    settings.json    the project: its program is build/outputs/suite_tests; the whole folder is its
+                     tests folder ("tests_folder": ".")
+    main.sharp       declares the root group, `suite`
     language/  control/  functions/  classes/  generics/  arrays/  strings/
     exceptions/  concurrency/  jit/  library/          the groups, one folder each
     helpers/         what several groups need that is not a test (run_isolated ...)
-    isolated/        tests that need a process of their own
+    isolated/        tests that need a process of their own: programs of their own, built beside
+                     the suite (not part of the project)
     known_bugs/      behaviour that is known to be wrong today (not part of the program)
 ```
 
@@ -28,14 +31,18 @@ bash test.sh suite O                                    built with -O
 bash test.sh suite windows                              on the Windows VM too (from Git Bash)
 ```
 
-By hand, with an installed Sharp:
+Every script builds it the same way, with `suite_build` of compiler/tests/suite_program.sh: the
+project with `-tests`, and each program of `isolated/` with the same compiler and options, copied
+into one folder beside the suite.
+
+By hand, with an installed Sharp (the isolated programs are left out then, and their tests fail):
 
 ```
-sharpc -P tests/suite
+sharpc -P tests/suite -tests
 cd tests/suite
-sharp build/outputs/suite
-sharp build/outputs/suite -test-only suite.library.collections
-sharp -nojit build/outputs/suite
+sharp build/outputs/suite_tests
+sharp build/outputs/suite_tests -test-only suite.library.collections
+sharp -nojit build/outputs/suite_tests
 ```
 
 The suite is always built with the standard library of the repository, not the installed one: its
@@ -49,8 +56,8 @@ that matches no group makes the run fail, so a typing mistake never passes with 
 
 The program prints a line for every test (`  ok    ...`, `  FAIL  ...` with what went wrong), then
 the full names of the failed ones under `failed:`, and last `all N tests passed` or
-`K failed, P passed (N tests)`. The exit code is 0 when every test passed, 1 otherwise. The whole
-of it runs in seconds.
+`K failed, P passed (N tests)` and the line `RESULT PASS suite` (or `RESULT FAIL ...`). The exit
+code is 0 when every test passed, 1 otherwise. The whole of it runs in seconds.
 
 A complete check is four runs: built plain and with `-O`, each run with the JIT and with `-nojit`.
 `bash test.sh vm full` does that (test 8 of `build-scripts/test.sh`), and when a run dies without
@@ -62,42 +69,34 @@ A group's name is its path, with dots: the folder `library/collections` is the g
 `suite.library.collections`, and the file `queues.sharp` in it is the group
 `suite.library.collections.queues`. Naming a group runs it and every group inside it.
 
-Every folder has an `entry.sharp` that calls the groups in it, and `main.sharp` calls the top
-folders. Nothing is picked up by itself: a file that no `entry.sharp` calls does not run.
+Every folder has an `entry.sharp` that declares the folder's group, empty:
+`tests "suite.library.collections" { }`, and `main.sharp` declares `suite`. A file's group names
+its folder's as its parent (the dotted name), and the compiler finds every one: there is no list
+to add a file to. Within a folder the files run in the order of their paths.
 
 A group's name is one word of letters, digits and `_`.
 
 ## Adding a group
 
-1. A new file in the folder it belongs to, with the module of its path and one function, named
-   after the file, that holds one `tests("<name>")`:
+A new file in the folder it belongs to, with the module of its path and one group, declared with
+its full name:
 
-   ```
-   mod suite.library.collections.stacks;
+```
+mod suite.library.collections.stacks;
 
-   import ( std.testing, std.collections )
+import ( std.testing, std.collections )
 
-   /** std.collections - stack: the last one in is the first one out */
-   def stacks_tests() {
-       tests("stacks") {
-           s := new stack<int>();
-           s.push(1); s.push(2);
-           test("peek gives the last one pushed") { expect(s.peek().value).should_be(2); };
-           test("pop takes it off") { s.pop(); expect(s.size()).should_be(1); };
-       };
-   }
-   ```
+/** std.collections - stack: the last one in is the first one out */
+tests "suite.library.collections.stacks" {
+    s := new stack<int>();
+    s.push(1); s.push(2);
+    test "peek gives the last one pushed" { expect(s.peek().value).should_be(2); }
+    test "pop takes it off" { s.pop(); expect(s.size()).should_be(1); }
+}
+```
 
-2. Its module in the `import` list of the folder's `entry.sharp`, and the call inside that
-   folder's `tests(...)`:
-
-   ```
-   stacks_tests();
-   ```
-
-A new folder is the same one level up: an `entry.sharp` with the module of the folder
-(`mod suite.library.rings;`), a `def rings_tests()` with `tests("rings") { ... }` that calls the
-groups in it, and the call in the `entry.sharp` above it (or in `main.sharp` for a top folder).
+That is all: nothing else names it. A new folder is the same one level up: an `entry.sharp` with
+the module of the folder (`mod suite.library.rings;`) and `tests "suite.library.rings" { }`.
 
 ## Writing tests
 
@@ -114,19 +113,30 @@ groups in it, and the call in the `entry.sharp` above it (or in `main.sharp` for
 
 ## Tests that need a process of their own
 
-Some tests start the program again as a child, or check what happens outside any group. They live
-in `isolated/`: each file has a `<name>_program(args)` with its own groups and a
-`finish_tests("<name>")` at the end, and `isolated/entry.sharp` lists it. `sharp suite isolated
-<name>` runs one of them and nothing else.
+Some tests start a child process, or check what happens outside any group. They live in
+`isolated/`, which the project leaves out (`"ignore_folders"`): each file there is a program of its
+own, built by `suite_build` into the folder the suite's program is copied to:
 
-In the whole run each of them is one test, in the group it belongs to, that starts the program that
-way with `run_isolated` (`suite.helpers`) and expects it to pass:
+| `isolated/<name>.sharp` holds | built as |
+|---|---|
+| test declarations | `isolated_<name>`, a tests build of that file alone |
+| ... and a `main` | also `isolated_<name>_child`, a normal build: its `main` is the child its tests start (a tests build never calls `main`) |
+| a `main` only | `isolated_<name>`, a normal build (a child a group of the suite starts) |
+
+So a file whose tests need a child that runs no group - one with a small memory limit, one that
+waits for a signal, one that prints and ends - writes that child as its `main`, and its tests start
+`program_folder() + "/isolated_<name>_child"`. The children of testing_ide are whole test programs,
+so they are files of their own (`testing_ide_child.sharp`, `testing_ide_names.sharp`).
+
+In the whole run each of them is one test, in the group it belongs to, that starts it with
+`run_isolated` (`suite.helpers`, with `-only-failures`) and expects it to pass:
 
 ```
-test("the subprocess tests pass, in a process of their own") {
+test "the subprocess tests pass, in a process of their own" {
     ran := run_isolated("subprocess");
-    expect(ran.code).named("suite isolated subprocess said:\n" + ran.said).should_be(0);
-};
+    expect(ran.code).named("isolated_subprocess said:\n" + ran.said).should_be(0);
+    expect(ran.said).should_contain("RESULT PASS isolated_subprocess (");
+}
 ```
 
 (The ARM test under qemu leaves these groups out: qemu runs one program, and the child would be

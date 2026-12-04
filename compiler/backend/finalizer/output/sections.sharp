@@ -58,7 +58,7 @@ const EXE_EXTERNS        : _int64 = 0x3d;   // the section after the meta sectio
 const EXE_EXTERN         : _int64 = 0x3f;
 const EXE_EXTERN_PLACE   : _int64 = 0x3e;   // where the project says a C library is, on one system
 const EXE_EXTERN_PROJECT : _int64 = 0x3c;   // the project's folder
-const EXE_FILE_VERSION   : _int64 = 6;      // the loader takes 5 and 6 (min_file_vers .. file_vers); 6: each source file says whose it is (write_meta)
+const EXE_FILE_VERSION   : _int64 = 7;      // the loader takes this version only (min_file_vers = file_vers)
 
 /** what the manifest says about the program (options of the command line) */
 class executable_options {
@@ -340,6 +340,12 @@ def write_function_records(out: byte_buffer, layout: program_layout) {
             out.int32(code.line_numbers.at(j));
         }
         write_try_records(out, code);
+        // (file version 7) `t`: test code - a test written as a declaration, a lambda in one, the
+        // tests' entry, a function of a test file (layout/kept.sharp, is_test_code) - which a
+        // coverage report leaves out; `-` anything else. One file may hold both (a "really mixed"
+        // file: the program's code beside its tests), so it is said per function, not per file.
+        if(is_test_code(layout.analysed, made.of) == 1) { out.byte('t'); }
+        else { out.byte('-'); }
     }
 }
 
@@ -394,20 +400,16 @@ def write_code(out: byte_buffer, layout: program_layout) {
 /** the letter that says whose code a source file is (write_meta has the list) */
 def whose_file(layout: program_layout, unit: source_unit, options: executable_options) : _int64 {
     if(unit.written_by_compiler == 1) { return 'w'; }
-    if(layout.analysed.prog.side_of(unit.file) == SIDE_TESTS) { return 't'; }
+    // in the tests folder; or a file that imports the testing library - a test wherever it lies (a
+    // build of single files has no tests folder) - unless it is the program's too, "really mixed"
+    // (layout/kept.sharp, is_test_file): then it is the program's, and its tests are marked one by
+    // one in the function records
+    if(is_test_file(layout.analysed, unit) == 1) { return 't'; }
     // THE library is the standard library, by its modules (`std`, `platform`). A folder the project
     // adds with "extern_lib" or -L is the programmer's own code kept beside the project - a `common`
     // folder two programs share - and it is what the tests test: it counts as the program's.
     file : sharp_file? = layout.analysed.prog.files_by_path.at(unit.file);
     if(file != null && file!!.module.is_library() == 1) { return 'l'; }
-    // a file that imports the testing library is a test wherever it lies (a build of single files
-    // has no tests folder)
-    if(file != null) {
-        for(i : _int64 = 0; i < file!!.imports.size(); i++) {
-            name : string = file!!.imports.at(i).name;
-            if(name == "std.testing" || name == "std.guikit.testing") { return 't'; }
-        }
-    }
     return options.whole_program_kept == 1 ? 'P' : 'p';
 }
 
@@ -425,7 +427,8 @@ def whose_file(layout: program_layout, unit: source_unit, options: executable_op
  *      P   the program's own, in a build that kept ALL of the program's
  *          functions (-coverage): a line that is not in the executable has
  *          no code, and was not merely left out because nothing reaches it
- *      t   a test's                                (the tests folder of a tests build, or a file that imports std.testing)
+ *      t   a test's                                (the tests folder of a tests build, or a file that imports std.testing
+ *                                                   and is not the program's too: layout/kept.sharp, is_test_file)
  *      l   the standard library's                  (the modules `std` and `platform`)
  *      w   written by the compiler                 (the classes of mock<t>() and subject<t>())
  */

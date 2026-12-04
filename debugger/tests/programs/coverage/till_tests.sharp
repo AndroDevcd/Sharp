@@ -5,21 +5,28 @@ import (
     shop
 )
 
-/** the tests the coverage of till.sharp is measured with: they leave part of it out on purpose */
-def main() {
-    tests("till") {
-        test("prices add up") {
-            t := new till();
-            t.add(4);
-            t.add(6);
-            expect(t.total).should_be(10);
-        };
-        test("a discount comes off") {
-            t := new till();
-            t.add(200);
-            expect(t.discounted(10)).should_be(180);
-        };
-    };
+/**
+ * The tests the coverage of till.sharp is measured with (built with -tests): they leave part of
+ * it out on purpose. The helper class is the tests' own: built with -coverage-build too, it is
+ * neither forced into the program nor counted as its code (debugger/tests/run.sh, step 4).
+ */
+class sample_prices {
+    def first() : _int64 { return 4; }
+    def second() : _int64 { return 6; }
+    def never_used() : _int64 { return 0; }
+}
 
-    finish_tests();
+tests "till" {
+    prices : sample_prices = new sample_prices();
+    test "prices add up" {
+        t := new till();
+        t.add(prices.first());
+        t.add(prices.second());
+        expect(t.total).should_be(10);
+    }
+    test "a discount comes off" {
+        t := new till();
+        t.add(200);
+        expect(t.discounted(10)).should_be(180);
+    }
 }

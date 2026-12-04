@@ -11,167 +11,165 @@ import ( std.testing, std.io, std.system, std.time )
 interrupts : _int64 = 0;
 order : string = "";
 
-def more_system_tests() {
-    tests("more_system") {
-        // ---------------------------------------------------------------- file streams in memory
-        tests("streams") {
-            files : mock_disk_hal;
-            before_each { files = test_files(); };
+tests "suite.library.testing.more_system" {
+    // ---------------------------------------------------------------- file streams in memory
+    tests "streams" {
+        files : mock_disk_hal;
+        before_each { files = test_files(); }
 
-            test("what a stream writes is in the file at once, before it is closed") {
-                log := file_stream.open("run.log", "w");
-                log.write_text("started\n");
-                expect(files.text("run.log")).should_be("started\n");
-                log.write_text("more\n");
-                expect(files.text("run.log")).should_be("started\nmore\n");
-                log.close();
-            };
-            test("a for adding: at the end, the file made when it is not there") {
-                files.put("run.log", "one\n");
-                log := file_stream.open("run.log", "a");
-                log.write_text("two\n");
-                log.close();
-                expect(files.text("run.log")).should_be("one\ntwo\n");
-                made := file_stream.open("new.log", "a");
-                made.write_text("x");
-                made.close();
-                expect(files.text("new.log")).should_be("x");
-            };
-            test("w empties what was there") {
-                files.put("run.log", "old");
-                log := file_stream.open("run.log", "w");
-                log.close();
-                expect(files.text("run.log")).should_be("");
-            };
-            test("reading in pieces, and at_end after a short read") {
-                files.put("data.bin", "abcdefgh");
-                data := file_stream.open("data.bin", "r");
-                expect(data.read_text(3)).should_be("abc");
-                expect(data.read_text(3)).should_be("def");
-                expect_false(data.at_end());
-                expect(data.read_text(3)).should_be("gh");
-                expect(data.at_end());
-                data.close();
-            };
-            test("read_line: a line at a time, both kinds of line end, null at the end") {
-                files.put("lines.txt", "one\ntwo\r\n\nlast");
-                lines := file_stream.open("lines.txt", "r");
-                expect(lines.read_line()!!).should_be("one");
-                expect(lines.read_line()!!).should_be("two");
-                expect(lines.read_line()!!).should_be("");
-                expect(lines.read_line()!!).should_be("last");
-                expect(lines.read_line() == null);
-                lines.close();
-            };
-            test("seek, position, size, and writing in the middle") {
-                files.put("data.bin", "0123456789");
-                data := file_stream.open("data.bin", "r+");
-                expect(data.size()).should_be(10);
-                data.seek(4);
-                expect(data.position()).should_be(4);
-                data.write_text("AB");
-                expect(files.text("data.bin")).should_be("0123AB6789");
-                data.seek_end();
-                expect(data.position()).should_be(10);
-                data.close();
-            };
-            test("r: a file that is not there cannot be opened") {
-                threw : bool = false;
-                try { file_stream.open("missing.txt", "r"); } catch(none: io_exception) { threw = true; }
-                expect(threw);
-            };
-            test("like the disk: no stream into a folder that is not there") {
-                threw : bool = false;
-                try { file_stream.open("nowhere/a.log", "w"); } catch(none: io_exception) { threw = true; }
-                expect(threw);
-            };
-            test("fail_writes: a write through a stream throws") {
-                log := file_stream.open("run.log", "w");
-                files.fail_writes();
-                threw : bool = false;
-                try { log.write_text("x"); } catch(full: io_exception) { threw = true; }
-                expect(threw);
-            };
-        };
-        tests("streams_after") {
-            test("nothing a stream wrote reached the real disk") {
-                expect_false(new file("run.log").exists());
-                expect_false(new file("new.log").exists());
-            };
-        };
+        test "what a stream writes is in the file at once, before it is closed" {
+            log := file_stream.open("run.log", "w");
+            log.write_text("started\n");
+            expect(files.text("run.log")).should_be("started\n");
+            log.write_text("more\n");
+            expect(files.text("run.log")).should_be("started\nmore\n");
+            log.close();
+        }
+        test "a for adding: at the end, the file made when it is not there" {
+            files.put("run.log", "one\n");
+            log := file_stream.open("run.log", "a");
+            log.write_text("two\n");
+            log.close();
+            expect(files.text("run.log")).should_be("one\ntwo\n");
+            made := file_stream.open("new.log", "a");
+            made.write_text("x");
+            made.close();
+            expect(files.text("new.log")).should_be("x");
+        }
+        test "w empties what was there" {
+            files.put("run.log", "old");
+            log := file_stream.open("run.log", "w");
+            log.close();
+            expect(files.text("run.log")).should_be("");
+        }
+        test "reading in pieces, and at_end after a short read" {
+            files.put("data.bin", "abcdefgh");
+            data := file_stream.open("data.bin", "r");
+            expect(data.read_text(3)).should_be("abc");
+            expect(data.read_text(3)).should_be("def");
+            expect_false(data.at_end());
+            expect(data.read_text(3)).should_be("gh");
+            expect(data.at_end());
+            data.close();
+        }
+        test "read_line: a line at a time, both kinds of line end, null at the end" {
+            files.put("lines.txt", "one\ntwo\r\n\nlast");
+            lines := file_stream.open("lines.txt", "r");
+            expect(lines.read_line()!!).should_be("one");
+            expect(lines.read_line()!!).should_be("two");
+            expect(lines.read_line()!!).should_be("");
+            expect(lines.read_line()!!).should_be("last");
+            expect(lines.read_line() == null);
+            lines.close();
+        }
+        test "seek, position, size, and writing in the middle" {
+            files.put("data.bin", "0123456789");
+            data := file_stream.open("data.bin", "r+");
+            expect(data.size()).should_be(10);
+            data.seek(4);
+            expect(data.position()).should_be(4);
+            data.write_text("AB");
+            expect(files.text("data.bin")).should_be("0123AB6789");
+            data.seek_end();
+            expect(data.position()).should_be(10);
+            data.close();
+        }
+        test "r: a file that is not there cannot be opened" {
+            threw : bool = false;
+            try { file_stream.open("missing.txt", "r"); } catch(none: io_exception) { threw = true; }
+            expect(threw);
+        }
+        test "like the disk: no stream into a folder that is not there" {
+            threw : bool = false;
+            try { file_stream.open("nowhere/a.log", "w"); } catch(none: io_exception) { threw = true; }
+            expect(threw);
+        }
+        test "fail_writes: a write through a stream throws" {
+            log := file_stream.open("run.log", "w");
+            files.fail_writes();
+            threw : bool = false;
+            try { log.write_text("x"); } catch(full: io_exception) { threw = true; }
+            expect(threw);
+        }
+    }
+    tests "streams_after" {
+        test "nothing a stream wrote reached the real disk" {
+            expect_false(new file("run.log").exists());
+            expect_false(new file("new.log").exists());
+        }
+    }
 
-        // ---------------------------------------------------------------- the system clock's other readings
-        tests("clock_readings") {
-            test("micros and nanos of the system clock follow test_time") {
-                time := test_time(5);
-                expect(system_clock.instance.micros()).should_be(5000);
-                expect(system_clock.instance.nanos()).should_be(5000000);
-                expect(system_clock.instance.millis()).should_be(5);
-            };
-        };
+    // ---------------------------------------------------------------- the system clock's other readings
+    tests "clock_readings" {
+        test "micros and nanos of the system clock follow test_time" {
+            time := test_time(5);
+            expect(system_clock.instance.micros()).should_be(5000);
+            expect(system_clock.instance.nanos()).should_be(5000000);
+            expect(system_clock.instance.millis()).should_be(5);
+        }
+    }
 
-        // ---------------------------------------------------------------- a real command while files are in memory
-        tests("real_command") {
-            test("process.run for real still captures its output under test_files") {
-                files := test_files();
-                result := process.run("echo hello");
-                expect(result.exit_code()).should_be(0);
-                expect(result.output_trimmed()).should_be("hello");
-                expect(files.paths().size() == 0);              // its temporary files were on the real disk, not here
-            };
-        };
+    // ---------------------------------------------------------------- a real command while files are in memory
+    tests "real_command" {
+        test "process.run for real still captures its output under test_files" {
+            files := test_files();
+            result := process.run("echo hello");
+            expect(result.exit_code()).should_be(0);
+            expect(result.output_trimmed()).should_be("hello");
+            expect(files.paths().size() == 0);              // its temporary files were on the real disk, not here
+        }
+    }
 
-        // ---------------------------------------------------------------- signals
-        tests("signals") {
-            before_each { interrupts = 0; order = ""; };
+    // ---------------------------------------------------------------- signals
+    tests "signals" {
+        before_each { interrupts = 0; order = ""; }
 
-            test("interrupt runs the program's hooks, here and now") {
-                keys := test_signals();
-                signals.on_interrupt({ -> interrupts = interrupts + 1; });
-                expect(interrupts).should_be(0);
-                keys.interrupt();
-                expect(interrupts).should_be(1);
-                keys.interrupt();
-                expect(interrupts).should_be(2);
-            };
-            test("several hooks run in the order they were added") {
-                keys := test_signals();
-                signals.on_interrupt({ -> order = order + "a"; });
-                signals.on_interrupt({ -> order = order + "b"; });
-                keys.interrupt();
-                expect(order).should_be("ab");
-            };
-            test("each signal has its own hooks") {
-                keys := test_signals();
-                signals.on_interrupt({ -> order = order + "i"; });
-                signals.on_terminate({ -> order = order + "t"; });
-                signals.on_hangup({ -> order = order + "h"; });
-                keys.terminate().hangup().interrupt();
-                expect(order).should_be("thi");
-            };
-            test("how many hooks the program added") {
-                keys := test_signals();
-                expect(keys.interrupt_hooks()).should_be(0);
-                signals.on_interrupt({ -> });
-                signals.on_terminate({ -> });
-                expect(keys.interrupt_hooks()).should_be(1);
-                expect(keys.terminate_hooks()).should_be(1);
-                expect(keys.hangup_hooks()).should_be(0);
-            };
-            test("forget_hooks takes them away") {
-                keys := test_signals();
-                signals.on_interrupt({ -> interrupts = interrupts + 1; });
-                signals.forget_hooks();
-                keys.interrupt();
-                expect(interrupts).should_be(0);
-            };
-            test("an exception a hook throws comes out of interrupt()") {
-                keys := test_signals();
-                signals.on_interrupt({ -> throw new illegal_state_exception("could not save"); });
-                said : string = "";
-                try { keys.interrupt(); } catch(thrown: illegal_state_exception) { said = thrown.get_message(); }
-                expect(said).should_be("could not save");
-            };
-        };
-    };
+        test "interrupt runs the program's hooks, here and now" {
+            keys := test_signals();
+            signals.on_interrupt({ -> interrupts = interrupts + 1; });
+            expect(interrupts).should_be(0);
+            keys.interrupt();
+            expect(interrupts).should_be(1);
+            keys.interrupt();
+            expect(interrupts).should_be(2);
+        }
+        test "several hooks run in the order they were added" {
+            keys := test_signals();
+            signals.on_interrupt({ -> order = order + "a"; });
+            signals.on_interrupt({ -> order = order + "b"; });
+            keys.interrupt();
+            expect(order).should_be("ab");
+        }
+        test "each signal has its own hooks" {
+            keys := test_signals();
+            signals.on_interrupt({ -> order = order + "i"; });
+            signals.on_terminate({ -> order = order + "t"; });
+            signals.on_hangup({ -> order = order + "h"; });
+            keys.terminate().hangup().interrupt();
+            expect(order).should_be("thi");
+        }
+        test "how many hooks the program added" {
+            keys := test_signals();
+            expect(keys.interrupt_hooks()).should_be(0);
+            signals.on_interrupt({ -> });
+            signals.on_terminate({ -> });
+            expect(keys.interrupt_hooks()).should_be(1);
+            expect(keys.terminate_hooks()).should_be(1);
+            expect(keys.hangup_hooks()).should_be(0);
+        }
+        test "forget_hooks takes them away" {
+            keys := test_signals();
+            signals.on_interrupt({ -> interrupts = interrupts + 1; });
+            signals.forget_hooks();
+            keys.interrupt();
+            expect(interrupts).should_be(0);
+        }
+        test "an exception a hook throws comes out of interrupt()" {
+            keys := test_signals();
+            signals.on_interrupt({ -> throw new illegal_state_exception("could not save"); });
+            said : string = "";
+            try { keys.interrupt(); } catch(thrown: illegal_state_exception) { said = thrown.get_message(); }
+            expect(said).should_be("could not save");
+        }
+    }
 }

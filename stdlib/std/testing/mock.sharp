@@ -37,7 +37,7 @@ import ( std.di, std.io, std.reflect )
  * given to write.
  *
  * ONLY IN TESTS. mock<t>(), given { } and verify { } work inside a
- * tests("...") { ... } group - in one of its tests, or beside them as
+ * tests "..." { ... } group - in one of its tests, or beside them as
  * set-up. Anywhere else (the program's own code) they throw an
  * illegal_state_exception: a mock silently answers 0 and "", which a running
  * program must never get by mistake.
@@ -1141,7 +1141,7 @@ def any_number() : decimal {
  */
 def provide<t>(make: ()(t)) {
     if(!test_run.in_a_test()) {
-        throw new illegal_state_exception("`provide<...>() { ... }` only works inside a `test(\"...\") { ... }`: a stand-in lasts for one test");
+        throw new illegal_state_exception("`provide<...>() { ... }` only works inside a `test \"...\" { }`: a stand-in lasts for one test");
     }
     replacements.put<t>(make());
 }

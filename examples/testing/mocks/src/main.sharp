@@ -137,129 +137,125 @@ def one_note() : list<string> {
 
 // ============================================================================ 5. the tests
 
-def main() {
-    // ------------------------------------------------------------------------
-    // A. RESULTS - with the REAL store. Nothing is mocked: the notes really go
-    //    in and really come out.
-    // ------------------------------------------------------------------------
-    tests("notebook_with_the_real_store") {
-        test("a note that was added is counted") {
-            book := notebook(memory_store());
-            book.add("milk");
-            book.add("bread");
-            expect(book.count()).should_be(2);
-        };
+// ------------------------------------------------------------------------
+// A. RESULTS - with the REAL store. Nothing is mocked: the notes really go
+//    in and really come out.
+// ------------------------------------------------------------------------
+tests "notebook_with_the_real_store" {
+    test "a note that was added is counted" {
+        book := notebook(memory_store());
+        book.add("milk");
+        book.add("bread");
+        expect(book.count()).should_be(2);
+    }
 
-        test("the same note twice is kept once") {
-            book := notebook(memory_store());
-            expect(book.add("milk")).should_be(1);
-            expect(book.add("milk")).should_be(0);
-            expect(book.count()).should_be(1);
-        };
+    test "the same note twice is kept once" {
+        book := notebook(memory_store());
+        expect(book.add("milk")).should_be(1);
+        expect(book.add("milk")).should_be(0);
+        expect(book.count()).should_be(1);
+    }
 
-        test("removing a note that is there says so") {
-            book := notebook(memory_store());
-            book.add("milk");
-            expect(book.remove("milk")).should_be("removed");
-            expect(book.count()).should_be(0);
-        };
-    };
+    test "removing a note that is there says so" {
+        book := notebook(memory_store());
+        book.add("milk");
+        expect(book.remove("milk")).should_be("removed");
+        expect(book.count()).should_be(0);
+    }
+}
 
-    // ------------------------------------------------------------------------
-    // B. BEHAVIOUR - with a MOCK. Read each test as three steps:
-    //
-    //        set up      what should the mock answer?          given { ... }.returns(...)
-    //        act         run the code under test
-    //        check       what was the mock asked to do?         verify { ... }.once()
-    // ------------------------------------------------------------------------
-    tests("notebook_with_a_mock_store") {
-        test("a mock just to fill a parameter needs no set-up at all") {
-            // the cover needs a notebook, the notebook needs a store - and this
-            // test cares about neither. One word fills the gap.
-            front := cover(notebook(mock<note_store>()));
-            expect(front.title()).should_be("My notebook");
-        };
+// ------------------------------------------------------------------------
+// B. BEHAVIOUR - with a MOCK. Read each test as three steps:
+//
+//        set up      what should the mock answer?          given { ... }.returns(...)
+//        act         run the code under test
+//        check       what was the mock asked to do?         verify { ... }.once()
+// ------------------------------------------------------------------------
+tests "notebook_with_a_mock_store" {
+    test "a mock just to fill a parameter needs no set-up at all" {
+        // the cover needs a notebook, the notebook needs a store - and this
+        // test cares about neither. One word fills the gap.
+        front := cover(notebook(mock<note_store>()));
+        expect(front.title()).should_be("My notebook");
+    }
 
-        test("with nothing set up, the mock's functions give harmless answers") {
-            store := mock<note_store>();
-            book := notebook(store);
+    test "with nothing set up, the mock's functions give harmless answers" {
+        store := mock<note_store>();
+        book := notebook(store);
 
-            expect(book.count()).should_be(0);              // load() gave an empty list
-            expect(book.remove("x")).should_be("no such note");     // remove() gave 0
-        };
+        expect(book.count()).should_be(0);              // load() gave an empty list
+        expect(book.remove("x")).should_be("no such note");     // remove() gave 0
+    }
 
-        test("adding a new note saves it, once") {
-            store := mock<note_store>();
-            book := notebook(store);
+    test "adding a new note saves it, once" {
+        store := mock<note_store>();
+        book := notebook(store);
 
-            book.add("milk");
+        book.add("milk");
 
-            verify { store.save("milk"); }.once();
-        };
+        verify { store.save("milk"); }.once();
+    }
 
-        test("a note that is already stored is NOT saved again") {
-            // set up the ONE function this test cares about: load() says milk is there
-            store := mock<note_store>();
-            given { store.load(); }.returns(one_note());
+    test "a note that is already stored is NOT saved again" {
+        // set up the ONE function this test cares about: load() says milk is there
+        store := mock<note_store>();
+        given { store.load(); }.returns(one_note());
 
-            book := notebook(store);
-            book.add("milk");
+        book := notebook(store);
+        book.add("milk");
 
-            // the real store could not have shown this - the result looks the
-            // same either way. The mock saw that save was never called.
-            verify { store.save("milk"); }.never();
-        };
+        // the real store could not have shown this - the result looks the
+        // same either way. The mock saw that save was never called.
+        verify { store.save("milk"); }.never();
+    }
 
-        test("an empty note does not touch the store at all") {
-            store := mock<note_store>();
-            book := notebook(store);
+    test "an empty note does not touch the store at all" {
+        store := mock<note_store>();
+        book := notebook(store);
 
-            book.add("");
+        book.add("");
 
-            verify_nothing_else(store);                     // not one call reached it
-        };
+        verify_nothing_else(store);                     // not one call reached it
+    }
 
-        test("the notebook reports what the store says about a removal") {
-            // the store will claim "ghost" was there, whatever is really stored
-            store := mock<note_store>();
-            given { store.remove("ghost"); }.returns(1);
+    test "the notebook reports what the store says about a removal" {
+        // the store will claim "ghost" was there, whatever is really stored
+        store := mock<note_store>();
+        given { store.remove("ghost"); }.returns(1);
 
-            book := notebook(store);
+        book := notebook(store);
 
-            expect(book.remove("ghost")).should_be("removed");
-            expect(book.remove("other")).should_be("no such note");      // not set up: 0
-        };
+        expect(book.remove("ghost")).should_be("removed");
+        expect(book.remove("other")).should_be("no such note");      // not set up: 0
+    }
 
-        test("any_text() stands for whatever text is passed") {
-            store := mock<note_store>();
-            book := notebook(store);
+    test "any_text() stands for whatever text is passed" {
+        store := mock<note_store>();
+        book := notebook(store);
 
-            book.add("milk");
-            book.add("bread");
+        book.add("milk");
+        book.add("bread");
 
-            verify { store.save(any_text()); }.times(2);
-            verify { store.remove(any_text()); }.never();
-        };
+        verify { store.save(any_text()); }.times(2);
+        verify { store.remove(any_text()); }.never();
+    }
 
-        test("a mock can be made to fail, to test what the code does then") {
-            store := mock<note_store>();
-            given { store.load(); }.throws(new illegal_state_exception("the disk is full"));
+    test "a mock can be made to fail, to test what the code does then" {
+        store := mock<note_store>();
+        given { store.load(); }.throws(new illegal_state_exception("the disk is full"));
 
-            book := notebook(store);
+        book := notebook(store);
 
-            expect_throws<illegal_state_exception>() { book.count(); };
-        };
+        expect_throws<illegal_state_exception>() { book.count(); };
+    }
 
-        test("the story of a mock is every call, in order") {
-            store := mock<note_store>();
-            book := notebook(store);
+    test "the story of a mock is every call, in order" {
+        store := mock<note_store>();
+        book := notebook(store);
 
-            book.add("milk");
-            book.count();
+        book.add("milk");
+        book.count();
 
-            expect((store as mock).story()).should_be("load(), save(\"milk\"), load()");
-        };
-    };
-
-    finish_tests();
+        expect((store as mock).story()).should_be("load(), save(\"milk\"), load()");
+    }
 }

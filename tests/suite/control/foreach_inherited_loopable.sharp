@@ -22,15 +22,13 @@ class numbers_base : loopable<decimal> {
 class numbers_derived base numbers_base {
 }
 
-def foreach_inherited_loopable_tests() {
-    tests("foreach_inherited_loopable") {
-        test("foreach over a class whose base is loopable") {
-            total : decimal = 0;
-            source := new numbers_derived();
-            foreach(n in source) {
-                total += n;
-            }
-            expect(total).should_be(9);
-        };
-    };
+tests "suite.control.foreach_inherited_loopable" {
+    test "foreach over a class whose base is loopable" {
+        total : decimal = 0;
+        source := new numbers_derived();
+        foreach(n in source) {
+            total += n;
+        }
+        expect(total).should_be(9);
+    }
 }

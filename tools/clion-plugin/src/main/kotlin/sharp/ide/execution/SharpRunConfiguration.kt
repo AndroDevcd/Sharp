@@ -17,8 +17,10 @@
  *     unoptimized compiler use the copy of the compiler that was built without the optimizer
  *     test program         the program is tests written with std.testing: Run shows them as a tree
  *                          of groups and tests instead of plain output (sharp.ide.testing)
- *     project's tests      run the TESTS of the project in the program folder (its tests folder, built
- *                          with the program by `sharpc -P -tests`), shown as that tree
+ *     project's tests      run the TESTS of the program folder instead of its program, shown as that tree:
+ *                          a project's with `sharpc -P -tests` (its tests folder with the program), a plain
+ *                          folder's with `sharpc -tests <its files>` (tests are declarations,
+ *                          `tests "group" { }`, in any file)
  *     only                 ... and of them only these: a group, or `group > test`; several with ` || `
  *                          between them. The arrows in the gutter of a test file fill this in.
  *     measure coverage     the run also says which lines of the program's own files ran: the program is
@@ -156,7 +158,7 @@ class SharpRunSettingsEditor(private val project: Project) : SettingsEditor<Shar
     private val unoptimized = JBCheckBox("Use the compiler that was built without the optimizer (when the normal one misbehaves)")
     private val alwaysRebuild = JBCheckBox("Rebuild every time (off: compile again only when something the program is built from changed)")
     private val testProgram = JBCheckBox("Test program (std.testing): show the groups and their tests as a tree")
-    private val projectTests = JBCheckBox("Run the project's tests (its tests folder) instead of the program")
+    private val projectTests = JBCheckBox("Run the tests (tests \"group\" { } in the folder's files, its tests folder too) instead of the program")
     private val testFilter = JBTextField()
     private val coverage = JBCheckBox("Measure coverage: which lines of the program's own files ran (shown in the Sharp Coverage panel)")
 

@@ -110,22 +110,20 @@ def reused(rounds: _int64) : _int64 {
     return total;
 }
 
-def optimizer_dead_code_tests() {
-    tests("optimizer_dead_code") {
-        test("a sum nobody reads") { expect(unused_sum(1000000)).should_be(1); };
-        test("the same sum, read") { expect(used_sum(1000)).should_be(7 + 499500 + 3000); };
-        test("the same sum, no rounds") { expect(used_sum(0)).should_be(7); };
-        test("the counter read after the loop") { expect(counter_after(37)).should_be(37); };
-        test("the counter read after a loop that never runs") { expect(counter_after_no_rounds()).should_be(50); };
-        test("a call in the loop") { expect(calls_in_loop(25)).should_be(25); };
-        test("a field written in the loop") { expect(field_in_loop(10)).should_be(20); };
-        test("a loop that raises still raises") {
-            expect_throws<invalid_operation_exception>() { raising_loop(3); };
-        };
-        test("a loop that would raise but never runs") { expect(raising_loop(0)).should_be(5); };
-        test("a bound that moves") { expect(moving_bound()).should_be(5); };
-        test("a cast that fails still fails") { expect_false(failing_cast(new animal())); };
-        test("a cast that holds") { expect_true(failing_cast(new dog())); };
-        test("a dead value beside a needed one") { expect(reused(100)).should_be(4950); };
-    };
+tests "suite.jit.optimizer_dead_code" {
+    test "a sum nobody reads" { expect(unused_sum(1000000)).should_be(1); }
+    test "the same sum, read" { expect(used_sum(1000)).should_be(7 + 499500 + 3000); }
+    test "the same sum, no rounds" { expect(used_sum(0)).should_be(7); }
+    test "the counter read after the loop" { expect(counter_after(37)).should_be(37); }
+    test "the counter read after a loop that never runs" { expect(counter_after_no_rounds()).should_be(50); }
+    test "a call in the loop" { expect(calls_in_loop(25)).should_be(25); }
+    test "a field written in the loop" { expect(field_in_loop(10)).should_be(20); }
+    test "a loop that raises still raises" {
+        expect_throws<invalid_operation_exception>() { raising_loop(3); };
+    }
+    test "a loop that would raise but never runs" { expect(raising_loop(0)).should_be(5); }
+    test "a bound that moves" { expect(moving_bound()).should_be(5); }
+    test "a cast that fails still fails" { expect_false(failing_cast(new animal())); }
+    test "a cast that holds" { expect_true(failing_cast(new dog())); }
+    test "a dead value beside a needed one" { expect(reused(100)).should_be(4950); }
 }

@@ -108,6 +108,8 @@ def report_if_misplaced(context: analysis_context, node: _int64) : _int64 {
        || kind == N_EXPRESSION_STATEMENT || kind == N_EXPRESSION_BODY || kind == N_CAST || kind == N_VARIABLE) {
         return 0;
     }
+    // the body of `tests "g" { }`, `test "t" { }`, `before_each { }`: handed to std.testing (backend/compiler/testing)
+    if(kind == N_TESTS || kind == N_TEST || kind == N_TEST_HOOK) { return 0; }
     if(kind == N_ASSIGN && tree.first_child!![parent] != child) { return 0; }
     if(kind == N_TERNARY && tree.first_child!![parent] != child) { return 0; }
     if(kind == N_BINARY) {

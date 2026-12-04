@@ -42,11 +42,11 @@ import (
  *
  * THE TESTS OF A PROJECT. A folder `tests` in the project (another name:
  * "tests_folder" of settings.json) holds the project's tests - Sharp files
- * with a `main` of their own, written with std.testing:
+ * written with std.testing:
  *
  *      demo/
  *          src/main.sharp              the program, and its main
- *          tests/basket_tests.sharp    the tests, and their main
+ *          tests/basket_tests.sharp    the tests: `tests "basket" { ... }`
  *
  *      sharpc -P demo           the PROGRAM: the tests folder is left out
  *      sharpc -P demo -tests -run                          builds the tests and runs them all
@@ -54,17 +54,21 @@ import (
  *      sharpc -P demo -tests -run -test-only "prices > two cost six"      ... one test
  *
  *      sharpc -P demo -tests    the TESTS: the program's files and the tests folder together.
- *                               The `main` in the tests folder is where it starts; the
- *                               program's own `main` is an ordinary function there (a test
- *                               may call it). Written to build/outputs/<output>_tests.
+ *                               Written to build/outputs/<output>_tests.
+ *      sharpc -tests a.sharp b.sharp -o t      the tests of the files named (no folder)
  *
- * `-testdir <folder>` says the same about the entry point for a build that is
- * not a project (an editor that checks the program and its tests together).
- * backend/compiler/program/main_function.sharp picks the `main`.
+ * Tests are written as declarations, `tests "basket" { test "..." { } }`, in
+ * any file (compiler/doc/tests.md): a tests build starts at an entry point the
+ * compiler writes, which runs every one of them in a fixed order, and no
+ * `main` is called - the program's own is an ordinary function there, which a
+ * test may call; a `main` in the tests folder is not called either (W1046).
+ * Every other build leaves the declarations out. A tests build with none is
+ * E0933 (main.sharp): no `main` runs tests any more.
  *
  * In this file:
  *      output_path             where the executable is written
- *      apply_tests_folder      the tests folder: left out, or what the build starts in
+ *      apply_tests_folder      the tests folder: left out, or kept (a build that collects tests)
+ *      collects_test_declarations   -tests and -ide: the declarations are part of the build
  *      create_project          --new-project <folder>
  *      run_program             -run
  */
@@ -87,22 +91,56 @@ def output_path() : string {
 }
 
 /**
- * After settings.json is read: the project's tests folder is left out of the
- * program, or - with -tests - is where the build starts (see the top).
+ * After settings.json is read: the project's tests folder. A build that
+ * collects tests (-tests, and -ide: the editor checks the tests as they are
+ * typed) keeps it and says which folder it is; any other build leaves it out
+ * of the program. A project need not have one: tests written as declarations
+ * may stand in any file (doc/tests.md), and a tests build with none at all is
+ * E0933 (main.sharp).
  */
 def apply_tests_folder() {
-    folder := new file(options.project_dir + "/" + options.tests_folder_name);
+    folder := new file(project_tests_folder());
     there : decimal = folder.exists() && folder.is_directory();
-    if(options.tests) {
-        if(!there) {
-            error_with_help("the project has no tests: there is no folder `" + options.tests_folder_name + "` in " + options.project_dir,
-                            "put the tests there, with a `main` that runs them; or name another folder: \"tests_folder\" in settings.json");
-        }
-        options.tests_dir = folder.absolute_path();
-        options.out = options.out + "_tests";
-    } else if(there && sizeof(options.tests_dir.data) == 0) {
+    if(collects_test_declarations()) {
+        if(there) { options.tests_dir = folder.absolute_path(); }
+        if(options.tests) { options.out = options.out + "_tests"; }
+    } else if(there) {
         options.ignored_directories.add(folder.absolute_path());
     }
+}
+
+/**
+ * Does this build collect the tests written as declarations (`tests "g" { }`,
+ * `test "t" { }`)? A tests build does (-tests), and so does the editor's
+ * check (-ide), which shows the mistakes in tests as they are typed. Every
+ * other build leaves them out as if they were not written.
+ */
+def collects_test_declarations() : bool {
+    return options.tests || options.ide_folder != "";
+}
+
+/** the project's tests folder, absolute (whether it is there or not); "" outside a project */
+def project_tests_folder() : string {
+    if(options.compile_mode != compilation_mode.project_mode) { return ""; }
+    return new file(options.project_dir + "/" + options.tests_folder_name).absolute_path();
+}
+
+/**
+ * The name a tests run says in its last line, `RESULT PASS <name>`: the
+ * output's name without its folder, without `.exe` and without the `_tests`
+ * a project's tests build adds.
+ */
+def tests_run_name() : string {
+    name : string = options.out;
+    from : _int64 = 0;
+    for(i : _int64 = 0; i < name.size(); i++) {
+        if(name.at(i).value == '/' || name.at(i).value == '\\') { from = i + 1; }
+    }
+    if(from > 0) { name = name.substring(from, name.size()); }
+    if(name.size() > 4 && name.ends_with(".exe")) { name = name.substring(0, name.size() - 4); }
+    if(name.size() > 6 && name.ends_with("_tests")) { name = name.substring(0, name.size() - 6); }
+    if(name.size() == 0) { return "tests"; }
+    return name;
 }
 
 /**
@@ -180,16 +218,13 @@ def create_project() {
           exit(1);
        }
 
-       // a first test: the tests folder has a main of its own, which the tests build starts at
+       // a first test: a group declared in the tests folder (no main: a tests build writes its own entry)
        tests_file := new file(options.new_project_dir + "/tests/main_tests.sharp");
-       data = "mod main_tests;\n\nimport (\n    std.testing,\n    main\n)\n\n"
-            + "def main() {\n"
-            + "    tests(\"hello_world\") {\n"
-            + "        test(\"the program greets the world\") {\n"
-            + "            expect(greeting()).should_be(\"hello, world!\");\n"
-            + "        };\n"
-            + "    };\n\n"
-            + "    finish_tests();\n"
+       data = "mod main_tests;\n\nimport (std.testing, main)\n\n"
+            + "tests \"hello_world\" {\n"
+            + "    test \"the program greets the world\" {\n"
+            + "        expect(greeting() == \"hello, world!\");\n"
+            + "    }\n"
             + "}\n";
        tests_file.create_new();
        if(file_natives.write(tests_file.path, data) != 0) {

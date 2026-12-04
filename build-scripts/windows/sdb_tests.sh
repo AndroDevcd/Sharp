@@ -5,7 +5,7 @@
 #
 # test.sh runs them in WSL, on Linux (its test 16: debugger/tests/run.sh). This is the same
 # check for the Windows sdb: the small programs of debugger/tests/programs are built, then
-# debugger/tests/sdb_tests.sharp - a Sharp program - starts sdb.exe on them and reads what it says.
+# debugger/tests/sdb_tests.sharp - a tests build (-tests) - starts sdb.exe on them and reads what it says.
 #
 # It needs  sdb.exe  (windows/build_sdb.sh), the Windows VM (windows/build_vm.sh) and a compiler:
 #     COMPILER=<file>   the compiler to build the programs with      (default: the installed one)
@@ -36,7 +36,8 @@ for name in notebook values lambdas workers two_threads locks long_run fiber_val
 compile twins.dbg "$P/twins/twins.sharp" "$P/twins/shop/notes.sharp" "$P/twins/school/notes.sharp" -dbg
 compile values_plain "$P/values.sharp"
 compile values_obf "$P/values.sharp" -dbg -obf
-compile sdb_tests "$ROOT/debugger/tests/sdb_tests.sharp"
+compile till_mixed.dbg "$P/coverage/till_mixed.sharp" -tests -dbg
+compile sdb_tests "$ROOT/debugger/tests/sdb_tests.sharp" -tests
 
-"$VM" "$OUT/sdb_tests" "$(cygpath -m "$SDB")" "$(cygpath -m "$OUT")" 2>&1 | tee "$OUT/result.txt" | tail -40
+"$VM" "$OUT/sdb_tests" "$(cygpath -m "$SDB")" "$(cygpath -m "$OUT")" -only-failures 2>&1 | tee "$OUT/result.txt" | tail -40
 if grep -q "RESULT PASS" "$OUT/result.txt"; then echo "WINDOWS SDB TESTS: PASS"; else echo "WINDOWS SDB TESTS: FAIL   (everything it printed: $OUT/result.txt)"; exit 1; fi

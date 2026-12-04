@@ -64,23 +64,21 @@ class static_order {
     }
 }
 
-def init_blocks_order_tests() {
-    tests("init_blocks_order") {
-        // ---- bug 1
-        test("an init block sees a field's initial value") { expect(new order().seen_width).should_be(80); };
-        test("what an init block stores is kept") { expect(new order().doubled).should_be(2); };
-        test("a static init block sees a static field's initial value") { expect(static_order.seen_level).should_be(5); };
-        test("what a static init block stores is kept") { expect(static_order.level).should_be(11); };
+tests "suite.classes.init_blocks_order" {
+    // ---- bug 1
+    test "an init block sees a field's initial value" { expect(new order().seen_width).should_be(80); }
+    test "what an init block stores is kept" { expect(new order().doubled).should_be(2); }
+    test "a static init block sees a static field's initial value" { expect(static_order.seen_level).should_be(5); }
+    test "what a static init block stores is kept" { expect(static_order.level).should_be(11); }
 
-        // ---- bug 2 (nullptr_exception)
-        //   class with_text { text : string?;  init { text = "set by init"; }  with_text() { } }
-        //   expect_str("a string set by an init block", new with_text().text!!, "set by init");
+    // ---- bug 2 (nullptr_exception)
+    //   class with_text { text : string?;  init { text = "set by init"; }  with_text() { } }
+    //   expect_str("a string set by an init block", new with_text().text!!, "set by init");
 
-        // ---- bug 3 (compiler segmentation fault): see init_blocks_locals.sharp
+    // ---- bug 3 (compiler segmentation fault): see init_blocks_locals.sharp
 
-        // ---- bug 4 (does not parse)
-        //   o2 := new order { width = 132 };
-        //   expect("inline initialization", o2.width, 132);
+    // ---- bug 4 (does not parse)
+    //   o2 := new order { width = 132 };
+    //   expect("inline initialization", o2.width, 132);
 
-    };
 }

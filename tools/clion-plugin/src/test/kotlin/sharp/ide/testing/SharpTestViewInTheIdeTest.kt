@@ -91,9 +91,8 @@ class SharpTestViewInTheIdeTest : BasePlatformTestCase() {
 
     /**
      * The folder opened in the IDE HOLDS the Sharp project (workspace/shop/settings.json): the check
-     * after a save still takes it for a project - its tests are compiled with the program, and the
-     * compiler is told where they are. (They were left out: `tests` is a folder the plugin skips in
-     * a folder that is no project.)
+     * after a save still takes it for a project - its tests are compiled with the program. (They were
+     * left out: `tests` is a folder the plugin skips in a folder that is no project.)
      */
     fun testAProjectBelowTheOpenedFolderHasItsTestsChecked() {
         val base = Files.createTempDirectory("sharp-nested-project").toFile()
@@ -109,14 +108,12 @@ class SharpTestViewInTheIdeTest : BasePlatformTestCase() {
             val files = sharp.ide.paths.ProgramFiles.list(settings.programSettings())
             assertTrue(files.toString(), "$workspace/shop/src/main.sharp" in files)
             assertTrue("the tests are checked too", "$workspace/shop/tests/main_tests.sharp" in files)
-            assertEquals("$workspace/shop/tests", settings.testsFolderOfProgram())
 
             // a folder called tests that belongs to no project stays out
             File(base, "tests").mkdirs()
             File(base, "tests/loose.sharp").writeText("mod loose;\n")
             File(base, "shop/settings.json").delete()
             assertFalse("$workspace/tests/loose.sharp" in sharp.ide.paths.ProgramFiles.list(settings.programSettings()))
-            assertNull(settings.testsFolderOfProgram())
         } finally {
             settings.state.sourceRoots = before
             base.deleteRecursively()
@@ -140,23 +137,59 @@ class SharpTestViewInTheIdeTest : BasePlatformTestCase() {
             val text = psi.text
             fun choice(word: String) = SharpTestPlaces.choiceAt(psi.findElementAt(text.indexOf(word))!!)
 
-            val one = choice("test(\"the program greets\")")!!
-            assertEquals(shop, one.project.folder)
-            assertEquals(listOf("hello world > the program greets"), one.filters)
-            assertEquals("hello world > the program greets", one.title)
-            assertEquals(listOf("hello world"), choice("tests(\"hello world\")")!!.filters)
-            val all = SharpTestPlaces.choiceAt(psi.findElementAt(text.indexOf("def main()") + 4)!!)!!
-            assertEquals(emptyList<String>(), all.filters)
-            assertEquals("shop tests", all.title)
+            val one = choice("test \"the program greets\"")!!
+            assertEquals(shop, one.folder)
+            assertEquals(shop, one.project!!.folder)
+            assertEquals(listOf("hello_world > the program greets"), one.filters)
+            assertEquals("hello_world > the program greets", one.title)
+            assertEquals(listOf("hello_world"), choice("tests \"hello_world\"")!!.filters)
+            // the module's name: every group at the top of the file
+            val file = choice("main_tests;")!!
+            assertEquals(TestTargetKind.FILE, file.target!!.kind)
+            assertEquals(listOf("hello_world"), file.filters)
+            assertEquals("tests in main_tests.sharp", file.title)
             assertNull("a word that runs nothing", choice("expect("))
-            assertNotNull("the arrow itself", SharpTestRunLineMarker().getInfo(psi.findElementAt(text.indexOf("test(\"the program greets\")"))!!))
+            assertNotNull("the arrow itself", SharpTestRunLineMarker().getInfo(psi.findElementAt(text.indexOf("test \"the program greets\""))!!))
 
-            // the program's own file is not a test: no arrow, though it has a main
+            // the program's own file declares no tests: no test arrow beside its main
             val program = com.intellij.psi.PsiManager.getInstance(project).findFile(main)!!
             assertNull(SharpTestPlaces.choiceAt(program.findElementAt(program.text.indexOf("def main(") + 4)!!))
             assertNull(sharp.ide.project.SharpProjectFiles.projectOfTest(main.path))
             assertEquals(shop, sharp.ide.project.SharpProjectFiles.projectOfTest(tests.path)!!.folder)
             assertEquals("the tests folder itself", shop, sharp.ide.project.SharpProjectFiles.projectOfTest(folder.findChild("tests")!!.path)!!.folder)
+        } finally {
+            base.deleteRecursively()
+        }
+    }
+
+    /**
+     * Tests may stand in any file of a program: a file of the program's sources that declares them gets
+     * arrows too (they run with the project's tests), and so does a file of a plain folder (no
+     * settings.json: its files are built with `-tests`).
+     */
+    fun testDeclaredTestsGetArrowsInAnyFileOfTheProgram() {
+        val base = Files.createTempDirectory("sharp-test-anywhere").toFile().canonicalFile
+        try {
+            File(base, "shop/src").mkdirs()
+            File(base, "shop/settings.json").writeText("{ \"name\": \"shop\", \"output\": \"shop\" }\n")
+            File(base, "shop/src/prices.sharp").writeText("mod prices;\n\ndef price() : int { return 2; }\n\ntests \"prices\" {\n    test \"two\" { }\n}\n")
+            File(base, "plain").mkdirs()
+            File(base, "plain/sums.sharp").writeText("mod sums;\n\ntest \"one and one\" { }\n")
+            val prices = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(base, "shop/src/prices.sharp"))!!
+            val sums = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(base, "plain/sums.sharp"))!!
+
+            val psi = com.intellij.psi.PsiManager.getInstance(project).findFile(prices)!!
+            val group = SharpTestPlaces.choiceAt(psi.findElementAt(psi.text.indexOf("tests \"prices\""))!!)!!
+            assertEquals(sharp.ide.paths.ProgramFiles.normalise(File(base, "shop").path), group.folder)
+            assertEquals("shop", group.project!!.name)
+            assertEquals(listOf("prices"), group.filters)
+
+            val plain = com.intellij.psi.PsiManager.getInstance(project).findFile(sums)!!
+            val loose = SharpTestPlaces.choiceAt(plain.findElementAt(plain.text.indexOf("test \"one"))!!)!!
+            assertEquals(sharp.ide.paths.ProgramFiles.normalise(File(base, "plain").path), loose.folder)
+            assertNull("a plain folder is no project", loose.project)
+            assertEquals(listOf("sums > one and one"), loose.filters)
+            assertEquals("plain tests", SharpTestChoice(loose.folder, null, null).title)
         } finally {
             base.deleteRecursively()
         }

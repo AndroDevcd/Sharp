@@ -22,13 +22,20 @@ import (
  * is back after it. Nothing in a program has to change for code that asks
  * "what time is it?" to be tested.
  *
- * IT IS THE TIME THAT IS SHOWN, NOT THE TIME THAT PASSES. A stand-in changes
- * what `now()` answers; a `sleep`, a delay or a timer still waits as long as
- * it says, in real time.
+ * THE TIME THAT IS SHOWN, AND A COROUTINE'S DELAY. A stand-in changes what
+ * `now()` answers, and a coroutine's `delay(ms)` waits on it: it ends when the
+ * test has moved the time that far (std.io.coroutines, test_delays), not after
+ * that long in real time. A thread's sleep, a timeout and a timer still wait
+ * as long as they say, in real time.
  */
 interface time_source {
     /** nanoseconds since 1970-01-01T00:00:00Z, as a whole number (a `decimal` is good to 256 of them only) */
     def nanos() : _int64;
+}
+
+/** who is told when a test moves its time (std.io.coroutines: the delays that wait on that time) */
+interface time_watcher {
+    def time_moved(now_nanos: _int64);
 }
 
 /** the real time: the runtime's nanosecond clock */
@@ -61,12 +68,24 @@ class mock_time_hal : time_source {
     // and the nanoseconds of any present-day date are far beyond that
     private now_nanos : _int64 = 946684800000 * 1000000;
 
+    /** the last time for tests that was made: null until a test makes one (a quick "is any test time about?") */
+    static latest : mock_time_hal?;
+    /** who is told when this time is moved; null when nobody waits on it */
+    watcher : time_watcher?;
+
     /** it is 2000-01-01T00:00:00Z */
-    mock_time_hal() { }
+    mock_time_hal() { latest = self; }
 
     /** it is `millis` milliseconds after 1970-01-01T00:00:00Z */
     mock_time_hal(millis: decimal) {
         now_nanos = nanos_of(millis);
+        latest = self;
+    }
+
+    /** the time was moved: whoever waits on it is told */
+    private def moved() : self {
+        if(watcher != null) { watcher!!.time_moved(now_nanos); }
+        return self;
     }
 
     override def nanos() : _int64 {
@@ -81,10 +100,10 @@ class mock_time_hal : time_source {
     }
 
     /** from now on it is `millis` milliseconds after 1970-01-01T00:00:00Z */
-    def set_millis(millis: decimal) : self { now_nanos = nanos_of(millis); return self; }
+    def set_millis(millis: decimal) : self { now_nanos = nanos_of(millis); return moved(); }
 
     /** it is that much later (a negative amount: earlier) */
-    def advance_millis(amount: decimal) : self { now_nanos = now_nanos + nanos_of(amount); return self; }
+    def advance_millis(amount: decimal) : self { now_nanos = now_nanos + nanos_of(amount); return moved(); }
     def advance_seconds(amount: decimal) : self { return advance_millis(amount * 1000); }
     def advance_minutes(amount: decimal) : self { return advance_millis(amount * 60000); }
     def advance_hours(amount: decimal) : self { return advance_millis(amount * 3600000); }

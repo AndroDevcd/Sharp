@@ -42,29 +42,27 @@ mutate shelf {
     def open() : decimal { opened = opened + 1; return opened; }
 }
 
-def mutate_generic_tests() {
-    tests("mutate_generic") {
-        test("list<string> (also instantiated inside the library)") { expect(new list<string>().is_blank()).should_be(1); };
-        test("list<card> (only instantiated here)") { expect(new list<card>().is_blank()).should_be(1); };
-        // a field added by mutate: each list has its own
-        test("a mutated field on list<card>, separate for every list") {
-            a := new list<string>();
-            b := new list<card>();
-            b.touch();
-            b.touch();
-            expect(b.touches()).should_be(2);
-            expect(a.touches()).named("the other list").should_be(0);
-        };
-        test("a third kind of list, made last") {
-            c := new list<shelf>();
-            c.touch();
-            expect(c.touches()).should_be(1);
-        };
+tests "suite.library.collections.mutate_generic" {
+    test "list<string> (also instantiated inside the library)" { expect(new list<string>().is_blank()).should_be(1); }
+    test "list<card> (only instantiated here)" { expect(new list<card>().is_blank()).should_be(1); }
+    // a field added by mutate: each list has its own
+    test "a mutated field on list<card>, separate for every list" {
+        a := new list<string>();
+        b := new list<card>();
+        b.touch();
+        b.touch();
+        expect(b.touches()).should_be(2);
+        expect(a.touches()).named("the other list").should_be(0);
+    }
+    test "a third kind of list, made last" {
+        c := new list<shelf>();
+        c.touch();
+        expect(c.touches()).should_be(1);
+    }
 
-        test("a mutated field on a plain class") {
-            s := new shelf();
-            s.open();
-            expect(s.open()).should_be(2);
-        };
-    };
+    test "a mutated field on a plain class" {
+        s := new shelf();
+        s.open();
+        expect(s.open()).should_be(2);
+    }
 }

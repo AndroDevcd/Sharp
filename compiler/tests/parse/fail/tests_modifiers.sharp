@@ -1,0 +1,18 @@
+// expect: E0122 E0122 E0122 E0122 E0122 E0106
+// says: not allowed in front of `before_each`
+// says: not allowed in front of `after_all`
+//
+// Tests are found by the compiler, never called: no modifiers in front (E0122).
+mod tests.fail;
+
+public test "x" { }
+
+static tests "g" {
+    private test "y" { }
+}
+
+tests "basket" {
+    public before_each { }                      // set-up too: E0122, then read as the set-up it is
+}
+
+static after_all { }                            // E0122, and set-up belongs in a group (E0106)

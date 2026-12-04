@@ -93,6 +93,8 @@ void process_function_data(KeyPair<int, string> &result) {
 
                 sf->tryCatchTable.createnode(tryCatchData);
             }
+            // `t` when the function is test code (a coverage report leaves it out), `-` otherwise
+            sf->whose = next_char();
             break;
         }, // on section_end
 

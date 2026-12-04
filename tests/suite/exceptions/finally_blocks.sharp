@@ -447,251 +447,249 @@ def catch_inside_finally() {
     mark("5");
 }
 
-def finally_blocks_tests() {
-    tests("finally_blocks") {
-        before_each { trail = ""; counter = 0; };
+tests "suite.exceptions.finally_blocks" {
+    before_each { trail = ""; counter = 0; }
 
-        // ---- no exception
-        test("no exception: try, finally, after") {
-            no_exception();
-            expect(take_trail()).should_be("tfa");
-        };
-        test("no exception, with a catch clause: the catch is skipped") {
-            no_exception_with_catch();
-            expect(take_trail()).should_be("tfa");
-        };
+    // ---- no exception
+    test "no exception: try, finally, after" {
+        no_exception();
+        expect(take_trail()).should_be("tfa");
+    }
+    test "no exception, with a catch clause: the catch is skipped" {
+        no_exception_with_catch();
+        expect(take_trail()).should_be("tfa");
+    }
 
-        // ---- caught in the same function
-        test("caught here: try, catch, finally, after") {
-            caught_here();
-            expect(take_trail()).should_be("tcfa");
-        };
+    // ---- caught in the same function
+    test "caught here: try, catch, finally, after" {
+        caught_here();
+        expect(take_trail()).should_be("tcfa");
+    }
 
-        // ---- caught in the caller
-        test("caught in the caller: the finally runs before the caller's catch") {
-            caught : decimal = 0;
-            message : string = "nothing caught";
+    // ---- caught in the caller
+    test "caught in the caller: the finally runs before the caller's catch" {
+        caught : decimal = 0;
+        message : string = "nothing caught";
+        try {
+            not_caught_here();
+        } catch(e: illegal_state_exception) {
+            mark("C");
+            caught = 1;
+            message = e.get_message();
+        }
+        expect(message).named("the exception arrives unchanged").should_be("for the caller");
+        expect(caught).named("the caller caught it").should_be(1);
+        expect(take_trail()).named("finally runs before the caller's catch").should_be("tfC");
+    }
+
+    test "a catch for another class does not stop it, but the finally still runs" {
+        caught : decimal = 0;
+        try {
+            wrong_catch_here();
+        } catch(e: illegal_state_exception) {
+            mark("C");
+            caught = 1;
+        }
+        expect(caught).named("a catch for another class does not stop it").should_be(1);
+        expect(take_trail()).named("...but the finally still runs").should_be("tfC");
+    }
+
+    test "exception from a call inside try" {
+        caught : decimal = 0;
+        message : string = "nothing caught";
+        try {
+            calls_thrower();
+        } catch(e: illegal_state_exception) {
+            mark("C");
+            caught = 1;
+            message = e.get_message();
+        }
+        expect(message).named("message from the function called in the try block").should_be("from thrower");
+        expect(caught).named("caught").should_be(1);
+        expect(take_trail()).named("order").should_be("txfC");
+    }
+
+    test "exception through two functions: the inner function's finally runs before the outer one's" {
+        caught : decimal = 0;
+        try {
+            outer_calls_thrower();
+        } catch(e: illegal_state_exception) {
+            mark("C");
+            caught = 1;
+        }
+        expect(caught).named("exception through two functions").should_be(1);
+        expect(take_trail()).named("order").should_be("TtxfFC");
+    }
+
+    // ---- return inside try
+    test "return in try: the value, and finally ran once" {
+        expect(return_in_try()).named("the value").should_be(10);
+        expect(take_trail()).named("finally ran once").should_be("tf");
+    }
+
+    test "return value is fixed before the finally changes the variable" {
+        expect(return_value_is_computed_first()).named("the value").should_be(1);
+        expect(take_trail()).named("...and the finally did run").should_be("f");
+    }
+
+    test "return of a global reads it before the finally" {
+        counter = 5;
+        expect(return_reads_global_first()).named("the first call").should_be(5);
+        expect(counter).named("the finally then changed the global").should_be(105);
+        expect(return_reads_global_first()).named("second call sees the changed global").should_be(105);
+        expect(counter).named("and changes it again").should_be(205);
+    }
+
+    test "return of an expression in try" {
+        expect(return_expression_in_try(6, 7)).named("the value").should_be(43);
+        expect(take_trail()).named("finally after returning an expression").should_be("f");
+    }
+
+    test "return of an object in try" {
+        expect(return_object_in_try().number).named("the object").should_be(1);
+        expect(take_trail()).named("finally after returning an object").should_be("f");
+    }
+
+    test "early return: finally runs, the rest does not" {
+        expect(maybe_return(1)).named("early return").should_be(1);
+        expect(take_trail()).named("order").should_be("tf");
+    }
+    test "no early return: everything runs" {
+        expect(maybe_return(0)).named("no early return").should_be(2);
+        expect(take_trail()).named("order").should_be("tmfa");
+    }
+
+    // ---- return from a catch with a finally
+    test "return in catch: finally runs after the catch" {
+        expect(return_in_catch()).named("the value").should_be(7);
+        expect(take_trail()).named("order").should_be("tcf");
+    }
+
+    // ---- throw from a catch with a finally
+    test "throw in catch reaches the caller, after the finally" {
+        caught : decimal = 0;
+        message : string = "nothing caught";
+        try {
+            throw_in_catch();
+        } catch(e: illegal_state_exception) {
+            mark("C");
+            caught = 1;
+            message = e.get_message();
+        }
+        expect(message).named("the exception thrown by the catch block arrives").should_be("second");
+        expect(caught).named("throw in catch reaches the caller").should_be(1);
+        expect(take_trail()).named("finally runs before the caller's catch").should_be("tcfC");
+    }
+
+    // ---- break and continue
+    test "break in try: finally ran on all four trips" {
+        expect(break_in_try()).named("trips").should_be(4);
+        expect(take_trail()).named("order").should_be("tftftff");
+    }
+
+    test "continue in try: 0 + 2 + 4 + 5 * 100" {
+        expect(continue_in_try()).named("the sum").should_be(506);
+        expect(take_trail()).named("order").should_be("tfftfftf");
+    }
+
+    test "while with break in try" { expect(while_with_break()).should_be(44); }
+
+    test "return from a loop inside try: three trips, three finally" {
+        expect(return_from_loop()).named("the value").should_be(2);
+        expect(take_trail()).named("order").should_be("tftftf");
+    }
+
+    // ---- loop around try/catch/finally
+    test "loop around, 1 trip" { expect(loop_around(1)).should_be(101); }
+    test "loop around, 2 trips" { expect(loop_around(2)).should_be(211); }
+    test "loop around, 10 trips: 5 * 1 + 5 * 10 + 10 * 100" { expect(loop_around(10)).should_be(1055); }
+    test "loop around, 1000 trips" { expect(loop_around(1000)).should_be(105500); }
+
+    // ---- loop inside try/finally
+    test "loop inside try: 10 + 1000, finally once" {
+        expect(loop_inside()).named("the sum").should_be(1010);
+        expect(take_trail()).named("finally once").should_be("tf");
+    }
+
+    // ---- nested, two levels
+    test "nested, no exception: inner finally, then outer" {
+        nested_no_exception();
+        expect(take_trail()).should_be("123456");
+    }
+
+    test "nested, caught by the outer try: inner finally first" {
+        nested_exception_caught_outside();
+        expect(take_trail()).should_be("12345");
+    }
+
+    test "nested, caught by the inner try: the outer catch is skipped" {
+        nested_exception_caught_inside();
+        expect(take_trail()).should_be("123456");
+    }
+
+    test "nested return: both finally blocks, inner first" {
+        expect(nested_return()).named("the value").should_be(5);
+        expect(take_trail()).named("order").should_be("123");
+    }
+
+    test "nested, exception for the caller: both finally blocks, once each" {
+        caught : decimal = 0;
+        try {
+            nested_exception_for_caller();
+        } catch(e: illegal_state_exception) {
+            mark("C");
+            caught = 1;
+        }
+        expect(caught).named("nested, exception for the caller").should_be(1);
+        expect(take_trail()).named("order").should_be("123C");
+    }
+
+    // ---- other shapes
+    test "try/finally inside a catch block" {
+        try_inside_catch();
+        expect(take_trail()).should_be("123456");
+    }
+
+    test "two statements one after the other" {
+        one_after_the_other();
+        expect(take_trail()).should_be("12345");
+    }
+
+    test "finally sees what try did: 5 * 2" { expect(finally_sees_try_work()).should_be(10); }
+    test "finally after catch: (5 + 1) * 2" { expect(finally_sees_partial_work()).should_be(12); }
+
+    test "try/catch inside a finally block" {
+        catch_inside_finally();
+        expect(take_trail()).should_be("12345");
+    }
+
+    // ---- the same function many times: nothing is left behind by a finally
+    test "500 calls of two functions with finally" {
+        total : decimal = 0;
+        for(i : decimal = 0; i < 500; i++) {
+            total += return_in_try();               // 10 each
+            total += return_in_catch();             // 7 each
+        }
+        expect(total).should_be(8500);
+    }
+
+    // ---- finally right in the test, with an exception from three shapes in a row
+    test "order written as digits" {
+        order : decimal = 0;
+        try {
+            order = order * 10 + 1;
             try {
-                not_caught_here();
-            } catch(e: illegal_state_exception) {
-                mark("C");
-                caught = 1;
-                message = e.get_message();
-            }
-            expect(message).named("the exception arrives unchanged").should_be("for the caller");
-            expect(caught).named("the caller caught it").should_be(1);
-            expect(take_trail()).named("finally runs before the caller's catch").should_be("tfC");
-        };
-
-        test("a catch for another class does not stop it, but the finally still runs") {
-            caught : decimal = 0;
-            try {
-                wrong_catch_here();
-            } catch(e: illegal_state_exception) {
-                mark("C");
-                caught = 1;
-            }
-            expect(caught).named("a catch for another class does not stop it").should_be(1);
-            expect(take_trail()).named("...but the finally still runs").should_be("tfC");
-        };
-
-        test("exception from a call inside try") {
-            caught : decimal = 0;
-            message : string = "nothing caught";
-            try {
-                calls_thrower();
-            } catch(e: illegal_state_exception) {
-                mark("C");
-                caught = 1;
-                message = e.get_message();
-            }
-            expect(message).named("message from the function called in the try block").should_be("from thrower");
-            expect(caught).named("caught").should_be(1);
-            expect(take_trail()).named("order").should_be("txfC");
-        };
-
-        test("exception through two functions: the inner function's finally runs before the outer one's") {
-            caught : decimal = 0;
-            try {
-                outer_calls_thrower();
-            } catch(e: illegal_state_exception) {
-                mark("C");
-                caught = 1;
-            }
-            expect(caught).named("exception through two functions").should_be(1);
-            expect(take_trail()).named("order").should_be("TtxfFC");
-        };
-
-        // ---- return inside try
-        test("return in try: the value, and finally ran once") {
-            expect(return_in_try()).named("the value").should_be(10);
-            expect(take_trail()).named("finally ran once").should_be("tf");
-        };
-
-        test("return value is fixed before the finally changes the variable") {
-            expect(return_value_is_computed_first()).named("the value").should_be(1);
-            expect(take_trail()).named("...and the finally did run").should_be("f");
-        };
-
-        test("return of a global reads it before the finally") {
-            counter = 5;
-            expect(return_reads_global_first()).named("the first call").should_be(5);
-            expect(counter).named("the finally then changed the global").should_be(105);
-            expect(return_reads_global_first()).named("second call sees the changed global").should_be(105);
-            expect(counter).named("and changes it again").should_be(205);
-        };
-
-        test("return of an expression in try") {
-            expect(return_expression_in_try(6, 7)).named("the value").should_be(43);
-            expect(take_trail()).named("finally after returning an expression").should_be("f");
-        };
-
-        test("return of an object in try") {
-            expect(return_object_in_try().number).named("the object").should_be(1);
-            expect(take_trail()).named("finally after returning an object").should_be("f");
-        };
-
-        test("early return: finally runs, the rest does not") {
-            expect(maybe_return(1)).named("early return").should_be(1);
-            expect(take_trail()).named("order").should_be("tf");
-        };
-        test("no early return: everything runs") {
-            expect(maybe_return(0)).named("no early return").should_be(2);
-            expect(take_trail()).named("order").should_be("tmfa");
-        };
-
-        // ---- return from a catch with a finally
-        test("return in catch: finally runs after the catch") {
-            expect(return_in_catch()).named("the value").should_be(7);
-            expect(take_trail()).named("order").should_be("tcf");
-        };
-
-        // ---- throw from a catch with a finally
-        test("throw in catch reaches the caller, after the finally") {
-            caught : decimal = 0;
-            message : string = "nothing caught";
-            try {
-                throw_in_catch();
-            } catch(e: illegal_state_exception) {
-                mark("C");
-                caught = 1;
-                message = e.get_message();
-            }
-            expect(message).named("the exception thrown by the catch block arrives").should_be("second");
-            expect(caught).named("throw in catch reaches the caller").should_be(1);
-            expect(take_trail()).named("finally runs before the caller's catch").should_be("tcfC");
-        };
-
-        // ---- break and continue
-        test("break in try: finally ran on all four trips") {
-            expect(break_in_try()).named("trips").should_be(4);
-            expect(take_trail()).named("order").should_be("tftftff");
-        };
-
-        test("continue in try: 0 + 2 + 4 + 5 * 100") {
-            expect(continue_in_try()).named("the sum").should_be(506);
-            expect(take_trail()).named("order").should_be("tfftfftf");
-        };
-
-        test("while with break in try") { expect(while_with_break()).should_be(44); };
-
-        test("return from a loop inside try: three trips, three finally") {
-            expect(return_from_loop()).named("the value").should_be(2);
-            expect(take_trail()).named("order").should_be("tftftf");
-        };
-
-        // ---- loop around try/catch/finally
-        test("loop around, 1 trip") { expect(loop_around(1)).should_be(101); };
-        test("loop around, 2 trips") { expect(loop_around(2)).should_be(211); };
-        test("loop around, 10 trips: 5 * 1 + 5 * 10 + 10 * 100") { expect(loop_around(10)).should_be(1055); };
-        test("loop around, 1000 trips") { expect(loop_around(1000)).should_be(105500); };
-
-        // ---- loop inside try/finally
-        test("loop inside try: 10 + 1000, finally once") {
-            expect(loop_inside()).named("the sum").should_be(1010);
-            expect(take_trail()).named("finally once").should_be("tf");
-        };
-
-        // ---- nested, two levels
-        test("nested, no exception: inner finally, then outer") {
-            nested_no_exception();
-            expect(take_trail()).should_be("123456");
-        };
-
-        test("nested, caught by the outer try: inner finally first") {
-            nested_exception_caught_outside();
-            expect(take_trail()).should_be("12345");
-        };
-
-        test("nested, caught by the inner try: the outer catch is skipped") {
-            nested_exception_caught_inside();
-            expect(take_trail()).should_be("123456");
-        };
-
-        test("nested return: both finally blocks, inner first") {
-            expect(nested_return()).named("the value").should_be(5);
-            expect(take_trail()).named("order").should_be("123");
-        };
-
-        test("nested, exception for the caller: both finally blocks, once each") {
-            caught : decimal = 0;
-            try {
-                nested_exception_for_caller();
-            } catch(e: illegal_state_exception) {
-                mark("C");
-                caught = 1;
-            }
-            expect(caught).named("nested, exception for the caller").should_be(1);
-            expect(take_trail()).named("order").should_be("123C");
-        };
-
-        // ---- other shapes
-        test("try/finally inside a catch block") {
-            try_inside_catch();
-            expect(take_trail()).should_be("123456");
-        };
-
-        test("two statements one after the other") {
-            one_after_the_other();
-            expect(take_trail()).should_be("12345");
-        };
-
-        test("finally sees what try did: 5 * 2") { expect(finally_sees_try_work()).should_be(10); };
-        test("finally after catch: (5 + 1) * 2") { expect(finally_sees_partial_work()).should_be(12); };
-
-        test("try/catch inside a finally block") {
-            catch_inside_finally();
-            expect(take_trail()).should_be("12345");
-        };
-
-        // ---- the same function many times: nothing is left behind by a finally
-        test("500 calls of two functions with finally") {
-            total : decimal = 0;
-            for(i : decimal = 0; i < 500; i++) {
-                total += return_in_try();               // 10 each
-                total += return_in_catch();             // 7 each
-            }
-            expect(total).should_be(8500);
-        };
-
-        // ---- finally right in the test, with an exception from three shapes in a row
-        test("order written as digits") {
-            order : decimal = 0;
-            try {
-                order = order * 10 + 1;
-                try {
-                    order = order * 10 + 2;
-                    throw new exception("e");
-                } finally {
-                    order = order * 10 + 3;
-                }
-            } catch(e: exception) {
-                order = order * 10 + 4;
+                order = order * 10 + 2;
+                throw new exception("e");
             } finally {
-                order = order * 10 + 5;
+                order = order * 10 + 3;
             }
-            expect(order).should_be(12345);
-        };
+        } catch(e: exception) {
+            order = order * 10 + 4;
+        } finally {
+            order = order * 10 + 5;
+        }
+        expect(order).should_be(12345);
+    }
 
-    };
 }

@@ -51,7 +51,22 @@ class SharpCompletionProvider : CompletionProvider<CompletionParameters>() {
             val file = parameters.originalFile.virtualFile
             val text = parameters.editor.document.text
             val caret = parameters.offset
-            val view = file?.let { FileViews.forFile(parameters.editor.project ?: parameters.originalFile.project, it, text) }
+            val project = parameters.editor.project ?: parameters.originalFile.project
+            // in the name after `tests`: the groups of the whole program (TestCompletion), and nothing else
+            if (file != null && sharp.ide.testing.SharpTestGroups.mayDeclareTests(text)) {
+                val tests = sharp.ide.testing.SharpTestTargets.scan(text, file.name)
+                val names = TestCompletion.groupNamesAt(tests, caret, sharp.ide.paths.ProgramFiles.normalise(file.path)) {
+                    sharp.ide.testing.SharpTestGroups.getInstance(project).groupsAround(file, text)
+                }
+                if (names != null) {
+                    val matching = result.withPrefixMatcher(names.prefix)
+                    for (group in TestCompletion.parents(names.offered)) matching.addElement(parentElementFor(group))
+                    for (group in TestCompletion.taken(names.offered)) matching.addElement(takenElementFor(group, names.prefix))
+                    result.stopHere()
+                    return
+                }
+            }
+            val view = file?.let { FileViews.forFile(project, it, text) }
             val answer = CompletionEngine.complete(view, text, caret)
             if (answer.candidates.isEmpty()) return
             val matching = result.withPrefixMatcher(answer.prefix)
@@ -68,6 +83,8 @@ class SharpCompletionProvider : CompletionProvider<CompletionParameters>() {
 
         fun lookupElementFor(c: Candidate): LookupElement {
             var builder = LookupElementBuilder.create(c.name).withIcon(iconFor(c.kind)).withBoldness(c.bold)
+            // (an override shows the member it writes; it is still found by its name)
+            c.shownAs?.let { builder = builder.withPresentableText(it) }
             c.typeText?.let { builder = builder.withTypeText(it, true) }
             c.tailText?.let { builder = builder.withTailText(it, true) }
             if (c.insertion != Insertion.NONE || c.importModule != null) builder = builder.withInsertHandler(SharpInsertHandler(c))
@@ -89,6 +106,45 @@ class SharpCompletionProvider : CompletionProvider<CompletionParameters>() {
             CandidateKind.TYPE_WORD -> AllIcons.Nodes.Type
             CandidateKind.TYPE_PARAMETER -> AllIcons.Nodes.Parameter
             CandidateKind.KEYWORD -> null
+            CandidateKind.TEST_GROUP -> AllIcons.RunConfigurations.TestState.Run_run
+        }
+
+        /**
+         * A group at the top of a file, offered as a PARENT: `ui.` is written, the caret after the dot, and the
+         * list opens again for the next part. Its file on the right. Never written in by itself (a name
+         * written in whole would be the same name twice).
+         */
+        fun parentElementFor(group: sharp.ide.testing.KnownGroup): LookupElement {
+            val builder = LookupElementBuilder.create(group, group.fullName + ".")
+                .withIcon(iconFor(CandidateKind.TEST_GROUP))
+                .withTailText("  a group inside \"${group.fullName}\"", true)
+                .withTypeText(group.fileName + ":" + group.line, true)
+                .withInsertHandler { context, _ ->
+                    com.intellij.codeInsight.AutoPopupController.getInstance(context.project).scheduleAutoPopup(context.editor)
+                }
+            return com.intellij.codeInsight.lookup.AutoCompletionPolicy.NEVER_AUTOCOMPLETE.applyPolicy(PrioritizedLookupElement.withPriority(builder, 50.0))
+        }
+
+        /**
+         * A name that is taken and cannot be a parent (a group inside a group, a file's loose tests): shown
+         * struck out, "taken", with its file - so that it is not declared twice. Choosing it writes nothing:
+         * what was typed stays, and a hint says where the name is declared.
+         */
+        fun takenElementFor(group: sharp.ide.testing.KnownGroup, typed: String): LookupElement {
+            val what = if (group.kind == sharp.ide.testing.GroupKind.FILE) "the loose tests of ${group.fileName}" else "a group inside a group"
+            val builder = LookupElementBuilder.create(group, group.fullName)
+                .withIcon(iconFor(CandidateKind.TEST_GROUP))
+                .withStrikeoutness(true)
+                .withItemTextForeground(com.intellij.ui.JBColor.GRAY)
+                .withTailText("  taken: $what", true)
+                .withTypeText(group.fileName + ":" + group.line, true)
+                .withInsertHandler { context, _ ->
+                    context.document.replaceString(context.startOffset, context.tailOffset, typed)
+                    context.editor.caretModel.moveToOffset(context.startOffset + typed.length)
+                    com.intellij.codeInsight.hint.HintManager.getInstance().showInformationHint(context.editor,
+                        "\"${group.fullName}\" is taken: ${group.fileName}:${group.line} ($what)")
+                }
+            return com.intellij.codeInsight.lookup.AutoCompletionPolicy.NEVER_AUTOCOMPLETE.applyPolicy(PrioritizedLookupElement.withPriority(builder, 10.0))
         }
     }
 }
@@ -102,6 +158,32 @@ class SharpInsertHandler(private val candidate: Candidate) : InsertHandler<Looku
     override fun handleInsert(context: InsertionContext, item: LookupElement) {
         val document = context.document
         val editor = context.editor
+        if (candidate.insertion == Insertion.OVERRIDE) {
+            // the name the list put in becomes the whole member (OverrideCompletion.plan keeps `def` / `override` typed before it)
+            val plan = OverrideCompletion.plan(document.charsSequence, context.startOffset, context.tailOffset, candidate.writes ?: return)
+            document.replaceString(plan.change.from, plan.change.to, plan.change.text)
+            editor.caretModel.moveToOffset(plan.caret)
+            return
+        }
+        if (candidate.insertion == Insertion.NAME_TEXT || candidate.insertion == Insertion.BLOCK) {
+            // `tests "|"` (and the groups of the program are offered at once) / `before_each { | }`
+            val tail = context.tailOffset
+            val chars = document.charsSequence
+            var next = tail
+            while (next < chars.length && (chars[next] == ' ' || chars[next] == '\t')) next++
+            val already = next < chars.length && chars[next] == (if (candidate.insertion == Insertion.NAME_TEXT) '"' else '{')
+            if (!already) {
+                if (candidate.insertion == Insertion.NAME_TEXT) {
+                    document.insertString(tail, " \"\"")
+                    editor.caretModel.moveToOffset(tail + 2)
+                    if (candidate.name == "tests") com.intellij.codeInsight.AutoPopupController.getInstance(context.project).scheduleAutoPopup(editor)
+                } else {
+                    document.insertString(tail, " {  }")
+                    editor.caretModel.moveToOffset(tail + 3)
+                }
+            }
+            return
+        }
         if (candidate.insertion != Insertion.NONE) {
             val tail = context.tailOffset
             val alreadyCalled = tail < document.textLength && document.charsSequence[tail] == '('

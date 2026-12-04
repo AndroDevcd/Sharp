@@ -29,6 +29,9 @@
 #                 analysis errors and a warning, a program with a syntax error)
 #   failing       the output folder cannot be written into: the build is not disturbed, failed.txt says why
 #   suite_*       four files of the language's own test suite (tests/suite): every position cuts the right text out
+#   decl_ide      tests written as declarations in a project: -ide keeps tests/ of itself, a src group whose
+#                 parent is in tests/ is no error (W1047), a mistake in a test's body is reported; declarations.json
+#                 lists every group and test by its full name (`tests`)
 #
 # Prints one line per failure and a summary; exits 1 when anything failed.
 
@@ -218,18 +221,72 @@ else
 fi
 
 # ---- files of the language's own test suite: operators, function values, exceptions, a list's index assignment.
-# Each is one group of the suite's program (tests/suite/README.md), a module without a main: it is compiled with
-# a main of three lines that calls its group, written here.
+# Each is one group of the suite's program (tests/suite/README.md), declared as `tests "suite.language.operators"`:
+# it is compiled as a tests build together with the files that declare its parents - tests/suite/main.sharp
+# (`suite`) and the entry.sharp of every folder on its path (`suite.language`) - or its name would have no parent (E0942).
 SUITE="$HERE/../../tests/suite"
 for file in language/operators functions/pointers exceptions/basics arrays/list_index_assignment; do
     name=$(basename "$file")
     if [ ! -f "$SUITE/$file.sharp" ]; then
         failed=$((failed+1)); echo "FAIL suite_$name: tests/suite/$file.sharp is not there any more - name another file of the suite here"; continue
     fi
-    printf 'mod main;\n\nimport ( suite.%s )\n\ndef main(args: string[]) { %s_tests(); }\n' "$(echo "$file" | tr / .)" "$name" > "$WORK/suite_$name.main.sharp"
-    compile "suite_$name" "$SUITE/$file.sharp" "$WORK/suite_$name.main.sharp"
+    parents=("$SUITE/main.sharp"); folder=""
+    for part in $(dirname "$file" | tr / ' '); do folder="$folder$part/"; parents+=("$SUITE/${folder}entry.sharp"); done
+    compile "suite_$name" -tests "$SUITE/$file.sharp" "${parents[@]}"
     verify "suite_$name" "suite_$name" "$SUITE/$file.sharp"
 done
+
+# ---- tests written as declarations (backend/compiler/testing): an -ide build of a project collects them and
+# keeps the tests folder of itself. A group in src/ whose parent is declared in tests/ is no error (it
+# gets W1047: tests belong in tests/), and the bodies of the tests are analysed: a mistake in one is reported
+DECL="$WORK/decl_project"; mkdir -p "$DECL/src" "$DECL/tests" "$WORK/decl_ide"
+printf '{ "output": "decl", "extern_lib": [ "%s" ] }\n' "$LIBRARY" > "$DECL/settings.json"
+printf 'mod main;\nimport ( std.testing )\ndef main() { }\ntests "ui.login" { test "logs in" { expect(true); } }\n' > "$DECL/src/main.sharp"
+printf 'mod ui_tests;\nimport ( std.testing )\ntests "ui" { test "opens" { expect(true); } }\n' > "$DECL/tests/ui.sharp"
+timeout -s KILL 300 "$SHARP" "$COMPILER" -P "$DECL" -ide "$WORK/decl_ide" 2>&1 | grep -v "^Executed in\|^vm exiting\|^$" > "$WORK/decl_ide.txt"
+if [ -f "$WORK/decl_ide/ide.json" ] && ! grep -q "^error" "$WORK/decl_ide.txt" && grep -q "^warning\[W1047\]" "$WORK/decl_ide.txt"; then
+    passed=$((passed+1))
+else
+    failed=$((failed+1)); echo "FAIL decl_ide: a group in src/ with its parent in tests/ is an error under -ide, or nothing was written:"
+    grep -A3 "^error\|^warning" "$WORK/decl_ide.txt" | head -8 | sed 's/^/        /'
+fi
+# ... and declarations.json lists every group and test of the program by its full name, with its file
+# and the place of its name (the editor offers them while a dotted name is typed)
+if out=$(python3 - "$WORK/decl_ide" <<'EOF'
+import json, sys
+folder = sys.argv[1]
+files = [f["path"] for f in json.load(open(folder + "/ide.json", encoding="utf-8"))["files"]]
+tests = json.load(open(folder + "/declarations.json", encoding="utf-8")).get("tests")
+if tests is None:
+    sys.exit("declarations.json has no `tests`")
+got = [(t["name"], t["kind"], files[t["file"]].split("/")[-2] + "/" + files[t["file"]].split("/")[-1]) for t in tests]
+want = [("ui.login", "group", "src/main.sharp"), ("ui.login > logs in", "test", "src/main.sharp"),
+        ("ui", "group", "tests/ui.sharp"), ("ui > opens", "test", "tests/ui.sharp")]
+if sorted(got) != sorted(want):
+    sys.exit("tests: %s" % got)
+for t in tests:
+    path = files[t["file"]]
+    text = open(path, encoding="utf-8").read()
+    start, end, line, column = t["at"]
+    name = t["name"].split(" > ")[-1].split(".")[-1]
+    if not text[start:end].startswith('"') or name not in text[start:end]:
+        sys.exit("the place of %s cuts %r out of %s" % (t["name"], text[start:end], path))
+    if text.count("\n", 0, start) + 1 != line:
+        sys.exit("the line of %s is %d" % (t["name"], line))
+EOF
+); then
+    passed=$((passed+1))
+else
+    failed=$((failed+1)); echo "FAIL decl_ide_tests: the groups and tests in declarations.json: $out"
+fi
+printf 'mod ui_tests;\nimport ( std.testing )\ntests "ui" { test "opens" { count : _int64 = "many"; } }\n' > "$DECL/tests/ui.sharp"
+timeout -s KILL 300 "$SHARP" "$COMPILER" -P "$DECL" -ide "$WORK/decl_ide" 2>&1 | grep -v "^Executed in\|^vm exiting\|^$" > "$WORK/decl_ide_mistake.txt"
+if grep -q "^error\[E" "$WORK/decl_ide_mistake.txt" && grep -A1 "^error\[E" "$WORK/decl_ide_mistake.txt" | grep -q "tests/ui.sharp:3"; then
+    passed=$((passed+1))
+else
+    failed=$((failed+1)); echo "FAIL decl_ide_mistake: a mistake in a test's body is not reported under -ide:"
+    head -6 "$WORK/decl_ide_mistake.txt" | sed 's/^/        /'
+fi
 
 echo "ide tests: $passed passed, $failed failed"
 [ $failed = 0 ]

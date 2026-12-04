@@ -61,10 +61,16 @@ def resolve_type_names(prog: sharp_program, problems: list<diagnostic>) {
         tree : syntax_tree = file.unit.parsed!!.tree;
         kinds : _uint8[] = tree.kinds!!;
         checked : _int8[] = file.checked!!;
+        // (a library's declarations are never collected: preprocessor/declare.sharp, declare_test)
+        has_tests : _int64 = file.unit.parsed!!.test_declaration_count > 0
+                             && (prog.collects_tests == 0 || prog.side_of(file.unit.file) == SIDE_LIBRARY);
 
         // the tree is a flat array: "every type name" is one loop over it
         for(node : _int64 = 0; node < tree.count; node++) {
-            if(kinds[node] == N_TYPE_NAME && checked[node] == 0 && !inside_obfuscate(tree, node)) {
+            // (the type names in tests written as declarations are not looked up when the build does
+            // not collect tests: it leaves them out, and with them whatever only the tests' imports name)
+            if(kinds[node] == N_TYPE_NAME && checked[node] == 0 && !inside_obfuscate(tree, node)
+               && !(has_tests && inside_test_declaration(tree, node))) {
                 resolve_type_name(prog, file, node, problems, 1, null);
             }
         }

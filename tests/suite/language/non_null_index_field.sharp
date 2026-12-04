@@ -23,15 +23,13 @@ class holder {
     numbers : decimal[]?;
 }
 
-def non_null_index_field_tests() {
-    tests("non_null_index_field") {
-        x : holder;
-        before_each {
-            x = new holder();
-            x.numbers = new decimal[] { 5, 6 };
-        };
+tests "suite.language.non_null_index_field" {
+    x : holder;
+    before_each {
+        x = new holder();
+        x.numbers = new decimal[] { 5, 6 };
+    }
 
-        test("index without !!") { expect(x.numbers[1]).should_be(6); };        // always compiled
-        test("index after !!") { expect(x.numbers!![1]).should_be(6); };        // before the fix: error S8017
-    };
+    test "index without !!" { expect(x.numbers[1]).should_be(6); }        // always compiled
+    test "index after !!" { expect(x.numbers!![1]).should_be(6); }        // before the fix: error S8017
 }

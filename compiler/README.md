@@ -94,7 +94,7 @@ Options and files may be mixed. An option nobody knows is an error.
 | `-L <folder>` | one more library: every `.sharp` file in the folder and below. May be given several times |
 | `-stdlib <folder>` | the standard library to build with, instead of the installed one |
 | `-files <list>` | more source files: a text file with one path on each line |
-| `-tests`, `-test-only <group>`, `-testdir <folder>` | a project's tests: build them with the program, run only one group or `"group > test"`, the folder they are in |
+| `-tests`, `-test-only <group>` | the tests (`tests "x" { }`, `doc/tests.md`): build them with the program - a project's, or those of the files named - and run only one group or `"group > test"` |
 | `-coverage`, `-coverage-min <n>`, `-coverage-out <dir>`, `-coverage-build` | build, run on `sdb` and report which lines of the program's own files ran; fail under n percent; where the report goes; only build (`debugger/doc/sdb.md`) |
 | `-profile`, `-profile-out <dir>` | build, run on `sdb` and report where the time and the instructions went: functions, call tree, flame graph, lines; where the report goes (`debugger/doc/sdb.md`) |
 | `-args "<text>"` | the arguments of the program that `-run`, `-coverage` or `-profile` starts, in one text: `-args "notes.json 100"` |

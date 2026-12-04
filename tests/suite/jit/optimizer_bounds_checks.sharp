@@ -82,38 +82,36 @@ def items(count: _int64, value: _int64) : item[] {
     return made;
 }
 
-def optimizer_bounds_checks_tests() {
-    tests("optimizer_bounds_checks") {
-        test("a store after a full search loop raises") {
-            expect_throws<out_of_bounds_exception>() { store_after_search(items(4, 1), new item(0)); };
-        };
-        test("a store after a search that breaks early") {
-            s := items(4, 1);
-            s[2] = new item(0);
-            expect(store_after_search(s, new item(5))).should_be(2);
-        };
-        test("a read at a join after the index moved raises") {
-            a := new _int64[4];
-            a[3] = 92;
-            expect_throws<out_of_bounds_exception>() { read_after_branch(a); };
-        };
-        test("a store at a join after the index moved raises") {
-            a := items(4, 0);
-            a[3].n = 92;
-            expect_throws<out_of_bounds_exception>() { store_after_branch(a, new item(0)); };
-        };
-        test("an inner loop that moves the index raises") {
-            expect_throws<out_of_bounds_exception>() { inner_loop(items(3, 7), new item(7)); };
-        };
-        test("a store after the array shrank on one branch raises") {
-            expect_throws<out_of_bounds_exception>() { shrink_on_branch(items(3, 0), new item(0), true); };
-        };
-        test("the same loop without the shrink") { expect(shrink_on_branch(items(3, 0), new item(0), false)).should_be(1); };
-        test("a proved sum") {
-            a := new _int64[100];
-            for(k : _int64 = 0; k < 100; k++) { a[k] = k; }
-            expect(proved_sum(a)).should_be(4950);
-        };
-        test("a proved copy") { expect(proved_copy(items(5, 9), items(5, 0))).should_be(9); };
-    };
+tests "suite.jit.optimizer_bounds_checks" {
+    test "a store after a full search loop raises" {
+        expect_throws<out_of_bounds_exception>() { store_after_search(items(4, 1), new item(0)); };
+    }
+    test "a store after a search that breaks early" {
+        s := items(4, 1);
+        s[2] = new item(0);
+        expect(store_after_search(s, new item(5))).should_be(2);
+    }
+    test "a read at a join after the index moved raises" {
+        a := new _int64[4];
+        a[3] = 92;
+        expect_throws<out_of_bounds_exception>() { read_after_branch(a); };
+    }
+    test "a store at a join after the index moved raises" {
+        a := items(4, 0);
+        a[3].n = 92;
+        expect_throws<out_of_bounds_exception>() { store_after_branch(a, new item(0)); };
+    }
+    test "an inner loop that moves the index raises" {
+        expect_throws<out_of_bounds_exception>() { inner_loop(items(3, 7), new item(7)); };
+    }
+    test "a store after the array shrank on one branch raises" {
+        expect_throws<out_of_bounds_exception>() { shrink_on_branch(items(3, 0), new item(0), true); };
+    }
+    test "the same loop without the shrink" { expect(shrink_on_branch(items(3, 0), new item(0), false)).should_be(1); }
+    test "a proved sum" {
+        a := new _int64[100];
+        for(k : _int64 = 0; k < 100; k++) { a[k] = k; }
+        expect(proved_sum(a)).should_be(4950);
+    }
+    test "a proved copy" { expect(proved_copy(items(5, 9), items(5, 0))).should_be(9); }
 }

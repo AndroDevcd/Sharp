@@ -158,76 +158,74 @@ def message_of_pick(a: _int64[], i: _int64) : string {
     return "";
 }
 
-def optimizer_split_functions_tests() {
-    tests("optimizer_split_functions") {
-        test("a tape that grows on the rare way keeps its cells") {
-            t := new tape();
-            for(k : _int64 = 0; k < 100; k++) {
-                t.move(1);
-                t.put(k);
-            }
-            total : _int64 = 0;
-            for(k : _int64 = 0; k < 100; k++) {
-                total = total + t.cell();
-                t.move(0 - 1);
-            }
-            expect("" + t.pos + " " + sizeof(t.cells) + " " + total).should_be("0 128 4950");
-        };
-        test("a jump far past the end grows the tape in one call") {
-            t := new tape();
-            t.move(1000);
-            t.put(7);
-            expect("" + t.pos + " " + sizeof(t.cells) + " " + t.cell()).should_be("1000 1024 7");
-        };
-        test("the common way of a getter that can throw") {
-            list := new checked_list(5);
-            expect(list.at(0) + list.at(4)).should_be(40);
-        };
-        test("the rare way throws the function's exception") {
-            expect(message_of_at(5, 5) + "|" + message_of_at(5, 0 - 1)).should_be("no element 5|no element -1");
-        };
-        test("its stack trace names the function and the line of the throw, not the rare part") {
-            trace : string = trace_of(9);
-            expect_true(trace.find("optimizer_split_functions.sharp\", line 43, in suite.jit.optimizer_split_functions#checked_list.at()"));
-            expect_false(trace.find("$$rare"));
-        };
-        test("two rare ways, each its own message") {
-            a := new _int64[3];
-            a[2] = 8;
-            expect(pick(a, 2)).should_be(8);
-            expect(message_of_pick(a, 0 - 1) + "|" + message_of_pick(a, 3)).should_be("below 0|past the end");
-        };
-        test("a value from either way") {
-            expect("" + round_up(12, 4) + " " + round_up(13, 4) + " " + round_up(0, 7) + " " + round_up(1, 7)).should_be("12 16 0 7");
-        };
-        test("a parameter changed before the rare way") {
-            expect("" + scaled_count(2, 10) + " " + scaled_count(4, 10) + " " + scaled_count(10, 10)).should_be("6 1002 3000");
-        };
-        test("recursion through the rare way") {
-            expect("" + depth_sum(0) + " " + depth_sum(1) + " " + depth_sum(10)).should_be("0 2 2046");
-        };
-        test("a rare way that needs a local") {
-            expect("" + halves(4) + " " + halves(64)).should_be("2 105");
-        };
-        test("a lock on the common way") {
-            t := new tape();
-            expect(locked_move(t, 5)).should_be(5);
-            expect_throws<illegal_argument_exception>() { locked_move(t, 5000); };
-        };
-        test("a call through the object's class runs the right whole function") {
-            m := new mover();
-            d := new double_mover();
-            expect("" + step_through(m, 70) + " " + step_through(m, 70) + " " + step_through(d, 70) + " " + m.step(5))
-                .should_be("70 40 40 45");
-        };
-        test("reflection lists the functions the program wrote, and no rare part") {
-            names := new string_builder();
-            all := reflect.of<tape>().functions();
-            for(i : _int64 = 0; i < all.size(); i++) {
-                if(all.at(i).name.find("$$")) { names.append(all.at(i).name).append(" "); }
-            }
-            expect(names.build()).should_be("");
-            expect_true(reflect.of<tape>().function("move") != null);
-        };
-    };
+tests "suite.jit.optimizer_split_functions" {
+    test "a tape that grows on the rare way keeps its cells" {
+        t := new tape();
+        for(k : _int64 = 0; k < 100; k++) {
+            t.move(1);
+            t.put(k);
+        }
+        total : _int64 = 0;
+        for(k : _int64 = 0; k < 100; k++) {
+            total = total + t.cell();
+            t.move(0 - 1);
+        }
+        expect("" + t.pos + " " + sizeof(t.cells) + " " + total).should_be("0 128 4950");
+    }
+    test "a jump far past the end grows the tape in one call" {
+        t := new tape();
+        t.move(1000);
+        t.put(7);
+        expect("" + t.pos + " " + sizeof(t.cells) + " " + t.cell()).should_be("1000 1024 7");
+    }
+    test "the common way of a getter that can throw" {
+        list := new checked_list(5);
+        expect(list.at(0) + list.at(4)).should_be(40);
+    }
+    test "the rare way throws the function's exception" {
+        expect(message_of_at(5, 5) + "|" + message_of_at(5, 0 - 1)).should_be("no element 5|no element -1");
+    }
+    test "its stack trace names the function and the line of the throw, not the rare part" {
+        trace : string = trace_of(9);
+        expect_true(trace.find("optimizer_split_functions.sharp\", line 43, in suite.jit.optimizer_split_functions#checked_list.at()"));
+        expect_false(trace.find("$$rare"));
+    }
+    test "two rare ways, each its own message" {
+        a := new _int64[3];
+        a[2] = 8;
+        expect(pick(a, 2)).should_be(8);
+        expect(message_of_pick(a, 0 - 1) + "|" + message_of_pick(a, 3)).should_be("below 0|past the end");
+    }
+    test "a value from either way" {
+        expect("" + round_up(12, 4) + " " + round_up(13, 4) + " " + round_up(0, 7) + " " + round_up(1, 7)).should_be("12 16 0 7");
+    }
+    test "a parameter changed before the rare way" {
+        expect("" + scaled_count(2, 10) + " " + scaled_count(4, 10) + " " + scaled_count(10, 10)).should_be("6 1002 3000");
+    }
+    test "recursion through the rare way" {
+        expect("" + depth_sum(0) + " " + depth_sum(1) + " " + depth_sum(10)).should_be("0 2 2046");
+    }
+    test "a rare way that needs a local" {
+        expect("" + halves(4) + " " + halves(64)).should_be("2 105");
+    }
+    test "a lock on the common way" {
+        t := new tape();
+        expect(locked_move(t, 5)).should_be(5);
+        expect_throws<illegal_argument_exception>() { locked_move(t, 5000); };
+    }
+    test "a call through the object's class runs the right whole function" {
+        m := new mover();
+        d := new double_mover();
+        expect("" + step_through(m, 70) + " " + step_through(m, 70) + " " + step_through(d, 70) + " " + m.step(5))
+            .should_be("70 40 40 45");
+    }
+    test "reflection lists the functions the program wrote, and no rare part" {
+        names := new string_builder();
+        all := reflect.of<tape>().functions();
+        for(i : _int64 = 0; i < all.size(); i++) {
+            if(all.at(i).name.find("$$")) { names.append(all.at(i).name).append(" "); }
+        }
+        expect(names.build()).should_be("");
+        expect_true(reflect.of<tape>().function("move") != null);
+    }
 }

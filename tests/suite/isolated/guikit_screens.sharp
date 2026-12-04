@@ -1,0 +1,95 @@
+mod suite.isolated.guikit_screens;
+
+import ( std.testing, std.guikit.*, std.guikit.testing )
+
+/**
+ * std.guikit.testing: the screen of a test that FAILS goes with it, as the
+ * screen of one that passes does - and so do the timers it started; with
+ * hold_on_failure() a failing test that is not watched is not held either.
+ * The failures are meant, so this cannot run inside the suite: it is a tests
+ * build of its own (`isolated_guikit_screens`), started by
+ * suite.library.guikit.testing, which reads what it printed.
+ *
+ * Meant: 3 of 7 tests fail - "a screen set up in a test that fails",
+ * "a failing test, held when watched" and "a screen whose clean-up throws as
+ * the test ends" (failed by its end step). The tests after each of them pass.
+ *
+ * (A watched test - a real window, -watch - needs a display, and a person to
+ * close the window a held test keeps up: that is not run here.)
+ */
+
+fired : _int64 = 0;     // 1: the timer of the failing test rang
+rang : _int64 = 0;      // 1: the timer of the test whose screen broke as it closed rang
+
+/** a screen whose own clean-up throws as it goes */
+class breaks_when_gone base composable {
+    breaks_when_gone() {
+        when_gone { throw new illegal_state_exception("the screen's clean-up broke"); };
+    }
+
+    override def build() : element {
+        return text("about to break", modifier().tag("breaks"));
+    }
+}
+
+tests "guikit_screens" {
+    test "a screen set up in a test that fails" {
+        set_content {
+            column { text("left behind", modifier().tag("left_over")); };
+        };
+        gui.after(1) { fired = 1; };
+        fail_test("this test fails on purpose");
+    }
+
+    test "the next test finds no screen, and the timer does not ring" {
+        expect(test_screen.host == null);
+        expect_throws<test_failure>() { on_tag("left_over").should_exist(); };
+        set_content {
+            column { text("a new one", modifier().tag("new_one")); };
+        };
+        on_tag("left_over").should_not_exist();
+        advance(5);
+        expect(fired).should_be(0);
+    }
+
+    tests "held" {
+        before_all { hold_on_failure(); }
+
+        test "a failing test, held when watched" {
+            set_content {
+                column { text("held?", modifier().tag("held")); };
+            };
+            fail_test("this one too");
+        }
+
+        test "after it, nothing is held: not watched, its screen went with it" {
+            expect(test_screen.host == null);
+            expect_throws<test_failure>() { on_tag("held").should_exist(); };
+        }
+    }
+
+    test "a screen whose clean-up throws as the test ends" {
+        set_content(new breaks_when_gone());
+        gui.every(1) { rang = 1; };
+        on_tag("breaks").should_exist();
+    }
+
+    test "after it the screen is gone all the same, and its timer does not ring" {
+        expect(test_screen.host == null);
+        expect_throws<test_failure>() { on_tag("breaks").should_exist(); };
+        set_content {
+            column { text("another", modifier().tag("another")); };
+        };
+        advance(5);
+        expect(rang).should_be(0);
+    }
+
+    test "a screen still comes up and works after them" {
+        count := gui.state(0);
+        set_content {
+            button("Add " + count.value, modifier().tag("add")) { count.value = count.value + 1; };
+        };
+        on_tag("add").click();
+        on_tag("add").should_say("Add 1");
+    }
+}

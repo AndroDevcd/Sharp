@@ -25,7 +25,13 @@ if [ -d "$what" ]; then
     rm -rf "$what/build/outputs"
     timeout -s KILL 300 "$VM" "$COMPILER" -P "$what" -j 1 -stdlib "$STDLIB" "${options[@]}" > "$OUT/project.compile.txt" 2>&1
     grep -vE "^(time:|unknown)" "$OUT/project.compile.txt" | head -60
-    program=$(ls -t "$what"/build/outputs/* 2>/dev/null | grep -v "\.names$\|/sni$" | head -1)
+    # the program by its exact name (the newest file there could be another program): settings.json's
+    # "output" / "output_file", else -o, else the compiler's `out`; `_tests` added for a tests build
+    output=$(grep -o -E '"output(_file)?" *: *"[^"]*"' "$what/settings.json" 2>/dev/null | head -1 | sed 's/.*: *"\(.*\)"/\1/')
+    for ((i = 0; i < ${#options[@]}; i++)); do [ -z "$output" ] && [ "${options[$i]}" = "-o" ] && output=${options[$((i + 1))]}; done
+    [ -n "$output" ] || output=out
+    for option in "${options[@]}"; do [ "$option" = "-tests" ] && output="${output}_tests"; done
+    program="$what/build/outputs/$output"
     [ -f "$program" ] || { grep -a -A8 "^error" "$OUT/project.compile.txt" | head -40 | cut -c1-200; echo "DID NOT COMPILE"; exit 1; }   # (the errors again: the 60 lines above may be all warnings)
     echo "built: build/outputs/$(basename "$program")"
     ( cd "$what" && timeout -s KILL 150 "$VM" "$program" "$@" ); code=$?

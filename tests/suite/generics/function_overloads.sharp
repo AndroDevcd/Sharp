@@ -82,34 +82,32 @@ class shop base service {
     def four(what: string) : string { return fetch("/four") { it.add(what); }; }
 }
 
-def function_overloads_tests() {
-    tests("function_overloads") {
-        test("no parameters, with a type argument") { expect(made<item>().label).should_be("an item"); };
-        test("one parameter, with a type argument") { expect(made<other>(3).size()).should_be(3); };
-        test("... makes that type") { expect(made<other>(2).at(1).label).should_be("another"); };
-        test("two parameters, with a type argument") { expect(made<item>(4, 2)).should_be(402); };
-        test("no type argument: the plain function") { expect(made()).should_be("plain"); };
-        test("no type argument, one parameter: the plain function") { expect(made(7)).should_be("plain 7"); };
+tests "suite.generics.function_overloads" {
+    test "no parameters, with a type argument" { expect(made<item>().label).should_be("an item"); }
+    test "one parameter, with a type argument" { expect(made<other>(3).size()).should_be(3); }
+    test "... makes that type" { expect(made<other>(2).at(1).label).should_be("another"); }
+    test "two parameters, with a type argument" { expect(made<item>(4, 2)).should_be(402); }
+    test "no type argument: the plain function" { expect(made()).should_be("plain"); }
+    test "no type argument, one parameter: the plain function" { expect(made(7)).should_be("plain 7"); }
 
-        test("in a class: the generic one, one parameter") {
-            s := new shop();
-            expect(s.one().label).should_be("an item");
-            expect(s.said).named("which ran").should_be("typed /one");
-        };
-        test("in a class: the generic one with a block") {
-            s := new shop();
-            expect(s.two("x").label).should_be("another");
-            expect(s.said).named("which ran").should_be("typed /two with x");
-        };
-        test("in a class: the plain one") {
-            s := new shop();
-            expect(s.three()).should_be("/three");
-            expect(s.said).named("which ran").should_be("plain /three");
-        };
-        test("in a class: the plain one with a block") {
-            s := new shop();
-            expect(s.four("y")).should_be("y");
-            expect(s.said).named("which ran").should_be("plain /four with y");
-        };
-    };
+    test "in a class: the generic one, one parameter" {
+        s := new shop();
+        expect(s.one().label).should_be("an item");
+        expect(s.said).named("which ran").should_be("typed /one");
+    }
+    test "in a class: the generic one with a block" {
+        s := new shop();
+        expect(s.two("x").label).should_be("another");
+        expect(s.said).named("which ran").should_be("typed /two with x");
+    }
+    test "in a class: the plain one" {
+        s := new shop();
+        expect(s.three()).should_be("/three");
+        expect(s.said).named("which ran").should_be("plain /three");
+    }
+    test "in a class: the plain one with a block" {
+        s := new shop();
+        expect(s.four("y")).should_be("y");
+        expect(s.said).named("which ran").should_be("plain /four with y");
+    }
 }

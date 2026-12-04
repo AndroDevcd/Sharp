@@ -167,99 +167,97 @@ class mixed<t> {
     }
 }
 
-def type_parameter_tests_tests() {
-    tests("type_parameter_tests") {
-        tests("numbers_match_exactly") {
-            test("_int64 takes the _int64 part") { expect(new probe<_int64>(42).code()).should_be(42); };
-            test("_int32 takes its own part, not _int64's") { expect(new probe<_int32>(5).code()).should_be(50); };
-            test("_uint8 takes its own part") { expect(new probe<_uint8>(3).code()).should_be(1003); };
-            test("decimal takes its own part") { expect(new probe<decimal>(1.5).code()).should_be(7); };
-            test("a class takes the else part") { expect(new probe<string>("hi").code() == "hi".hash_code()); };
-        };
-        tests("classes") {
-            test("a class matches itself") { expect(new probe<dog>(new dog()).kind()).should_be("an animal that says woof"); };
-            test("a class below matches too") { expect(new probe<puppy>(new puppy()).kind()).should_be("an animal that says yip"); };
-            test("another class matches object") { expect(new probe<car>(new car()).kind()).should_be("some other object"); };
-            test("a number matches no class") { expect(new probe<_int64>(1).kind()).should_be("a number"); };
-            test("nested tests") {
-                expect(new probe<dog>(new dog()).nested()).named("dog").should_be("a dog");
-                expect(new probe<car>(new car()).nested()).named("car").should_be("an object that is not a dog");
-                expect(new probe<_int64>(1).nested()).named("_int64").should_be("not an object");
-            };
-        };
-        tests("shapes") {
-            test("without else: kept for _int64") { expect(new probe<_int64>(1).without_else()).should_be("only _int64"); };
-            test("without else: left out for others") { expect(new probe<string>("x").without_else()).should_be("every type"); };
-            test("in parentheses") {
-                expect(new probe<string>("x").in_parentheses());
-                expect(!new probe<_int64>(1).in_parentheses());
-            };
-            test("after an ordinary test") {
-                expect(new probe<_int64>(1).checked_first(true)).named("first true").should_be("the ordinary test");
-                expect(new probe<_int64>(1).checked_first(false)).named("_int64").should_be("decided: _int64");
-                expect(new probe<string>("x").checked_first(false)).named("string").should_be("decided: something else");
-            };
-            test("the second of two type parameters") {
-                expect(new pair<string, _int64>().second_is_number());
-                expect(!new pair<_int64, string>().second_is_number());
-            };
-        };
-        tests("combined") {
-            test("|| of two number types") {
-                expect(new mixed<_int64>(4).number_kind()).named("_int64").should_be("whole 5");
-                expect(new mixed<_int32>(4).number_kind()).named("_int32").should_be("whole 5");
-            };
-            test("&& with !") { expect(new mixed<decimal>(1.5).number_kind()).should_be("decimal 3"); };
-            test("all false: the else part") { expect(new mixed<string>("x").number_kind()).should_be("not a number: " + "x".hash_code()); };
-            test("when: the first clause") { expect(new mixed<_int64>(9).described()).should_be("an _int64 plus one: 10"); };
-            test("when: a clause with two values") {
-                expect(new mixed<dog>(new dog()).described()).named("dog").should_be("a dog or a car");
-                expect(new mixed<car>(new car()).described()).named("car").should_be("a dog or a car");
-            };
-            test("when: the else") { expect(new mixed<string>("y").described()).should_be("something else, hash " + "y".hash_code()); };
-            test("code before the test still runs") {
-                numbers := new mixed<_int64>(1);
-                expect(numbers.checked_then_typed()).named("_int64").should_be("an _int64 again: 2");
-                expect(numbers.calls).named("ready() ran for _int64").should_be(1);
-                words := new mixed<string>("w");
-                expect(words.checked_then_typed()).named("string").should_be("the rest");
-                expect(words.calls).named("ready() ran for string").should_be(1);
-            };
-            test("a test that depends on the running program") {
-                expect(new mixed<_int64>(1).depends(3)).named("_int64, 3").should_be("positive count, _int64");
-                expect(new mixed<_int64>(1).depends(0)).named("_int64, 0").should_be("the rest");
-                expect(new mixed<string>("s").depends(3)).named("string, 3").should_be("the rest");
-            };
-            test("when: a clause whose test runs code") {
-                numbers := new mixed<_int64>(1);
-                expect(numbers.described_after_ready()).named("_int64").should_be("ready, or an _int64");
-                expect(numbers.calls).named("ready() ran twice for _int64").should_be(2);
-                small := new mixed<_int32>(1);
-                expect(small.described_after_ready()).named("_int32").should_be("an _int32 after ready()");
-                expect(small.calls).named("ready() ran once for _int32").should_be(1);
-                words := new mixed<string>("w");
-                expect(words.described_after_ready()).named("string").should_be("ready, or an _int64");
-                expect(words.calls).named("ready() ran twice for string").should_be(2);
-            };
-            test("|| with code first: the condition runs, then the then part") {
-                numbers := new mixed<_int64>(1);
-                expect(numbers.ready_or_whole()).named("_int64").should_be("taken");
-                expect(numbers.calls).named("ready() ran for _int64").should_be(1);
-                expect(new mixed<string>("s").ready_or_whole()).named("string").should_be("taken");
-            };
-            test("as a value") {
-                expect(new mixed<_int64>(1).is_whole());
-                expect(!new mixed<string>("s").is_whole());
-            };
-        };
-        tests("functions") {
-            test("a generic function: string") { expect(describe<string>("hi")).should_be("the text hi"); };
-            test("a generic function: decimal") { expect(describe<decimal>(2.5)).should_be("the decimal 2.5"); };
-            test("a generic function: anything else") { expect(describe<_int64>(3)).should_be("something else"); };
-            test("a value on the left is still tested when the program runs") {
-                expect(runtime_test(new dog()));
-                expect(!runtime_test(new car()));
-            };
-        };
-    };
+tests "suite.generics.type_parameter_tests" {
+    tests "numbers_match_exactly" {
+        test "_int64 takes the _int64 part" { expect(new probe<_int64>(42).code()).should_be(42); }
+        test "_int32 takes its own part, not _int64's" { expect(new probe<_int32>(5).code()).should_be(50); }
+        test "_uint8 takes its own part" { expect(new probe<_uint8>(3).code()).should_be(1003); }
+        test "decimal takes its own part" { expect(new probe<decimal>(1.5).code()).should_be(7); }
+        test "a class takes the else part" { expect(new probe<string>("hi").code() == "hi".hash_code()); }
+    }
+    tests "classes" {
+        test "a class matches itself" { expect(new probe<dog>(new dog()).kind()).should_be("an animal that says woof"); }
+        test "a class below matches too" { expect(new probe<puppy>(new puppy()).kind()).should_be("an animal that says yip"); }
+        test "another class matches object" { expect(new probe<car>(new car()).kind()).should_be("some other object"); }
+        test "a number matches no class" { expect(new probe<_int64>(1).kind()).should_be("a number"); }
+        test "nested tests" {
+            expect(new probe<dog>(new dog()).nested()).named("dog").should_be("a dog");
+            expect(new probe<car>(new car()).nested()).named("car").should_be("an object that is not a dog");
+            expect(new probe<_int64>(1).nested()).named("_int64").should_be("not an object");
+        }
+    }
+    tests "shapes" {
+        test "without else: kept for _int64" { expect(new probe<_int64>(1).without_else()).should_be("only _int64"); }
+        test "without else: left out for others" { expect(new probe<string>("x").without_else()).should_be("every type"); }
+        test "in parentheses" {
+            expect(new probe<string>("x").in_parentheses());
+            expect(!new probe<_int64>(1).in_parentheses());
+        }
+        test "after an ordinary test" {
+            expect(new probe<_int64>(1).checked_first(true)).named("first true").should_be("the ordinary test");
+            expect(new probe<_int64>(1).checked_first(false)).named("_int64").should_be("decided: _int64");
+            expect(new probe<string>("x").checked_first(false)).named("string").should_be("decided: something else");
+        }
+        test "the second of two type parameters" {
+            expect(new pair<string, _int64>().second_is_number());
+            expect(!new pair<_int64, string>().second_is_number());
+        }
+    }
+    tests "combined" {
+        test "|| of two number types" {
+            expect(new mixed<_int64>(4).number_kind()).named("_int64").should_be("whole 5");
+            expect(new mixed<_int32>(4).number_kind()).named("_int32").should_be("whole 5");
+        }
+        test "&& with !" { expect(new mixed<decimal>(1.5).number_kind()).should_be("decimal 3"); }
+        test "all false: the else part" { expect(new mixed<string>("x").number_kind()).should_be("not a number: " + "x".hash_code()); }
+        test "when: the first clause" { expect(new mixed<_int64>(9).described()).should_be("an _int64 plus one: 10"); }
+        test "when: a clause with two values" {
+            expect(new mixed<dog>(new dog()).described()).named("dog").should_be("a dog or a car");
+            expect(new mixed<car>(new car()).described()).named("car").should_be("a dog or a car");
+        }
+        test "when: the else" { expect(new mixed<string>("y").described()).should_be("something else, hash " + "y".hash_code()); }
+        test "code before the test still runs" {
+            numbers := new mixed<_int64>(1);
+            expect(numbers.checked_then_typed()).named("_int64").should_be("an _int64 again: 2");
+            expect(numbers.calls).named("ready() ran for _int64").should_be(1);
+            words := new mixed<string>("w");
+            expect(words.checked_then_typed()).named("string").should_be("the rest");
+            expect(words.calls).named("ready() ran for string").should_be(1);
+        }
+        test "a test that depends on the running program" {
+            expect(new mixed<_int64>(1).depends(3)).named("_int64, 3").should_be("positive count, _int64");
+            expect(new mixed<_int64>(1).depends(0)).named("_int64, 0").should_be("the rest");
+            expect(new mixed<string>("s").depends(3)).named("string, 3").should_be("the rest");
+        }
+        test "when: a clause whose test runs code" {
+            numbers := new mixed<_int64>(1);
+            expect(numbers.described_after_ready()).named("_int64").should_be("ready, or an _int64");
+            expect(numbers.calls).named("ready() ran twice for _int64").should_be(2);
+            small := new mixed<_int32>(1);
+            expect(small.described_after_ready()).named("_int32").should_be("an _int32 after ready()");
+            expect(small.calls).named("ready() ran once for _int32").should_be(1);
+            words := new mixed<string>("w");
+            expect(words.described_after_ready()).named("string").should_be("ready, or an _int64");
+            expect(words.calls).named("ready() ran twice for string").should_be(2);
+        }
+        test "|| with code first: the condition runs, then the then part" {
+            numbers := new mixed<_int64>(1);
+            expect(numbers.ready_or_whole()).named("_int64").should_be("taken");
+            expect(numbers.calls).named("ready() ran for _int64").should_be(1);
+            expect(new mixed<string>("s").ready_or_whole()).named("string").should_be("taken");
+        }
+        test "as a value" {
+            expect(new mixed<_int64>(1).is_whole());
+            expect(!new mixed<string>("s").is_whole());
+        }
+    }
+    tests "functions" {
+        test "a generic function: string" { expect(describe<string>("hi")).should_be("the text hi"); }
+        test "a generic function: decimal" { expect(describe<decimal>(2.5)).should_be("the decimal 2.5"); }
+        test "a generic function: anything else" { expect(describe<_int64>(3)).should_be("something else"); }
+        test "a value on the left is still tested when the program runs" {
+            expect(runtime_test(new dog()));
+            expect(!runtime_test(new car()));
+        }
+    }
 }

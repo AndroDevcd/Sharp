@@ -30,133 +30,146 @@ def refusal_of(block: ()()) : string {
     return "";
 }
 
+/**
+ * THE PROGRAM (`sharpc src/main.sharp -o mock_checks`): outside a group of
+ * tests the words for mocks are refused. A tests build has no code outside its
+ * groups, so the program itself checks that, and its exit code says how it went.
+ */
 def main() {
-    // outside a group of tests the words for mocks are refused: said here, checked in the first test
-    outside_mock : string = refusal_of() { mock<note_store>(); };
-    outside_given : string = refusal_of() { given { one_note(); }.returns(1); };
-    outside_verify : string = refusal_of() { verify { one_note(); }.once(); };
+    wrong : _int64 = 0;
+    wrong = wrong + refused("`mock<...>()`", refusal_of() { mock<note_store>(); });
+    wrong = wrong + refused("`given { ... }`", refusal_of() { given { one_note(); }.returns(1); });
+    wrong = wrong + refused("`verify { ... }`", refusal_of() { verify { one_note(); }.once(); });
+    if(wrong > 0) {
+        exit(new int(1));
+    }
+}
 
-    tests("mock_runtime") {
-        beside := mock<note_store>();                   // beside the tests, as set-up: allowed
+/** 0 when `said` is the refusal of `word` outside a group; 1, and why, when it is not */
+def refused(word: string, said: string) : _int64 {
+    if(said.find(word + " only works inside a `tests \"")) {
+        println("ok    " + word + " is refused outside a group of tests");
+        return 0;
+    }
+    println("FAIL  " + word + " outside a group of tests: \"" + said + "\"");
+    return 1;
+}
 
-        test("mock, given and verify are refused outside a group of tests") {
-            expect(outside_mock).should_contain("`mock<...>()` only works inside `tests(");
-            expect(outside_given).should_contain("`given { ... }` only works inside `tests(");
-            expect(outside_verify).should_contain("`verify { ... }` only works inside `tests(");
-        };
+// ============================================================================ the tests (sharpc -tests src/main.sharp)
 
-        test("a mock made beside the tests works inside them") {
-            beside.save("milk");
-            verify { beside.save("milk"); }.once();
-        };
+tests "mock_runtime" {
+    beside := mock<note_store>();                   // beside the tests, as set-up: allowed
 
-        test("nothing set up: harmless defaults, and the calls are remembered") {
-            store := mock<note_store>();
-            expect(store.load().size()).should_be(0);
-            expect(store.remove("x")).should_be(0);
-            expect(store.title()).should_be("");
-            expect_null(store.find("x", 1));
-            store.save("milk");
-            expect(store.story()).should_be("load(), remove(\"x\"), title(), find(\"x\", 1), save(\"milk\")");
-        };
+    test "a mock made beside the tests works inside them" {
+        beside.save("milk");
+        verify { beside.save("milk"); }.once();
+    }
 
-        test("given sets up one call; arguments matter") {
-            store := mock<note_store>();
-            given { store.load(); }.returns(one_note());
-            given { store.remove("milk"); }.returns(1);
-            given { store.title(); }.returns("My notes");
+    test "nothing set up: harmless defaults, and the calls are remembered" {
+        store := mock<note_store>();
+        expect(store.load().size()).should_be(0);
+        expect(store.remove("x")).should_be(0);
+        expect(store.title()).should_be("");
+        expect_null(store.find("x", 1));
+        store.save("milk");
+        expect(store.story()).should_be("load(), remove(\"x\"), title(), find(\"x\", 1), save(\"milk\")");
+    }
 
-            expect(store.load().size()).should_be(1);
-            expect(store.remove("milk")).should_be(1);
-            expect(store.remove("bread")).should_be(0);
-            expect(store.title()).should_be("My notes");
-        };
+    test "given sets up one call; arguments matter" {
+        store := mock<note_store>();
+        given { store.load(); }.returns(one_note());
+        given { store.remove("milk"); }.returns(1);
+        given { store.title(); }.returns("My notes");
 
-        test("any_text, any_number and with_any_arguments") {
-            store := mock<note_store>();
-            given { store.remove(any_text()); }.returns(7);
-            expect(store.remove("whatever")).should_be(7);
+        expect(store.load().size()).should_be(1);
+        expect(store.remove("milk")).should_be(1);
+        expect(store.remove("bread")).should_be(0);
+        expect(store.title()).should_be("My notes");
+    }
 
-            other := mock<note_store>();
-            given { store.find(any_text(), any_number()); }.returns(other);
-            expect_same(store.find("a", 3), other);
+    test "any_text, any_number and with_any_arguments" {
+        store := mock<note_store>();
+        given { store.remove(any_text()); }.returns(7);
+        expect(store.remove("whatever")).should_be(7);
 
-            given { store.find("z", 0); }.with_any_arguments().returns(null);
-            expect_null(store.find("a", 3));
-        };
+        other := mock<note_store>();
+        given { store.find(any_text(), any_number()); }.returns(other);
+        expect_same(store.find("a", 3), other);
 
-        test("verify counts calls") {
-            store := mock<note_store>();
-            store.save("milk");
-            store.save("milk");
-            store.save("bread");
+        given { store.find("z", 0); }.with_any_arguments().returns(null);
+        expect_null(store.find("a", 3));
+    }
 
-            verify { store.save("milk"); }.times(2);
-            verify { store.save("bread"); }.once();
-            verify { store.save("eggs"); }.never();
-            verify { store.save(any_text()); }.at_least(3);
-            verify { store.load(); }.never();
-            verify_nothing_else(store);
-        };
+    test "verify counts calls" {
+        store := mock<note_store>();
+        store.save("milk");
+        store.save("milk");
+        store.save("bread");
 
-        test("throws") {
-            store := mock<note_store>();
-            given { store.load(); }.throws(new illegal_state_exception("disk is full"));
-            expect_throws<illegal_state_exception>() { store.load(); };
-        };
+        verify { store.save("milk"); }.times(2);
+        verify { store.save("bread"); }.once();
+        verify { store.save("eggs"); }.never();
+        verify { store.save(any_text()); }.at_least(3);
+        verify { store.load(); }.never();
+        verify_nothing_else(store);
+    }
 
-        test("a function with no harmless default says what to write") {
-            store := mock<note_store>();
-            said : string = "";
-            try { store.owner(); } catch(e: test_failure) { said = e.get_message(); }
-            expect(said).should_contain("given { the_mock.owner(...); }");
+    test "throws" {
+        store := mock<note_store>();
+        given { store.load(); }.throws(new illegal_state_exception("disk is full"));
+        expect_throws<illegal_state_exception>() { store.load(); };
+    }
 
-            // ... and can still be set up and verified
-            given { store.owner(); }.returns(store);
-            expect_same(store.owner(), store);
-            verify { store.owner(); }.times(2);
-        };
+    test "a function with no harmless default says what to write" {
+        store := mock<note_store>();
+        said : string = "";
+        try { store.owner(); } catch(e: test_failure) { said = e.get_message(); }
+        expect(said).should_contain("given { the_mock.owner(...); }");
 
-        test("two calls in one given are refused, and listed") {
-            store := mock<note_store>();
-            said : string = "";
-            try {
-                given { store.load(); store.save("x"); }.returns(1);
-            } catch(e: illegal_state_exception) { said = e.get_message(); }
-            expect(said).should_contain("ONE call");
-            expect(said).should_contain("save(\"x\")");
-        };
+        // ... and can still be set up and verified
+        given { store.owner(); }.returns(store);
+        expect_same(store.owner(), store);
+        verify { store.owner(); }.times(2);
+    }
 
-        test("a given with no mock call is refused") {
-            said : string = "";
-            try { given { one_note(); }.returns(1); } catch(e: illegal_state_exception) { said = e.get_message(); }
-            expect(said).should_contain("did not call a mock");
-        };
+    test "two calls in one given are refused, and listed" {
+        store := mock<note_store>();
+        said : string = "";
+        try {
+            given { store.load(); store.save("x"); }.returns(1);
+        } catch(e: illegal_state_exception) { said = e.get_message(); }
+        expect(said).should_contain("ONE call");
+        expect(said).should_contain("save(\"x\")");
+    }
 
-        test("a verify that does not hold shows the story") {
-            store := mock<note_store>();
-            store.save("a");
-            said : string = "";
-            try { verify { store.save("a"); }.times(2); } catch(e: test_failure) { said = e.get_message(); }
-            expect(said).should_contain("save(\"a\") to be called 2 time(s)");
-            expect(said).should_contain("called 1 time(s)");
-        };
+    test "a given with no mock call is refused" {
+        said : string = "";
+        try { given { one_note(); }.returns(1); } catch(e: illegal_state_exception) { said = e.get_message(); }
+        expect(said).should_contain("did not call a mock");
+    }
 
-        test("verify_nothing_else names what was not covered") {
-            store := mock<note_store>();
-            store.save("a");
-            store.load();
-            verify { store.save("a"); }.once();
-            said : string = "";
-            try { verify_nothing_else(store); } catch(e: test_failure) { said = e.get_message(); }
-            expect(said).should_contain("load()");
-        };
+    test "a verify that does not hold shows the story" {
+        store := mock<note_store>();
+        store.save("a");
+        said : string = "";
+        try { verify { store.save("a"); }.times(2); } catch(e: test_failure) { said = e.get_message(); }
+        expect(said).should_contain("save(\"a\") to be called 2 time(s)");
+        expect(said).should_contain("called 1 time(s)");
+    }
 
-        test("a chain on the result is still one call") {
-            store := mock<note_store>();
-            given { store.load().size(); }.returns(one_note());
-            expect(store.load().size()).should_be(1);
-        };
-    };
-    finish_tests();
+    test "verify_nothing_else names what was not covered" {
+        store := mock<note_store>();
+        store.save("a");
+        store.load();
+        verify { store.save("a"); }.once();
+        said : string = "";
+        try { verify_nothing_else(store); } catch(e: test_failure) { said = e.get_message(); }
+        expect(said).should_contain("load()");
+    }
+
+    test "a chain on the result is still one call" {
+        store := mock<note_store>();
+        given { store.load().size(); }.returns(one_note());
+        expect(store.load().size()).should_be(1);
+    }
 }

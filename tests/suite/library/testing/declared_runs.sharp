@@ -1,0 +1,197 @@
+mod suite.library.testing.declared_runs;
+
+import ( std.io, std.testing, std.system, platform, suite.helpers )
+
+/**
+ * std.testing: what a test declaration (`tests "ui" { }`, `test "..." { }`)
+ * is run by - test_run.open / lines / close, group and one told their file
+ * and line, before_all and after_all, finish. Here they are called by hand.
+ *
+ * Inside the suite: groups that pass, whose steps are written down and read
+ * by the test after them. A whole run - with a failing before_all, a name
+ * given twice, -ide-tests, -only-failures and the RESULT line - is the
+ * child suite.isolated.testing_declared, a program of its own built beside
+ * the suite (`isolated_testing_declared`), started and read.
+ */
+
+steps : string = "";        // what the groups below did, in order
+
+def step(what: string) {
+    steps = steps + "[" + what + "]";
+}
+
+/** how the child ended, and what it printed */
+class declared_child {
+    said : string = "";
+    code : _int64 = 0;
+
+    /** its "said: ..." lines, joined by `|`: the order its steps ran in */
+    def steps() : string {
+        joined : string = "";
+        start : _int64 = 0;
+        for(i : _int64 = 0; i <= said.size(); i++) {
+            if(i < said.size() && said.at(i).value != 10) { continue; }
+            if(i > start) {
+                line : string = said.substring(start, i);
+                if(line.starts_with("said: ")) {
+                    if(joined.size() > 0) { joined = joined + "|"; }
+                    joined = joined + line.substring(6, line.size());
+                }
+            }
+            start = i + 1;
+        }
+        return joined;
+    }
+}
+
+/** the child, with these arguments */
+def declared_child_run(arguments: string[]) : declared_child {
+    child := subprocess.run(isolated_program("testing_declared"), arguments, true);
+    ran := new declared_child();
+    ran.said = io_strings.replace_text(child.read_all_text(), "\r\n", "\n");     // (on Windows the lines end with "\r\n")
+    ran.code = child.wait();
+    child.close();
+    return ran;
+}
+
+tests "suite.library.testing.declared_runs" {
+    steps = "";
+    test_run.group("lazy", "declared_runs.sharp", 1) {
+        step("lines");
+        test_run.add_before_all { step("before_all"); };
+        test_run.add_after_all { step("after_all"); };
+        step("more lines");
+        test_run.group("inner", "declared_runs.sharp", 2) {
+            step("inner lines");
+            test_run.one("a test of the inner group", "declared_runs.sharp", 3) { step("test 1"); };
+        };
+        test_run.one("a test of the outer group", "declared_runs.sharp", 4) { step("test 2"); };
+    };
+    test "before_all runs once, after the group's own lines and before its first child; after_all last" {
+        expect(steps).should_be("[lines][more lines][before_all][inner lines][test 1][test 2][after_all]");
+    }
+
+    steps = "";
+    test_run.group("nothing_ran", "declared_runs.sharp", 5) {
+        test_run.add_after_all { step("after_all"); };
+    };
+    test "after_all of a group with no before_all runs only when a test under it ran" {
+        expect(steps).should_be("");
+    }
+
+    steps = "";
+    test_run.group("no_before_all", "declared_runs.sharp", 6) {
+        test_run.add_after_all { step("after_all"); };
+        test_run.group("inner", "declared_runs.sharp", 7) {
+            test_run.one("a test of the inner group", "declared_runs.sharp", 8) { step("test"); };
+        };
+    };
+    test "after_all of a group with no before_all runs when a test under it ran, in a group inside it too" {
+        expect(steps).should_be("[test][after_all]");
+    }
+
+    tests "a_whole_run" {
+        ran : declared_child?;
+        test_run.add_before_all { ran = declared_child_run(new string[0]); };     // (once, and only when a test below runs)
+
+        test "the order: lazy before_all, children, after_all; a group from another file inside its parent" {
+            expect(ran!!.steps()).should_be("ui lines|ui lines after before_all|ui before_all|test 1|login lines|test 2|test 3|ui after_all"
+                + "|broken.inner lines|broken after_all|named 0|another name|idle before_all|idle test|idle after_all"
+                + "|headless after_all");
+        }
+        test "a before_all that throws is one failure; the tests under it are skipped with the reason" {
+            expect(ran!!.said).should_contain("  FAIL  before_all\n");
+            expect(ran!!.said).should_contain("illegal_state_exception: no window");
+            expect(ran!!.said).should_contain("  skip  never runs   (before_all of broken failed)");
+            expect(ran!!.said).should_contain("    skip  nor this   (before_all of broken failed)");
+            expect(ran!!.said).should_contain("  broken > before_all\n");
+        }
+        test "a name given twice in one group: the second test fails, and does not run" {
+            expect(ran!!.said).should_contain("  FAIL  the same name\n");
+            expect(ran!!.said).should_contain("a second test called `the same name` in `names`: each test needs a name of its own");
+            expect(ran!!.said).should_contain("  names > the same name\n");
+        }
+        test "a before_all that calls skip_test is no failure: the tests under it are skipped with its words" {
+            expect(ran!!.said).should_contain("  skip  draws   (no display)");
+            expect_false(ran!!.said.find("headless > before_all"));
+        }
+        test "the summary, the RESULT line and the exit code" {
+            expect(ran!!.said).should_contain("2 failed, 6 passed (8 tests), 3 skipped");
+            expect(ran!!.said).should_contain("RESULT FAIL declared (2 of 8 tests failed)");
+            expect(ran!!.code).should_be(1);
+        }
+    }
+
+    test "-test-only: a before_all runs only for a group with something to run under it" {
+        ran := declared_child_run({ "-test-only", "ui.login" });
+        expect(ran.steps()).should_be("ui lines|ui lines after before_all|ui before_all|login lines|test 2|ui after_all|broken.inner lines");
+        expect(ran.said).should_contain("all 1 tests passed");
+        expect(ran.said).should_contain("RESULT PASS declared (1 tests)");
+        expect(ran.code).should_be(0);
+    }
+
+    test "-test-only one test: the before_all of the groups on the way runs before their lines" {
+        ran := declared_child_run({ "-test-only", "ui.login > logs in" });
+        expect(ran.steps()).should_be("ui lines|ui lines after before_all|ui before_all|login lines|test 2|ui after_all|broken.inner lines");
+        expect(ran.said).should_contain("RESULT PASS declared (1 tests)");
+        expect(ran.code).should_be(0);
+    }
+
+    test "-test-only a group further in: the before_all of the groups on the way runs before their lines" {
+        ran := declared_child_run({ "-test-only", "ui.login.nowhere" });       // (no such group: only the way there is looked at)
+        expect(ran.steps()).should_be("ui lines|ui lines after before_all|ui before_all|login lines|ui after_all|broken.inner lines");
+    }
+
+    test "a before_all that skips leaves a run with nothing failed passing" {
+        ran := declared_child_run({ "-test-only", "headless" });
+        expect(ran.said).should_contain("  skip  draws   (no display)");
+        expect(ran.said).should_contain("RESULT PASS declared (0 tests)");
+        expect(ran.code).should_be(0);
+    }
+
+    test "a group opened under one whose lines were cut short does not run" {
+        ran := declared_child_run({ "cut" });
+        expect(ran.steps()).should_be("cut lines|left lines");
+        expect(ran.said).should_contain("  FAIL  the group's own lines");
+        expect(ran.said).should_contain("  cut > the group's own lines\n");
+        expect(ran.said).should_contain("  skip  the rest of the group   (not today)");
+        expect(ran.said).should_contain("1 failed, 0 passed (1 tests), 1 skipped");
+        expect(ran.said).should_contain("RESULT FAIL declared_cut (1 of 1 tests failed)");
+        expect(ran.code).should_be(1);
+    }
+
+    test "-only-failures: no line for a test that passed" {
+        ran := declared_child_run({ "-only-failures" });
+        expect_false(ran.said.find("  ok    "));
+        expect(ran.said).should_contain("  FAIL  broken > before_all");
+        expect(ran.said).should_contain("  FAIL  names > the same name");
+        expect(ran.code).should_be(1);
+    }
+
+    tests "for_an_editor" {
+        ran : declared_child?;
+        test_run.add_before_all { ran = declared_child_run({ "-ide-tests" }); };
+
+        test "a group's place is the file and line it was given" {
+            expect(ran!!.said).should_contain("##teamcity[testSuiteStarted name='ui' locationHint='sharp://C:/app/tests/ui.sharp:1']");
+            expect(ran!!.said).should_contain("##teamcity[testSuiteStarted name='login' locationHint='sharp://C:/app/tests/ui.sharp:7']");
+            expect(ran!!.said).should_contain("##teamcity[testSuiteStarted name='signup' locationHint='sharp://C:/app/tests/signup.sharp:1']");
+        }
+        test "a test's place is the file and line it was given" {
+            expect(ran!!.said).should_contain("##teamcity[testStarted name='a test of ui' locationHint='sharp://C:/app/tests/ui.sharp:5']");
+            expect(ran!!.said).should_contain("##teamcity[testStarted name='signs up' locationHint='sharp://C:/app/tests/signup.sharp:2']");
+        }
+        test "a failing before_all, and the tests it leaves out" {
+            expect(ran!!.said).should_contain("##teamcity[testStarted name='before_all']");
+            expect(ran!!.said).should_contain("##teamcity[testFailed name='before_all' message='illegal_state_exception: no window'");
+            expect(ran!!.said).should_contain("##teamcity[testIgnored name='never runs' message='before_all of broken failed']");
+            expect(ran!!.said).should_contain("##teamcity[testSuiteFinished name='broken']");
+        }
+        test "a before_all that skips: its tests are ignored with its words" {
+            expect(ran!!.said).should_contain("##teamcity[testIgnored name='draws' message='no display']");
+        }
+        test "the second test of a name fails" {
+            expect(ran!!.said).should_contain("##teamcity[testFailed name='the same name' message='a second test called `the same name` in `names`: each test needs a name of its own'");
+        }
+    }
+}

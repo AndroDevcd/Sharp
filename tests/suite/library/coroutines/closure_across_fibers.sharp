@@ -43,33 +43,31 @@ def call_it(block: ()()) {
     block();
 }
 
-def closure_across_fibers_tests() {
-    tests("closure_across_fibers") {
-        // 1. the lambda runs on the fiber that created it
-        test("a captured local on the same fiber") {
-            captured := new box();
-            captured.value = 7;
-            same := new box();
-            call_it({ -> same.value = captured.value; });
-            expect(same.value).should_be(7);
-        };
+tests "suite.library.coroutines.closure_across_fibers" {
+    // 1. the lambda runs on the fiber that created it
+    test "a captured local on the same fiber" {
+        captured := new box();
+        captured.value = 7;
+        same := new box();
+        call_it({ -> same.value = captured.value; });
+        expect(same.value).should_be(7);
+    }
 
-        // 2. the same kind of lambda runs on another fiber
-        test("a captured local on another fiber") {
-            seen_on_other_fiber.value = 0;
-            finished.value = 0;
-            captured := new box();
-            captured.value = 7;
-            slice({ a: object[] -> (int)
-                seen_on_other_fiber.value = captured.value;     // `captured` was null here before the fix
-                finished.value = 1;
-                return 0;
-            });
+    // 2. the same kind of lambda runs on another fiber
+    test "a captured local on another fiber" {
+        seen_on_other_fiber.value = 0;
+        finished.value = 0;
+        captured := new box();
+        captured.value = 7;
+        slice({ a: object[] -> (int)
+            seen_on_other_fiber.value = captured.value;     // `captured` was null here before the fix
+            finished.value = 1;
+            return 0;
+        });
 
-            for(i : decimal = 0; i < 200 && finished.value == 0; i++) {
-                delay(5);
-            }
-            expect(seen_on_other_fiber.value).should_be(7);
-        };
-    };
+        for(i : decimal = 0; i < 200 && finished.value == 0; i++) {
+            delay(5);
+        }
+        expect(seen_on_other_fiber.value).should_be(7);
+    }
 }

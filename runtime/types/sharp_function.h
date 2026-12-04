@@ -99,6 +99,10 @@ struct sharp_function {
     uint32_t loopCount;      // backward jumps taken in the interpreter (hot loop detection for the jit)
     bool isHighFrequency;
     jit_compiled_function *jfunc;
+    // whose code the function is, as the compiler wrote it: 't' test code - a test written as a
+    // declaration, a lambda in one, a function of a test file - which a coverage report leaves out
+    // (debugger/coverage); '-' anything else
+    char whose;
 };
 
 void init_struct(sharp_function *sf);

@@ -34,7 +34,10 @@ import (
  * that noticed the failure (that code must not have user code on its stack,
  * see NO RECURSION in job.sharp).
  *
- * LOCKING DISCIPLINE: `guard` protects handler and reported. The handler is
+ * IN A TEST (std.testing) they are kept instead and fail the test that was
+ * running: hold() and release() below.
+ *
+ * LOCKING DISCIPLINE: `guard` protects handler, reported and held. The handler is
  * called after the lock is released.
  */
 class coroutine_exceptions {
@@ -42,6 +45,7 @@ class coroutine_exceptions {
     private static guard : object = new _object_();
     private static handler : coroutine_exception_handler?;
     private static reported : _int64 = 0;
+    private static held : list<throwable>?;     // not null while a test keeps them (hold / release)
 
     /** Install the handler for uncaught coroutine exceptions; null prints them instead. */
     static def set_handler(new_handler: coroutine_exception_handler?) {
@@ -59,13 +63,60 @@ class coroutine_exceptions {
         return total;
     }
 
+    /**
+     * FOR A TEST (std.testing): from here on an uncaught coroutine exception that
+     * would be printed is kept instead (one for a handler the program installed
+     * still goes to that handler), and release()
+     * gives every one that came. A test holds them while it runs and fails
+     * when there are any: a coroutine the test started that died is the test's
+     * failure, not a printout beside a passing test.
+     */
+    static def hold() {
+        lock(guard) {
+            held = new list<throwable>();
+        }
+    }
+
+    /**
+     * the exceptions kept since hold() so far, and they go on being kept: a
+     * test looks before the steps at its end run, so that they can be told of
+     * a coroutine that died (an empty list when hold() was not called)
+     */
+    static def held_so_far() : list<throwable> {
+        seen := new list<throwable>();
+        lock(guard) {
+            if(held != null) {
+                for(i : _int64 = 0; i < held!!.size(); i++) { seen.add(held!!.at(i)); }
+            }
+        }
+        return seen;
+    }
+
+    /** the exceptions kept since hold(), and an end to keeping them (an empty list when hold() was not called) */
+    static def release() : list<throwable> {
+        kept : list<throwable>? = null;
+        lock(guard) {
+            kept = held;
+            held = null;
+        }
+        if(kept == null) { return new list<throwable>(); }
+        return kept!!;
+    }
+
     /** Called by job when a coroutine failed and nobody else will see the exception. Never throws. */
     static def report(failed: job, error: throwable) {
         target : coroutine_exception_handler? = null;
+        kept : bool = false;
         lock(guard) {
             reported++;
             target = handler;
+            // a test keeps only what would be printed: a handler the program installed still gets its exceptions
+            if(held != null && target == null) {
+                held!!.add(error);
+                kept = true;
+            }
         }
+        if(kept) { return; }
 
         if(target == null) {
             // one text, handed to the console whole: a line of another thread cannot land inside it

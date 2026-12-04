@@ -187,6 +187,10 @@ def can_be_inlined(callee: function_layout) : _int64 {
     // once per class in the whole run; the flag test in front of it is all a constructor pays.
     // (Measured on the compiler compiling itself, 13.7: 5.5 million `int` objects fewer.)
     if(callee.made_from == MADE_STATIC_INIT) { return INLINE_NOTHING; }
+    // A test written as a declaration (`tests@ui`, `test@basket@12`) and the entry that calls them
+    // keep a frame of their own: a failure's place is found from the frames of the user's file, and
+    // std.testing trims a trace there (backend/compiler/testing). Taken into the entry, the place is lost.
+    if(callee.of.is_test_declaration == 1 || callee.of.is_tests_entry == 1) { return INLINE_NOTHING; }
     if(can_be_taken_in(callee.ir!!) == 1) { return INLINE_WHOLE; }
     if(callee.hot_part != null && can_be_taken_in(callee.hot_part!!) == 1) { return INLINE_HOT_PART; }
     return INLINE_NOTHING;

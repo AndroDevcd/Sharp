@@ -18,6 +18,12 @@
 #                           or other ones, fails: a mistake that goes unnoticed
 #                           and a mistake that sets off extra messages are both
 #                           wrong.
+#                           Lines after it may also hold the words a message
+#                           must (or must never) show - a label, a help:
+#                               // says: inside `def string.shout()`
+#                               // never: write `tests "x.y"`
+#                           (for a message whose code is right but whose
+#                           words would send the reader the wrong way).
 #
 #   parse/trees/*.sharp     must produce exactly the syntax tree in the file
 #                           with the same name ending in .tree (the output of
@@ -55,13 +61,24 @@ done
 for file in "$HERE"/parse/fail/*.sharp; do
     name="fail/$(basename "$file")"
     expected=$(head -1 "$file" | sed -n 's|^// expect: *||p' | tr -s ' ' | sed 's/ *$//')
-    actual=$(run "$file" | grep -o "^error\[E[0-9]*\]" | sed 's/error\[\(.*\)\]/\1/' | tr '\n' ' ' | sed 's/ *$//')
+    out=$(run "$file")
+    actual=$(echo "$out" | grep -o "^error\[E[0-9]*\]" | sed 's/error\[\(.*\)\]/\1/' | tr '\n' ' ' | sed 's/ *$//')
+    wording=""
+    while IFS= read -r words; do
+        [ -n "$words" ] && ! echo "$out" | grep -qF -- "$words" && wording="$wording|missing: $words"
+    done < <(sed -n 's|^// says: *||p' "$file" | tr -d '\r')
+    while IFS= read -r words; do
+        [ -n "$words" ] && echo "$out" | grep -qF -- "$words" && wording="$wording|shown:   $words"
+    done < <(sed -n 's|^// never: *||p' "$file" | tr -d '\r')
     if [ -z "$expected" ]; then
         fail "$name" "the first line must be:  // expect: E.... E...."
-    elif [ "$expected" = "$actual" ]; then
-        passed=$((passed+1))
-    else
+    elif [ "$expected" != "$actual" ]; then
         fail "$name" "expected: $expected" "got:      $actual"
+    elif [ -n "$wording" ]; then
+        IFS='|' read -ra lines <<< "${wording#|}"
+        fail "$name" "${lines[@]}"
+    else
+        passed=$((passed+1))
     fi
 done
 
@@ -82,6 +99,19 @@ for file in "$HERE"/parse/trees/*.sharp; do
         fail "$name" "the tree changed:" "$(diff <(echo "$got") "$want" | head -8)"
     fi
 done
+
+# ---- the standard library and the suite must still parse with no syntax error. `test`, `tests`
+# and `before_each` & co became declaration words in some places (parse_tests.sharp) without
+# being keywords: every use of them as a name in real code has to keep its meaning.
+REPO="$(cd "$HERE/../.." && pwd)"
+name="parsestats over stdlib/ and tests/suite/"
+out=$(cd "$REPO" && find stdlib tests/suite -name '*.sharp' | sort | xargs "$SHARP" "$COMPILER" -parsestats 2>&1)
+summaries=$(echo "$out" | grep "syntax errors [0-9]* in [0-9]* files")
+if [ -n "$summaries" ] && ! echo "$summaries" | grep -qv "syntax errors 0 in 0 files"; then
+    passed=$((passed+1))
+else
+    fail "$name" "expected no syntax errors, got:" "$(echo "$out" | grep "^error\|^ *-->\|syntax errors" | head -8)"
+fi
 
 echo "frontend tests: $passed passed, $failed failed"
 [ $failed = 0 ]

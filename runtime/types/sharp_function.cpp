@@ -37,6 +37,7 @@ void init_struct(sharp_function *sf) {
     sf->jfunc = nullptr;
     sf->locals = nullptr;
     sf->localCount = 0;
+    sf->whose = 0;
 }
 
 // The name of a function as a reader knows it. A function written outside any class belongs to its

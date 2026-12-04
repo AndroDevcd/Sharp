@@ -14,13 +14,13 @@ import (
  *
  * A model is plain logic: a test makes it with `new`, calls its functions and
  * reads its states. No screen is needed, and no special kind of test: an
- * ordinary test(...) does it.
+ * ordinary `test "..." { }` does it.
  *
- *      test("an empty name is refused") {
+ *      test "an empty name is refused" {
  *          basket := new basket_model();
  *          basket.add("");
  *          expect(basket.problem.value).should_be("Say what to add");
- *      };
+ *      }
  *
  * What a test cannot do by itself is wait for work the model starts on another
  * thread. Three words are for that:
@@ -56,7 +56,7 @@ import (
  *          }
  *      }
  *
- *      test("loading shows the tasks, and is busy meanwhile") {
+ *      test "loading shows the tasks, and is busy meanwhile" {
  *          work := test_dispatcher();
  *          provide<coroutine_dispatcher>() { return work; };
  *
@@ -68,7 +68,7 @@ import (
  *          run_work();
  *          expect(model.tasks.size()).should_be(3);
  *          seen.should_have_been(0, 1, 0);                 // not busy, busy, not busy again
- *      };
+ *      }
  *
  * HOW A TEST DISPATCHER HOLDS WORK. A piece of work given to it is not
  * started at all: it is kept on a list. run_work() starts the pieces one
@@ -77,8 +77,9 @@ import (
  * the same every time it runs. Work that a piece of work starts in turn is
  * kept the same way, and run by the same run_work().
  *
- * In a ui_test the same words work, with a screen in front of the model:
- * run_work() also lets the screen follow what the work changed.
+ * In a test that also puts up a screen in front of the model (set_content),
+ * the same words work: run_work() also lets the screen follow what the work
+ * changed.
  *
  * An app that needs two kinds of thread - say one for a database and a pool
  * for the network - asks for two things: give each a small class or interface
@@ -123,8 +124,8 @@ def test_dispatcher() : coroutine_dispatcher {
 /**
  * Run everything that is waiting: the work given to test dispatchers, in the
  * order it was started, and what on_main handed back to the main thread - and
- * whatever those start in turn, until nothing is left. In a ui_test the
- * screen is then built again for what changed.
+ * whatever those start in turn, until nothing is left. When the test has a
+ * screen up (set_content), it is then built again for what changed.
  *
  * Work that waits on purpose (delay(...)) is waited for. Work that never ends
  * fails the test after ten seconds.

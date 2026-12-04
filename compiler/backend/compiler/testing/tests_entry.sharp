@@ -1,0 +1,103 @@
+mod backend.compiler.testing;
+
+import (
+    std.io,
+    frontend.lexer,
+    frontend.syntax.tree,
+    frontend.diagnostics,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system,
+    backend.types.typed_tree,
+    backend.types.typed_tree.statements,
+    backend.compiler.context,
+    backend.compiler.expressions.arithmetic,
+    backend.compiler.expressions.calls,
+    backend.compiler.overloads,
+    backend.compiler.driver
+)
+
+/**
+ * THE ENTRY POINT OF A TESTS BUILD: `test_run@entry`
+ *
+ * A tests build (-tests) starts here - never at a `main`, which is an
+ * ordinary function in such a build (a test may call the program's own). It is a straight list
+ * of calls with constant arguments, in the order of the group tree (test_names.sharp):
+ *
+ *      std.testing#test_run.start();
+ *      tests@basket();                                         a root: its function opens it and runs its block
+ *      std.testing#test_run.close();
+ *      std.testing#test_run.open("basket_tests", "<file>", 30);    a file's group of loose tests
+ *      test@basket_tests@30();
+ *      test@basket_tests@34();
+ *      std.testing#test_run.close();
+ *      tests@ui();
+ *        tests@ui.login();                                     a group of another file that names ui as its parent
+ *        std.testing#test_run.close();
+ *      std.testing#test_run.close();                           ui's after_all runs here: after all of them
+ *      std.testing#test_run.finish("shop");                    the summary, `RESULT PASS shop`, the exit code
+ *
+ * It is made here, in the driver, once the functions of the declarations are analysed - not
+ * where `main` is chosen, which comes after the program's functions are collected: it joins
+ * `session.analysed_functions` like any analysed body, so the flow analysis sees it, the usage
+ * pass records what it calls, and what is kept for the executable is walked from it
+ * (`sharp_program.tests_entry_function`: backend/compiler/program/main_function.sharp starts
+ * there). It belongs to std.testing's file `testing.sharp`, so a stack trace never points into
+ * the program for it.
+ */
+def write_tests_entry(session: analysis_session, roots: list<test_group_node>) {
+    prog : sharp_program = session.prog;
+    runner : sharp_class = test_run_class(prog)!!;
+    file := prog.file_of(runner.unit);
+    if(file == null) { return; }
+
+    entry := new sharp_function(D_FUNCTION, "test_run@entry", runner.unit, runner.node, null, runner.module);
+    entry.flags = FLAG_STATIC;
+    entry.is_tests_entry = 1;
+    entry.returns_nil = 1;
+    entry.result_type = session.types.nil_type;
+    entry.type_state = TYPE_KNOWN;
+
+    context := context_of_function(session, entry, file!!);
+    context.open_scope();
+    node : _int64 = runner.node;
+    block := new bound_block(runner.unit, node);
+    add_test_run_call(context, node, "start", new list<call_argument>(), block.statements);
+    for(i : _int64 = 0; i < roots.size(); i++) { run_group(context, block, roots.at(i)); }
+    finish := new list<call_argument>();
+    finish.add(new call_argument(text_literal(context, node, prog.tests_run_name), node));
+    add_test_run_call(context, node, "finish", finish, block.statements);
+
+    entry.bound_body = block;
+    entry.locals = context.locals;
+    entry.body_state = TYPE_KNOWN;
+    session.analysed_functions.add(entry);
+    prog.tests_entry_function = entry;
+}
+
+/** one group of the tree: opened (by its function, or here for a file's loose tests), its children, closed */
+def run_group(context: analysis_context, block: bound_block, group: test_group_node) {
+    node : _int64 = context.function!!.node;
+    if(group.kind == GROUP_OF_A_FILE) {
+        p : parse_state = group.unit.parsed!!;
+        line : _int64 = line_of(p.table, p.start_of(p.tree.tokens!![group.node]));
+        opened := new list<call_argument>();
+        opened.add(new call_argument(text_literal(context, node, group.name), node));
+        opened.add(new call_argument(text_literal(context, node, group.unit.file), node));
+        opened.add(new call_argument(whole_literal(context, node, line), node));
+        add_test_run_call(context, node, "open", opened, block.statements);
+        for(i : _int64 = 0; i < group.loose.size(); i++) { call_declaration(context, block, group.loose.at(i)); }
+    } else if(group.function != null) {
+        call_declaration(context, block, group.function!!);
+    }
+    for(i : _int64 = 0; i < group.children.size(); i++) { run_group(context, block, group.children.at(i)); }
+    add_test_run_call(context, node, "close", new list<call_argument>(), block.statements);
+}
+
+/** the call of a declaration's function: `tests@ui();` */
+def call_declaration(context: analysis_context, block: bound_block, function: sharp_function) {
+    node : _int64 = context.function!!.node;
+    call := new bound_call(context.unit, node, function, null, context.session.types.nil_type);
+    call.dispatch = CALL_STATIC;
+    block.statements.add(new bound_expression_statement(context.unit, node, call));
+}

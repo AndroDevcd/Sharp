@@ -1,0 +1,40 @@
+mod suite.isolated.testing_ide_child;
+
+import ( std.testing )
+
+/**
+ * A small test program for suite.isolated.testing_ide, which starts it (built
+ * on its own as `isolated_testing_ide_child`, compiler/tests/suite_program.sh)
+ * with `-ide-tests`, `-test-only ...` or nothing, and reads what it printed:
+ * a test that passes, one whose check fails and one that throws, notes, and
+ * two groups called `inner`. Its whole run is "2 failed, 4 passed (6 tests)".
+ */
+tests "basket" {
+    test "it's empty [at first]" {
+        expect(0).should_be(0);
+    }
+    test "adding puts one in" {
+        expect(2).should_be(1);
+    }
+    test "something throws" {
+        throw new illegal_state_exception("no | milk");
+    }
+}
+
+tests "second_group" {
+    test "fine" {
+        note("a first note");
+        note("the count", 3);
+        note("two\nlines");
+        expect("a").should_be("a");
+    }
+    tests "inner" {
+        test "deep" { expect(1).should_be(1); }
+    }
+}
+
+tests "third_group" {
+    tests "inner" {                                     // a second group called `inner`
+        test "deep again" { expect(1).should_be(1); }
+    }
+}

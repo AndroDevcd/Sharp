@@ -175,6 +175,11 @@ compiler/
                                     bodies is `components` on the time: line                        (stage 9)
       obfuscation/                  `obfuscate` blocks: the option (E0950) and every listed name looked
                                     up - a module, class, field or function (E0951, W1016)         (stage 9)
+      testing/                      tests written as declarations (`tests "g" { }`, compiler/doc/tests.md),
+                                    in a build that collects them: the order and the group tree, the
+                                    checks across files (E0934, E0941 - E0944, W1047), each declaration
+                                    lowered into calls of std.testing#test_run, and the entry point of a
+                                    tests build, `test_run@entry` (test_declarations, test_names, tests_entry)
       program/                      the whole-program checks, a pass of its own (`program checks` on the
                                     time: line): `main` (E0930, W1015), the platform's start-up functions
                                     (E0961), the modules and classes the VM itself needs (E0962), fields
@@ -2689,10 +2694,10 @@ D42). Numbering **[D15]**:
   (they compare equal).
 
 Each value is an OBJECT, built when the program starts by
-`std#_enum_(name: _int8[], ordinal: _int64)` (`decimal` before 0.6.1; the generator passes the kind it is declared with) (`well_known.enum_constructor`)
+`std#_enum_(name: _int8[], ordinal: _int64)` (`well_known.enum_constructor`)
 and stored in a static field of the enum's type; the initialisation is part of
 the enum's `static_initializers` (4.2). Its number is read as
-`color.blue.ordinal` (a `decimal` property with a private setter) and its
+`color.blue.ordinal` (an `_int64` property with a private setter) and its
 name as `.name`; it does not convert to a number implicitly
 (`i : _int64 = color.red;` is `E0410`, help: `.ordinal`).
 
@@ -2961,7 +2966,7 @@ def main(args: string[]) : int      def main(args: string[])
 def main() : int                    def main()
 ```
 
-Only the program's OWN files are looked at (in a tests build: the tests folder): a `main` that
+Only the program's OWN files are looked at (never the tests folder: a `main` there is W1046, below): a `main` that
 came with a library (-L, "extern_lib") is an ordinary function, also when it is the same function
 of the same module as the program's - both stay, and a call means the one on the caller's side.
 None of its own and one in a library: `E0931`.
@@ -2981,6 +2986,15 @@ is `analysed_program.main_function` with its form (`main_form`:
 the code generator which of the platform's four function values (`main`,
 `main2`, `main3`, `main4` of `platform.kernel#platform`) to fill in. Built by
 stage 10: `backend/compiler/program/main_function.sharp`.
+
+**A tests build** (`-tests`; its tests are declarations, `tests "g" { }`, `test "t" { }`:
+compiler/doc/tests.md) starts at `test_run@entry`, which the body stages wrote
+(`backend/compiler/testing`), and calls no `main`: the program's own is an ordinary function there
+and nothing is said about it. A global `main` in the project's tests folder is never an entry point,
+in any build that keeps the folder (`-tests`, `-ide`): it gets `W1046` ("is not called"), and two of
+them are not `E0930`. A tests build with no declaration is `E0933`, whatever `main`s it has. A build that
+is not a tests build leaves the declarations out; when it then has no `main`, code generation's
+`E0975` says how many it left out (or, in a project, that the tests folder was left out) and to build them with `-tests`.
 
 ### 7.24 Modifiers (`parse_access_flags` in `ast_parser.cpp`) - stage 5
 
@@ -3625,6 +3639,12 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0926` | `asm`: a number wider than 32 bits, the widest operand of any instruction (`movi ebx, 5000000000`; the C++ compiler cuts it to its low 32 bits without a word). The limit is the signed range, so `0xFFFFFFFF` is refused too. For `movi` the help gives the line to write: the number in a local, read with `loadl <register>, [big]` (not `movi <register>, [big]`, which is the local's place in the frame) [SF] [completeness fixes] |
 | `E0930` | two `main` functions [WP] |
 | `E0931` | the program has no `main` in its own files, and a library it is built with has one: a library's `main` is never the entry point (`sharp_program.side_of`) [WP] |
+| `E0933` | a tests build (`-tests`) with nothing to run: no test declaration (a `main` runs no tests); said without a place (main.sharp, `report_no_tests`) [tests] |
+| `E0934` | the tests need std.testing, which is not in the build; or its `test_run` has not got every function the declarations become, with their parameters: said once, at the first declaration, and nothing is lowered (`backend/compiler/testing/test_names.sharp`) [tests] |
+| `E0941` | two groups with one full name: two at the top of files, a nested one and a dotted one, or one named like a file's group of loose tests - nothing is merged [tests] |
+| `E0942` | a dotted group name whose parent is declared nowhere (help: the nearest group's name) [tests] |
+| `E0943` | a dotted group name whose parent is a file's group of loose tests, which is not declared [tests] |
+| `E0944` | a dotted group name whose parent is declared only inside another group: a parent that other files add to stands at the top of a file [tests] |
 | `E0940` | an enum value that is not a numeric constant [LI] |
 | `E0950` | `obfuscate`: unknown option [LI] |
 | `E0951` | `obfuscate`: a name that is no module, class, field or function; a function without its parameters, or with parameters no overload has [LI] |
@@ -3683,6 +3703,8 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `W1043` | a whole number the compiler knows stored in a narrower whole-number type that cannot hold it (`b : _int8 = 200;`): it is cut (7.5.2) [LR] |
 | `W1044` | `x / 0` with a constant whole-number zero: the result is infinity or not a number; `1.0 / 0.0` (a decimal zero) is how infinity is written on purpose and is quiet (7.8.1) [LR] |
 | `W1045` | an assignment written as the whole condition of `if` / `while` / `for` / `do` (`if(x = 5)`); parentheses of its own silence it (7.12.1) [LR] |
+| `W1046` | a global `main` in the project's tests folder, in a build that keeps the folder (`-tests`, `-ide`): it is not called (a tests build starts at `test_run@entry`, 7.23), and is never an entry point; kind `main` [tests] |
+| `W1047` | test declarations in a file of the project outside its tests folder: they run, but belong there - once per file; files named on the command line have no tests folder and get none [tests] |
 
 ### 9.3 How diagnostics are written
 

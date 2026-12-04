@@ -1,0 +1,19 @@
+// expect: E0117 E0117 E0117 E0117 E0117
+//
+// A name made while the program runs only for a test in a loop, and a loop's test always has one (E0117).
+mod tests.fail;
+
+test "adds $n" { }
+
+tests "basket" {
+    test "adds ${n + 1}" { }
+    for(i : _int64 = 0; i < 3; i++) {
+        test "adds one" { }
+    }
+    foreach(x in xs) {
+        test "same" { }
+    }
+    while(more()) {
+        test "again" { }
+    }
+}

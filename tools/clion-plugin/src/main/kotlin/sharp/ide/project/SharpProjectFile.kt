@@ -55,9 +55,9 @@ data class SharpProjectFile(
     val outputPath: String get() = "$folder/build/outputs/$output"
 
     /**
-     * THE PROJECT'S TESTS: the files of the tests folder, with a `main` of their own. The compiler
-     * leaves that folder out of the program and builds it WITH the program for `-tests`, starting at
-     * the tests' main (compiler/project.sharp in the Sharp repository).
+     * THE PROJECT'S TESTS: the files of the tests folder, which declare them (`tests "group" { }`,
+     * compiler/doc/tests.md). The compiler leaves that
+     * folder out of the program and builds it WITH the program for `-tests` (compiler/project.sharp).
      */
     val testsPath: String get() = "$folder/$testsFolder"
 
@@ -255,16 +255,16 @@ object SharpProjectFiles {
             "def greeting() : string {\n    return \"Hello from Sharp!\";\n}\n\n" +
             "def main(args: string[]) {\n    println(greeting());\n}\n"
 
-    /** The first test of a new project (tests/main_tests.sharp): the tests folder has a main of its own. */
+    /**
+     * The first test of a new project (tests/main_tests.sharp), written as declarations (the
+     * compiler's own `--new-project` writes the same).
+     */
     fun newTestsText(): String =
         "mod main_tests;\n\nimport (\n    std.testing,\n    main\n)\n\n" +
-            "def main() {\n" +
-            "    tests(\"hello world\") {\n" +
-            "        test(\"the program greets\") {\n" +
-            "            expect(greeting()).should_be(\"Hello from Sharp!\");\n" +
-            "        };\n" +
-            "    };\n\n" +
-            "    finish_tests();\n" +
+            "tests \"hello_world\" {\n" +
+            "    test \"the program greets\" {\n" +
+            "        expect(greeting()).should_be(\"Hello from Sharp!\");\n" +
+            "    }\n" +
             "}\n"
 
     /**

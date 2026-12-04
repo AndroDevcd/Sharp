@@ -1,0 +1,58 @@
+mod parts;
+
+// The program the tests of override completion ask questions of (OverrideCompletionTest and the
+// editor test): interfaces, an interface of an interface, a base class with functions that have a body
+// and functions that do not, a class below a class that already overrides, a generic interface.
+// It has errors ON PURPOSE: the empty classes do not write what they owe yet.
+
+interface named {
+    def name() : string;
+}
+
+interface clock : named {
+    def now_ms() : _int64;
+}
+
+class wall_clock : clock {
+    override def now_ms() : _int64 {
+        return 1;
+    }
+
+    override def name() : string { return "wall"; }
+}
+
+class empty_clock : clock {
+}
+
+class half_clock : clock {
+    override def name() : string { return "half"; }
+}
+
+class shape {
+    def area() : decimal;
+    def label() : string { return "shape"; }
+    static def made() : _int64 { return 0; }
+}
+
+class square base shape {
+    side : decimal = 0;
+
+    override def area() : decimal { return side * side; }
+}
+
+class tile base square {
+}
+
+class circle base shape {
+}
+
+interface ranked<T> {
+    def before(other: T) : bool;
+}
+
+class money : ranked<money> {
+}
+
+def main(args: string[]) : int {
+    return 0;
+}

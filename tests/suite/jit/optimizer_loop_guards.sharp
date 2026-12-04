@@ -117,57 +117,55 @@ class holder {
     excuse missing : basket;       // never given an object: null
 }
 
-def optimizer_loop_guards_tests() {
-    tests("optimizer_loop_guards") {
-        test("a loop over a field") { expect(new basket().total(8)).should_be(36); };
-        test("the same loop, no rounds") { expect(new basket().total(0)).should_be(0); };
-        test("the same loop, one round") { expect(new basket().total(1)).should_be(1); };
-        test("loops inside each other") { expect(new basket().pairs(4)).should_be(1000); };
-        test("loops inside each other, the inner one never runs") { expect(new basket().pairs(1)).should_be(0); };
-        test("the loop changes the field") { expect(new basket().swapping(4)).should_be(204); };
-        test("a call in the loop changes the field") { expect(new basket().swapping_by_call(4)).should_be(204); };
-        test("a field of a field") {
-            a := new basket();
-            a.inner = new basket();
-            a.inner!!.inner = new basket();
-            expect(a.deep(3)).should_be(6);
-        };
-        test("continue") { expect(new basket().odd_ones(8)).should_be(16); };
-        test("a while loop that writes") {
-            b := new basket();
-            b.fill(7, 3);
-            expect(b.spare[0] + b.spare[2] + b.spare[3]).should_be(114);
-        };
+tests "suite.jit.optimizer_loop_guards" {
+    test "a loop over a field" { expect(new basket().total(8)).should_be(36); }
+    test "the same loop, no rounds" { expect(new basket().total(0)).should_be(0); }
+    test "the same loop, one round" { expect(new basket().total(1)).should_be(1); }
+    test "loops inside each other" { expect(new basket().pairs(4)).should_be(1000); }
+    test "loops inside each other, the inner one never runs" { expect(new basket().pairs(1)).should_be(0); }
+    test "the loop changes the field" { expect(new basket().swapping(4)).should_be(204); }
+    test "a call in the loop changes the field" { expect(new basket().swapping_by_call(4)).should_be(204); }
+    test "a field of a field" {
+        a := new basket();
+        a.inner = new basket();
+        a.inner!!.inner = new basket();
+        expect(a.deep(3)).should_be(6);
+    }
+    test "continue" { expect(new basket().odd_ones(8)).should_be(16); }
+    test "a while loop that writes" {
+        b := new basket();
+        b.fill(7, 3);
+        expect(b.spare[0] + b.spare[2] + b.spare[3]).should_be(114);
+    }
 
-        test("a null object, no rounds: nothing is read, nothing raises") {
-            h := new holder();
-            expect(h.missing.total(0)).should_be(0);
-        };
-        test("a null object, loops inside each other, no rounds") {
-            h := new holder();
-            expect(h.missing.pairs(1)).should_be(0);
-        };
-        test("a null object, a round: nullptr_exception") {
-            h := new holder();
-            expect_throws<nullptr_exception>() { h.missing.total(2); };
-        };
-        test("a null object in the middle of a.b.c, no rounds") {
-            a := new basket();
-            expect(a.deep(0)).should_be(0);
-        };
-        test("a null object in the middle of a.b.c, a round") {
-            a := new basket();
-            a.inner = new basket();
-            expect_throws<throwable>() { a.deep(1); };
-        };
-        test("what was done before the loop stays done when the read raises") {
-            b := new basket();
-            h := new holder();
-            expect_throws<nullptr_exception>() { b.counted(h.missing, 3); };
-            expect(b.count).named("what was done before the loop").should_be(1);
-        };
-        test("a position outside the array still raises") {
-            expect_throws<throwable>() { new basket().total(9); };
-        };
-    };
+    test "a null object, no rounds: nothing is read, nothing raises" {
+        h := new holder();
+        expect(h.missing.total(0)).should_be(0);
+    }
+    test "a null object, loops inside each other, no rounds" {
+        h := new holder();
+        expect(h.missing.pairs(1)).should_be(0);
+    }
+    test "a null object, a round: nullptr_exception" {
+        h := new holder();
+        expect_throws<nullptr_exception>() { h.missing.total(2); };
+    }
+    test "a null object in the middle of a.b.c, no rounds" {
+        a := new basket();
+        expect(a.deep(0)).should_be(0);
+    }
+    test "a null object in the middle of a.b.c, a round" {
+        a := new basket();
+        a.inner = new basket();
+        expect_throws<throwable>() { a.deep(1); };
+    }
+    test "what was done before the loop stays done when the read raises" {
+        b := new basket();
+        h := new holder();
+        expect_throws<nullptr_exception>() { b.counted(h.missing, 3); };
+        expect(b.count).named("what was done before the loop").should_be(1);
+    }
+    test "a position outside the array still raises" {
+        expect_throws<throwable>() { new basket().total(9); };
+    }
 }

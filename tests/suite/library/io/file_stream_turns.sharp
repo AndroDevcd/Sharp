@@ -273,44 +273,42 @@ def walks(path: string) {
     expect(walk(path, "r+", 40, 1500)).should_be("");
 }
 
-def file_stream_turns_tests() {
-    tests("file_stream_turns") {
-        cases := new list<(string)()>();
-        names := new list<string>();
-        names.add("write, then read_line");                 cases.add(write_then_read_line);
-        names.add("write, then read");                      cases.add(write_then_read);
-        names.add("write, then position, size, skip, seek"); cases.add(write_then_ask_and_move);
-        names.add("read_line, then write");                 cases.add(read_line_then_write);
-        names.add("read, then write");                      cases.add(read_then_write);
-        names.add("many turns");                            cases.add(many_turns);
-        names.add("at the end of the file");                cases.add(at_the_end_of_the_file);
-        names.add("\"w+\": a file made anew");              cases.add(made_anew);
-        names.add("\"a+\": every write goes to the end");   cases.add(added_at_the_end);
-        names.add("a random walk against plain bytes");     cases.add(walks);
+tests "suite.library.io.file_stream_turns" {
+    cases := new list<(string)()>();
+    names := new list<string>();
+    names.add("write, then read_line");                 cases.add(write_then_read_line);
+    names.add("write, then read");                      cases.add(write_then_read);
+    names.add("write, then position, size, skip, seek"); cases.add(write_then_ask_and_move);
+    names.add("read_line, then write");                 cases.add(read_line_then_write);
+    names.add("read, then write");                      cases.add(read_then_write);
+    names.add("many turns");                            cases.add(many_turns);
+    names.add("at the end of the file");                cases.add(at_the_end_of_the_file);
+    names.add("\"w+\": a file made anew");              cases.add(made_anew);
+    names.add("\"a+\": every write goes to the end");   cases.add(added_at_the_end);
+    names.add("a random walk against plain bytes");     cases.add(walks);
 
-        tests("on_disk") {
-            folder : file;
-            before_each {
-                folder = new file(temp_files.directory() + "/sharp_suite_io_stream_turns");
-                folder.delete_recursively();
-                folder.mkdirs();
-            };
-            after_each { folder.delete_recursively(); };
+    tests "on_disk" {
+        folder : file;
+        before_each {
+            folder = new file(temp_files.directory() + "/sharp_suite_io_stream_turns");
+            folder.delete_recursively();
+            folder.mkdirs();
+        }
+        after_each { folder.delete_recursively(); }
 
-            for(i : _int64 = 0; i < cases.size(); i++) {
-                body := cases.at(i);
-                test(names.at(i)) { body(folder.path + "/stream.txt"); };
+        for(i : _int64 = 0; i < cases.size(); i++) {
+            body := cases.at(i);
+            test "${names.at(i)}" { body(folder.path + "/stream.txt"); }
+        }
+    }
+
+    tests "in_memory" {
+        for(i : _int64 = 0; i < cases.size(); i++) {
+            body := cases.at(i);
+            test "${names.at(i)}" {
+                files := test_files();
+                body("stream.txt");
             }
-        };
-
-        tests("in_memory") {
-            for(i : _int64 = 0; i < cases.size(); i++) {
-                body := cases.at(i);
-                test(names.at(i)) {
-                    files := test_files();
-                    body("stream.txt");
-                };
-            }
-        };
-    };
+        }
+    }
 }

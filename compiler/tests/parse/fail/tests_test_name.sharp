@@ -1,0 +1,20 @@
+// expect: E0109 E0109 E0109 E0109 E0109 E0109 E0109 E0109
+// says: a test's name cannot be only spaces
+// never: write ""
+//
+// A test's name is a sentence: not empty, on one line, no space at its ends (E0109).
+mod tests.fail;
+
+test "" { }
+test "  padded " { }
+test "two\nlines" { }
+test "a\ttab" { }
+
+tests "g" {
+    for(i : _int64 = 0; i < 2; i++) { test " $i" { } }
+    for(i : _int64 = 0; i < 2; i++) { test "$i " { } }
+    for(i : _int64 = 0; i < 2; i++) { test "a\n$i" { } }
+    test "1.5 rounds to 2" { }                  // fine: dots and `>` are allowed
+    test "4 > 3" { }
+    test "   " { }                              // only spaces: no repair, it would leave an empty name
+}

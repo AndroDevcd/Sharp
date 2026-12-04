@@ -108,8 +108,7 @@ for word in "$@"; do
 done
 # `suite [groups]`: the suite's one program, built with what is in the repository; the groups go to it as -test-only
 if [ $MODE = suite ]; then
-    TRY_FILE=tests/suite; TRY_ARGUMENTS=($SUITE_OPTION --)
-    for group in $GROUPS_NAMED; do TRY_ARGUMENTS+=(-test-only "$group"); done
+    SUITE_ARGUMENTS=($SUITE_OPTION $GROUPS_NAMED)
 fi
 [ -z "$WINDOWS" ] && { [ $LEVEL = full ] && WINDOWS=yes || WINDOWS=no; }
 
@@ -133,10 +132,11 @@ if [ -n "$TRY_FILE" ] && [ $MODE != suite ]; then
     exit $?
 fi
 
-# ---- the suite (one program), or a part of it: on Linux as `try` builds and runs a project; then on Windows
+# ---- the suite (one program), or a part of it: on Linux built as every suite script builds it - suite_build,
+#      the tests build and the isolated programs beside it (internal/suite_once.sh); then on Windows
 if [ $MODE = suite ]; then
     ok=1
-    linux internal/try_program.sh "$TRY_FILE" "${TRY_ARGUMENTS[@]}" 2>&1 | tee "$LOGS/suite.txt"
+    linux internal/suite_once.sh "${SUITE_ARGUMENTS[@]}" 2>&1 | tee "$LOGS/suite.txt"
     # (a pass: the program's exit code 0, and its last line says all passed)
     grep -aq "^exit 0" "$LOGS/suite.txt" && grep -aqE "^all [0-9]+ tests passed" "$LOGS/suite.txt" || ok=0
     if [ $WINDOWS = yes ]; then

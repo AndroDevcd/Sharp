@@ -266,7 +266,7 @@ class options {
      * installed one of that number is added to the sources when it is there
      * ("target_api" in settings.json; main.sharp, add_library_files).
      */
-    static library_version : string = "0.6.1";
+    static library_version : string = "0.6.2";
 
     /*
      * List of user defined library paths
@@ -294,10 +294,12 @@ class options {
     /*
      * THE TESTS OF A PROJECT (project.sharp, apply_tests_folder)
      *
-     * tests              -tests: build the project's tests, not the program
+     * tests              -tests: a TESTS build - of a project, or of the files named - that runs the
+     *                    `tests "g" { }` / `test "t" { }` declarations (compiler/doc/tests.md)
      * tests_folder_name  the folder of the project that holds them ("tests_folder" of settings.json)
-     * tests_dir          the folder whose `main` is where the build starts, absolute ("": the
-     *                    program's own main). Set by -tests, or named with -testdir.
+     * tests_dir          that folder, absolute, when the build keeps it: -tests and -ide in a
+     *                    project whose folder is there ("" otherwise). A `main` in it is never an
+     *                    entry point (W1046), and its files are test code for coverage.
      */
     static tests : decimal = false;
     static tests_folder_name : string = "tests";
@@ -388,7 +390,8 @@ supported_versions := new string[] {
     "0.5.44",
     "0.5.45",
     "0.5.46",
-    "0.6.1"
+    "0.6.1",
+    "0.6.2"
 };
 
 // WARNING SWITCHES

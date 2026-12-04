@@ -99,56 +99,52 @@ def two_tasks() : list<string> {
 
 // ============================================================================ the tests
 
-def main() {
-    tests("planner") {
-        test("the headline uses the clock it was given") {
-            store := mock<task_store>();
-            given { store.read_all(); }.returns(two_tasks());
-            provide<clock>() { return fixed_clock("09:30"); };
-            provide<task_store>() { return store; };
+tests "planner" {
+    test "the headline uses the clock it was given" {
+        store := mock<task_store>();
+        given { store.read_all(); }.returns(two_tasks());
+        provide<clock>() { return fixed_clock("09:30"); };
+        provide<task_store>() { return store; };
 
-            p := planner();
-            p.load();
-            expect(p.headline()).should_be("2 tasks at 09:30");
-        };
+        p := planner();
+        p.load();
+        expect(p.headline()).should_be("2 tasks at 09:30");
+    }
 
-        test("load reads the store exactly once") {
-            store := mock<task_store>();
-            given { store.read_all(); }.returns(two_tasks());
-            provide<task_store>() { return store; };
+    test "load reads the store exactly once" {
+        store := mock<task_store>();
+        given { store.read_all(); }.returns(two_tasks());
+        provide<task_store>() { return store; };
 
-            p := planner();
-            p.load();
+        p := planner();
+        p.load();
 
-            verify { store.read_all(); }.once();
-            verify { store.save(any_text()); }.never();
-            expect(p.tasks.size()).should_be(2);
-        };
+        verify { store.read_all(); }.once();
+        verify { store.save(any_text()); }.never();
+        expect(p.tasks.size()).should_be(2);
+    }
 
-        test("adding a task saves it") {
-            store := mock<task_store>();
-            provide<task_store>() { return store; };
+    test "adding a task saves it" {
+        store := mock<task_store>();
+        provide<task_store>() { return store; };
 
-            p := planner();
-            expect(p.add("Water the plants")).should_be(1);
+        p := planner();
+        expect(p.add("Water the plants")).should_be(1);
 
-            verify { store.save("Water the plants"); }.once();
-        };
+        verify { store.save("Water the plants"); }.once();
+    }
 
-        test("an empty title is not added and not saved") {
-            store := mock<task_store>();
-            provide<task_store>() { return store; };
+    test "an empty title is not added and not saved" {
+        store := mock<task_store>();
+        provide<task_store>() { return store; };
 
-            p := planner();
-            expect(p.add("")).should_be(0);
-            verify_nothing_else(store);
-        };
+        p := planner();
+        expect(p.add("")).should_be(0);
+        verify_nothing_else(store);
+    }
 
-        test("without provide, the program's own clock is used: stand-ins end with their test") {
-            p := planner();
-            expect(p.headline()).should_contain("the real time");
-        };
-    };
-
-    finish_tests();
+    test "without provide, the program's own clock is used: stand-ins end with their test" {
+        p := planner();
+        expect(p.headline()).should_contain("the real time");
+    }
 }

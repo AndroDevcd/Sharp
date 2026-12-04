@@ -11,7 +11,8 @@ import (
     backend.types.typed_tree,
     backend.postprocessor.members,
     backend.compiler.context,
-    backend.compiler.components
+    backend.compiler.components,
+    backend.compiler.testing
 )
 
 /**
@@ -36,7 +37,10 @@ import (
  *     can name new instances (`new list<pair<K, V>>()` inside
  *     dictionary<string, int>), so the instances are a WORK LIST: the driver
  *     keeps going until a round adds none;
- *   - every instance of a generic function, the same way.
+ *   - every instance of a generic function, the same way;
+ *   - in a build that collects tests (-tests, -ide), the functions made for the tests written as
+ *     declarations at the top of files, after the modules (backend/compiler/testing), and in a
+ *     tests build the entry point that runs them.
  *
  * Generic classes and functions the program makes NO instance of are checked
  * afterwards, by `analyse_unused_blueprints` (unused_blueprints.sharp).
@@ -71,6 +75,9 @@ def analyse_bodies(prog: sharp_program, problems: list<diagnostic>) : analysis_s
     for(i : _int64 = 0; i < prog.module_list.size(); i++) {
         analyse_module(session, prog.module_list.at(i));
     }
+    // the tests written as declarations, in a build that collects them: checked across files,
+    // their functions analysed, and in a tests build the entry point written (backend/compiler/testing)
+    analyse_tests(session);
     analyse_functions_the_compiler_fills(session);      // (only when the library's bodies are left for later)
     analyse_inferred_library_types(session);            // (... and an editor is to be shown every type)
 

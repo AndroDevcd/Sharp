@@ -176,61 +176,59 @@ def hot_caller(n: decimal) : decimal {
     return n;
 }
 
-def resume_shapes_tests() {
-    tests("resume_shapes") {
-        // one scenario: the six shapes wait at the same lock while their functions are compiled
-        test("coroutines in every shape of call stack go on correctly after their functions were compiled") {
-            waited.value = 0;
-            sum_a.value = 0;
-            sum_b.value = 0;
-            sum_c.value = 0;
-            sum_d.value = 0;
-            sum_e.value = 0;
-            sum_f.value = 0;
-            caught.value = 0;
+tests "suite.library.coroutines.resume_shapes" {
+    // one scenario: the six shapes wait at the same lock while their functions are compiled
+    test "coroutines in every shape of call stack go on correctly after their functions were compiled" {
+        waited.value = 0;
+        sum_a.value = 0;
+        sum_b.value = 0;
+        sum_c.value = 0;
+        sum_d.value = 0;
+        sum_e.value = 0;
+        sum_f.value = 0;
+        caught.value = 0;
 
-            // A and F: these are machine code before any coroutine exists
-            for(i : decimal = 1; i <= 30; i++) {
-                both_hot(i);
-                hot_caller(i);
+        // A and F: these are machine code before any coroutine exists
+        for(i : decimal = 1; i <= 30; i++) {
+            both_hot(i);
+            hot_caller(i);
+        }
+
+        jobs := new list<job>();
+        lock(guard) {
+            for(i : decimal = 0; i < 4; i++) {
+                jobs.add(launch_on(dispatchers.default_pool(), { -> record(sum_a, both_hot(0)); }));
+                jobs.add(launch_on(dispatchers.default_pool(), { -> record(sum_b, deep(6, 1)); }));
+                jobs.add(launch_on(dispatchers.default_pool(), { -> record(sum_c, top(0)); }));
+                jobs.add(launch_on(dispatchers.default_pool(), { -> record(sum_d, looper(0)); }));
+                jobs.add(launch_on(dispatchers.default_pool(), { -> record(sum_e, catcher(0)); }));
+                jobs.add(launch_on(dispatchers.default_pool(), { -> record(sum_f, hot_caller(0)); }));
             }
 
-            jobs := new list<job>();
-            lock(guard) {
-                for(i : decimal = 0; i < 4; i++) {
-                    jobs.add(launch_on(dispatchers.default_pool(), { -> record(sum_a, both_hot(0)); }));
-                    jobs.add(launch_on(dispatchers.default_pool(), { -> record(sum_b, deep(6, 1)); }));
-                    jobs.add(launch_on(dispatchers.default_pool(), { -> record(sum_c, top(0)); }));
-                    jobs.add(launch_on(dispatchers.default_pool(), { -> record(sum_d, looper(0)); }));
-                    jobs.add(launch_on(dispatchers.default_pool(), { -> record(sum_e, catcher(0)); }));
-                    jobs.add(launch_on(dispatchers.default_pool(), { -> record(sum_f, hot_caller(0)); }));
-                }
+            // let every coroutine reach the lock and wait for it
+            delay(300);
 
-                // let every coroutine reach the lock and wait for it
-                delay(300);
-
-                // compile what they are waiting in
-                for(i : decimal = 0; i < 25; i++) {
-                    deep(6, 0);
-                    top(1);
-                    looper(1);
-                    catcher(1);
-                    late(1);
-                }
+            // compile what they are waiting in
+            for(i : decimal = 0; i < 25; i++) {
+                deep(6, 0);
+                top(1);
+                looper(1);
+                catcher(1);
+                late(1);
             }
+        }
 
-            foreach(j in jobs) {
-                j.join();
-            }
+        foreach(j in jobs) {
+            j.join();
+        }
 
-            expect(sum_a.value).named("A two machine frames").should_be(4 * 111);
-            expect(sum_b.value).named("B seven frames of one function").should_be(4 * 43);
-            expect(sum_c.value).named("C the function on top").should_be(4 * 14);
-            expect(sum_d.value).named("D a hot loop after the wait").should_be(4 * 12497505);
-            expect(sum_e.value).named("E an exception after the wait").should_be(4 * 42);
-            expect(caught.value).named("E every exception was caught").should_be(4);
-            expect(sum_f.value).named("F a machine frame below an interpreted one").should_be(4 * 1021);
-            expect(waited.value).named("every coroutine got the lock").should_be(24);
-        };
-    };
+        expect(sum_a.value).named("A two machine frames").should_be(4 * 111);
+        expect(sum_b.value).named("B seven frames of one function").should_be(4 * 43);
+        expect(sum_c.value).named("C the function on top").should_be(4 * 14);
+        expect(sum_d.value).named("D a hot loop after the wait").should_be(4 * 12497505);
+        expect(sum_e.value).named("E an exception after the wait").should_be(4 * 42);
+        expect(caught.value).named("E every exception was caught").should_be(4);
+        expect(sum_f.value).named("F a machine frame below an interpreted one").should_be(4 * 1021);
+        expect(waited.value).named("every coroutine got the lock").should_be(24);
+    }
 }

@@ -13,24 +13,37 @@ import (
  *
  *      import ( std.testing, std.guikit.*, std.guikit.testing )
  *
- *      def main(args: string[]) {
- *          tests("counter") {
- *              ui_test("the button adds one") {
- *                  count := gui.state(0);
+ *      tests "counter" {
+ *          test "the button adds one" {
+ *              count := gui.state(0);
  *
- *                  set_content {
- *                      column {
- *                          text("Count: " + count.value, modifier().tag("total"));
- *                          button("Add", modifier().tag("add")) { count.value = count.value + 1; };
- *                      };
+ *              set_content {
+ *                  column {
+ *                      text("Count: " + count.value, modifier().tag("total"));
+ *                      button("Add", modifier().tag("add")) { count.value = count.value + 1; };
  *                  };
- *
- *                  on_tag("add").click();
- *                  on_tag("total").should_say("Count: 1");
  *              };
- *          };
- *          finish_tests();
+ *
+ *              on_tag("add").click();
+ *              on_tag("total").should_say("Count: 1");
+ *          }
  *      }
+ *
+ * (Built with -tests, as every test is: `sharpc -tests counter_tests.sharp -o counter_tests`.)
+ *
+ * A UI TEST IS A TEST THAT CALLS set_content. There is no other kind of test
+ * for it: any `test "..." { }` can put a screen up, look at a view model and
+ * at the screen in front of it, or do both. THE SCREEN BELONGS TO THE TEST it
+ * was set up in. When the test ends - passed, failed or skipped, after its
+ * after_each - its screen is closed and every timer stopped
+ * (test_run.at_end_of_test, in std.testing), also when the screen's own
+ * clean-up throws. The next test finds no screen: on_tag(...) there fails
+ * with "call set_content(...) first". A test that never calls set_content
+ * has none of this done for it, and costs nothing more than any other test.
+ *
+ * (Timers belong to the program, not to a screen - timer.sharp. One a test
+ * starts before its first set_content - a view model's clock, say - keeps
+ * running with the screen, and is stopped with the rest when the test ends.)
  *
  * NO WINDOW OPENS. The screen runs on a window that is not there
  * (platform/window.sharp): it is built, laid out, clicked and typed into
@@ -44,9 +57,9 @@ import (
  *
  * THE WORDS
  *
- *      ui_test(name) { ... }       one UI test, inside tests(...) - a test(...) with a screen of its own
- *      set_content { ... }         the widgets the block makes are the screen
+ *      set_content { ... }         the widgets the block makes are the test's screen
  *      set_content(screen)         ... or a screen of the app: set_content(new login_screen())
+ *                                  (again in the same test: the first screen goes, the new one comes up)
  *      screen_size(400, 700)       the size of the screen (960 x 640 until it is said)
  *
  *      FINDING (finders.sharp)
@@ -81,7 +94,7 @@ import (
  *      back()                      the back key
  *      print_tree()                the screen as text, to see what a test sees
  *
- *      A VIEW MODEL'S BACKGROUND WORK (models.sharp) - in a ui_test or an ordinary test(...)
+ *      A VIEW MODEL'S BACKGROUND WORK (models.sharp) - with a screen in front of the model or without one
  *      test_dispatcher()           a dispatcher that holds the work it is given: provide<...>() it to the model
  *      run_work()                  run that work and what on_main handed back, until nothing is left
  *      watching(state)             every value a state takes: seen.should_have_been(0, 1, 0)
@@ -90,18 +103,18 @@ import (
  * held at that moment (the same text print_tree() prints).
  *
  * WATCHING A TEST. Start the test program with the argument -watch
- * (`sharp my_tests -watch`), or call watch_ui_tests() before the tests: every
- * UI test then runs in a REAL window, slowly enough to follow - the screen
- * comes up, a ring shows where the test presses, the words appear as it types,
- * and it rests a moment after each thing it does. Nothing in the tests
- * changes for it. (It is for a person to look at: on a real window the text
- * has its real size and time is real time, so a test that waits two seconds
- * takes two seconds.)
+ * (`sharp my_tests -watch`), or call watch_ui_tests() in a group's before_all: every
+ * test that puts up a screen then shows it in a REAL window, titled with the
+ * test's name, slowly enough to follow - the screen comes up, a ring shows
+ * where the test presses, the words appear as it types, and it rests a moment
+ * after each thing it does. Nothing in the tests changes for it. (It is for a
+ * person to look at: on a real window the text has its real size and time is
+ * real time, so a test that waits two seconds takes two seconds.)
  *
- * hold_on_failure(), called before the tests: when a watched test fails, its
- * window stays up as it was at that moment, until you close it. Then the
- * failure is reported and the next test runs. (It does nothing for tests that
- * are not watched: there is no window to keep.)
+ * hold_on_failure(), called in a group's before_all: when a watched test fails, its
+ * window stays up until you close it - as the test left it, after its
+ * after_each. Then the failure is reported and the next test runs. (It does
+ * nothing for tests that are not watched: there is no window to keep.)
  *
  * Finding by TAG is the one to prefer: the words on a screen change with the
  * wording and the language, a tag does not. Every widget takes one.
@@ -119,11 +132,58 @@ stable class test_screen {
     static wide : _int32 = 960;
     static tall : _int32 = 640;
 
+    static title : string = "";             // the name of the test the screen belongs to (a watched test's window shows it)
+    static ends_with_test : bool = false;   // true: the running test has set a screen up, and its end step is given
+
     // ---- a test that is watched (watch_ui_tests, or the argument -watch)
     static watching : _int64 = 0 - 1;       // 1: on a real window. 0: not. -1: the arguments were not looked at yet
     static rest : decimal = 0.6;            // seconds the screen rests after each thing the test does
-    static title : string = "";             // the test that is running: the window's title
     static holding : bool = false;          // hold_on_failure(): a watched test that fails keeps its window up
+
+    /**
+     * The test that is running sets up a screen. The first time in a test it
+     * is given one step for its end (test_run.at_end_of_test) that takes the
+     * screen down again. Nothing is taken down HERE: no screen of an earlier
+     * test is left (each went with its test), and the timers that are running
+     * are left alone - a view model the test started before putting its
+     * screen up keeps ticking. A test that never sets up a screen never comes
+     * here, and nothing is done for it.
+     */
+    static def belongs_to_test() {
+        if(ends_with_test) { return; }
+        if(!test_run.in_a_test()) {
+            throw new illegal_state_exception("`set_content(...)` puts up the screen of a test: call it inside a `test \"...\" { }` "
+                + "(or a before_each, which is a part of each test). The screen ends with that test.");
+        }
+        title = test_run.test_name();
+        test_run.at_end_of_test { test_ended(); };
+        ends_with_test = true;
+    }
+
+    /**
+     * The test the screen belongs to has ended (its step given by
+     * belongs_to_test): a watched test that failed keeps its window up first
+     * when hold_on_failure() asked for it; then the screen is closed and every
+     * timer stopped, also those the test started, so that none of it reaches
+     * the next test. Closing runs the screen's own clean-up (when_gone,
+     * when_cleared), which may throw: the screen and the timers go whatever
+     * happens, and the first exception then fails the test.
+     */
+    static def test_ended() {
+        ends_with_test = false;
+        try {
+            wrong : string = test_run.failure_so_far();
+            if(holding && wrong.size() > 0 && watched()) {
+                hold();
+            }
+        } finally {
+            try {
+                close();
+            } finally {
+                timer.cancel_all();
+            }
+        }
+    }
 
     /** are the tests being watched? */
     static def watched() : bool {
@@ -165,7 +225,7 @@ stable class test_screen {
     }
 
     /** a watched test failed: its window stays up until it is closed by hand */
-    static def hold(wrong: throwable) {
+    static def hold() {
         if(host == null || host!!.win.is_pretend() || !host!!.win.is_open()) {
             return;
         }
@@ -199,8 +259,12 @@ stable class test_screen {
             h := host!!;
             host = null;
             if(h.win.is_open()) {
-                h.end();
-                if(!h.win.is_pretend()) { h.win.close(); }
+                // (the screen's clean-up is the app's code, and may throw: a real window still closes)
+                try {
+                    h.end();
+                } finally {
+                    if(!h.win.is_pretend()) { h.win.close(); }
+                }
             }
         }
     }
@@ -392,41 +456,15 @@ stable class test_screen {
 }
 
 /**
- * One UI test: a test(...) of std.testing that has a screen of its own. The
- * screen of the test before it is taken down first, and every timer stopped,
- * so that each test starts from nothing.
- */
-def ui_test(name: string, body: ()()) {
-    test(name) {
-        test_screen.close();
-        timer.cancel_all();
-        test_screen.title = name;
-        if(test_screen.holding && test_screen.watched()) {
-            try {
-                body();
-            } catch(left: test_skipped) {
-                throw left;
-            } catch(wrong: throwable) {
-                test_screen.hold(wrong);
-                throw wrong;
-            }
-        } else {
-            body();
-        }
-        test_screen.close();
-    };
-}
-
-/**
- * When a watched UI test fails, keep its window up - as it was when the check
- * did not hold - until it is closed by hand (see WATCHING A TEST).
+ * When a watched test with a screen fails, keep its window up - as the test
+ * left it - until it is closed by hand (see WATCHING A TEST).
  */
 def hold_on_failure() {
     test_screen.holding = true;
 }
 
 /**
- * Watch the UI tests that follow: each runs in a real window, resting
+ * Watch the tests that follow: each one that sets up a screen shows it in a real window, resting
  * `seconds` after every thing it does (see WATCHING A TEST above). The same
  * as starting the program with -watch, for a program that always wants it.
  */
@@ -445,12 +483,15 @@ def watch_ui_tests() {
  *      set_content(new login_screen());
  *
  * It is built and laid out before this returns. Calling it again takes the
- * first screen down and puts the new one up.
+ * first screen down and puts the new one up. The screen belongs to the
+ * running test, and is closed when the test ends (see the top of this file);
+ * outside a test it is refused.
  */
 def set_content(screen: element) {
+    test_screen.belongs_to_test();
     test_screen.close();
     if(test_screen.watched()) {
-        made := new ui_host("UI test: " + test_screen.title, test_screen.wide, test_screen.tall);
+        made := new ui_host(test_screen.title, test_screen.wide, test_screen.tall);
         test_screen.host = made;
         made.begin(screen);
     } else {

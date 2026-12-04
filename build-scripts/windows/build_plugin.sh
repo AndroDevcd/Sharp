@@ -27,6 +27,11 @@ VERSION=$(grep '^pluginVersion=' "$PLUGIN/gradle.properties" | cut -d= -f2 | tr 
 TASKS="buildPlugin"; [ "$1" = test ] && TASKS="test buildPlugin"
 ZIP="$PLUGIN/build/distributions/sharp-clion-plugin-$VERSION.zip"
 rm -f "$ZIP"
-( cd "$PLUGIN" && ./gradlew.bat $TASKS --console=plain 2>&1 ) | grep -E "^e: |FAILED|tests completed|BUILD" | tail -30
+OUTPUT=$( cd "$PLUGIN" && ./gradlew.bat $TASKS --console=plain 2>&1 )
+echo "$OUTPUT" | grep -E "^e: |FAILED|tests completed|BUILD" | tail -30
+# (gradle may build the zip although a test failed: a failed build is a failure all the same)
+if echo "$OUTPUT" | grep -q "^BUILD FAILED"; then
+    echo "the plugin's build or its tests failed: run  ./gradlew.bat $TASKS  in $PLUGIN  to see why"; exit 1
+fi
 [ -f "$ZIP" ] || { echo "the plugin did not build: run  ./gradlew.bat $TASKS  in $PLUGIN  to see why"; exit 1; }
 echo "built: $ZIP   (plugin $VERSION, $(stat -c %s "$ZIP") bytes)"

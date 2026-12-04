@@ -38,18 +38,16 @@ import (
  * segmentation fault and no output; with -nojit it passed.
  */
 
-def jit_fiber_frames_tests() {
-    tests("jit_fiber_frames") {
-        test("all rounds ran") {
-            rounds_done : decimal = 0;
-            for(i : decimal = 0; i < 40; i++) {
-                run_blocking({ ->
-                    launch({ -> yield(); });
-                    launch({ -> yield(); yield(); });
-                });
-                rounds_done++;
-            }
-            expect(rounds_done).should_be(40);
-        };
-    };
+tests "suite.library.coroutines.jit_fiber_frames" {
+    test "all rounds ran" {
+        rounds_done : decimal = 0;
+        for(i : decimal = 0; i < 40; i++) {
+            run_blocking({ ->
+                launch({ -> yield(); });
+                launch({ -> yield(); yield(); });
+            });
+            rounds_done++;
+        }
+        expect(rounds_done).should_be(40);
+    }
 }

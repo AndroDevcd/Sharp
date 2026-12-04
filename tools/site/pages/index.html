@@ -63,16 +63,13 @@ component app {
     factory { new bank() }
 }
 
-def main() {
-    tests("checkout") {
-        test("the bank says no") {
-            desk := subject&lt;checkout&gt;();        // its bank is a mock
-            given { desk.gateway.charge(30); }.returns(false);
+tests "checkout" {
+    test "the bank says no" {
+        desk := subject&lt;checkout&gt;();        // its bank is a mock
+        given { desk.gateway.charge(30); }.returns(false);
 
-            expect(desk.sell(30)).should_be("declined");
-        };
-    };
-    finish_tests();
+        expect(desk.sell(30)).should_be("declined");
+    }
 }</pre>
         <pre data-sample="files" class="sharp" hidden>mod app;
 
@@ -83,18 +80,15 @@ def write_diary(words: string) {
     new file("diary.txt").append_line("$year: $words");
 }
 
-def main() {
-    tests("diary") {
-        test("a line starts with the year") {
-            files := test_files();              // every file lives in memory
-            test_time(1764547200000);           // the time stands still
+tests "diary" {
+    test "a line starts with the year" {
+        files := test_files();              // every file lives in memory
+        test_time(1764547200000);           // the time stands still
 
-            write_diary("first snow");
+        write_diary("first snow");
 
-            expect(files.text("diary.txt")).should_be("2025: first snow\n");
-        };
-    };
-    finish_tests();
+        expect(files.text("diary.txt")).should_be("2025: first snow\n");
+    }
 }</pre>
         <pre data-sample="null" class="sharp" hidden>mod app;
 

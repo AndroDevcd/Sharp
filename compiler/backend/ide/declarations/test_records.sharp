@@ -1,0 +1,65 @@
+mod backend.ide.declarations;
+
+import (
+    std.io,
+    backend.ide.files,
+    backend.ide.output,
+    backend.ide.positions,
+    backend.types.program
+)
+
+/**
+ * THE GROUPS AND TESTS OF THE PROGRAM: every `tests "..." { }` and `test "..." { }` by its full name
+ *
+ *      tests "ui" { test "opens" { } }                     tests/ui.sharp
+ *      tests "ui.login" { tests "errors" { } }             tests/ui/login.sharp
+ *      test "adds up" { }                                  tests/basket.sharp (a loose test)
+ *
+ *      { "name": "ui",                   "kind": "group",  "file": 7, "at": [91, 95, 3, 7] }
+ *      { "name": "ui > opens",           "kind": "test",   "file": 7, "at": [...] }
+ *      { "name": "ui.login",             "kind": "group",  "file": 8, "at": [...] }
+ *      { "name": "ui.login.errors",      "kind": "nested", "file": 8, "at": [...] }
+ *      { "name": "basket",               "kind": "file",   "file": 5, "at": [...] }
+ *      { "name": "basket > adds up",     "kind": "test",   "file": 5, "at": [...] }
+ *
+ *      name    the full name: a group's parents and its own name joined by dots; a test's group,
+ *              ` > ` and its own name - what `-test-only` takes
+ *      kind    `group` (at the top of a file: the only kind another file's dotted name may name as
+ *              its parent), `nested` (inside a group), `file` (the group of a file's loose tests,
+ *              named after the file; its place is its first loose test), `test`
+ *      file, at  where the name stands (the string, its quotes included): [from, to, line, column]
+ *
+ * Only a build that collects tests (-ide does) has them, in the order of the files' paths and
+ * then of their places (sharp_program.test_places, backend/compiler/testing/test_names.sharp).
+ * A test whose name is made while the program runs (`test "adds $n"`, in a loop) is not listed.
+ * A library's tests are never collected, so none of the standard library's are here.
+ */
+def write_test_places(w: json_writer, job: declaration_job, prog: sharp_program) {
+    w.key(KEY_TESTS);
+    w.begin_array();
+    for(i : _int64 = 0; i < prog.test_places.size(); i++) {
+        w.line();
+        write_test_place(w, job, prog.test_places.at(i));
+    }
+    w.line();
+    w.end_array();
+}
+
+private def write_test_place(w: json_writer, job: declaration_job, found: test_place) {
+    file := job.files.of_unit(found.unit);
+    where : place = file.place_of_node(found.node);
+
+    w.begin_object();
+    w.key(KEY_NAME);  w.text(found.full);
+    w.key(KEY_KIND);  w.text(test_place_kind_word(found.kind));
+    w.key(KEY_FILE);  w.number(job.files.index_of(found.unit));
+    w.key(KEY_AT);  w.quad(where.from, where.to, where.line, where.column);
+    w.end_object();
+}
+
+private def test_place_kind_word(kind: _int64) : string {
+    if(kind == TEST_PLACE_NESTED) { return "nested"; }
+    if(kind == TEST_PLACE_FILE) { return "file"; }
+    if(kind == TEST_PLACE_TEST) { return "test"; }
+    return "group";
+}
