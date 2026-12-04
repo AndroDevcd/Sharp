@@ -503,11 +503,11 @@ Six programs of the [Benchmarks Game](benchmark/game), written the same plain si
 | C (gcc) | 1.3× |
 | Go | 1.3× |
 | JavaScript (Node) | 1.4× |
-| **Sharp `-O`** | **2.2×** |
+| **Sharp `-O`** | **1.8×** |
 | Lua (LuaJIT) | 2.3× |
 | Python (PyPy) | 2.6× |
 | C# (Mono) | 2.7× |
-| **Sharp** | **3.9×** |
+| **Sharp** | **3.4×** |
 | Lua | 15× |
 | PHP | 17× |
 

@@ -216,7 +216,8 @@ int main(int argc, const char* argv[]) {
     // function's busiest locals in CPU registers and writes them to the frame only at certain points,
     // so the frame is not right after every instruction. Read "FOR A DEBUGGER" in
     // runtime/jit/x64/x64_generator.cpp (the switch is homes_may_own_slots(); every place it matters
-    // is tagged [HOMES-OWN]) - and do the same for jit/arm.
+    // is tagged [HOMES-OWN], and register tracking, which the same switch turns off, [REG-TRACK]) -
+    // and do the same for jit/arm.
     c_options.jit = false;
     prompt_start_with(options);
     sdb_hold_when_loaded();

@@ -52,6 +52,8 @@ not know the language: what can be done now, or what behaves differently.
         * `bit_set` keeps 64 bits in each word instead of 30
         * `string_builder.find("text")` compiles with a text literal (it used to say two versions
           of `find` fit equally well)
+        * `std.reflect`: `functions()` of a class no longer lists the functions the optimizer
+          adds with `-O` (`move$rare`, `scale$value`)
 
     # The language
         * A list, or any generic class, of a type that may be null (`list<part?>`) now compiles
@@ -69,12 +71,31 @@ not know the language: what can be done now, or what behaves differently.
           fast in such a loop. A value that nothing reads is no longer computed even where it shares
           a place with one that is read, and a counting loop that does nothing - and provably ends -
           is not run at all
+        * Fixed (in 0.5.14 and 0.6.0, with `-O`): a store into an array of objects after a loop
+          over it - after a search loop that found nothing, after the index moved on one branch, in
+          an inner loop that moves the index - could write past the end of the array without an
+          exception. It raises `out_of_bounds_exception` again, as without `-O`
+        * With `-O`, a function whose loop or `throw` is only on a rare path - a list that grows
+          when it is full, a tape that grows when the position passes its end, a check that throws
+          on a bad argument - is split: the common path is copied into each caller like a small
+          function, and only the rare path is still a call. A call that takes the common path costs
+          nothing; one that takes the rare path costs the one call it always did. The Brainfuck
+          benchmark runs mandel.b in 21.5 s instead of 52.5 s. `-nfunction-splitting` turns it off
 
     # The virtual machine
         * The compiled machine code keeps a function's busiest local numbers in the processor's
           registers and writes them to memory only when something else may look at them (a call, an
           exception, the thread being switched). Programs run about 13% faster on average, number
           loops up to a third faster
+        * The compiled machine code remembers, within a run of instructions with no call or jump
+          into it, which object, field array and checked array element it already has in a
+          register, and does not load or check them again: `a[i] = a[i] + 1` checks `a` and `i`
+          once. The Brainfuck benchmark (bench.b) runs about 15% faster, nbody about 24%.
+          `SHARP_X64_REG_TRACK=0` turns it off; `SHARP_X64_REG_TRACK=check` checks every remembered
+          value against memory as it is used
+        * A stack trace names a function the optimizer made from one of the program's own (the
+          rare path of a split function, the twins of native returns) by the program's name for it:
+          `tape.move()`, not `tape.move$rare()`. Its file and lines were already the function's
 
     # Not compatible with 0.6.0
         * A class used as a map key or set element writes `override def hash_code() : _int64`.

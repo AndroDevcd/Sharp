@@ -1,0 +1,486 @@
+mod backend.optimizer.passes.calls;
+
+import (
+    std.io,
+    backend.types.declarations,
+    backend.finalizer.ir,
+    backend.finalizer.layout,
+    backend.optimizer.analysis
+)
+
+/**
+ * FUNCTION SPLITTING: the common part of a function is copied into its
+ * callers, the rare part stays a call
+ *
+ * Inlining (inline_calls.sharp) takes in only small functions without a loop
+ * and without a `throw`. Many functions are small and plain on the way almost
+ * every call takes, and only loop or throw on a way that is seldom taken:
+ *
+ *      def move(x: _int64) {
+ *          pos += x;
+ *          while(pos >= sizeof(cells)) { ... a bigger array, the cells copied over ... }
+ *      }
+ *
+ * `move` has a loop, so every `t.move(1)` is a whole call - for one addition
+ * and one comparison, nearly every time. Splitting cuts such a function in
+ * two (what LLVM calls partial inlining, and GCC function splitting):
+ *
+ *  - the RARE PART: the function again, entered where the seldom way begins -
+ *    a function of the program of its own (`move$rare`);
+ *  - the HOT PART: the rest, with the seldom way replaced by a call of the
+ *    rare part. It is small, so the inliner copies it into the callers:
+ *
+ *      the hot part (copied into each caller)      move$rare (a function: called)
+ *      ---------------------------------------     ---------------------------------------
+ *      get_field     %2, %0.pos                    jump L1
+ *      int_binary    add %2, %2, %1                L1: ... the loop's body ...
+ *      set_field     %0.pos, %2                    L3: get_field %3, %0.pos
+ *      L3: get_field %3, %0.pos                        ... the test; jump_if %5, L1
+ *          ... the test; jump_if %5, L9                return
+ *      return
+ *      L9: call move$rare(%0)
+ *      return
+ *
+ * A call that takes the common way now makes no call at all; one that takes
+ * the rare way makes one call, as it always did. So splitting never makes a
+ * call more. It needs no guess of which way is common beyond "a loop or a
+ * throw is the rare one", and where that guess is wrong the cost is what it
+ * was before (one call), only the callers are a little larger.
+ *
+ * The function itself is NOT changed. A virtual call, a call from a caller
+ * too large to take in more, a function value - they call it whole, as
+ * before. Only the inliner uses the hot part, in place of the whole body.
+ *
+ * WHERE A RARE PART BEGINS. Every loop (a jump back) and every `throw` must
+ * end up in a rare part: the hot part may have neither (the inliner's rules).
+ * For each, the cut is made at the closest block above it - its closest
+ * dominator (analysis/loops.sharp) - that
+ *
+ *  - is entered after a condition (`jump_if` / `jump_unless`, either way),
+ *    so that the common way can go past it; and
+ *  - needs nothing but the parameters and `self`: no other slot is live
+ *    there. The rare part is the function again, so the call hands it the
+ *    parameters as they are at that point - the same slots, the same values -
+ *    and the code from there runs exactly as it would have in the function.
+ *
+ * and again, until no loop or `throw` is left on the hot side. When there is
+ * no such block, or the hot part is still too large for the inliner, the
+ * function is left whole.
+ *
+ * WHICH FUNCTIONS: those the inliner does not take whole, made from a body
+ * (not a lambda, no `try`, no asm block, no `lock` on the hot side), that
+ * another function calls.
+ *
+ * WHAT CAN BE SEEN. An exception raised in a rare part has the rare part's
+ * frame in its stack trace, with the function's own file and lines (the rare
+ * part is its code); the VM shows the name without `$rare`
+ * (runtime/types/sharp_function.cpp, name_for_a_reader). So the trace reads
+ * as it does without -O, but for the caller's frame, which shows the line of
+ * the call - as with every inlined body. std.reflect does not list the rare
+ * parts (class_info.functions(): a name with `$` is the optimizer's).
+ *
+ *      C++ comparison: the C++ optimizer has no such pass. LLVM's
+ *      PartialInliner (lib/Transforms/IPO/PartialInlining.cpp) and GCC's
+ *      ipa-split do the same, from profile data or the same static guesses
+ *      (a block that loops or throws is cold).
+ */
+
+/** a function larger than this is not looked at (its analyses would cost more than they give) */
+const MAX_SPLIT_INSTRUCTIONS : _int64 = 600;
+
+/** what split_functions did */
+class split_result {
+    split : _int64 = 0;                             // functions that got a hot part
+    rare_parts := new list<function_layout>();      // the rare parts made: functions of the program, added behind the others
+    needs_locals : _int64 = 0;                      // left whole: the rare way needs a value that is not a parameter
+}
+
+/**
+ * Give every function of `chosen` that can be cut a hot part
+ * (function_layout.hot_part) and its rare parts. `kept` holds the analyses of
+ * `chosen`, in the same order. The rare parts are added to the program; the
+ * optimizer adds them to `chosen` (optimizer.sharp).
+ */
+def split_functions(layout: program_layout, chosen: list<function_layout>, kept: list<function_analyses>) : split_result {
+    result := new split_result();
+    called := called_by_others(layout, chosen);
+    count : _int64 = chosen.size();
+    for(c : _int64 = 0; c < count; c++) {
+        function := chosen.at(c);
+        if(function.address < 0 || called[function.address] == 0 || !may_be_split(function)) { continue; }
+        split_function(layout, function, kept.at(c), result);
+    }
+    return result;
+}
+
+/** per function address: 1 when a function of `chosen` other than itself calls it */
+def called_by_others(layout: program_layout, chosen: list<function_layout>) : _int64[] {
+    called := new _int64[layout.functions.size() + 1];
+    for(c : _int64 = 0; c < chosen.size(); c++) {
+        caller := chosen.at(c);
+        code : ir_function = caller.ir!!;
+        total : _int64 = code.instructions.size();
+        for(i : _int64 = 0; i < total; i++) {
+            made := code.instructions.at(i);
+            if(made.kind != IR_CALL || made.declaration == null) { continue; }
+            address : _int64 = made.declaration!!.address;
+            if(address >= 0 && address < sizeof(called) && address != caller.address) { called[address] = 1; }
+        }
+    }
+    return called;
+}
+
+/** a function the inliner does not take whole, which may be cut (the rules in the header) */
+def may_be_split(function: function_layout) : _int64 {
+    if(function.ir == null || function.hot_part != null) { return 0; }
+    if(function.made_from != MADE_FROM_BODY) { return 0; }
+    if(function.kind != FUNCTION_NORMAL && function.kind != FUNCTION_OPERATOR) { return 0; }
+    if(function.of.takes_record != 0 || function.of.closure != null || function.of.is_lambda == 1) { return 0; }
+    code : ir_function = function.ir!!;
+    if(code.tries.size() > 0 || !can_be_optimized(code)) { return 0; }
+    if(code.instructions.size() > MAX_SPLIT_INSTRUCTIONS) { return 0; }
+    return can_be_inlined(function) == 0;
+}
+
+/** cut one function (the rules in the header); nothing changes when it cannot be cut */
+def split_function(layout: program_layout, function: function_layout, analyses: function_analyses, result: split_result) {
+    code : ir_function = function.ir!!;
+    graph := analyses.graph();
+    blocks : _int64 = graph.blocks;
+    dominator := immediate_dominators(graph);
+    entries := rare_entries(graph, analyses.live(), analyses.parameters);
+    cut := new _int64[blocks + 1];                  // per block: 1 where a rare part begins
+
+    // ---- where the rare parts begin: cut above each loop and throw until the hot side has none
+    hot := hot_blocks(graph, cut);
+    for(round : _int64 = 0; round <= blocks; round++) {
+        found := what_must_be_rare(graph, hot);
+        if(found.locks == 1) { return; }
+        if(found.block < 0) { break; }
+        above : _int64 = closest_entry_above(dominator, entries, found.block);
+        if(above < 0 && found.jumps_from >= 0) { above = closest_entry_above(dominator, entries, found.jumps_from); }
+        if(above < 0) {
+            if(needs_more_than_parameters(dominator, entries, found.block)) { result.needs_locals++; }
+            return;
+        }
+        cut[above] = 1;
+        hot = hot_blocks(graph, cut);
+    }
+
+    // ---- the rare parts the hot side goes into (one inside another is never entered from the hot side)
+    rare_of := new _int64[blocks + 1];              // per block: the number of the rare part that begins there, else -1
+    for(b : _int64 = 0; b < blocks; b++) { rare_of[b] = 0 - 1; }
+    rare_count : _int64 = 0;
+    for(b : _int64 = 0; b < blocks; b++) {
+        if(cut[b] == 0 || !entered_from(graph, hot, b)) { continue; }
+        rare_of[b] = rare_count;
+        rare_count++;
+    }
+    if(rare_count == 0) { return; }
+
+    // ---- the hot part; it must be one the inliner takes, or nothing is made
+    calls := new list<ir_instruction>();            // per rare part: the call of it in the hot part
+    part := hot_part_code(function, graph, hot, rare_of, rare_count, analyses.parameters, calls);
+    if(part == null || can_be_taken_in(part!!) == 0) { return; }
+
+    // ---- the rare parts: functions of the program
+    for(b : _int64 = 0; b < blocks; b++) {
+        if(rare_of[b] < 0) { continue; }
+        name : string = function.name + "$$rare";
+        if(rare_of[b] > 0) { name = name + (rare_of[b] + 1); }
+        rare := add_copy_of_function(layout, function, name, function.of.result_type);
+        rare.ir = rare_part_code(code, graph, b, rare.full_name);
+        calls.at(rare_of[b]).declaration = rare.of;
+        result.rare_parts.add(rare);
+    }
+    function.hot_part = part;
+    result.split++;
+}
+
+/**
+ * Per block: 1 where a rare part may begin - it is entered after a condition
+ * and nothing but the first `parameters` slots (self and the parameters) is
+ * live there; 2 where it is entered after a condition but needs other slots
+ * too; 0 elsewhere.
+ */
+def rare_entries(graph: flow_graph, live: liveness, parameters: _int64) : _int64[] {
+    entries := new _int64[graph.blocks + 1];
+    live_here := new slot_set(live.slots);
+    for(b : _int64 = 1; b < graph.blocks; b++) {
+        if(!entered_after_a_condition(graph, b)) { continue; }
+        live_here.load(live.live_in, b * live.width);
+        entries[b] = 1;
+        for(s : _int64 = parameters; s < live.slots && entries[b] == 1; s++) {
+            if(live_here.has(s)) { entries[b] = 2; }
+        }
+    }
+    return entries;
+}
+
+/** is block b entered from a `jump_if` or `jump_unless` - by its jump, or by going on past it? */
+def entered_after_a_condition(graph: flow_graph, b: _int64) : _int64 {
+    for(p : _int64 = graph.first_predecessor[b]; p < graph.first_predecessor[b + 1]; p++) {
+        from : _int64 = graph.predecessors[p];
+        last := graph.code.instructions.at(graph.ends[from] - 1);
+        if(last.kind == IR_JUMP_IF || last.kind == IR_JUMP_UNLESS) { return 1; }
+    }
+    return 0;
+}
+
+/** the closest block that dominates `b` (b itself first) where a rare part may begin; -1 when there is none */
+def closest_entry_above(dominator: _int64[], entries: _int64[], b: _int64) : _int64 {
+    above : _int64 = b;
+    while(above > 0) {
+        if(entries[above] == 1) { return above; }
+        above = dominator[above];
+    }
+    return 0 - 1;
+}
+
+/** is there a block above `b` where a rare part could have begun, had it needed only the parameters? */
+def needs_more_than_parameters(dominator: _int64[], entries: _int64[], b: _int64) : _int64 {
+    above : _int64 = b;
+    while(above > 0) {
+        if(entries[above] == 2) { return 1; }
+        above = dominator[above];
+    }
+    return 0;
+}
+
+/** per block: 1 for the blocks the entry reaches without going into a block that is `cut` */
+def hot_blocks(graph: flow_graph, cut: _int64[]) : _int64[] {
+    hot := new _int64[graph.blocks + 1];
+    work := new number_list();
+    if(graph.blocks > 0) { hot[0] = 1; work.add(0); }
+    while(work.count > 0) {
+        b : _int64 = work.pop_last();
+        for(e : _int64 = 0; e < 2; e++) {
+            next : _int64 = graph.successor(b, e);
+            if(next >= 0 && hot[next] == 0 && cut[next] == 0) {
+                hot[next] = 1;
+                work.add(next);
+            }
+        }
+    }
+    return hot;
+}
+
+/** does a block of the hot side go into block b (by a jump, or by going on)? */
+def entered_from(graph: flow_graph, hot: _int64[], b: _int64) : _int64 {
+    for(p : _int64 = graph.first_predecessor[b]; p < graph.first_predecessor[b + 1]; p++) {
+        if(hot[graph.predecessors[p]] == 1) { return 1; }
+    }
+    return 0;
+}
+
+/** what what_must_be_rare found on the hot side */
+class rare_need {
+    block : _int64 = 0 - 1;         // a block that must go into a rare part (a loop's target, a throw); -1: none
+    jumps_from : _int64 = 0 - 1;    // for a loop: the block that jumps back to it (the other place a cut can go)
+    locks : _int64 = 0;             // 1: the hot side locks something - the function is left whole
+}
+
+/** the first loop or `throw` left on the hot side (a `lock`, and splitting gives up: a lock is no rare way) */
+def what_must_be_rare(graph: flow_graph, hot: _int64[]) : rare_need {
+    found := new rare_need();
+    code := graph.code;
+    for(b : _int64 = 0; b < graph.blocks; b++) {
+        if(hot[b] == 0) { continue; }
+        for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
+            kind : _int64 = code.instructions.at(i).kind;
+            if(kind == IR_LOCK || kind == IR_UNLOCK || kind == IR_ASM) {
+                found.locks = 1;
+                return found;
+            }
+            if(kind == IR_THROW && found.block < 0) { found.block = b; }
+        }
+        if(found.block >= 0) { return found; }
+        // a jump back to a block of the hot side: a loop (the inliner's rule is the same: no jump back)
+        last := code.instructions.at(graph.ends[b] - 1);
+        if(is_jump(last)) {
+            to : _int64 = graph.block_of_label[last.number];
+            if(to >= 0 && to <= b && hot[to] == 1) {
+                found.block = to;
+                found.jumps_from = b;
+                return found;
+            }
+        }
+    }
+    return found;
+}
+
+/** may the inliner take this body in (inline_calls.sharp: the size, the slots, no loop, no throw)? */
+def can_be_taken_in(body: ir_function) : _int64 {
+    if(body.slot_count() > MAX_INLINED_SLOTS || body.tries.size() > 0) { return 0; }
+    return is_small_body(body);
+}
+
+/**
+ * The hot part: the blocks of the hot side in their order, with every way
+ * into a rare part going to a call of it instead (`rare_of`: per block, the
+ * number of the rare part that begins there, else -1). It has only the slots
+ * it uses - the parameters first, where the inliner hands in the arguments.
+ * The calls of the rare parts are added to `calls`, one per rare part, to be
+ * given their function once it is made. Null when the function's result
+ * slot cannot be told.
+ */
+def hot_part_code(function: function_layout, graph: flow_graph, hot: _int64[], rare_of: _int64[], rare_count: _int64,
+                  parameters: _int64, calls: list<ir_instruction>) : ir_function? {
+    code : ir_function = function.ir!!;
+    part := new ir_function(code.name);
+    renumbered := new _int64[code.slot_count() + 1];       // per slot of the function: its slot in the hot part, -1 none yet
+    for(s : _int64 = 0; s < code.slot_count(); s++) { renumbered[s] = 0 - 1; }
+    for(s : _int64 = 0; s < parameters; s++) {
+        renumbered[s] = s;
+        part.slot_kinds.add(code.slot_kinds.at(s));
+    }
+    part.fixed_slots = parameters;
+    first_call_label : _int64 = code.label_count;
+    part.label_count = code.label_count + rare_count;
+
+    // ---- the hot blocks, in their order
+    for(b : _int64 = 0; b < graph.blocks; b++) {
+        if(hot[b] == 0) { continue; }
+        for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
+            copied := copy_of_instruction(code.instructions.at(i));
+            give_slots_of_part(copied, code, part, renumbered);
+            if(is_jump(copied)) {
+                to : _int64 = graph.block_of_label[copied.number];
+                if(to >= 0 && rare_of[to] >= 0) { copied.number = first_call_label + rare_of[to]; }
+            }
+            part.instructions.add(copied);
+        }
+        // going on into a rare part: a jump to its call instead
+        next : _int64 = graph.falls_to[b];
+        if(next >= 0 && rare_of[next] >= 0) {
+            jump := new ir_instruction(IR_JUMP);
+            jump.number = first_call_label + rare_of[next];
+            part.instructions.add(jump);
+        }
+    }
+
+    // ---- per rare part: its call, and the return of what it gives back
+    result_slot : _int64 = 0 - 1;
+    if(function.returns_value() == 1) {
+        kind : _int64 = result_kind(code);
+        if(kind < 0) { return null; }
+        result_slot = part.slot_kinds.count;
+        part.slot_kinds.add(kind);
+    }
+    for(k : _int64 = 0; k < rare_count; k++) {
+        label := new ir_instruction(IR_LABEL);
+        label.number = first_call_label + k;
+        part.instructions.add(label);
+        call := new ir_instruction(IR_CALL);
+        call.number = CALL_HOW_DIRECT;
+        call.target = result_slot;
+        arguments := new number_list();
+        for(s : _int64 = 0; s < parameters; s++) { arguments.add(s); }
+        call.arguments = arguments;
+        part.instructions.add(call);
+        calls.add(call);
+        if(result_slot >= 0) {
+            back := new ir_instruction(IR_RETURN_VALUE);
+            back.first = result_slot;
+            back.number = NARROW_NONE;          // the rare part narrowed the value as it returned it
+            part.instructions.add(back);
+        } else {
+            part.instructions.add(new ir_instruction(IR_RETURN));
+        }
+    }
+    return part;
+}
+
+/** the slots an instruction copied into the hot part names: the hot part's own (made as they are first met) */
+def give_slots_of_part(made: ir_instruction, code: ir_function, part: ir_function, renumbered: _int64[]) {
+    k : _int64 = 0;
+    read : _int64 = slot_read(made, 0);
+    while(read >= 0) {
+        replace_slot_read(made, k, slot_of_part(read, code, part, renumbered));
+        k++;
+        read = slot_read(made, k);
+    }
+    written : _int64 = slot_written(made);
+    if(written >= 0) { made.target = slot_of_part(written, code, part, renumbered); }
+}
+
+/** the hot part's slot for the function's slot `slot` (a new one of the same kind the first time) */
+def slot_of_part(slot: _int64, code: ir_function, part: ir_function, renumbered: _int64[]) : _int64 {
+    if(renumbered[slot] < 0) {
+        renumbered[slot] = part.slot_kinds.count;
+        part.slot_kinds.add(code.slot_kinds.at(slot));
+    }
+    return renumbered[slot];
+}
+
+/** the kind of slot the function returns its value in (that of its `return_value`s); -1 when it has none */
+def result_kind(code: ir_function) : _int64 {
+    total : _int64 = code.instructions.size();
+    for(i : _int64 = 0; i < total; i++) {
+        made := code.instructions.at(i);
+        if(made.kind == IR_RETURN_VALUE && made.first >= 0) { return code.slot_kinds.at(made.first); }
+    }
+    return 0 - 1;
+}
+
+/**
+ * A rare part: the whole function again, entered at block `entry` - a jump
+ * there comes first, and the passes remove what can no longer be reached
+ * (removal/unreachable_code.sharp). Nothing but the parameters is live at
+ * `entry`, and the hot part hands them in, so the code from there runs as it
+ * would have in the function itself. The source line in force where the
+ * block begins is said again there: the lines above it are removed with
+ * the code they belonged to.
+ */
+def rare_part_code(code: ir_function, graph: flow_graph, entry: _int64, name: string) : ir_function {
+    part := new ir_function(name);
+    part.slot_kinds.add_all(code.slot_kinds);
+    part.fixed_slots = code.fixed_slots;
+    part.label_count = code.label_count;
+    start : _int64 = graph.starts[entry];
+    begins_with_label : _int64 = 0;
+    entry_label : _int64 = 0;
+    if(code.instructions.at(start).kind == IR_LABEL) {
+        begins_with_label = 1;
+        entry_label = code.instructions.at(start).number;
+    } else {
+        entry_label = part.label_count;
+        part.label_count++;
+    }
+    line : _int64 = line_before(code, start);
+
+    jump := new ir_instruction(IR_JUMP);
+    jump.number = entry_label;
+    part.instructions.add(jump);
+    total : _int64 = code.instructions.size();
+    for(i : _int64 = 0; i < total; i++) {
+        if(i == start && begins_with_label == 0) {
+            label := new ir_instruction(IR_LABEL);
+            label.number = entry_label;
+            part.instructions.add(label);
+            if(line >= 0 && code.instructions.at(i).kind != IR_LINE) { part.instructions.add(line_mark(line)); }
+        }
+        part.instructions.add(copy_of_instruction(code.instructions.at(i)));
+        if(i == start && begins_with_label == 1 && line >= 0
+           && (i + 1 >= total || code.instructions.at(i + 1).kind != IR_LINE)) {
+            part.instructions.add(line_mark(line));
+        }
+    }
+    return part;
+}
+
+/** the source line the instructions before `at` are on (the last `line` mark before it); -1 when there is none */
+def line_before(code: ir_function, at: _int64) : _int64 {
+    for(i : _int64 = at - 1; i >= 0; i--) {
+        made := code.instructions.at(i);
+        if(made.kind == IR_LINE) { return made.number; }
+    }
+    return 0 - 1;
+}
+
+/** a `line` mark */
+def line_mark(line: _int64) : ir_instruction {
+    mark := new ir_instruction(IR_LINE);
+    mark.number = line;
+    return mark;
+}

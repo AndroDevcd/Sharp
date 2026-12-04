@@ -41,11 +41,18 @@ void init_struct(sharp_function *sf) {
 
 // The name of a function as a reader knows it. A function written outside any class belongs to its
 // module's hidden class: `main#__srt_global.main` is `main#main` to whoever wrote it.
+// A name as the reader wrote it: without the class global functions live in, and without what the
+// optimizer adds to the name of a function it made from one of theirs - `move$rare` (the rare part
+// of a split function), `scale$value`, `operator+$append` (twins) - which runs their code, on their
+// lines. (A name the program writes cannot hold a `$`.)
 static string name_for_a_reader(const string &fullName) {
     static const string hidden = "__srt_global.";
     string name = fullName;
     size_t at = name.find(hidden);
     if(at != string::npos) name.erase(at, hidden.size());
+    size_t lastDot = name.rfind('.');
+    size_t made = name.find('$', lastDot == string::npos ? 0 : lastDot);
+    if(made != string::npos) name.erase(made);
     return name;
 }
 

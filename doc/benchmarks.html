@@ -9,21 +9,28 @@
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 <style>
   /* the site's colours (tools/site/site.css): Sharp in the accent, the other languages in a neutral grey */
+  /* (each published release has a colour of its own, kept in the data: --release-<version>) */
   :root { --page: #F6F8F9; --surface: #FFFFFF; --ink: #1B1E22; --ink2: #56616B; --muted: #7A858E; --grid: #DDE4E8; --axis: #CDD6DB;
-          --other: #8A959E; --sharp: #007999; --before: #0E7A4B; }
+          --other: #8A959E; --sharp: #007999; --before: #0E7A4B; --release-0-5-14: #6250d6; --release-0-6-0: #eb6834; --release-0-2-9: #e87ba4; }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) { --page: #14171A; --surface: #1B1E22; --ink: #EEF1F3; --ink2: #9BA6AF; --muted: #7F8A93; --grid: #2F353C; --axis: #3A414A;
-            --other: #7F8A93; --sharp: #00D4E6; --before: #4FD39A; color-scheme: dark; }
+            --other: #7F8A93; --sharp: #00D4E6; --before: #4FD39A; --release-0-5-14: #9085e9; --release-0-6-0: #d95926; --release-0-2-9: #d55181; color-scheme: dark; }
   }
   :root[data-theme="dark"] { --page: #14171A; --surface: #1B1E22; --ink: #EEF1F3; --ink2: #9BA6AF; --muted: #7F8A93; --grid: #2F353C; --axis: #3A414A;
-          --other: #7F8A93; --sharp: #00D4E6; --before: #4FD39A; color-scheme: dark; }
+          --other: #7F8A93; --sharp: #00D4E6; --before: #4FD39A; --release-0-5-14: #9085e9; --release-0-6-0: #d95926; --release-0-2-9: #d55181; color-scheme: dark; }
   body { margin: 0; padding: 24px 16px 48px; background: var(--page); color: var(--ink); font: 15px/1.5 "Space Grotesk", "Segoe UI", system-ui, sans-serif; }
   main { max-width: 1180px; margin: 0 auto; }
   h1 { font-size: 22px; margin: 0 0 4px; }
   p { color: var(--ink2); margin: 0 0 12px; max-width: 78ch; }
   .card { background: var(--surface); border: 1px solid var(--grid); padding: 16px; overflow-x: auto; position: relative; }
-  .legend { display: flex; gap: 18px; color: var(--ink2); font-size: 13px; margin-bottom: 4px; }
+  .bar-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+  .legend { display: flex; gap: 18px; color: var(--ink2); font-size: 13px; flex-wrap: wrap; }
   .legend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
+  .legend span[hidden] { display: none; }
+  .toggle { font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); padding: 4px 12px; cursor: pointer; }
+  .toggle:hover { border-color: var(--sharp); }
+  .toggle:focus-visible { outline: 2px solid var(--sharp); outline-offset: 2px; }
+  .toggle[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
   svg { display: block; max-width: none; }
   .grid { stroke: var(--grid); stroke-width: 1; }
   .axis { fill: var(--muted); font-size: 12px; }
@@ -43,6 +50,9 @@
   small { display: block; color: var(--muted); font-size: 11.5px; font-weight: 400; }
   tr.sharp th { box-shadow: inset 3px 0 0 var(--sharp); }
   tr.before th { box-shadow: inset 3px 0 0 var(--before); }
+  tr.release th { box-shadow: inset 3px 0 0 var(--mark); }
+  tr.release th, tr.release td { color: var(--ink); }
+  tr.release td small { color: var(--muted); }
   h2 { font-size: 16px; margin: 28px 0 8px; }
 </style>
 </head>
@@ -52,25 +62,26 @@
   <p>Six programs of the Benchmarks Game, written the same plain single-threaded way in every language. For each test the
      fastest program is 1×. A box holds the middle half of a language's six results, the line in it is the median, the whiskers
      reach its best and worst test, and every dot is one test. The number under a name is the geometric mean. The scale is logarithmic.</p>
-  <p>2026-11-23 · AMD Ryzen 7 9700X 8-Core Processor, 16 threads, 15 GB, Linux 6.18.58.1-microsoft-standard-WSL2 · sizes: full · best of 1 run(s)</p>
+  <p>2026-11-23 (Sharp and C measured again on 2026-12-03) · AMD Ryzen 7 9700X 8-Core Processor, 16 threads, 15 GB, Linux 6.18.58.1-microsoft-standard-WSL2 · sizes: full · best of 1 run(s)</p>
+  <p>Every Sharp program here is built with -O.</p><p>The releases (0.2.9, 0.5.14, 0.6.0) are placed by their own measurement: each was run from its release zip with C in the same run (benchmark/history, at the sizes kept there), and here it takes as many times the time of C as it took there. Its seconds in the table are that, marked ~. The current build is measured here, at these sizes.</p>
   <div class="card">
-    <div class="legend"><span><i style="background: var(--sharp)"></i>Sharp</span><span><i style="background: var(--other)"></i>the other languages</span></div>
-    <svg viewBox="0 0 896 460" width="896" role="img" aria-label="How many times slower each language is than the fastest program, per test">
-<line class="grid" x1="60" x2="886" y1="368.0" y2="368.0"/>
+    <div class="bar-row"><div class="legend"><span><i style="background: var(--sharp)"></i>Sharp, the current build</span><span class=""><i style="background: var(--release-0-6-0)"></i>Sharp 0.6.0</span><span class=""><i style="background: var(--release-0-5-14)"></i>Sharp 0.5.14</span><span class="hidden-release" hidden><i style="background: var(--release-0-2-9)"></i>Sharp 0.2.9</span><span><i style="background: var(--other)"></i>the other languages</span></div><button type="button" class="toggle" id="show-hidden" aria-pressed="false" data-names="0.2.9">Show 0.2.9</button></div>
+    <div class="chart-shown"><svg viewBox="0 0 964 460" width="964" role="img" aria-label="How many times slower each language is than the fastest program, per test">
+<line class="grid" x1="60" x2="954" y1="368.0" y2="368.0"/>
 <text class="axis" x="52" y="372.0" text-anchor="end">1×</text>
-<line class="grid" x1="60" x2="886" y1="306.3" y2="306.3"/>
+<line class="grid" x1="60" x2="954" y1="306.3" y2="306.3"/>
 <text class="axis" x="52" y="310.3" text-anchor="end">2×</text>
-<line class="grid" x1="60" x2="886" y1="270.3" y2="270.3"/>
+<line class="grid" x1="60" x2="954" y1="270.3" y2="270.3"/>
 <text class="axis" x="52" y="274.3" text-anchor="end">3×</text>
-<line class="grid" x1="60" x2="886" y1="224.8" y2="224.8"/>
+<line class="grid" x1="60" x2="954" y1="224.8" y2="224.8"/>
 <text class="axis" x="52" y="228.8" text-anchor="end">5×</text>
-<line class="grid" x1="60" x2="886" y1="163.2" y2="163.2"/>
+<line class="grid" x1="60" x2="954" y1="163.2" y2="163.2"/>
 <text class="axis" x="52" y="167.2" text-anchor="end">10×</text>
-<line class="grid" x1="60" x2="886" y1="101.5" y2="101.5"/>
+<line class="grid" x1="60" x2="954" y1="101.5" y2="101.5"/>
 <text class="axis" x="52" y="105.5" text-anchor="end">20×</text>
-<line class="grid" x1="60" x2="886" y1="65.4" y2="65.4"/>
+<line class="grid" x1="60" x2="954" y1="65.4" y2="65.4"/>
 <text class="axis" x="52" y="69.4" text-anchor="end">30×</text>
-<line class="grid" x1="60" x2="886" y1="20.0" y2="20.0"/>
+<line class="grid" x1="60" x2="954" y1="20.0" y2="20.0"/>
 <text class="axis" x="52" y="24.0" text-anchor="end">50×</text>
 <g class="other">
 <line class="whisker" x1="100" x2="100" y1="352.6" y2="368.0"/>
@@ -103,17 +114,17 @@
 <text class="name" x="168" y="388" text-anchor="middle">Rust</text>
 <text class="axis" x="168" y="420" text-anchor="middle">1.1×</text>
 <g class="other">
-<line class="whisker" x1="236" x2="236" y1="272.8" y2="366.2"/>
-<line class="whisker" x1="228" x2="244" y1="272.8" y2="272.8"/>
-<line class="whisker" x1="228" x2="244" y1="366.2" y2="366.2"/>
-<rect class="box" x="218" y="353.0" width="36" height="12.9" rx="3"/>
-<line class="median" x1="218" x2="254" y1="365.3" y2="365.3"/>
-<circle class="dot" cx="236" cy="366.2" r="4" data-tip="C (gcc) · nbody: 1.96 s, 1.0× the fastest, 1 MB"/>
-<circle class="dot" cx="236" cy="365.1" r="4" data-tip="C (gcc) · spectralnorm: 0.94 s, 1.0× the fastest, 2 MB"/>
-<circle class="dot" cx="236" cy="349.3" r="4" data-tip="C (gcc) · fannkuchredux: 25.10 s, 1.2× the fastest, 1 MB"/>
-<circle class="dot" cx="236" cy="272.8" r="4" data-tip="C (gcc) · binarytrees: 7.35 s, 2.9× the fastest, 257 MB"/>
-<circle class="dot" cx="236" cy="365.5" r="4" data-tip="C (gcc) · mandelbrot: 9.86 s, 1.0× the fastest, 1 MB"/>
-<circle class="dot" cx="236" cy="366.0" r="4" data-tip="C (gcc) · fasta: 2.28 s, 1.0× the fastest, 1 MB"/>
+<line class="whisker" x1="236" x2="236" y1="273.4" y2="365.6"/>
+<line class="whisker" x1="228" x2="244" y1="273.4" y2="273.4"/>
+<line class="whisker" x1="228" x2="244" y1="365.6" y2="365.6"/>
+<rect class="box" x="218" y="352.8" width="36" height="11.0" rx="3"/>
+<line class="median" x1="218" x2="254" y1="361.3" y2="361.3"/>
+<circle class="dot" cx="236" cy="360.0" r="4" data-tip="C (gcc) · nbody: 2.10 s, 1.1× the fastest, 1 MB"/>
+<circle class="dot" cx="236" cy="364.2" r="4" data-tip="C (gcc) · spectralnorm: 0.95 s, 1.0× the fastest, 2 MB"/>
+<circle class="dot" cx="236" cy="350.5" r="4" data-tip="C (gcc) · fannkuchredux: 24.78 s, 1.2× the fastest, 1 MB"/>
+<circle class="dot" cx="236" cy="273.4" r="4" data-tip="C (gcc) · binarytrees: 7.30 s, 2.9× the fastest, 257 MB"/>
+<circle class="dot" cx="236" cy="362.5" r="4" data-tip="C (gcc) · mandelbrot: 10.20 s, 1.1× the fastest, 1 MB"/>
+<circle class="dot" cx="236" cy="365.6" r="4" data-tip="C (gcc) · fasta: 2.29 s, 1.0× the fastest, 1 MB"/>
 </g>
 <text class="name" x="236" y="388" text-anchor="middle">C</text>
 <text class="name" x="236" y="402" text-anchor="middle">(gcc)</text>
@@ -150,20 +161,20 @@
 <text class="name" x="372" y="402" text-anchor="middle">(Node)</text>
 <text class="axis" x="372" y="420" text-anchor="middle">1.4×</text>
 <g class="sharp">
-<line class="whisker" x1="440" x2="440" y1="215.3" y2="347.1"/>
-<line class="whisker" x1="432" x2="448" y1="215.3" y2="215.3"/>
-<line class="whisker" x1="432" x2="448" y1="347.1" y2="347.1"/>
-<rect class="box" x="422" y="270.8" width="36" height="69.4" rx="3"/>
-<line class="median" x1="422" x2="458" y1="305.6" y2="305.6"/>
-<circle class="dot" cx="440" cy="265.3" r="4" data-tip="Sharp -O · nbody: 6.09 s, 3.2× the fastest, 7 MB"/>
-<circle class="dot" cx="440" cy="289.9" r="4" data-tip="Sharp -O · spectralnorm: 2.19 s, 2.4× the fastest, 7 MB"/>
-<circle class="dot" cx="440" cy="324.6" r="4" data-tip="Sharp -O · fannkuchredux: 33.13 s, 1.6× the fastest, 7 MB"/>
-<circle class="dot" cx="440" cy="215.3" r="4" data-tip="Sharp -O · binarytrees: 14.03 s, 5.6× the fastest, 1132 MB"/>
-<circle class="dot" cx="440" cy="347.1" r="4" data-tip="Sharp -O · mandelbrot: 12.13 s, 1.3× the fastest, 7 MB"/>
-<circle class="dot" cx="440" cy="346.2" r="4" data-tip="Sharp -O · fasta: 2.85 s, 1.3× the fastest, 8 MB"/>
+<line class="whisker" x1="440" x2="440" y1="203.5" y2="360.5"/>
+<line class="whisker" x1="432" x2="448" y1="203.5" y2="203.5"/>
+<line class="whisker" x1="432" x2="448" y1="360.5" y2="360.5"/>
+<rect class="box" x="422" y="319.0" width="36" height="31.0" rx="3"/>
+<line class="median" x1="422" x2="458" y1="339.3" y2="339.3"/>
+<circle class="dot" cx="440" cy="360.5" r="4" data-tip="Sharp · nbody: 2.09 s, 1.1× the fastest, 7 MB"/>
+<circle class="dot" cx="440" cy="314.5" r="4" data-tip="Sharp · spectralnorm: 1.66 s, 1.8× the fastest, 8 MB"/>
+<circle class="dot" cx="440" cy="333.7" r="4" data-tip="Sharp · fannkuchredux: 29.91 s, 1.5× the fastest, 8 MB"/>
+<circle class="dot" cx="440" cy="203.5" r="4" data-tip="Sharp · binarytrees: 16.01 s, 6.4× the fastest, 1098 MB"/>
+<circle class="dot" cx="440" cy="351.6" r="4" data-tip="Sharp · mandelbrot: 11.53 s, 1.2× the fastest, 7 MB"/>
+<circle class="dot" cx="440" cy="345.2" r="4" data-tip="Sharp · fasta: 2.88 s, 1.3× the fastest, 8 MB"/>
 </g>
-<text class="name strong" x="440" y="388" text-anchor="middle">Sharp -O</text>
-<text class="axis" x="440" y="420" text-anchor="middle">2.2×</text>
+<text class="name strong" x="440" y="388" text-anchor="middle">Sharp</text>
+<text class="axis" x="440" y="420" text-anchor="middle">1.8×</text>
 <g class="other">
 <line class="whisker" x1="508" x2="508" y1="163.5" y2="364.2"/>
 <line class="whisker" x1="500" x2="516" y1="163.5" y2="163.5"/>
@@ -180,84 +191,341 @@
 <text class="name" x="508" y="388" text-anchor="middle">Lua</text>
 <text class="name" x="508" y="402" text-anchor="middle">(LuaJIT)</text>
 <text class="axis" x="508" y="420" text-anchor="middle">2.3×</text>
-<g class="other">
-<line class="whisker" x1="576" x2="576" y1="162.9" y2="340.5"/>
-<line class="whisker" x1="568" x2="584" y1="162.9" y2="162.9"/>
-<line class="whisker" x1="568" x2="584" y1="340.5" y2="340.5"/>
-<rect class="box" x="558" y="279.8" width="36" height="37.9" rx="3"/>
-<line class="median" x1="558" x2="594" y1="296.2" y2="296.2"/>
-<circle class="dot" cx="576" cy="278.3" r="4" data-tip="Python (PyPy) · nbody: 5.26 s, 2.7× the fastest, 67 MB"/>
-<circle class="dot" cx="576" cy="340.5" r="4" data-tip="Python (PyPy) · spectralnorm: 1.24 s, 1.4× the fastest, 62 MB"/>
-<circle class="dot" cx="576" cy="310.1" r="4" data-tip="Python (PyPy) · fannkuchredux: 39.03 s, 1.9× the fastest, 67 MB"/>
-<circle class="dot" cx="576" cy="162.9" r="4" data-tip="Python (PyPy) · binarytrees: 25.28 s, 10× the fastest, 733 MB"/>
-<circle class="dot" cx="576" cy="284.1" r="4" data-tip="Python (PyPy) · mandelbrot: 24.62 s, 2.6× the fastest, 67 MB"/>
-<circle class="dot" cx="576" cy="320.4" r="4" data-tip="Python (PyPy) · fasta: 3.81 s, 1.7× the fastest, 65 MB"/>
+<g class="release" style="color: var(--release-0-5-14); --mark: var(--release-0-5-14)">
+<line class="whisker" x1="576" x2="576" y1="193.8" y2="345.1"/>
+<line class="whisker" x1="568" x2="584" y1="193.8" y2="193.8"/>
+<line class="whisker" x1="568" x2="584" y1="345.1" y2="345.1"/>
+<rect class="box" x="558" y="270.9" width="36" height="68.3" rx="3"/>
+<line class="median" x1="558" x2="594" y1="306.9" y2="306.9"/>
+<circle class="dot" cx="576" cy="264.9" r="4" data-tip="Sharp (0.5.14) · nbody: 2.9× C in its own run (2026-12-02: 2.01 s, C 0.69 s, at 18000000) - here about 6.12 s, 3.2× the fastest"/>
+<circle class="dot" cx="576" cy="291.8" r="4" data-tip="Sharp (0.5.14) · spectralnorm: 2.3× C in its own run (2026-12-02: 2.03 s, C 0.90 s, at 5500) - here about 2.14 s, 2.4× the fastest"/>
+<circle class="dot" cx="576" cy="325.1" r="4" data-tip="Sharp (0.5.14) · fannkuchredux: 1.3× C in its own run (2026-12-02: 2.50 s, C 1.88 s, at 11) - here about 32.95 s, 1.6× the fastest"/>
+<circle class="dot" cx="576" cy="193.8" r="4" data-tip="Sharp (0.5.14) · binarytrees: 2.4× C in its own run (2026-12-02: 2.52 s, C 1.03 s, at 19) - here about 17.86 s, 7.1× the fastest"/>
+<circle class="dot" cx="576" cy="344.4" r="4" data-tip="Sharp (0.5.14) · mandelbrot: 1.2× C in its own run (2026-12-02: 2.01 s, C 1.64 s, at 6560) - here about 12.50 s, 1.3× the fastest"/>
+<circle class="dot" cx="576" cy="345.1" r="4" data-tip="Sharp (0.5.14) · fasta: 1.3× C in its own run (2026-12-02: 1.99 s, C 1.58 s, at 18000000) - here about 2.88 s, 1.3× the fastest"/>
 </g>
-<text class="name" x="576" y="388" text-anchor="middle">Python</text>
-<text class="name" x="576" y="402" text-anchor="middle">(PyPy)</text>
-<text class="axis" x="576" y="420" text-anchor="middle">2.6×</text>
-<g class="other">
-<line class="whisker" x1="644" x2="644" y1="219.3" y2="360.0"/>
-<line class="whisker" x1="636" x2="652" y1="219.3" y2="219.3"/>
-<line class="whisker" x1="636" x2="652" y1="360.0" y2="360.0"/>
-<rect class="box" x="626" y="253.5" width="36" height="52.4" rx="3"/>
-<line class="median" x1="626" x2="662" y1="262.7" y2="262.7"/>
-<circle class="dot" cx="644" cy="253.3" r="4" data-tip="C# (Mono) · nbody: 6.97 s, 3.6× the fastest, 17 MB"/>
-<circle class="dot" cx="644" cy="219.3" r="4" data-tip="C# (Mono) · spectralnorm: 4.84 s, 5.3× the fastest, 17 MB"/>
-<circle class="dot" cx="644" cy="320.5" r="4" data-tip="C# (Mono) · fannkuchredux: 34.73 s, 1.7× the fastest, 16 MB"/>
-<circle class="dot" cx="644" cy="253.9" r="4" data-tip="C# (Mono) · binarytrees: 9.09 s, 3.6× the fastest, 418 MB"/>
-<circle class="dot" cx="644" cy="272.6" r="4" data-tip="C# (Mono) · mandelbrot: 28.03 s, 2.9× the fastest, 16 MB"/>
-<circle class="dot" cx="644" cy="360.0" r="4" data-tip="C# (Mono) · fasta: 2.44 s, 1.1× the fastest, 16 MB"/>
+<text class="name strong" x="576" y="388" text-anchor="middle">Sharp</text>
+<text class="name strong" x="576" y="402" text-anchor="middle">(0.5.14)</text>
+<text class="axis" x="576" y="420" text-anchor="middle">2.3×</text>
+<g class="release" style="color: var(--release-0-6-0); --mark: var(--release-0-6-0)">
+<line class="whisker" x1="644" x2="644" y1="190.9" y2="343.9"/>
+<line class="whisker" x1="636" x2="652" y1="190.9" y2="190.9"/>
+<line class="whisker" x1="636" x2="652" y1="343.9" y2="343.9"/>
+<rect class="box" x="626" y="271.6" width="36" height="65.5" rx="3"/>
+<line class="median" x1="626" x2="662" y1="306.7" y2="306.7"/>
+<circle class="dot" cx="644" cy="265.7" r="4" data-tip="Sharp (0.6.0) · nbody: 2.9× C in its own run (2026-12-02: 2.05 s, C 0.71 s, at 18000000) - here about 6.06 s, 3.2× the fastest"/>
+<circle class="dot" cx="644" cy="292.3" r="4" data-tip="Sharp (0.6.0) · spectralnorm: 2.2× C in its own run (2026-12-02: 2.02 s, C 0.90 s, at 5500) - here about 2.13 s, 2.3× the fastest"/>
+<circle class="dot" cx="644" cy="324.1" r="4" data-tip="Sharp (0.6.0) · fannkuchredux: 1.3× C in its own run (2026-12-02: 2.53 s, C 1.88 s, at 11) - here about 33.35 s, 1.6× the fastest"/>
+<circle class="dot" cx="644" cy="190.9" r="4" data-tip="Sharp (0.6.0) · binarytrees: 2.5× C in its own run (2026-12-02: 2.63 s, C 1.04 s, at 19) - here about 18.46 s, 7.3× the fastest"/>
+<circle class="dot" cx="644" cy="341.9" r="4" data-tip="Sharp (0.6.0) · mandelbrot: 1.3× C in its own run (2026-12-02: 2.03 s, C 1.61 s, at 6560) - here about 12.86 s, 1.3× the fastest"/>
+<circle class="dot" cx="644" cy="343.9" r="4" data-tip="Sharp (0.6.0) · fasta: 1.3× C in its own run (2026-12-02: 2.03 s, C 1.59 s, at 18000000) - here about 2.92 s, 1.3× the fastest"/>
 </g>
-<text class="name" x="644" y="388" text-anchor="middle">C#</text>
-<text class="name" x="644" y="402" text-anchor="middle">(Mono)</text>
-<text class="axis" x="644" y="420" text-anchor="middle">2.7×</text>
+<text class="name strong" x="644" y="388" text-anchor="middle">Sharp</text>
+<text class="name strong" x="644" y="402" text-anchor="middle">(0.6.0)</text>
+<text class="axis" x="644" y="420" text-anchor="middle">2.3×</text>
+<g class="other">
+<line class="whisker" x1="712" x2="712" y1="162.9" y2="340.5"/>
+<line class="whisker" x1="704" x2="720" y1="162.9" y2="162.9"/>
+<line class="whisker" x1="704" x2="720" y1="340.5" y2="340.5"/>
+<rect class="box" x="694" y="279.8" width="36" height="37.9" rx="3"/>
+<line class="median" x1="694" x2="730" y1="296.2" y2="296.2"/>
+<circle class="dot" cx="712" cy="278.3" r="4" data-tip="Python (PyPy) · nbody: 5.26 s, 2.7× the fastest, 67 MB"/>
+<circle class="dot" cx="712" cy="340.5" r="4" data-tip="Python (PyPy) · spectralnorm: 1.24 s, 1.4× the fastest, 62 MB"/>
+<circle class="dot" cx="712" cy="310.1" r="4" data-tip="Python (PyPy) · fannkuchredux: 39.03 s, 1.9× the fastest, 67 MB"/>
+<circle class="dot" cx="712" cy="162.9" r="4" data-tip="Python (PyPy) · binarytrees: 25.28 s, 10× the fastest, 733 MB"/>
+<circle class="dot" cx="712" cy="284.1" r="4" data-tip="Python (PyPy) · mandelbrot: 24.62 s, 2.6× the fastest, 67 MB"/>
+<circle class="dot" cx="712" cy="320.4" r="4" data-tip="Python (PyPy) · fasta: 3.81 s, 1.7× the fastest, 65 MB"/>
+</g>
+<text class="name" x="712" y="388" text-anchor="middle">Python</text>
+<text class="name" x="712" y="402" text-anchor="middle">(PyPy)</text>
+<text class="axis" x="712" y="420" text-anchor="middle">2.6×</text>
+<g class="other">
+<line class="whisker" x1="780" x2="780" y1="219.3" y2="360.0"/>
+<line class="whisker" x1="772" x2="788" y1="219.3" y2="219.3"/>
+<line class="whisker" x1="772" x2="788" y1="360.0" y2="360.0"/>
+<rect class="box" x="762" y="253.5" width="36" height="52.4" rx="3"/>
+<line class="median" x1="762" x2="798" y1="262.7" y2="262.7"/>
+<circle class="dot" cx="780" cy="253.3" r="4" data-tip="C# (Mono) · nbody: 6.97 s, 3.6× the fastest, 17 MB"/>
+<circle class="dot" cx="780" cy="219.3" r="4" data-tip="C# (Mono) · spectralnorm: 4.84 s, 5.3× the fastest, 17 MB"/>
+<circle class="dot" cx="780" cy="320.5" r="4" data-tip="C# (Mono) · fannkuchredux: 34.73 s, 1.7× the fastest, 16 MB"/>
+<circle class="dot" cx="780" cy="253.9" r="4" data-tip="C# (Mono) · binarytrees: 9.09 s, 3.6× the fastest, 418 MB"/>
+<circle class="dot" cx="780" cy="272.6" r="4" data-tip="C# (Mono) · mandelbrot: 28.03 s, 2.9× the fastest, 16 MB"/>
+<circle class="dot" cx="780" cy="360.0" r="4" data-tip="C# (Mono) · fasta: 2.44 s, 1.1× the fastest, 16 MB"/>
+</g>
+<text class="name" x="780" y="388" text-anchor="middle">C#</text>
+<text class="name" x="780" y="402" text-anchor="middle">(Mono)</text>
+<text class="axis" x="780" y="420" text-anchor="middle">2.7×</text>
+<g class="other">
+<line class="whisker" x1="848" x2="848" y1="57.8" y2="223.2"/>
+<line class="whisker" x1="840" x2="856" y1="57.8" y2="57.8"/>
+<line class="whisker" x1="840" x2="856" y1="223.2" y2="223.2"/>
+<rect class="box" x="830" y="66.0" width="36" height="107.4" rx="3"/>
+<line class="median" x1="830" x2="866" y1="108.1" y2="108.1"/>
+<circle class="dot" cx="848" cy="62.8" r="4" data-tip="Lua · nbody: 59.36 s, 31× the fastest, 2 MB"/>
+<circle class="dot" cx="848" cy="57.8" r="4" data-tip="Lua · spectralnorm: 29.75 s, 33× the fastest, 3 MB"/>
+<circle class="dot" cx="848" cy="158.0" r="4" data-tip="Lua · fannkuchredux: 215.69 s, 11× the fastest, 2 MB"/>
+<circle class="dot" cx="848" cy="76.4" r="4" data-tip="Lua · binarytrees: 66.87 s, 27× the fastest, 1044 MB"/>
+<circle class="dot" cx="848" cy="179.1" r="4" data-tip="Lua · mandelbrot: 80.18 s, 8.4× the fastest, 2 MB"/>
+<circle class="dot" cx="848" cy="223.2" r="4" data-tip="Lua · fasta: 11.35 s, 5.1× the fastest, 2 MB"/>
+</g>
+<text class="name" x="848" y="388" text-anchor="middle">Lua</text>
+<text class="axis" x="848" y="420" text-anchor="middle">15×</text>
+<g class="other">
+<line class="whisker" x1="916" x2="916" y1="48.2" y2="169.2"/>
+<line class="whisker" x1="908" x2="924" y1="48.2" y2="48.2"/>
+<line class="whisker" x1="908" x2="924" y1="169.2" y2="169.2"/>
+<rect class="box" x="898" y="83.2" width="36" height="56.6" rx="3"/>
+<line class="median" x1="898" x2="934" y1="127.0" y2="127.0"/>
+<circle class="dot" cx="916" cy="74.1" r="4" data-tip="PHP · nbody: 52.23 s, 27× the fastest, 18 MB"/>
+<circle class="dot" cx="916" cy="48.2" r="4" data-tip="PHP · spectralnorm: 33.14 s, 36× the fastest, 18 MB"/>
+<circle class="dot" cx="916" cy="140.4" r="4" data-tip="PHP · fannkuchredux: 262.77 s, 13× the fastest, 18 MB"/>
+<circle class="dot" cx="916" cy="117.5" r="4" data-tip="PHP · binarytrees: 42.11 s, 17× the fastest, 738 MB"/>
+<circle class="dot" cx="916" cy="137.7" r="4" data-tip="PHP · mandelbrot: 127.73 s, 13× the fastest, 18 MB"/>
+<circle class="dot" cx="916" cy="169.2" r="4" data-tip="PHP · fasta: 20.83 s, 9.3× the fastest, 18 MB"/>
+</g>
+<text class="name" x="916" y="388" text-anchor="middle">PHP</text>
+<text class="axis" x="916" y="420" text-anchor="middle">17×</text>
+</svg></div>
+<div class="chart-all" hidden><svg viewBox="0 0 1032 460" width="1032" role="img" aria-label="How many times slower each language is than the fastest program, per test">
+<line class="grid" x1="60" x2="1022" y1="368.0" y2="368.0"/>
+<text class="axis" x="52" y="372.0" text-anchor="end">1×</text>
+<line class="grid" x1="60" x2="1022" y1="322.5" y2="322.5"/>
+<text class="axis" x="52" y="326.5" text-anchor="end">2×</text>
+<line class="grid" x1="60" x2="1022" y1="295.8" y2="295.8"/>
+<text class="axis" x="52" y="299.8" text-anchor="end">3×</text>
+<line class="grid" x1="60" x2="1022" y1="262.3" y2="262.3"/>
+<text class="axis" x="52" y="266.3" text-anchor="end">5×</text>
+<line class="grid" x1="60" x2="1022" y1="216.8" y2="216.8"/>
+<text class="axis" x="52" y="220.8" text-anchor="end">10×</text>
+<line class="grid" x1="60" x2="1022" y1="171.2" y2="171.2"/>
+<text class="axis" x="52" y="175.2" text-anchor="end">20×</text>
+<line class="grid" x1="60" x2="1022" y1="144.6" y2="144.6"/>
+<text class="axis" x="52" y="148.6" text-anchor="end">30×</text>
+<line class="grid" x1="60" x2="1022" y1="111.1" y2="111.1"/>
+<text class="axis" x="52" y="115.1" text-anchor="end">50×</text>
+<line class="grid" x1="60" x2="1022" y1="65.5" y2="65.5"/>
+<text class="axis" x="52" y="69.5" text-anchor="end">100×</text>
+<line class="grid" x1="60" x2="1022" y1="20.0" y2="20.0"/>
+<text class="axis" x="52" y="24.0" text-anchor="end">200×</text>
+<g class="other">
+<line class="whisker" x1="100" x2="100" y1="356.7" y2="368.0"/>
+<line class="whisker" x1="92" x2="108" y1="356.7" y2="356.7"/>
+<line class="whisker" x1="92" x2="108" y1="368.0" y2="368.0"/>
+<rect class="box" x="82" y="365.1" width="36" height="2.9" rx="3"/>
+<line class="median" x1="82" x2="118" y1="367.5" y2="367.5"/>
+<circle class="dot" cx="100" cy="368.0" r="4" data-tip="Java · nbody: 1.92 s, 1.0× the fastest, 45 MB"/>
+<circle class="dot" cx="100" cy="364.5" r="4" data-tip="Java · spectralnorm: 0.96 s, 1.1× the fastest, 43 MB"/>
+<circle class="dot" cx="100" cy="368.0" r="4" data-tip="Java · fannkuchredux: 20.35 s, 1.0× the fastest, 44 MB"/>
+<circle class="dot" cx="100" cy="368.0" r="4" data-tip="Java · binarytrees: 2.52 s, 1.0× the fastest, 1689 MB"/>
+<circle class="dot" cx="100" cy="367.0" r="4" data-tip="Java · mandelbrot: 9.74 s, 1.0× the fastest, 43 MB"/>
+<circle class="dot" cx="100" cy="356.7" r="4" data-tip="Java · fasta: 2.65 s, 1.2× the fastest, 45 MB"/>
+</g>
+<text class="name" x="100" y="388" text-anchor="middle">Java</text>
+<text class="axis" x="100" y="420" text-anchor="middle">1.0×</text>
+<g class="other">
+<line class="whisker" x1="168" x2="168" y1="321.1" y2="368.0"/>
+<line class="whisker" x1="160" x2="176" y1="321.1" y2="321.1"/>
+<line class="whisker" x1="160" x2="176" y1="368.0" y2="368.0"/>
+<rect class="box" x="150" y="366.3" width="36" height="2.0" rx="3"/>
+<line class="median" x1="150" x2="186" y1="367.6" y2="367.6"/>
+<circle class="dot" cx="168" cy="366.0" r="4" data-tip="Rust · nbody: 1.98 s, 1.0× the fastest, 2 MB"/>
+<circle class="dot" cx="168" cy="368.0" r="4" data-tip="Rust · spectralnorm: 0.91 s, 1.0× the fastest, 2 MB"/>
+<circle class="dot" cx="168" cy="367.9" r="4" data-tip="Rust · fannkuchredux: 20.38 s, 1.0× the fastest, 2 MB"/>
+<circle class="dot" cx="168" cy="321.1" r="4" data-tip="Rust · binarytrees: 5.15 s, 2.0× the fastest, 258 MB"/>
+<circle class="dot" cx="168" cy="367.4" r="4" data-tip="Rust · mandelbrot: 9.68 s, 1.0× the fastest, 2 MB"/>
+<circle class="dot" cx="168" cy="368.0" r="4" data-tip="Rust · fasta: 2.23 s, 1.0× the fastest, 2 MB"/>
+</g>
+<text class="name" x="168" y="388" text-anchor="middle">Rust</text>
+<text class="axis" x="168" y="420" text-anchor="middle">1.1×</text>
+<g class="other">
+<line class="whisker" x1="236" x2="236" y1="298.1" y2="366.3"/>
+<line class="whisker" x1="228" x2="244" y1="298.1" y2="298.1"/>
+<line class="whisker" x1="228" x2="244" y1="366.3" y2="366.3"/>
+<rect class="box" x="218" y="356.8" width="36" height="8.1" rx="3"/>
+<line class="median" x1="218" x2="254" y1="363.0" y2="363.0"/>
+<circle class="dot" cx="236" cy="362.1" r="4" data-tip="C (gcc) · nbody: 2.10 s, 1.1× the fastest, 1 MB"/>
+<circle class="dot" cx="236" cy="365.2" r="4" data-tip="C (gcc) · spectralnorm: 0.95 s, 1.0× the fastest, 2 MB"/>
+<circle class="dot" cx="236" cy="355.1" r="4" data-tip="C (gcc) · fannkuchredux: 24.78 s, 1.2× the fastest, 1 MB"/>
+<circle class="dot" cx="236" cy="298.1" r="4" data-tip="C (gcc) · binarytrees: 7.30 s, 2.9× the fastest, 257 MB"/>
+<circle class="dot" cx="236" cy="363.9" r="4" data-tip="C (gcc) · mandelbrot: 10.20 s, 1.1× the fastest, 1 MB"/>
+<circle class="dot" cx="236" cy="366.3" r="4" data-tip="C (gcc) · fasta: 2.29 s, 1.0× the fastest, 1 MB"/>
+</g>
+<text class="name" x="236" y="388" text-anchor="middle">C</text>
+<text class="name" x="236" y="402" text-anchor="middle">(gcc)</text>
+<text class="axis" x="236" y="420" text-anchor="middle">1.3×</text>
+<g class="other">
+<line class="whisker" x1="304" x2="304" y1="282.3" y2="365.9"/>
+<line class="whisker" x1="296" x2="312" y1="282.3" y2="282.3"/>
+<line class="whisker" x1="296" x2="312" y1="365.9" y2="365.9"/>
+<rect class="box" x="286" y="354.8" width="36" height="10.9" rx="3"/>
+<line class="median" x1="286" x2="322" y1="363.8" y2="363.8"/>
+<circle class="dot" cx="304" cy="352.5" r="4" data-tip="Go · nbody: 2.43 s, 1.3× the fastest, 1 MB"/>
+<circle class="dot" cx="304" cy="365.9" r="4" data-tip="Go · spectralnorm: 0.94 s, 1.0× the fastest, 1 MB"/>
+<circle class="dot" cx="304" cy="365.5" r="4" data-tip="Go · fannkuchredux: 21.14 s, 1.0× the fastest, 1 MB"/>
+<circle class="dot" cx="304" cy="282.3" r="4" data-tip="Go · binarytrees: 9.29 s, 3.7× the fastest, 201 MB"/>
+<circle class="dot" cx="304" cy="365.8" r="4" data-tip="Go · mandelbrot: 9.92 s, 1.0× the fastest, 1 MB"/>
+<circle class="dot" cx="304" cy="362.1" r="4" data-tip="Go · fasta: 2.44 s, 1.1× the fastest, 1 MB"/>
+</g>
+<text class="name" x="304" y="388" text-anchor="middle">Go</text>
+<text class="axis" x="304" y="420" text-anchor="middle">1.3×</text>
+<g class="other">
+<line class="whisker" x1="372" x2="372" y1="282.9" y2="368.0"/>
+<line class="whisker" x1="364" x2="380" y1="282.9" y2="282.9"/>
+<line class="whisker" x1="364" x2="380" y1="368.0" y2="368.0"/>
+<rect class="box" x="354" y="344.2" width="36" height="16.7" rx="3"/>
+<line class="median" x1="354" x2="390" y1="354.3" y2="354.3"/>
+<circle class="dot" cx="372" cy="342.1" r="4" data-tip="JavaScript (Node) · nbody: 2.85 s, 1.5× the fastest, 54 MB"/>
+<circle class="dot" cx="372" cy="350.9" r="4" data-tip="JavaScript (Node) · spectralnorm: 1.18 s, 1.3× the fastest, 52 MB"/>
+<circle class="dot" cx="372" cy="361.8" r="4" data-tip="JavaScript (Node) · fannkuchredux: 22.35 s, 1.1× the fastest, 51 MB"/>
+<circle class="dot" cx="372" cy="282.9" r="4" data-tip="JavaScript (Node) · binarytrees: 9.20 s, 3.7× the fastest, 1338 MB"/>
+<circle class="dot" cx="372" cy="368.0" r="4" data-tip="JavaScript (Node) · mandelbrot: 9.59 s, 1.0× the fastest, 54 MB"/>
+<circle class="dot" cx="372" cy="357.9" r="4" data-tip="JavaScript (Node) · fasta: 2.60 s, 1.2× the fastest, 52 MB"/>
+</g>
+<text class="name" x="372" y="388" text-anchor="middle">JavaScript</text>
+<text class="name" x="372" y="402" text-anchor="middle">(Node)</text>
+<text class="axis" x="372" y="420" text-anchor="middle">1.4×</text>
 <g class="sharp">
-<line class="whisker" x1="712" x2="712" y1="173.7" y2="323.9"/>
-<line class="whisker" x1="704" x2="720" y1="173.7" y2="173.7"/>
-<line class="whisker" x1="704" x2="720" y1="323.9" y2="323.9"/>
-<rect class="box" x="694" y="193.4" width="36" height="102.0" rx="3"/>
-<line class="median" x1="694" x2="730" y1="237.5" y2="237.5"/>
-<circle class="dot" cx="712" cy="205.5" r="4" data-tip="Sharp · nbody: 11.93 s, 6.2× the fastest, 7 MB"/>
-<circle class="dot" cx="712" cy="173.7" r="4" data-tip="Sharp · spectralnorm: 8.08 s, 8.9× the fastest, 7 MB"/>
-<circle class="dot" cx="712" cy="288.1" r="4" data-tip="Sharp · fannkuchredux: 49.99 s, 2.5× the fastest, 7 MB"/>
-<circle class="dot" cx="712" cy="189.7" r="4" data-tip="Sharp · binarytrees: 18.71 s, 7.4× the fastest, 1344 MB"/>
-<circle class="dot" cx="712" cy="323.9" r="4" data-tip="Sharp · mandelbrot: 15.74 s, 1.6× the fastest, 7 MB"/>
-<circle class="dot" cx="712" cy="298.0" r="4" data-tip="Sharp · fasta: 4.90 s, 2.2× the fastest, 8 MB"/>
+<line class="whisker" x1="440" x2="440" y1="246.6" y2="362.4"/>
+<line class="whisker" x1="432" x2="448" y1="246.6" y2="246.6"/>
+<line class="whisker" x1="432" x2="448" y1="362.4" y2="362.4"/>
+<rect class="box" x="422" y="331.8" width="36" height="22.9" rx="3"/>
+<line class="median" x1="422" x2="458" y1="346.8" y2="346.8"/>
+<circle class="dot" cx="440" cy="362.4" r="4" data-tip="Sharp · nbody: 2.09 s, 1.1× the fastest, 7 MB"/>
+<circle class="dot" cx="440" cy="328.5" r="4" data-tip="Sharp · spectralnorm: 1.66 s, 1.8× the fastest, 8 MB"/>
+<circle class="dot" cx="440" cy="342.7" r="4" data-tip="Sharp · fannkuchredux: 29.91 s, 1.5× the fastest, 8 MB"/>
+<circle class="dot" cx="440" cy="246.6" r="4" data-tip="Sharp · binarytrees: 16.01 s, 6.4× the fastest, 1098 MB"/>
+<circle class="dot" cx="440" cy="355.9" r="4" data-tip="Sharp · mandelbrot: 11.53 s, 1.2× the fastest, 7 MB"/>
+<circle class="dot" cx="440" cy="351.2" r="4" data-tip="Sharp · fasta: 2.88 s, 1.3× the fastest, 8 MB"/>
 </g>
-<text class="name strong" x="712" y="388" text-anchor="middle">Sharp</text>
-<text class="axis" x="712" y="420" text-anchor="middle">3.9×</text>
+<text class="name strong" x="440" y="388" text-anchor="middle">Sharp</text>
+<text class="axis" x="440" y="420" text-anchor="middle">1.8×</text>
 <g class="other">
-<line class="whisker" x1="780" x2="780" y1="57.8" y2="223.2"/>
-<line class="whisker" x1="772" x2="788" y1="57.8" y2="57.8"/>
-<line class="whisker" x1="772" x2="788" y1="223.2" y2="223.2"/>
-<rect class="box" x="762" y="66.0" width="36" height="107.4" rx="3"/>
-<line class="median" x1="762" x2="798" y1="108.1" y2="108.1"/>
-<circle class="dot" cx="780" cy="62.8" r="4" data-tip="Lua · nbody: 59.36 s, 31× the fastest, 2 MB"/>
-<circle class="dot" cx="780" cy="57.8" r="4" data-tip="Lua · spectralnorm: 29.75 s, 33× the fastest, 3 MB"/>
-<circle class="dot" cx="780" cy="158.0" r="4" data-tip="Lua · fannkuchredux: 215.69 s, 11× the fastest, 2 MB"/>
-<circle class="dot" cx="780" cy="76.4" r="4" data-tip="Lua · binarytrees: 66.87 s, 27× the fastest, 1044 MB"/>
-<circle class="dot" cx="780" cy="179.1" r="4" data-tip="Lua · mandelbrot: 80.18 s, 8.4× the fastest, 2 MB"/>
-<circle class="dot" cx="780" cy="223.2" r="4" data-tip="Lua · fasta: 11.35 s, 5.1× the fastest, 2 MB"/>
+<line class="whisker" x1="508" x2="508" y1="217.0" y2="365.2"/>
+<line class="whisker" x1="500" x2="516" y1="217.0" y2="217.0"/>
+<line class="whisker" x1="500" x2="516" y1="365.2" y2="365.2"/>
+<rect class="box" x="490" y="312.6" width="36" height="33.7" rx="3"/>
+<line class="median" x1="490" x2="526" y1="318.4" y2="318.4"/>
+<circle class="dot" cx="508" cy="320.1" r="4" data-tip="Lua (LuaJIT) · nbody: 3.98 s, 2.1× the fastest, 2 MB"/>
+<circle class="dot" cx="508" cy="365.2" r="4" data-tip="Lua (LuaJIT) · spectralnorm: 0.95 s, 1.0× the fastest, 2 MB"/>
+<circle class="dot" cx="508" cy="311.2" r="4" data-tip="Lua (LuaJIT) · fannkuchredux: 48.30 s, 2.4× the fastest, 2 MB"/>
+<circle class="dot" cx="508" cy="217.0" r="4" data-tip="Lua (LuaJIT) · binarytrees: 25.11 s, 10.0× the fastest, 1624 MB"/>
+<circle class="dot" cx="508" cy="357.9" r="4" data-tip="Lua (LuaJIT) · mandelbrot: 11.19 s, 1.2× the fastest, 2 MB"/>
+<circle class="dot" cx="508" cy="316.7" r="4" data-tip="Lua (LuaJIT) · fasta: 4.87 s, 2.2× the fastest, 2 MB"/>
 </g>
-<text class="name" x="780" y="388" text-anchor="middle">Lua</text>
-<text class="axis" x="780" y="420" text-anchor="middle">15×</text>
+<text class="name" x="508" y="388" text-anchor="middle">Lua</text>
+<text class="name" x="508" y="402" text-anchor="middle">(LuaJIT)</text>
+<text class="axis" x="508" y="420" text-anchor="middle">2.3×</text>
+<g class="release" style="color: var(--release-0-5-14); --mark: var(--release-0-5-14)">
+<line class="whisker" x1="576" x2="576" y1="239.4" y2="351.1"/>
+<line class="whisker" x1="568" x2="584" y1="239.4" y2="239.4"/>
+<line class="whisker" x1="568" x2="584" y1="351.1" y2="351.1"/>
+<rect class="box" x="558" y="296.3" width="36" height="50.4" rx="3"/>
+<line class="median" x1="558" x2="594" y1="322.9" y2="322.9"/>
+<circle class="dot" cx="576" cy="291.9" r="4" data-tip="Sharp (0.5.14) · nbody: 2.9× C in its own run (2026-12-02: 2.01 s, C 0.69 s, at 18000000) - here about 6.12 s, 3.2× the fastest"/>
+<circle class="dot" cx="576" cy="311.7" r="4" data-tip="Sharp (0.5.14) · spectralnorm: 2.3× C in its own run (2026-12-02: 2.03 s, C 0.90 s, at 5500) - here about 2.14 s, 2.4× the fastest"/>
+<circle class="dot" cx="576" cy="336.3" r="4" data-tip="Sharp (0.5.14) · fannkuchredux: 1.3× C in its own run (2026-12-02: 2.50 s, C 1.88 s, at 11) - here about 32.95 s, 1.6× the fastest"/>
+<circle class="dot" cx="576" cy="239.4" r="4" data-tip="Sharp (0.5.14) · binarytrees: 2.4× C in its own run (2026-12-02: 2.52 s, C 1.03 s, at 19) - here about 17.86 s, 7.1× the fastest"/>
+<circle class="dot" cx="576" cy="350.6" r="4" data-tip="Sharp (0.5.14) · mandelbrot: 1.2× C in its own run (2026-12-02: 2.01 s, C 1.64 s, at 6560) - here about 12.50 s, 1.3× the fastest"/>
+<circle class="dot" cx="576" cy="351.1" r="4" data-tip="Sharp (0.5.14) · fasta: 1.3× C in its own run (2026-12-02: 1.99 s, C 1.58 s, at 18000000) - here about 2.88 s, 1.3× the fastest"/>
+</g>
+<text class="name strong" x="576" y="388" text-anchor="middle">Sharp</text>
+<text class="name strong" x="576" y="402" text-anchor="middle">(0.5.14)</text>
+<text class="axis" x="576" y="420" text-anchor="middle">2.3×</text>
+<g class="release" style="color: var(--release-0-6-0); --mark: var(--release-0-6-0)">
+<line class="whisker" x1="644" x2="644" y1="237.2" y2="350.2"/>
+<line class="whisker" x1="636" x2="652" y1="237.2" y2="237.2"/>
+<line class="whisker" x1="636" x2="652" y1="350.2" y2="350.2"/>
+<rect class="box" x="626" y="296.9" width="36" height="48.3" rx="3"/>
+<line class="median" x1="626" x2="662" y1="322.8" y2="322.8"/>
+<circle class="dot" cx="644" cy="292.5" r="4" data-tip="Sharp (0.6.0) · nbody: 2.9× C in its own run (2026-12-02: 2.05 s, C 0.71 s, at 18000000) - here about 6.06 s, 3.2× the fastest"/>
+<circle class="dot" cx="644" cy="312.1" r="4" data-tip="Sharp (0.6.0) · spectralnorm: 2.2× C in its own run (2026-12-02: 2.02 s, C 0.90 s, at 5500) - here about 2.13 s, 2.3× the fastest"/>
+<circle class="dot" cx="644" cy="335.6" r="4" data-tip="Sharp (0.6.0) · fannkuchredux: 1.3× C in its own run (2026-12-02: 2.53 s, C 1.88 s, at 11) - here about 33.35 s, 1.6× the fastest"/>
+<circle class="dot" cx="644" cy="237.2" r="4" data-tip="Sharp (0.6.0) · binarytrees: 2.5× C in its own run (2026-12-02: 2.63 s, C 1.04 s, at 19) - here about 18.46 s, 7.3× the fastest"/>
+<circle class="dot" cx="644" cy="348.7" r="4" data-tip="Sharp (0.6.0) · mandelbrot: 1.3× C in its own run (2026-12-02: 2.03 s, C 1.61 s, at 6560) - here about 12.86 s, 1.3× the fastest"/>
+<circle class="dot" cx="644" cy="350.2" r="4" data-tip="Sharp (0.6.0) · fasta: 1.3× C in its own run (2026-12-02: 2.03 s, C 1.59 s, at 18000000) - here about 2.92 s, 1.3× the fastest"/>
+</g>
+<text class="name strong" x="644" y="388" text-anchor="middle">Sharp</text>
+<text class="name strong" x="644" y="402" text-anchor="middle">(0.6.0)</text>
+<text class="axis" x="644" y="420" text-anchor="middle">2.3×</text>
 <g class="other">
-<line class="whisker" x1="848" x2="848" y1="48.2" y2="169.2"/>
-<line class="whisker" x1="840" x2="856" y1="48.2" y2="48.2"/>
-<line class="whisker" x1="840" x2="856" y1="169.2" y2="169.2"/>
-<rect class="box" x="830" y="83.2" width="36" height="56.6" rx="3"/>
-<line class="median" x1="830" x2="866" y1="127.0" y2="127.0"/>
-<circle class="dot" cx="848" cy="74.1" r="4" data-tip="PHP · nbody: 52.23 s, 27× the fastest, 18 MB"/>
-<circle class="dot" cx="848" cy="48.2" r="4" data-tip="PHP · spectralnorm: 33.14 s, 36× the fastest, 18 MB"/>
-<circle class="dot" cx="848" cy="140.4" r="4" data-tip="PHP · fannkuchredux: 262.77 s, 13× the fastest, 18 MB"/>
-<circle class="dot" cx="848" cy="117.5" r="4" data-tip="PHP · binarytrees: 42.11 s, 17× the fastest, 738 MB"/>
-<circle class="dot" cx="848" cy="137.7" r="4" data-tip="PHP · mandelbrot: 127.73 s, 13× the fastest, 18 MB"/>
-<circle class="dot" cx="848" cy="169.2" r="4" data-tip="PHP · fasta: 20.83 s, 9.3× the fastest, 18 MB"/>
+<line class="whisker" x1="712" x2="712" y1="216.6" y2="347.7"/>
+<line class="whisker" x1="704" x2="720" y1="216.6" y2="216.6"/>
+<line class="whisker" x1="704" x2="720" y1="347.7" y2="347.7"/>
+<rect class="box" x="694" y="302.8" width="36" height="28.0" rx="3"/>
+<line class="median" x1="694" x2="730" y1="315.0" y2="315.0"/>
+<circle class="dot" cx="712" cy="301.8" r="4" data-tip="Python (PyPy) · nbody: 5.26 s, 2.7× the fastest, 67 MB"/>
+<circle class="dot" cx="712" cy="347.7" r="4" data-tip="Python (PyPy) · spectralnorm: 1.24 s, 1.4× the fastest, 62 MB"/>
+<circle class="dot" cx="712" cy="325.2" r="4" data-tip="Python (PyPy) · fannkuchredux: 39.03 s, 1.9× the fastest, 67 MB"/>
+<circle class="dot" cx="712" cy="216.6" r="4" data-tip="Python (PyPy) · binarytrees: 25.28 s, 10× the fastest, 733 MB"/>
+<circle class="dot" cx="712" cy="306.1" r="4" data-tip="Python (PyPy) · mandelbrot: 24.62 s, 2.6× the fastest, 67 MB"/>
+<circle class="dot" cx="712" cy="332.8" r="4" data-tip="Python (PyPy) · fasta: 3.81 s, 1.7× the fastest, 65 MB"/>
 </g>
-<text class="name" x="848" y="388" text-anchor="middle">PHP</text>
-<text class="axis" x="848" y="420" text-anchor="middle">17×</text>
-</svg>
+<text class="name" x="712" y="388" text-anchor="middle">Python</text>
+<text class="name" x="712" y="402" text-anchor="middle">(PyPy)</text>
+<text class="axis" x="712" y="420" text-anchor="middle">2.6×</text>
+<g class="other">
+<line class="whisker" x1="780" x2="780" y1="258.2" y2="362.1"/>
+<line class="whisker" x1="772" x2="788" y1="258.2" y2="258.2"/>
+<line class="whisker" x1="772" x2="788" y1="362.1" y2="362.1"/>
+<rect class="box" x="762" y="283.4" width="36" height="38.7" rx="3"/>
+<line class="median" x1="762" x2="798" y1="290.3" y2="290.3"/>
+<circle class="dot" cx="780" cy="283.3" r="4" data-tip="C# (Mono) · nbody: 6.97 s, 3.6× the fastest, 17 MB"/>
+<circle class="dot" cx="780" cy="258.2" r="4" data-tip="C# (Mono) · spectralnorm: 4.84 s, 5.3× the fastest, 17 MB"/>
+<circle class="dot" cx="780" cy="332.9" r="4" data-tip="C# (Mono) · fannkuchredux: 34.73 s, 1.7× the fastest, 16 MB"/>
+<circle class="dot" cx="780" cy="283.7" r="4" data-tip="C# (Mono) · binarytrees: 9.09 s, 3.6× the fastest, 418 MB"/>
+<circle class="dot" cx="780" cy="297.6" r="4" data-tip="C# (Mono) · mandelbrot: 28.03 s, 2.9× the fastest, 16 MB"/>
+<circle class="dot" cx="780" cy="362.1" r="4" data-tip="C# (Mono) · fasta: 2.44 s, 1.1× the fastest, 16 MB"/>
+</g>
+<text class="name" x="780" y="388" text-anchor="middle">C#</text>
+<text class="name" x="780" y="402" text-anchor="middle">(Mono)</text>
+<text class="axis" x="780" y="420" text-anchor="middle">2.7×</text>
+<g class="other">
+<line class="whisker" x1="848" x2="848" y1="139.0" y2="261.1"/>
+<line class="whisker" x1="840" x2="856" y1="139.0" y2="139.0"/>
+<line class="whisker" x1="840" x2="856" y1="261.1" y2="261.1"/>
+<rect class="box" x="830" y="145.0" width="36" height="79.3" rx="3"/>
+<line class="median" x1="830" x2="866" y1="176.1" y2="176.1"/>
+<circle class="dot" cx="848" cy="142.6" r="4" data-tip="Lua · nbody: 59.36 s, 31× the fastest, 2 MB"/>
+<circle class="dot" cx="848" cy="139.0" r="4" data-tip="Lua · spectralnorm: 29.75 s, 33× the fastest, 3 MB"/>
+<circle class="dot" cx="848" cy="212.9" r="4" data-tip="Lua · fannkuchredux: 215.69 s, 11× the fastest, 2 MB"/>
+<circle class="dot" cx="848" cy="152.7" r="4" data-tip="Lua · binarytrees: 66.87 s, 27× the fastest, 1044 MB"/>
+<circle class="dot" cx="848" cy="228.5" r="4" data-tip="Lua · mandelbrot: 80.18 s, 8.4× the fastest, 2 MB"/>
+<circle class="dot" cx="848" cy="261.1" r="4" data-tip="Lua · fasta: 11.35 s, 5.1× the fastest, 2 MB"/>
+</g>
+<text class="name" x="848" y="388" text-anchor="middle">Lua</text>
+<text class="axis" x="848" y="420" text-anchor="middle">15×</text>
+<g class="other">
+<line class="whisker" x1="916" x2="916" y1="131.9" y2="221.2"/>
+<line class="whisker" x1="908" x2="924" y1="131.9" y2="131.9"/>
+<line class="whisker" x1="908" x2="924" y1="221.2" y2="221.2"/>
+<rect class="box" x="898" y="157.7" width="36" height="41.8" rx="3"/>
+<line class="median" x1="898" x2="934" y1="190.1" y2="190.1"/>
+<circle class="dot" cx="916" cy="151.0" r="4" data-tip="PHP · nbody: 52.23 s, 27× the fastest, 18 MB"/>
+<circle class="dot" cx="916" cy="131.9" r="4" data-tip="PHP · spectralnorm: 33.14 s, 36× the fastest, 18 MB"/>
+<circle class="dot" cx="916" cy="200.0" r="4" data-tip="PHP · fannkuchredux: 262.77 s, 13× the fastest, 18 MB"/>
+<circle class="dot" cx="916" cy="183.0" r="4" data-tip="PHP · binarytrees: 42.11 s, 17× the fastest, 738 MB"/>
+<circle class="dot" cx="916" cy="197.9" r="4" data-tip="PHP · mandelbrot: 127.73 s, 13× the fastest, 18 MB"/>
+<circle class="dot" cx="916" cy="221.2" r="4" data-tip="PHP · fasta: 20.83 s, 9.3× the fastest, 18 MB"/>
+</g>
+<text class="name" x="916" y="388" text-anchor="middle">PHP</text>
+<text class="axis" x="916" y="420" text-anchor="middle">17×</text>
+<g class="release hidden-release" style="color: var(--release-0-2-9); --mark: var(--release-0-2-9)">
+<line class="whisker" x1="984" x2="984" y1="33.2" y2="182.8"/>
+<line class="whisker" x1="976" x2="992" y1="33.2" y2="33.2"/>
+<line class="whisker" x1="976" x2="992" y1="182.8" y2="182.8"/>
+<rect class="box" x="966" y="63.2" width="36" height="77.9" rx="3"/>
+<line class="median" x1="966" x2="1002" y1="100.9" y2="100.9"/>
+<circle class="dot" cx="984" cy="59.1" r="4" data-tip="Sharp (0.2.9) · nbody: 101× C in its own run (2026-12-02: 70.62 s, C 0.70 s, at 18000000) - here about 211.86 s, 110× the fastest"/>
+<circle class="dot" cx="984" cy="77.4" r="4" data-tip="Sharp (0.2.9) · spectralnorm: 80× C in its own run (2026-12-02: 72.79 s, C 0.91 s, at 5500) - here about 75.99 s, 84× the fastest"/>
+<circle class="dot" cx="984" cy="137.9" r="4" data-tip="Sharp (0.2.9) · fannkuchredux: 27× C in its own run (2026-12-02: 51.54 s, C 1.89 s, at 11) - here about 675.75 s, 33× the fastest"/>
+<circle class="dot" cx="984" cy="33.2" r="4" data-tip="Sharp (0.2.9) · binarytrees: 56× C in its own run (2026-12-02: 57.59 s, C 1.02 s, at 19 (the 2020 VM crashes on exit after printing the whole result: timed by hand, the same command)) - here about 412.16 s, 164× the fastest"/>
+<circle class="dot" cx="984" cy="142.1" r="4" data-tip="Sharp (0.2.9) · mandelbrot: 29× C in its own run (2026-12-02: 47.75 s, C 1.63 s, at 6560) - here about 298.80 s, 31× the fastest"/>
+<circle class="dot" cx="984" cy="182.8" r="4" data-tip="Sharp (0.2.9) · fasta: 16× C in its own run (2026-12-02: 25.95 s, C 1.59 s, at 18000000) - here about 37.37 s, 17× the fastest"/>
+</g>
+<text class="name strong" x="984" y="388" text-anchor="middle">Sharp</text>
+<text class="name strong" x="984" y="402" text-anchor="middle">(0.2.9)</text>
+<text class="axis" x="984" y="420" text-anchor="middle">54×</text>
+</svg></div>
   </div>
   <h2>The measurements</h2>
   <div class="card">
@@ -266,16 +534,18 @@
       <tbody>
       <tr><th>Java</th><td>1.0×</td><td>1.92 s<small>1.0×</small></td><td>0.96 s<small>1.1×</small></td><td>20.35 s<small>1.0×</small></td><td>2.52 s<small>1.0×</small></td><td>9.74 s<small>1.0×</small></td><td>2.65 s<small>1.2×</small></td></tr>
 <tr><th>Rust</th><td>1.1×</td><td>1.98 s<small>1.0×</small></td><td>0.91 s<small>1.0×</small></td><td>20.38 s<small>1.0×</small></td><td>5.15 s<small>2.0×</small></td><td>9.68 s<small>1.0×</small></td><td>2.23 s<small>1.0×</small></td></tr>
-<tr><th>C (gcc)</th><td>1.3×</td><td>1.96 s<small>1.0×</small></td><td>0.94 s<small>1.0×</small></td><td>25.10 s<small>1.2×</small></td><td>7.35 s<small>2.9×</small></td><td>9.86 s<small>1.0×</small></td><td>2.28 s<small>1.0×</small></td></tr>
+<tr><th>C (gcc)</th><td>1.3×</td><td>2.10 s<small>1.1×</small></td><td>0.95 s<small>1.0×</small></td><td>24.78 s<small>1.2×</small></td><td>7.30 s<small>2.9×</small></td><td>10.20 s<small>1.1×</small></td><td>2.29 s<small>1.0×</small></td></tr>
 <tr><th>Go</th><td>1.3×</td><td>2.43 s<small>1.3×</small></td><td>0.94 s<small>1.0×</small></td><td>21.14 s<small>1.0×</small></td><td>9.29 s<small>3.7×</small></td><td>9.92 s<small>1.0×</small></td><td>2.44 s<small>1.1×</small></td></tr>
 <tr><th>JavaScript (Node)</th><td>1.4×</td><td>2.85 s<small>1.5×</small></td><td>1.18 s<small>1.3×</small></td><td>22.35 s<small>1.1×</small></td><td>9.20 s<small>3.7×</small></td><td>9.59 s<small>1.0×</small></td><td>2.60 s<small>1.2×</small></td></tr>
-<tr class="sharp"><th>Sharp -O</th><td>2.2×</td><td>6.09 s<small>3.2×</small></td><td>2.19 s<small>2.4×</small></td><td>33.13 s<small>1.6×</small></td><td>14.03 s<small>5.6×</small></td><td>12.13 s<small>1.3×</small></td><td>2.85 s<small>1.3×</small></td></tr>
+<tr class="sharp"><th>Sharp</th><td>1.8×</td><td>2.09 s<small>1.1×</small></td><td>1.66 s<small>1.8×</small></td><td>29.91 s<small>1.5×</small></td><td>16.01 s<small>6.4×</small></td><td>11.53 s<small>1.2×</small></td><td>2.88 s<small>1.3×</small></td></tr>
 <tr><th>Lua (LuaJIT)</th><td>2.3×</td><td>3.98 s<small>2.1×</small></td><td>0.95 s<small>1.0×</small></td><td>48.30 s<small>2.4×</small></td><td>25.11 s<small>10.0×</small></td><td>11.19 s<small>1.2×</small></td><td>4.87 s<small>2.2×</small></td></tr>
+<tr class="release" style="color: var(--release-0-5-14); --mark: var(--release-0-5-14)"><th>Sharp (0.5.14)</th><td>2.3×</td><td>~6.12 s<small>3.2×</small></td><td>~2.14 s<small>2.4×</small></td><td>~32.95 s<small>1.6×</small></td><td>~17.86 s<small>7.1×</small></td><td>~12.50 s<small>1.3×</small></td><td>~2.88 s<small>1.3×</small></td></tr>
+<tr class="release" style="color: var(--release-0-6-0); --mark: var(--release-0-6-0)"><th>Sharp (0.6.0)</th><td>2.3×</td><td>~6.06 s<small>3.2×</small></td><td>~2.13 s<small>2.3×</small></td><td>~33.35 s<small>1.6×</small></td><td>~18.46 s<small>7.3×</small></td><td>~12.86 s<small>1.3×</small></td><td>~2.92 s<small>1.3×</small></td></tr>
 <tr><th>Python (PyPy)</th><td>2.6×</td><td>5.26 s<small>2.7×</small></td><td>1.24 s<small>1.4×</small></td><td>39.03 s<small>1.9×</small></td><td>25.28 s<small>10×</small></td><td>24.62 s<small>2.6×</small></td><td>3.81 s<small>1.7×</small></td></tr>
 <tr><th>C# (Mono)</th><td>2.7×</td><td>6.97 s<small>3.6×</small></td><td>4.84 s<small>5.3×</small></td><td>34.73 s<small>1.7×</small></td><td>9.09 s<small>3.6×</small></td><td>28.03 s<small>2.9×</small></td><td>2.44 s<small>1.1×</small></td></tr>
-<tr class="sharp"><th>Sharp</th><td>3.9×</td><td>11.93 s<small>6.2×</small></td><td>8.08 s<small>8.9×</small></td><td>49.99 s<small>2.5×</small></td><td>18.71 s<small>7.4×</small></td><td>15.74 s<small>1.6×</small></td><td>4.90 s<small>2.2×</small></td></tr>
 <tr><th>Lua</th><td>15×</td><td>59.36 s<small>31×</small></td><td>29.75 s<small>33×</small></td><td>215.69 s<small>11×</small></td><td>66.87 s<small>27×</small></td><td>80.18 s<small>8.4×</small></td><td>11.35 s<small>5.1×</small></td></tr>
 <tr><th>PHP</th><td>17×</td><td>52.23 s<small>27×</small></td><td>33.14 s<small>36×</small></td><td>262.77 s<small>13×</small></td><td>42.11 s<small>17×</small></td><td>127.73 s<small>13×</small></td><td>20.83 s<small>9.3×</small></td></tr>
+<tr class="release hidden-release" style="color: var(--release-0-2-9); --mark: var(--release-0-2-9)" hidden><th>Sharp (0.2.9)</th><td>54×</td><td>~211.86 s<small>110×</small></td><td>~75.99 s<small>84×</small></td><td>~675.75 s<small>33×</small></td><td>~412.16 s<small>164×</small></td><td>~298.80 s<small>31×</small></td><td>~37.37 s<small>17×</small></td></tr>
       </tbody>
     </table>
   </div>
@@ -292,6 +562,18 @@
     });
     dot.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
   });
+  // the releases that are off at first (0.2.9): the button shows the chart with them, their rows and legend entries
+  const button = document.getElementById('show-hidden');
+  if (button) {
+    button.addEventListener('click', () => {
+      const on = button.getAttribute('aria-pressed') !== 'true';
+      button.setAttribute('aria-pressed', String(on));
+      button.textContent = (on ? 'Hide ' : 'Show ') + button.dataset.names;
+      document.querySelector('.chart-shown').hidden = on;
+      document.querySelector('.chart-all').hidden = !on;
+      document.querySelectorAll('tr.hidden-release, .legend span.hidden-release').forEach(e => { e.hidden = !on; });
+    });
+  }
 </script>
 </body>
 </html>

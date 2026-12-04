@@ -174,6 +174,7 @@ public:
 
     // ---- results, read by X64Compiler ----
     std::vector<asmjit::Label> labels;  // machine code of each instruction, by pc
+    std::vector<asmjit::Label> tableEntries;    // the jump table's entry for each pc: its label, or a rebuild stub [REG-TRACK]
     std::vector<bool> starts;           // is this word the start of an instruction?
     asmjit::Label decline;              // "this pc is not an instruction" exit
     asmjit::Label directEntry;          // where compiled code calls this function
@@ -245,6 +246,51 @@ private:
     void jump_after_decimal_compare(int how, bool when, const asmjit::Label &to);   // after `ucomisd`, see slot_jump_decimals
     void slot_object_or_throw(Int slot);                // ptr on the slot, rax = its object
     void slot_element_or_throw(Int array, Int index);   // ... and rcx = the index, inside the array
+
+    // ---- WHAT THE SCRATCH REGISTERS HOLD (register_tracking.cpp, tag [REG-TRACK]) ----
+    // Inside a straight run of instructions, the next instruction can use what the last one left in
+    // rax, rcx and rdx instead of loading it and checking it again. -1 means "nothing known".
+    struct register_facts {
+        Int objectInRax = -1;           // rax holds the object of this slot
+        bool raxObjectNotNull = false;  //     ... and it was checked: not null
+        Int fieldsInRcx = -1;           // rcx holds the field block of this slot's object (not null)
+        Int indexInRcx = -1;            // rcx holds the number of this slot (an index)
+        Int objectInRdx = -1;           // rdx holds the object of this slot (maybe null)
+        Int elementsInRdx = -1;         // rdx holds the elements of this slot's array (not null)
+        bool rdxHoldsReferences = false;//     ... an array of objects (its node), not of numbers (its data)
+        Int checkedArray = -1;          // this array, at the index in rcx, was checked: the index is inside it
+
+        bool knows_anything() const {
+            return objectInRax >= 0 || fieldsInRcx >= 0 || indexInRcx >= 0 || objectInRdx >= 0 || elementsInRdx >= 0;
+        }
+    };
+    register_facts known;                       // what is known right now
+    int tracking = 0;                           // 0 off, 1 on, 2 on and checked (SHARP_X64_REG_TRACK=check)
+    std::vector<bool> enteredFromElsewhere;     // per pc: can be reached other than from the instruction before
+    std::vector<register_facts> knownAtStart;   // per pc: what is known when its instruction starts
+    asmjit::Label factWasWrong;                // ud2 - only reached if a fact turns out wrong
+
+    void decide_tracking();
+    void find_entry_points();
+    void forget_everything();
+    void slot_object_changed(Int slot);
+    void slot_number_changed(Int slot);
+    void after_instruction();
+    void emit_rebuild_stubs();
+    asmjit::x86::Gp object_of_slot(Int slot, bool mustNotBeNull);
+    asmjit::x86::Gp fields_of_slot(Int slot);
+    void element_ready(Int array, Int index, bool references);
+    // the slot forms of objects and arrays, written to use and keep what is known (opcode/tracked_slot_forms.cpp)
+    void tracked_field_read();              // getf_s
+    void tracked_field_write();             // putf_s
+    void tracked_reference_field_read();    // getobj_s
+    void tracked_element_read();            // aload*_s, agetobj_s
+    void tracked_element_write();           // astore*_s
+    void tracked_object_copy(Int to, Int from);   // movobj_s, returnobj_s
+    void verify_object(const asmjit::x86::Gp &reg, Int slot);
+    void verify_fields(Int slot);
+    void verify_elements(Int array, bool references, bool alsoTheIndex);
+    void verify_index(Int slot);
 
     // ---- VM registers (x64_generator.cpp) ----
     bool has_cpu_register(Int vmRegister);

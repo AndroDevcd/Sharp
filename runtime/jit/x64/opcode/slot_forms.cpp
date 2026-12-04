@@ -230,6 +230,7 @@ emit_result X64Generator::emit_slot_forms() {
         case Opcode::ALOAD8_S: case Opcode::ALOADU8_S: case Opcode::ALOAD16_S: case Opcode::ALOADU16_S:
         case Opcode::ALOAD32_S: case Opcode::ALOADU32_S: case Opcode::ALOAD64_S:
         {
+            if(tracking != 0) { tracked_element_read(); return emitted; }      // [REG-TRACK] tracked_slot_forms.cpp
             slot_element_or_throw(triple2, triple3);
             a.mov(rdx, x86::qword_ptr(rax, offsetof(sharp_object, data)));
             if(op == Opcode::ALOAD64_S && decimal_home(triple1) >= 0) {
@@ -253,6 +254,7 @@ emit_result X64Generator::emit_slot_forms() {
             return emitted;
         }
         case Opcode::ASTORE8_S: case Opcode::ASTORE16_S: case Opcode::ASTORE32_S: case Opcode::ASTORE64_S:
+            if(tracking != 0) { tracked_element_write(); return emitted; }     // [REG-TRACK]
             slot_element_or_throw(triple1, triple2);
             a.mov(rdx, x86::qword_ptr(rax, offsetof(sharp_object, data)));
             if(op == Opcode::ASTORE64_S && decimal_home(triple3) >= 0) {
@@ -273,6 +275,7 @@ emit_result X64Generator::emit_slot_forms() {
 
         // ---- number fields
         case Opcode::GETF_S:    // fp[a] = (fp[b].obj).<field c>
+            if(tracking != 0) { tracked_field_read(); return emitted; }        // [REG-TRACK]
             slot_object_or_throw(triple2);
             a.mov(rcx, x86::qword_ptr(rax, offsetof(sharp_object, node)));
             if(decimal_home(triple1) >= 0) {        // a decimal field, straight into the slot's decimal home
@@ -288,6 +291,7 @@ emit_result X64Generator::emit_slot_forms() {
             }
             return emitted;
         case Opcode::PUTF_S:    // (fp[a].obj).<field b> = fp[c]
+            if(tracking != 0) { tracked_field_write(); return emitted; }       // [REG-TRACK]
             slot_object_or_throw(triple1);
             a.mov(rcx, x86::qword_ptr(rax, offsetof(sharp_object, node)));
             a.mov(x86::qword_ptr(rcx, (int32_t)(triple2 * 8)), slot_in_register(triple3, rdx));   // [HOMES-OWN] from the home: memory may be behind
@@ -307,12 +311,14 @@ emit_result X64Generator::emit_slot_forms() {
         // ---- references out of an array and out of an object, into a slot (a stack slot is a root
         // of the collector: storing into it needs no write barrier, as PUSHL and POPL do not)
         case Opcode::AGETOBJ_S:
+            if(tracking != 0) { tracked_element_read(); return emitted; }      // [REG-TRACK]
             slot_element_or_throw(triple2, triple3);
             a.mov(rdx, x86::qword_ptr(rax, offsetof(sharp_object, node)));
             a.mov(rax, x86::qword_ptr(rdx, rcx, 3));
             a.mov(local_object(triple1), rax);
             return emitted;
         case Opcode::GETOBJ_S:
+            if(tracking != 0) { tracked_reference_field_read(); return emitted; }   // [REG-TRACK]
             slot_object_or_throw(triple2);
             a.mov(rcx, x86::qword_ptr(rax, offsetof(sharp_object, node)));
             a.mov(rdx, x86::qword_ptr(rcx, (int32_t)(triple3 * 8)));
@@ -384,6 +390,7 @@ emit_result X64Generator::emit_slot_forms() {
             store_slot(0, slot_in_register(single, rax));
             return emitted;
         case Opcode::RETURNOBJ_S:
+            if(tracking != 0) { tracked_object_copy(0, single); return emitted; }        // [REG-TRACK]
             a.mov(rax, local_object(single));
             a.mov(local_object(0), rax);
             return emitted;
@@ -433,6 +440,7 @@ emit_result X64Generator::emit_slot_forms() {
             return emitted;
         }
         case Opcode::MOVOBJ_S:      // fp[a].obj = fp[b].obj
+            if(tracking != 0) { tracked_object_copy(triple1, triple2); return emitted; }   // [REG-TRACK]
             a.mov(rax, local_object(triple2));
             a.mov(local_object(triple1), rax);
             return emitted;

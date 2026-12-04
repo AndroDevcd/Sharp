@@ -1,0 +1,119 @@
+mod suite.jit.optimizer_bounds_checks;
+import ( std.testing, std.io )
+
+/**
+ * With -O the bounds-checks pass (backend/optimizer/passes/control/bounds_checks.sharp) leaves the check out of
+ * `a[i]` where 0 <= i < sizeof(a) holds on EVERY path from the loop's test - and a store into an array of
+ * objects then has no check at all in the VM. These shapes are reached by SOME safe path but not all: each
+ * must still raise out_of_bounds_exception (until 2026-12-03 the store after the search wrote past the end).
+ * The proved loops must keep giving the right answers.
+ */
+
+class item {
+    n : _int64 = 0;
+    item(v: _int64) { n = v; }
+}
+
+/** after a full search loop (no 0 found) i == sizeof(s): the store after it is one past the end */
+def store_after_search(s: item[], x: item) : _int64 {
+    i : _int64 = 0;
+    while(i < sizeof(s)) {
+        if(s[i].n == 0) { break; }
+        i++;
+    }
+    s[i] = x;
+    return i;
+}
+
+/** the index moves on one branch: the read at the join may be one past the end */
+def read_after_branch(a: _int64[]) : _int64 {
+    n : _int64 = 0;
+    for(i : _int64 = 0; i < sizeof(a); i++) {
+        if(a[i] == 92) { i++; }
+        n = n + a[i];
+    }
+    return n;
+}
+
+/** the same with an array of objects (stores and reads of references) */
+def store_after_branch(a: item[], x: item) : _int64 {
+    for(i : _int64 = 0; i < sizeof(a); i++) {
+        if(a[i].n == 92) { i++; }
+        a[i] = x;
+    }
+    return 1;
+}
+
+/** an inner loop that moves the index: its header is come back to after i++ */
+def inner_loop(a: item[], x: item) : _int64 {
+    for(i : _int64 = 0; i < sizeof(a); i++) {
+        while(a[i].n == 7) {
+            a[i] = x;
+            i++;
+        }
+    }
+    return 1;
+}
+
+/** the array shrinks on one branch: the store at the join may be past the new end */
+def shrink_on_branch(a: item[], x: item, shrink: bool) : _int64 {
+    for(i : _int64 = 0; i < sizeof(a); i++) {
+        if(shrink && i == 1) { realloc(a, 1); }     // (then a[1] is past the new end)
+        a[i] = x;
+    }
+    return 1;
+}
+
+/** proved: a sum and a copy over the whole array */
+def proved_sum(a: _int64[]) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < sizeof(a); i++) { total = total + a[i]; }
+    return total;
+}
+
+def proved_copy(from: item[], to: item[]) : _int64 {
+    for(i : _int64 = 0; i < sizeof(from); i++) { to[i] = from[i]; }
+    return to[sizeof(to) - 1].n;
+}
+
+def items(count: _int64, value: _int64) : item[] {
+    made := new item[count];
+    for(k : _int64 = 0; k < count; k++) { made[k] = new item(value); }
+    return made;
+}
+
+def optimizer_bounds_checks_tests() {
+    tests("optimizer_bounds_checks") {
+        test("a store after a full search loop raises") {
+            expect_throws<out_of_bounds_exception>() { store_after_search(items(4, 1), new item(0)); };
+        };
+        test("a store after a search that breaks early") {
+            s := items(4, 1);
+            s[2] = new item(0);
+            expect(store_after_search(s, new item(5))).should_be(2);
+        };
+        test("a read at a join after the index moved raises") {
+            a := new _int64[4];
+            a[3] = 92;
+            expect_throws<out_of_bounds_exception>() { read_after_branch(a); };
+        };
+        test("a store at a join after the index moved raises") {
+            a := items(4, 0);
+            a[3].n = 92;
+            expect_throws<out_of_bounds_exception>() { store_after_branch(a, new item(0)); };
+        };
+        test("an inner loop that moves the index raises") {
+            expect_throws<out_of_bounds_exception>() { inner_loop(items(3, 7), new item(7)); };
+        };
+        test("a store after the array shrank on one branch raises") {
+            expect_throws<out_of_bounds_exception>() { shrink_on_branch(items(3, 0), new item(0), true); };
+        };
+        test("the same loop without the shrink") { expect(shrink_on_branch(items(3, 0), new item(0), false)).should_be(1); };
+        test("a proved sum") {
+            a := new _int64[100];
+            for(k : _int64 = 0; k < 100; k++) { a[k] = k; }
+            expect(proved_sum(a)).should_be(4950);
+        };
+        test("a proved copy") { expect(proved_copy(items(5, 9), items(5, 0))).should_be(9); };
+    };
+}

@@ -71,18 +71,34 @@ bool X64Generator::generate() {
     callNotFinished = a.newLabel();
 
     pick_slot_homes();
+    decide_tracking();                          // [REG-TRACK] register_tracking.cpp
+    factWasWrong = a.newLabel();
+    if(tracking != 0) {
+        find_entry_points();
+        knownAtStart.assign((size_t)count, register_facts());
+    }
     emit_entry();
 
     for(pc = 0; pc < count; pc = next) {
         decode();
+        if(tracking != 0) {
+            // an instruction that can be reached from elsewhere starts knowing nothing
+            if(enteredFromElsewhere[(size_t)pc]) forget_everything();
+            knownAtStart[(size_t)pc] = known;
+        }
         a.bind(labels[pc]);
         if(!emit_instruction())
             return false;
+        if(tracking != 0) after_instruction();
     }
 
     // running off the end of the bytecode cannot happen in a well formed
     // function (it ends in RET); if it does, hand back to the interpreter
     a.jmp(declineFromRegisters);
+
+    emit_rebuild_stubs();                       // (every jump table entry; a stub where one is needed)
+    a.bind(factWasWrong);
+    a.ud2();
 
     emit_slow_paths();
     emit_dispatch();
@@ -276,6 +292,10 @@ void X64Generator::load_vm_registers_only() {
 // flag, set before anything is compiled), or write the homes back itself at every stop.
 // Every place that depends on the homes owning the numbers carries the tag [HOMES-OWN]:
 //      grep -rn "HOMES-OWN" runtime/jit/x64
+// Register tracking (register_tracking.cpp, tag [REG-TRACK]) also remembers, from one instruction
+// to the next, an object, its fields or a checked element it already has in rax/rcx/rdx - so a
+// local a debugger changes in memory between two instructions could go unnoticed. It is off
+// whenever homes_may_own_slots() answers false, so the same one switch covers both.
 //
 // A slot is 64 bits that are a whole number or a decimal; a home holds the bits either way, the
 // kind only decides which register is the cheaper one. A function with an instruction that writes

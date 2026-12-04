@@ -214,6 +214,9 @@ class class_info {
             for(i : _int64 = (every.size() - 1); i >= 0; i--) {
                 next := every.at(i);
                 if(next.is_constructor || next.is_setup) { continue; }
+                // (with -O the optimizer adds functions made from the program's own - `move$rare`,
+                // `scale$value` - which run their code; a name the program writes has no `$`)
+                if(next.name.find("$$")) { continue; }
                 replaced : bool = false;
                 for(j : _int64 = 0; j < found.size(); j++) { if(found.at(j).same_shape(next)) { replaced = true; break; } }
                 if(!replaced) { found.add(next); }

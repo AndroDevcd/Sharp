@@ -85,6 +85,8 @@ class function_layout {
     record_parameter_slot : _int64 = 0 - 1;     // a lambda's hidden parameter: the closure record it was handed; -1: none
     own_record_slot : _int64 = 0 - 1;           // the slot of the closure record this function makes for itself; -1: none
     ir : ir_function?;
+    hot_part : ir_function?;            // -O: what the inliner copies in instead of `ir` - the function with its rare way
+                                        //     a call (optimizer/passes/calls/split_functions.sharp); null when it has none
     code : function_code?;
     encoding_problem : string?;         // an operand too large for its field (E0972); null when none
     selection_problem : string?;        // an IR instruction selection has no VM sequence for (E0970); null when none
