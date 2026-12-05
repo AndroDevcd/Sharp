@@ -21,7 +21,10 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
-    Since 0.6.0.
+    Since 0.6.10.
+
+##### Version 0.6.10 (December 4, 2026)
+    Everything since 0.6.0.
 
     # The standard library
         * `hash_map`, `hash_table` and `dictionary` can hold plain numbers as values
@@ -238,8 +241,26 @@ not know the language: what can be done now, or what behaves differently.
           the name of its function (`break test@till_mixed@24`)
         * The editor's files (`-ide`) list every group and test written as a declaration by its
           full name, with its file and place (`tests` in declarations.json)
+        * Building Sharp from its sources no longer depends on a compiler that exists on one
+          machine only. `build-scripts/seed.txt` pins the published compiler that builds the
+          sources - a release, or a snapshot - with the checksum of its zip; a machine without a
+          compiler builds its first one up from that, and a new test (20) proves on every test run
+          that the pinned compiler still builds the sources, in three generations of which the
+          last two are the same bytes
+        * Snapshots: `bash build-scripts/build.sh snapshot <version>` keeps the state between two
+          releases as `snapshots/sharp-snapshot-<version>.zip` - the VM for Linux and Windows, the
+          compiler, the library and the installers, in about a minute - and moves the pin to it.
+          It refuses when the pinned compiler cannot build the sources, and never replaces a zip.
+          `build.sh toolchains` unpacks every release and snapshot on the machine into
+          `build/toolchains/`, ready to run. Snapshots are unsupported (snapshots/README.md)
+        * Backwards compatibility is tested from this release on: 46 programs as they were written
+          for 0.6.10 (tests/compatibility/0.6.10) must compile with every later compiler and
+          library and print the same (test 21). Source programs only: a program compiled by an
+          older release is compiled again
+        * A release moves the pin to itself (`release.sh`), so the sources of a release are always
+          built by that release
 
-    # CLion plugin (0.5.14)
+    # CLion plugin (0.5.15)
         * Tests written as declarations: `tests "group" { }`, `test "name" { }` and the set-up words
           (`before_each { }` ...) are coloured as words of the language; a green arrow stands beside
           every group and test of any file of the program that declares them, and on the module's
@@ -257,14 +278,14 @@ not know the language: what can be done now, or what behaves differently.
           needed), and the set-up words inside a group; new test files and a new project's first
           test are written as declarations, a new test file's group named after what it tests
           (`basket_tests.sharp`: `tests "basket"`)
-        * (0.5.15) Override completion, as in Android Studio: in a class body, the first letters of a
+        * Override completion, as in Android Studio: in a class body, the first letters of a
           function the class can override list it (`override def now_ms() : _int64 {...}`, the
           interface or class that declares it on the right) - what it owes first (no body in an
           interface or in a class above it), then what it may write again; choosing one writes the
           whole member with an empty body and the caret inside. Works after `def ` and `override `
           too, keeping what is typed; what the class already writes is not offered. Where a member
           starts, such a function is listed once, as the override (not also as a function to call)
-        * (0.5.15) New > Sharp File > UI Test writes a `test "..." { }` that calls `set_content`
+        * New > Sharp File > UI Test writes a `test "..." { }` that calls `set_content`
 
     # Not compatible with 0.6.0
         * A class used as a map key or set element writes `override def hash_code() : _int64`.
@@ -298,6 +319,14 @@ not know the language: what can be done now, or what behaves differently.
           `string_builder`
         * `-nstring-concatenation` is no longer an optimization name
         * `std.export` reads format 3 only: bytes written by 0.6.0 are refused - serialize again
+        * The compiler of 0.6.0 cannot build these sources (they use the new strings): building
+          from the sources starts from this release
+
+    runtime version: 4.0.22r19
+    compiler version: 0.6.10
+    debugger (sdb) version: 0.3.3
+
+    Backwards compatibility support tested Version: (n/a - tested from this release on: tests/compatibility)
 
 ##### Version 0.6.0 (December 2, 2026)
     Everything since 0.5.14.

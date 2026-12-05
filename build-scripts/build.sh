@@ -10,6 +10,10 @@
 #                                               Sharp installed here - seconds, nothing is built (below)
 #     bash build-scripts/build.sh 0.7.1         first write this LANGUAGE VERSION into the sources, then build
 #     bash build-scripts/build.sh install 0.7.1                                       ... then build and install
+#     bash build-scripts/build.sh snapshot 0.7.1     a SNAPSHOT of what is in the repository now, under this new
+#                                               version: snapshots/sharp-snapshot-0.7.1.zip (below; also from Git Bash)
+#     bash build-scripts/build.sh toolchains    every release and snapshot on this machine unpacked, ready to
+#                                               run, into build/toolchains/ (also from Git Bash)
 #
 # THE VERSION NUMBERS MOVE DURING DEVELOPMENT, not only at a release: when the compiler or the
 # standard library changed, give the next number here (it is written into the three places that
@@ -28,6 +32,21 @@
 #     "<version>-dev", and VERSION.txt in the install folder says the commit it was built from.
 #     To go back to a release, install the release again.
 #   - nothing is tested first: run  bash test.sh  yourself when you want to know
+#
+# SNAPSHOT: a version between two releases, kept. A short release - the VM, the compiler, the
+# library and the installers; no debugger, no GUI library, no plugin - made in minutes:
+#
+#   - it takes a NEW version number (written into the sources), and never replaces a zip
+#   - it REFUSES unless the chain holds: the pin - the published compiler build-scripts/seed.txt
+#     names - must build these sources (internal/bootstrap.sh). The snapshot's compiler is then
+#     built by the compiler that came out of the chain, not by this machine's seed
+#   - it goes to snapshots/ (not in the repository; snapshots/README.md) and BECOMES THE PIN:
+#     seed.txt names it from then on, and is part of what you commit
+#   - from Git Bash on a Windows PC it holds both systems' VMs; made on Linux alone, the Linux one
+#   - nothing else is tested: a snapshot is not a release, and nobody is promised that it works
+#
+# Take one BEFORE the compiler's own source starts using something the pinned compiler does not
+# know - test 20 (bash test.sh) is what says so.
 #
 # INSTALL LIBRARY: for a change that touched only the standard library. The repository's stdlib
 # takes the place of the installed one (~/.sharp/lib, or %LOCALAPPDATA%\Sharp\lib); the installed VM
@@ -64,11 +83,13 @@
 #
 #   - After a build with NO errors, the new compiler becomes the seed.
 #   - A build WITH errors changes nothing: fix the error and run again.
-#   - No seed yet (a fresh machine, or the work folder was deleted): the first seed is the compiler
-#     of the release in releases/ that has the sources' version; else the compiler of the Sharp
-#     installed on this machine (~/.sharp); else the compiler of the newest release in releases/.
-#     That folder is not in the repository: on a machine with neither, the newest release's zip is
-#     downloaded into it from the project's GitHub Releases page (and it says so).
+#   - No seed yet (a fresh machine, or the work folder was deleted): the first seed is built up
+#     from THE PIN, the published release or snapshot build-scripts/seed.txt names
+#     (internal/bootstrap.sh; its zip is downloaded from the project's GitHub Releases page when
+#     it is not on the machine, and checked against the pin's sha256).
+#     Only when that zip cannot be had: the compiler of the release in releases/ that has the
+#     sources' version; else the compiler of the Sharp installed on this machine (~/.sharp); else
+#     the compiler of the newest release in releases/, downloaded when there is none.
 #   - A change that USES a new language feature inside the compiler's own source needs two builds:
 #     first add the feature (the seed can compile that), then use it.
 #
@@ -81,10 +102,10 @@
 ACTION=""; NEW_VERSION=""; LIBRARY_ONLY=0
 for word in "$@"; do
     case "$word" in
-        compiler|install|stage) ACTION=$word ;;
+        compiler|install|stage|snapshot|snapshot-stage|toolchains) ACTION=$word ;;
         library)                LIBRARY_ONLY=1 ;;
         [0-9]*.[0-9]*.[0-9]*)   NEW_VERSION=$word ;;
-        *) echo "build.sh: unknown argument '$word' (nothing, or: compiler, install, install library - and a version like 0.7.1)"; exit 2 ;;
+        *) echo "build.sh: unknown argument '$word' (nothing, or: compiler, install, install library, snapshot, toolchains - and a version like 0.7.1)"; exit 2 ;;
     esac
 done
 
@@ -106,7 +127,7 @@ if [ $LIBRARY_ONLY = 1 ]; then
     compiler_here=$(sharpc -V 2>&1 | head -1 | awk '{print $2}')
     vm_sources=$(grep -o '#define progvers "[^"]*"' "$REPO/runtime/main.h" | cut -d'"' -f2)$(grep -o '#define rev "[^"]*"' "$REPO/runtime/main.h" | cut -d'"' -f2)
     compiler_sources=$(grep -o 'program_vers : string = "[^"]*"' "$REPO/compiler/configuration/configuration.sharp" | cut -d'"' -f2)
-    if [ "$vm_here" != "$vm_sources" ] || [ "${compiler_here%-dev}" != "$compiler_sources" ]; then
+    if [ "$vm_here" != "$vm_sources" ] || [ "${compiler_here%-dev}" != "$compiler_sources" -a "${compiler_here%-snapshot}" != "$compiler_sources" ]; then
         stop "installed: VM $vm_here, compiler $compiler_here - the sources: VM $vm_sources, compiler $compiler_sources." \
              "The library of the sources may need what the installed ones have not got. Install all of it:  bash build-scripts/build.sh install"
     fi
@@ -156,11 +177,23 @@ if [ $LIBRARY_ONLY = 1 ]; then
     exit 0
 fi
 
+# ---- `toolchains`: every release and snapshot that is on this machine, unpacked into build/toolchains/
+if [ "$ACTION" = toolchains ]; then
+    source "$(dirname "$0")/internal/common.sh"
+    for zip in "$REPO"/releases/sharp-*.zip "$REPO"/snapshots/sharp-snapshot-*.zip; do
+        [ -f "$zip" ] || continue
+        name=$(basename "$zip" .zip); name=${name#sharp-}
+        case $name in snapshot-*) ;; *) name="release-$name" ;; esac
+        folder=$(unpack_toolchain "$zip" "$name") && echo "$name   $folder"
+    done
+    exit 0
+fi
+
 # ---- `install` from Git Bash, on Windows: the compiler and the library are made ready inside WSL
 # (`stage`, below), the Windows VM is built here, and the release's own Windows installer puts it in place
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
     HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/.." && pwd)
-    [ "$ACTION" = install ] || { echo "build.sh builds on Linux or inside WSL. From Git Bash only this works:  bash build-scripts/build.sh install"; exit 2; }
+    [ "$ACTION" = install ] || [ "$ACTION" = snapshot ] || { echo "build.sh builds on Linux or inside WSL. From Git Bash only these work:  bash build-scripts/build.sh install   and   build.sh snapshot <version>"; exit 2; }
     # the tools, checked before anything is built (what WSL itself is missing, `stage` says at its start)
     missing=""
     command -v wsl > /dev/null 2>&1 || missing="$missing    WSL (the compiler is built inside it)    get it with:  wsl --install   then, inside it:  sudo apt install g++ rsync python3\n"
@@ -168,10 +201,21 @@ case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
     if [ -n "$missing" ]; then echo "THIS PC IS MISSING what the install needs:"; printf "$missing"; echo "Nothing was built. Install the above and run this again."; exit 1; fi
     IN_WSL=$(MSYS_NO_PATHCONV=1 wsl wslpath -a "$(cygpath -m "$HERE")" 2>/dev/null | tr -d '\r')
     [ -n "$IN_WSL" ] || { echo "WSL is there but did not answer (no Linux installed in it yet?):  wsl --install   then, inside it:  sudo apt install g++ rsync python3"; exit 1; }
+    quiet() { grep -v "ld.exe\|^time:\|^unknown"; }
+    # a snapshot: the Linux half and the checks inside WSL, the Windows VM here, then WSL packs it
+    if [ "$ACTION" = snapshot ]; then
+        MSYS_NO_PATHCONV=1 wsl bash "$IN_WSL/build.sh" snapshot-stage $NEW_VERSION < /dev/null || exit 1
+        D=$(ls -d "$REPO"/build/install-dev/sharp-* 2>/dev/null | head -1)
+        [ -d "$D/shared/compiler" ] || { echo "nothing was made ready in build/install-dev"; exit 1; }
+        bash "$HERE/windows/build_vm.sh" 2>&1 | quiet | tail -3
+        [ -x "$REPO/cmake-build-windows-vm/sharp.exe" ] || { echo "the Windows VM did not build: no snapshot was made"; exit 1; }
+        cp "$REPO/cmake-build-windows-vm/sharp.exe" "$D/windows/sharp.exe"
+        MSYS_NO_PATHCONV=1 wsl bash "$IN_WSL/internal/pack_snapshot.sh" < /dev/null
+        exit $?
+    fi
     MSYS_NO_PATHCONV=1 wsl bash "$IN_WSL/build.sh" stage $NEW_VERSION < /dev/null || exit 1
     D=$(ls -d "$REPO"/build/install-dev/sharp-* 2>/dev/null | head -1)
     [ -d "$D/shared/compiler" ] || { echo "nothing was made ready in build/install-dev"; exit 1; }
-    quiet() { grep -v "ld.exe\|^time:\|^unknown"; }
     bash "$HERE/windows/build_vm.sh" 2>&1 | quiet | tail -3
     [ -x "$REPO/cmake-build-windows-vm/sharp.exe" ] || { echo "the Windows VM did not build"; exit 1; }
     cp "$REPO/cmake-build-windows-vm/sharp.exe" "$D/windows/sharp.exe"
@@ -194,6 +238,14 @@ case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
 esac
 
 source "$(dirname "$0")/internal/common.sh"
+# a snapshot takes a version number of its own, one that no zip has yet (SNAPSHOT, above)
+SNAPSHOT=0; case "$ACTION" in snapshot|snapshot-stage) SNAPSHOT=1 ;; esac
+if [ $SNAPSHOT = 1 ]; then
+    [ -n "$NEW_VERSION" ] || { echo "build.sh snapshot: give the snapshot's version, the next one after $LANGUAGE_VERSION:  bash build-scripts/build.sh snapshot <version>"; exit 2; }
+    for zip in "$(zip_of snapshot "$NEW_VERSION")" "$(zip_of release "$NEW_VERSION")"; do
+        [ -e "$zip" ] && fail "$NEW_VERSION is taken: ${zip#$REPO/} exists. A snapshot is never replaced - take the next number. Nothing was changed."
+    done
+fi
 if [ -n "$NEW_VERSION" ]; then set_language_version "$NEW_VERSION" || exit 1; fi
 
 # ---- the tools, checked before anything is built: everything that is missing is said at once
@@ -215,7 +267,26 @@ if [ "$ACTION" != compiler ]; then
 fi
 [ -x "$VM" ] || fail "no VM at $VM yet: run  bash build-scripts/build.sh  without 'compiler' once"
 
+# ---- a snapshot: the chain first. The pin must build these sources, and what comes out of the
+# chain is the compiler that builds the snapshot's (so it does not rest on this machine's seed).
+if [ $SNAPSHOT = 1 ]; then
+    bash "$REPO/build-scripts/internal/bootstrap.sh" || fail "NO SNAPSHOT WAS MADE: the chain does not hold (above). The sources say $LANGUAGE_VERSION now."
+    mkdir -p "$(dirname "$SEED")"
+    [ -f "$SEED" ] && cp -f "$SEED" "$SEED.previous"
+    cp -f "$WORK/out/bootstrap/g3/sharpc_boot" "$SEED"
+fi
+
 # ---- the compiler
+# no seed yet: the first one is built up from the pin (THE SEED, above) ...
+if [ ! -f "$SEED" ]; then
+    bash "$REPO/build-scripts/internal/bootstrap.sh"
+    case $? in
+        0) mkdir -p "$(dirname "$SEED")"; cp -f "$WORK/out/bootstrap/g3/sharpc_boot" "$SEED"; echo "first seed: built up from the pin" ;;
+        2) echo "... so the first seed is looked for the old way: a release in releases/, or the Sharp installed here" ;;
+        *) fail "no first seed: the pin cannot build these sources (above)" ;;
+    esac
+fi
+# ... and only when the pin's zip cannot be had, from what else is on the machine
 if [ ! -f "$SEED" ]; then
     # the release of the version the sources say - not simply the highest number: an abandoned higher
     # number (0.7.0, when the sources went back to the 0.4 line) must not win over the current one
@@ -274,12 +345,15 @@ fi
 cp -f "$SEED" "$SEED.previous"
 cp -f "$COMPILER" "$SEED"
 echo "built: Sharp $LANGUAGE_VERSION (VM $VM_VERSION)"
-[ "$ACTION" = install ] || [ "$ACTION" = stage ] || exit 0
+[ "$ACTION" = install ] || [ "$ACTION" = stage ] || [ $SNAPSHOT = 1 ] || exit 0
 
 # ---- `install`: what was just built, laid out as a release is (internal/pack_release.sh) in
 # build/install-dev/, and put in place by the release's own installer.
 # (`stage` is the part of it the Windows half asks WSL for: everything but the last step.)
+# A snapshot is the same layout, packed instead of installed (internal/pack_snapshot.sh); its
+# compiler says "<version>-snapshot".
 V=$LANGUAGE_VERSION
+KIND=dev; [ $SNAPSHOT = 1 ] && KIND=snapshot
 STAGE="$REPO/build/install-dev"; D="$STAGE/sharp-$V"
 T="$REPO/build-scripts/internal/zip-contents"
 rm -rf "$STAGE"; mkdir -p "$D/linux" "$D/windows" "$D/shared/compiler" "$D/shared/examples"
@@ -290,15 +364,15 @@ rm -rf "$STAGE"; mkdir -p "$D/linux" "$D/windows" "$D/shared/compiler" "$D/share
 MADE="$WORK/out/install_dev"; STANDARD="$MADE/sources"; mkdir -p "$STANDARD"
 rsync -a --delete --exclude tests "$WORK/src/compiler/" "$STANDARD/"
 sed -i 's/^debug_compiler : decimal = true;/debug_compiler : decimal = false;/' "$STANDARD/configuration/build_kind.sharp"
-sed -i "s/^program_vers : string = \"[^\"]*\";/program_vers : string = \"$V-dev\";/" "$STANDARD/configuration/configuration.sharp"
+sed -i "s/^program_vers : string = \"[^\"]*\";/program_vers : string = \"$V-$KIND\";/" "$STANDARD/configuration/configuration.sharp"
 grep -q '^debug_compiler : decimal = false;' "$STANDARD/configuration/build_kind.sharp" || fail "build_kind.sharp: the debug_compiler line was not found"
-grep -q "^program_vers : string = \"$V-dev\";" "$STANDARD/configuration/configuration.sharp" || fail "configuration.sharp: the program_vers line was not found"
+grep -q "^program_vers : string = \"$V-$KIND\";" "$STANDARD/configuration/configuration.sharp" || fail "configuration.sharp: the program_vers line was not found"
 rm -f "$MADE/sharpc"
 # (from inside its own folder: the name given to -o is written into the file)
 (cd "$MADE" && "$VM" "${MEMORY[@]}" "$COMPILER" $(find "$STANDARD" -name "*.sharp" | sort) -o sharpc -L "$STDLIB" -j 1 > compile.txt 2>&1)
 if [ ! -f "$MADE/sharpc" ]; then grep -a -A6 "^error" "$MADE/compile.txt" | cut -c1-190 | head -30; out_of_memory "$MADE/compile.txt"; fail "the compiler to install did not build (whole output: $MADE/compile.txt)"; fi
 said=$("$VM" "$MADE/sharpc" -V 2>&1 | head -1)
-[ "$said" = "sharpc $V-dev" ] || fail "the compiler to install says '$said', not 'sharpc $V-dev'"
+[ "$said" = "sharpc $V-$KIND" ] || fail "the compiler to install says '$said', not 'sharpc $V-$KIND'"
 # the three names a release has, so its `sharpc` starter works as it is: there is one compiler here,
 # and the debug one is the compiler this script built first
 cp "$MADE/sharpc" "$D/shared/compiler/sharpc-v$V"
@@ -316,7 +390,8 @@ if [ "$ACTION" = install ]; then
     else tail -3 "$MADE/sdb.txt"; echo "NOTE: sdb, the debugger, did not build - everything but debugging works"; fi
 fi
 # (also for `stage`: it writes the bridge the Windows library is built from, build/gui/glue)
-if command -v sdl2-config > /dev/null; then
+if [ $SNAPSHOT = 1 ]; then :      # a snapshot has no GUI library
+elif command -v sdl2-config > /dev/null; then
     rm -f "$WORK/out/gui_lib/sharpgui.so"
     bash "$REPO/build-scripts/linux/build_gui_library.sh" > "$MADE/gui.txt" 2>&1
     if [ -f "$WORK/out/gui_lib/sharpgui.so" ]; then cp "$WORK/out/gui_lib/sharpgui.so" "$D/linux/sharpgui.so"
@@ -338,15 +413,17 @@ commit=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)
 # (seen from WSL a Windows checkout differs in line ends and file modes only: those are not changes)
 [ -n "$(git -C "$REPO" -c core.fileMode=false -c core.autocrlf=true status --porcelain 2>/dev/null | grep -v '^??' | head -1)" ] && commit="$commit + changes not committed yet"
 {
-    echo "Sharp $V-dev"
+    echo "Sharp $V-$KIND"
     echo ""
-    echo "A DEVELOPMENT BUILD (build-scripts/build.sh install): not a release."
-    echo "language (compiler and standard library): $V-dev"
+    if [ $SNAPSHOT = 1 ]; then echo "A SNAPSHOT (build-scripts/build.sh snapshot): not a release, and not promised to work."
+    else echo "A DEVELOPMENT BUILD (build-scripts/build.sh install): not a release."; fi
+    echo "language (compiler and standard library): $V-$KIND"
     echo "virtual machine:                          $VM_VERSION"
     echo "built: $(date -u +%Y-%m-%d), branch $(git -C "$REPO" rev-parse --abbrev-ref HEAD 2>/dev/null), commit $commit"
 } | sed 's/$/\r/' > "$D/VERSION.txt"
 
-if [ "$ACTION" = stage ]; then echo "made ready: $D"; exit 0; fi
+if [ "$ACTION" = stage ] || [ "$ACTION" = snapshot-stage ]; then echo "made ready: $D"; exit 0; fi
+if [ "$ACTION" = snapshot ]; then bash "$REPO/build-scripts/internal/pack_snapshot.sh"; exit $?; fi
 sh "$D/linux/unix-install.sh" | tail -8
 [ "${PIPESTATUS[0]}" = 0 ] || fail "NOT INSTALLED: the installer stopped (its message is above)"
 INSTALLED="${SHARP_HOME:-$HOME/.sharp}"

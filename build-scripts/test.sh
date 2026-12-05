@@ -44,8 +44,12 @@
 #         (internal/gc_stress.sh)                                                                 -
 #     19  the accessors of an object cost what a field read by hand costs: their machine code
 #         read back with objdump, x64 and ARM 64   (internal/accessor_shape.sh)                5 s
+#     20  THE CHAIN: the published compiler that build-scripts/seed.txt pins builds these sources,
+#         three generations, the last two the same bytes   (internal/bootstrap.sh)              30 s
+#     21  backwards compatibility: the programs frozen at each release (tests/compatibility)
+#         still compile and print the same   (tests/compatibility.sh)                           30 s
 #
-# The SHORT set is 1 2 4 5 12 14 15 16. WHICH TESTS A CHANGE NEEDS beyond it:
+# The SHORT set is 1 2 4 5 12 14 15 16 20 21. WHICH TESTS A CHANGE NEEDS beyond it:
 #     the standard library ............ 8
 #     the compiler's analysis ......... 3 6
 #     code generation, the optimizer .. 7 8 11 13
@@ -72,7 +76,7 @@
 # names the group.   WAYS="plain" bash build-scripts/test.sh only 8   runs one way.
 # What each way printed: ~/sharp_work/out/suite_runner/<way>/run.txt     (tests/suite/README.md: writing a test)
 source "$(dirname "$0")/internal/common.sh"
-SHORT=" 1 2 4 5 12 14 15 16 "
+SHORT=" 1 2 4 5 12 14 15 16 20 21 "
 MODE=short; FROM=1; ONLY="$SHORT"; RAN=""
 case "$1" in
   "")    ;;
@@ -202,6 +206,14 @@ echo "   stores the layout needs - read back from their machine code"
 out=$(bash "$REPO/build-scripts/internal/accessor_shape.sh" 2>&1) || ok=0; echo "$out" | tail -40
 }
 
+test_20() { echo "== [20] the chain (the pinned compiler builds these sources: build-scripts/seed.txt, internal/bootstrap.sh)"
+out=$(bash "$REPO/build-scripts/internal/bootstrap.sh" 2>&1) || ok=0; echo "$out" | tail -40
+}
+
+test_21() { echo "== [21] backwards compatibility (the programs frozen at each release still compile and print the same)"
+out=$(bash "$T/compatibility.sh" 2>&1) || ok=0; echo "$out" | tail -40
+}
+
 test_18() { echo "== [18] collector stress (the programs test 8 built, with a collection after every 40 new objects:"
 echo "   an object the collector does not find is freed while in use, and shows at once)"
 out=$(bash "$REPO/build-scripts/internal/gc_stress.sh" $W/out/suite_runner/plain $W/out/suite_runner/O 2>&1) || ok=0; echo "$out" | tail -60
@@ -222,7 +234,7 @@ run_one() {     # $1 = the test's number
     ) > "$LOGS/$1.txt" 2>&1
 }
 WANTED=""; ONE_BY_ONE=""
-for n in 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19; do
+for n in 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21; do
     want $n || continue
     case $n in 7|8|9|10|17|18) ONE_BY_ONE="$ONE_BY_ONE $n" ;; *) WANTED="$WANTED $n" ;; esac
 done
@@ -235,7 +247,7 @@ for n in $WANTED; do
 done
 wait
 
-for n in 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19; do
+for n in 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21; do
     [ -f "$LOGS/$n.txt" ] || continue
     cat "$LOGS/$n.txt"
     [ "$(cat "$LOGS/$n.result" 2>/dev/null)" = 1 ] || { ok=0; echo "   TEST $n FAILED   (its whole report: $LOGS/$n.txt)"; }

@@ -1,0 +1,113 @@
+mod main;
+
+// output:
+// 6
+// 9
+// 7
+// 0
+// 1
+// 8
+// 1
+// 5
+// 3
+// 1
+// 2
+
+/*
+ * `: self`: the function returns the object it was called on, and a call has
+ * the type of that object. Nothing is different in the code that runs: the
+ * same object comes back, whatever class the chain went through.
+ */
+
+interface movable {
+    def moved(by: _int64) : self;
+}
+
+class thing : movable {
+    x : _int64 = 0;
+    tint : _int64 = 0;
+
+    def at(px: _int64) : self { x = px; return self; }
+    def color(packed: _int64) : self { tint = packed; return touched(); }
+    def home() : self = at(0);
+    private def touched() : self { return self; }
+    override def moved(by: _int64) : self { x = x + by; return self; }
+}
+
+class flock base thing {
+    gap : _int64 = 0;
+    def spread(distance: _int64) : self { gap = distance; return self; }
+    def far() : self { return at(100).spread(50); }
+    def reset() : self { base->at(1); return base->home(); }
+}
+
+class box<t> {
+    last : t;
+    count : _int64 = 0;
+    def put(value: t) : self { last = value; count = count + 1; return self; }
+}
+
+class labelled<t> base box<t> {
+    marks : _int64 = 0;
+    def marked() : self { marks = marks + 1; return self; }
+}
+
+def main() {
+    f := new flock().at(3).color(7).spread(9).at(4).moved(2);
+    show(f.x);
+    show(f.gap);
+    show(f.tint);
+
+    g : flock = new flock().far().home().spread(1);
+    show(g.x);
+    show(g.gap);
+
+    t : thing = g;
+    u : thing = t.at(8);
+    show(u.x);
+    if(u == g) { show(1); } else { show(0); }
+
+    maybe : flock? = g;
+    n : flock? = maybe?.at(5);
+    show(n!!.x);
+
+    b := new labelled<_int64>().put(1).marked().put(2).put(3);
+    show(b.count);
+    show(b.marks);
+
+    show(g.reset().spread(2).gap);
+}
+
+// ---- the printing these programs use (compiler/tests/codegen/print.sharp, as it was)
+
+/*
+ * THE PRINTING OF THE CODE GENERATION TESTS
+ *
+ * Every test in cases/ is compiled with this file. It prints with `asm`
+ * blocks, which code generation lowers first, so a test of one construct
+ * does not depend on the library's printing working too. (cases/hello.sharp
+ * is the one test that prints through the library: println.)
+ *
+ *      show(42)            42 and a line end
+ *      show_decimal(2.5)   the decimal as the VM prints it, and a line end
+ */
+
+/** a whole number, then a line end */
+def show(n: _int64) {
+    asm {
+        loadl ebx, [n]
+        put ebx
+        movi ebx, 10
+        putc ebx
+    }
+}
+
+/** a decimal, then a line end */
+def show_decimal(d: decimal) {
+    asm {
+        loadl ebx, [d]
+        dput ebx
+        movi ebx, 10
+        putc ebx
+    }
+}

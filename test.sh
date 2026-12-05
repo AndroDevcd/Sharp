@@ -55,8 +55,8 @@ LOGS="$REPO/build/test"
 
 PARTS="compiler library vm debugger tools programs"
 # the numbered tests of build-scripts/test.sh behind each part (test 1, the compiler builds, always runs)
-quick_of() { case $1 in compiler) echo "4 5";; library) echo "2";; vm) echo "8 15 19";; debugger) echo "16";; tools) echo "12 14";; programs) echo "11";; esac; }
-full_of()  { case $1 in compiler) echo "4 5 6 7 13";; library) echo "2 3 8";; vm) echo "8 9 10 15 17 18 19";; debugger) echo "16";; tools) echo "12 14";; programs) echo "11";; esac; }
+quick_of() { case $1 in compiler) echo "4 5 20";; library) echo "2";; vm) echo "8 15 19";; debugger) echo "16";; tools) echo "12 14";; programs) echo "11 21";; esac; }
+full_of()  { case $1 in compiler) echo "4 5 6 7 13 20";; library) echo "2 3 8";; vm) echo "8 9 10 15 17 18 19";; debugger) echo "16";; tools) echo "12 14";; programs) echo "11 21";; esac; }
 # the Windows half of a part (full runs, and quick runs with the word `windows`)
 windows_of() { case $1 in vm) echo "the suite on the Windows VM";; debugger) echo "sdb on Windows";; tools) echo "the CLion plugin's tests";; esac; }
 

@@ -8,6 +8,7 @@ Three scripts do everything:
 | install what is in the repository now, as a development build (no release) | `bash build-scripts/build.sh install` | Linux / WSL / Raspberry Pi, or Git Bash for Windows | about a minute once everything was built before |
 | install only the standard library of the repository into the Sharp installed here (after a change to the library alone) | `bash build-scripts/build.sh install library` | Linux / WSL / Raspberry Pi, or Git Bash for Windows | seconds |
 | test it | `bash test.sh` (at the top of the repository) | Git Bash on Windows, or Linux / WSL | not measured since the suite became one program (it was 3 minutes; `full`: more than an hour) |
+| keep the state between two releases as a snapshot | `bash build-scripts/build.sh snapshot 0.7.1` | Git Bash on Windows, or Linux / WSL | about a minute |
 | make a release | `bash build-scripts/release.sh 0.7.1` | Git Bash on Windows | 25 minutes |
 
 Each script starts with a comment that says what it does, its options, and what it prints.
@@ -127,6 +128,40 @@ Tests run side by side: `TEST_GROUPS=<n>` says how many tests at once (default 4
 (the language and the library, one program: [its README](../tests/suite/README.md)) and
 `compiler/tests/` (the compiler).
 
+## The chain: which compiler builds the compiler
+
+The compiler is written in Sharp, so every version of it is built by an earlier one. Day to day
+that is the last good build on your machine (`build.sh`, "THE SEED") - quick, but a file that
+exists nowhere else. So that the sources can always be built again from something published:
+
+- **The pin.** `build-scripts/seed.txt` names ONE published compiler that builds the sources as
+  they are: a release (`releases/sharp-<version>.zip`) or a snapshot
+  (`snapshots/sharp-snapshot-<version>.zip`), with the sha256 of its zip. It is written by
+  `build.sh snapshot` and by `release.sh`, never by hand, and is committed.
+- **The check.** `internal/bootstrap.sh` builds the compiler from the pin in three generations
+  (the pin's compiler, then what that built, then what THAT built) and wants the last two to be
+  the same bytes. It is test 20 of every test run, and how a machine without a compiler gets its
+  first one (the pin's zip is downloaded from GitHub Releases when it is not there).
+- **A snapshot** is any version between two releases: `bash build-scripts/build.sh snapshot 0.7.1`
+  bumps the version, checks the chain, packs a short release (both VMs, the compiler, the
+  library, the installers) into `snapshots/` and moves the pin to it. `snapshots/README.md`.
+- **A release** moves the pin to itself.
+
+**When test 20 fails**, the compiler's own source - or the library it is compiled with - uses
+something the pinned compiler does not know. Do not go on: either take that use out for now, or
+set the change aside, take a snapshot of the sources that still pass, and put the change back.
+A new feature therefore goes in two steps: first the compiler learns it (and a snapshot is
+taken), then the compiler's own source may use it. A change to what existing code MEANS can need
+a step in between, in which the compiler accepts both forms.
+
+**What must never be lost** is the zip the pin names. It is in `snapshots/` or `releases/` on
+the machine that made it, and belongs on the GitHub Releases page as well: a release under the
+tag `v<version>`, a snapshot as a pre-release under `snapshot-<version>`.
+
+`bash build-scripts/build.sh toolchains` unpacks every release and snapshot on the machine into
+`build/toolchains/<release-or-snapshot>-<version>/`, ready to run - for finding which version
+broke something.
+
 ## Release
 
 The version numbers move during development, not only at a release:
@@ -158,7 +193,8 @@ So a release usually takes the numbers the sources already say.
 
 3. **Open a new terminal** and try it: `sharp -V`, `sharpc -V`, `sdb -V`.
 
-4. **Commit and push**, and publish the zip on the GitHub Releases page. The `releases/` folder
+4. **Commit and push** (the release moved the pin, `build-scripts/seed.txt`, to itself: that
+   belongs in the commit), and publish the zip on the GitHub Releases page. The `releases/` folder
    and every zip are not in the repository. The script never does any of that for you.
 
 The zip has an installer for each system (`windows\win-install.cmd`, `linux/unix-install.sh`).

@@ -1,0 +1,89 @@
+mod main;
+
+// `return f();` where neither the function nor `f` returns anything: `f()` is run for what it does,
+// then it is a plain `return;` (as in C++ and Java). Code generation used to ask for the VALUE of the
+// call - there is none - and the compiler ended with an exception of its own (found in a program
+// written for the old compiler: Project Dragonfly, ssd1306.draw_img).
+//
+// output:
+// say a
+// say b
+// say locked
+// say after the try
+// finally
+// done 4
+
+count : _int64 = 0;
+guard := new object_holder();
+
+class object_holder { n : _int64 = 0; }
+
+def say(text: string) {
+    println("say " + text);
+    count++;
+}
+
+def plain(which: _int64) {
+    if(which == 0) {
+        return say("a");
+    }
+    return say("b");
+}
+
+// the same out of a lock: the lock is given back on the way
+def in_lock() {
+    lock(guard) {
+        return say("locked");
+    }
+}
+
+// ... and out of a try with a finally: the finally runs after the call
+def in_try() {
+    try {
+        return say("after the try");
+    } finally {
+        println("finally");
+    }
+}
+
+def main(args: string[]) {
+    plain(0);
+    plain(1);
+    in_lock();
+    in_try();
+    println("done " + count);
+}
+
+// ---- the printing these programs use (compiler/tests/codegen/print.sharp, as it was)
+
+/*
+ * THE PRINTING OF THE CODE GENERATION TESTS
+ *
+ * Every test in cases/ is compiled with this file. It prints with `asm`
+ * blocks, which code generation lowers first, so a test of one construct
+ * does not depend on the library's printing working too. (cases/hello.sharp
+ * is the one test that prints through the library: println.)
+ *
+ *      show(42)            42 and a line end
+ *      show_decimal(2.5)   the decimal as the VM prints it, and a line end
+ */
+
+/** a whole number, then a line end */
+def show(n: _int64) {
+    asm {
+        loadl ebx, [n]
+        put ebx
+        movi ebx, 10
+        putc ebx
+    }
+}
+
+/** a decimal, then a line end */
+def show_decimal(d: decimal) {
+    asm {
+        loadl ebx, [d]
+        dput ebx
+        movi ebx, 10
+        putc ebx
+    }
+}

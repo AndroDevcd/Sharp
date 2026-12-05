@@ -17,6 +17,10 @@
 # released, and nothing left under "Current development"; else this script stops before anything
 # is built or changed.
 #
+# THE PIN MOVES TO THE RELEASE. build-scripts/seed.txt names the published compiler that builds
+# the sources (README.md, "The chain"); the tests of step 2 check that the pin of the moment does.
+# Once the zip is packed the pin names this release - a change to commit with it.
+#
 # IT NEVER REPLACES A RELEASE SILENTLY. When releases/sharp-<version>.zip already exists it asks
 #     Replace it? [Y/n]
 # and goes on only after a typed Y. Anything else - n, or no answer at all (a run with nobody at
@@ -120,10 +124,11 @@ step 7 windows windows/build_gui_library.sh
 step 8 windows windows/build_sdb.sh
 step 9 windows windows/build_plugin.sh
 step 10 wsl    internal/pack_release.sh
+write_pin release "$VERSION" || exit 1
 if [ $INSTALL = 1 ]; then
     echo ""
     echo "======== installing on this PC"
     bash "$HERE/windows/install_release.sh" || exit 1
 fi
 echo ""
-echo "RELEASE DONE. Not done for you: the commit and the push."
+echo "RELEASE DONE. Not done for you: the commit (build-scripts/seed.txt now names this release) and the push."
