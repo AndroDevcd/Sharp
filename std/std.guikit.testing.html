@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=a6443973">
+<link rel="stylesheet" href="../site.css?v=dc975607">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=a6443973" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=a6443973" alt="Sharp" height="40"></a>
-    <span class="version">0.6.0</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
+    <span class="version">0.6.10</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -87,7 +87,7 @@
 <p class="contents"><a href="#held_dispatcher">held_dispatcher</a> <a href="#query_step">query_step</a> <a href="#state_watch">state_watch</a> <a href="#test_screen">test_screen</a> <a href="#ui_node">ui_node</a> <a href="#ui_nodes">ui_nodes</a> <a href="#ui_query">ui_query</a> <a href="#functions">functions</a> <a href="#constants">constants</a></p>
 <section class="type" id="held_dispatcher">
 <h2><span class="kind">class</span> held_dispatcher</h2>
-<p class="meta"><code>: coroutine_dispatcher, holding_dispatcher</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/guikit/testing/models.sharp">source</a></p>
+<p class="meta"><code>: coroutine_dispatcher, holding_dispatcher</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/testing/models.sharp">source</a></p>
 <p>A dispatcher for tests: the work it is given is kept, not started, until run_work() - which runs it on the thread that made the dispatcher, the test&#x27;s. Made with test_dispatcher().</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>waiting</code></td><td><code>list&lt;job&gt;</code></td><td>the work every test dispatcher has been given and that has not run yet, in the order it was given</td></tr></table></div>
 <h3>Functions</h3><div>
@@ -98,7 +98,7 @@
 </section>
 <section class="type" id="query_step">
 <h2><span class="kind">class</span> query_step</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/guikit/testing/finders.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/testing/finders.sharp">source</a></p>
 <p>one step of a question: what to find, or what to keep of what was found</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>how</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>what</code></td><td><code>string</code></td><td>the tag, or the words</td></tr><tr><td><code>fits</code></td><td><code>(view)(bool)?</code></td><td>STEP_KIND, STEP_ONLY_KIND: is this view&#x27;s widget of the class?</td></tr><tr><td><code>place</code></td><td><code>_int64</code></td><td>STEP_PICK: which one</td></tr></table></div>
 <h3>Functions</h3><div>
@@ -109,7 +109,7 @@
 </section>
 <section class="type" id="state_watch">
 <h2><span class="kind">class</span> state_watch&lt;t&gt;</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/guikit/testing/models.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/testing/models.sharp">source</a></p>
 <p>What a state has been: its value when watching(...) was called, and every value it was given after that, in order. Made with watching(state).</p>
 <h3>Functions</h3><div>
 <div class="fn" id="state_watch.state_watch"><div class="sig"><b>state_watch</b>(of: state&lt;t&gt;)</div></div>
@@ -125,15 +125,16 @@
 </section>
 <section class="type" id="test_screen">
 <h2><span class="kind">class</span> test_screen</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/guikit/testing/ui_test.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/testing/test_screen.sharp">source</a></p>
 <p>The screen the running UI test looks at: the host it runs on, and the things every word of this module does through it. (A program does not use this class: it is what the words above are made of.)</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>host</code></td><td><code>ui_host?</code></td><td></td></tr><tr><td><code>wide</code></td><td><code>_int32</code></td><td></td></tr><tr><td><code>tall</code></td><td><code>_int32</code></td><td></td></tr><tr><td><code>watching</code></td><td><code>_int64</code></td><td>1: on a real window. 0: not. -1: the arguments were not looked at yet</td></tr><tr><td><code>rest</code></td><td><code>decimal</code></td><td>seconds the screen rests after each thing the test does</td></tr><tr><td><code>title</code></td><td><code>string</code></td><td>the test that is running: the window&#x27;s title</td></tr><tr><td><code>holding</code></td><td><code>bool</code></td><td>hold_on_failure(): a watched test that fails keeps its window up</td></tr><tr><td><code>part_x</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>part_y</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>part_w</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>part_h</code></td><td><code>decimal</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>host</code></td><td><code>ui_host?</code></td><td></td></tr><tr><td><code>wide</code></td><td><code>_int32</code></td><td></td></tr><tr><td><code>tall</code></td><td><code>_int32</code></td><td></td></tr><tr><td><code>title</code></td><td><code>string</code></td><td>the name of the test the screen belongs to (a watched test&#x27;s window shows it)</td></tr><tr><td><code>ends_with_test</code></td><td><code>bool</code></td><td>true: the running test has set a screen up, and its end step is given</td></tr><tr><td><code>watching</code></td><td><code>_int64</code></td><td>1: on a real window. 0: not. -1: the arguments were not looked at yet</td></tr><tr><td><code>rest</code></td><td><code>decimal</code></td><td>seconds the screen rests after each thing the test does</td></tr><tr><td><code>holding</code></td><td><code>bool</code></td><td>hold_on_failure(): a watched test that fails keeps its window up</td></tr><tr><td><code>part_x</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>part_y</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>part_w</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>part_h</code></td><td><code>decimal</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
+<div class="fn" id="test_screen.belongs_to_test"><div class="sig">static def <b>belongs_to_test</b>()</div><p>The test that is running sets up a screen. The first time in a test it is given one step for its end (test_run.at_end_of_test) that takes the screen down again. Nothing is taken down HERE: no screen of an earlier test is left (each went with its test), and the timers that are running are left alone - a view model the test started before putting its screen up keeps ticking. A test that never sets up a screen never comes here, and nothing is done for it.</p></div>
 <div class="fn" id="test_screen.close"><div class="sig">static def <b>close</b>()</div><p>take the screen down (the next set_content puts up a new one)</p></div>
 <div class="fn" id="test_screen.event_at"><div class="sig">static def <b>event_at</b>(kind: _int64, px: decimal, py: decimal) : event</div><p>an event at a place: a mouse press, release, move or a turn of the wheel</p></div>
 <div class="fn" id="test_screen.event_key"><div class="sig">static def <b>event_key</b>(kind: _int64, key: _int64) : event</div><p>a key going down or coming up</p></div>
 <div class="fn" id="test_screen.fail"><div class="sig">static def <b>fail</b>(word: string, why: string)</div><p>fail the test: what was asked, what was wrong, and what the screen holds</p></div>
-<div class="fn" id="test_screen.hold"><div class="sig">static def <b>hold</b>(wrong: throwable)</div><p>a watched test failed: its window stays up until it is closed by hand</p></div>
+<div class="fn" id="test_screen.hold"><div class="sig">static def <b>hold</b>()</div><p>a watched test failed: its window stays up until it is closed by hand</p></div>
 <div class="fn" id="test_screen.is_there"><div class="sig">static def <b>is_there</b>(v: view) : bool</div><p>is this view there: in the tree, and neither it nor anything around it taken away (show(0))?</p></div>
 <div class="fn" id="test_screen.is_within"><div class="sig">static def <b>is_within</b>(inner: view, outer: view) : bool</div><p>is <code>inner</code> the view <code>outer</code>, or somewhere inside it?</p></div>
 <div class="fn" id="test_screen.linger"><div class="sig">static def <b>linger</b>()</div><p>a watched test rests here a moment, so that what just happened can be seen</p></div>
@@ -142,6 +143,7 @@
 <div class="fn" id="test_screen.says"><div class="sig">static def <b>says</b>(v: view, what: string) : bool</div><p>does this view show these words, or is it named by them (the caption of a text field)?</p></div>
 <div class="fn" id="test_screen.send"><div class="sig">static def <b>send</b>(e: event)</div><p>hand the screen one event, and let it act on it</p></div>
 <div class="fn" id="test_screen.settle"><div class="sig">static def <b>settle</b>()</div><p>turn the loop until nothing is waiting to be built again or laid out</p></div>
+<div class="fn" id="test_screen.test_ended"><div class="sig">static def <b>test_ended</b>()</div><p>The test the screen belongs to has ended (its step given by belongs_to_test): a watched test that failed keeps its window up first when hold_on_failure() asked for it; then the screen is closed and every timer stopped, also those the test started, so that none of it reaches the next test. Closing runs the screen&#x27;s own clean-up (when_gone, when_cleared), which may throw: the screen and the timers go whatever happens, and the first exception then fails the test.</p></div>
 <div class="fn" id="test_screen.tree"><div class="sig">static def <b>tree</b>() : string</div><p>the screen as text: one line for each widget, the ones inside another further in</p></div>
 <div class="fn" id="test_screen.visible_part"><div class="sig">static def <b>visible_part</b>(v: view) : bool</div><p>Can any of this view be seen? It must be there, not hidden, have a size, and lie - at least partly - inside the screen and inside every scrolling area around it. The part that can be seen is left in part_x ... part_h.</p></div>
 <div class="fn" id="test_screen.watched"><div class="sig">static def <b>watched</b>() : bool</div><p>are the tests being watched?</p></div>
@@ -150,7 +152,7 @@
 </section>
 <section class="type" id="ui_node">
 <h2><span class="kind">class</span> ui_node</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/guikit/testing/finders.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/testing/finders.sharp">source</a></p>
 <p>one widget of the screen: a question, and which of its answers is meant</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>asks</code></td><td><code>ui_query</code></td><td></td></tr><tr><td><code>place</code></td><td><code>_int64</code></td><td>a number from 0, THE_ONLY or THE_LAST</td></tr></table></div>
 <h3>Functions</h3><div>
@@ -171,7 +173,7 @@
 </section>
 <section class="type" id="ui_nodes">
 <h2><span class="kind">class</span> ui_nodes</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/guikit/testing/finders.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/testing/finders.sharp">source</a></p>
 <p>several widgets of the screen: every answer to a question</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>asks</code></td><td><code>ui_query</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
@@ -193,7 +195,7 @@
 </section>
 <section class="type" id="ui_query">
 <h2><span class="kind">class</span> ui_query</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/guikit/testing/finders.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/testing/finders.sharp">source</a></p>
 <p>a question about the screen: steps, each working on what the one before it found</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>steps</code></td><td><code>list&lt;query_step&gt;</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
@@ -211,7 +213,7 @@
 <div class="fn" id="asking"><div class="sig">def <b>asking</b>(how: _int64, what: string) : ui_query</div><p>a question of one step, asked of the whole screen</p></div>
 <div class="fn" id="back"><div class="sig">def <b>back</b>()</div><p>the back key: closes the topmost dialog or menu; with none open, goes back one screen</p></div>
 <div class="fn" id="color_words"><div class="sig">def <b>color_words</b>(c: color) : string</div></div>
-<div class="fn" id="hold_on_failure"><div class="sig">def <b>hold_on_failure</b>()</div><p>When a watched UI test fails, keep its window up - as it was when the check did not hold - until it is closed by hand (see WATCHING A TEST).</p></div>
+<div class="fn" id="hold_on_failure"><div class="sig">def <b>hold_on_failure</b>()</div><p>When a watched test with a screen fails, keep its window up - as the test left it - until it is closed by hand (see WATCHING A TEST).</p></div>
 <div class="fn" id="idle"><div class="sig">def <b>idle</b>()</div><p>let everything that is waiting to be built again or laid out finish; no time passes</p></div>
 <div class="fn" id="kind_step"><div class="sig">def <b>kind_step</b>&lt;t&gt;(how: _int64) : query_step</div><p>The step that finds, or keeps, the widgets of the class t. It carries the class&#x27;s name, for the messages (&quot;2 widgets fit the kind <code>button</code>&quot;).</p></div>
 <div class="fn" id="needs_a_window"><div class="sig">def <b>needs_a_window</b>(word: string) : ui_host</div><p>a word that looks at what is painted: stops with an exception unless the test runs in a real window</p></div>
@@ -225,13 +227,13 @@
 <div class="fn" id="press_there"><div class="sig">def <b>press_there</b>(button: _int64)</div><p>the mouse goes to the point point_on left, and a button goes down there</p></div>
 <div class="fn" id="print_tree"><div class="sig">def <b>print_tree</b>()</div><p>print the screen as text: every widget, its tag, its words, where it is</p></div>
 <div class="fn" id="release_at"><div class="sig">def <b>release_at</b>(px: decimal, py: decimal)</div><p>the left button comes up at a point</p></div>
-<div class="fn" id="run_work"><div class="sig">def <b>run_work</b>()</div><p>Run everything that is waiting: the work given to test dispatchers, in the order it was started, and what on_main handed back to the main thread - and whatever those start in turn, until nothing is left. In a ui_test the screen is then built again for what changed.</p>
+<div class="fn" id="run_work"><div class="sig">def <b>run_work</b>()</div><p>Run everything that is waiting: the work given to test dispatchers, in the order it was started, and what on_main handed back to the main thread - and whatever those start in turn, until nothing is left. When the test has a screen up (set_content), it is then built again for what changed.</p>
 <p>Work that waits on purpose (delay(...)) is waited for. Work that never ends fails the test after ten seconds.</p></div>
 <div class="fn" id="same_color"><div class="sig">def <b>same_color</b>(a: color, b: color) : bool</div><p>are two colours the same to the eye: every part within 4 of the other&#x27;s (a card rounds colours a little)</p></div>
 <div class="fn" id="screen_size"><div class="sig">def <b>screen_size</b>(width: _int32, height: _int32)</div><p>The size of the screen, in pixels: for the screens set after it, and - when one is up - for that one at once (as when a window is resized).</p></div>
 <div class="fn" id="set_content"><div class="sig">def <b>set_content</b>(screen: element)</div><p>Put a screen up for the test: a screen of the app, or any widget.</p>
 <div class="code"><pre class="sharp">set_content(new login_screen());</pre></div>
-<p>It is built and laid out before this returns. Calling it again takes the first screen down and puts the new one up.</p></div>
+<p>It is built and laid out before this returns. Calling it again takes the first screen down and puts the new one up. The screen belongs to the running test, and is closed when the test ends (see the top of this file); outside a test it is refused.</p></div>
 <div class="fn" id="set_content-2"><div class="sig">def <b>set_content</b>(block: ()())</div><p>The same with the widgets written right here, as a screen&#x27;s build() writes them. States the block reads are made in the test, before it:</p>
 <div class="code"><pre class="sharp">on := gui.state(0);
 set_content {
@@ -276,7 +278,7 @@ on_tag(&quot;mail_40&quot;).click();</pre></div>
 <div class="fn" id="ui_node.should_be_selected"><div class="sig">def <b>ui_node.should_be_selected</b>() : ui_node</div></div>
 <div class="fn" id="ui_node.should_be_shown"><div class="sig">def <b>ui_node.should_be_shown</b>() : ui_node</div></div>
 <div class="fn" id="ui_node.should_contain"><div class="sig">def <b>ui_node.should_contain</b>(part: string) : ui_node</div></div>
-<div class="fn" id="ui_node.should_exist"><div class="sig">def <b>ui_node.should_exist</b>() : ui_node</div><p>CHECKING A WIDGET IN A UI TEST (ui_test.sharp has the overview)</p>
+<div class="fn" id="ui_node.should_exist"><div class="sig">def <b>ui_node.should_exist</b>() : ui_node</div><p>CHECKING A WIDGET IN A UI TEST (test_screen.sharp has the overview)</p>
 <div class="code"><pre class="sharp">should_exist()          there is such a widget on the screen
 should_not_exist()      there is none
 should_be_shown()       it is there and can be seen: not hidden, not scrolled out of sight
@@ -315,10 +317,9 @@ color_at(4, 4)                                  the colour there, to look at you
 <div class="fn" id="ui_node.swipe_up"><div class="sig">def <b>ui_node.swipe_up</b>() : ui_node</div><p>drag upwards: a list then shows what is further down</p></div>
 <div class="fn" id="ui_node.type"><div class="sig">def <b>ui_node.type</b>(words: string) : ui_node</div><p>click the widget so that it has the keyboard, and type these words</p></div>
 <div class="fn" id="ui_node.words"><div class="sig">def <b>ui_node.words</b>() : string</div><p>the words it shows (&quot;&quot; when it shows none)</p></div>
-<div class="fn" id="ui_test"><div class="sig">def <b>ui_test</b>(name: string, body: ()())</div><p>One UI test: a test(...) of std.testing that has a screen of its own. The screen of the test before it is taken down first, and every timer stopped, so that each test starts from nothing.</p></div>
 <div class="fn" id="wait_until"><div class="sig">def <b>wait_until</b>(condition: ()(bool))</div><p>time passes until the block answers true; fails the test after five seconds of the clock</p></div>
 <div class="fn" id="wait_until-2"><div class="sig">def <b>wait_until</b>(most: decimal, condition: ()(bool))</div><p>the same, giving up after <code>most</code> seconds of the test&#x27;s clock</p></div>
-<div class="fn" id="watch_ui_tests"><div class="sig">def <b>watch_ui_tests</b>(seconds: decimal)</div><p>Watch the UI tests that follow: each runs in a real window, resting <code>seconds</code> after every thing it does (see WATCHING A TEST above). The same as starting the program with -watch, for a program that always wants it.</p></div>
+<div class="fn" id="watch_ui_tests"><div class="sig">def <b>watch_ui_tests</b>(seconds: decimal)</div><p>Watch the tests that follow: each one that sets up a screen shows it in a real window, resting <code>seconds</code> after every thing it does (see WATCHING A TEST above). The same as starting the program with -watch, for a program that always wants it.</p></div>
 <div class="fn" id="watch_ui_tests-2"><div class="sig">def <b>watch_ui_tests</b>()</div></div>
 <div class="fn" id="watching"><div class="sig">def <b>watching</b>&lt;t&gt;(of: state&lt;t&gt;) : state_watch&lt;t&gt;</div><p>write down every value this state takes from now on (and the one it has): seen := watching(model.busy);</p></div>
 <div class="fn" id="wheel_over"><div class="sig">def <b>wheel_over</b>(node: ui_node, word: string, turn: _int64) : bool</div><p>One step of the wheel over the widget: <code>turn</code> 1 shows what is further up, -1 what is further down. Answers whether anything on the screen moved.</p></div>
@@ -329,6 +330,6 @@ color_at(4, 4)                                  the colour there, to look at you
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=a6443973"></script>
+<script src="../site.js?v=dc975607"></script>
 </body>
 </html>

@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=a6443973">
+<link rel="stylesheet" href="../site.css?v=dc975607">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=a6443973" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=a6443973" alt="Sharp" height="40"></a>
-    <span class="version">0.6.0</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
+    <span class="version">0.6.10</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -61,10 +61,10 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.testing</p>
 <h1>std.testing <small>module</small></h1>
-<p class="contents"><a href="#call_check">call_check</a> <a href="#call_order">call_order</a> <a href="#mock">mock</a> <a href="#mock_arg">mock_arg</a> <a href="#mock_args">mock_args</a> <a href="#mock_call">mock_call</a> <a href="#mock_holder">mock_holder</a> <a href="#mock_noted">mock_noted</a> <a href="#mock_recorder">mock_recorder</a> <a href="#mock_stub">mock_stub</a> <a href="#number_check">number_check</a> <a href="#stubbing">stubbing</a> <a href="#subject_parts">subject_parts</a> <a href="#test_failure">test_failure</a> <a href="#test_run">test_run</a> <a href="#test_skipped">test_skipped</a> <a href="#text_check">text_check</a> <a href="#functions">functions</a></p>
+<p class="contents"><a href="#call_check">call_check</a> <a href="#call_order">call_order</a> <a href="#mock">mock</a> <a href="#mock_arg">mock_arg</a> <a href="#mock_args">mock_args</a> <a href="#mock_call">mock_call</a> <a href="#mock_holder">mock_holder</a> <a href="#mock_noted">mock_noted</a> <a href="#mock_recorder">mock_recorder</a> <a href="#mock_stub">mock_stub</a> <a href="#number_check">number_check</a> <a href="#stubbing">stubbing</a> <a href="#subject_parts">subject_parts</a> <a href="#test_failure">test_failure</a> <a href="#test_run">test_run</a> <a href="#test_skipped">test_skipped</a> <a href="#text_check">text_check</a> <a href="#value_check">value_check</a> <a href="#functions">functions</a></p>
 <section class="type" id="call_check">
 <h2><span class="kind">class</span> call_check</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/mock.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
 <p>what verify { } gives back: say how often the call should have been made</p>
 <h3>Functions</h3><div>
 <div class="fn" id="call_check.call_check"><div class="sig"><b>call_check</b>(call: mock_call)</div></div>
@@ -77,7 +77,7 @@
 </section>
 <section class="type" id="call_order">
 <h2><span class="kind">class</span> call_order</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/mock.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
 <p>what verify_order { } gives back: the next call that must have come after</p>
 <h3>Functions</h3><div>
 <div class="fn" id="call_order.then"><div class="sig">def <b>then</b>(block: ()()) : call_order</div><p>the call in the block must have been made - after the ones before it in this order</p></div>
@@ -85,7 +85,7 @@
 </section>
 <section class="type" id="mock">
 <h2><span class="kind">class</span> mock</h2>
-<p class="meta"><code>: mock_holder</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/mock.sharp">source</a></p>
+<p class="meta"><code>: mock_holder</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
 <p>MOCKS - stand-ins that do no real work, remember how they were used, and give back what a test tells them to.</p>
 <div class="code"><pre class="sharp">store := mock&lt;note_store&gt;();                        // the compiler writes the class</pre></div>
 <div class="code"><pre class="sharp">given { store.load(); }.returns(one_note());        // set up: what a call gives back</pre></div>
@@ -102,7 +102,7 @@ a list / hash_map       an empty one
 something that may be null (`task?`)    null
 nothing (no result)     nothing</pre></div>
 <p>Only a function that must give back some other object has no harmless answer; calling it without a given { } fails the test and says which given to write.</p>
-<p>ONLY IN TESTS. mock&lt;t&gt;(), given { } and verify { } work inside a tests(&quot;...&quot;) { ... } group - in one of its tests, or beside them as set-up. Anywhere else (the program&#x27;s own code) they throw an illegal_state_exception: a mock silently answers 0 and &quot;&quot;, which a running program must never get by mistake.</p>
+<p>ONLY IN TESTS. mock&lt;t&gt;(), given { } and verify { } work inside a tests &quot;...&quot; { ... } group - in one of its tests, or beside them as set-up. Anywhere else (the program&#x27;s own code) they throw an illegal_state_exception: a mock silently answers 0 and &quot;&quot;, which a running program must never get by mistake.</p>
 <p>t IS AN INTERFACE OR A CLASS.</p>
 <div class="code"><pre class="sharp">interface   the compiler writes a class that implements it.
 class       the compiler writes a class BELOW it that stands in for
@@ -175,7 +175,7 @@ given { store.load(); }.throws(io_exception(&quot;disk is full&quot;));</pre></d
 </section>
 <section class="type" id="mock_arg">
 <h2><span class="kind">class</span> mock_arg</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/mock.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
 <p>one argument of a call: a plain number, true or false, or an object (text and number objects included)</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>is_number</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>number</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>whole</code></td><td><code>_int64</code></td><td>a whole number - and true (1) or false (0) - as it is: a decimal is exact up to 2^53 only</td></tr><tr><td><code>is_whole</code></td><td><code>_int64</code></td><td>1: a whole number, <code>whole</code> is its value (and <code>number</code> the nearest decimal)</td></tr><tr><td><code>is_truth</code></td><td><code>_int64</code></td><td>1: true or false, in <code>whole</code></td></tr><tr><td><code>is_any_number</code></td><td><code>_int64</code></td><td>1, in a PATTERN: any_number() was written here</td></tr><tr><td><code>thing</code></td><td><code>object?</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
@@ -189,7 +189,7 @@ given { store.load(); }.throws(io_exception(&quot;disk is full&quot;));</pre></d
 </section>
 <section class="type" id="mock_args">
 <h2><span class="kind">class</span> mock_args</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/mock.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
 <p>The arguments of one call, in order. FRAMEWORK USE: the generated class fills one per call - number(...) for a plain number, truth(...) for a bool, thing(...) for everything else (text and every other object).</p>
 <h3>Functions</h3><div>
 <div class="fn" id="mock_args.count"><div class="sig">def <b>count</b>() : _int64</div></div>
@@ -208,7 +208,7 @@ given { store.load(); }.throws(io_exception(&quot;disk is full&quot;));</pre></d
 </section>
 <section class="type" id="mock_call">
 <h2><span class="kind">class</span> mock_call</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/mock.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
 <p>one call of a mock: which function, with what</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>owner</code></td><td><code>mock</code></td><td></td></tr><tr><td><code>function</code></td><td><code>string</code></td><td></td></tr><tr><td><code>args</code></td><td><code>mock_args</code></td><td></td></tr><tr><td><code>checked</code></td><td><code>_int64</code></td><td>1 once a verify has counted it</td></tr><tr><td><code>number</code></td><td><code>_int64</code></td><td>which call of the whole program it was, counted over every mock (0: only noted)</td></tr></table></div>
 <h3>Functions</h3><div>
@@ -218,7 +218,7 @@ given { store.load(); }.throws(io_exception(&quot;disk is full&quot;));</pre></d
 </section>
 <section class="type" id="mock_holder">
 <h2><span class="kind">interface</span> mock_holder</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/mock.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
 <p>AN OBJECT THAT HAS A MOCK. A mock of an interface is a <code>mock</code> itself (the class the compiler writes is on top of <code>mock</code>). A mock of a CLASS cannot be: it is a class below the one it stands in for, and keeps its <code>mock</code> in a field. Both answer here, so the checks can take either.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="mock_holder.mock_held"><div class="sig">def <b>mock_held</b>() : mock</div></div>
@@ -226,7 +226,7 @@ given { store.load(); }.throws(io_exception(&quot;disk is full&quot;));</pre></d
 </section>
 <section class="type" id="mock_noted">
 <h2><span class="kind">class</span> mock_noted</h2>
-<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/mock.sharp">source</a></p>
+<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
 <p>thrown inside a given / verify block to leave it once its call is noted (never seen by a test)</p>
 <h3>Functions</h3><div>
 <div class="fn" id="mock_noted.mock_noted"><div class="sig"><b>mock_noted</b>() -&gt; base(&quot;&quot;)</div></div>
@@ -234,7 +234,7 @@ given { store.load(); }.throws(io_exception(&quot;disk is full&quot;));</pre></d
 </section>
 <section class="type" id="mock_recorder">
 <h2><span class="kind">class</span> mock_recorder</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/mock.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
 <p>While a given { } or verify { } block runs, mocks do not act: they add the call to <code>noted</code>. FRAMEWORK USE.</p>
 <p>That holds for the THREAD THAT RUNS THE BLOCK. A mock another thread calls meanwhile - the program under test working in the background - acts as ever. One block runs at a time (<code>turn</code>): <code>noted</code> is that block&#x27;s.</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>noting</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>noting_on</code></td><td><code>thread?</code></td><td>the thread whose block is running</td></tr><tr><td><code>noted</code></td><td><code>list&lt;mock_call&gt;</code></td><td></td></tr><tr><td><code>any_numbers</code></td><td><code>_int64</code></td><td>how many times the running block has asked for any_number() so far</td></tr><tr><td><code>made</code></td><td><code>_int64</code></td><td>how many calls every mock together has been asked so far</td></tr><tr><td><code>ANY_NUMBER</code></td><td><code>decimal</code></td><td>What any_number() gives: a number no test would write.</td></tr><tr><td><code>any_text_mark</code></td><td><code>string</code></td><td>what any_text() gives: one particular text object, recognised by being that very object</td></tr></table></div>
@@ -247,7 +247,7 @@ given { store.load(); }.throws(io_exception(&quot;disk is full&quot;));</pre></d
 </section>
 <section class="type" id="mock_stub">
 <h2><span class="kind">class</span> mock_stub</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/mock.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
 <p>one given: the call it is for, and what that call gives back (or throws)</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>pattern</code></td><td><code>mock_call</code></td><td></td></tr><tr><td><code>any_arguments</code></td><td><code>_int64</code></td><td>1: whatever the arguments are</td></tr><tr><td><code>value</code></td><td><code>object?</code></td><td></td></tr><tr><td><code>failure</code></td><td><code>throwable?</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
@@ -257,7 +257,7 @@ given { store.load(); }.throws(io_exception(&quot;disk is full&quot;));</pre></d
 </section>
 <section class="type" id="number_check">
 <h2><span class="kind">class</span> number_check</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/expect.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/expect.sharp">source</a></p>
 <p>what expect(number) gives back</p>
 <h3>Functions</h3><div>
 <div class="fn" id="number_check.number_check"><div class="sig"><b>number_check</b>(actual: decimal)</div></div>
@@ -274,7 +274,7 @@ given { store.load(); }.throws(io_exception(&quot;disk is full&quot;));</pre></d
 </section>
 <section class="type" id="stubbing">
 <h2><span class="kind">class</span> stubbing</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/mock.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
 <p>what given { } gives back: say what the call returns</p>
 <h3>Functions</h3><div>
 <div class="fn" id="stubbing.stubbing"><div class="sig"><b>stubbing</b>(call: mock_call)</div></div>
@@ -290,7 +290,7 @@ given { store.load(); }.throws(io_exception(&quot;disk is full&quot;));</pre></d
 </section>
 <section class="type" id="subject_parts">
 <h2><span class="kind">class</span> subject_parts</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/subject.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/subject.sharp">source</a></p>
 <p>FRAMEWORK USE: the mocks of one subject - what the code the compiler writes for subject&lt;t&gt;() and for the injected fields of t works with.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="subject_parts.begin"><div class="sig">static def <b>begin</b>() : subject_parts</div><p>a subject is about to be made: its injected fields take their mocks from the parts this gives</p></div>
@@ -308,7 +308,7 @@ given { store.load(); }.throws(io_exception(&quot;disk is full&quot;));</pre></d
 </section>
 <section class="type" id="test_failure">
 <h2><span class="kind">class</span> test_failure</h2>
-<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/testing.sharp">source</a></p>
+<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/testing.sharp">source</a></p>
 <p>thrown by a check that does not hold; its message is what the report shows</p>
 <h3>Functions</h3><div>
 <div class="fn" id="test_failure.test_failure"><div class="sig"><b>test_failure</b>(message: string) -&gt; base(message)</div></div>
@@ -316,62 +316,67 @@ given { store.load(); }.throws(io_exception(&quot;disk is full&quot;));</pre></d
 </section>
 <section class="type" id="test_run">
 <h2><span class="kind">class</span> test_run</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/testing.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/testing.sharp">source</a></p>
 <p>TESTING - small programs that check that your code does what you meant.</p>
-<div class="code"><pre class="sharp">import ( std.testing )</pre></div>
-<div class="code"><pre class="sharp">def main() {
-    tests(&quot;shopping_basket&quot;) {
-        test(&quot;a new basket is empty&quot;) {
-            b := basket();
-            expect(b.count()).should_be(0);
-        };</pre></div>
-<div class="code"><pre class="sharp">test(&quot;adding an item puts it in the basket&quot;) {
+<div class="code"><pre class="sharp">mod basket_tests;</pre></div>
+<div class="code"><pre class="sharp">import ( std.testing, shop )</pre></div>
+<div class="code"><pre class="sharp">tests &quot;shopping_basket&quot; {
+    test &quot;a new basket is empty&quot; {
+        b := basket();
+        expect(b.count()).should_be(0);
+    }</pre></div>
+<div class="code"><pre class="sharp">test &quot;adding an item puts it in the basket&quot; {
     b := basket();
     b.add(&quot;milk&quot;);
     expect(b.count()).should_be(1);
     expect(b.at(0)).should_be(&quot;milk&quot;);
-};</pre></div>
-<div class="code"><pre class="sharp">    test(&quot;taking from an empty basket is refused&quot;) {
+}</pre></div>
+<div class="code"><pre class="sharp">    test &quot;taking from an empty basket is refused&quot; {
         b := basket();
         expect_throws&lt;illegal_state_exception&gt;() { b.take(); };
-    };
-};</pre></div>
-<div class="code"><pre class="sharp">    finish_tests();
+    }
 }</pre></div>
+<div class="code"><pre class="sharp">sharpc -P shop -tests -run              a project&#x27;s tests (its tests/ folder is the standard place)
+sharpc -tests basket_tests.sharp shop.sharp -o basket_tests      the tests of the files named</pre></div>
+<p>There is no main: a tests build (-tests) starts at an entry the compiler writes, runs every group and test in a fixed order, prints the summary, and ends with exit code 0 when every test passed, 1 when any failed (so a build script can tell). Every other build leaves the tests out. The rules - names, where a declaration may stand, the order - are in compiler/doc/tests.md.</p>
 <p>THE WORDS</p>
-<div class="code"><pre class="sharp">tests(name) { ... }         a group of tests that belong together; its name is one word
+<div class="code"><pre class="sharp">tests &quot;name&quot; { ... }        a group of tests that belong together; its name is one word
                             of letters, digits and _ (&quot;shopping_basket&quot;)
-test(name) { ... }          one test: one thing the code should do, said as a sentence
+test &quot;name&quot; { ... }         one test: one thing the code should do, said as a sentence
 expect(value).should_be(...)       a check. When it does not hold, the test fails THERE and the
                             rest of that test is skipped (expect.sharp lists the checks)
 expect_throws&lt;e&gt;() { ... }    the block must throw an exception of class e
 provide&lt;t&gt;() { ... }        for this test, the program gets this object wherever it asks for a t
 mock, verify(...)           a stand-in that remembers how it was used (both: mock.sharp)
-before_each { ... }         run before every test of the group (make what each test needs)
-after_each { ... }          run after every test of the group, also when it failed (clean up)
+before_each { ... }         in a group: run before every test of the group (make what each test needs)
+after_each { ... }          in a group: run after every test of the group, also when it failed (clean up)
+before_all { ... }          in a group: run once, before the first of its tests
+after_all { ... }           in a group: run once, when the group ends
 skip_test(&quot;why&quot;)            leave the test here, counted as skipped and not as failed
-show_only_failures()        say nothing about tests that pass (for a program with thousands of them)
-finish_tests()              print the summary and end the program: exit code 0 when every
-                            test passed, 1 when any failed (so a build script can tell)</pre></div>
+test_run.at_end_of_test { ... }    inside a test: run this when the test ends, pass or fail -
+                            for a library&#x27;s word that sets something up for one test
+                            (std.guikit.testing&#x27;s set_content: the screen closes with the test)</pre></div>
+<p>A test written outside every group belongs to a group named after its file (<code>basket_tests.sharp</code> gives <code>basket_tests</code>).</p>
+<p>FOR A PROGRAM WITH THOUSANDS OF TESTS: started with the argument <code>-only-failures</code>, it says nothing about the tests that pass - only the failures and the summary.</p>
 <p>IN AN EDITOR. A test program started with the argument <code>-ide-tests</code> (<code>sharp basket_tests -ide-tests</code>) reports for a program instead of a person: one line for each group and test as it starts and ends, in the form editors&#x27; test views read (JetBrains &quot;service messages&quot;). The CLion plugin starts test programs this way and shows the groups, their tests, which failed and where each one is written. The test program itself is not changed for it.</p>
 <p>ONLY SOME OF THEM. <code>-test-only &lt;which&gt;</code> runs a part of the tests and passes the rest by without a word: a group by its name - with every group inside it - or one test as &quot;&lt;group&gt; &gt; &lt;test&gt;&quot;. A group inside a group is named with dots (<code>shop.basket</code>). It may be given several times.</p>
 <div class="code"><pre class="sharp">sharp basket_tests -test-only shopping_basket
 sharp basket_tests -test-only &quot;shopping_basket &gt; a new basket is empty&quot;</pre></div>
-<p>A group can be named by the END of its name as well as by all of it: the group <code>unit.common.system_clock</code> answers to <code>system_clock</code>, to <code>common.system_clock</code> and to its full name. So a group can be run from the file it is written in, without knowing which groups it is called inside. When several groups answer to one name the run FAILS: the first of them was run, the others were not, and the summary lists them all by their full names - give more of the name to say which one is meant. Two cases are not such a doubt: a name that is a group&#x27;s FULL name means that group alone (<code>basket</code> is the group <code>basket</code>, not <code>shop.basket</code> as well), and a group inside the group that answered belongs to it (with <code>shop.basket</code> and <code>shop.basket.basket</code>, <code>basket</code> is the outer one and everything in it).</p>
-<p>(The groups are only known as the program runs, so with <code>-test-only</code> every group is looked into for the one that is named: the lines of a group itself run, its tests do not, and nothing is said about a group that holds nothing that was asked for.)</p>
+<p>A group can be named by the END of its name as well as by all of it: the group <code>unit.common.system_clock</code> answers to <code>system_clock</code>, to <code>common.system_clock</code> and to its full name. So a group can be run from the file it is written in, without knowing which groups it is inside. When several groups answer to one name the run FAILS: the first of them was run, the others were not, and the summary lists them all by their full names - give more of the name to say which one is meant. Two cases are not such a doubt: a name that is a group&#x27;s FULL name means that group alone (<code>basket</code> is the group <code>basket</code>, not <code>shop.basket</code> as well), and a group inside the group that answered belongs to it (with <code>shop.basket</code> and <code>shop.basket.basket</code>, <code>basket</code> is the outer one and everything in it).</p>
+<p>(With <code>-test-only</code> every group is looked into for the one that is named: the lines of a group itself run - a test made in a loop gets its name only there - its tests do not, and nothing is said about a group that holds nothing that was asked for.)</p>
 <p>The summary then says that only a part was run. A name that fits no group or test is a failure: a misspelled name does not pass with nothing run.</p>
 <p>ONE TEST, ONE THING. Each test builds what it needs from scratch, does one thing, and checks the result. Tests do not share objects and do not depend on the order they run in - then a failing test points at exactly one thing.</p>
 <p>NOTES. A test can say what it is doing, and show a value, as it goes:</p>
-<div class="code"><pre class="sharp">test(&quot;the basket adds up&quot;) {
+<div class="code"><pre class="sharp">test &quot;the basket adds up&quot; {
     note(&quot;three things go in&quot;);
     basket.add(...);
     note(&quot;the total&quot;, basket.total());
     expect(basket.total()).should_be(12);
-};</pre></div>
+}</pre></div>
 <div class="code"><pre class="sharp">ok    the basket adds up
         - three things go in
         - the total: 12</pre></div>
-<p>The notes of a test stand under its line, in the order they were written - for a test that failed, above what went wrong: the story up to the failure. In an editor&#x27;s test view they are the output of that test. With show_only_failures() only the notes of failed tests are printed.</p>
+<p>The notes of a test stand under its line, in the order they were written - for a test that failed, above what went wrong: the story up to the failure. In an editor&#x27;s test view they are the output of that test. With <code>-only-failures</code> only the notes of failed tests are printed.</p>
 <p>WHAT A FAILURE LOOKS LIKE</p>
 <div class="code"><pre class="sharp">shopping_basket
   ok    a new basket is empty
@@ -381,34 +386,59 @@ sharp basket_tests -test-only &quot;shopping_basket &gt; a new basket is empty&q
 <div class="code"><pre class="sharp">1 failed, 1 passed (2 tests)</pre></div>
 <p>A test also fails when something in it throws an exception it did not expect; the report then says which exception, its message, and where it was thrown.</p>
 <p>(JUnit: @Test, assertEquals, assertThrows, @BeforeEach. Kotest and Jest: describe / it / expect - whose shape this follows.)</p>
-<p>HOW IT WORKS: tests(...) runs its block straight away; every test(...) in it runs straight away too, inside a try. A check that does not hold throws a test_failure; test(...) catches it (and anything else thrown) and writes the failure down. Nothing is collected first and run later - what you read from top to bottom is what happens.</p>
+<p>HOW IT WORKS: the compiler turns each group into a call of test_run.group (or open / lines / close) and each test into test_run.one, below. A group runs its block straight away; every test in it runs straight away too, inside a try. A check that does not hold throws a test_failure; the test catches it (and anything else thrown) and writes the failure down. Nothing is collected first and run later - what you read from top to bottom is what happens.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="test_run.add_after"><div class="sig">static def <b>add_after</b>(step: ()())</div></div>
-<div class="fn" id="test_run.add_before"><div class="sig">static def <b>add_before</b>(step: ()())</div></div>
+<div class="fn" id="test_run.add_after"><div class="sig">static def <b>add_after</b>(step: ()())</div><p>run this after every test of the open group and of the groups inside it, also when the test failed</p></div>
+<div class="fn" id="test_run.add_after_all"><div class="sig">static def <b>add_after_all</b>(step: ()())</div><p>run this once as the open group closes, after everything under it (see <code>after_all_due</code>)</p></div>
+<div class="fn" id="test_run.add_before"><div class="sig">static def <b>add_before</b>(step: ()())</div><p>run this before every test of the open group, and of the groups inside it</p></div>
+<div class="fn" id="test_run.add_before_all"><div class="sig">static def <b>add_before_all</b>(step: ()())</div><p>run this once before the first test under the open group that runs (see <code>run_due_before_alls</code>)</p></div>
 <div class="fn" id="test_run.add_note"><div class="sig">static def <b>add_note</b>(words: string)</div><p>What a test says about itself (the word <code>note</code>). For an editor it is the test&#x27;s output, sent at once; for a person it is kept and printed under the test&#x27;s line when the test has ended. Outside a test - among the lines of a group - it is printed where it stands.</p></div>
+<div class="fn" id="test_run.at_end_of_test"><div class="sig">static def <b>at_end_of_test</b>(step: ()())</div><p>Run <code>step</code> when the running test ends - for a library&#x27;s word that sets something up inside a test and must take it down again whatever happens (std.guikit.testing&#x27;s set_content puts up a screen and closes it this way):</p>
+<div class="code"><pre class="sharp">test_run.at_end_of_test { screen.close(); };</pre></div>
+<p>It runs ONCE, at the end of the test it was given in, whether that test passed, failed or was skipped, and is then forgotten: the next test starts with none. The steps of a test run after its after_each blocks and before its result is said, THE LAST ONE GIVEN FIRST - what was set up last is taken down first, as with nested set-up.</p>
+<p>A step that fails (a check that does not hold, or any exception) fails the test: a test that had passed is reported as failed for it, and when the test had already failed, its own failure is reported and the step&#x27;s is added below it. Either way the steps after it still run. failure_so_far() tells a step whether the test failed, and with what.</p>
+<p>Outside a test - in a group&#x27;s lines, in before_all, in the program itself - it is refused: there is no test for it to end with. So is a step that comes (from a thread the test started) after the test&#x27;s steps have all run: that test has ended, and the step must not run at the end of the next one.</p></div>
+<div class="fn" id="test_run.close"><div class="sig">static def <b>close</b>()</div><p>the group that was opened last ends: its after_all when due (see <code>after_all_due</code>), then it is closed</p></div>
 <div class="fn" id="test_run.count"><div class="sig">static def <b>count</b>() : _int64</div><p>how many tests ran so far, passed and failed together</p></div>
+<div class="fn" id="test_run.failure_so_far"><div class="sig">static def <b>failure_so_far</b>() : string</div><p>What has gone wrong in the running test so far, in the words its report will use: &quot;&quot; while nothing has. The test&#x27;s own failure is known once its block has ended (a failing check ends it), so this is for what runs after it: an after_each block, or a step given to at_end_of_test - one that keeps a window up when the test failed, say. A step is also told of a coroutine the test started that died with an exception nobody caught (an after_each is not: that is looked for after it).</p></div>
+<div class="fn" id="test_run.finish"><div class="sig">static def <b>finish</b>(name: string)</div><p>Print the summary, then one more last line that a script can look for, and end the program - exit code 0 when every test passed, 1 when any failed (or a -test-only name fit nothing):</p>
+<div class="code"><pre class="sharp">RESULT PASS &lt;name&gt; (&lt;n&gt; tests)
+RESULT FAIL &lt;name&gt; (&lt;k&gt; of &lt;n&gt; tests failed)
+RESULT FAIL &lt;name&gt; (&lt;n&gt; tests run, none failed: a -test-only name fit no group or test, or several)</pre></div>
+<p>(A -test-only name that fit nothing fails the run, but it is no test: it is said apart, so that the count of failed tests is never more than the tests run.)</p></div>
 <div class="fn" id="test_run.group"><div class="sig">static def <b>group</b>(name: string, body: ()())</div><p>A GROUP MAY HOLD GROUPS:</p>
-<div class="code"><pre class="sharp">tests(&quot;basket&quot;) {
+<div class="code"><pre class="sharp">tests &quot;basket&quot; {
     before_each { ... }                     // before every test below, the inner group&#x27;s too
-    test(&quot;a new basket is empty&quot;) { ... };</pre></div>
-<div class="code"><pre class="sharp">    tests(&quot;three_things&quot;) {
+    test &quot;a new basket is empty&quot; { ... }</pre></div>
+<div class="code"><pre class="sharp">    tests &quot;three_things&quot; {
         before_each { ... }                 // after the outer one, before these tests only
-        test(&quot;the total is their sum&quot;) { ... };
-    };
-};</pre></div>
+        test &quot;the total is their sum&quot; { ... }
+    }
+}</pre></div>
 <p>A GROUP&#x27;S NAME is one word: letters, digits and _ only. Its full name is the groups around it and itself, joined by dots (<code>basket.three_things</code>); a test&#x27;s full name is its group&#x27;s, &quot; &gt; &quot;, and the test&#x27;s own sentence (&quot;basket.three_things &gt; the total is their sum&quot;): what a failure is listed as, and what -test-only takes. Any other sign in a group&#x27;s name is refused there and then, so that these names can always be told apart.</p>
-<p>THE LINES OF A GROUP ITSELF - what stands in the block beside the tests - run once, where they stand: lines before the first test are &quot;before all of them&quot;, lines after the last &quot;after all of them&quot;. There is no other word for it. When such a line throws, the group fails (it is listed as &quot;&lt;group&gt; &gt; the group&#x27;s own lines&quot;) and the tests after it in that group do not run; the groups after it do.</p></div>
+<p>THE LINES OF A GROUP ITSELF - what stands in the block beside the tests - run once, where they stand: lines before the first test are &quot;before all of them&quot;, lines after the last &quot;after all of them&quot;. There is no other word for it. When such a line throws, the group fails (it is listed as &quot;&lt;group&gt; &gt; the group&#x27;s own lines&quot;) and the tests after it in that group do not run; the groups after it do.</p>
+<p>This form, told no place, is for a library&#x27;s own word that makes a group while the program runs, inside a declared one (a test made the same way is <code>one(name, body)</code>): its place is then found from a stack trace. A declaration becomes the form below.</p></div>
+<div class="fn" id="test_run.group-2"><div class="sig">static def <b>group</b>(name: string, file: string, line: _int64, body: ()())</div><p>The same group, told where it is written (<code>file</code> as a failure&#x27;s trace names it, and the line): what a <code>tests &quot;name&quot; { }</code> declaration becomes. The place then comes from the compiler instead of a stack trace.</p></div>
 <div class="fn" id="test_run.in_a_test"><div class="sig">static def <b>in_a_test</b>() : bool</div><p>is a test running right now?</p></div>
+<div class="fn" id="test_run.lines"><div class="sig">static def <b>lines</b>(body: ()())</div><p>the lines of the group that was opened last: see <code>open</code></p></div>
 <div class="fn" id="test_run.one"><div class="sig">static def <b>one</b>(name: string, body: ()())</div></div>
-<div class="fn" id="test_run.only_failures"><div class="sig">static def <b>only_failures</b>()</div><p>from now on, print only the tests that fail (and the summary)</p></div>
-<div class="fn" id="test_run.only_in_tests"><div class="sig">static def <b>only_in_tests</b>(written: string)</div><p><code>written</code> is a word for tests only (mock&lt;...&gt;(), given, verify: mock.sharp). Outside a <code>tests(&quot;...&quot;) { ... }</code> group - in the program itself - it is refused.</p></div>
+<div class="fn" id="test_run.one-2"><div class="sig">static def <b>one</b>(name: string, file: string, line: _int64, body: ()())</div><p>The same test, told where it is written (<code>file</code> as a failure&#x27;s trace names it, and the line): what a <code>test &quot;name&quot; { }</code> declaration becomes.</p></div>
+<div class="fn" id="test_run.only_in_tests"><div class="sig">static def <b>only_in_tests</b>(written: string)</div><p><code>written</code> is a word for tests only (mock&lt;...&gt;(), given, verify: mock.sharp). Outside a <code>tests &quot;...&quot; { }</code> group - in the program itself - it is refused.</p></div>
+<div class="fn" id="test_run.open"><div class="sig">static def <b>open</b>(name: string, file: string, line: _int64)</div><p>A group&#x27;s three steps, apart - for a group whose lines and whose children are run by different callers (a declaration in one file, the groups that name it as their parent in others).</p>
+<div class="code"><pre class="sharp">open    the group starts: it is a level from now on, even when it is not
+        to be run (-test-only), so that `close` always has one to end
+lines   the group&#x27;s own block: its lines run, and the tests and groups
+        written in it - nothing when this level, or one around it, is not run
+close   after_all when it is due, the group ends</pre></div>
+<p>When a group&#x27;s lines throw (or call skip_test), a group opened under it afterwards - one from another file that names it as its parent - does not run: it would run against a parent that never finished setting up, and the parent&#x27;s failure (or skip) already stands for it.</p></div>
 <div class="fn" id="test_run.skipped_count"><div class="sig">static def <b>skipped_count</b>() : _int64</div><p>how many tests were skipped so far (skip_test)</p></div>
-<div class="fn" id="test_run.summary"><div class="sig">static def <b>summary</b>() : _int64</div><p>print the summary. Gives how many tests failed (and -test-only names that fit nothing).</p></div>
+<div class="fn" id="test_run.start"><div class="sig">static def <b>start</b>()</div><p>Before the first group: read what the program was started with (-test-only, -ide-tests, -only-failures). A tests program whose entry the compiler writes calls this first and <code>finish</code> last.</p></div>
+<div class="fn" id="test_run.test_name"><div class="sig">static def <b>test_name</b>() : string</div><p>the name of the running test, as it is written: &quot;a new basket is empty&quot; (&quot;&quot; outside a test)</p></div>
 </div>
 </section>
 <section class="type" id="test_skipped">
 <h2><span class="kind">class</span> test_skipped</h2>
-<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/testing.sharp">source</a></p>
+<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/testing.sharp">source</a></p>
 <p>thrown by skip_test(...): the test ends there, counted as skipped; its message is the reason</p>
 <h3>Functions</h3><div>
 <div class="fn" id="test_skipped.test_skipped"><div class="sig"><b>test_skipped</b>(why: string) -&gt; base(why)</div></div>
@@ -416,7 +446,7 @@ sharp basket_tests -test-only &quot;shopping_basket &gt; a new basket is empty&q
 </section>
 <section class="type" id="text_check">
 <h2><span class="kind">class</span> text_check</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/testing/expect.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/expect.sharp">source</a></p>
 <p>what expect(text) gives back</p>
 <h3>Functions</h3><div>
 <div class="fn" id="text_check.text_check"><div class="sig"><b>text_check</b>(actual: string)</div></div>
@@ -429,15 +459,26 @@ sharp basket_tests -test-only &quot;shopping_basket &gt; a new basket is empty&q
 <div class="fn" id="text_check.should_start_with"><div class="sig">def <b>should_start_with</b>(piece: string)</div></div>
 </div>
 </section>
+<section class="type" id="value_check">
+<h2><span class="kind">class</span> value_check</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/expect_values.sharp">source</a></p>
+<p>what expect(list / array / object) gives back</p>
+<h3>Functions</h3><div>
+<div class="fn" id="value_check.value_check"><div class="sig"><b>value_check</b>(actual: object?)</div></div>
+<div class="fn" id="value_check.named"><div class="sig">def <b>named</b>(what: string) : value_check</div><p>words of your own, shown in front of a failure: what was being checked</p></div>
+<div class="fn" id="value_check.should_be"><div class="sig">def <b>should_be</b>(wanted: object?)</div><p>both hold the same: item by item, field by field</p></div>
+<div class="fn" id="value_check.should_not_be"><div class="sig">def <b>should_not_be</b>(unwanted: object?)</div><p>the two differ somewhere</p></div>
+</div>
+</section>
 <section class="type" id="functions"><h2>Functions</h2><div>
-<div class="fn" id="after_each"><div class="sig">def <b>after_each</b>(step: ()())</div><p>run this after every test of the group and of the groups inside it, also when the test failed</p></div>
 <div class="fn" id="any_number"><div class="sig">def <b>any_number</b>() : decimal</div><p>in a given / verify block: &quot;any number here&quot; - for a parameter of any number type</p></div>
 <div class="fn" id="any_text"><div class="sig">def <b>any_text</b>() : string</div><p>in a given / verify block: &quot;any text here&quot;</p></div>
-<div class="fn" id="before_each"><div class="sig">def <b>before_each</b>(step: ()())</div><p>run this before every test of the group - and of the groups inside it</p></div>
 <div class="fn" id="expect"><div class="sig">def <b>expect</b>(value: decimal) : number_check</div><p>a number to check: expect(n).should_be(...)</p></div>
 <div class="fn" id="expect-2"><div class="sig">def <b>expect</b>(value: string) : text_check</div><p>a text to check: expect(s).should_be(...)</p></div>
-<div class="fn" id="expect-3"><div class="sig">def <b>expect</b>(condition: bool)</div><p>The condition must hold: expect(basket.is_empty()); expect(a == b); Checked at once - there is no should_... after it. A comparison of two numbers, two bools or two texts shows both sides when it fails (expect_compared below); any other condition can only say it was false.</p></div>
-<div class="fn" id="expect-4"><div class="sig">def <b>expect</b>(condition: bool, what: string)</div><p>... with words of your own in front of a failure, for a test that checks several things: expect(a == b, &quot;the same object&quot;);</p></div>
+<div class="fn" id="expect-3"><div class="sig">def <b>expect</b>(value: _int8[]) : text_check</div><p>... written in quotes: expect(&quot;a-b&quot;.replace(&#x27;-&#x27;, &#x27; &#x27;)) is the one above; expect(&quot;as it is&quot;) is this one</p></div>
+<div class="fn" id="expect-4"><div class="sig">def <b>expect</b>(condition: bool)</div><p>The condition must hold: expect(basket.is_empty()); expect(a == b); Checked at once - there is no should_... after it. A comparison of two numbers, two bools or two texts shows both sides when it fails (expect_compared below); any other condition can only say it was false.</p></div>
+<div class="fn" id="expect-5"><div class="sig">def <b>expect</b>(condition: bool, what: string)</div><p>... with words of your own in front of a failure, for a test that checks several things: expect(a == b, &quot;the same object&quot;);</p></div>
+<div class="fn" id="expect-6"><div class="sig">def <b>expect</b>(value: object?) : value_check</div><p>a list, an array or an object to check: expect(found).should_be(wanted)</p></div>
 <div class="fn" id="expect_compared"><div class="sig">def <b>expect_compared</b>(left: _int64, right: _int64, operation: _int64)</div><p>NOT WRITTEN BY HAND: what the compiler calls for <code>expect(a == b)</code> - and for != &lt; &lt;= &gt; &gt;= - when the two sides are numbers, bools or texts, so that a failure can show both:</p>
 <div class="code"><pre class="sharp">expect(basket.count() == 3);</pre></div>
 <div class="code"><pre class="sharp">expected left == right
@@ -458,11 +499,6 @@ right:  3</pre></div>
 <div class="code"><pre class="sharp">expect_throws&lt;illegal_state_exception&gt;() { basket.take(); };</pre></div></div>
 <div class="fn" id="expect_true"><div class="sig">def <b>expect_true</b>(condition: bool)</div><p>the condition must hold (the same as expect(condition))</p></div>
 <div class="fn" id="fail_test"><div class="sig">def <b>fail_test</b>(why: string)</div><p>fail the test here, with your own words (for a check none of the expect forms can say)</p></div>
-<div class="fn" id="finish_tests"><div class="sig">def <b>finish_tests</b>()</div><p>Print the summary and end the program: exit code 0 when every test passed, 1 when any failed. The last line of a test program&#x27;s main.</p></div>
-<div class="fn" id="finish_tests-2"><div class="sig">def <b>finish_tests</b>(name: string)</div><p>The same, and one more last line that a script can look for - the form the Sharp test suite&#x27;s tools have always read:</p>
-<div class="code"><pre class="sharp">RESULT PASS &lt;name&gt; (&lt;n&gt; tests)
-RESULT FAIL &lt;name&gt; (&lt;k&gt; of &lt;n&gt; tests failed)</pre></div>
-<p>For a test program that is run by a script which decides by that line rather than by the exit code.</p></div>
 <div class="fn" id="given"><div class="sig">def <b>given</b>(block: ()()) : stubbing</div><p>set up what ONE call on a mock gives back:  given { store.load(); }.returns(notes);</p></div>
 <div class="fn" id="mocked"><div class="sig">def <b>mocked</b>&lt;t&gt;(subject: object) : t</div><p>The mock of type t that <code>subject</code> was given for one of its injected fields - for a field the test cannot name (a private one). Throws illegal_argument_exception when the object was not made with subject&lt;...&gt;(), has no mock of that type, or has more than one.</p></div>
 <div class="fn" id="mocked-2"><div class="sig">def <b>mocked</b>&lt;t&gt;(subject: object, field: string) : t</div><p>The mock that the field <code>field</code> of <code>subject</code> was given - for a private field whose type alone does not say which one is meant. <code>field</code> is the field&#x27;s name as written in the class (<code>&quot;rear&quot;</code>). Throws illegal_argument_exception when the object was not made with subject&lt;...&gt;(), has no mocked field of that name, or the field is not a t.</p></div>
@@ -474,25 +510,23 @@ note(&quot;lines written: &quot; + count);</pre></div></div>
 <div class="fn" id="note-4"><div class="sig">def <b>note</b>(what: string, value: _int64)</div><p>(a whole number is shown whole, however large)</p></div>
 <div class="fn" id="note-5"><div class="sig">def <b>note</b>(what: string, value: bool)</div></div>
 <div class="fn" id="provide"><div class="sig">def <b>provide</b>&lt;t&gt;(make: ()(t))</div><p>For the rest of this test, wherever the program asks for a t through a replaceable&lt;t&gt;() definition (std.di), it gets what the block makes. The block runs once, now.</p></div>
-<div class="fn" id="show_only_failures"><div class="sig">def <b>show_only_failures</b>()</div><p>Print only the tests that fail, and the summary - not a line for every test that passed. For a program with thousands of small tests (checks made in a loop), where the passing lines would bury the one that matters. Call it before the first tests(...).</p></div>
 <div class="fn" id="skip_test"><div class="sig">def <b>skip_test</b>(why: string)</div><p>Leave the test here: it is counted as SKIPPED - not passed, not failed - and the reason is printed beside it. For a test that cannot run where it is (another system, something not built yet) and should stay visible instead of being deleted or commented out:</p>
-<div class="code"><pre class="sharp">test(&quot;the tray icon follows the theme&quot;) {
+<div class="code"><pre class="sharp">test &quot;the tray icon follows the theme&quot; {
     if(!on_windows()) { skip_test(&quot;only Windows has a tray&quot;); }
     ...
-};</pre></div>
+}</pre></div>
 <p>Written among the lines of a group, it skips the rest of that group.</p></div>
-<div class="fn" id="test"><div class="sig">def <b>test</b>(name: string, body: ()())</div><p>one test: one thing the code should do, said as a sentence</p></div>
 <div class="fn" id="test_environment"><div class="sig">def <b>test_environment</b>() : mock_environment_hal</div><p>From here to the end of this test the environment is the test&#x27;s: no variable is set until the test (or the code under test) sets one, and the real environment is neither read nor changed.</p>
 <div class="code"><pre class="sharp">vars := test_environment();
 vars.put(&quot;HOME&quot;, &quot;/home/ada&quot;);</pre></div>
 <div class="code"><pre class="sharp">vars := test_environment().inherit();    // start from the real ones instead</pre></div></div>
 <div class="fn" id="test_files"><div class="sig">def <b>test_files</b>() : mock_disk_hal</div><p>From here to the end of this test, every <code>file</code> the program makes lives in memory: nothing is read from the disk, nothing is written to it, nothing is left behind. What comes back is those files, to look at and to break:</p>
-<div class="code"><pre class="sharp">test(&quot;a line has the tag in it&quot;) {
+<div class="code"><pre class="sharp">test &quot;a line has the tag in it&quot; {
     files := test_files();</pre></div>
 <div class="code"><pre class="sharp">log := new logger(&quot;logs&quot;);              // the program&#x27;s own code, unchanged
 log.event(&quot;radio&quot;, &quot;link up&quot;);</pre></div>
 <div class="code"><pre class="sharp">    expect(files.text(&quot;logs/today.log&quot;)).should_contain(&quot;[radio] link up&quot;);
-};</pre></div>
+}</pre></div>
 <div class="code"><pre class="sharp">files.fail_writes();                        // a full disk: does the code survive it?
 files.put(&quot;settings.json&quot;, &quot;{ }&quot;);          // a file that is already there</pre></div></div>
 <div class="fn" id="test_network"><div class="sig">def <b>test_network</b>() : mock_network_hal</div><p>From here to the end of this test, nothing leaves the program for the network: the test plays the server and says what it answers (std.net, mock_network_hal for HTTP, mock_sockets for the rest).</p>
@@ -532,19 +566,24 @@ expect(server.is_stopped());</pre></div>
 time.set_millis(1764547509123);
 utc_mills()                                 // 1764547509123; date_time.now() agrees
 time.advance_seconds(60);</pre></div>
-<p>It is the time that is SHOWN: a sleep or a delay still waits in real time.</p></div>
+<p>A coroutine&#x27;s delay(ms) waits on this time too: it ends when the test has moved the time that far, not after that long in real time.</p>
+<div class="code"><pre class="sharp">baking := launch { -&gt; oven.bake(); };       // bake() calls delay(40 * 60000)
+wait_for_delays(1);                         // the coroutine has reached its delay
+time.advance_minutes(40);                   // ... which is over now, at once
+baking.join();</pre></div>
+<p>A thread&#x27;s sleep, a timeout and a timer still wait in real time.</p></div>
 <div class="fn" id="test_time-2"><div class="sig">def <b>test_time</b>(millis: decimal) : mock_time_hal</div><p>... starting at <code>millis</code> milliseconds after 1970-01-01T00:00:00Z</p></div>
-<div class="fn" id="tests"><div class="sig">def <b>tests</b>(name: string, body: ()())</div><p>a group of tests that belong together</p></div>
 <div class="fn" id="verify"><div class="sig">def <b>verify</b>(block: ()()) : call_check</div><p>check how often ONE call on a mock was made:  verify { store.save(&quot;milk&quot;); }.once();</p></div>
 <div class="fn" id="verify-2"><div class="sig">def <b>verify</b>(on: mock, function: string) : call_check</div><p>the by-name form, for a mock class written by hand: every call of that function, whatever its arguments</p></div>
 <div class="fn" id="verify_nothing_else"><div class="sig">def <b>verify_nothing_else</b>(stand_in: object)</div><p>the mock must not have been asked anything that no verify has covered</p></div>
 <div class="fn" id="verify_order"><div class="sig">def <b>verify_order</b>(block: ()()) : call_order</div><p>check that calls were made in an order:  verify_order { a.first(); }.then { b.second(); };</p></div>
+<div class="fn" id="wait_for_delays"><div class="sig">def <b>wait_for_delays</b>(count: _int64)</div><p>Wait until <code>count</code> coroutines have reached a delay(...) and wait on the test&#x27;s clock (test_time()): the moment to move the clock. Moving it before the code got to its delay would leave that delay waiting for a later move. The test fails when they have not got there within five seconds.</p></div>
 </div></section>
     </main>
 </div></div>
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=a6443973"></script>
+<script src="../site.js?v=dc975607"></script>
 </body>
 </html>

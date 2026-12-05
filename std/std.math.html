@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=a6443973">
+<link rel="stylesheet" href="../site.css?v=dc975607">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=a6443973" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=a6443973" alt="Sharp" height="40"></a>
-    <span class="version">0.6.0</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
+    <span class="version">0.6.10</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -64,7 +64,7 @@
 <p class="contents"><a href="#big_integer">big_integer</a> <a href="#bits">bits</a> <a href="#circle">circle</a> <a href="#complex">complex</a> <a href="#fraction">fraction</a> <a href="#matrix">matrix</a> <a href="#rect">rect</a> <a href="#statistics">statistics</a> <a href="#vector2">vector2</a> <a href="#vector3">vector3</a> <a href="#functions">functions</a> <a href="#constants">constants</a></p>
 <section class="type" id="big_integer">
 <h2><span class="kind">class</span> big_integer</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/math/numbers/big_integer.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/math/numbers/big_integer.sharp">source</a></p>
 <p>A whole number of any size (arbitrary precision), for results that do not fit in the 53 exact bits of a native number: 30!, 2^200, long products.</p>
 <div class="code"><pre class="sharp">a := new big_integer(&quot;123456789012345678901234567890&quot;);
 b := big_integer.of(987654321);
@@ -73,9 +73,9 @@ println(c.to_string());
 f := big_integer.factorial(30);     // 265252859812191058636308480000000</pre></div>
 <p>Big integers are VALUES: no method changes the object it is called on, every operation returns a new big_integer.</p>
 <p>Operators: + - * / % with a big_integer or a whole native number on the right, unary -, == != &lt; &gt; &lt;= &gt;=. Division rounds toward zero and the remainder has the sign of the dividend, the same as for whole native numbers (and as Java&#x27;s BigInteger): -7 / 2 == -3, -7 % 2 == -1.</p>
-<p>REPRESENTATION A sign flag plus the magnitude in an array of &quot;limbs&quot;. Each limb holds 7 decimal digits (base 10 000 000), the least significant limb first:</p>
-<div class="code"><pre class="sharp">123456789012  -&gt;  limbs { 6789012, 12345 }</pre></div>
-<p>Base 10^7 is used because the product of two limbs (&lt; 10^14) plus carries stays far below 2^53, so all limb arithmetic is exact in native numbers, and because converting to and from decimal text needs no division. The array never has leading zero limbs (zero is the single limb { 0 }) and zero is never negative, so equal numbers always have equal fields.</p>
+<p>REPRESENTATION A sign flag plus the magnitude in an array of &quot;limbs&quot;. Each limb holds 9 decimal digits (base 1 000 000 000), the least significant limb first:</p>
+<div class="code"><pre class="sharp">123456789012345  -&gt;  limbs { 789012345, 123456 }</pre></div>
+<p>The limbs are 64-bit whole numbers (_int64). Base 10^9 is used because the school multiplication step limb + limb * limb + carry stays below 10^18 &lt; 2^63 (every carry is below the base), so all limb arithmetic is exact, and because converting to and from decimal text needs no division. The array never has leading zero limbs (zero is the single limb { 0 }) and zero is never negative, so equal numbers always have equal fields.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="big_integer.big_integer"><div class="sig"><b>big_integer</b>(text: string)</div><p>Read a number from decimal text: an optional + or - followed by one or more digits (&quot;0&quot;, &quot;-42&quot;, &quot;+123456789012345678901234567890&quot;). Leading zeros are allowed.</p>
 <p>Throws number_format_exception for anything else (empty text, spaces, a decimal point, letters).</p></div>
@@ -89,7 +89,7 @@ f := big_integer.factorial(30);     // 265252859812191058636308480000000</pre></
 <div class="fn" id="big_integer.fibonacci"><div class="sig">static def <b>fibonacci</b>(n: decimal): big_integer</div><p>The n-th Fibonacci number with every digit exact (fibonacci(0) == 0, fibonacci(1) == 1): fibonacci(100) is 354224848179261915075. Throws illegal_argument_exception when n is negative or not whole.</p></div>
 <div class="fn" id="big_integer.fits_in_var"><div class="sig">def <b>fits_in_var</b>(): bool</div><p>true when the value lies in -(2^53) .. 2^53 and so converts to a native number without loss</p></div>
 <div class="fn" id="big_integer.gcd"><div class="sig">def <b>gcd</b>(other: big_integer): big_integer</div><p>Greatest common divisor of the two magnitudes (never negative), by Euclid&#x27;s algorithm: gcd(a, b) = gcd(b, a mod b) until b is 0. gcd(0, n) is |n|.</p></div>
-<div class="fn" id="big_integer.hash"><div class="sig">override def <b>hash</b>(): int</div><p>a hash code built from the sign and all limbs (equal numbers have equal hashes)</p></div>
+<div class="fn" id="big_integer.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>A hash code built from the sign and all digits (equal numbers have equal hashes). It is computed over groups of 7 decimal digits, least significant first - the limbs of the base 10^7 this class used before base 10^9 - so every number keeps the hash it always had.</p></div>
 <div class="fn" id="big_integer.is_even"><div class="sig">def <b>is_even</b>(): bool</div><p>true when the number is divisible by 2 (the base is even, so only the lowest limb matters)</p></div>
 <div class="fn" id="big_integer.is_negative"><div class="sig">def <b>is_negative</b>(): bool</div><p>true when the number is below 0</p></div>
 <div class="fn" id="big_integer.is_odd"><div class="sig">def <b>is_odd</b>(): bool</div><p>true when the number is not divisible by 2</p></div>
@@ -123,7 +123,7 @@ f := big_integer.factorial(30);     // 265252859812191058636308480000000</pre></
 <p>Algorithm: Newton&#x27;s iteration x = (x + n / x) / 2 on whole numbers, started from 10^(half the digit count + 1), which is above the root, so the sequence falls until it reaches the root.</p>
 <p>Throws arithmetic_exception for a negative number.</p></div>
 <div class="fn" id="big_integer.ten"><div class="sig">static def <b>ten</b>(): big_integer</div><p>the number 10</p></div>
-<div class="fn" id="big_integer.to_string"><div class="sig">override def <b>to_string</b>(): string?</div><p>All decimal digits, with a leading &quot;-&quot; for negative numbers. The most significant limb is written as it is, every following limb padded with zeros to 7 digits.</p></div>
+<div class="fn" id="big_integer.to_string"><div class="sig">override def <b>to_string</b>(): string?</div><p>All decimal digits, with a leading &quot;-&quot; for negative numbers. The most significant limb is written as it is, every following limb padded with zeros to 9 digits.</p></div>
 <div class="fn" id="big_integer.to_var"><div class="sig">def <b>to_var</b>(): decimal</div><p>The value as a native number. Exact when fits_in_var(); larger values are rounded to 53 significant bits (and become infinity beyond about 1.8 * 10^308).</p></div>
 <div class="fn" id="big_integer.to_var_exact"><div class="sig">def <b>to_var_exact</b>(): decimal</div><p>The value as a native number, or an exception when that would lose digits. Throws overflow_exception when !fits_in_var().</p></div>
 <div class="fn" id="big_integer.zero"><div class="sig">static def <b>zero</b>(): big_integer</div><p>the number 0</p></div>
@@ -131,7 +131,7 @@ f := big_integer.factorial(30);     // 265252859812191058636308480000000</pre></
 </section>
 <section class="type" id="bits">
 <h2><span class="kind">class</span> bits</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/math/bits.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/math/bits.sharp">source</a></p>
 <p>Bit tricks on whole numbers. Only static functions; never instantiated.</p>
 <div class="code"><pre class="sharp">bits.count_ones(255)            // 8
 bits.highest_one_bit(100)       // 64
@@ -140,7 +140,7 @@ bits.next_power_of_two(100)     // 128
 bits.rotate_left(1, 31)         // 2147483648</pre></div>
 <p>RANGE. A native number holds whole values exactly up to 2^53, so the counting and searching functions accept any whole number in 0 .. 2^53. The functions with a fixed word size (rotate_left, rotate_right, reverse, invert, leading_zeros) treat their argument as an UNSIGNED 32-bit word, 0 .. 4294967295, and return such a word.</p>
 <p>Every function throws illegal_argument_exception for a negative number, a fraction, or a value above its range.</p>
-<p>The functions use division and multiplication by powers of two instead of the shift operators, which keeps them exact over the whole range.</p>
+<p>After the range check every function works on the number as a 64-bit whole number (_int64) with the shift and bit operators, which is exact over the whole range.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="bits.bit_length"><div class="sig">static def <b>bit_length</b>(n: decimal): decimal</div><p>How many bits are needed to write n: the position of the highest 1 bit plus one. bit_length(0) == 0, bit_length(1) == 1, bit_length(255) == 8, bit_length(256) == 9.</p></div>
 <div class="fn" id="bits.clear_bit"><div class="sig">static def <b>clear_bit</b>(n: decimal, position: decimal): decimal</div><p>n with the bit at <code>position</code> set to 0: clear_bit(5, 0) == 4</p></div>
@@ -154,7 +154,7 @@ bits.rotate_left(1, 31)         // 2147483648</pre></div>
 <div class="fn" id="bits.parse_binary"><div class="sig">static def <b>parse_binary</b>(text: string): decimal</div><p>Read a binary number: parse_binary(&quot;1010&quot;) == 10. Throws number_format_exception when the text is empty, has a character other than 0 and 1, or has more than 53 digits.</p></div>
 <div class="fn" id="bits.reverse"><div class="sig">static def <b>reverse</b>(n: decimal): decimal</div><p>The 32-bit word n with its bits in the opposite order (bit 0 becomes bit 31 ...): reverse(1) == 2147483648, reverse(4294967295) == 4294967295.</p></div>
 <div class="fn" id="bits.rotate_left"><div class="sig">static def <b>rotate_left</b>(n: decimal, distance: decimal): decimal</div><p>The 32-bit word n rotated left by <code>distance</code> bits: bits pushed out at the top come back in at the bottom. rotate_left(1, 31) == 2147483648, rotate_left(2147483648, 1) == 1. Any distance is allowed (it is taken modulo 32; a negative distance rotates right).</p>
-<p>Algorithm: split n at bit (32 - distance) into a high and a low part and swap them: low * 2^distance + high.</p></div>
+<p>Algorithm: the low bits move up by <code>distance</code>, the high bits that fall out at the top come in at the bottom: (n &lt;&lt; d | n &gt;&gt; (32 - d)) within 32 bits.</p></div>
 <div class="fn" id="bits.rotate_right"><div class="sig">static def <b>rotate_right</b>(n: decimal, distance: decimal): decimal</div><p>The 32-bit word n rotated right by <code>distance</code> bits: rotate_right(1, 1) == 2147483648. The same as rotating left by 32 - distance.</p></div>
 <div class="fn" id="bits.set_bit"><div class="sig">static def <b>set_bit</b>(n: decimal, position: decimal): decimal</div><p>n with the bit at <code>position</code> set to 1: set_bit(4, 0) == 5</p></div>
 <div class="fn" id="bits.test_bit"><div class="sig">static def <b>test_bit</b>(n: decimal, position: decimal): bool</div><p>true when the bit at <code>position</code> (0 = lowest) of n is 1: test_bit(5, 2) is true because 5 is 101</p></div>
@@ -165,7 +165,7 @@ bits.rotate_left(1, 31)         // 2147483648</pre></div>
 </section>
 <section class="type" id="circle">
 <h2><span class="kind">class</span> circle</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/math/geometry/circle.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/math/geometry/circle.sharp">source</a></p>
 <p>A circle: a centre (x, y) and a radius, all native numbers.</p>
 <div class="code"><pre class="sharp">c := new circle(0, 0, 5);
 c.area()                         // 25 pi = 78.5398...
@@ -186,7 +186,7 @@ c.intersects(new circle(8, 0, 3)).value     // true (they touch)</pre></div>
 <div class="fn" id="circle.contains-3"><div class="sig">def <b>contains</b>(other: circle): bool</div><p>True when <code>other</code> lies completely inside this circle: the distance of the centres plus the other radius is at most this radius.</p></div>
 <div class="fn" id="circle.diameter"><div class="sig">def <b>diameter</b>(): decimal</div><p>2 * radius</p></div>
 <div class="fn" id="circle.distance_to"><div class="sig">def <b>distance_to</b>(px: decimal, py: decimal): decimal</div><p>the distance from the centre to the point (px, py)</p></div>
-<div class="fn" id="circle.hash"><div class="sig">override def <b>hash</b>(): int</div><p>a hash code built from centre and radius (equal circles have equal hashes)</p></div>
+<div class="fn" id="circle.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash code built from centre and radius (equal circles have equal hashes)</p></div>
 <div class="fn" id="circle.intersects"><div class="sig">def <b>intersects</b>(other: circle): bool</div><p>True when the two circles share at least one point (touching counts): the centres are at most radius1 + radius2 apart. Compared on the squared distance, so no square root is taken.</p></div>
 <div class="fn" id="circle.intersects-2"><div class="sig">def <b>intersects</b>(box: rect): bool</div><p>True when the circle and the rectangle share at least one point. Method: take the point of the rectangle closest to the centre (the centre clamped to the rectangle) and test whether it is inside the circle.</p></div>
 <div class="fn" id="circle.operator_"><div class="sig">def <b>operator!=</b>(other: circle): bool</div><p>true when centre or radius differ</p></div>
@@ -199,7 +199,7 @@ c.intersects(new circle(8, 0, 3)).value     // true (they touch)</pre></div>
 </section>
 <section class="type" id="complex">
 <h2><span class="kind">class</span> complex</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/math/numbers/complex.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/math/numbers/complex.sharp">source</a></p>
 <p>A complex number re + im * i, where i * i == -1.</p>
 <p>Complex numbers are VALUES: operators and methods return new objects.</p>
 <div class="code"><pre class="sharp">a := new complex(3, 4);
@@ -217,7 +217,7 @@ root := new complex(-4, 0).sqrt();   // 2i</pre></div>
 <div class="fn" id="complex.conjugate"><div class="sig">def <b>conjugate</b>(): complex</div><p>the mirror image across the real axis: re - im * i</p></div>
 <div class="fn" id="complex.exp"><div class="sig">def <b>exp</b>(): complex</div><p>e raised to this number: e^re * (cos(im) + i sin(im)) (Euler&#x27;s formula)</p></div>
 <div class="fn" id="complex.from_polar"><div class="sig">static def <b>from_polar</b>(magnitude: decimal, phase: decimal): complex</div><p>The complex number at distance <code>magnitude</code> from the origin in direction <code>phase</code> (radians): magnitude * (cos(phase) + i sin(phase)).</p></div>
-<div class="fn" id="complex.hash"><div class="sig">override def <b>hash</b>(): int</div><p>a hash code built from both parts (equal numbers have equal hashes)</p></div>
+<div class="fn" id="complex.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash code built from both parts (equal numbers have equal hashes)</p></div>
 <div class="fn" id="complex.i"><div class="sig">stat<b>i</b>c def i(): complex</div><p>the imaginary unit i = 0 + 1i</p></div>
 <div class="fn" id="complex.is_real"><div class="sig">def <b>is_real</b>(): bool</div><p>true when the imaginary part is exactly 0</p></div>
 <div class="fn" id="complex.is_zero"><div class="sig">def <b>is_zero</b>(): bool</div><p>true when both parts are exactly 0</p></div>
@@ -250,7 +250,7 @@ root := new complex(-4, 0).sqrt();   // 2i</pre></div>
 </section>
 <section class="type" id="fraction">
 <h2><span class="kind">class</span> fraction</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/math/numbers/fraction.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/math/numbers/fraction.sharp">source</a></p>
 <p>An exact rational number numerator / denominator.</p>
 <p>Unlike a floating point number a fraction has no rounding error: 1/3 + 1/6 is exactly 1/2. A fraction is always kept NORMALISED:</p>
 <p>- numerator and denominator have no common divisor (6/8 is stored as 3/4) - the denominator is positive (1/-2 is stored as -1/2) - zero is 0/1</p>
@@ -274,7 +274,7 @@ x : decimal = c.to_var();       // 0.5</pre></div>
 <div class="fn" id="fraction.from_decimal"><div class="sig">static def <b>from_decimal</b>(value: decimal, max_denominator: decimal): fraction</div><p>The fraction closest to <code>value</code> whose denominator is at most <code>max_denominator</code>: from_decimal(0.75, 100) is 3/4, from_decimal(3.14159265, 1000) is 355/113.</p>
 <p>Algorithm: continued fractions. value = a0 + 1 / (a1 + 1 / (a2 + ...)); cutting the expansion after each term gives the &quot;convergents&quot; h(n) / k(n) with h(n) = a(n) h(n-1) + h(n-2), k(n) = a(n) k(n-1) + k(n-2), each the best approximation for its denominator size. The last convergent whose denominator still fits is returned.</p>
 <p>Throws illegal_argument_exception when value is NaN or infinite or max_denominator is &lt; 1.</p></div>
-<div class="fn" id="fraction.hash"><div class="sig">override def <b>hash</b>(): int</div><p>a hash code built from numerator and denominator (equal fractions have equal hashes)</p></div>
+<div class="fn" id="fraction.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash code built from numerator and denominator (equal fractions have equal hashes)</p></div>
 <div class="fn" id="fraction.is_whole"><div class="sig">def <b>is_whole</b>(): bool</div><p>true when the fraction is a whole number (its denominator is 1)</p></div>
 <div class="fn" id="fraction.is_zero"><div class="sig">def <b>is_zero</b>(): bool</div><p>true when the fraction is 0</p></div>
 <div class="fn" id="fraction.of"><div class="sig">static def <b>of</b>(whole: decimal): fraction</div><p>The whole number <code>whole</code> as a fraction (whole / 1): fraction.of(5). (A static function and not a constructor on purpose: a constructor taking one number would make every number silently convertible to a fraction, which makes <code>new fraction(7)</code> and <code>f * 2</code> ambiguous.)</p>
@@ -311,7 +311,7 @@ x : decimal = c.to_var();       // 0.5</pre></div>
 </section>
 <section class="type" id="matrix">
 <h2><span class="kind">class</span> matrix</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/math/linear/matrix.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/math/linear/matrix.sharp">source</a></p>
 <p>A matrix of native numbers with any number of rows and columns.</p>
 <p>The cells are stored row after row in one flat array (&quot;row-major&quot;): the cell in row r and column c is cells[r * columns + c]. Rows and columns are counted from 0.</p>
 <div class="code"><pre class="sharp">m := new matrix(2, 2);          // 2 x 2, all zeros
@@ -322,27 +322,27 @@ inv := m.inverse();             // { 0.6, -0.7, -0.2, 0.4 }
 id := m * inv;                  // the identity (up to rounding)</pre></div>
 <p>Operators: + - (matrix), * (matrix or number), unary -, == !=. All operators and the methods transpose(), inverse(), pow() ... return NEW matrices; only put() and fill() change the matrix they are called on.</p>
 <p>Wrong sizes throw illegal_argument_exception, positions outside the matrix throw out_of_bounds_exception, and operations that have no answer (the inverse of a singular matrix) throw arithmetic_exception.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>rows</code></td><td><code>decimal</code></td><td>number of rows (read only)</td></tr><tr><td><code>columns</code></td><td><code>decimal</code></td><td>number of columns (read only)</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>rows</code></td><td><code>_int64</code></td><td>number of rows (read only)</td></tr><tr><td><code>columns</code></td><td><code>_int64</code></td><td>number of columns (read only)</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="matrix.matrix"><div class="sig"><b>matrix</b>(rows: decimal, columns: decimal)</div><p>A matrix of the given size filled with zeros. Throws illegal_argument_exception when a size is &lt; 1 or not whole.</p></div>
-<div class="fn" id="matrix.matrix-2"><div class="sig"><b>matrix</b>(rows: decimal, columns: decimal, values: decimal[])</div><p>A matrix of the given size holding <code>values</code>, listed row after row: new matrix(2, 3, { 1, 2, 3,   4, 5, 6 }). The values are copied.</p>
+<div class="fn" id="matrix.matrix"><div class="sig"><b>matrix</b>(rows: _int64, columns: _int64)</div><p>A matrix of the given size filled with zeros. Throws illegal_argument_exception when a size is &lt; 1.</p></div>
+<div class="fn" id="matrix.matrix-2"><div class="sig"><b>matrix</b>(rows: _int64, columns: _int64, values: decimal[])</div><p>A matrix of the given size holding <code>values</code>, listed row after row: new matrix(2, 3, { 1, 2, 3,   4, 5, 6 }). The values are copied.</p>
 <p>Throws illegal_argument_exception when a size is &lt; 1 or the array does not hold exactly rows * columns values.</p></div>
 <div class="fn" id="matrix.matrix-3"><div class="sig"><b>matrix</b>(other: matrix)</div><p>a copy of another matrix</p></div>
 <div class="fn" id="matrix.approx_equals"><div class="sig">def <b>approx_equals</b>(other: matrix, tolerance: decimal): bool</div><p>true when both matrices have the same size and every pair of cells differs by at most <code>tolerance</code></p></div>
-<div class="fn" id="matrix.at"><div class="sig">def <b>at</b>(row: decimal, column: decimal): decimal</div><p>The cell in row <code>row</code>, column <code>column</code> (both counted from 0). Throws out_of_bounds_exception when the position is outside the matrix.</p></div>
-<div class="fn" id="matrix.column"><div class="sig">def <b>column</b>(column: decimal): decimal[]</div><p>Column <code>column</code> as a new array of <code>rows</code> numbers. Throws out_of_bounds_exception when there is no such column.</p></div>
+<div class="fn" id="matrix.at"><div class="sig">def <b>at</b>(row: _int64, column: _int64): decimal</div><p>The cell in row <code>row</code>, column <code>column</code> (both counted from 0). Throws out_of_bounds_exception when the position is outside the matrix.</p></div>
+<div class="fn" id="matrix.column"><div class="sig">def <b>column</b>(column: _int64): decimal[]</div><p>Column <code>column</code> as a new array of <code>rows</code> numbers. Throws out_of_bounds_exception when there is no such column.</p></div>
 <div class="fn" id="matrix.determinant"><div class="sig">def <b>determinant</b>(): decimal</div><p>The determinant: 0 exactly when the matrix has no inverse.</p>
 <p>Algorithm: Gaussian elimination with partial pivoting on a copy. For every column the row with the largest value in that column is swapped to the diagonal (each swap flips the sign), the rows below are cleared, and the determinant is the product of the diagonal. O(n^3).</p>
 <p>Throws illegal_argument_exception when the matrix is not square.</p></div>
 <div class="fn" id="matrix.diagonal"><div class="sig">static def <b>diagonal</b>(values: decimal[]): matrix</div><p>A square matrix with <code>values</code> on the diagonal and 0 elsewhere. Throws illegal_argument_exception when the array is empty.</p></div>
 <div class="fn" id="matrix.fill"><div class="sig">def <b>fill</b>(value: decimal)</div><p>set every cell to <code>value</code></p></div>
-<div class="fn" id="matrix.filled"><div class="sig">static def <b>filled</b>(rows: decimal, columns: decimal, value: decimal): matrix</div><p>a rows x columns matrix with every cell set to <code>value</code></p></div>
-<div class="fn" id="matrix.identity"><div class="sig">static def <b>identity</b>(n: decimal): matrix</div><p>The n x n identity matrix: 1 on the diagonal, 0 elsewhere. Multiplying by it changes nothing.</p></div>
+<div class="fn" id="matrix.filled"><div class="sig">static def <b>filled</b>(rows: _int64, columns: _int64, value: decimal): matrix</div><p>a rows x columns matrix with every cell set to <code>value</code></p></div>
+<div class="fn" id="matrix.identity"><div class="sig">static def <b>identity</b>(n: _int64): matrix</div><p>The n x n identity matrix: 1 on the diagonal, 0 elsewhere. Multiplying by it changes nothing.</p></div>
 <div class="fn" id="matrix.inverse"><div class="sig">def <b>inverse</b>(): matrix</div><p>The inverse: the matrix that multiplied with this one gives the identity.</p>
 <p>Algorithm: Gauss-Jordan elimination with partial pivoting. The matrix and an identity matrix are transformed side by side with the same row operations until the matrix has become the identity; the other side is then the inverse. O(n^3).</p>
 <p>Throws illegal_argument_exception when the matrix is not square and arithmetic_exception when it is singular (its determinant is 0).</p></div>
 <div class="fn" id="matrix.is_square"><div class="sig">def <b>is_square</b>(): bool</div><p>true when the matrix has as many rows as columns</p></div>
-<div class="fn" id="matrix.minor"><div class="sig">def <b>minor</b>(row: decimal, column: decimal): matrix</div><p>The matrix without row <code>row</code> and column <code>column</code> (one smaller in each direction) - the building block of cofactor expansion.</p>
+<div class="fn" id="matrix.minor"><div class="sig">def <b>minor</b>(row: _int64, column: _int64): matrix</div><p>The matrix without row <code>row</code> and column <code>column</code> (one smaller in each direction) - the building block of cofactor expansion.</p>
 <p>Throws out_of_bounds_exception when the position is outside the matrix and illegal_argument_exception when the matrix has only one row or column.</p></div>
 <div class="fn" id="matrix.multiply_vector"><div class="sig">def <b>multiply_vector</b>(vector: decimal[]): decimal[]</div><p>This matrix times a column vector: the result has <code>rows</code> numbers, the r-th being the dot product of row r and <code>vector</code>.</p>
 <p>Throws illegal_argument_exception when the vector does not have <code>columns</code> numbers.</p></div>
@@ -354,10 +354,10 @@ id := m * inv;                  // the identity (up to rounding)</pre></div>
 <div class="fn" id="matrix.operator_-5"><div class="sig">def <b>operator-</b>(other: matrix): matrix</div><p>Cell by cell difference. Throws illegal_argument_exception when the sizes differ.</p></div>
 <div class="fn" id="matrix.operator_-6"><div class="sig">def <b>operator-</b>(): matrix</div><p>every cell negated</p></div>
 <div class="fn" id="matrix.operator_-7"><div class="sig">def <b>operator==</b>(other: matrix): bool</div><p>true when both matrices have the same size and exactly equal cells</p></div>
-<div class="fn" id="matrix.power"><div class="sig">def <b>power</b>(exponent: decimal): matrix</div><p>The matrix multiplied by itself <code>exponent</code> times, by repeated squaring; pow(0) is the identity.</p>
-<p>Throws illegal_argument_exception when the matrix is not square or exponent is negative or not whole (use inverse().power(n) for A^-n).</p></div>
-<div class="fn" id="matrix.put"><div class="sig">def <b>put</b>(row: decimal, column: decimal, value: decimal)</div><p>Store <code>value</code> in row <code>row</code>, column <code>column</code>. Throws out_of_bounds_exception when the position is outside the matrix.</p></div>
-<div class="fn" id="matrix.row"><div class="sig">def <b>row</b>(row: decimal): decimal[]</div><p>Row <code>row</code> as a new array of <code>columns</code> numbers. Throws out_of_bounds_exception when there is no such row.</p></div>
+<div class="fn" id="matrix.power"><div class="sig">def <b>power</b>(exponent: _int64): matrix</div><p>The matrix multiplied by itself <code>exponent</code> times, by repeated squaring; pow(0) is the identity.</p>
+<p>Throws illegal_argument_exception when the matrix is not square or exponent is negative (use inverse().power(n) for A^-n).</p></div>
+<div class="fn" id="matrix.put"><div class="sig">def <b>put</b>(row: _int64, column: _int64, value: decimal)</div><p>Store <code>value</code> in row <code>row</code>, column <code>column</code>. Throws out_of_bounds_exception when the position is outside the matrix.</p></div>
+<div class="fn" id="matrix.row"><div class="sig">def <b>row</b>(row: _int64): decimal[]</div><p>Row <code>row</code> as a new array of <code>columns</code> numbers. Throws out_of_bounds_exception when there is no such row.</p></div>
 <div class="fn" id="matrix.same_size"><div class="sig">def <b>same_size</b>(other: matrix): bool</div><p>true when <code>other</code> has the same number of rows and of columns</p></div>
 <div class="fn" id="matrix.size_text"><div class="sig">def <b>size_text</b>(): string</div><p>the size as text, e.g. &quot;2 x 3&quot;</p></div>
 <div class="fn" id="matrix.solve"><div class="sig">def <b>solve</b>(right_side: decimal[]): decimal[]</div><p>Solve the linear system  this * x = right_side  for x. Computed as inverse() * right_side.</p>
@@ -370,7 +370,7 @@ id := m * inv;                  // the identity (up to rounding)</pre></div>
 </section>
 <section class="type" id="rect">
 <h2><span class="kind">class</span> rect</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/math/geometry/rect.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/math/geometry/rect.sharp">source</a></p>
 <p>An axis-aligned rectangle: a corner (x, y), a width and a height, all native numbers. (x, y) is the corner with the smallest coordinates; the rectangle covers x .. x + width and y .. y + height. Which of top and bottom is &quot;up&quot; depends on the coordinate system of the caller, so the edges are named by their coordinates: left / right for x, low_y / high_y for y.</p>
 <div class="code"><pre class="sharp">r := new rect(0, 0, 10, 5);
 r.area()                         // 50
@@ -391,7 +391,7 @@ r.intersects(new rect(8, 3, 5, 5)).value    // true</pre></div>
 <div class="fn" id="rect.expanded"><div class="sig">def <b>expanded</b>(amount: decimal): rect</div><p>The rectangle grown by <code>amount</code> on every side (so width and height grow by 2 * amount); a negative amount shrinks it. Throws illegal_argument_exception when shrinking would make a size negative.</p></div>
 <div class="fn" id="rect.from_center"><div class="sig">static def <b>from_center</b>(center_x: decimal, center_y: decimal, width: decimal, height: decimal): rect</div><p>The rectangle of the given size whose centre is (center_x, center_y). Throws illegal_argument_exception when width or height is negative.</p></div>
 <div class="fn" id="rect.from_corners"><div class="sig">static def <b>from_corners</b>(x1: decimal, y1: decimal, x2: decimal, y2: decimal): rect</div><p>The rectangle spanned by two opposite corners, given in any order: from_corners(5, 7, 1, 2) is the rectangle at (1, 2) of size 4 x 5.</p></div>
-<div class="fn" id="rect.hash"><div class="sig">override def <b>hash</b>(): int</div><p>a hash code built from position and size (equal rectangles have equal hashes)</p></div>
+<div class="fn" id="rect.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash code built from position and size (equal rectangles have equal hashes)</p></div>
 <div class="fn" id="rect.high_y"><div class="sig">def <b>high_y</b>(): decimal</div><p>the largest y: y + height</p></div>
 <div class="fn" id="rect.intersection"><div class="sig">def <b>intersection</b>(other: rect): rect</div><p>The area both rectangles cover, as a rectangle (of width or height 0 when they only touch). Throws arithmetic_exception when they do not intersect at all.</p></div>
 <div class="fn" id="rect.intersects"><div class="sig">def <b>intersects</b>(other: rect): bool</div><p>True when the two rectangles share at least one point (touching edges or corners count). They do NOT intersect exactly when one lies entirely to one side of the other.</p></div>
@@ -410,7 +410,7 @@ r.intersects(new rect(8, 3, 5, 5)).value    // true</pre></div>
 </section>
 <section class="type" id="statistics">
 <h2><span class="kind">class</span> statistics</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/math/statistics.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/math/statistics.sharp">source</a></p>
 <p>Descriptive statistics over arrays of native numbers. The class only has static functions and is never instantiated:</p>
 <div class="code"><pre class="sharp">data := new decimal[] { 2, 4, 4, 4, 5, 5, 7, 9 };
 m : decimal = statistics.mean(data);        // 5
@@ -450,7 +450,7 @@ q : decimal = statistics.median(data);      // 4.5</pre></div>
 </section>
 <section class="type" id="vector2">
 <h2><span class="kind">class</span> vector2</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/math/linear/vector2.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/math/linear/vector2.sharp">source</a></p>
 <p>A 2D vector (or point) with native number components x and y.</p>
 <p>Vectors are VALUES: every operator and every method that produces a vector returns a NEW object and leaves its operands alone, so vectors can be shared freely. The fields are public and may be written directly when an object really should change in place (v.x = 5).</p>
 <div class="code"><pre class="sharp">a := new vector2(3, 4);
@@ -475,7 +475,7 @@ d : decimal = a.dot(b);         // 3</pre></div>
 <div class="fn" id="vector2.distance_to"><div class="sig">def <b>distance_to</b>(other: vector2): decimal</div><p>the distance between this point and another</p></div>
 <div class="fn" id="vector2.dot"><div class="sig">def <b>dot</b>(other: vector2): decimal</div><p>dot product x1 * x2 + y1 * y2; 0 when the vectors are perpendicular</p></div>
 <div class="fn" id="vector2.from_angle"><div class="sig">static def <b>from_angle</b>(radians: decimal, length: decimal): vector2</div><p>The vector of the given length pointing in direction <code>radians</code> (polar -&gt; cartesian): (length * cos, length * sin).</p></div>
-<div class="fn" id="vector2.hash"><div class="sig">override def <b>hash</b>(): int</div><p>a hash code built from both components (equal vectors have equal hashes)</p></div>
+<div class="fn" id="vector2.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash code built from both components (equal vectors have equal hashes)</p></div>
 <div class="fn" id="vector2.is_zero"><div class="sig">def <b>is_zero</b>(): bool</div><p>true when both components are exactly 0</p></div>
 <div class="fn" id="vector2.length"><div class="sig">def <b>length</b>(): decimal</div><p>the length sqrt(x^2 + y^2) (computed without overflow, see hypot)</p></div>
 <div class="fn" id="vector2.length_squared"><div class="sig">def <b>length_squared</b>(): decimal</div><p>the length squared, x^2 + y^2: cheaper than length() for comparisons</p></div>
@@ -504,7 +504,7 @@ d : decimal = a.dot(b);         // 3</pre></div>
 </section>
 <section class="type" id="vector3">
 <h2><span class="kind">class</span> vector3</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/math/linear/vector3.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/math/linear/vector3.sharp">source</a></p>
 <p>A 3D vector (or point) with native number components x, y and z.</p>
 <p>Like vector2, vectors are VALUES: operators and methods return new objects and never change their operands. The fields are public.</p>
 <div class="code"><pre class="sharp">a := new vector3(1, 0, 0);
@@ -528,7 +528,7 @@ d : decimal = (a + b).length(); // sqrt(2)</pre></div>
 <div class="fn" id="vector3.distance_squared_to"><div class="sig">def <b>distance_squared_to</b>(other: vector3): decimal</div><p>the distance squared between this point and another</p></div>
 <div class="fn" id="vector3.distance_to"><div class="sig">def <b>distance_to</b>(other: vector3): decimal</div><p>the distance between this point and another</p></div>
 <div class="fn" id="vector3.dot"><div class="sig">def <b>dot</b>(other: vector3): decimal</div><p>dot product x1 x2 + y1 y2 + z1 z2; 0 when the vectors are perpendicular</p></div>
-<div class="fn" id="vector3.hash"><div class="sig">override def <b>hash</b>(): int</div><p>a hash code built from all components (equal vectors have equal hashes)</p></div>
+<div class="fn" id="vector3.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash code built from all components (equal vectors have equal hashes)</p></div>
 <div class="fn" id="vector3.is_zero"><div class="sig">def <b>is_zero</b>(): bool</div><p>true when all components are exactly 0</p></div>
 <div class="fn" id="vector3.length"><div class="sig">def <b>length</b>(): decimal</div><p>the length sqrt(x^2 + y^2 + z^2)</p></div>
 <div class="fn" id="vector3.length_squared"><div class="sig">def <b>length_squared</b>(): decimal</div><p>the length squared: cheaper than length() for comparisons</p></div>
@@ -706,6 +706,6 @@ NaN      -&gt; &quot;NaN&quot;          1 / 0  -&gt; &quot;Infinity&quot;   -1 /
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=a6443973"></script>
+<script src="../site.js?v=dc975607"></script>
 </body>
 </html>

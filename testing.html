@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="site.css?v=a6443973">
+<link rel="stylesheet" href="site.css?v=dc975607">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=a6443973" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=a6443973" alt="Sharp" height="40"></a>
-    <span class="version">0.6.0</span>
+    <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
+    <span class="version">0.6.10</span>
     <nav class="main" aria-label="Site">
       <a href="index.html">Home</a>
       <a href="guide/index.html">Guide</a>
@@ -52,7 +52,7 @@
       <p class="summary"><code>std.testing</code> comes with Sharp. The compiler writes the mocks. One line in a test takes over the disk, the clock or the network.</p>
 
       <h2 id="tests-and-groups">Tests and groups</h2>
-      <p>A test file is a program. <code>tests</code> is a group, <code>test</code> is one test, <code>expect</code> is a check.</p>
+      <p>Tests are declared, beside the code or in a file of their own. <code>tests</code> is a group, <code>test</code> is one test, <code>expect</code> is a check. There is no <code>main</code>.</p>
       <div class="code"><pre class="sharp">mod app;
 
 import ( std.testing )
@@ -71,31 +71,28 @@ class basket {
     }
 }
 
-def main() {
-    tests("basket") {
-        test("a new basket is empty") {
-            b := basket();
-            expect(b.count() == 0);
-        };
+tests "basket" {
+    test "a new basket is empty" {
+        b := basket();
+        expect(b.count() == 0);
+    }
 
-        test("take gives back the last item") {
-            b := basket();
-            b.add("milk");
-            b.add("bread");
-            expect(b.take()).should_be("bread");
-            expect(b.count() == 1);
-        };
+    test "take gives back the last item" {
+        b := basket();
+        b.add("milk");
+        b.add("bread");
+        expect(b.take()).should_be("bread");
+        expect(b.count() == 1);
+    }
 
-        test("an empty basket has nothing to take") {
-            b := basket();
-            expect_throws&lt;illegal_state_exception&gt;() { b.take(); };
-        };
-    };
-    finish_tests();
+    test "an empty basket has nothing to take" {
+        b := basket();
+        expect_throws&lt;illegal_state_exception&gt;() { b.take(); };
+    }
 }</pre>
         <div class="out">
           <span class="label">Output</span>
-          <pre>$ sharpc basket_tests.sharp -o basket_tests
+          <pre>$ sharpc -tests basket_tests.sharp -o basket_tests
 $ sharp basket_tests
 
 basket
@@ -103,10 +100,11 @@ basket
   ok    take gives back the last item
   ok    an empty basket has nothing to take
 
-all 3 tests passed</pre>
+all 3 tests passed
+RESULT PASS basket (3 tests)</pre>
         </div>
       </div>
-      <p>The exit code is 0 only when every test passed.</p>
+      <p><code>-tests</code> builds the tests: the compiler writes the start that runs them all. The exit code is 0 only when every test passed. A build without <code>-tests</code> leaves the tests out.</p>
 
       <h2 id="checks">Checks</h2>
       <div class="scroll"><table class="cmds">
@@ -117,14 +115,14 @@ all 3 tests passed</pre>
         <tr><td><code>note("words", value)</code></td><td>A line under the test</td></tr>
       </table></div>
       <p>A check that fails shows both sides.</p>
-      <div class="code"><pre class="sharp">test("the basket has three items") {
+      <div class="code"><pre class="sharp">test "the basket has three items" {
     items := new list&lt;string&gt;();
     items.add("milk");
     items.add("bread");
     note("in the basket", items.size());
 
     expect(items.size() == 3);
-};</pre>
+}</pre>
         <div class="out">
           <span class="label">Output</span>
           <pre>basket
@@ -152,17 +150,14 @@ def welcome(mail: mailer, name: string) : string {
     return "not sent";
 }
 
-def main() {
-    tests("signing_up") {
-        test("a new member gets one welcome") {
-            mail := mock&lt;mailer&gt;();
-            given { mail.send("ada", any_text()); }.returns(true);
+tests "signing_up" {
+    test "a new member gets one welcome" {
+        mail := mock&lt;mailer&gt;();
+        given { mail.send("ada", any_text()); }.returns(true);
 
-            expect(welcome(mail, "ada")).should_be("sent");
-            verify { mail.send("ada", "Welcome, ada!"); }.once();
-        };
-    };
-    finish_tests();
+        expect(welcome(mail, "ada")).should_be("sent");
+        verify { mail.send("ada", "Welcome, ada!"); }.once();
+    }
 }</pre>
         <div class="out">
           <span class="label">Output</span>
@@ -193,23 +188,20 @@ def report(out: printer) : string {
     return "out of paper";
 }
 
-def main() {
-    tests("report") {
-        test("the page is printed") {
-            out := mock&lt;printer&gt;();
-            given { out.print("sales"); }.returns(true);
+tests "report" {
+    test "the page is printed" {
+        out := mock&lt;printer&gt;();
+        given { out.print("sales"); }.returns(true);
 
-            expect(report(out)).should_be("printed");
-        };
+        expect(report(out)).should_be("printed");
+    }
 
-        test("the printer is out of paper") {
-            out := mock&lt;printer&gt;();             // print(...) answers false until told otherwise
+    test "the printer is out of paper" {
+        out := mock&lt;printer&gt;();             // print(...) answers false until told otherwise
 
-            expect(report(out)).should_be("out of paper");
-            verify { out.print("sales"); }.once();
-        };
-    };
-    finish_tests();
+        expect(report(out)).should_be("out of paper");
+        verify { out.print("sales"); }.once();
+    }
 }</pre>
         <div class="out">
           <span class="label">Output</span>
@@ -251,24 +243,21 @@ component app {
     factory { new mailer() }
 }
 
-def main() {
-    tests("checkout") {
-        test("a sale that is paid sends a receipt") {
-            desk := subject&lt;checkout&gt;();                    // gateway and mail are mocks
-            given { desk.gateway.charge(30); }.returns(true);
+tests "checkout" {
+    test "a sale that is paid sends a receipt" {
+        desk := subject&lt;checkout&gt;();                    // gateway and mail are mocks
+        given { desk.gateway.charge(30); }.returns(true);
 
-            expect_true(desk.sell("ada", 30));
-            verify { desk.mail.receipt("ada", 30); }.once();
-        };
+        expect_true(desk.sell("ada", 30));
+        verify { desk.mail.receipt("ada", 30); }.once();
+    }
 
-        test("a payment that fails sends nothing") {
-            desk := subject&lt;checkout&gt;();                    // charge(...) answers false until told otherwise
+    test "a payment that fails sends nothing" {
+        desk := subject&lt;checkout&gt;();                    // charge(...) answers false until told otherwise
 
-            expect_false(desk.sell("ada", 30));
-            verify { desk.mail.receipt("ada", 30); }.never();
-        };
-    };
-    finish_tests();
+        expect_false(desk.sell("ada", 30));
+        verify { desk.mail.receipt("ada", 30); }.never();
+    }
 }</pre>
         <div class="out">
           <span class="label">Output</span>
@@ -302,25 +291,22 @@ def write_diary(words: string) {
     new file("diary.txt").append_line("${date_time.now().year()}: $words");
 }
 
-def main() {
-    tests("diary") {
-        test("a line starts with the year") {
-            files := test_files();                  // every file lives in memory
-            test_time(1764547200000);               // the time stands still: 1 December 2025
+tests "diary" {
+    test "a line starts with the year" {
+        files := test_files();                  // every file lives in memory
+        test_time(1764547200000);               // the time stands still: 1 December 2025
 
-            write_diary("first snow");
+        write_diary("first snow");
 
-            expect(files.text("diary.txt")).should_be("2025: first snow\n");
-        };
+        expect(files.text("diary.txt")).should_be("2025: first snow\n");
+    }
 
-        test("a full disk") {
-            files := test_files();
-            files.fail_writes();
+    test "a full disk" {
+        files := test_files();
+        files.fail_writes();
 
-            expect_throws&lt;io_exception&gt;() { write_diary("lost"); };
-        };
-    };
-    finish_tests();
+        expect_throws&lt;io_exception&gt;() { write_diary("lost"); };
+    }
 }</pre>
         <div class="out">
           <span class="label">Output</span>
@@ -344,29 +330,26 @@ def home() : string { return environment.value_or("HOME", "nowhere"); }
 
 def branch() : string { return process.run("git branch --show-current").output(); }
 
-def main() {
-    tests("system") {
-        test("two sixes") {
-            test_random({ 6, 6 });
-            expect(roll_two() == 12);
-        };
+tests "system" {
+    test "two sixes" {
+        test_random({ 6, 6 });
+        expect(roll_two() == 12);
+    }
 
-        test("home is what the test says") {
-            vars := test_environment();
-            expect(home()).should_be("nowhere");
+    test "home is what the test says" {
+        vars := test_environment();
+        expect(home()).should_be("nowhere");
 
-            vars.put("HOME", "/home/ada");
-            expect(home()).should_be("/home/ada");
-        };
+        vars.put("HOME", "/home/ada");
+        expect(home()).should_be("/home/ada");
+    }
 
-        test("git is not started") {
-            programs := test_programs();
-            programs.command("git branch --show-current").prints("develop").exits(0);
+    test "git is not started" {
+        programs := test_programs();
+        programs.command("git branch --show-current").prints("develop").exits(0);
 
-            expect(branch()).should_be("develop");
-        };
-    };
-    finish_tests();
+        expect(branch()).should_be("develop");
+    }
 }</pre>
         <div class="out">
           <span class="label">Output</span>
@@ -394,29 +377,26 @@ class exchange_rates base http_service {
     def euro() : decimal { return GET&lt;rate&gt;("/latest/{code}") { path("code", "EUR"); }.value; }
 }
 
-def main() {
-    tests("rates") {
-        test("the rate comes from the server") {
-            net := test_network();                  // no request leaves the program
-            hub := net.server("https://api.rates.example");
-            hub.GET("/latest/{code}") {
-                note("asked for", it.request.path("code"));
-                answer := new rate();
-                answer.value = 1.08;
-                it.respond.json(answer);
-            };
-
-            expect(new exchange_rates().euro() == 1.08);
-            expect(net.requests().size() == 1);
+tests "rates" {
+    test "the rate comes from the server" {
+        net := test_network();                  // no request leaves the program
+        hub := net.server("https://api.rates.example");
+        hub.GET("/latest/{code}") {
+            note("asked for", it.request.path("code"));
+            answer := new rate();
+            answer.value = 1.08;
+            it.respond.json(answer);
         };
 
-        test("no network") {
-            test_network().offline();
+        expect(new exchange_rates().euro() == 1.08);
+        expect(net.requests().size() == 1);
+    }
 
-            expect_throws&lt;http_exception&gt;() { new exchange_rates().euro(); };
-        };
-    };
-    finish_tests();
+    test "no network" {
+        test_network().offline();
+
+        expect_throws&lt;http_exception&gt;() { new exchange_rates().euro(); };
+    }
 }</pre>
         <div class="out">
           <span class="label">Output</span>
@@ -428,7 +408,7 @@ def main() {
 all 2 tests passed</pre>
         </div>
       </div>
-      <p>A request the test said nothing about fails the test. There are pretend servers for TCP, UDP and web sockets too: see <a href="https://github.com/AndroDevcd/Sharp/blob/develop/examples/testing/network/src/main.sharp">examples/testing/network</a>.</p>
+      <p>A request the test said nothing about fails the test. There are pretend servers for TCP, UDP and web sockets too: see <a href="https://github.com/AndroDevcd/Sharp/blob/master/examples/testing/network/src/main.sharp">examples/testing/network</a>.</p>
 
       <h2 id="one-group">Run one group</h2>
       <p><code>-test-only</code> takes a group's name. A group inside a group is named with dots: <code>shop.till</code>. The end of the name is enough.</p>
@@ -436,22 +416,19 @@ all 2 tests passed</pre>
 
 import ( std.testing )
 
-def main() {
-    tests("shop") {
-        tests("basket") {
-            test("a new basket is empty") { expect(new list&lt;string&gt;().size() == 0); };
-        };
+tests "shop" {
+    tests "basket" {
+        test "a new basket is empty" { expect(new list&lt;string&gt;().size() == 0); }
+    }
 
-        tests("till") {
-            test("prices add up") { expect(4 + 6 == 10); };
-            test("a discount comes off") { expect(200 - 20 == 180); };
-        };
-    };
-    finish_tests();
+    tests "till" {
+        test "prices add up" { expect(4 + 6 == 10); }
+        test "a discount comes off" { expect(200 - 20 == 180); }
+    }
 }</pre>
         <div class="out">
           <span class="label">Output</span>
-          <pre>$ sharpc shop_tests.sharp -o shop_tests
+          <pre>$ sharpc -tests shop_tests.sharp -o shop_tests
 $ sharp shop_tests -test-only till
 
 shop
@@ -484,6 +461,6 @@ coverage: 52.9% of lines (9 of 17) in 2 files
 </div></div>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="site.js?v=a6443973"></script>
+<script src="site.js?v=dc975607"></script>
 </body>
 </html>

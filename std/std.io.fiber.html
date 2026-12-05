@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=a6443973">
+<link rel="stylesheet" href="../site.css?v=dc975607">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=a6443973" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=a6443973" alt="Sharp" height="40"></a>
-    <span class="version">0.6.0</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
+    <span class="version">0.6.10</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -69,9 +69,9 @@
 <p class="contents"><a href="#fiber">fiber</a> <a href="#fiber_state">fiber_state</a> <a href="#lock_stripes">lock_stripes</a> <a href="#wait_queue">wait_queue</a> <a href="#waiter">waiter</a> <a href="#functions">functions</a></p>
 <section class="type" id="fiber">
 <h2><span class="kind">class</span> fiber</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/fiber/fiber.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/fiber/fiber.sharp">source</a></p>
 
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>id</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>main</code></td><td><code>(object[])(int)</code></td><td></td></tr><tr><td><code>exit_val</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>bound_thread</code></td><td><code>thread?</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>id</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>main</code></td><td><code>(object[])(int)</code></td><td></td></tr><tr><td><code>exit_val</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>bound_thread</code></td><td><code>thread?</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="fiber.fiber"><div class="sig"><b>fiber</b>(name : string, main : (object[])(int))</div></div>
 <div class="fn" id="fiber.fiber-2"><div class="sig"><b>fiber</b>(name : string, t: thread, main : (object[])(int))</div></div>
@@ -89,12 +89,12 @@
 </section>
 <section class="type" id="fiber_state">
 <h2><span class="kind">enum</span> fiber_state</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/fiber/fiber_state.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/fiber/fiber_state.sharp">source</a></p>
 
 </section>
 <section class="type" id="lock_stripes">
 <h2><span class="kind">class</span> lock_stripes</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/fiber/lock_stripes.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/fiber/lock_stripes.sharp">source</a></p>
 <p>lock_stripes - a small, fixed set of lock objects shared by all the short lived synchronisation objects of the library (jobs, deferreds, futures, ...).</p>
 <p>USAGE class job { private lk : object = lock_stripes.next();    // picked once, never changes def is_active() : bool { lock(lk) { return state == 1; } } }</p>
 <p>WHY NOT lock(self) The runtime keeps one entry for every object that was ever used in a lock() statement, in ONE linked list, and every lock and unlock walks that list to find its entry. A program that starts 10,000 coroutines and locks each job once would make that list 10,000 long and every lock in the whole program 10,000 steps slow. With stripes the list stays at STRIPE_COUNT entries however many jobs exist. Objects that share a stripe only share the lock, not their data; the critical sections are a few field reads and writes, so the extra contention is small.</p>
@@ -109,7 +109,7 @@
 </section>
 <section class="type" id="wait_queue">
 <h2><span class="kind">class</span> wait_queue</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/fiber/wait_queue.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/fiber/wait_queue.sharp">source</a></p>
 <p>wait_queue - the fibers waiting for one resource, first come first served.</p>
 <p>USAGE waiters := new wait_queue();          // a field of the resource</p>
 <div class="code"><pre class="sharp">lock(lk) { waiters.add(w); }          // the fiber that has to wait
@@ -128,16 +128,16 @@ if(w != null) w.unpark();</pre></div>
 <div class="fn" id="wait_queue.is_empty"><div class="sig">def <b>is_empty</b>() : bool</div><p>true when no waiter is queued</p></div>
 <div class="fn" id="wait_queue.peek"><div class="sig">def <b>peek</b>() : waiter?</div><p>the waiter that would be popped next, or null. It stays in the queue.</p></div>
 <div class="fn" id="wait_queue.pop"><div class="sig">def <b>pop</b>() : waiter?</div><p>Take the oldest waiter out of the queue whatever its state is. Null when the queue is empty.</p></div>
-<div class="fn" id="wait_queue.pop_waiting"><div class="sig">def <b>pop_waiting</b>(new_state: decimal) : waiter?</div><p>Take the oldest waiter that is still waiting out of the queue and claim it with waiter.resume(new_state). Waiters that were claimed before (timed out or cancelled and not removed yet) are dropped on the way.</p>
+<div class="fn" id="wait_queue.pop_waiting"><div class="sig">def <b>pop_waiting</b>(new_state: _int64) : waiter?</div><p>Take the oldest waiter that is still waiting out of the queue and claim it with waiter.resume(new_state). Waiters that were claimed before (timed out or cancelled and not removed yet) are dropped on the way.</p>
 <p>@return the claimed waiter - the caller MUST call unpark() on it after releasing the lock - or null when nobody is waiting.</p></div>
-<div class="fn" id="wait_queue.pop_waiting_with"><div class="sig">def <b>pop_waiting_with</b>(new_state: decimal, value: object?) : waiter?</div><p>pop_waiting() that also hands <code>value</code> to the waiter (waiter.item)</p></div>
+<div class="fn" id="wait_queue.pop_waiting_with"><div class="sig">def <b>pop_waiting_with</b>(new_state: _int64, value: object?) : waiter?</div><p>pop_waiting() that also hands <code>value</code> to the waiter (waiter.item)</p></div>
 <div class="fn" id="wait_queue.remove"><div class="sig">def <b>remove</b>(w: waiter)</div><p>Take <code>w</code> out of the queue if it is in THIS queue; does nothing otherwise (it was popped already, or never added). This is what a fiber calls after its wait ended with CANCELLED or TIMED_OUT.</p></div>
-<div class="fn" id="wait_queue.size"><div class="sig">def <b>size</b>() : decimal</div><p>number of waiters in the queue (claimed ones that were not removed yet included)</p></div>
+<div class="fn" id="wait_queue.size"><div class="sig">def <b>size</b>() : _int64</div><p>number of waiters in the queue (claimed ones that were not removed yet included)</p></div>
 </div>
 </section>
 <section class="type" id="waiter">
 <h2><span class="kind">class</span> waiter</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/fiber/waiter.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/fiber/waiter.sharp">source</a></p>
 <p>waiter - one fiber waiting for one event. The parking primitive every blocking operation in the coroutine and concurrency library is built on (job.join, channel.send/receive, mutex, semaphore, future, latch, ...).</p>
 <p>USAGE (this is the whole pattern, <code>self</code> is the resource that is waited for):</p>
 <div class="code"><pre class="sharp">// the fiber that has to wait
@@ -164,11 +164,11 @@ if(woken != null) woken.unpark();    // outside the lock</pre></div>
 <p>LOCKING DISCIPLINE guarded by <code>guard</code> (the lock of the resource this waiter waits for): state, item, tag, next, prev, queue written under <code>guard</code>, read without it by the owner fiber: wake (only ever goes 0 -&gt; 1), self_claimed (only written by the owner) not locked, each written by one side only, each only goes 0 -&gt; 1: done      written by the owner fiber unparked  written by the fiber that called unpark() never changes after the constructor: fib, guard</p>
 <p>A waiter is used for ONE wait and then dropped. Never reuse one.</p>
 <p>Can suspend: park() and park_for(). Nothing else blocks. Cancellation: a waiter knows nothing about jobs. The coroutine library wakes a waiter of a cancelled job with resume(waiter.CANCELLED) (see std.io.coroutines await_waiter()).</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>WAITING</code></td><td><code>decimal</code></td><td>not claimed yet: the owner fiber is (or is about to be) asleep</td></tr><tr><td><code>RESUMED</code></td><td><code>decimal</code></td><td>the event happened: the resource was handed over, the job finished, ...</td></tr><tr><td><code>CANCELLED</code></td><td><code>decimal</code></td><td>the job of the waiting coroutine was cancelled</td></tr><tr><td><code>TIMED_OUT</code></td><td><code>decimal</code></td><td>park_for() ran out of time</td></tr><tr><td><code>CLOSED</code></td><td><code>decimal</code></td><td>the resource was closed or shut down while the fiber waited</td></tr><tr><td><code>fib</code></td><td><code>fiber?</code></td><td>the fiber that waits (the one that created this waiter)</td></tr><tr><td><code>guard</code></td><td><code>object?</code></td><td>the lock that protects <code>state</code> and the queue links, see LOCKING DISCIPLINE</td></tr><tr><td><code>state</code></td><td><code>decimal</code></td><td>WAITING, RESUMED, CANCELLED, TIMED_OUT or CLOSED</td></tr><tr><td><code>wake</code></td><td><code>decimal</code></td><td>1 as soon as <code>state</code> is not WAITING any more.</td></tr><tr><td><code>self_claimed</code></td><td><code>decimal</code></td><td>1 when the owner fiber claimed the waiter itself (abandon / timeout): nobody will call unpark()</td></tr><tr><td><code>done</code></td><td><code>decimal</code></td><td>owner -&gt; waker: &quot;I have seen <code>wake</code>, stop trying to unsuspend me&quot;</td></tr><tr><td><code>unparked</code></td><td><code>decimal</code></td><td>waker -&gt; owner: &quot;unpark() is finished, I will not touch your fiber again&quot;</td></tr><tr><td><code>item</code></td><td><code>object?</code></td><td>a value passed between the two sides (channel element, result, ...)</td></tr><tr><td><code>tag</code></td><td><code>decimal</code></td><td>a number the resource may use for its own purpose (permits wanted, reader or writer, ...)</td></tr><tr><td><code>polling</code></td><td><code>decimal</code></td><td>1 when the owner is the first fiber of a thread other than the main thread.</td></tr><tr><td><code>next</code></td><td><code>waiter?</code></td><td>links of the wait_queue this waiter is in (null when it is in none)</td></tr><tr><td><code>prev</code></td><td><code>waiter?</code></td><td></td></tr><tr><td><code>queue</code></td><td><code>wait_queue?</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>WAITING</code></td><td><code>_int64</code></td><td>not claimed yet: the owner fiber is (or is about to be) asleep</td></tr><tr><td><code>RESUMED</code></td><td><code>_int64</code></td><td>the event happened: the resource was handed over, the job finished, ...</td></tr><tr><td><code>CANCELLED</code></td><td><code>_int64</code></td><td>the job of the waiting coroutine was cancelled</td></tr><tr><td><code>TIMED_OUT</code></td><td><code>_int64</code></td><td>park_for() ran out of time</td></tr><tr><td><code>CLOSED</code></td><td><code>_int64</code></td><td>the resource was closed or shut down while the fiber waited</td></tr><tr><td><code>fib</code></td><td><code>fiber?</code></td><td>the fiber that waits (the one that created this waiter)</td></tr><tr><td><code>guard</code></td><td><code>object?</code></td><td>the lock that protects <code>state</code> and the queue links, see LOCKING DISCIPLINE</td></tr><tr><td><code>state</code></td><td><code>_int64</code></td><td>WAITING, RESUMED, CANCELLED, TIMED_OUT or CLOSED</td></tr><tr><td><code>wake</code></td><td><code>_int64</code></td><td>1 as soon as <code>state</code> is not WAITING any more.</td></tr><tr><td><code>self_claimed</code></td><td><code>_int64</code></td><td>1 when the owner fiber claimed the waiter itself (abandon / timeout): nobody will call unpark()</td></tr><tr><td><code>done</code></td><td><code>_int64</code></td><td>owner -&gt; waker: &quot;I have seen <code>wake</code>, stop trying to unsuspend me&quot;</td></tr><tr><td><code>unparked</code></td><td><code>_int64</code></td><td>waker -&gt; owner: &quot;unpark() is finished, I will not touch your fiber again&quot;</td></tr><tr><td><code>item</code></td><td><code>object?</code></td><td>a value passed between the two sides (channel element, result, ...)</td></tr><tr><td><code>tag</code></td><td><code>_int64</code></td><td>a number the resource may use for its own purpose (permits wanted, reader or writer, ...)</td></tr><tr><td><code>polling</code></td><td><code>_int64</code></td><td>1 when the owner is the first fiber of a thread other than the main thread.</td></tr><tr><td><code>next</code></td><td><code>waiter?</code></td><td>links of the wait_queue this waiter is in (null when it is in none)</td></tr><tr><td><code>prev</code></td><td><code>waiter?</code></td><td></td></tr><tr><td><code>queue</code></td><td><code>wait_queue?</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="waiter.waiter"><div class="sig"><b>waiter</b>(guard: object)</div><p>A waiter for the fiber that is running right now.</p>
 <p>@param guard the lock that protects the resource (and with it this waiter&#x27;s state). resume() and abandon() must be called while holding it.</p></div>
-<div class="fn" id="waiter.abandon"><div class="sig">def <b>abandon</b>(new_state: decimal) : bool</div><p>Claim the waiter for its OWN fiber: &quot;I do not want to wait any more&quot; (the job was already cancelled, a timeout passed). MUST be called by the owner fiber while holding <code>guard</code>. Does not block.</p>
+<div class="fn" id="waiter.abandon"><div class="sig">def <b>abandon</b>(new_state: _int64) : bool</div><p>Claim the waiter for its OWN fiber: &quot;I do not want to wait any more&quot; (the job was already cancelled, a timeout passed). MUST be called by the owner fiber while holding <code>guard</code>. Does not block.</p>
 <p>@return true when the waiter is now withdrawn (park() will return at once, nobody will unpark it). false when another fiber claimed it first: the owner must still call park() to finish the handshake and then act on <code>state</code>.</p></div>
 <div class="fn" id="waiter.is_waiting"><div class="sig">def <b>is_waiting</b>() : bool</div><p>true while nobody has claimed the waiter. Hold <code>guard</code> for an answer that stays true.</p></div>
 <div class="fn" id="waiter.now_millis"><div class="sig">static def <b>now_millis</b>() : decimal</div><p>wall clock in milliseconds, as a native number</p></div>
@@ -179,9 +179,9 @@ if(woken != null) woken.unpark();    // outside the lock</pre></div>
 <p>After a time out the waiter may still be linked in a wait_queue: the caller removes it (wait_queue.remove, under <code>guard</code>). A waker that pops it before that simply gets 0 from resume() and moves on.</p>
 <p>Takes <code>guard</code> for a moment when the time runs out, so do not hold it.</p>
 <p>@param ms how long to wait at most. 0 or less: do not sleep at all, time out at once unless the waiter was claimed already.</p></div>
-<div class="fn" id="waiter.resume"><div class="sig">def <b>resume</b>(new_state: decimal) : bool</div><p>Claim the waiter for another fiber: the event it waits for has happened. MUST be called while holding <code>guard</code>. Does not block.</p>
+<div class="fn" id="waiter.resume"><div class="sig">def <b>resume</b>(new_state: _int64) : bool</div><p>Claim the waiter for another fiber: the event it waits for has happened. MUST be called while holding <code>guard</code>. Does not block.</p>
 <p>@param new_state RESUMED, CANCELLED or CLOSED @return true when this call claimed the waiter: the caller MUST then call unpark() (once, soon, preferably after releasing the lock). false when the waiter was claimed before (it timed out, was cancelled or resumed by somebody else): the caller must look for another waiter and must NOT call unpark().</p></div>
-<div class="fn" id="waiter.resume_with"><div class="sig">def <b>resume_with</b>(new_state: decimal, value: object?) : bool</div><p>resume() that also hands a value to the waiting fiber (it reads <code>item</code> after park() returns). Same rules as resume().</p></div>
+<div class="fn" id="waiter.resume_with"><div class="sig">def <b>resume_with</b>(new_state: _int64, value: object?) : bool</div><p>resume() that also hands a value to the waiting fiber (it reads <code>item</code> after park() returns). Same rules as resume().</p></div>
 <div class="fn" id="waiter.sleep_raw"><div class="sig">static def <b>sleep_raw</b>(ms: decimal)</div><p>Sleep <code>ms</code> milliseconds with the plain runtime timer: no waiter, no cancellation, cannot be woken early. For the insides of the library only; user code calls delay().</p></div>
 <div class="fn" id="waiter.unpark"><div class="sig">def <b>unpark</b>()</div><p>Wake the owner fiber. Call it exactly once after resume() / resume_with() returned 1, from the fiber that made that call. Do NOT hold <code>guard</code> longer than needed around it (it is legal to hold it, the owner needs no lock to wake up, but other fibers wait for the lock meanwhile).</p>
 <p>Does not block. May retry for a moment while the owner fiber is between &quot;decided to sleep&quot; and &quot;asleep&quot; on another thread (see rule 3 above).</p></div>
@@ -201,6 +201,6 @@ if(woken != null) woken.unpark();    // outside the lock</pre></div>
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=a6443973"></script>
+<script src="../site.js?v=dc975607"></script>
 </body>
 </html>

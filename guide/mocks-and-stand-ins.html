@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=a6443973">
+<link rel="stylesheet" href="../site.css?v=dc975607">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=a6443973" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=a6443973" alt="Sharp" height="40"></a>
-    <span class="version">0.6.0</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
+    <span class="version">0.6.10</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html" aria-current="page">Guide</a>
@@ -79,23 +79,20 @@ def report(out: printer) : string {
     return &quot;out of paper&quot;;
 }
 
-def main() {
-    tests(&quot;report&quot;) {
-        test(&quot;the page is printed&quot;) {
-            out := mock&lt;printer&gt;();
-            given { out.print(&quot;sales&quot;); }.returns(true);
+tests &quot;report&quot; {
+    test &quot;the page is printed&quot; {
+        out := mock&lt;printer&gt;();
+        given { out.print(&quot;sales&quot;); }.returns(true);
 
-            expect(report(out)).should_be(&quot;printed&quot;);
-        };
+        expect(report(out)).should_be(&quot;printed&quot;);
+    }
 
-        test(&quot;the printer is out of paper&quot;) {
-            out := mock&lt;printer&gt;();             // print(...) answers false until told otherwise
+    test &quot;the printer is out of paper&quot; {
+        out := mock&lt;printer&gt;();             // print(...) answers false until told otherwise
 
-            expect(report(out)).should_be(&quot;out of paper&quot;);
-            verify { out.print(&quot;sales&quot;); }.once();
-        };
-    };
-    finish_tests();
+        expect(report(out)).should_be(&quot;out of paper&quot;);
+        verify { out.print(&quot;sales&quot;); }.once();
+    }
 }</pre></div>
 <div class="code"><pre>report
   ok    the page is printed
@@ -133,24 +130,21 @@ component app {
     factory { new mailer() }
 }
 
-def main() {
-    tests(&quot;checkout&quot;) {
-        test(&quot;a sale that is paid sends a receipt&quot;) {
-            desk := subject&lt;checkout&gt;();                    // gateway and mail are mocks
-            given { desk.gateway.charge(30); }.returns(true);
+tests &quot;checkout&quot; {
+    test &quot;a sale that is paid sends a receipt&quot; {
+        desk := subject&lt;checkout&gt;();                    // gateway and mail are mocks
+        given { desk.gateway.charge(30); }.returns(true);
 
-            expect_true(desk.sell(&quot;ada&quot;, 30));
-            verify { desk.mail.receipt(&quot;ada&quot;, 30); }.once();
-        };
+        expect_true(desk.sell(&quot;ada&quot;, 30));
+        verify { desk.mail.receipt(&quot;ada&quot;, 30); }.once();
+    }
 
-        test(&quot;a payment that fails sends nothing&quot;) {
-            desk := subject&lt;checkout&gt;();                    // charge(...) answers false until told otherwise
+    test &quot;a payment that fails sends nothing&quot; {
+        desk := subject&lt;checkout&gt;();                    // charge(...) answers false until told otherwise
 
-            expect_false(desk.sell(&quot;ada&quot;, 30));
-            verify { desk.mail.receipt(&quot;ada&quot;, 30); }.never();
-        };
-    };
-    finish_tests();
+        expect_false(desk.sell(&quot;ada&quot;, 30));
+        verify { desk.mail.receipt(&quot;ada&quot;, 30); }.never();
+    }
 }</pre></div>
 <div class="code"><pre>checkout
   ok    a sale that is paid sends a receipt
@@ -168,25 +162,22 @@ def write_diary(words: string) {
     new file(&quot;diary.txt&quot;).append_line(&quot;${date_time.now().year()}: $words&quot;);
 }
 
-def main() {
-    tests(&quot;diary&quot;) {
-        test(&quot;a line starts with the year&quot;) {
-            files := test_files();                  // every file lives in memory
-            test_time(1764547200000);               // the time stands still: 1 December 2025
+tests &quot;diary&quot; {
+    test &quot;a line starts with the year&quot; {
+        files := test_files();                  // every file lives in memory
+        test_time(1764547200000);               // the time stands still: 1 December 2025
 
-            write_diary(&quot;first snow&quot;);
+        write_diary(&quot;first snow&quot;);
 
-            expect(files.text(&quot;diary.txt&quot;)).should_be(&quot;2025: first snow\n&quot;);
-        };
+        expect(files.text(&quot;diary.txt&quot;)).should_be(&quot;2025: first snow\n&quot;);
+    }
 
-        test(&quot;a full disk&quot;) {
-            files := test_files();
-            files.fail_writes();
+    test &quot;a full disk&quot; {
+        files := test_files();
+        files.fail_writes();
 
-            expect_throws&lt;io_exception&gt;() { write_diary(&quot;lost&quot;); };
-        };
-    };
-    finish_tests();
+        expect_throws&lt;io_exception&gt;() { write_diary(&quot;lost&quot;); };
+    }
 }</pre></div>
 <div class="code"><pre>diary
   ok    a line starts with the year
@@ -194,12 +185,12 @@ def main() {
 
 all 2 tests passed</pre></div>
 <div class="scroll"><table class="cmds"><tr><th>In a test</th><th>What it takes over</th></tr><tr><td><code>test_files()</code></td><td>Every file lives in memory. <code>files.fail_writes()</code> is a full disk.</td></tr><tr><td><code>test_time()</code></td><td>The time stands still until the test moves it: <code>time.advance_minutes(5)</code>.</td></tr><tr><td><code>test_random()</code></td><td>The numbers are the test&#x27;s: <code>test_random({ 2, 3, 4 })</code>.</td></tr><tr><td><code>test_environment()</code></td><td>Only the variables the test sets.</td></tr><tr><td><code>test_programs()</code></td><td>A command answers what the test says. Nothing is started.</td></tr><tr><td><code>test_network()</code></td><td>The test plays the server. Nothing leaves the program.</td></tr></table></div>
-<p>The <a href="https://github.com/AndroDevcd/Sharp/blob/develop/README.md">README</a> shows the network one, and <a href="https://github.com/AndroDevcd/Sharp/blob/develop/examples/testing"><code>examples/testing</code></a> has longer programs.</p>
+<p>The <a href="https://github.com/AndroDevcd/Sharp/blob/master/README.md">README</a> shows the network one, and <a href="https://github.com/AndroDevcd/Sharp/blob/master/examples/testing"><code>examples/testing</code></a> has longer programs.</p>
       <div class="pager"><a href="your-first-test.html">&larr; Your first test</a><a href="coverage-and-the-profiler.html">Coverage and the profiler &rarr;</a></div>
     </main>
 </div></div>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=a6443973"></script>
+<script src="../site.js?v=dc975607"></script>
 </body>
 </html>

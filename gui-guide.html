@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="site.css?v=a6443973">
+<link rel="stylesheet" href="site.css?v=dc975607">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=a6443973" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=a6443973" alt="Sharp" height="40"></a>
-    <span class="version">0.6.0</span>
+    <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
+    <span class="version">0.6.10</span>
     <nav class="main" aria-label="Site">
       <a href="index.html">Home</a>
       <a href="guide/index.html">Guide</a>
@@ -378,144 +378,142 @@ import (
     std.guikit.testing
 )
 
-def main(args: string[]) {
-    tests(&quot;gui_guide_screens&quot;) {
-        ui_test(&quot;the counter counts&quot;) {
-            set_content(counter());
-            on_tag(&quot;total&quot;).should_say(&quot;Count: 0&quot;);
-            on_tag(&quot;more&quot;).click().click();
-            on_tag(&quot;less&quot;).click();
-            on_tag(&quot;total&quot;).should_say(&quot;Count: 1&quot;);
-        };
+tests &quot;gui_guide_screens&quot; {
+    test &quot;the counter counts&quot; {
+        set_content(counter());
+        on_tag(&quot;total&quot;).should_say(&quot;Count: 0&quot;);
+        on_tag(&quot;more&quot;).click().click();
+        on_tag(&quot;less&quot;).click();
+        on_tag(&quot;total&quot;).should_say(&quot;Count: 1&quot;);
+    }
 
-        ui_test(&quot;widgets written right in the test&quot;) {
-            set_content {
-                column {
-                    profile_row(&quot;Ann&quot;, &quot;Designer&quot;);
-                    price_tag(&quot;12.50&quot;);
-                    theme_buttons();
-                };
+    test &quot;widgets written right in the test&quot; {
+        set_content {
+            column {
+                profile_row(&quot;Ann&quot;, &quot;Designer&quot;);
+                price_tag(&quot;12.50&quot;);
+                theme_buttons();
             };
-            on_tag(&quot;profile&quot;).on_text(&quot;Ann&quot;).should_be_shown();
-            on_tag(&quot;profile&quot;).on_kind&lt;button&gt;().should_say(&quot;Message&quot;);
-            on_tag(&quot;price&quot;).should_say(&quot;12.50&quot;);
-            all_kinds&lt;button&gt;().should_have_count(3);
         };
+        on_tag(&quot;profile&quot;).on_text(&quot;Ann&quot;).should_be_shown();
+        on_tag(&quot;profile&quot;).on_kind&lt;button&gt;().should_say(&quot;Message&quot;);
+        on_tag(&quot;price&quot;).should_say(&quot;12.50&quot;);
+        all_kinds&lt;button&gt;().should_have_count(3);
+    }
 
-        ui_test(&quot;a row far down a long list&quot;) {
-            set_content { inbox(5000); };
-            on_tag(&quot;mail_4000&quot;).should_not_exist();
-            on_tag(&quot;inbox&quot;).scroll_to(on_tag(&quot;mail_4000&quot;));
-            on_tag(&quot;mail_4000&quot;).should_be_shown();
-        };
+    test &quot;a row far down a long list&quot; {
+        set_content { inbox(5000); };
+        on_tag(&quot;mail_4000&quot;).should_not_exist();
+        on_tag(&quot;inbox&quot;).scroll_to(on_tag(&quot;mail_4000&quot;));
+        on_tag(&quot;mail_4000&quot;).should_be_shown();
+    }
 
-        ui_test(&quot;the program moves a list&quot;) {
-            set_content(jump_list());
-            on_tag(&quot;row_500&quot;).should_not_exist();
-            on_tag(&quot;jump&quot;).click();
-            on_tag(&quot;row_500&quot;).should_be_shown();
-        };
+    test &quot;the program moves a list&quot; {
+        set_content(jump_list());
+        on_tag(&quot;row_500&quot;).should_not_exist();
+        on_tag(&quot;jump&quot;).click();
+        on_tag(&quot;row_500&quot;).should_be_shown();
+    }
 
-        ui_test(&quot;the form: typing, ticking, choosing, saving&quot;) {
-            set_content(settings_form());
-            on_tag(&quot;save&quot;).should_be_disabled();
-            on_tag(&quot;name&quot;).type(&quot;Ann&quot;);
-            on_tag(&quot;save&quot;).should_be_enabled();
+    test &quot;the form: typing, ticking, choosing, saving&quot; {
+        set_content(settings_form());
+        on_tag(&quot;save&quot;).should_be_disabled();
+        on_tag(&quot;name&quot;).type(&quot;Ann&quot;);
+        on_tag(&quot;save&quot;).should_be_enabled();
 
-            on_tag(&quot;updates&quot;).should_be_on().click().should_be_off();
-            on_tag(&quot;dark&quot;).click().should_be_on();
-            on_tag(&quot;yearly&quot;).click().should_be_selected();
-            on_tag(&quot;monthly&quot;).should_be_off();
-            on_tag(&quot;volume&quot;).should_have_value(0.5);
+        on_tag(&quot;updates&quot;).should_be_on().click().should_be_off();
+        on_tag(&quot;dark&quot;).click().should_be_on();
+        on_tag(&quot;yearly&quot;).click().should_be_selected();
+        on_tag(&quot;monthly&quot;).should_be_off();
+        on_tag(&quot;volume&quot;).should_have_value(0.5);
 
-            on_tag(&quot;save&quot;).click();
-            should_show_toast(&quot;Saved for Ann&quot;);
-            advance(20);
-            should_show_no_toast();
-        };
+        on_tag(&quot;save&quot;).click();
+        should_show_toast(&quot;Saved for Ann&quot;);
+        advance(20);
+        should_show_no_toast();
+    }
 
-        ui_test(&quot;deleting asks first&quot;) {
-            set_content(delete_button());
-            on_tag(&quot;really&quot;).should_not_exist();
-            on_tag(&quot;delete&quot;).click();
-            on_text(&quot;Delete report.txt?&quot;).should_be_shown();
-            on_tag(&quot;keep&quot;).click();
-            on_tag(&quot;file&quot;).should_say(&quot;report.txt&quot;);
+    test &quot;deleting asks first&quot; {
+        set_content(delete_button());
+        on_tag(&quot;really&quot;).should_not_exist();
+        on_tag(&quot;delete&quot;).click();
+        on_text(&quot;Delete report.txt?&quot;).should_be_shown();
+        on_tag(&quot;keep&quot;).click();
+        on_tag(&quot;file&quot;).should_say(&quot;report.txt&quot;);
 
-            on_tag(&quot;delete&quot;).click();
-            on_tag(&quot;really&quot;).click();
-            on_tag(&quot;file&quot;).should_say(&quot;The file is gone&quot;);
-        };
+        on_tag(&quot;delete&quot;).click();
+        on_tag(&quot;really&quot;).click();
+        on_tag(&quot;file&quot;).should_say(&quot;The file is gone&quot;);
+    }
 
-        ui_test(&quot;from the list to an item&quot;) {
-            set_content(shop());
-            on_tag(&quot;item_words&quot;).should_not_exist();
-            on_tag(&quot;item_2&quot;).click();
-            on_tag(&quot;item_words&quot;).should_say(&quot;This is item 2&quot;);
-            back();
-            advance(1);                                     // the slide back takes a moment
-            on_tag(&quot;item_words&quot;).should_not_exist();
-        };
+    test &quot;from the list to an item&quot; {
+        set_content(shop());
+        on_tag(&quot;item_words&quot;).should_not_exist();
+        on_tag(&quot;item_2&quot;).click();
+        on_tag(&quot;item_words&quot;).should_say(&quot;This is item 2&quot;);
+        back();
+        advance(1);                                     // the slide back takes a moment
+        on_tag(&quot;item_words&quot;).should_not_exist();
+    }
 
-        test(&quot;the basket&#x27;s model, with no screen at all&quot;) {
-            basket := new basket_model();
-            basket.add(&quot;&quot;);
-            expect(basket.problem.value).should_be(&quot;Say what to add&quot;);
-            expect(basket.things.size()).should_be(0);
+    test &quot;the basket&#x27;s model, with no screen at all&quot; {
+        basket := new basket_model();
+        basket.add(&quot;&quot;);
+        expect(basket.problem.value).should_be(&quot;Say what to add&quot;);
+        expect(basket.things.size()).should_be(0);
 
-            basket.add(&quot;milk&quot;);
-            basket.add(&quot;bread&quot;);
-            expect(basket.problem.value).should_be(&quot;&quot;);
-            expect(basket.things.size()).should_be(2);
-            basket.take_out(0);
-            expect(basket.things.at(0)).should_be(&quot;bread&quot;);
-        };
+        basket.add(&quot;milk&quot;);
+        basket.add(&quot;bread&quot;);
+        expect(basket.problem.value).should_be(&quot;&quot;);
+        expect(basket.things.size()).should_be(2);
+        basket.take_out(0);
+        expect(basket.things.at(0)).should_be(&quot;bread&quot;);
+    }
 
-        ui_test(&quot;the basket&#x27;s screen follows its model&quot;) {
-            set_content(basket_screen());
-            on_tag(&quot;add_thing&quot;).click();
-            on_tag(&quot;basket_problem&quot;).should_say(&quot;Say what to add&quot;);
+    test &quot;the basket&#x27;s screen follows its model&quot; {
+        set_content(basket_screen());
+        on_tag(&quot;add_thing&quot;).click();
+        on_tag(&quot;basket_problem&quot;).should_say(&quot;Say what to add&quot;);
 
-            on_tag(&quot;thing&quot;).type(&quot;milk&quot;);
-            on_tag(&quot;add_thing&quot;).click();
-            on_tag(&quot;thing&quot;).type(&quot;bread&quot;);
-            on_tag(&quot;add_thing&quot;).click();
-            on_tag(&quot;basket_title&quot;).should_say(&quot;Basket (2)&quot;);
-            on_tag(&quot;basket_problem&quot;).should_not_exist();
-            on_tag(&quot;thing&quot;).should_say(&quot;&quot;);
+        on_tag(&quot;thing&quot;).type(&quot;milk&quot;);
+        on_tag(&quot;add_thing&quot;).click();
+        on_tag(&quot;thing&quot;).type(&quot;bread&quot;);
+        on_tag(&quot;add_thing&quot;).click();
+        on_tag(&quot;basket_title&quot;).should_say(&quot;Basket (2)&quot;);
+        on_tag(&quot;basket_problem&quot;).should_not_exist();
+        on_tag(&quot;thing&quot;).should_say(&quot;&quot;);
 
-            on_tag(&quot;take_out_0&quot;).click();
-            on_tag(&quot;basket_title&quot;).should_say(&quot;Basket (1)&quot;);
-            on_tag(&quot;thing_0&quot;).should_say(&quot;bread&quot;);
-        };
+        on_tag(&quot;take_out_0&quot;).click();
+        on_tag(&quot;basket_title&quot;).should_say(&quot;Basket (1)&quot;);
+        on_tag(&quot;thing_0&quot;).should_say(&quot;bread&quot;);
+    }
 
-        test(&quot;the notes&#x27; model: its background work, run when the test says&quot;) {
-            work := test_dispatcher();
-            provide&lt;coroutine_dispatcher&gt;() { return work; };
+    test &quot;the notes&#x27; model: its background work, run when the test says&quot; {
+        work := test_dispatcher();
+        provide&lt;coroutine_dispatcher&gt;() { return work; };
 
-            model := new notes_model();
-            seen := watching(model.busy);
-            model.load();
-            expect(model.notes.size()).should_be(0);        // the work is held: nothing has run yet
+        model := new notes_model();
+        seen := watching(model.busy);
+        model.load();
+        expect(model.notes.size()).should_be(0);        // the work is held: nothing has run yet
 
-            run_work();
-            expect(model.notes.size()).should_be(2);
-            seen.should_have_been(0, 1, 0);                 // not busy, busy, not busy again
-        };
+        run_work();
+        expect(model.notes.size()).should_be(2);
+        seen.should_have_been(0, 1, 0);                 // not busy, busy, not busy again
+    }
 
-        ui_test(&quot;the stopwatch, without waiting for it&quot;) {
-            set_content(stopwatch());
-            on_tag(&quot;seconds&quot;).should_say(&quot;0 s&quot;);
-            advance(3.5);
-            on_tag(&quot;seconds&quot;).should_say(&quot;3 s&quot;);
-        };
-    };
-    finish_tests();
+    test &quot;the stopwatch, without waiting for it&quot; {
+        set_content(stopwatch());
+        on_tag(&quot;seconds&quot;).should_say(&quot;0 s&quot;);
+        advance(3.5);
+        on_tag(&quot;seconds&quot;).should_say(&quot;3 s&quot;);
+    }
 }</pre></div>
-<div class="code"><pre>sharpc guide_tests.sharp -o guide_tests
+<div class="code"><pre>sharpc -tests guide_tests.sharp -o guide_tests
 sharp guide_tests</pre></div>
+<p>There is no <code>main</code>: <code>-tests</code> builds the groups, and the compiler writes the start that runs them.</p>
 <h3 id="how-it-works">How it works</h3>
-<ul class="plainlist"><li><code>ui_test(&quot;...&quot;) { }</code> is one test, inside a <code>tests(...)</code> group like any other test.</li><li><code>set_content(counter())</code> puts a screen up. <code>set_content { ... }</code> takes widgets written right there.</li><li>No window opens. The screen is built, laid out, clicked and typed into through the same code a real window uses, so a click on a disabled button does nothing and a click on something a dialog covers fails the test.</li><li>A check that does not hold fails the test there and prints the whole screen as text: every widget, its tag, its words, where it is.</li></ul>
+<ul class="plainlist"><li>A UI test is a <code>test &quot;...&quot; { }</code> like any other: one that calls <code>set_content</code>.</li><li><code>set_content(counter())</code> puts a screen up. <code>set_content { ... }</code> takes widgets written right there.</li><li>The screen belongs to the test. When the test ends, passed or failed, the screen is closed and every timer stopped, so the next test starts with nothing on the screen.</li><li>No window opens. The screen is built, laid out, clicked and typed into through the same code a real window uses, so a click on a disabled button does nothing and a click on something a dialog covers fails the test.</li><li>A check that does not hold fails the test there and prints the whole screen as text: every widget, its tag, its words, where it is.</li></ul>
 <h3 id="finding">Finding</h3>
 <div class="scroll"><table class="cmds"><tr><th>Word</th><th>Finds</th></tr><tr><td><code>on_tag(&quot;save&quot;)</code></td><td>the widget tagged <code>modifier().tag(&quot;save&quot;)</code></td></tr><tr><td><code>on_text(&quot;Save&quot;)</code></td><td>the widget that shows these words</td></tr><tr><td><code>on_kind&lt;button&gt;()</code></td><td>the widget of this class</td></tr><tr><td><code>all_tags(...)</code>, <code>all_text(...)</code>, <code>all_kinds&lt;...&gt;()</code></td><td>every such widget: <code>.first()</code>, <code>.last()</code>, <code>.at(2)</code>, <code>.count()</code></td></tr><tr><td><code>on_tag(&quot;row_3&quot;).on_text(&quot;Delete&quot;)</code></td><td>one inside another</td></tr><tr><td><code>all_kinds&lt;checkbox&gt;().that_are_on()</code></td><td>of those, the ones that are on, off, enabled, disabled or shown</td></tr><tr><td><code>all_kinds&lt;button&gt;().with_text(&quot;Save&quot;)</code></td><td>of those, the ones with these words, or <code>.with_tag(...)</code></td></tr></table></div>
 <p><code>on_tag</code>, <code>on_text</code> and <code>on_kind</code> mean exactly one widget. When there is none, or more than one, the test fails and says so; it never picks one for you.</p>
@@ -530,8 +528,8 @@ sharp guide_tests</pre></div>
 <div class="scroll"><table class="cmds"><tr><th>Word</th><th>Does</th></tr><tr><td><code>advance(2)</code></td><td>two seconds pass</td></tr><tr><td><code>wait_until { return on_text(&quot;Done&quot;).exists(); }</code></td><td>time passes until the block answers true</td></tr><tr><td><code>idle()</code></td><td>no time passes; everything waiting to be built again finishes</td></tr></table></div>
 <h3 id="watching-a-test">Watching a test</h3>
 <div class="code"><pre>sharp guide_tests -watch</pre></div>
-<p>The same tests run in a real window, slowly enough to follow: the screen comes up, a ring shows where the test presses, the words appear as it types. Nothing in the tests changes for it.</p>
-<p><code>hold_on_failure()</code> at the top of <code>main</code> keeps the window of a failed test up, as it was when the check did not hold, until you close it.</p>
+<p>The same tests run in a real window, titled with the test&#x27;s name, slowly enough to follow: the screen comes up, a ring shows where the test presses, the words appear as it types. Nothing in the tests changes for it.</p>
+<p><code>hold_on_failure()</code> in a group&#x27;s <code>before_all { }</code> keeps the window of a failed test up, as the test left it, until you close it.</p>
 <h3 id="what-something-looks-like">What something looks like</h3>
 <p>A test that is not watched paints nothing, so it cannot see a colour. The words that look at colours work in a watched test only:</p>
 <div class="code"><pre class="sharp">def check_the_price_tag() {
@@ -539,17 +537,17 @@ sharp guide_tests</pre></div>
 }</pre></div>
 <p>Without <code>-watch</code> they stop the test with an error that says so. They never pass quietly.</p>
 <h3 id="a-model-s-background-work">A model&#x27;s background work</h3>
-<p>A model that starts work on another thread is tested in an ordinary <code>test(...)</code> or a <code>ui_test(...)</code>; there is no third kind of test. Three words do it:</p>
+<p>A model that starts work on another thread is tested in an ordinary <code>test &quot;...&quot; { }</code>, with a screen in front of it or without one; there is no other kind of test. Three words do it:</p>
 <div class="scroll"><table class="cmds"><tr><th></th><th></th></tr><tr><td><code>test_dispatcher()</code></td><td>a dispatcher that holds the work it is given; hand it to the model with <code>provide&lt;coroutine_dispatcher&gt;() { return work; };</code></td></tr><tr><td><code>run_work()</code></td><td>runs that work, in the order it was started, and what <code>on_main</code> handed back, until nothing is left</td></tr><tr><td><code>watching(state)</code></td><td>writes down every value a state takes: <code>seen.should_have_been(0, 1, 0)</code>, <code>seen.last()</code>, <code>seen.size()</code></td></tr></table></div>
-<p>Until <code>run_work()</code> nothing the model started has run, so a test can also check what the screen shows in between (&quot;Loading&quot;). In a <code>ui_test</code>, <code>run_work()</code> lets the screen follow what changed.</p>
+<p>Until <code>run_work()</code> nothing the model started has run, so a test can also check what the screen shows in between (&quot;Loading&quot;). When the test has a screen up, <code>run_work()</code> lets it follow what changed.</p>
 <h3 id="the-rest-of-testing">The rest of testing</h3>
 <p>The UI words sit on top of <code>std.testing</code>, and everything there works in a UI test too:</p>
-<ul class="plainlist"><li>Groups can hold groups: <code>tests(&quot;a&quot;) { tests(&quot;b&quot;) { test(...) }; };</code>. <code>before_each { }</code> and <code>after_each { }</code> of every group around a test run for it.</li><li><code>skip_test(&quot;why&quot;)</code> leaves a test, counted as skipped.</li><li><code>mock&lt;store&gt;()</code> makes a stand-in for an interface or a class, and <code>subject&lt;car&gt;()</code> builds a <code>car</code> with every injected field mocked; <code>given { }</code>, <code>verify { }</code> and <code>verify_order { }.then { }</code> set it up and check how it was used.</li></ul>
+<ul class="plainlist"><li>Groups can hold groups: <code>tests &quot;a&quot; { tests &quot;b&quot; { test &quot;...&quot; { } } }</code>. <code>before_each { }</code> and <code>after_each { }</code> of every group around a test run for it; <code>before_all { }</code> and <code>after_all { }</code> run once for the group.</li><li><code>skip_test(&quot;why&quot;)</code> leaves a test, counted as skipped.</li><li><code>mock&lt;store&gt;()</code> makes a stand-in for an interface or a class, and <code>subject&lt;car&gt;()</code> builds a <code>car</code> with every injected field mocked; <code>given { }</code>, <code>verify { }</code> and <code>verify_order { }.then { }</code> set it up and check how it was used.</li></ul>
 <p>See <a href="std/std.guikit.testing.html">std.guikit.testing</a> and <a href="std/std.testing.html">std.testing</a> for every word.</p>
     </main>
 </div></div>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="site.js?v=a6443973"></script>
+<script src="site.js?v=dc975607"></script>
 </body>
 </html>

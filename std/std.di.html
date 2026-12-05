@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=a6443973">
+<link rel="stylesheet" href="../site.css?v=dc975607">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=a6443973" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=a6443973" alt="Sharp" height="40"></a>
-    <span class="version">0.6.0</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
+    <span class="version">0.6.10</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -64,7 +64,7 @@
 <p class="contents"><a href="#replacement">replacement</a> <a href="#replacement_of">replacement_of</a> <a href="#replacements">replacements</a> <a href="#functions">functions</a></p>
 <section class="type" id="replacement">
 <h2><span class="kind">interface</span> replacement</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/di/replaceable.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/di/replaceable.sharp">source</a></p>
 <p>a place where a stand-in and a single&#x27;s real object are kept, whatever its type: what <code>replacements</code> empties</p>
 <h3>Functions</h3><div>
 <div class="fn" id="replacement.drop_real"><div class="sig">def <b>drop_real</b>()</div></div>
@@ -74,7 +74,7 @@
 </section>
 <section class="type" id="replacement_of">
 <h2><span class="kind">class</span> replacement_of&lt;t&gt;</h2>
-<p class="meta"><code>: replacement</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/di/replaceable.sharp">source</a></p>
+<p class="meta"><code>: replacement</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/di/replaceable.sharp">source</a></p>
 <p>THE PLACE OF ONE TYPE: the stand-in a test provided for t, and the one real object of each replaceable single of t. There is one for each t (its static field), so what is kept for <code>reader</code> is never given for <code>writer</code>, whatever else the object is.</p>
 <p>Two singles of ONE type - <code>single(&quot;fast&quot;) { replaceable&lt;worker&gt;() ... }</code> and <code>single(&quot;slow&quot;) { ... }</code> - are two definitions with an object each: the compiler numbers every such definition, and the real objects are kept by that number. (The stand-in is the type&#x27;s: provide&lt;worker&gt;() stands in for both.)</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>only</code></td><td><code>replacement_of&lt;t&gt;?</code></td><td></td></tr><tr><td><code>stand_in</code></td><td><code>t?</code></td><td></td></tr></table></div>
@@ -88,7 +88,7 @@
 </section>
 <section class="type" id="replacements">
 <h2><span class="kind">class</span> replacements</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/di/replaceable.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/di/replaceable.sharp">source</a></p>
 <p>REPLACEABLE - a component definition that a test can swap for a stand-in.</p>
 <div class="code"><pre class="sharp">interface clock { def now() : string; }</pre></div>
 <div class="code"><pre class="sharp">component app {
@@ -99,10 +99,10 @@
     def greet() : string { return &quot;It is &quot; + time.now(); }
 }</pre></div>
 <p>In the program, <code>replaceable&lt;clock&gt;() { ... }</code> simply runs its block: the real clock. In a test (std.testing), provide&lt;clock&gt;() { ... } puts a stand-in in its place for the length of that test:</p>
-<div class="code"><pre class="sharp">test(&quot;the greeting has the time in it&quot;) {
+<div class="code"><pre class="sharp">test &quot;the greeting has the time in it&quot; {
     provide&lt;clock&gt;() { return fixed_clock(&quot;09:30&quot;); };
     expect(greeter().greet()).should_be(&quot;It is 09:30&quot;);
-};</pre></div>
+}</pre></div>
 <p>WHY IT IS NEEDED. Components are settled while the program is COMPILED: every <code>get</code> and <code>inject</code> is tied to its definition then, which is why a missing one is a compile error. The price is that nothing can re-wire them while the program runs - unless the definition itself asks &quot;has someone given me a replacement?&quot;. That question is all <code>replaceable</code> is.</p>
 <p>IN A <code>single</code> OR A <code>factory</code> - the definition says which, the word is the same:</p>
 <div class="code"><pre class="sharp">factory { replaceable&lt;clock&gt;() { ... } }    a new clock for every request
@@ -130,6 +130,6 @@ single { replaceable&lt;store&gt;() { ... } }     ONE store for the whole progra
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=a6443973"></script>
+<script src="../site.js?v=dc975607"></script>
 </body>
 </html>

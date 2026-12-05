@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=a6443973">
+<link rel="stylesheet" href="../site.css?v=dc975607">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=a6443973" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=a6443973" alt="Sharp" height="40"></a>
-    <span class="version">0.6.0</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
+    <span class="version">0.6.10</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html" aria-current="page">Guide</a>
@@ -60,7 +60,7 @@
     <main>
       <p class="crumbs">Guide / 7 of 13</p>
       <h1>Your first test</h1>
-<p>Tests are an ordinary program that uses <code>std.testing</code>:</p>
+<p>Tests are declared: groups of tests, written with <code>std.testing</code>. There is no <code>main</code>:</p>
 <div class="code"><pre class="sharp">mod app;
 
 import (
@@ -69,26 +69,22 @@ import (
 
 def add(a: decimal, b: decimal) : decimal { return a + b; }
 
-def main() {
-    tests(&quot;adding&quot;) {
-        test(&quot;two and two is four&quot;) {
-            expect(add(2, 2) == 4);
-        };
-        test(&quot;adding zero changes nothing&quot;) {
-            note(&quot;seven and zero&quot;, add(7, 0));
-            expect(add(7, 0)).should_be(7);
-        };
-    };
+tests &quot;adding&quot; {
+    test &quot;two and two is four&quot; {
+        expect(add(2, 2) == 4);
+    }
+    test &quot;adding zero changes nothing&quot; {
+        note(&quot;seven and zero&quot;, add(7, 0));
+        expect(add(7, 0)).should_be(7);
+    }
+}
 
-    tests(&quot;dividing&quot;) {
-        test(&quot;two whole numbers give a whole number&quot;) {
-            expect(7 / 2 == 3);
-        };
-    };
-
-    finish_tests();
+tests &quot;dividing&quot; {
+    test &quot;two whole numbers give a whole number&quot; {
+        expect(7 / 2 == 3);
+    }
 }</pre></div>
-<div class="code"><pre>sharpc add_tests.sharp -o add_tests
+<div class="code"><pre>sharpc -tests add_tests.sharp -o add_tests
 sharp add_tests</pre></div>
 <div class="code"><pre>adding
   ok    two and two is four
@@ -98,8 +94,10 @@ sharp add_tests</pre></div>
 dividing
   ok    two whole numbers give a whole number
 
-all 3 tests passed</pre></div>
-<div class="scroll"><table class="cmds"><tr><th></th><th></th></tr><tr><td><code>tests(&quot;adding&quot;) { ... }</code></td><td>a group of tests. Its name is one word.</td></tr><tr><td><code>test(&quot;...&quot;) { ... }</code></td><td>one test</td></tr><tr><td><code>expect(a == b);</code></td><td>a check. <code>expect(value).should_be(...)</code> is another way to write one.</td></tr><tr><td><code>expect_throws&lt;e&gt;() { ... }</code></td><td>the block must throw an exception of class <code>e</code></td></tr><tr><td><code>note(&quot;words&quot;, value)</code></td><td>a line under the test</td></tr><tr><td><code>finish_tests()</code></td><td>prints the summary. The exit code is 0 only when every test passed.</td></tr></table></div>
+all 3 tests passed
+RESULT PASS add (3 tests)</pre></div>
+<div class="scroll"><table class="cmds"><tr><th></th><th></th></tr><tr><td><code>tests &quot;adding&quot; { ... }</code></td><td>a group of tests. Its name is one word.</td></tr><tr><td><code>test &quot;...&quot; { ... }</code></td><td>one test</td></tr><tr><td><code>expect(a == b);</code></td><td>a check. <code>expect(value).should_be(...)</code> is another way to write one.</td></tr><tr><td><code>expect_throws&lt;e&gt;() { ... }</code></td><td>the block must throw an exception of class <code>e</code></td></tr><tr><td><code>note(&quot;words&quot;, value)</code></td><td>a line under the test</td></tr><tr><td><code>before_each { ... }</code></td><td>in a group: runs before each of its tests (<code>after_each</code>, <code>before_all</code>, <code>after_all</code> too)</td></tr></table></div>
+<p><code>-tests</code> builds the tests: the compiler writes the start of the program. It runs every test, prints the summary, and ends with exit code 0 only when every test passed. A build without <code>-tests</code> leaves the tests out.</p>
 <p>A check that fails shows both sides:</p>
 <div class="code"><pre>  FAIL  the basket has three items
         expected left == right
@@ -113,12 +111,12 @@ all 3 tests passed</pre></div>
 only a part of the tests was run (-test-only)
 all 1 tests passed</pre></div>
 <p>A group inside a group is named with dots: <code>-test-only shop.basket</code>. The end of the name is enough: <code>-test-only basket</code>.</p>
-<p>In a project the tests live in the <code>tests</code> folder. <code>sharpc -p -tests -run</code> builds and runs them.</p>
+<p>In a project the tests live in the <code>tests</code> folder. <code>sharpc -p -tests -run</code> builds and runs them with the program&#x27;s code.</p>
       <div class="pager"><a href="null-fields-and-const.html">&larr; Null, fields and const</a><a href="mocks-and-stand-ins.html">Mocks and stand-ins &rarr;</a></div>
     </main>
 </div></div>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=a6443973"></script>
+<script src="../site.js?v=dc975607"></script>
 </body>
 </html>

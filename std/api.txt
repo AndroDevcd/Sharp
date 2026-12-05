@@ -1,18 +1,18 @@
 std  _enum_._enum_(e : _enum_)
-std  _enum_._enum_(n: _int8[], ord : decimal)
+std  _enum_._enum_(n: _int8[], ord : _int64)
 std  _enum_.def operator!=(e : _enum_) : bool
 std  _enum_.def operator!=(num : int) : bool
 std  _enum_.def operator==(e : _enum_) : bool
 std  _enum_.def operator==(num : int) : bool
 std  _enum_.name : _int8[]?
-std  _enum_.ordinal : decimal
+std  _enum_.ordinal : _int64
 std  _enum_.override def to_string() : string
 std  _nil.public override def to_string() : string? = new string("")
 std  _object_.def equals(obj: _object_) := (self as object) == (obj as object)
 std  _object_.def lock_object()
 std  _object_.def unlock_object()
 std  _object_.override def guid() : int
-std  _object_.override def hash() : int
+std  _object_.override def hash_code() : _int64
 std  _object_.public override def to_string() : string? = null
 std  arithmetic_exception.public arithmetic_exception(message : string?) -> base(message)
 std  assertion_error.public assertion_error(message : string?) -> base(message)
@@ -27,7 +27,7 @@ std  boolean.def operator==(other : bool) : bool
 std  boolean.def operator==(other : boolean) : bool
 std  boolean.def operator||(other : bool) : bool
 std  boolean.def operator||(other : boolean) : bool
-std  boolean.override def hash() : int
+std  boolean.override def hash_code() : _int64
 std  boolean.override def to_string() : string
 std  boolean.value : bool
 std  byte.byte(i : byte) -> base(i.value)
@@ -59,16 +59,16 @@ std  char_array.char_array(data: decimal[]?)
 std  char_array.char_array(data: uchar[]?)
 std  char_array.char_array(str: string?)
 std  char_array.data : _int8[]?
-std  char_array.def at(index: int): decimal
+std  char_array.def at(index: int): _int64
 std  char_array.def contains(c: char): bool
 std  char_array.def content_equals(other: char_array): bool
-std  char_array.def count(c: char): decimal
+std  char_array.def count(c: char): _int64
 std  char_array.def duplicate(): char_array
 std  char_array.def fill(c: char): char_array
-std  char_array.def index_of(c: char): decimal
+std  char_array.def index_of(c: char): _int64
 std  char_array.def is_empty(): bool
-std  char_array.def last_index_of(c: char): decimal
-std  char_array.def length(): decimal
+std  char_array.def last_index_of(c: char): _int64
+std  char_array.def length(): _int64
 std  char_array.def put(index: int, c: char): char_array
 std  char_array.def reverse(): char_array
 std  char_array.def slice(start: int, end: int): char_array
@@ -117,14 +117,14 @@ std  class character
 std  class class_cast_exception
 std  class concurrent_modification_exception
 std  class deferred_init<T base _object_>
-std  class dictionary<k base _object_, v base _object_>
+std  class dictionary<k, v>
 std  class dictionary_entry<k, v>
 std  class division_by_zero_exception
 std  class double
 std  class error
 std  class exception
-std  class hash_map<k base _object_, v base _object_>
-std  class hash_table<k base _object_, v base _object_>
+std  class hash_map<k, v>
+std  class hash_table<k, v>
 std  class illegal_argument_exception
 std  class illegal_state_exception
 std  class incompatible_class_exception
@@ -250,8 +250,8 @@ std  def list<T>.none(wanted: (T)(bool)) : bool
 std  def list<T>.only() : T
 std  def list<T>.only_or_null() : T?
 std  def list<T>.only_or_null(wanted: (T)(bool)) : T?
-std  def list<T>.ordered_by_number(number: (T)(decimal), backwards: decimal) : list<T>
-std  def list<T>.ordered_by_text(text: (T)(string), backwards: decimal) : list<T>
+std  def list<T>.ordered_by_number(number: (T)(decimal), backwards: bool) : list<T>
+std  def list<T>.ordered_by_text(text: (T)(string), backwards: bool) : list<T>
 std  def list<T>.partition(wanted: (T)(bool)) : two_lists<T>
 std  def list<T>.plus(others: loopable<T>) : list<T>
 std  def list<T>.plus_one(element: T) : list<T>
@@ -309,18 +309,18 @@ std  def rand_double() : double
 std  def rand_double(min: double, max: double) : double
 std  def rand_gaussian(): decimal
 std  def rand_gaussian(mean: decimal, deviation: decimal): decimal
-std  def rand_index(size: decimal): decimal
+std  def rand_index(size: _int64): _int64
 std  def rand_int() : int
 std  def rand_int(min: int, max: int) : int
-std  def rand_permutation(count: decimal): decimal[]
+std  def rand_permutation(count: _int64): _int64[]
 std  def rand_pick(values: decimal[]): decimal
 std  def rand_pick(values: list<string>): string
 std  def rand_pick_object(values: object[]): object
-std  def rand_range(low: decimal, high: decimal): decimal
+std  def rand_range(low: _int64, high: _int64): _int64
 std  def rand_shuffle(values: decimal[])
 std  def rand_shuffle_objects(values: object[])
-std  def rand_string(length: decimal): string
-std  def rand_string(length: decimal, alphabet: string): string
+std  def rand_string(length: _int64): string
+std  def rand_string(length: _int64, alphabet: string): string
 std  def rand_unit(): decimal
 std  def runtime_error() : runtime_exception
 std  def runtime_error(message: string?) : runtime_exception
@@ -341,6 +341,7 @@ std  dictionary.def put_all(other: dictionary<k, v>)
 std  dictionary.def remove(key: k) : bool
 std  dictionary.def size() : _int64
 std  dictionary.def take(key: k) : v?
+std  dictionary.def update(key: k, start: v, change: (v)(v)) : v
 std  dictionary.def values() : list<v>
 std  dictionary.dictionary()
 std  dictionary.dictionary(pairs : pair<k,v>[])
@@ -375,12 +376,13 @@ std  hash_map.public def contains_value(wanted: v) : bool
 std  hash_map.public def entries() : list<map_entry<k, v> >
 std  hash_map.public def is_empty() : bool
 std  hash_map.public def keys() : list<k>
-std  hash_map.public def put(key: k, value: v?) : bool
+std  hash_map.public def put(key: k, value: v) : bool
 std  hash_map.public def put_all(other: hash_map<k, v>)
-std  hash_map.public def put_if_absent(key: k, value: v?) : bool
+std  hash_map.public def put_if_absent(key: k, value: v) : bool
 std  hash_map.public def remove(key: k) : bool
 std  hash_map.public def size() : _int64
 std  hash_map.public def take(key: k) : v?
+std  hash_map.public def update(key: k, start: v, change: (v)(v)) : v
 std  hash_map.public def values() : list<v>
 std  hash_map.public hash_map()
 std  hash_map.public hash_map(capacity: int)
@@ -398,6 +400,7 @@ std  hash_table.public def put_if_absent(key: k, value: v) : bool
 std  hash_table.public def remove(key: k) : bool
 std  hash_table.public def size() : _int64
 std  hash_table.public def take(key: k) : v?
+std  hash_table.public def update(key: k, start: v, change: (v)(v)) : v
 std  hash_table.public def values() : list<v>
 std  hash_table.public hash_table()
 std  hash_table.public hash_table(capacity: int)
@@ -418,6 +421,7 @@ std  interface loopable<t>
 std  interface printable
 std  interface random_source
 std  interface time_source
+std  interface time_watcher
 std  interface unique
 std  interrupted_exception.public interrupted_exception(message : string?) -> base(message)
 std  invalid_operation_exception.public invalid_operation_exception(message : string?) -> base(message)
@@ -485,10 +489,12 @@ std  mock_time_hal.def advance_minutes(amount: decimal) : self
 std  mock_time_hal.def advance_seconds(amount: decimal) : self
 std  mock_time_hal.def millis() : decimal
 std  mock_time_hal.def set_millis(millis: decimal) : self
+std  mock_time_hal.latest : mock_time_hal?
 std  mock_time_hal.mock_time_hal()
 std  mock_time_hal.mock_time_hal(millis: decimal)
 std  mock_time_hal.override def nanos() : _int64
 std  mock_time_hal.start_millis : decimal
+std  mock_time_hal.watcher : time_watcher?
 std  no_such_element_exception.public no_such_element_exception(message : string?) -> base(message)
 std  not_implemented_error.public not_implemented_error(message : string?) -> base(message)
 std  nullptr_exception.public nullptr_exception(message : string?) -> base(message)
@@ -1040,7 +1046,7 @@ std  number.number(initial_val : _uint32)
 std  number.number(initial_val : _uint64)
 std  number.number(initial_val : _uint8)
 std  number.number(initial_val : decimal)
-std  number.override def hash() : int
+std  number.override def hash_code() : _int64
 std  number.override def to_string() : string?
 std  number.static def parse(s: string) : NT
 std  number.value : T
@@ -1076,19 +1082,19 @@ std  result.error : E?
 std  result.is_success : bool
 std  result.public result(data: T, err: E?)
 std  runtime_exception.public runtime_exception(message : string?) -> base(message)
-std  seeded_random.def get_state(): decimal
+std  seeded_random.def get_state(): _int64
 std  seeded_random.def next_bool(): bool
 std  seeded_random.def next_bool(probability: decimal): bool
 std  seeded_random.def next_double(): decimal
 std  seeded_random.def next_double(low: decimal, high: decimal): decimal
 std  seeded_random.def next_gaussian(): decimal
 std  seeded_random.def next_gaussian(mean: decimal, deviation: decimal): decimal
-std  seeded_random.def next_int(bound: decimal): decimal
-std  seeded_random.def next_int(low: decimal, high: decimal): decimal
-std  seeded_random.def next_string(length: decimal): string
-std  seeded_random.def next_string(length: decimal, alphabet: string): string
-std  seeded_random.def next_u32(): decimal
-std  seeded_random.def permutation(count: decimal): decimal[]
+std  seeded_random.def next_int(bound: _int64): _int64
+std  seeded_random.def next_int(low: _int64, high: _int64): _int64
+std  seeded_random.def next_string(length: _int64): string
+std  seeded_random.def next_string(length: _int64, alphabet: string): string
+std  seeded_random.def next_u32(): _int64
+std  seeded_random.def permutation(count: _int64): _int64[]
 std  seeded_random.def pick(values: decimal[]): decimal
 std  seeded_random.def pick(values: list<string>): string
 std  seeded_random.def pick_object(values: object[]): object
@@ -1108,10 +1114,6 @@ std  short.short(initial_val : _uint64) -> base(initial_val)
 std  short.short(initial_val : _uint8) -> base(initial_val)
 std  short.short(initial_val : decimal) -> base(initial_val)
 std  stack_overflow_exception.public stack_overflow_exception(message : string?) -> base(message)
-std  string.data : _int8[]?
-std  string.def append(ch: char) : string
-std  string.def append(immstr: _int8[]?) : string
-std  string.def append(immstr: _int8[]?, len: int) : string
 std  string.def at(pos : int) : char
 std  string.def ends_with(postfix: string) : bool
 std  string.def find(str: string) : bool
@@ -1133,32 +1135,19 @@ std  string.def operator+(num : decimal) : string
 std  string.def operator+(num : decimal?) : string
 std  string.def operator+(obj : printable?) : string
 std  string.def operator+(str : string?) : string
-std  string.def operator+=( ch: _int8 ) := append(ch)
-std  string.def operator+=( flag: bool ) := append((new string("") + flag).data)
-std  string.def operator+=( num: _int16 ) := append((new string("") + num).data)
-std  string.def operator+=( num: _int32 ) := append((new string("") + num).data)
-std  string.def operator+=( num: _int64 ) := append((new string("") + num).data)
-std  string.def operator+=( num: _uint16 ) := append((new string("") + num).data)
-std  string.def operator+=( num: _uint32 ) := append((new string("") + num).data)
-std  string.def operator+=( num: _uint64 ) := append((new string("") + num).data)
-std  string.def operator+=( num: _uint8 ) := append(num as _int8)
-std  string.def operator+=( num: decimal ) := append((new string("") + num).data)
-std  string.def operator+=( obj: printable? ) : string
-std  string.def operator+=( str: _int8[]? ) := append(str)
-std  string.def operator+=( str: string ) := append(str.data!!)
-std  string.def operator=( immstr: _int8[]? )
 std  string.def operator==(str : _int8[]?) : bool
 std  string.def operator==(str : string?) : bool
 std  string.def operator[](pos: int) := at(pos)
-std  string.def replace(pos : int, ch: char) : string
 std  string.def size() : _int64 = sizeof(data)
 std  string.def starts_with(prefix: string) : bool
 std  string.def substring(start_pos: int, end_pos: int) : string
 std  string.def to_char_array() : char_array?
 std  string.def to_lower() : string
+std  string.def with_char_at(pos : int, ch: char) : string
 std  string.override def get_elements() := data
-std  string.override def hash() : int
-std  string.override def to_string() : string? = new string(data)
+std  string.override def hash_code() : _int64
+std  string.override def to_string() : string? = self
+std  string.string()
 std  string.string(ch: _int8)
 std  string.string(str : _int8[], offset: int)
 std  string.string(str : _int8[], start: _int64, end: _int64)
@@ -1174,11 +1163,12 @@ std  string_builder.def append(flag: bool) : string_builder
 std  string_builder.def append(immstr: _int8[], len: int) : string_builder
 std  string_builder.def append(immstr: _int8[]?) : string_builder
 std  string_builder.def append(s: string) : string_builder
-std  string_builder.def append_char(ch: decimal) : string_builder
+std  string_builder.def append_char(ch: _int64) : string_builder
 std  string_builder.def at(pos : int) : char
 std  string_builder.def build() : string
 std  string_builder.def ends_with(postfix: string) : bool
 std  string_builder.def expand(space_required : int)
+std  string_builder.def find(str: _int8[]) : bool
 std  string_builder.def find(str: string) : bool
 std  string_builder.def find(str: string_builder) : bool
 std  string_builder.def operator!=(str : _int8[]) := !operator==(str)
@@ -1194,13 +1184,13 @@ std  string_builder.def operator=( immstr: _int8[]? )
 std  string_builder.def operator==(str : _int8[]) : bool
 std  string_builder.def operator==(str : string) : bool
 std  string_builder.def operator[](pos: int) : char
-std  string_builder.def replace(pos : decimal, ch: _int8) : string_builder
+std  string_builder.def replace(pos : _int64, ch: _int8) : string_builder
 std  string_builder.def size() : _int64
-std  string_builder.def space_available(space_required : decimal) : bool
+std  string_builder.def space_available(space_required : _int64) : bool
 std  string_builder.def starts_with(prefix: string) : bool
 std  string_builder.def to_array() : _int8[]?
 std  string_builder.override def get_elements() := to_array()
-std  string_builder.override def hash() : int
+std  string_builder.override def hash_code() : _int64
 std  string_builder.override def to_string() : string? = build()
 std  string_builder.public def substring(start_pos: int, end_pos: int) : string_builder
 std  string_builder.string_builder(ch: char)
@@ -1237,17 +1227,18 @@ std  synced_list.def sort(compare: (T, T)(decimal))
 std  synced_list.def to_array() : T[]
 std  synced_list.def to_list() : list<T>
 std  synced_list.override def get_elements() : T[]?
-std  synced_list.override def hash() : int
+std  synced_list.override def hash_code() : _int64
 std  synced_list.override def to_string() : string?
 std  synced_list.synced_list()
 std  synced_list.synced_list(starting_capacity: int)
 std  thread_stack_exception.public thread_stack_exception(message : string?) -> base(message)
 std  throwable.def get_message() : string
-std  throwable.override def to_string() : string? = new string(message)
+std  throwable.override def to_string() : string? = get_message()
 std  throwable.public throwable(message : string?)
 std  throwable.stack_trace : string?
 std  time_hal.override def nanos() : _int64
 std  time_source.def nanos() : _int64
+std  time_watcher.def time_moved(now_nanos: _int64)
 std  timeout_exception.public timeout_exception(message : string?) -> base(message)
 std  triplet.first : A
 std  triplet.second : B
@@ -1288,7 +1279,7 @@ std  ulong.ulong(initial_val : _uint64) -> base(initial_val)
 std  ulong.ulong(initial_val : _uint8) -> base(initial_val)
 std  ulong.ulong(initial_val : decimal) -> base(initial_val)
 std  unique.def guid() : int
-std  unique.def hash() : int
+std  unique.def hash_code() : _int64
 std  unsatisfied_link_error.public unsatisfied_link_error(message : string?) -> base(message)
 std  ushort.ushort(i : ushort) -> base(i.value)
 std  ushort.ushort(initial_val : _int16) -> base(initial_val)
@@ -1344,21 +1335,21 @@ std.c  def c_library(name: string, place: string)
 std.c  def c_serve_other_threads()
 std.collections  array_iterator.array_iterator(items: T[]?)
 std.collections  array_iterator.array_iterator(items: T[]?, from: int, to: int)
-std.collections  array_iterator.def remaining() : decimal
+std.collections  array_iterator.def remaining() : _int64
 std.collections  array_iterator.override def has_next() : bool
 std.collections  array_iterator.override def next() : T
-std.collections  arrays.static def binary_search(items: T[], key: T, compare: (T, T)(decimal)) : decimal
+std.collections  arrays.static def binary_search(items: T[], key: T, compare: (T, T)(decimal)) : _int64
 std.collections  arrays.static def concat(first: T[], second: T[]) : T[]
 std.collections  arrays.static def contains(items: T[], element: T) : bool
 std.collections  arrays.static def copy_of(items: T[], new_length: int) : T[]
 std.collections  arrays.static def copy_of_range(items: T[], from: int, to: int) : T[]
-std.collections  arrays.static def count(items: T[], element: T) : decimal
+std.collections  arrays.static def count(items: T[], element: T) : _int64
 std.collections  arrays.static def equals(first: T[], second: T[]) : bool
 std.collections  arrays.static def fill(items: T[], value: T)
 std.collections  arrays.static def from_list(items: list<T>) : T[]
-std.collections  arrays.static def index_of(items: T[], element: T) : decimal
+std.collections  arrays.static def index_of(items: T[], element: T) : _int64
 std.collections  arrays.static def is_sorted(items: T[], compare: (T, T)(decimal)) : bool
-std.collections  arrays.static def last_index_of(items: T[], element: T) : decimal
+std.collections  arrays.static def last_index_of(items: T[], element: T) : _int64
 std.collections  arrays.static def max(items: T[], compare: (T, T)(decimal)) : T
 std.collections  arrays.static def min(items: T[], compare: (T, T)(decimal)) : T
 std.collections  arrays.static def reverse(items: T[])
@@ -1372,8 +1363,8 @@ std.collections  bit_set.bit_set()
 std.collections  bit_set.bit_set(bit_count: int)
 std.collections  bit_set.def and_not(other: bit_set)
 std.collections  bit_set.def and_with(other: bit_set)
-std.collections  bit_set.def assign(index: int, value: decimal)
-std.collections  bit_set.def cardinality() : decimal
+std.collections  bit_set.def assign(index: int, value: _int64)
+std.collections  bit_set.def cardinality() : _int64
 std.collections  bit_set.def clear()
 std.collections  bit_set.def clear_bit(index: int)
 std.collections  bit_set.def clear_range(from: int, to: int)
@@ -1381,14 +1372,14 @@ std.collections  bit_set.def copy_of() : bit_set
 std.collections  bit_set.def flip(index: int)
 std.collections  bit_set.def intersects(other: bit_set) : bool
 std.collections  bit_set.def is_empty() : bool
-std.collections  bit_set.def length() : decimal
-std.collections  bit_set.def next_clear_bit(from: int) : decimal
-std.collections  bit_set.def next_set_bit(from: int) : decimal
+std.collections  bit_set.def length() : _int64
+std.collections  bit_set.def next_clear_bit(from: int) : _int64
+std.collections  bit_set.def next_set_bit(from: int) : _int64
 std.collections  bit_set.def or_with(other: bit_set)
 std.collections  bit_set.def same_bits(other: bit_set) : bool
 std.collections  bit_set.def set_bit(index: int)
 std.collections  bit_set.def set_range(from: int, to: int)
-std.collections  bit_set.def test(index: int) : decimal
+std.collections  bit_set.def test(index: int) : _int64
 std.collections  bit_set.def to_list() : list<int>
 std.collections  bit_set.def to_string() : string
 std.collections  bit_set.def xor_with(other: bit_set)
@@ -1397,9 +1388,9 @@ std.collections  class arrays<T>
 std.collections  class bit_set
 std.collections  class collections<T base _object_>
 std.collections  class deque<T>
-std.collections  class hash_set<T base _object_>
+std.collections  class hash_set<T>
 std.collections  class immutable_list<T>
-std.collections  class linked_hash_map<K base _object_, V>
+std.collections  class linked_hash_map<K, V>
 std.collections  class linked_hash_node<K, V>
 std.collections  class linked_list<T>
 std.collections  class linked_list_iterator<T>
@@ -1419,28 +1410,28 @@ std.collections  deque.def add(element: T)
 std.collections  deque.def add_first(element: T)
 std.collections  deque.def add_last(element: T)
 std.collections  deque.def at(index: int) : T
-std.collections  deque.def capacity() : decimal
+std.collections  deque.def capacity() : _int64
 std.collections  deque.def clear()
 std.collections  deque.def contains(element: T) : bool
 std.collections  deque.def ensure_capacity(wanted: int)
 std.collections  deque.def first() : T
 std.collections  deque.def first_or_null() : T?
-std.collections  deque.def index_of(element: T) : decimal
+std.collections  deque.def index_of(element: T) : _int64
 std.collections  deque.def is_empty() : bool
 std.collections  deque.def last() : T
 std.collections  deque.def last_or_null() : T?
 std.collections  deque.def put(index: int, element: T) : T
 std.collections  deque.def remove_first() : T
 std.collections  deque.def remove_last() : T
-std.collections  deque.def size() : decimal
+std.collections  deque.def size() : _int64
 std.collections  deque.def to_array() : T[]
 std.collections  deque.def to_list() : list<T>
 std.collections  deque.deque()
 std.collections  deque.override def get_elements() : T[]?
 std.collections  deque.override def iterator() : iterator<T>
 std.collections  hash_set.def add(element: T) : bool
-std.collections  hash_set.def add_all(elements: T[]) : decimal
-std.collections  hash_set.def add_all(elements: list<T>) : decimal
+std.collections  hash_set.def add_all(elements: T[]) : _int64
+std.collections  hash_set.def add_all(elements: list<T>) : _int64
 std.collections  hash_set.def clear()
 std.collections  hash_set.def contains(element: T) : bool
 std.collections  hash_set.def contains_all(other: hash_set<T>) : bool
@@ -1448,7 +1439,7 @@ std.collections  hash_set.def intersect(other: hash_set<T>) : hash_set<T>
 std.collections  hash_set.def is_empty() : bool
 std.collections  hash_set.def remove(element: T) : bool
 std.collections  hash_set.def same_elements(other: hash_set<T>) : bool
-std.collections  hash_set.def size() : decimal
+std.collections  hash_set.def size() : _int64
 std.collections  hash_set.def subtract(other: hash_set<T>) : hash_set<T>
 std.collections  hash_set.def to_array() : T[]
 std.collections  hash_set.def to_list() : list<T>
@@ -1459,13 +1450,13 @@ std.collections  hash_set.override def iterator() : iterator<T>
 std.collections  immutable_list.def at(index: int) : T
 std.collections  immutable_list.def contains(element: T) : bool
 std.collections  immutable_list.def first() : T
-std.collections  immutable_list.def index_of(element: T) : decimal
+std.collections  immutable_list.def index_of(element: T) : _int64
 std.collections  immutable_list.def is_empty() : bool
 std.collections  immutable_list.def last() : T
-std.collections  immutable_list.def last_index_of(element: T) : decimal
+std.collections  immutable_list.def last_index_of(element: T) : _int64
 std.collections  immutable_list.def plus(element: T) : immutable_list<T>
 std.collections  immutable_list.def reversed() : immutable_list<T>
-std.collections  immutable_list.def size() : decimal
+std.collections  immutable_list.def size() : _int64
 std.collections  immutable_list.def sub_list(from: int, to: int) : immutable_list<T>
 std.collections  immutable_list.def to_array() : T[]
 std.collections  immutable_list.def to_list() : list<T>
@@ -1495,8 +1486,9 @@ std.collections  linked_hash_map.def put(key: K, value: V) : bool
 std.collections  linked_hash_map.def put_all(other: linked_hash_map<K, V>)
 std.collections  linked_hash_map.def put_if_absent(key: K, value: V) : bool
 std.collections  linked_hash_map.def remove(key: K) : bool
-std.collections  linked_hash_map.def size() : decimal
+std.collections  linked_hash_map.def size() : _int64
 std.collections  linked_hash_map.def take(key: K) : V?
+std.collections  linked_hash_map.def update(key: K, start: V, change: (V)(V)) : V
 std.collections  linked_hash_map.def values() : list<V>
 std.collections  linked_hash_map.linked_hash_map()
 std.collections  linked_hash_map.override def get_elements() : map_entry<K, V>[]?
@@ -1504,9 +1496,9 @@ std.collections  linked_hash_map.override def iterator() : iterator<map_entry<K,
 std.collections  linked_hash_node.after : linked_hash_node<K, V>?
 std.collections  linked_hash_node.before : linked_hash_node<K, V>?
 std.collections  linked_hash_node.chain : linked_hash_node<K, V>
-std.collections  linked_hash_node.hash_code : decimal
+std.collections  linked_hash_node.hash_code : _int64
 std.collections  linked_hash_node.key : K
-std.collections  linked_hash_node.linked_hash_node(key: K, value: V, hash_code: decimal)
+std.collections  linked_hash_node.linked_hash_node(key: K, value: V, hash_code: _int64)
 std.collections  linked_hash_node.value : V
 std.collections  linked_list.def add(element: T)
 std.collections  linked_list.def add_all(other: list<T>)
@@ -1518,7 +1510,7 @@ std.collections  linked_list.def contains(element: T) : bool
 std.collections  linked_list.def descending_iterator() : iterator<T>
 std.collections  linked_list.def first() : T
 std.collections  linked_list.def first_or_null() : T?
-std.collections  linked_list.def index_of(element: T) : decimal
+std.collections  linked_list.def index_of(element: T) : _int64
 std.collections  linked_list.def insert(index: int, element: T)
 std.collections  linked_list.def is_empty() : bool
 std.collections  linked_list.def last() : T
@@ -1529,14 +1521,14 @@ std.collections  linked_list.def remove_at(index: int) : T
 std.collections  linked_list.def remove_first() : T
 std.collections  linked_list.def remove_last() : T
 std.collections  linked_list.def reverse()
-std.collections  linked_list.def size() : decimal
+std.collections  linked_list.def size() : _int64
 std.collections  linked_list.def to_array() : T[]
 std.collections  linked_list.def to_list() : list<T>
 std.collections  linked_list.linked_list()
 std.collections  linked_list.linked_list(items: T[])
 std.collections  linked_list.override def get_elements() : T[]?
 std.collections  linked_list.override def iterator() : iterator<T>
-std.collections  linked_list_iterator.linked_list_iterator(start: linked_node<T>?, forward: decimal)
+std.collections  linked_list_iterator.linked_list_iterator(start: linked_node<T>?, forward: bool)
 std.collections  linked_list_iterator.override def has_next() : bool
 std.collections  linked_list_iterator.override def next() : T
 std.collections  linked_node.linked_node(value: T)
@@ -1553,7 +1545,7 @@ std.collections  priority_queue.def peek_or_null() : T?
 std.collections  priority_queue.def poll() : T
 std.collections  priority_queue.def poll_or_null() : T?
 std.collections  priority_queue.def remove(element: T) : bool
-std.collections  priority_queue.def size() : decimal
+std.collections  priority_queue.def size() : _int64
 std.collections  priority_queue.def to_list() : list<T>
 std.collections  priority_queue.def to_sorted_array() : T[]
 std.collections  priority_queue.override def get_elements() : T[]?
@@ -1569,7 +1561,7 @@ std.collections  queue.def enqueue(element: T)
 std.collections  queue.def is_empty() : bool
 std.collections  queue.def peek() : T
 std.collections  queue.def peek_or_null() : T?
-std.collections  queue.def size() : decimal
+std.collections  queue.def size() : _int64
 std.collections  queue.def to_array() : T[]
 std.collections  queue.def to_list() : list<T>
 std.collections  queue.override def get_elements() : T[]?
@@ -1583,8 +1575,8 @@ std.collections  stack.def peek_or_null() : T?
 std.collections  stack.def pop() : T
 std.collections  stack.def pop_or_null() : T?
 std.collections  stack.def push(element: T)
-std.collections  stack.def search(element: T) : decimal
-std.collections  stack.def size() : decimal
+std.collections  stack.def search(element: T) : _int64
+std.collections  stack.def size() : _int64
 std.collections  stack.def to_array() : T[]
 std.collections  stack.def to_list() : list<T>
 std.collections  stack.override def get_elements() : T[]?
@@ -1603,7 +1595,7 @@ std.collections  tree_map.def first_entry() : map_entry<K, V>?
 std.collections  tree_map.def first_key() : K
 std.collections  tree_map.def floor_key(key: K) : K?
 std.collections  tree_map.def head_map(to: K) : tree_map<K, V>
-std.collections  tree_map.def height() : decimal
+std.collections  tree_map.def height() : _int64
 std.collections  tree_map.def higher_key(key: K) : K?
 std.collections  tree_map.def is_empty() : bool
 std.collections  tree_map.def key_array() : K[]
@@ -1618,7 +1610,7 @@ std.collections  tree_map.def put_if_absent(key: K, value: V) : bool
 std.collections  tree_map.def range_iterator(from: K, to: K) : iterator<map_entry<K, V> >
 std.collections  tree_map.def range_keys(from: K, to: K) : list<K>
 std.collections  tree_map.def remove(key: K) : bool
-std.collections  tree_map.def size() : decimal
+std.collections  tree_map.def size() : _int64
 std.collections  tree_map.def sub_map(from: K, to: K) : tree_map<K, V>
 std.collections  tree_map.def tail_map(from: K) : tree_map<K, V>
 std.collections  tree_map.def take(key: K) : V?
@@ -1628,12 +1620,12 @@ std.collections  tree_map.override def iterator() : iterator<map_entry<K, V> >
 std.collections  tree_map.tree_map(compare: (K, K)(decimal))
 std.collections  tree_map_iterator.override def has_next() : bool
 std.collections  tree_map_iterator.override def next() : map_entry<K, V>
-std.collections  tree_map_iterator.tree_map_iterator(start: tree_node<K, V>?, stop: tree_node<K, V>?, forward: decimal)
+std.collections  tree_map_iterator.tree_map_iterator(start: tree_node<K, V>?, stop: tree_node<K, V>?, forward: bool)
 std.collections  tree_node.def leftmost() : tree_node<K, V>
 std.collections  tree_node.def next_node() : tree_node<K, V>?
 std.collections  tree_node.def previous_node() : tree_node<K, V>?
 std.collections  tree_node.def rightmost() : tree_node<K, V>
-std.collections  tree_node.height : decimal
+std.collections  tree_node.height : _int64
 std.collections  tree_node.key : K
 std.collections  tree_node.left : tree_node<K, V>?
 std.collections  tree_node.parent : tree_node<K, V>?
@@ -1641,7 +1633,7 @@ std.collections  tree_node.right : tree_node<K, V>?
 std.collections  tree_node.tree_node(key: K, value: V)
 std.collections  tree_node.value : V
 std.collections  tree_set.def add(element: T) : bool
-std.collections  tree_set.def add_all(elements: list<T>) : decimal
+std.collections  tree_set.def add_all(elements: list<T>) : _int64
 std.collections  tree_set.def ceiling(element: T) : T?
 std.collections  tree_set.def clear()
 std.collections  tree_set.def contains(element: T) : bool
@@ -1657,7 +1649,7 @@ std.collections  tree_set.def poll_first() : T
 std.collections  tree_set.def poll_last() : T
 std.collections  tree_set.def range(from: T, to: T) : list<T>
 std.collections  tree_set.def remove(element: T) : bool
-std.collections  tree_set.def size() : decimal
+std.collections  tree_set.def size() : _int64
 std.collections  tree_set.def tail(from: T) : list<T>
 std.collections  tree_set.def to_array() : T[]
 std.collections  tree_set.def to_list() : list<T>
@@ -1665,13 +1657,13 @@ std.collections  tree_set.override def get_elements() : T[]?
 std.collections  tree_set.override def iterator() : iterator<T>
 std.collections  tree_set.tree_set(compare: (T, T)(decimal))
 std.collections  var_arrays.static def average(items: decimal[]) : decimal
-std.collections  var_arrays.static def binary_search(items: decimal[], key: decimal) : decimal
+std.collections  var_arrays.static def binary_search(items: decimal[], key: decimal) : _int64
 std.collections  var_arrays.static def contains(items: decimal[], value: decimal) : bool
-std.collections  var_arrays.static def copy_of(items: decimal[], new_length: decimal) : decimal[]
-std.collections  var_arrays.static def copy_of_range(items: decimal[], from: decimal, to: decimal) : decimal[]
+std.collections  var_arrays.static def copy_of(items: decimal[], new_length: _int64) : decimal[]
+std.collections  var_arrays.static def copy_of_range(items: decimal[], from: _int64, to: _int64) : decimal[]
 std.collections  var_arrays.static def equals(first: decimal[], second: decimal[]) : bool
 std.collections  var_arrays.static def fill(items: decimal[], value: decimal)
-std.collections  var_arrays.static def index_of(items: decimal[], value: decimal) : decimal
+std.collections  var_arrays.static def index_of(items: decimal[], value: decimal) : _int64
 std.collections  var_arrays.static def is_sorted(items: decimal[]) : bool
 std.collections  var_arrays.static def max(items: decimal[]) : decimal
 std.collections  var_arrays.static def min(items: decimal[]) : decimal
@@ -1840,46 +1832,46 @@ std.data  class sqlite
 std.data  class sqlite_library
 std.data  class url_codec
 std.data  class xml_writer
-std.data  csv_exception.column : decimal
-std.data  csv_exception.line : decimal
+std.data  csv_exception.column : _int64
+std.data  csv_exception.line : _int64
 std.data  csv_exception.public csv_exception(message: string) -> base(message)
-std.data  csv_exception.public csv_exception(message: string, line: decimal, column: decimal) -> base(message)
+std.data  csv_exception.public csv_exception(message: string, line: _int64, column: _int64) -> base(message)
 std.data  csv_reader.csv_reader(text: string)
-std.data  csv_reader.def column_index(name: string) : decimal
-std.data  csv_reader.def get_rows_read() : decimal
+std.data  csv_reader.def column_index(name: string) : _int64
+std.data  csv_reader.def get_rows_read() : _int64
 std.data  csv_reader.def has_next() : bool
 std.data  csv_reader.def next_fields() : list<string>
 std.data  csv_reader.def next_row() : csv_row
 std.data  csv_reader.def read_all() : list<csv_row>
 std.data  csv_reader.def read_header() : list<string>
-std.data  csv_reader.def set_quote(ch: decimal) : csv_reader
-std.data  csv_reader.def set_separator(ch: decimal) : csv_reader
+std.data  csv_reader.def set_quote(ch: _int64) : csv_reader
+std.data  csv_reader.def set_separator(ch: _int64) : csv_reader
 std.data  csv_reader.def set_skip_empty_lines(enabled: bool) : csv_reader
 std.data  csv_reader.def set_trim(enabled: bool) : csv_reader
 std.data  csv_reader.static def parse(text: string) : list<csv_row>
-std.data  csv_reader.static def parse(text: string, separator: decimal) : list<csv_row>
+std.data  csv_reader.static def parse(text: string, separator: _int64) : list<csv_row>
 std.data  csv_reader.static def parse_file(source: file) : list<csv_row>
 std.data  csv_row.csv_row()
 std.data  csv_row.csv_row(fields: list<string>)
 std.data  csv_row.csv_row(fields: list<string>, header: list<string>?)
 std.data  csv_row.def add(field: string) : csv_row
-std.data  csv_row.def at(index: decimal) : string
-std.data  csv_row.def at_or(index: decimal, fallback: string) : string
-std.data  csv_row.def column_index(name: string) : decimal
+std.data  csv_row.def at(index: _int64) : string
+std.data  csv_row.def at_or(index: _int64, fallback: string) : string
+std.data  csv_row.def column_index(name: string) : _int64
 std.data  csv_row.def field(name: string) : string
 std.data  csv_row.def fields() : list<string>
 std.data  csv_row.def has_field(name: string) : bool
-std.data  csv_row.def size() : decimal
+std.data  csv_row.def size() : _int64
 std.data  csv_row.override def to_string() : string?
 std.data  csv_writer.csv_writer()
 std.data  csv_writer.def clear()
 std.data  csv_writer.def end_row() : csv_writer
-std.data  csv_writer.def get_rows_written() : decimal
+std.data  csv_writer.def get_rows_written() : _int64
 std.data  csv_writer.def save(target: file)
 std.data  csv_writer.def set_always_quote(enabled: bool) : csv_writer
 std.data  csv_writer.def set_line_end(ending: string) : csv_writer
-std.data  csv_writer.def set_quote(ch: decimal) : csv_writer
-std.data  csv_writer.def set_separator(ch: decimal) : csv_writer
+std.data  csv_writer.def set_quote(ch: _int64) : csv_writer
+std.data  csv_writer.def set_separator(ch: _int64) : csv_writer
 std.data  csv_writer.def write_field(field: string) : csv_writer
 std.data  csv_writer.def write_number(value: decimal) : csv_writer
 std.data  csv_writer.def write_row(fields: list<string>) : csv_writer
@@ -1887,14 +1879,14 @@ std.data  csv_writer.def write_row(row: csv_row) : csv_writer
 std.data  csv_writer.def write_rows(rows: list<csv_row>) : csv_writer
 std.data  csv_writer.override def to_string() : string?
 std.data  csv_writer.static def format(rows: list<csv_row>) : string
-std.data  csv_writer.static def format(rows: list<csv_row>, separator: decimal) : string
+std.data  csv_writer.static def format(rows: list<csv_row>, separator: _int64) : string
 std.data  hex.static def decode(text: string) : string
 std.data  hex.static def decode_bytes(text: string) : _int8[]?
 std.data  hex.static def dump(data: string) : string
 std.data  hex.static def dump_bytes(bytes: _int8[]?) : string
 std.data  hex.static def encode(data: string) : string
 std.data  hex.static def encode_bytes(bytes: _int8[]?) : string
-std.data  hex.static def encode_separated(data: string, separator: decimal) : string
+std.data  hex.static def encode_separated(data: string, separator: _int64) : string
 std.data  hex.static def encode_upper(data: string) : string
 std.data  hex.static def from_number(value: decimal, min_digits: decimal) : string
 std.data  hex.static def is_valid(text: string) : bool
@@ -1914,7 +1906,7 @@ std.data  ini_file.def remove_section(name: string) : bool
 std.data  ini_file.def save(target: file)
 std.data  ini_file.def section(name: string) : ini_section?
 std.data  ini_file.def sections() : list<string>
-std.data  ini_file.def size() : decimal
+std.data  ini_file.def size() : _int64
 std.data  ini_file.def value_or(section_name: string, key: string, fallback: string) : string
 std.data  ini_file.ini_file()
 std.data  ini_file.override def to_string() : string?
@@ -1922,13 +1914,13 @@ std.data  ini_file.static def load(source: file) : ini_file
 std.data  ini_file.static def parse(text: string) : ini_file
 std.data  ini_section.def find(key: string) : string?
 std.data  ini_section.def has(key: string) : bool
-std.data  ini_section.def key_at(index: decimal) : string
+std.data  ini_section.def key_at(index: _int64) : string
 std.data  ini_section.def keys() : list<string>
 std.data  ini_section.def name() : string
 std.data  ini_section.def put(key: string, value: string)
 std.data  ini_section.def remove(key: string) : bool
-std.data  ini_section.def size() : decimal
-std.data  ini_section.def value_at(index: decimal) : string
+std.data  ini_section.def size() : _int64
+std.data  ini_section.def value_at(index: _int64) : string
 std.data  ini_section.ini_section(name: string)
 std.data  json.static def fill(target: object, value: json_value)
 std.data  json.static def of(source: object?) : string
@@ -1937,13 +1929,13 @@ std.data  json.static def pretty(source: object?) : string
 std.data  json.static def to<t>(text: string) : t
 std.data  json.static def value_of(source: object?) : json_value
 std.data  json.static def value_to<t>(value: json_value) : t
-std.data  json_exception.column : decimal
-std.data  json_exception.line : decimal
-std.data  json_exception.position : decimal
+std.data  json_exception.column : _int64
+std.data  json_exception.line : _int64
+std.data  json_exception.position : _int64
 std.data  json_exception.public json_exception(message: string) -> base(message)
-std.data  json_exception.public json_exception(message: string, position: decimal, line: decimal, column: decimal) -> base(message)
-std.data  json_member_order.def position_of(n: decimal) : decimal
-std.data  json_member_order.json_member_order(container: json_value, sorted: decimal)
+std.data  json_exception.public json_exception(message: string, position: _int64, line: _int64, column: _int64) -> base(message)
+std.data  json_member_order.def position_of(n: _int64) : _int64
+std.data  json_member_order.json_member_order(container: json_value, sorted: bool)
 std.data  json_objects.static def fill_top(target: object, value: json_value)
 std.data  json_objects.static def value_of(source: object?, depth: _int64) : json_value
 std.data  json_parser.def get_max_depth() : _int64
@@ -1961,7 +1953,7 @@ std.data  json_value.def as_bool() : bool
 std.data  json_value.def as_int() : decimal
 std.data  json_value.def as_number() : decimal
 std.data  json_value.def as_string() : string
-std.data  json_value.def at(index: decimal) : json_value
+std.data  json_value.def at(index: _int64) : json_value
 std.data  json_value.def at_path(steps: string) : json_value?
 std.data  json_value.def bool_or(name: string, fallback: bool) : bool
 std.data  json_value.def clear()
@@ -1969,7 +1961,7 @@ std.data  json_value.def deep_copy() : json_value
 std.data  json_value.def equals_value(other: json_value?) : bool
 std.data  json_value.def find(name: string) : json_value?
 std.data  json_value.def has(name: string) : bool
-std.data  json_value.def insert_at(index: decimal, value: json_value) : json_value
+std.data  json_value.def insert_at(index: _int64, value: json_value) : json_value
 std.data  json_value.def is_array() : bool
 std.data  json_value.def is_bool() : bool
 std.data  json_value.def is_empty() : bool
@@ -1977,25 +1969,25 @@ std.data  json_value.def is_null() : bool
 std.data  json_value.def is_number() : bool
 std.data  json_value.def is_object() : bool
 std.data  json_value.def is_string() : bool
-std.data  json_value.def key_at(index: decimal) : string
+std.data  json_value.def key_at(index: _int64) : string
 std.data  json_value.def keys() : list<string>
 std.data  json_value.def kind() : _int64
 std.data  json_value.def kind_name() : string
 std.data  json_value.def member(name: string) : json_value
 std.data  json_value.def number_or(name: string, fallback: decimal) : decimal
 std.data  json_value.def put(name: string, value: json_value?) : json_value
-std.data  json_value.def put_at(index: decimal, value: json_value?) : json_value
+std.data  json_value.def put_at(index: _int64, value: json_value?) : json_value
 std.data  json_value.def put_bool(name: string, value: bool) : json_value
 std.data  json_value.def put_null(name: string) : json_value
 std.data  json_value.def put_number(name: string, value: decimal) : json_value
 std.data  json_value.def put_string(name: string, value: string) : json_value
 std.data  json_value.def remove(name: string) : bool
-std.data  json_value.def remove_at(index: decimal) : json_value
-std.data  json_value.def shared_key_at(index: decimal) : string
+std.data  json_value.def remove_at(index: _int64) : json_value
+std.data  json_value.def shared_key_at(index: _int64) : string
 std.data  json_value.def size() : _int64
 std.data  json_value.def string_or(name: string, fallback: string) : string
 std.data  json_value.def to_pretty_string() : string
-std.data  json_value.def value_at(index: decimal) : json_value
+std.data  json_value.def value_at(index: _int64) : json_value
 std.data  json_value.kind_array : _int64
 std.data  json_value.kind_bool : _int64
 std.data  json_value.kind_null : _int64
@@ -2010,7 +2002,7 @@ std.data  json_value.static def of_null() : json_value
 std.data  json_value.static def of_number(value: decimal) : json_value
 std.data  json_value.static def of_string(value: string) : json_value
 std.data  json_writer.def set_ascii_only(enabled: bool) : json_writer
-std.data  json_writer.def set_indent(spaces: decimal) : json_writer
+std.data  json_writer.def set_indent(spaces: _int64) : json_writer
 std.data  json_writer.def set_sort_keys(enabled: bool) : json_writer
 std.data  json_writer.def write(value: json_value) : string
 std.data  json_writer.def write_file(value: json_value, target: file)
@@ -2077,19 +2069,19 @@ std.data  url_codec.static def decode_form(text: string) : string
 std.data  url_codec.static def encode(text: string) : string
 std.data  url_codec.static def encode_form(text: string) : string
 std.data  url_codec.static def encode_path(text: string) : string
-std.data  url_codec.static def parse_query(query: string, keys: list<string>, values: list<string>) : decimal
+std.data  url_codec.static def parse_query(query: string, keys: list<string>, values: list<string>) : _int64
 std.data  url_codec.static def query_value(query: string, key: string) : string?
 std.data  xml_writer.def attribute(name: string, value: string) : xml_writer
 std.data  xml_writer.def attribute_number(name: string, value: decimal) : xml_writer
 std.data  xml_writer.def cdata(content: string) : xml_writer
 std.data  xml_writer.def comment(content: string) : xml_writer
 std.data  xml_writer.def declaration() : xml_writer
-std.data  xml_writer.def depth() : decimal
+std.data  xml_writer.def depth() : _int64
 std.data  xml_writer.def element(name: string, content: string) : xml_writer
 std.data  xml_writer.def end() : xml_writer
 std.data  xml_writer.def end_all() : xml_writer
 std.data  xml_writer.def save(target: file)
-std.data  xml_writer.def set_indent(spaces: decimal) : xml_writer
+std.data  xml_writer.def set_indent(spaces: _int64) : xml_writer
 std.data  xml_writer.def start(name: string) : xml_writer
 std.data  xml_writer.def text(content: string) : xml_writer
 std.data  xml_writer.override def to_string() : string?
@@ -3255,8 +3247,10 @@ std.guikit.core.util  num.static def between(value: decimal, low: decimal, high:
 std.guikit.core.util  num.static def is_bounded(room: decimal) : _int64
 std.guikit.core.util  num.static def larger(a: decimal, b: decimal) : decimal
 std.guikit.core.util  num.static def nearest(value: decimal) : decimal
+std.guikit.core.util  num.static def nearest_int(value: decimal) : _int64
 std.guikit.core.util  num.static def smaller(a: decimal, b: decimal) : decimal
 std.guikit.core.util  num.static def whole(value: decimal) : decimal
+std.guikit.core.util  num.static def whole_int(value: decimal) : _int64
 std.guikit.core.util  txt.static def after(words: string, at: _int64) : _int64
 std.guikit.core.util  txt.static def before(words: string, at: _int64) : _int64
 std.guikit.core.util  txt.static def continues_letter(byte: _int64) : _int64
@@ -3778,7 +3772,6 @@ std.guikit.testing  def ui_node.swipe_right() : ui_node
 std.guikit.testing  def ui_node.swipe_up() : ui_node
 std.guikit.testing  def ui_node.type(words: string) : ui_node
 std.guikit.testing  def ui_node.words() : string
-std.guikit.testing  def ui_test(name: string, body: ()())
 std.guikit.testing  def wait_until(condition: ()(bool))
 std.guikit.testing  def wait_until(most: decimal, condition: ()(bool))
 std.guikit.testing  def watch_ui_tests()
@@ -3805,6 +3798,7 @@ std.guikit.testing  state_watch.def should_have_been(a: t, b: t, c: t, d: t) : s
 std.guikit.testing  state_watch.def should_have_been(a: t, b: t, c: t, d: t, e: t) : state_watch<t>
 std.guikit.testing  state_watch.def size() : _int64
 std.guikit.testing  state_watch.state_watch(of: state<t>)
+std.guikit.testing  test_screen.ends_with_test : bool
 std.guikit.testing  test_screen.holding : bool
 std.guikit.testing  test_screen.host : ui_host?
 std.guikit.testing  test_screen.part_h : decimal
@@ -3812,11 +3806,12 @@ std.guikit.testing  test_screen.part_w : decimal
 std.guikit.testing  test_screen.part_x : decimal
 std.guikit.testing  test_screen.part_y : decimal
 std.guikit.testing  test_screen.rest : decimal
+std.guikit.testing  test_screen.static def belongs_to_test()
 std.guikit.testing  test_screen.static def close()
 std.guikit.testing  test_screen.static def event_at(kind: _int64, px: decimal, py: decimal) : event
 std.guikit.testing  test_screen.static def event_key(kind: _int64, key: _int64) : event
 std.guikit.testing  test_screen.static def fail(word: string, why: string)
-std.guikit.testing  test_screen.static def hold(wrong: throwable)
+std.guikit.testing  test_screen.static def hold()
 std.guikit.testing  test_screen.static def is_there(v: view) : bool
 std.guikit.testing  test_screen.static def is_within(inner: view, outer: view) : bool
 std.guikit.testing  test_screen.static def linger()
@@ -3825,6 +3820,7 @@ std.guikit.testing  test_screen.static def running(word: string) : ui_host
 std.guikit.testing  test_screen.static def says(v: view, what: string) : bool
 std.guikit.testing  test_screen.static def send(e: event)
 std.guikit.testing  test_screen.static def settle()
+std.guikit.testing  test_screen.static def test_ended()
 std.guikit.testing  test_screen.static def tree() : string
 std.guikit.testing  test_screen.static def visible_part(v: view) : bool
 std.guikit.testing  test_screen.static def watched() : bool
@@ -4579,60 +4575,60 @@ std.io  binary_reader.binary_reader(bytes: _int8[]?)
 std.io  binary_reader.def get_buffer() : byte_buffer
 std.io  binary_reader.def has_more() : bool
 std.io  binary_reader.def read_bool() : bool
-std.io  binary_reader.def read_byte() : decimal
+std.io  binary_reader.def read_byte() : _int64
 std.io  binary_reader.def read_bytes() : _int8[]?
 std.io  binary_reader.def read_double() : decimal
-std.io  binary_reader.def read_int() : decimal
-std.io  binary_reader.def read_long() : decimal
-std.io  binary_reader.def read_short() : decimal
-std.io  binary_reader.def read_signed_varint() : decimal
+std.io  binary_reader.def read_int() : _int64
+std.io  binary_reader.def read_long() : _int64
+std.io  binary_reader.def read_short() : _int64
+std.io  binary_reader.def read_signed_varint() : _int64
 std.io  binary_reader.def read_string() : string
 std.io  binary_reader.def read_string_list() : list<string>
-std.io  binary_reader.def read_unsigned_byte() : decimal
-std.io  binary_reader.def read_unsigned_int() : decimal
-std.io  binary_reader.def read_unsigned_short() : decimal
-std.io  binary_reader.def read_varint() : decimal
-std.io  binary_reader.def remaining() : decimal
-std.io  binary_reader.def skip(length: decimal)
+std.io  binary_reader.def read_unsigned_byte() : _int64
+std.io  binary_reader.def read_unsigned_int() : _int64
+std.io  binary_reader.def read_unsigned_short() : _int64
+std.io  binary_reader.def read_varint() : _int64
+std.io  binary_reader.def remaining() : _int64
+std.io  binary_reader.def skip(length: _int64)
 std.io  binary_reader.static def load(source: file) : binary_reader
 std.io  binary_writer.binary_writer()
 std.io  binary_writer.binary_writer(buffer: byte_buffer)
 std.io  binary_writer.def get_buffer() : byte_buffer
 std.io  binary_writer.def save(target: file)
-std.io  binary_writer.def size() : decimal
+std.io  binary_writer.def size() : _int64
 std.io  binary_writer.def to_array() : _int8[]?
 std.io  binary_writer.def write_bool(value: bool) : binary_writer
-std.io  binary_writer.def write_byte(value: decimal) : binary_writer
+std.io  binary_writer.def write_byte(value: _int64) : binary_writer
 std.io  binary_writer.def write_bytes(bytes: _int8[]?) : binary_writer
 std.io  binary_writer.def write_double(value: decimal) : binary_writer
-std.io  binary_writer.def write_int(value: decimal) : binary_writer
-std.io  binary_writer.def write_long(value: decimal) : binary_writer
-std.io  binary_writer.def write_short(value: decimal) : binary_writer
-std.io  binary_writer.def write_signed_varint(value: decimal) : binary_writer
+std.io  binary_writer.def write_int(value: _int64) : binary_writer
+std.io  binary_writer.def write_long(value: _int64) : binary_writer
+std.io  binary_writer.def write_short(value: _int64) : binary_writer
+std.io  binary_writer.def write_signed_varint(value: _int64) : binary_writer
 std.io  binary_writer.def write_string(text: string) : binary_writer
 std.io  binary_writer.def write_string_list(items: list<string>) : binary_writer
-std.io  binary_writer.def write_varint(value: decimal) : binary_writer
+std.io  binary_writer.def write_varint(value: _int64) : binary_writer
 std.io  buffered_reader.buffered_reader(source: text_reader)
-std.io  buffered_reader.def column() : decimal
-std.io  buffered_reader.def line() : decimal
-std.io  buffered_reader.def read(length: decimal) : string
+std.io  buffered_reader.def column() : _int64
+std.io  buffered_reader.def line() : _int64
+std.io  buffered_reader.def read(length: _int64) : string
 std.io  buffered_reader.def read_lines() : list<string>
-std.io  buffered_reader.def read_until(stop: decimal) : string
+std.io  buffered_reader.def read_until(stop: _int64) : string
 std.io  buffered_reader.def read_word() : string
 std.io  buffered_reader.def skip_whitespace() : bool
-std.io  buffered_reader.def unread(ch: decimal)
+std.io  buffered_reader.def unread(ch: _int64)
 std.io  buffered_reader.override def close()
 std.io  buffered_reader.override def get_elements() : string[]?
 std.io  buffered_reader.override def has_more() : bool
-std.io  buffered_reader.override def peek_char() : decimal
+std.io  buffered_reader.override def peek_char() : _int64
 std.io  buffered_reader.override def read_all() : string
-std.io  buffered_reader.override def read_char() : decimal
+std.io  buffered_reader.override def read_char() : _int64
 std.io  buffered_reader.override def read_line() : string?
 std.io  buffered_writer.buffered_writer(target: text_writer)
-std.io  buffered_writer.buffered_writer(target: text_writer, capacity: decimal)
-std.io  buffered_writer.def buffered() : decimal
-std.io  buffered_writer.def get_chars_written() : decimal
-std.io  buffered_writer.def get_lines_written() : decimal
+std.io  buffered_writer.buffered_writer(target: text_writer, capacity: _int64)
+std.io  buffered_writer.def buffered() : _int64
+std.io  buffered_writer.def get_chars_written() : _int64
+std.io  buffered_writer.def get_lines_written() : _int64
 std.io  buffered_writer.def new_line()
 std.io  buffered_writer.def set_auto_flush(enabled: bool)
 std.io  buffered_writer.def set_line_separator(separator: string)
@@ -4641,48 +4637,48 @@ std.io  buffered_writer.def write_number(value: decimal)
 std.io  buffered_writer.override def close()
 std.io  buffered_writer.override def flush()
 std.io  buffered_writer.override def write(text: string)
-std.io  buffered_writer.override def write_char(ch: decimal)
+std.io  buffered_writer.override def write_char(ch: _int64)
 std.io  buffered_writer.override def write_line(text: string)
 std.io  byte_buffer.byte_buffer()
-std.io  byte_buffer.byte_buffer(capacity: decimal)
+std.io  byte_buffer.byte_buffer(capacity: _int64)
 std.io  byte_buffer.def big_endian() : byte_buffer
-std.io  byte_buffer.def byte_at(index: decimal) : decimal
+std.io  byte_buffer.def byte_at(index: _int64) : _int64
 std.io  byte_buffer.def clear()
-std.io  byte_buffer.def get_bytes(length: decimal) : _int8[]?
+std.io  byte_buffer.def get_bytes(length: _int64) : _int8[]?
 std.io  byte_buffer.def get_float64() : decimal
-std.io  byte_buffer.def get_int16() : decimal
-std.io  byte_buffer.def get_int32() : decimal
-std.io  byte_buffer.def get_int64() : decimal
-std.io  byte_buffer.def get_int8() : decimal
-std.io  byte_buffer.def get_string(length: decimal) : string
+std.io  byte_buffer.def get_int16() : _int64
+std.io  byte_buffer.def get_int32() : _int64
+std.io  byte_buffer.def get_int64() : _int64
+std.io  byte_buffer.def get_int8() : _int64
+std.io  byte_buffer.def get_string(length: _int64) : string
 std.io  byte_buffer.def get_string_prefixed() : string
 std.io  byte_buffer.def get_string_zero() : string
-std.io  byte_buffer.def get_uint16() : decimal
-std.io  byte_buffer.def get_uint32() : decimal
-std.io  byte_buffer.def get_uint8() : decimal
+std.io  byte_buffer.def get_uint16() : _int64
+std.io  byte_buffer.def get_uint32() : _int64
+std.io  byte_buffer.def get_uint8() : _int64
 std.io  byte_buffer.def has_remaining() : bool
 std.io  byte_buffer.def is_big_endian() : bool
 std.io  byte_buffer.def is_empty() : bool
 std.io  byte_buffer.def little_endian() : byte_buffer
-std.io  byte_buffer.def peek_uint8() : decimal
-std.io  byte_buffer.def position() : decimal
+std.io  byte_buffer.def peek_uint8() : _int64
+std.io  byte_buffer.def position() : _int64
 std.io  byte_buffer.def put_buffer(other: byte_buffer) : byte_buffer
 std.io  byte_buffer.def put_bytes(bytes: _int8[]?) : byte_buffer
 std.io  byte_buffer.def put_float64(value: decimal) : byte_buffer
-std.io  byte_buffer.def put_int16(value: decimal) : byte_buffer
-std.io  byte_buffer.def put_int32(value: decimal) : byte_buffer
-std.io  byte_buffer.def put_int64(value: decimal) : byte_buffer
-std.io  byte_buffer.def put_int8(value: decimal) : byte_buffer
+std.io  byte_buffer.def put_int16(value: _int64) : byte_buffer
+std.io  byte_buffer.def put_int32(value: _int64) : byte_buffer
+std.io  byte_buffer.def put_int64(value: _int64) : byte_buffer
+std.io  byte_buffer.def put_int8(value: _int64) : byte_buffer
 std.io  byte_buffer.def put_string(text: string) : byte_buffer
 std.io  byte_buffer.def put_string_prefixed(text: string) : byte_buffer
 std.io  byte_buffer.def put_string_zero(text: string) : byte_buffer
-std.io  byte_buffer.def remaining() : decimal
+std.io  byte_buffer.def remaining() : _int64
 std.io  byte_buffer.def rewind()
 std.io  byte_buffer.def same_bytes(other: byte_buffer) : bool
-std.io  byte_buffer.def set_byte(index: decimal, value: decimal)
-std.io  byte_buffer.def set_position(position: decimal)
-std.io  byte_buffer.def size() : decimal
-std.io  byte_buffer.def skip(length: decimal)
+std.io  byte_buffer.def set_byte(index: _int64, value: _int64)
+std.io  byte_buffer.def set_position(position: _int64)
+std.io  byte_buffer.def size() : _int64
+std.io  byte_buffer.def skip(length: _int64)
 std.io  byte_buffer.def to_array() : _int8[]?
 std.io  byte_buffer.def write_to(target: file)
 std.io  byte_buffer.override def to_string() : string?
@@ -4747,7 +4743,7 @@ std.io  component storage
 std.io  console_writer.override def close()
 std.io  console_writer.override def flush()
 std.io  console_writer.override def write(text: string)
-std.io  console_writer.override def write_char(ch: decimal)
+std.io  console_writer.override def write_char(ch: _int64)
 std.io  console_writer.override def write_line(text: string)
 std.io  def _srt_thread_start()
 std.io  def copy(src: _int16[], src_start: _int32, src_end: _int32) : _int16[]?
@@ -4772,34 +4768,34 @@ std.io  def memcopy(src: _uint8[], dest: _uint8[], dest_start: _int32, src_start
 std.io  def memcopy(src: bool[], dest: bool[], dest_start: _int32, src_start: _int32, src_end: _int32)
 std.io  def memcopy(src: decimal[], dest: decimal[], dest_start: _int32, src_start: _int32, src_end: _int64)
 std.io  def memcopy(src: object[], dest: object[], dest_start: _int32, src_start: _int32, src_end: _int32)
-std.io  def realloc(data: _int16[]?, size: _int32)
-std.io  def realloc(data: _int32[]?, size: _int32)
-std.io  def realloc(data: _int64[]?, size: _int32)
-std.io  def realloc(data: _int8[]?, size: _int32)
-std.io  def realloc(data: _uint16[]?, size: _int32)
-std.io  def realloc(data: _uint32[]?, size: _int32)
-std.io  def realloc(data: _uint64[]?, size: _int32)
-std.io  def realloc(data: _uint8[]?, size: _int32)
-std.io  def realloc(data: bool[]?, size: _int32)
-std.io  def realloc(data: decimal[]?, size: _int32)
-std.io  def realloc(data: object[]?, size: _int32)
+std.io  def resized(data: _int16[], length: _int64) : _int16[]
+std.io  def resized(data: _int32[], length: _int64) : _int32[]
+std.io  def resized(data: _int64[], length: _int64) : _int64[]
+std.io  def resized(data: _int8[], length: _int64) : _int8[]
+std.io  def resized(data: _uint16[], length: _int64) : _uint16[]
+std.io  def resized(data: _uint32[], length: _int64) : _uint32[]
+std.io  def resized(data: _uint64[], length: _int64) : _uint64[]
+std.io  def resized(data: _uint8[], length: _int64) : _uint8[]
+std.io  def resized(data: bool[], length: _int64) : bool[]
+std.io  def resized(data: decimal[], length: _int64) : decimal[]
+std.io  def resized(data: object[], length: _int64) : object[]
 std.io  directory_listing.static def is_shell_enabled() : bool
 std.io  directory_listing.static def names(dir_path: string) : list<string>
 std.io  directory_listing.static def names_from_runtime(dir_path: string) : list<string>
 std.io  directory_listing.static def names_from_shell(dir_path: string) : list<string>?
 std.io  directory_listing.static def set_shell_enabled(enabled: bool)
 std.io  directory_walker.def breadth_first() : directory_walker
-std.io  directory_walker.def depth() : decimal
+std.io  directory_walker.def depth() : _int64
 std.io  directory_walker.def depth_first() : directory_walker
 std.io  directory_walker.def directories_only() : directory_walker
 std.io  directory_walker.def files_only() : directory_walker
-std.io  directory_walker.def for_each(action: (file)()) : decimal
+std.io  directory_walker.def for_each(action: (file)()) : _int64
 std.io  directory_walker.def has_next() : bool
 std.io  directory_walker.def include_root() : directory_walker
 std.io  directory_walker.def next() : file
 std.io  directory_walker.def set_enter_filter(enter: (file)(bool)) : directory_walker
 std.io  directory_walker.def set_filter(accept: (file)(bool)) : directory_walker
-std.io  directory_walker.def set_max_depth(depth: decimal) : directory_walker
+std.io  directory_walker.def set_max_depth(depth: _int64) : directory_walker
 std.io  directory_walker.def to_list() : list<file>
 std.io  directory_walker.directory_walker(root: file)
 std.io  disk_hal.override def absolute(file_path: string) : string
@@ -4808,18 +4804,18 @@ std.io  disk_hal.override def can_access(file_path: string, access: _int64) : bo
 std.io  disk_hal.override def create(file_path: string)
 std.io  disk_hal.override def create_directory(file_path: string) : _int64
 std.io  disk_hal.override def current_directory() : string
-std.io  disk_hal.override def delete_directory(file_path: string) : decimal
-std.io  disk_hal.override def delete_file(file_path: string) : decimal
-std.io  disk_hal.override def disk_space(which: decimal) : decimal
+std.io  disk_hal.override def delete_directory(file_path: string) : _int64
+std.io  disk_hal.override def delete_file(file_path: string) : _int64
+std.io  disk_hal.override def disk_space(which: _int64) : _int64
 std.io  disk_hal.override def open(file_path: string, mode: string) : open_file?
 std.io  disk_hal.override def read(file_path: string) : string?
-std.io  disk_hal.override def rename(from_path: string, to_path: string) : decimal
+std.io  disk_hal.override def rename(from_path: string, to_path: string) : _int64
 std.io  disk_hal.override def set_modified_time(file_path: string, time: _int64) : _int64
 std.io  disk_hal.override def set_permission(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64
-std.io  disk_hal.override def size(file_path: string) : decimal
+std.io  disk_hal.override def size(file_path: string) : _int64
 std.io  disk_hal.override def time_of(file_path: string, which: _int64) : _int64
 std.io  disk_hal.override def tree_files(dir_path: string) : string[]?
-std.io  disk_hal.override def write(file_path: string, text: string) : decimal
+std.io  disk_hal.override def write(file_path: string, text: string) : _int64
 std.io  disk_stream_hal.override def at_end() : bool
 std.io  disk_stream_hal.override def close()
 std.io  disk_stream_hal.override def flush()
@@ -4878,23 +4874,23 @@ std.io  file_natives.static def can_access(file_path: string, access: _int64) : 
 std.io  file_natives.static def create(file_path: string)
 std.io  file_natives.static def create_directory(file_path: string) : _int64
 std.io  file_natives.static def current_directory() : string
-std.io  file_natives.static def delete_directory(file_path: string) : decimal
-std.io  file_natives.static def delete_file(file_path: string) : decimal
-std.io  file_natives.static def disk_space(which: decimal) : decimal
+std.io  file_natives.static def delete_directory(file_path: string) : _int64
+std.io  file_natives.static def delete_file(file_path: string) : _int64
+std.io  file_natives.static def disk_space(which: _int64) : _int64
 std.io  file_natives.static def join(dir: string, name: string) : string
 std.io  file_natives.static def normalize(file_path: string) : string
 std.io  file_natives.static def open(file_path: string, mode: string) : open_file?
 std.io  file_natives.static def read(file_path: string) : string?
 std.io  file_natives.static def real_disk_done()
 std.io  file_natives.static def real_disk_wanted()
-std.io  file_natives.static def rename(from_path: string, to_path: string) : decimal
+std.io  file_natives.static def rename(from_path: string, to_path: string) : _int64
 std.io  file_natives.static def set_modified_time(file_path: string, time: _int64) : _int64
 std.io  file_natives.static def set_permission(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64
-std.io  file_natives.static def size(file_path: string) : decimal
+std.io  file_natives.static def size(file_path: string) : _int64
 std.io  file_natives.static def system() : file_system
 std.io  file_natives.static def time_of(file_path: string, which: _int64) : _int64
 std.io  file_natives.static def tree_files(dir_path: string) : string[]?
-std.io  file_natives.static def write(file_path: string, text: string) : decimal
+std.io  file_natives.static def write(file_path: string, text: string) : _int64
 std.io  file_natives.time_accessed : _int64
 std.io  file_natives.time_modified : _int64
 std.io  file_natives.time_status_changed : _int64
@@ -4925,21 +4921,21 @@ std.io  file_system.def can_access(file_path: string, access: _int64) : bool
 std.io  file_system.def create(file_path: string)
 std.io  file_system.def create_directory(file_path: string) : _int64
 std.io  file_system.def current_directory() : string
-std.io  file_system.def delete_directory(file_path: string) : decimal
-std.io  file_system.def delete_file(file_path: string) : decimal
-std.io  file_system.def disk_space(which: decimal) : decimal
+std.io  file_system.def delete_directory(file_path: string) : _int64
+std.io  file_system.def delete_file(file_path: string) : _int64
+std.io  file_system.def disk_space(which: _int64) : _int64
 std.io  file_system.def open(file_path: string, mode: string) : open_file?
 std.io  file_system.def read(file_path: string) : string?
-std.io  file_system.def rename(from_path: string, to_path: string) : decimal
+std.io  file_system.def rename(from_path: string, to_path: string) : _int64
 std.io  file_system.def set_modified_time(file_path: string, time: _int64) : _int64
 std.io  file_system.def set_permission(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64
-std.io  file_system.def size(file_path: string) : decimal
+std.io  file_system.def size(file_path: string) : _int64
 std.io  file_system.def time_of(file_path: string, which: _int64) : _int64
 std.io  file_system.def tree_files(dir_path: string) : string[]?
-std.io  file_system.def write(file_path: string, text: string) : decimal
+std.io  file_system.def write(file_path: string, text: string) : _int64
 std.io  file_utils.static def append_text(file_path: string, text: string)
 std.io  file_utils.static def copy(from_path: string, to_path: string)
-std.io  file_utils.static def count_files(dir_path: string) : decimal
+std.io  file_utils.static def count_files(dir_path: string) : _int64
 std.io  file_utils.static def delete(file_path: string) : bool
 std.io  file_utils.static def delete_tree(file_path: string) : bool
 std.io  file_utils.static def ensure_directory(dir_path: string)
@@ -4952,13 +4948,13 @@ std.io  file_utils.static def read_lines(file_path: string) : list<string>
 std.io  file_utils.static def read_text(file_path: string) : string
 std.io  file_utils.static def same_content(first_path: string, second_path: string) : bool
 std.io  file_utils.static def same_tree(first_path: string, second_path: string) : bool
-std.io  file_utils.static def size_of_tree(file_path: string) : decimal
+std.io  file_utils.static def size_of_tree(file_path: string) : _int64
 std.io  file_utils.static def touch(file_path: string)
 std.io  file_utils.static def write_lines(file_path: string, lines: list<string>)
 std.io  file_utils.static def write_text(file_path: string, text: string)
 std.io  file_writer.def get_file() : file
 std.io  file_writer.def is_closed() : bool
-std.io  file_writer.def length() : decimal
+std.io  file_writer.def length() : _int64
 std.io  file_writer.def new_line()
 std.io  file_writer.def write_int(value: decimal)
 std.io  file_writer.def write_number(value: decimal)
@@ -4967,7 +4963,7 @@ std.io  file_writer.file_writer(target: file, append: bool)
 std.io  file_writer.override def close()
 std.io  file_writer.override def flush()
 std.io  file_writer.override def write(text: string)
-std.io  file_writer.override def write_char(ch: decimal)
+std.io  file_writer.override def write_char(ch: _int64)
 std.io  file_writer.override def write_line(text: string)
 std.io  folder_watch_filter.accept : (file)(bool)
 std.io  folder_watch_filter.folder_watch_filter(accept: (file)(bool))
@@ -4981,37 +4977,37 @@ std.io  interface open_file
 std.io  interface text_reader
 std.io  interface text_writer
 std.io  interface uncaught_exception_handler
-std.io  io_strings.static def compare(a: string, b: string) : decimal
+std.io  io_strings.static def compare(a: string, b: string) : _int64
 std.io  io_strings.static def contains(s: string, needle: string) : bool
 std.io  io_strings.static def ends_with(s: string, suffix: string) : bool
 std.io  io_strings.static def equals(a: string, b: string) : bool
 std.io  io_strings.static def equals_ignore_case(a: string, b: string) : bool
 std.io  io_strings.static def fixed_to_string(value: decimal, decimals: decimal) : string
-std.io  io_strings.static def from_char(ch: decimal) : string
-std.io  io_strings.static def index_of(s: string, ch: decimal) : decimal
-std.io  io_strings.static def index_of(s: string, ch: decimal, from: decimal) : decimal
-std.io  io_strings.static def index_of_text(s: string, needle: string, from: decimal) : decimal
+std.io  io_strings.static def from_char(ch: _int64) : string
+std.io  io_strings.static def index_of(s: string, ch: _int64) : _int64
+std.io  io_strings.static def index_of(s: string, ch: _int64, from: _int64) : _int64
+std.io  io_strings.static def index_of_text(s: string, needle: string, from: _int64) : _int64
 std.io  io_strings.static def int_to_hex(value: decimal, min_digits: decimal) : string
 std.io  io_strings.static def int_to_string(value: decimal) : string
 std.io  io_strings.static def is_int(s: string) : bool
 std.io  io_strings.static def is_null(s: string?) : bool
 std.io  io_strings.static def is_number(s: string) : bool
 std.io  io_strings.static def join(parts: list<string>, separator: string) : string
-std.io  io_strings.static def last_index_of(s: string, ch: decimal) : decimal
-std.io  io_strings.static def length(s: string) : decimal
+std.io  io_strings.static def last_index_of(s: string, ch: _int64) : _int64
+std.io  io_strings.static def length(s: string) : _int64
 std.io  io_strings.static def number_to_string(value: decimal) : string
-std.io  io_strings.static def pad_left(s: string, width: decimal, fill: decimal) : string
-std.io  io_strings.static def pad_right(s: string, width: decimal, fill: decimal) : string
+std.io  io_strings.static def pad_left(s: string, width: _int64, fill: _int64) : string
+std.io  io_strings.static def pad_right(s: string, width: _int64, fill: _int64) : string
 std.io  io_strings.static def parse_int(s: string) : decimal
 std.io  io_strings.static def parse_number(s: string) : decimal
-std.io  io_strings.static def repeat(s: string, times: decimal) : string
-std.io  io_strings.static def replace_char(s: string, from: decimal, to: decimal) : string
+std.io  io_strings.static def repeat(s: string, times: _int64) : string
+std.io  io_strings.static def replace_char(s: string, from: _int64, to: _int64) : string
 std.io  io_strings.static def replace_text(s: string, what: string, with: string) : string
 std.io  io_strings.static def shell_quote(text: string) : string
-std.io  io_strings.static def slice(s: string, start: decimal, end: decimal) : string
-std.io  io_strings.static def slice_from(s: string, start: decimal) : string
+std.io  io_strings.static def slice(s: string, start: _int64, end: _int64) : string
+std.io  io_strings.static def slice_from(s: string, start: _int64) : string
 std.io  io_strings.static def sort(items: list<string>)
-std.io  io_strings.static def split(s: string, separator: decimal) : list<string>
+std.io  io_strings.static def split(s: string, separator: _int64) : list<string>
 std.io  io_strings.static def split_lines(s: string) : list<string>
 std.io  io_strings.static def starts_with(s: string, prefix: string) : bool
 std.io  io_strings.static def to_lower(s: string) : string
@@ -5036,18 +5032,18 @@ std.io  mock_disk_hal.override def can_access(file_path: string, access: _int64)
 std.io  mock_disk_hal.override def create(file_path: string)
 std.io  mock_disk_hal.override def create_directory(file_path: string) : _int64
 std.io  mock_disk_hal.override def current_directory() : string
-std.io  mock_disk_hal.override def delete_directory(file_path: string) : decimal
-std.io  mock_disk_hal.override def delete_file(file_path: string) : decimal
-std.io  mock_disk_hal.override def disk_space(which: decimal) : decimal
+std.io  mock_disk_hal.override def delete_directory(file_path: string) : _int64
+std.io  mock_disk_hal.override def delete_file(file_path: string) : _int64
+std.io  mock_disk_hal.override def disk_space(which: _int64) : _int64
 std.io  mock_disk_hal.override def open(file_path: string, mode: string) : open_file?
 std.io  mock_disk_hal.override def read(file_path: string) : string?
-std.io  mock_disk_hal.override def rename(from_path: string, to_path: string) : decimal
+std.io  mock_disk_hal.override def rename(from_path: string, to_path: string) : _int64
 std.io  mock_disk_hal.override def set_modified_time(file_path: string, time: _int64) : _int64
 std.io  mock_disk_hal.override def set_permission(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64
-std.io  mock_disk_hal.override def size(file_path: string) : decimal
+std.io  mock_disk_hal.override def size(file_path: string) : _int64
 std.io  mock_disk_hal.override def time_of(file_path: string, which: _int64) : _int64
 std.io  mock_disk_hal.override def tree_files(dir_path: string) : string[]?
-std.io  mock_disk_hal.override def write(file_path: string, text: string) : decimal
+std.io  mock_disk_hal.override def write(file_path: string, text: string) : _int64
 std.io  mock_disk_stream_hal.mock_disk_stream_hal(files: mock_disk_hal, name: string, reads: bool, writes: bool, at_the_end: bool)
 std.io  mock_disk_stream_hal.override def at_end() : bool
 std.io  mock_disk_stream_hal.override def close()
@@ -5067,7 +5063,7 @@ std.io  path.static def clean(p: string) : string
 std.io  path.static def extension(p: string) : string
 std.io  path.static def file_name(p: string) : string
 std.io  path.static def is_absolute(p: string) : bool
-std.io  path.static def is_separator(ch: decimal) : bool
+std.io  path.static def is_separator(ch: _int64) : bool
 std.io  path.static def join(first: string, second: string) : string
 std.io  path.static def join(first: string, second: string, third: string) : string
 std.io  path.static def join_all(parts: list<string>) : string
@@ -5075,36 +5071,36 @@ std.io  path.static def normalize(p: string) : string
 std.io  path.static def parent(p: string) : string
 std.io  path.static def relative_to(p: string, start: string) : string
 std.io  path.static def root(p: string) : string
-std.io  path.static def separator() : decimal
+std.io  path.static def separator() : _int64
 std.io  path.static def split(p: string) : list<string>
 std.io  path.static def starts_with(p: string, ancestor: string) : bool
 std.io  path.static def stem(p: string) : string
 std.io  path.static def to_native(p: string) : string
 std.io  path.static def to_unix(p: string) : string
 std.io  path.static def with_extension(p: string, new_ext: string) : string
-std.io  string_text_reader.def column() : decimal
+std.io  string_text_reader.def column() : _int64
 std.io  string_text_reader.def is_closed() : bool
-std.io  string_text_reader.def length() : decimal
-std.io  string_text_reader.def line() : decimal
-std.io  string_text_reader.def peek_char_at(offset: decimal) : decimal
-std.io  string_text_reader.def position() : decimal
-std.io  string_text_reader.def read(length: decimal) : string
+std.io  string_text_reader.def length() : _int64
+std.io  string_text_reader.def line() : _int64
+std.io  string_text_reader.def peek_char_at(offset: _int64) : _int64
+std.io  string_text_reader.def position() : _int64
+std.io  string_text_reader.def read(length: _int64) : string
 std.io  string_text_reader.def read_lines() : list<string>
-std.io  string_text_reader.def remaining() : decimal
-std.io  string_text_reader.def seek(position: decimal)
-std.io  string_text_reader.def skip(length: decimal) : decimal
+std.io  string_text_reader.def remaining() : _int64
+std.io  string_text_reader.def seek(position: _int64)
+std.io  string_text_reader.def skip(length: _int64) : _int64
 std.io  string_text_reader.def unread() : bool
 std.io  string_text_reader.override def close()
 std.io  string_text_reader.override def get_elements() : string[]?
 std.io  string_text_reader.override def has_more() : bool
-std.io  string_text_reader.override def peek_char() : decimal
+std.io  string_text_reader.override def peek_char() : _int64
 std.io  string_text_reader.override def read_all() : string
-std.io  string_text_reader.override def read_char() : decimal
+std.io  string_text_reader.override def read_char() : _int64
 std.io  string_text_reader.override def read_line() : string?
 std.io  string_text_reader.string_text_reader(text: string)
 std.io  string_writer.def clear()
 std.io  string_writer.def is_closed() : bool
-std.io  string_writer.def length() : decimal
+std.io  string_writer.def length() : _int64
 std.io  string_writer.def new_line()
 std.io  string_writer.def write_int(value: decimal)
 std.io  string_writer.def write_number(value: decimal)
@@ -5112,31 +5108,31 @@ std.io  string_writer.override def close()
 std.io  string_writer.override def flush()
 std.io  string_writer.override def to_string() : string?
 std.io  string_writer.override def write(text: string)
-std.io  string_writer.override def write_char(ch: decimal)
+std.io  string_writer.override def write_char(ch: _int64)
 std.io  string_writer.override def write_line(text: string)
 std.io  string_writer.string_writer()
-std.io  string_writer.string_writer(capacity: decimal)
-std.io  temp_files.static def cleanup() : decimal
+std.io  string_writer.string_writer(capacity: _int64)
+std.io  temp_files.static def cleanup() : _int64
 std.io  temp_files.static def create_directory(prefix: string) : file
 std.io  temp_files.static def create_file(prefix: string, suffix: string) : file
 std.io  temp_files.static def create_file_in(dir: string, prefix: string, suffix: string) : file
 std.io  temp_files.static def directory() : string
 std.io  temp_files.static def new_path(prefix: string, suffix: string) : string
 std.io  temp_files.static def new_path_in(dir: string, prefix: string, suffix: string) : string
-std.io  temp_files.static def pending() : decimal
+std.io  temp_files.static def pending() : _int64
 std.io  temp_files.static def set_directory(path: string)
 std.io  text_reader.def close()
 std.io  text_reader.def has_more() : bool
-std.io  text_reader.def peek_char() : decimal
+std.io  text_reader.def peek_char() : _int64
 std.io  text_reader.def read_all() : string
-std.io  text_reader.def read_char() : decimal
+std.io  text_reader.def read_char() : _int64
 std.io  text_reader.def read_line() : string?
 std.io  text_writer.def close()
 std.io  text_writer.def flush()
 std.io  text_writer.def write(text: string)
-std.io  text_writer.def write_char(ch: decimal)
+std.io  text_writer.def write_char(ch: _int64)
 std.io  text_writer.def write_line(text: string)
-std.io  thread.override def hash() : int
+std.io  thread.override def hash_code() : _int64
 std.io  thread.public def get_exception_handler() := error_handler
 std.io  thread.public def get_exit_code() : int = exit_code
 std.io  thread.public def get_id() : int = id
@@ -5162,17 +5158,17 @@ std.io  thread.public def suspend() : thread_result
 std.io  thread.public def unsuspend() : thread_result
 std.io  thread.public def unsuspend_and_wait() : thread_result
 std.io  thread.public static def current() := vm.current_thread()
-std.io  thread.public static def exit(code : decimal)
+std.io  thread.public static def exit(code : _int64)
 std.io  thread.public static def sleep(mills_time : decimal)
-std.io  thread.public static def sleep_micros(micros : decimal)
+std.io  thread.public static def sleep_micros(micros : _int64)
 std.io  thread.public static def yield() := vm.thread_yield()
-std.io  thread.public thread(name : string, daemon: decimal, main: (object[])(int))
-std.io  thread.public thread(name : string, daemon: decimal, main: (object[])(int), stack_size : decimal)
-std.io  thread.public thread(name : string, daemon: decimal, main: (object[])(int), stack_size : decimal, group : thread_group)
+std.io  thread.public thread(name : string, daemon: _int64, main: (object[])(int))
+std.io  thread.public thread(name : string, daemon: _int64, main: (object[])(int), stack_size : _int64)
+std.io  thread.public thread(name : string, daemon: _int64, main: (object[])(int), stack_size : _int64, group : thread_group)
 std.io  thread.public thread(name : string, main: (object[])(int))
 std.io  thread.public thread(name : string, main: (object[])(int), group : thread_group)
-std.io  thread.public thread(name : string, main: (object[])(int), stack_size : decimal)
-std.io  thread.public thread(name : string, main: (object[])(int), stack_size : decimal, group : thread_group)
+std.io  thread.public thread(name : string, main: (object[])(int), stack_size : _int64)
+std.io  thread.public thread(name : string, main: (object[])(int), stack_size : _int64, group : thread_group)
 std.io  thread_group.def add(t : thread)
 std.io  thread_group.def at(id : int) := handles.at(id)
 std.io  thread_group.def find(find_func: (thread)(bool)) : thread?
@@ -5187,61 +5183,61 @@ std.io  thread_group.override def get_elements() : thread[]
 std.io  thread_group.public thread_group(name : string)
 std.io  thread_group.public thread_group(name : string, priority : thread_priority)
 std.io  uncaught_exception_handler.def uncaught_exception(err: throwable)
-std.io.console  ansi.black : decimal
-std.io.console  ansi.blue : decimal
-std.io.console  ansi.bold : decimal
-std.io.console  ansi.bright_black : decimal
-std.io.console  ansi.bright_blue : decimal
-std.io.console  ansi.bright_cyan : decimal
-std.io.console  ansi.bright_green : decimal
-std.io.console  ansi.bright_magenta : decimal
-std.io.console  ansi.bright_red : decimal
-std.io.console  ansi.bright_white : decimal
-std.io.console  ansi.bright_yellow : decimal
-std.io.console  ansi.cyan : decimal
-std.io.console  ansi.dim : decimal
-std.io.console  ansi.green : decimal
-std.io.console  ansi.inverse : decimal
-std.io.console  ansi.italic : decimal
-std.io.console  ansi.magenta : decimal
-std.io.console  ansi.red : decimal
-std.io.console  ansi.static def background(color: decimal) : string
+std.io.console  ansi.black : _int64
+std.io.console  ansi.blue : _int64
+std.io.console  ansi.bold : _int64
+std.io.console  ansi.bright_black : _int64
+std.io.console  ansi.bright_blue : _int64
+std.io.console  ansi.bright_cyan : _int64
+std.io.console  ansi.bright_green : _int64
+std.io.console  ansi.bright_magenta : _int64
+std.io.console  ansi.bright_red : _int64
+std.io.console  ansi.bright_white : _int64
+std.io.console  ansi.bright_yellow : _int64
+std.io.console  ansi.cyan : _int64
+std.io.console  ansi.dim : _int64
+std.io.console  ansi.green : _int64
+std.io.console  ansi.inverse : _int64
+std.io.console  ansi.italic : _int64
+std.io.console  ansi.magenta : _int64
+std.io.console  ansi.red : _int64
+std.io.console  ansi.static def background(color: _int64) : string
 std.io.console  ansi.static def clear_line() : string
 std.io.console  ansi.static def clear_screen() : string
-std.io.console  ansi.static def colored(text: string, color: decimal) : string
-std.io.console  ansi.static def colored(text: string, color: decimal, back: decimal) : string
+std.io.console  ansi.static def colored(text: string, color: _int64) : string
+std.io.console  ansi.static def colored(text: string, color: _int64, back: _int64) : string
 std.io.console  ansi.static def cursor_visible(visible: bool) : string
-std.io.console  ansi.static def foreground(color: decimal) : string
+std.io.console  ansi.static def foreground(color: _int64) : string
 std.io.console  ansi.static def is_enabled() : bool
-std.io.console  ansi.static def move_to(row: decimal, column: decimal) : string
+std.io.console  ansi.static def move_to(row: _int64, column: _int64) : string
 std.io.console  ansi.static def reset() : string
 std.io.console  ansi.static def set_enabled(on: bool)
 std.io.console  ansi.static def strip(text: string) : string
-std.io.console  ansi.static def style(which: decimal) : string
-std.io.console  ansi.static def styled(text: string, which: decimal) : string
-std.io.console  ansi.underline : decimal
-std.io.console  ansi.white : decimal
-std.io.console  ansi.yellow : decimal
+std.io.console  ansi.static def style(which: _int64) : string
+std.io.console  ansi.static def styled(text: string, which: _int64) : string
+std.io.console  ansi.underline : _int64
+std.io.console  ansi.white : _int64
+std.io.console  ansi.yellow : _int64
 std.io.console  class ansi
 std.io.console  class console
 std.io.console  class console_line_end
-std.io.console  console.static def choose(message: string, choices: list<string>) : decimal
+std.io.console  console.static def choose(message: string, choices: list<string>) : _int64
 std.io.console  console.static def clear()
 std.io.console  console.static def clear_line()
 std.io.console  console.static def confirm(message: string) : bool
-std.io.console  console.static def move_cursor(row: decimal, column: decimal)
-std.io.console  console.static def new_lines(count: decimal)
+std.io.console  console.static def move_cursor(row: _int64, column: _int64)
+std.io.console  console.static def new_lines(count: _int64)
 std.io.console  console.static def pause(message: string)
 std.io.console  console.static def print_bool(value: bool)
-std.io.console  console.static def print_char(ch: decimal)
-std.io.console  console.static def print_colored(text: string, color: decimal)
+std.io.console  console.static def print_char(ch: _int64)
+std.io.console  console.static def print_colored(text: string, color: _int64)
 std.io.console  console.static def print_fixed(value: decimal, decimals: decimal)
 std.io.console  console.static def print_int(value: decimal)
 std.io.console  console.static def print_line(text: string)
 std.io.console  console.static def print_number(value: decimal)
-std.io.console  console.static def print_styled(text: string, style: decimal)
+std.io.console  console.static def print_styled(text: string, style: _int64)
 std.io.console  console.static def print_text(text: string)
-std.io.console  console.static def println_colored(text: string, color: decimal)
+std.io.console  console.static def println_colored(text: string, color: _int64)
 std.io.console  console.static def println_int(value: decimal)
 std.io.console  console.static def println_number(value: decimal)
 std.io.console  console.static def prompt(message: string) : string
@@ -5304,6 +5300,8 @@ std.io.coroutines  class dispatchers
 std.io.coroutines  class global_scope
 std.io.coroutines  class job
 std.io.coroutines  class pool_dispatcher
+std.io.coroutines  class test_delay
+std.io.coroutines  class test_delays
 std.io.coroutines  class thread_dispatcher
 std.io.coroutines  class timeout_cancellation_exception
 std.io.coroutines  class timeout_timer
@@ -5311,13 +5309,16 @@ std.io.coroutines  class unconfined_dispatcher
 std.io.coroutines  coroutine_body.def run_body()
 std.io.coroutines  coroutine_dispatcher.def select_thread() : thread?
 std.io.coroutines  coroutine_exception_handler.def handle_exception(failed: job, error: throwable)
-std.io.coroutines  coroutine_exceptions.static def count() : decimal
+std.io.coroutines  coroutine_exceptions.static def count() : _int64
 std.io.coroutines  coroutine_exceptions.static def handler_entry(args: object[]) : int
+std.io.coroutines  coroutine_exceptions.static def held_so_far() : list<throwable>
+std.io.coroutines  coroutine_exceptions.static def hold()
+std.io.coroutines  coroutine_exceptions.static def release() : list<throwable>
 std.io.coroutines  coroutine_exceptions.static def report(failed: job, error: throwable)
 std.io.coroutines  coroutine_exceptions.static def set_handler(new_handler: coroutine_exception_handler?)
 std.io.coroutines  coroutine_scope.coroutine_scope()
 std.io.coroutines  coroutine_scope.coroutine_scope(where: coroutine_dispatcher)
-std.io.coroutines  coroutine_scope.def active_count() : decimal
+std.io.coroutines  coroutine_scope.def active_count() : _int64
 std.io.coroutines  coroutine_scope.def cancel()
 std.io.coroutines  coroutine_scope.def cancel_and_join()
 std.io.coroutines  coroutine_scope.def cancel_children()
@@ -5330,9 +5331,9 @@ std.io.coroutines  coroutine_scope.def launch(state: object?, block: (object)())
 std.io.coroutines  coroutine_scope.def launch(task: coroutine_body) : job
 std.io.coroutines  coroutine_scope.static def supervisor() : coroutine_scope
 std.io.coroutines  coroutine_scope.static def supervisor(where: coroutine_dispatcher) : coroutine_scope
-std.io.coroutines  def await_waiter(w: waiter, ms: decimal) : decimal
+std.io.coroutines  def await_waiter(w: waiter, ms: decimal) : _int64
 std.io.coroutines  def check_scope_nesting(bit: decimal, name: string)
-std.io.coroutines  def close_scope(scope_job: job, error: throwable?, cancellation: decimal)
+std.io.coroutines  def close_scope(scope_job: job, error: throwable?, cancellation: _int64)
 std.io.coroutines  def coroutine_scope(block: ()())
 std.io.coroutines  def current_job() : job?
 std.io.coroutines  def delay(ms: decimal)
@@ -5347,7 +5348,7 @@ std.io.coroutines  def launch_on(where: coroutine_dispatcher, block: ()()) : job
 std.io.coroutines  def launch_on(where: coroutine_dispatcher, state: object?, block: (object)()) : job
 std.io.coroutines  def launch_on(where: coroutine_dispatcher, task: coroutine_body) : job
 std.io.coroutines  def mark_scope(bit: decimal)
-std.io.coroutines  def open_scope(supervising: decimal) : job
+std.io.coroutines  def open_scope(supervising: _int64) : job
 std.io.coroutines  def run_blocking(block: ()())
 std.io.coroutines  def set_current_job(j: job?)
 std.io.coroutines  def start_coroutine(coroutine: job, owner: job?, where: coroutine_dispatcher?) : job
@@ -5371,12 +5372,12 @@ std.io.coroutines  dispatchers.static def current_thread() : coroutine_dispatche
 std.io.coroutines  dispatchers.static def default_pool() : coroutine_dispatcher
 std.io.coroutines  dispatchers.static def io() : coroutine_dispatcher
 std.io.coroutines  dispatchers.static def on_thread(target: thread) : coroutine_dispatcher
-std.io.coroutines  dispatchers.static def set_parallelism(threads: decimal) : bool
+std.io.coroutines  dispatchers.static def set_parallelism(threads: _int64) : bool
 std.io.coroutines  dispatchers.static def shared_pool() : pool_dispatcher
 std.io.coroutines  dispatchers.static def single_thread(name: string) : thread_dispatcher
 std.io.coroutines  dispatchers.static def timers() : coroutine_dispatcher
 std.io.coroutines  dispatchers.static def unconfined() : coroutine_dispatcher
-std.io.coroutines  global_scope.static def active_count() : decimal
+std.io.coroutines  global_scope.static def active_count() : _int64
 std.io.coroutines  global_scope.static def launch(block: ()()) : job
 std.io.coroutines  global_scope.static def launch(state: object?, block: (object)()) : job
 std.io.coroutines  global_scope.static def launch(task: coroutine_body) : job
@@ -5386,21 +5387,21 @@ std.io.coroutines  interface coroutine_body
 std.io.coroutines  interface coroutine_dispatcher
 std.io.coroutines  interface coroutine_exception_handler
 std.io.coroutines  interface holding_dispatcher
-std.io.coroutines  job.ACTIVE : decimal
-std.io.coroutines  job.CANCELLED : decimal
-std.io.coroutines  job.CANCELLING : decimal
-std.io.coroutines  job.COMPLETED : decimal
-std.io.coroutines  job.COMPLETING : decimal
+std.io.coroutines  job.ACTIVE : _int64
+std.io.coroutines  job.CANCELLED : _int64
+std.io.coroutines  job.CANCELLING : _int64
+std.io.coroutines  job.COMPLETED : _int64
+std.io.coroutines  job.COMPLETING : _int64
 std.io.coroutines  job.def cancel()
 std.io.coroutines  job.def cancel(reason: string)
 std.io.coroutines  job.def cancel_and_join()
 std.io.coroutines  job.def cancel_children()
-std.io.coroutines  job.def child_count() : decimal
+std.io.coroutines  job.def child_count() : _int64
 std.io.coroutines  job.def children() : job[]
 std.io.coroutines  job.def complete() : bool
 std.io.coroutines  job.def get_failure() : throwable?
 std.io.coroutines  job.def get_parent() : job?
-std.io.coroutines  job.def get_state() : decimal
+std.io.coroutines  job.def get_state() : _int64
 std.io.coroutines  job.def invoke_on_completion(handler: (job)())
 std.io.coroutines  job.def is_active() : bool
 std.io.coroutines  job.def is_cancelled() : bool
@@ -5412,12 +5413,22 @@ std.io.coroutines  job.job(block: ()())
 std.io.coroutines  job.job(state: object?, block: (object)())
 std.io.coroutines  job.job(task: coroutine_body)
 std.io.coroutines  job.override def run_body()
-std.io.coroutines  pool_dispatcher.def get_parallelism() : decimal
+std.io.coroutines  pool_dispatcher.def get_parallelism() : _int64
 std.io.coroutines  pool_dispatcher.def is_started() : bool
-std.io.coroutines  pool_dispatcher.def set_parallelism(threads: decimal) : bool
+std.io.coroutines  pool_dispatcher.def set_parallelism(threads: _int64) : bool
 std.io.coroutines  pool_dispatcher.override def select_thread() : thread?
-std.io.coroutines  pool_dispatcher.pool_dispatcher(threads: decimal)
+std.io.coroutines  pool_dispatcher.pool_dispatcher(threads: _int64)
 std.io.coroutines  pool_dispatcher.static def keep_alive(args: object[]) : int
+std.io.coroutines  test_delay.asked : decimal
+std.io.coroutines  test_delay.sleeper : waiter
+std.io.coroutines  test_delay.test_delay(sleeper: waiter, wanted: _int64, asked: decimal)
+std.io.coroutines  test_delay.wanted : _int64
+std.io.coroutines  test_delays.PATIENCE : _int64
+std.io.coroutines  test_delays.override def time_moved(now_nanos: _int64)
+std.io.coroutines  test_delays.static def clock() : mock_time_hal?
+std.io.coroutines  test_delays.static def count() : _int64
+std.io.coroutines  test_delays.static def let_go()
+std.io.coroutines  test_delays.static def wait(clock: mock_time_hal, ms: decimal) : _int64
 std.io.coroutines  thread_dispatcher.def close()
 std.io.coroutines  thread_dispatcher.def get_thread() : thread
 std.io.coroutines  thread_dispatcher.def is_closed() : bool
@@ -5431,11 +5442,11 @@ std.io.coroutines  timeout_timer.timeout_timer(target: job, limit: decimal, erro
 std.io.coroutines  unconfined_dispatcher.override def select_thread() : thread?
 std.io.coroutines  unconfined_dispatcher.unconfined_dispatcher()
 std.io.coroutines.channels  channel.channel()
-std.io.coroutines.channels  channel.channel(capacity: decimal)
-std.io.coroutines.channels  channel.def get_capacity() : decimal
+std.io.coroutines.channels  channel.channel(capacity: _int64)
+std.io.coroutines.channels  channel.def get_capacity() : _int64
 std.io.coroutines.channels  channel.def is_cancelled() : bool
 std.io.coroutines.channels  channel.def is_empty() : bool
-std.io.coroutines.channels  channel.def size() : decimal
+std.io.coroutines.channels  channel.def size() : _int64
 std.io.coroutines.channels  channel.def to_list() : list<t>
 std.io.coroutines.channels  channel.override def cancel()
 std.io.coroutines.channels  channel.override def close()
@@ -5447,10 +5458,10 @@ std.io.coroutines.channels  channel.override def receive_or_null() : t?
 std.io.coroutines.channels  channel.override def send(value: t)
 std.io.coroutines.channels  channel.override def try_receive() : t?
 std.io.coroutines.channels  channel.override def try_send(value: t) : bool
-std.io.coroutines.channels  channels.BUFFERED : decimal
-std.io.coroutines.channels  channels.CONFLATED : decimal
-std.io.coroutines.channels  channels.RENDEZVOUS : decimal
-std.io.coroutines.channels  channels.UNLIMITED : decimal
+std.io.coroutines.channels  channels.BUFFERED : _int64
+std.io.coroutines.channels  channels.CONFLATED : _int64
+std.io.coroutines.channels  channels.RENDEZVOUS : _int64
+std.io.coroutines.channels  channels.UNLIMITED : _int64
 std.io.coroutines.channels  class channel<t>
 std.io.coroutines.channels  class channels
 std.io.coroutines.channels  class closed_channel_exception
@@ -5460,8 +5471,8 @@ std.io.coroutines.channels  interface receive_channel<t>
 std.io.coroutines.channels  interface send_channel<t>
 std.io.coroutines.channels  produce.override def run_body()
 std.io.coroutines.channels  produce.static def start(block: (send_channel<t>)()) : receive_channel<t>
-std.io.coroutines.channels  produce.static def start(capacity: decimal, block: (send_channel<t>)()) : receive_channel<t>
-std.io.coroutines.channels  produce.static def start(capacity: decimal, state: object, block: (send_channel<t>, object)()) : receive_channel<t>
+std.io.coroutines.channels  produce.static def start(capacity: _int64, block: (send_channel<t>)()) : receive_channel<t>
+std.io.coroutines.channels  produce.static def start(capacity: _int64, state: object, block: (send_channel<t>, object)()) : receive_channel<t>
 std.io.coroutines.channels  receive_channel.def cancel()
 std.io.coroutines.channels  receive_channel.def for_each(action: (t)())
 std.io.coroutines.channels  receive_channel.def is_closed_for_receive() : bool
@@ -5479,17 +5490,17 @@ std.io.coroutines.sync  mutex.def holds_lock() : bool
 std.io.coroutines.sync  mutex.def is_locked() : bool
 std.io.coroutines.sync  mutex.def release()
 std.io.coroutines.sync  mutex.def try_acquire() : bool
-std.io.coroutines.sync  mutex.def waiting_count() : decimal
+std.io.coroutines.sync  mutex.def waiting_count() : _int64
 std.io.coroutines.sync  mutex.def with_lock(block: ()())
 std.io.coroutines.sync  mutex.mutex()
 std.io.coroutines.sync  semaphore.def acquire()
 std.io.coroutines.sync  semaphore.def acquire_for(ms: decimal) : bool
-std.io.coroutines.sync  semaphore.def available_permits() : decimal
+std.io.coroutines.sync  semaphore.def available_permits() : _int64
 std.io.coroutines.sync  semaphore.def release()
 std.io.coroutines.sync  semaphore.def try_acquire() : bool
-std.io.coroutines.sync  semaphore.def waiting_count() : decimal
+std.io.coroutines.sync  semaphore.def waiting_count() : _int64
 std.io.coroutines.sync  semaphore.def with_permit(block: ()())
-std.io.coroutines.sync  semaphore.semaphore(permits: decimal)
+std.io.coroutines.sync  semaphore.semaphore(permits: _int64)
 std.io.fiber  class fiber
 std.io.fiber  class lock_stripes
 std.io.fiber  class wait_queue
@@ -5509,10 +5520,10 @@ std.io.fiber  fiber.def start(args: object[]?)
 std.io.fiber  fiber.def suspend() : int
 std.io.fiber  fiber.def unbind() : int
 std.io.fiber  fiber.def unsuspend() : int
-std.io.fiber  fiber.exit_val : decimal
+std.io.fiber  fiber.exit_val : _int64
 std.io.fiber  fiber.fiber(name : string, main : (object[])(int))
 std.io.fiber  fiber.fiber(name : string, t: thread, main : (object[])(int))
-std.io.fiber  fiber.id : decimal
+std.io.fiber  fiber.id : _int64
 std.io.fiber  fiber.main : (object[])(int)
 std.io.fiber  fiber.name : string
 std.io.fiber  fiber.static def current() : fiber
@@ -5524,41 +5535,41 @@ std.io.fiber  wait_queue.def clear()
 std.io.fiber  wait_queue.def is_empty() : bool
 std.io.fiber  wait_queue.def peek() : waiter?
 std.io.fiber  wait_queue.def pop() : waiter?
-std.io.fiber  wait_queue.def pop_waiting(new_state: decimal) : waiter?
-std.io.fiber  wait_queue.def pop_waiting_with(new_state: decimal, value: object?) : waiter?
+std.io.fiber  wait_queue.def pop_waiting(new_state: _int64) : waiter?
+std.io.fiber  wait_queue.def pop_waiting_with(new_state: _int64, value: object?) : waiter?
 std.io.fiber  wait_queue.def remove(w: waiter)
-std.io.fiber  wait_queue.def size() : decimal
+std.io.fiber  wait_queue.def size() : _int64
 std.io.fiber  wait_queue.wait_queue()
-std.io.fiber  waiter.CANCELLED : decimal
-std.io.fiber  waiter.CLOSED : decimal
-std.io.fiber  waiter.RESUMED : decimal
-std.io.fiber  waiter.TIMED_OUT : decimal
-std.io.fiber  waiter.WAITING : decimal
-std.io.fiber  waiter.def abandon(new_state: decimal) : bool
+std.io.fiber  waiter.CANCELLED : _int64
+std.io.fiber  waiter.CLOSED : _int64
+std.io.fiber  waiter.RESUMED : _int64
+std.io.fiber  waiter.TIMED_OUT : _int64
+std.io.fiber  waiter.WAITING : _int64
+std.io.fiber  waiter.def abandon(new_state: _int64) : bool
 std.io.fiber  waiter.def is_waiting() : bool
 std.io.fiber  waiter.def park()
 std.io.fiber  waiter.def park_for(ms: decimal)
-std.io.fiber  waiter.def resume(new_state: decimal) : bool
-std.io.fiber  waiter.def resume_with(new_state: decimal, value: object?) : bool
+std.io.fiber  waiter.def resume(new_state: _int64) : bool
+std.io.fiber  waiter.def resume_with(new_state: _int64, value: object?) : bool
 std.io.fiber  waiter.def unpark()
-std.io.fiber  waiter.done : decimal
+std.io.fiber  waiter.done : _int64
 std.io.fiber  waiter.fib : fiber?
 std.io.fiber  waiter.guard : object?
 std.io.fiber  waiter.item : object?
 std.io.fiber  waiter.next : waiter?
-std.io.fiber  waiter.polling : decimal
+std.io.fiber  waiter.polling : _int64
 std.io.fiber  waiter.prev : waiter?
 std.io.fiber  waiter.queue : wait_queue?
-std.io.fiber  waiter.self_claimed : decimal
-std.io.fiber  waiter.state : decimal
+std.io.fiber  waiter.self_claimed : _int64
+std.io.fiber  waiter.state : _int64
 std.io.fiber  waiter.static def now_millis() : decimal
 std.io.fiber  waiter.static def sleep_raw(ms: decimal)
 std.io.fiber  waiter.static def yield_fiber()
 std.io.fiber  waiter.static def yield_os_thread()
-std.io.fiber  waiter.tag : decimal
-std.io.fiber  waiter.unparked : decimal
+std.io.fiber  waiter.tag : _int64
+std.io.fiber  waiter.unparked : _int64
 std.io.fiber  waiter.waiter(guard: object)
-std.io.fiber  waiter.wake : decimal
+std.io.fiber  waiter.wake : _int64
 std.math  big_integer.big_integer(other: big_integer)
 std.math  big_integer.big_integer(text: string)
 std.math  big_integer.def abs(): big_integer
@@ -5596,7 +5607,7 @@ std.math  big_integer.def sign(): decimal
 std.math  big_integer.def sqrt(): big_integer
 std.math  big_integer.def to_var(): decimal
 std.math  big_integer.def to_var_exact(): decimal
-std.math  big_integer.override def hash(): int
+std.math  big_integer.override def hash_code() : _int64
 std.math  big_integer.override def to_string(): string?
 std.math  big_integer.static def factorial(n: decimal): big_integer
 std.math  big_integer.static def fibonacci(n: decimal): big_integer
@@ -5642,7 +5653,7 @@ std.math  circle.def operator==(other: circle): bool
 std.math  circle.def point_at(radians: decimal): vector2
 std.math  circle.def scaled(factor: decimal): circle
 std.math  circle.def translated(dx: decimal, dy: decimal): circle
-std.math  circle.override def hash(): int
+std.math  circle.override def hash_code() : _int64
 std.math  circle.override def to_string(): string?
 std.math  circle.radius : decimal
 std.math  circle.x : decimal
@@ -5684,7 +5695,7 @@ std.math  complex.def pow(exponent: decimal): complex
 std.math  complex.def reciprocal(): complex
 std.math  complex.def sqrt(): complex
 std.math  complex.im : decimal
-std.math  complex.override def hash(): int
+std.math  complex.override def hash_code() : _int64
 std.math  complex.override def to_string(): string?
 std.math  complex.re : decimal
 std.math  complex.static def from_polar(magnitude: decimal, phase: decimal): complex
@@ -5845,22 +5856,22 @@ std.math  fraction.denominator : decimal
 std.math  fraction.fraction(numerator: decimal, denominator: decimal)
 std.math  fraction.fraction(other: fraction)
 std.math  fraction.numerator : decimal
-std.math  fraction.override def hash(): int
+std.math  fraction.override def hash_code() : _int64
 std.math  fraction.override def to_string(): string?
 std.math  fraction.static def from_decimal(value: decimal, max_denominator: decimal): fraction
 std.math  fraction.static def of(whole: decimal): fraction
 std.math  fraction.static def one(): fraction
 std.math  fraction.static def parse(text: string): fraction
 std.math  fraction.static def zero(): fraction
-std.math  matrix.columns : decimal
+std.math  matrix.columns : _int64
 std.math  matrix.def approx_equals(other: matrix, tolerance: decimal): bool
-std.math  matrix.def at(row: decimal, column: decimal): decimal
-std.math  matrix.def column(column: decimal): decimal[]
+std.math  matrix.def at(row: _int64, column: _int64): decimal
+std.math  matrix.def column(column: _int64): decimal[]
 std.math  matrix.def determinant(): decimal
 std.math  matrix.def fill(value: decimal)
 std.math  matrix.def inverse(): matrix
 std.math  matrix.def is_square(): bool
-std.math  matrix.def minor(row: decimal, column: decimal): matrix
+std.math  matrix.def minor(row: _int64, column: _int64): matrix
 std.math  matrix.def multiply_vector(vector: decimal[]): decimal[]
 std.math  matrix.def operator!=(other: matrix): bool
 std.math  matrix.def operator*(factor: decimal): matrix
@@ -5869,9 +5880,9 @@ std.math  matrix.def operator+(other: matrix): matrix
 std.math  matrix.def operator-(): matrix
 std.math  matrix.def operator-(other: matrix): matrix
 std.math  matrix.def operator==(other: matrix): bool
-std.math  matrix.def power(exponent: decimal): matrix
-std.math  matrix.def put(row: decimal, column: decimal, value: decimal)
-std.math  matrix.def row(row: decimal): decimal[]
+std.math  matrix.def power(exponent: _int64): matrix
+std.math  matrix.def put(row: _int64, column: _int64, value: decimal)
+std.math  matrix.def row(row: _int64): decimal[]
 std.math  matrix.def same_size(other: matrix): bool
 std.math  matrix.def size_text(): string
 std.math  matrix.def solve(right_side: decimal[]): decimal[]
@@ -5879,13 +5890,13 @@ std.math  matrix.def to_array(): decimal[]
 std.math  matrix.def trace(): decimal
 std.math  matrix.def transpose(): matrix
 std.math  matrix.matrix(other: matrix)
-std.math  matrix.matrix(rows: decimal, columns: decimal)
-std.math  matrix.matrix(rows: decimal, columns: decimal, values: decimal[])
+std.math  matrix.matrix(rows: _int64, columns: _int64)
+std.math  matrix.matrix(rows: _int64, columns: _int64, values: decimal[])
 std.math  matrix.override def to_string(): string?
-std.math  matrix.rows : decimal
+std.math  matrix.rows : _int64
 std.math  matrix.static def diagonal(values: decimal[]): matrix
-std.math  matrix.static def filled(rows: decimal, columns: decimal, value: decimal): matrix
-std.math  matrix.static def identity(n: decimal): matrix
+std.math  matrix.static def filled(rows: _int64, columns: _int64, value: decimal): matrix
+std.math  matrix.static def identity(n: _int64): matrix
 std.math  public def is_infinite(v: decimal): bool
 std.math  public def is_nan(v: decimal): bool
 std.math  rect.def area(): decimal
@@ -5910,7 +5921,7 @@ std.math  rect.def right(): decimal
 std.math  rect.def translated(dx: decimal, dy: decimal): rect
 std.math  rect.def union_with(other: rect): rect
 std.math  rect.height : decimal
-std.math  rect.override def hash(): int
+std.math  rect.override def hash_code() : _int64
 std.math  rect.override def to_string(): string?
 std.math  rect.rect(other: rect)
 std.math  rect.rect(x: decimal, y: decimal, width: decimal, height: decimal)
@@ -5968,7 +5979,7 @@ std.math  vector2.def reflect(normal: vector2): vector2
 std.math  vector2.def rotated(radians: decimal): vector2
 std.math  vector2.def scaled_by(other: vector2): vector2
 std.math  vector2.def to_array(): decimal[]
-std.math  vector2.override def hash(): int
+std.math  vector2.override def hash_code() : _int64
 std.math  vector2.override def to_string(): string?
 std.math  vector2.static def from_angle(radians: decimal, length: decimal): vector2
 std.math  vector2.static def one(): vector2
@@ -6007,7 +6018,7 @@ std.math  vector3.def reflect(normal: vector3): vector3
 std.math  vector3.def scaled_by(other: vector3): vector3
 std.math  vector3.def to_array(): decimal[]
 std.math  vector3.def to_vector2(): vector2
-std.math  vector3.override def hash(): int
+std.math  vector3.override def hash_code() : _int64
 std.math  vector3.override def to_string(): string?
 std.math  vector3.static def one(): vector3
 std.math  vector3.static def unit_x(): vector3
@@ -7130,13 +7141,14 @@ std.testing  class test_failure
 std.testing  class test_run
 std.testing  class test_skipped
 std.testing  class text_check
-std.testing  def after_each(step: ()())
+std.testing  class value_check
 std.testing  def any_number() : decimal
 std.testing  def any_text() : string
-std.testing  def before_each(step: ()())
 std.testing  def expect(condition: bool)
 std.testing  def expect(condition: bool, what: string)
+std.testing  def expect(value: _int8[]) : text_check
 std.testing  def expect(value: decimal) : number_check
+std.testing  def expect(value: object?) : value_check
 std.testing  def expect(value: string) : text_check
 std.testing  def expect_compared(left: _int64, right: _int64, operation: _int64)
 std.testing  def expect_compared(left: _uint64, right: _uint64, operation: _int64)
@@ -7151,8 +7163,6 @@ std.testing  def expect_same(first: object?, second: object?)
 std.testing  def expect_throws<e>(body: ()())
 std.testing  def expect_true(condition: bool)
 std.testing  def fail_test(why: string)
-std.testing  def finish_tests()
-std.testing  def finish_tests(name: string)
 std.testing  def given(block: ()()) : stubbing
 std.testing  def mocked<t>(subject: object) : t
 std.testing  def mocked<t>(subject: object, field: string) : t
@@ -7162,9 +7172,7 @@ std.testing  def note(what: string, value: decimal)
 std.testing  def note(what: string, value: string)
 std.testing  def note(words: string)
 std.testing  def provide<t>(make: ()(t))
-std.testing  def show_only_failures()
 std.testing  def skip_test(why: string)
-std.testing  def test(name: string, body: ()())
 std.testing  def test_environment() : mock_environment_hal
 std.testing  def test_files() : mock_disk_hal
 std.testing  def test_network() : mock_network_hal
@@ -7177,11 +7185,11 @@ std.testing  def test_random(values: decimal[]) : mock_random_hal
 std.testing  def test_signals() : mock_signal_hal
 std.testing  def test_time() : mock_time_hal
 std.testing  def test_time(millis: decimal) : mock_time_hal
-std.testing  def tests(name: string, body: ()())
 std.testing  def verify(block: ()()) : call_check
 std.testing  def verify(on: mock, function: string) : call_check
 std.testing  def verify_nothing_else(stand_in: object)
 std.testing  def verify_order(block: ()()) : call_order
+std.testing  def wait_for_delays(count: _int64)
 std.testing  interface mock_holder
 std.testing  mock.def add_stub(stub: mock_stub)
 std.testing  mock.def answer(function: string) : object
@@ -7291,16 +7299,26 @@ std.testing  subject_parts.static def of(subject: object) : subject_parts?
 std.testing  subject_parts.static def take(field: string, asker: object) : object?
 std.testing  test_failure.test_failure(message: string) -> base(message)
 std.testing  test_run.static def add_after(step: ()())
+std.testing  test_run.static def add_after_all(step: ()())
 std.testing  test_run.static def add_before(step: ()())
+std.testing  test_run.static def add_before_all(step: ()())
 std.testing  test_run.static def add_note(words: string)
+std.testing  test_run.static def at_end_of_test(step: ()())
+std.testing  test_run.static def close()
 std.testing  test_run.static def count() : _int64
+std.testing  test_run.static def failure_so_far() : string
+std.testing  test_run.static def finish(name: string)
 std.testing  test_run.static def group(name: string, body: ()())
+std.testing  test_run.static def group(name: string, file: string, line: _int64, body: ()())
 std.testing  test_run.static def in_a_test() : bool
+std.testing  test_run.static def lines(body: ()())
 std.testing  test_run.static def one(name: string, body: ()())
-std.testing  test_run.static def only_failures()
+std.testing  test_run.static def one(name: string, file: string, line: _int64, body: ()())
 std.testing  test_run.static def only_in_tests(written: string)
+std.testing  test_run.static def open(name: string, file: string, line: _int64)
 std.testing  test_run.static def skipped_count() : _int64
-std.testing  test_run.static def summary() : _int64
+std.testing  test_run.static def start()
+std.testing  test_run.static def test_name() : string
 std.testing  test_skipped.test_skipped(why: string) -> base(why)
 std.testing  text_check.def named(what: string) : text_check
 std.testing  text_check.def should_be(wanted: string)
@@ -7310,6 +7328,10 @@ std.testing  text_check.def should_not_be(unwanted: string)
 std.testing  text_check.def should_not_be_empty()
 std.testing  text_check.def should_start_with(piece: string)
 std.testing  text_check.text_check(actual: string)
+std.testing  value_check.def named(what: string) : value_check
+std.testing  value_check.def should_be(wanted: object?)
+std.testing  value_check.def should_not_be(unwanted: object?)
+std.testing  value_check.value_check(actual: object?)
 std.text  ascii.backslash : decimal
 std.text  ascii.backspace : decimal
 std.text  ascii.bell : decimal
@@ -7710,7 +7732,7 @@ std.time  date.def year(): decimal
 std.time  date.epoch : date
 std.time  date.max_year : decimal
 std.time  date.min_year : decimal
-std.time  date.override def hash(): int
+std.time  date.override def hash_code() : _int64
 std.time  date.override def to_string(): string?
 std.time  date.static def days_in_month(year: decimal, month_number: decimal): decimal
 std.time  date.static def days_in_year(year: decimal): decimal
@@ -7779,7 +7801,7 @@ std.time  date_time.def with_date(day: date): date_time
 std.time  date_time.def with_time(at: time_of_day): date_time
 std.time  date_time.def write_to(w: time_text_writer)
 std.time  date_time.def year(): decimal
-std.time  date_time.override def hash(): int
+std.time  date_time.override def hash_code() : _int64
 std.time  date_time.override def to_string(): string?
 std.time  date_time.static def now(): date_time
 std.time  date_time.static def now(source: clock, offset: zone_offset): date_time
@@ -7939,7 +7961,7 @@ std.time  duration.def with_seconds(seconds: decimal): duration
 std.time  duration.nanos_per_micro : decimal
 std.time  duration.nanos_per_milli : decimal
 std.time  duration.nanos_per_second : decimal
-std.time  duration.override def hash(): int
+std.time  duration.override def hash_code() : _int64
 std.time  duration.override def to_string(): string?
 std.time  duration.seconds_per_day : decimal
 std.time  duration.seconds_per_hour : decimal
@@ -7984,7 +8006,7 @@ std.time  instant.def truncated_to_millis(): instant
 std.time  instant.def truncated_to_seconds(): instant
 std.time  instant.def until(other: instant): duration
 std.time  instant.epoch : instant
-std.time  instant.override def hash(): int
+std.time  instant.override def hash_code() : _int64
 std.time  instant.override def to_string(): string?
 std.time  instant.static def now(): instant
 std.time  instant.static def of_epoch_milli(epoch_milli: decimal): instant
@@ -8081,7 +8103,7 @@ std.time  offset_date_time.def until(other: offset_date_time): duration
 std.time  offset_date_time.def with_offset_same_instant(offset: zone_offset): offset_date_time
 std.time  offset_date_time.def with_offset_same_local(offset: zone_offset): offset_date_time
 std.time  offset_date_time.def year(): decimal
-std.time  offset_date_time.override def hash(): int
+std.time  offset_date_time.override def hash_code() : _int64
 std.time  offset_date_time.override def to_string(): string?
 std.time  offset_date_time.static def now(): offset_date_time
 std.time  offset_date_time.static def now(source: clock, offset: zone_offset): offset_date_time
@@ -8112,7 +8134,7 @@ std.time  period.def with_days(days: decimal): period
 std.time  period.def with_months(months: decimal): period
 std.time  period.def with_years(years: decimal): period
 std.time  period.def years(): decimal
-std.time  period.override def hash(): int
+std.time  period.override def hash_code() : _int64
 std.time  period.override def to_string(): string?
 std.time  period.static def between(start: date, end: date): period
 std.time  period.static def of(years: decimal, months: decimal, days: decimal): period
@@ -8221,7 +8243,7 @@ std.time  time_of_day.min : time_of_day
 std.time  time_of_day.nanos_per_day : decimal
 std.time  time_of_day.nanos_per_second : decimal
 std.time  time_of_day.noon : time_of_day
-std.time  time_of_day.override def hash(): int
+std.time  time_of_day.override def hash_code() : _int64
 std.time  time_of_day.override def to_string(): string?
 std.time  time_of_day.seconds_per_day : decimal
 std.time  time_of_day.static def now(): time_of_day
@@ -8233,34 +8255,34 @@ std.time  time_of_day.static def of_nano_of_day(nano_of_day: decimal): time_of_d
 std.time  time_of_day.static def of_second_of_day(second_of_day: decimal): time_of_day
 std.time  time_of_day.static def parse(text: string): time_of_day
 std.time  time_of_day.static def read_from(r: time_text_reader): time_of_day
-std.time  time_text_reader.def accept(ch: decimal): bool
-std.time  time_text_reader.def accept_ignore_case(ch: decimal): bool
-std.time  time_text_reader.def accept_word(words: string[]): decimal
+std.time  time_text_reader.def accept(ch: _int64): bool
+std.time  time_text_reader.def accept_ignore_case(ch: _int64): bool
+std.time  time_text_reader.def accept_word(words: string[]): _int64
 std.time  time_text_reader.def at_digit(): bool
 std.time  time_text_reader.def at_end(): bool
-std.time  time_text_reader.def count_digits(): decimal
-std.time  time_text_reader.def expect(ch: decimal)
+std.time  time_text_reader.def count_digits(): _int64
+std.time  time_text_reader.def expect(ch: _int64)
 std.time  time_text_reader.def expect_end()
 std.time  time_text_reader.def failure(reason: string): date_time_exception
-std.time  time_text_reader.def index(): decimal
-std.time  time_text_reader.def next(): decimal
-std.time  time_text_reader.def peek(): decimal
-std.time  time_text_reader.def peek_at(ahead: decimal): decimal
-std.time  time_text_reader.def read_digits(min_digits: decimal, max_digits: decimal): decimal
-std.time  time_text_reader.def read_fraction_as_nanos(min_digits: decimal, max_digits: decimal): decimal
-std.time  time_text_reader.def remaining(): decimal
-std.time  time_text_reader.def seek(new_position: decimal)
-std.time  time_text_reader.static def is_digit(ch: decimal): bool
-std.time  time_text_reader.static def is_letter(ch: decimal): bool
-std.time  time_text_reader.static def lower(ch: decimal): decimal
+std.time  time_text_reader.def index(): _int64
+std.time  time_text_reader.def next(): _int64
+std.time  time_text_reader.def peek(): _int64
+std.time  time_text_reader.def peek_at(ahead: _int64): _int64
+std.time  time_text_reader.def read_digits(min_digits: _int64, max_digits: _int64): _int64
+std.time  time_text_reader.def read_fraction_as_nanos(min_digits: _int64, max_digits: _int64): _int64
+std.time  time_text_reader.def remaining(): _int64
+std.time  time_text_reader.def seek(new_position: _int64)
+std.time  time_text_reader.static def is_digit(ch: _int64): bool
+std.time  time_text_reader.static def is_letter(ch: _int64): bool
+std.time  time_text_reader.static def lower(ch: _int64): _int64
 std.time  time_text_reader.time_text_reader(text: string, what: string)
 std.time  time_text_writer.def put(ch: _int8): time_text_writer
-std.time  time_text_writer.def put_fraction(nanos: decimal, fixed_digits: decimal): time_text_writer
-std.time  time_text_writer.def put_iso_fraction(nanos: decimal): time_text_writer
-std.time  time_text_writer.def put_number(n: decimal): time_text_writer
-std.time  time_text_writer.def put_padded(n: decimal, width: decimal): time_text_writer
+std.time  time_text_writer.def put_fraction(nanos: _int64, fixed_digits: _int64): time_text_writer
+std.time  time_text_writer.def put_iso_fraction(nanos: _int64): time_text_writer
+std.time  time_text_writer.def put_number(n: _int64): time_text_writer
+std.time  time_text_writer.def put_padded(n: _int64, width: _int64): time_text_writer
 std.time  time_text_writer.def put_text(s: string): time_text_writer
-std.time  time_text_writer.def size(): decimal
+std.time  time_text_writer.def size(): _int64
 std.time  time_text_writer.def text(): string
 std.time  zone_offset.def compare_to(other: zone_offset): decimal
 std.time  zone_offset.def hours(): decimal
@@ -8272,7 +8294,7 @@ std.time  zone_offset.def seconds(): decimal
 std.time  zone_offset.def total_seconds(): decimal
 std.time  zone_offset.def write_to(w: time_text_writer, with_colon: decimal, z_for_utc: decimal)
 std.time  zone_offset.max_seconds : decimal
-std.time  zone_offset.override def hash(): int
+std.time  zone_offset.override def hash_code() : _int64
 std.time  zone_offset.override def to_string(): string?
 std.time  zone_offset.static def of_hours(hours: decimal): zone_offset
 std.time  zone_offset.static def of_hours_minutes(hours: decimal, minutes: decimal): zone_offset
@@ -8282,26 +8304,26 @@ std.time  zone_offset.static def read_from(r: time_text_reader): zone_offset
 std.time  zone_offset.static def system_default(): zone_offset
 std.time  zone_offset.utc : zone_offset
 std.util  bit_flags.bit_flags()
-std.util  bit_flags.bit_flags(mask: decimal)
-std.util  bit_flags.def add(mask: decimal): bit_flags
-std.util  bit_flags.def assign(mask: decimal, enabled: bool): bit_flags
+std.util  bit_flags.bit_flags(mask: _int64)
+std.util  bit_flags.def add(mask: _int64): bit_flags
+std.util  bit_flags.def assign(mask: _int64, enabled: bool): bit_flags
 std.util  bit_flags.def clear(): bit_flags
 std.util  bit_flags.def copy_of(): bit_flags
-std.util  bit_flags.def count(): decimal
-std.util  bit_flags.def has(mask: decimal): bool
-std.util  bit_flags.def has_any(mask: decimal): bool
-std.util  bit_flags.def has_none(mask: decimal): bool
+std.util  bit_flags.def count(): _int64
+std.util  bit_flags.def has(mask: _int64): bool
+std.util  bit_flags.def has_any(mask: _int64): bool
+std.util  bit_flags.def has_none(mask: _int64): bool
 std.util  bit_flags.def intersection(other: bit_flags): bit_flags
 std.util  bit_flags.def is_empty(): bool
 std.util  bit_flags.def operator!=(other: bit_flags): bool
 std.util  bit_flags.def operator==(other: bit_flags): bool
-std.util  bit_flags.def remove(mask: decimal): bit_flags
-std.util  bit_flags.def toggle(mask: decimal): bit_flags
+std.util  bit_flags.def remove(mask: _int64): bit_flags
+std.util  bit_flags.def toggle(mask: _int64): bit_flags
 std.util  bit_flags.def union_with(other: bit_flags): bit_flags
-std.util  bit_flags.override def hash(): int
+std.util  bit_flags.override def hash_code() : _int64
 std.util  bit_flags.override def to_string(): string?
-std.util  bit_flags.static def flag(position: decimal): decimal
-std.util  bit_flags.value : decimal
+std.util  bit_flags.static def flag(position: _int64): _int64
+std.util  bit_flags.value : _int64
 std.util  class bit_flags
 std.util  class comparator<T>
 std.util  class comparators
@@ -8318,7 +8340,7 @@ std.util  class ref<T>
 std.util  class uuid
 std.util  class version
 std.util  comparator.comparator(compare_function: (T, T)(decimal))
-std.util  comparator.def binary_search(items: T[], wanted: T): decimal
+std.util  comparator.def binary_search(items: T[], wanted: T): _int64
 std.util  comparator.def compare(a: T, b: T): decimal
 std.util  comparator.def in_order(a: T, b: T): bool
 std.util  comparator.def is_sorted(items: T[]): bool
@@ -8391,7 +8413,7 @@ std.util  data_size.def terabytes() : decimal
 std.util  data_size.def text(places: int) : string
 std.util  data_size.def yottabytes() : decimal
 std.util  data_size.def zettabytes() : decimal
-std.util  data_size.override def hash() : int
+std.util  data_size.override def hash_code() : _int64
 std.util  data_size.override def to_string() : string?
 std.util  data_size.static def of_bytes(count: decimal) : data_size
 std.util  data_size.static def of_exabytes(count: decimal) : data_size
@@ -8421,27 +8443,27 @@ std.util  either.def swap(): either<R, L>
 std.util  either.def to_optional(): optional<R>
 std.util  either.static def left(value: L): either<L, R>
 std.util  either.static def right(value: R): either<L, R>
-std.util  hashing.static def adler32(data: _int8[]?): decimal
-std.util  hashing.static def adler32(text: string): decimal
-std.util  hashing.static def combine(seed: decimal, value: decimal): decimal
-std.util  hashing.static def combine_all(values: decimal[]): decimal
-std.util  hashing.static def crc32(data: _int8[]?): decimal
-std.util  hashing.static def crc32(text: string): decimal
-std.util  hashing.static def djb2(data: _int8[]): decimal
-std.util  hashing.static def djb2(text: string): decimal
-std.util  hashing.static def fnv1a(data: _int8[]): decimal
-std.util  hashing.static def fnv1a(text: string): decimal
-std.util  hashing.static def multiply(a: decimal, b: decimal): decimal
+std.util  hashing.static def adler32(data: _int8[]?): _int64
+std.util  hashing.static def adler32(text: string): _int64
+std.util  hashing.static def combine(seed: decimal, value: decimal): _int64
+std.util  hashing.static def combine_all(values: decimal[]): _int64
+std.util  hashing.static def crc32(data: _int8[]?): _int64
+std.util  hashing.static def crc32(text: string): _int64
+std.util  hashing.static def djb2(data: _int8[]): _int64
+std.util  hashing.static def djb2(text: string): _int64
+std.util  hashing.static def fnv1a(data: _int8[]): _int64
+std.util  hashing.static def fnv1a(text: string): _int64
+std.util  hashing.static def multiply(a: _int64, b: _int64): _int64
 std.util  hashing.static def to_hex(word: decimal): string
-std.util  id_generator.def issued(): decimal
-std.util  id_generator.def last_id(): decimal
-std.util  id_generator.def next_id(): decimal
+std.util  id_generator.def issued(): _int64
+std.util  id_generator.def last_id(): _int64
+std.util  id_generator.def next_id(): _int64
 std.util  id_generator.def next_text(): string
-std.util  id_generator.def peek(): decimal
+std.util  id_generator.def peek(): _int64
 std.util  id_generator.def reset()
 std.util  id_generator.id_generator()
-std.util  id_generator.id_generator(first_id: decimal)
-std.util  id_generator.id_generator(prefix: string, first_id: decimal)
+std.util  id_generator.id_generator(first_id: _int64)
+std.util  id_generator.id_generator(prefix: string, first_id: _int64)
 std.util  lazy.def is_initialized(): bool
 std.util  lazy.def reset()
 std.util  lazy.def value(): T
@@ -8467,7 +8489,7 @@ std.util  preconditions.static def error(message: string)
 std.util  preconditions.static def require(condition: bool)
 std.util  preconditions.static def require(condition: bool, message: string)
 std.util  preconditions.static def require_in_range(value: decimal, low: decimal, high: decimal, message: string): decimal
-std.util  preconditions.static def require_index(index: decimal, size: decimal): decimal
+std.util  preconditions.static def require_index(index: _int64, size: _int64): _int64
 std.util  preconditions.static def require_not_empty(text: string?, message: string): string
 std.util  preconditions.static def require_not_null(value: object, message: string): object
 std.util  preconditions.static def todo()
@@ -8506,12 +8528,12 @@ std.util  uuid.def operator!=(other: uuid): bool
 std.util  uuid.def operator<(other: uuid): bool
 std.util  uuid.def operator==(other: uuid): bool
 std.util  uuid.def operator>(other: uuid): bool
-std.util  uuid.def to_bytes(): decimal[]
-std.util  uuid.def variant(): decimal
-std.util  uuid.def version_number(): decimal
-std.util  uuid.override def hash(): int
+std.util  uuid.def to_bytes(): _int64[]
+std.util  uuid.def variant(): _int64
+std.util  uuid.def version_number(): _int64
+std.util  uuid.override def hash_code() : _int64
 std.util  uuid.override def to_string(): string?
-std.util  uuid.static def from_bytes(values: decimal[]): uuid
+std.util  uuid.static def from_bytes(values: _int64[]): uuid
 std.util  uuid.static def is_valid(text: string): bool
 std.util  uuid.static def nil_uuid(): uuid
 std.util  uuid.static def parse(text: string): uuid
@@ -8533,14 +8555,14 @@ std.util  version.def operator==(other: version): bool
 std.util  version.def operator>(other: version): bool
 std.util  version.def operator>=(other: version): bool
 std.util  version.def release(): version
-std.util  version.major : decimal
-std.util  version.minor : decimal
-std.util  version.override def hash(): int
+std.util  version.major : _int64
+std.util  version.minor : _int64
+std.util  version.override def hash_code() : _int64
 std.util  version.override def to_string(): string?
-std.util  version.patch : decimal
+std.util  version.patch : _int64
 std.util  version.pre_release : string
 std.util  version.static def is_valid(text: string): bool
 std.util  version.static def parse(text: string): version
 std.util  version.static def parse_or_null(text: string): version?
-std.util  version.version(major: decimal, minor: decimal, patch: decimal)
-std.util  version.version(major: decimal, minor: decimal, patch: decimal, pre_release: string)
+std.util  version.version(major: _int64, minor: _int64, patch: _int64)
+std.util  version.version(major: _int64, minor: _int64, patch: _int64, pre_release: string)

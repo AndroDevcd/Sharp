@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=a6443973">
+<link rel="stylesheet" href="../site.css?v=dc975607">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=a6443973" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=a6443973" alt="Sharp" height="40"></a>
-    <span class="version">0.6.0</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
+    <span class="version">0.6.10</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -64,7 +64,7 @@
 <p class="contents"><a href="#calendar">calendar</a> <a href="#clock">clock</a> <a href="#date">date</a> <a href="#date_time">date_time</a> <a href="#date_time_exception">date_time_exception</a> <a href="#date_time_fields">date_time_fields</a> <a href="#date_time_formatter">date_time_formatter</a> <a href="#day_of_week">day_of_week</a> <a href="#deadline">deadline</a> <a href="#duration">duration</a> <a href="#fixed_clock">fixed_clock</a> <a href="#instant">instant</a> <a href="#interval_timer">interval_timer</a> <a href="#manual_clock">manual_clock</a> <a href="#month">month</a> <a href="#offset_clock">offset_clock</a> <a href="#offset_date_time">offset_date_time</a> <a href="#period">period</a> <a href="#rate_limiter">rate_limiter</a> <a href="#stopwatch">stopwatch</a> <a href="#system_clock">system_clock</a> <a href="#time_math">time_math</a> <a href="#time_of_day">time_of_day</a> <a href="#time_text_reader">time_text_reader</a> <a href="#time_text_writer">time_text_writer</a> <a href="#zone_offset">zone_offset</a> <a href="#functions">functions</a></p>
 <section class="type" id="calendar">
 <h2><span class="kind">class</span> calendar</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/calendar/calendar.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/calendar/calendar.sharp">source</a></p>
 <p>Calendar helpers that build on <code>date</code>: laying out a month for printing, finding &quot;the 3rd Monday of the month&quot;, the date of Easter, and counting in business days. Everything is a static function; the class has no state.</p>
 <div class="code"><pre class="sharp">calendar.nth_weekday_of_month(2024, 11, day_of_week.thursday, 4)   // 2024-11-28 (US Thanksgiving)
 calendar.easter(2024)                                              // 2024-03-31
@@ -132,7 +132,7 @@ day   = (d + e + 114) mod 31 + 1          (a Julian calendar date)</pre></div>
 </section>
 <section class="type" id="clock">
 <h2><span class="kind">interface</span> clock</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/clocks/clock.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/clocks/clock.sharp">source</a></p>
 <p>Something that knows what time it is.</p>
 <p>Code that needs the current time should ask a <code>clock</code> it was given instead of calling instant.now() directly. In the program the clock is <code>system_clock.instance</code>; in a test it is a <code>manual_clock</code> or <code>fixed_clock</code> that the test sets and advances, so the test gives the same result every time and never has to wait.</p>
 <div class="code"><pre class="sharp">def is_expired(c: clock, expires: instant): decimal {
@@ -146,7 +146,7 @@ day   = (d + e + 114) mod 31 + 1          (a Julian calendar date)</pre></div>
 </section>
 <section class="type" id="date">
 <h2><span class="kind">class</span> date</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/date.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/date.sharp">source</a></p>
 <p>A calendar date without a time of day and without a time zone: year, month and day, e.g. 2024-02-29.</p>
 <p>The calendar is the PROLEPTIC GREGORIAN calendar (ISO-8601): today&#x27;s leap year rule is applied to every year, also to years before the calendar was introduced in 1582, and there is a year 0 (which is 1 BC) and negative years. Years from -999,999 to 999,999 are supported.</p>
 <p>Dates are immutable: every &quot;plus&quot;, &quot;minus&quot; or &quot;with&quot; returns a new date.</p>
@@ -171,7 +171,7 @@ date.parse(&quot;2000-01-01&quot;) &lt; d // 1</pre></div>
 <div class="fn" id="date.days_until"><div class="sig">def <b>days_until</b>(other: date): decimal</div><p>The number of days from this date to <code>other</code>: positive when <code>other</code> is later. date.of(2024, 1, 1).days_until(date.of(2024, 3, 1)) is 60.</p></div>
 <div class="fn" id="date.first_day_of_month"><div class="sig">def <b>first_day_of_month</b>(): date</div><p>the 1st of this date&#x27;s month</p></div>
 <div class="fn" id="date.first_day_of_year"><div class="sig">def <b>first_day_of_year</b>(): date</div><p>1 January of this date&#x27;s year</p></div>
-<div class="fn" id="date.hash"><div class="sig">override def <b>hash</b>(): int</div><p>a hash that is the same for equal dates</p></div>
+<div class="fn" id="date.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash that is the same for equal dates</p></div>
 <div class="fn" id="date.is_after"><div class="sig">def <b>is_after</b>(other: date): bool</div></div>
 <div class="fn" id="date.is_before"><div class="sig">def <b>is_before</b>(other: date): bool</div></div>
 <div class="fn" id="date.is_leap_year"><div class="sig">static def <b>is_leap_year</b>(year: decimal): bool</div><p>true when <code>year</code> is a leap year (has a 29 February). Gregorian rule: divisible by 4, except the century years, unless divisible by 400. 2024 and 2000 are leap years; 2023, 1900 and 2100 are not.</p></div>
@@ -243,7 +243,7 @@ date.parse(&quot;2000-01-01&quot;) &lt; d // 1</pre></div>
 </section>
 <section class="type" id="date_time">
 <h2><span class="kind">class</span> date_time</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/date_time.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/date_time.sharp">source</a></p>
 <p>A date together with a time of day, without a time zone: e.g. 2024-02-29T13:45:30 (&quot;local date-time&quot; in java.time and kotlin).</p>
 <p>It is what a calendar and a wall clock show somewhere, but it does not say WHERE, so on its own it is not a point on the time line. Combine it with a <code>zone_offset</code> (<code>at_offset</code>, <code>to_instant</code>) to get one.</p>
 <p>Unlike <code>time_of_day</code>, arithmetic here carries over midnight into the date: 2024-02-28T23:30 plus 1 hour is 2024-02-29T00:30.</p>
@@ -259,7 +259,7 @@ date_time.parse(&quot;1999-12-31T23:59:59&quot;).plus_seconds(1).year()   // 200
 <div class="fn" id="date_time.day"><div class="sig">def <b>day</b>(): decimal</div><p>the day of the month 1 .. 31</p></div>
 <div class="fn" id="date_time.day_of_week"><div class="sig">def <b>day_of_week</b>(): day_of_week</div></div>
 <div class="fn" id="date_time.day_of_year"><div class="sig">def <b>day_of_year</b>(): decimal</div></div>
-<div class="fn" id="date_time.hash"><div class="sig">override def <b>hash</b>(): int</div><p>a hash that is the same for equal values</p></div>
+<div class="fn" id="date_time.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash that is the same for equal values</p></div>
 <div class="fn" id="date_time.hour"><div class="sig">def <b>hour</b>(): decimal</div></div>
 <div class="fn" id="date_time.is_after"><div class="sig">def <b>is_after</b>(other: date_time): bool</div></div>
 <div class="fn" id="date_time.is_before"><div class="sig">def <b>is_before</b>(other: date_time): bool</div></div>
@@ -331,7 +331,7 @@ date_time.parse(&quot;1999-12-31T23:59:59&quot;).plus_seconds(1).year()   // 200
 </section>
 <section class="type" id="date_time_exception">
 <h2><span class="kind">class</span> date_time_exception</h2>
-<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/date_time_exception.sharp">source</a></p>
+<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/date_time_exception.sharp">source</a></p>
 <p>Thrown by every class in std.time when a value is out of range (month 13, 30 February, hour 24 ...), when text cannot be parsed as a date, time, duration, period or offset, or when a formatter pattern is not valid.</p>
 <div class="code"><pre class="sharp">try {
     d := date.of(2023, 2, 29);
@@ -345,7 +345,7 @@ date_time.parse(&quot;1999-12-31T23:59:59&quot;).plus_seconds(1).year()   // 200
 </section>
 <section class="type" id="date_time_fields">
 <h2><span class="kind">class</span> date_time_fields</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/format/date_time_fields.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/format/date_time_fields.sharp">source</a></p>
 <p>The raw result of parsing text with a <code>date_time_formatter</code>: the fields that were found in the text, before they are combined into a value.</p>
 <p>A pattern decides which fields exist. &quot;yyyy-MM-dd&quot; produces year, month and day and nothing else; &quot;HH:mm&quot; produces hour and minute. This class records which fields were present (<code>has_...</code>) and builds the value types from them (<code>to_date</code>, <code>to_time</code>, <code>to_date_time</code>, <code>to_offset_date_time</code>), throwing a clear date_time_exception when a needed field is missing or the fields contradict each other.</p>
 <p>Most code never sees this class: date_time_formatter.parse_date(text) and its siblings call it internally. Use <code>date_time_formatter.parse(text)</code> to get the fields themselves, e.g. to accept input that may or may not carry a time.</p>
@@ -364,7 +364,7 @@ date_time.parse(&quot;1999-12-31T23:59:59&quot;).plus_seconds(1).year()   // 200
 </section>
 <section class="type" id="date_time_formatter">
 <h2><span class="kind">class</span> date_time_formatter</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/format/date_time_formatter.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/format/date_time_formatter.sharp">source</a></p>
 <p>Formats dates and times as text, and parses text back, following a PATTERN such as &quot;yyyy-MM-dd HH:mm:ss&quot; - the pattern language of java.time.format.DateTimeFormatter / kotlin, reduced to what works without locale data (names are English).</p>
 <p>Pattern letters --------------- The NUMBER of letters matters: it sets the width, or chooses between a number and a name.</p>
 <p>y      year                    yyyy -&gt; 2024   yy -&gt; 24   y -&gt; 2024 (no padding) M      month                   M -&gt; 2   MM -&gt; 02   MMM -&gt; Feb   MMMM -&gt; February d      day of month            d -&gt; 9   dd -&gt; 09 D      day of year             D -&gt; 60  DDD -&gt; 060 E      day of week, name       E, EE, EEE -&gt; Thu     EEEE -&gt; Thursday e      day of week, number     1 (Monday) .. 7 (Sunday) w      ISO week of the year    w -&gt; 9   ww -&gt; 09 Y      ISO week-based year     YYYY -&gt; 2024  (the year the ISO week belongs to) Q      quarter                 1 .. 4 H      hour 0-23               H -&gt; 7   HH -&gt; 07 h      hour 1-12               h -&gt; 7   hh -&gt; 07 a      AM / PM m      minute                  m -&gt; 5   mm -&gt; 05 s      second                  s -&gt; 5   ss -&gt; 05 S      fraction of second      as many digits as letters: SSS -&gt; 250  (1 to 9 letters) n      nanosecond of second    n -&gt; 250000000 X      offset, &quot;Z&quot; for UTC     X -&gt; +02 or +0530   XX -&gt; +0200   XXX -&gt; +02:00 x      offset, never &quot;Z&quot;       x -&gt; +00            xx -&gt; +0000   xxx -&gt; +00:00 Z      offset                  +0200 &#x27;...&#x27;  literal text            &#x27;T&#x27;  &#x27;at&#x27;  (&#x27;&#x27; is one quote character)</p>
@@ -405,7 +405,7 @@ date_time_formatter.iso_date().parse_date(&quot;2000-01-01&quot;)</pre></div>
 </section>
 <section class="type" id="day_of_week">
 <h2><span class="kind">class</span> day_of_week</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/day_of_week.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/day_of_week.sharp">source</a></p>
 <p>One of the seven days of the week.</p>
 <p>The days are numbered the ISO-8601 way: Monday is 1 and Sunday is 7. There are exactly seven objects, one per day, reachable as <code>day_of_week.monday</code> ... <code>day_of_week.sunday</code> or through <code>day_of_week.of(number)</code>. Because there is only ever one object per day, two values can be compared with <code>==</code>.</p>
 <p>(It is a class and not an <code>enum</code> because an enum cannot have functions such as <code>plus</code> or <code>short_name</code>.)</p>
@@ -434,7 +434,7 @@ d.is_weekend()       // 1</pre></div>
 </section>
 <section class="type" id="deadline">
 <h2><span class="kind">class</span> deadline</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/clocks/deadline.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/clocks/deadline.sharp">source</a></p>
 <p>A moment by which something must be finished, with the questions one asks about it: has it passed, how much time is left, how late are we.</p>
 <p>A deadline is the right thing to pass down through several calls that share one time budget: each of them asks <code>remaining()</code> and uses at most that, instead of each getting its own full timeout.</p>
 <p>A deadline does not wait and starts no thread; it only compares its moment with a <code>clock</code>. With no clock given that is the system clock; tests pass a <code>manual_clock</code>. Deadlines are immutable.</p>
@@ -460,7 +460,7 @@ while(!limit.has_passed()) {
 </section>
 <section class="type" id="duration">
 <h2><span class="kind">class</span> duration</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/duration.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/duration.sharp">source</a></p>
 <p>An amount of time: &quot;2 hours 30 minutes&quot;, &quot;1.5 seconds&quot;, &quot;-10 milliseconds&quot;.</p>
 <p>A duration is not tied to a calendar. It is a length measured in seconds, so a day is always exactly 86,400 seconds. For amounts in calendar units (months, years) use <code>period</code>.</p>
 <p>How the value is stored - and why --------------------------------- A <code>decimal</code> holds whole numbers exactly only up to 2^53 (about 9.0e15). In nanoseconds that is just 104 days, so a single nanosecond count cannot hold a long duration without losing its low digits. A duration therefore keeps TWO numbers, the same way java.time.Duration does:</p>
@@ -483,7 +483,7 @@ duration.parse(&quot;PT1.5S&quot;) == duration.of_millis(1500)   // true</pre></
 <p>@throws date_time_exception when <code>divisor</code> is 0 or not a whole number</p></div>
 <div class="fn" id="duration.divided_by-2"><div class="sig">def <b>divided_by</b>(other: duration): decimal</div><p>How many times <code>other</code> fits into this duration, as a number with a fraction: 90 min / 1 h == 1.5. The two durations are turned into fractional seconds first, so the result has ordinary <code>decimal</code> precision (15-16 digits).</p>
 <p>@throws date_time_exception when <code>other</code> is zero</p></div>
-<div class="fn" id="duration.hash"><div class="sig">override def <b>hash</b>(): int</div><p>a hash that is the same for equal durations</p></div>
+<div class="fn" id="duration.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash that is the same for equal durations</p></div>
 <div class="fn" id="duration.hours_part"><div class="sig">def <b>hours_part</b>(): decimal</div><p>the hours left after taking out the whole days: 0 .. 23</p></div>
 <div class="fn" id="duration.is_negative"><div class="sig">def <b>is_negative</b>(): bool</div><p>true when the duration is less than zero</p></div>
 <div class="fn" id="duration.is_positive"><div class="sig">def <b>is_positive</b>(): bool</div><p>true when the duration is greater than zero</p></div>
@@ -548,7 +548,7 @@ duration.parse(&quot;PT1.5S&quot;) == duration.of_millis(1500)   // true</pre></
 </section>
 <section class="type" id="fixed_clock">
 <h2><span class="kind">class</span> fixed_clock</h2>
-<p class="meta"><code>: clock</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/clocks/fixed_clock.sharp">source</a></p>
+<p class="meta"><code>: clock</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/clocks/fixed_clock.sharp">source</a></p>
 <p>A clock that always shows the same moment.</p>
 <p>For tests and for code that must treat a whole operation as happening &quot;at one time&quot; (take the time once, wrap it in a fixed_clock, hand that around). It is immutable; use <code>manual_clock</code> for a clock a test can move.</p>
 <div class="code"><pre class="sharp">c := new fixed_clock(instant.parse(&quot;2024-02-29T12:00:00Z&quot;));
@@ -560,7 +560,7 @@ c.now().to_string()      // always &quot;2024-02-29T12:00:00Z&quot;</pre></div>
 </section>
 <section class="type" id="instant">
 <h2><span class="kind">class</span> instant</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/instant.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/instant.sharp">source</a></p>
 <p>A single point on the UTC time line, independent of any calendar or time zone - the thing a timestamp stores.</p>
 <p>How the value is stored - and why --------------------------------- The obvious representation, &quot;nanoseconds since 1970&quot;, does not fit in a <code>decimal</code>: a <code>decimal</code> holds whole numbers exactly only up to 2^53 (about 9.0e15) and the present is about 1.7e18 ns after 1970, so the last digits would be rounded away (the spacing between neighbouring <code>decimal</code> values at that size is 256 ns). An instant therefore keeps TWO numbers, like java.time.Instant:</p>
 <div class="code"><pre class="sharp">epoch_second   whole seconds since 1970-01-01T00:00:00Z, negative before  (exact)
@@ -577,7 +577,7 @@ instant.parse(&quot;1970-01-01T00:00:01.5Z&quot;).to_epoch_milli()   // 1500</pr
 <div class="fn" id="instant.at_offset"><div class="sig">def <b>at_offset</b>(offset: zone_offset): offset_date_time</div><p>the UTC date and time of this instant at <code>offset</code></p></div>
 <div class="fn" id="instant.compare_to"><div class="sig">def <b>compare_to</b>(other: instant): decimal</div><p>-1 when this instant is before <code>other</code>, 0 when it is the same moment, 1 when after</p></div>
 <div class="fn" id="instant.epoch_second"><div class="sig">def <b>epoch_second</b>(): decimal</div><p>whole seconds since 1970-01-01T00:00:00Z, rounded down (negative before 1970)</p></div>
-<div class="fn" id="instant.hash"><div class="sig">override def <b>hash</b>(): int</div><p>a hash that is the same for equal instants</p></div>
+<div class="fn" id="instant.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash that is the same for equal instants</p></div>
 <div class="fn" id="instant.is_after"><div class="sig">def <b>is_after</b>(other: instant): bool</div></div>
 <div class="fn" id="instant.is_before"><div class="sig">def <b>is_before</b>(other: instant): bool</div></div>
 <div class="fn" id="instant.minus"><div class="sig">def <b>minus</b>(amount: duration): instant</div><p>this instant moved back by <code>amount</code></p></div>
@@ -612,7 +612,7 @@ instant.parse(&quot;1970-01-01T00:00:01.5Z&quot;).to_epoch_milli()   // 1500</pr
 </section>
 <section class="type" id="interval_timer">
 <h2><span class="kind">class</span> interval_timer</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/clocks/interval_timer.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/clocks/interval_timer.sharp">source</a></p>
 <p>Tells when it is time to do something again: &quot;every 5 seconds&quot;.</p>
 <p>It does not call anything and starts no thread. A loop that runs anyway (a game loop, a polling loop, a server tick) asks it:</p>
 <div class="code"><pre class="sharp">autosave := new interval_timer(duration.of_minutes(5));
@@ -636,7 +636,7 @@ while(running) {
 </section>
 <section class="type" id="manual_clock">
 <h2><span class="kind">class</span> manual_clock</h2>
-<p class="meta"><code>: clock</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/clocks/manual_clock.sharp">source</a></p>
+<p class="meta"><code>: clock</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/clocks/manual_clock.sharp">source</a></p>
 <p>A clock that only moves when it is told to - the clock to use in tests.</p>
 <p>It starts at a chosen moment and stays there until <code>advance</code> or <code>set_time</code> is called, so code that measures time (a stopwatch, a deadline, a rate limiter) can be tested exactly and without sleeping:</p>
 <div class="code"><pre class="sharp">c := new manual_clock(instant.of_epoch_second(1000));
@@ -660,7 +660,7 @@ watch.elapsed().to_millis()      // exactly 1500</pre></div>
 </section>
 <section class="type" id="month">
 <h2><span class="kind">class</span> month</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/month.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/month.sharp">source</a></p>
 <p>One of the twelve months of the year, numbered 1 (January) .. 12 (December).</p>
 <p>There are exactly twelve objects, reachable as <code>month.january</code> ... <code>month.december</code> or through <code>month.of(number)</code>, so two values can be compared with <code>==</code>.</p>
 <div class="code"><pre class="sharp">m := month.of(2);
@@ -691,7 +691,7 @@ m.quarter()          // 1</pre></div>
 </section>
 <section class="type" id="offset_clock">
 <h2><span class="kind">class</span> offset_clock</h2>
-<p class="meta"><code>: clock</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/clocks/offset_clock.sharp">source</a></p>
+<p class="meta"><code>: clock</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/clocks/offset_clock.sharp">source</a></p>
 <p>A clock that shows another clock&#x27;s time shifted by a fixed amount.</p>
 <p>Useful for running code &quot;as if it were tomorrow&quot; on top of the real clock, or for modelling a machine whose clock is wrong by a known amount:</p>
 <div class="code"><pre class="sharp">tomorrow := new offset_clock(system_clock.instance, duration.of_days(1));
@@ -705,7 +705,7 @@ behind   := new offset_clock(base, duration.of_seconds(-30));</pre></div>
 </section>
 <section class="type" id="offset_date_time">
 <h2><span class="kind">class</span> offset_date_time</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/offset_date_time.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/offset_date_time.sharp">source</a></p>
 <p>A date and time together with its offset from UTC: e.g. 2024-02-29T15:00:00+02:00.</p>
 <p>Where a <code>date_time</code> only says what the calendar and clock show, this also says how far that clock is ahead of UTC, which makes it a definite point on the time line (<code>to_instant</code>). The same instant can be written with any offset: 15:00+02:00, 13:00Z and 08:00-05:00 are one moment.</p>
 <p>Equality and ordering --------------------- The comparison operators (<code>==</code>, <code>&lt;</code> ...) and <code>compare_to</code> compare the INSTANT, so 15:00+02:00 == 13:00Z is true. Use <code>same_fields</code> to ask whether both the local date-time and the offset are identical.</p>
@@ -718,7 +718,7 @@ a.with_offset_same_instant(zone_offset.utc).to_string() // &quot;2024-02-29T13:0
 <div class="fn" id="offset_date_time.compare_to"><div class="sig">def <b>compare_to</b>(other: offset_date_time): decimal</div><p>-1 when this moment is before <code>other</code>, 0 when it is the same moment, 1 when after</p></div>
 <div class="fn" id="offset_date_time.day"><div class="sig">def <b>day</b>(): decimal</div></div>
 <div class="fn" id="offset_date_time.day_of_week"><div class="sig">def <b>day_of_week</b>(): day_of_week</div></div>
-<div class="fn" id="offset_date_time.hash"><div class="sig">override def <b>hash</b>(): int</div><p>a hash that is the same for values that are the same moment</p></div>
+<div class="fn" id="offset_date_time.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash that is the same for values that are the same moment</p></div>
 <div class="fn" id="offset_date_time.hour"><div class="sig">def <b>hour</b>(): decimal</div></div>
 <div class="fn" id="offset_date_time.is_after"><div class="sig">def <b>is_after</b>(other: offset_date_time): bool</div></div>
 <div class="fn" id="offset_date_time.is_before"><div class="sig">def <b>is_before</b>(other: offset_date_time): bool</div></div>
@@ -768,7 +768,7 @@ a.with_offset_same_instant(zone_offset.utc).to_string() // &quot;2024-02-29T13:0
 </section>
 <section class="type" id="period">
 <h2><span class="kind">class</span> period</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/period.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/period.sharp">source</a></p>
 <p>An amount of time in calendar units: years, months and days, e.g. &quot;1 year, 2 months and 3 days&quot;.</p>
 <p>Unlike a <code>duration</code>, a period has no fixed length in seconds: adding &quot;1 month&quot; to a date moves it to the same day of the next month, however many days that is. The three fields are independent whole numbers and each may be negative; &quot;14 months&quot; and &quot;1 year 2 months&quot; are different periods until <code>normalized()</code> is called. Days are never converted into months because a month has no fixed number of days.</p>
 <p>Periods are immutable.</p>
@@ -784,7 +784,7 @@ period.of(0, 14, 0).normalized()   // P1Y2M</pre></div>
 2020-02-29 -&gt; 2021-02-28   P11M30D
 2024-03-15 -&gt; 2024-01-10   P-2M-5D</pre></div></div>
 <div class="fn" id="period.days"><div class="sig">def <b>days</b>(): decimal</div></div>
-<div class="fn" id="period.hash"><div class="sig">override def <b>hash</b>(): int</div><p>a hash that is the same for equal periods</p></div>
+<div class="fn" id="period.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash that is the same for equal periods</p></div>
 <div class="fn" id="period.is_negative"><div class="sig">def <b>is_negative</b>(): bool</div><p>true when at least one of the three fields is negative</p></div>
 <div class="fn" id="period.is_zero"><div class="sig">def <b>is_zero</b>(): bool</div><p>true when all three fields are 0</p></div>
 <div class="fn" id="period.minus"><div class="sig">def <b>minus</b>(other: period): period</div><p>field by field difference</p></div>
@@ -819,7 +819,7 @@ period.of(0, 14, 0).normalized()   // P1Y2M</pre></div>
 </section>
 <section class="type" id="rate_limiter">
 <h2><span class="kind">class</span> rate_limiter</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/clocks/rate_limiter.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/clocks/rate_limiter.sharp">source</a></p>
 <p>Limits how often something may happen: at most <code>permits</code> times per <code>window</code>, e.g. 5 requests per second.</p>
 <p>It never waits and starts no thread. The caller asks <code>try_acquire()</code> before doing the thing; the answer is 1 (&quot;go ahead&quot;, one permit is used up) or 0 (&quot;not now&quot;). <code>time_until_available()</code> says how long to wait.</p>
 <p>Algorithm: TOKEN BUCKET ----------------------- Picture a bucket that holds at most <code>permits</code> tokens and starts full. Each allowed action takes one token out. Tokens drip back in at a steady rate of one every <code>window / permits</code> (5 per second = one every 200 ms) until the bucket is full again. So a burst of up to <code>permits</code> actions is allowed at once, and over a long time the rate cannot exceed permits per window.</p>
@@ -841,7 +841,7 @@ if(limiter.try_acquire()) { send_request(); }</pre></div>
 </section>
 <section class="type" id="stopwatch">
 <h2><span class="kind">class</span> stopwatch</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/clocks/stopwatch.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/clocks/stopwatch.sharp">source</a></p>
 <p>Measures elapsed time: start it, stop it, read how long it ran.</p>
 <p>A stopwatch can be stopped and started again; the time adds up, like the stopwatch on a phone. <code>lap()</code> records the time since the previous lap (or since the start) without stopping.</p>
 <p>The time comes from a <code>clock</code>. With no argument that is the system clock; a test passes a <code>manual_clock</code> and gets exact, repeatable numbers.</p>
@@ -871,7 +871,7 @@ println(&quot;took &quot; + watch.elapsed().to_string());     // e.g. &quot;took
 </section>
 <section class="type" id="system_clock">
 <h2><span class="kind">class</span> system_clock</h2>
-<p class="meta"><code>: clock</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/clocks/system_clock.sharp">source</a></p>
+<p class="meta"><code>: clock</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/clocks/system_clock.sharp">source</a></p>
 <p>The real clock: the operating system&#x27;s time, read through the runtime&#x27;s nanosecond clock (vm.time_in_nanoseconds, nanoseconds since 1970-01-01T00:00:00Z).</p>
 <p>Things to know about it ----------------------- - It is the SYSTEM (&quot;wall&quot;) clock. It can jump forwards or backwards when the operating system corrects the time (NTP, a user changing the clock). The runtime has no monotonic clock, so elapsed times measured with it (<code>stopwatch</code>, measure_time) can occasionally be wrong by the size of such a correction, or even negative. - The reading is one whole number of nanoseconds, about 1.7e18. A <code>decimal</code> holds whole numbers exactly only up to 2^53: up there neighbouring <code>decimal</code> values are 256 ns apart. <code>now()</code> therefore splits the reading into whole seconds and nanoseconds while it still is a whole number (see below), and nothing is lost; <code>nanos()</code>, which gives it as one <code>decimal</code>, is only good to about a quarter of a microsecond.</p>
 <p>There is one shared object: <code>system_clock.instance</code>.</p>
@@ -887,7 +887,7 @@ println(&quot;took &quot; + watch.elapsed().to_string());     // e.g. &quot;took
 </section>
 <section class="type" id="time_math">
 <h2><span class="kind">class</span> time_math</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/time_math.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/time_math.sharp">source</a></p>
 <p>Small whole-number helpers shared by the classes in std.time.</p>
 <p>Why they are needed ------------------- <code>decimal</code> is a 64-bit floating point number. Whole numbers are exact up to 2^53 (9,007,199,254,740,992), <code>/</code> keeps the fraction (7 / 2 == 3.5) and <code>%</code> first drops the fraction of both sides and then gives the remainder with the sign of the LEFT side, like C (-7 % 3 == -1).</p>
 <p>Calendar arithmetic needs FLOOR division instead: the day before 1970-01-01 is day -1 and belongs to the week, month and year that came before, not to a mirrored copy of the ones after. floor_div and floor_mod round towards negative infinity:</p>
@@ -914,7 +914,7 @@ floor_div( 7, 3) ==  2      floor_mod( 7, 3) == 1</pre></div>
 </section>
 <section class="type" id="time_of_day">
 <h2><span class="kind">class</span> time_of_day</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/time_of_day.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/time_of_day.sharp">source</a></p>
 <p>A time as shown by a wall clock, without a date and without a time zone: hour, minute, second and nanosecond, e.g. 13:45:30.5.</p>
 <p>Range: 00:00:00.000000000 (midnight) to 23:59:59.999999999. There is no 24:00 and no leap second (second 60).</p>
 <p>Arithmetic WRAPS AROUND midnight: 23:00 plus 2 hours is 01:00, and 00:10 minus 20 minutes is 23:50. Use <code>date_time</code> when the change of day matters. Values are immutable: every operation returns a new time.</p>
@@ -928,7 +928,7 @@ time_of_day.parse(&quot;07:05:00.250&quot;).nano()   // 250000000</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="time_of_day.at_date"><div class="sig">def <b>at_date</b>(day: date): date_time</div><p>this time on the given date</p></div>
 <div class="fn" id="time_of_day.compare_to"><div class="sig">def <b>compare_to</b>(other: time_of_day): decimal</div><p>-1 when this time is earlier in the day than <code>other</code>, 0 when equal, 1 when later</p></div>
-<div class="fn" id="time_of_day.hash"><div class="sig">override def <b>hash</b>(): int</div><p>a hash that is the same for equal times</p></div>
+<div class="fn" id="time_of_day.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash that is the same for equal times</p></div>
 <div class="fn" id="time_of_day.hour"><div class="sig">def <b>hour</b>(): decimal</div><p>0 .. 23</p></div>
 <div class="fn" id="time_of_day.hour_12"><div class="sig">def <b>hour_12</b>(): decimal</div><p>the hour on a 12-hour clock: 12, 1, 2 ... 11 (midnight and noon are 12)</p></div>
 <div class="fn" id="time_of_day.is_after"><div class="sig">def <b>is_after</b>(other: time_of_day): bool</div></div>
@@ -982,44 +982,44 @@ time_of_day.parse(&quot;07:05:00.250&quot;).nano()   // 250000000</pre></div>
 </section>
 <section class="type" id="time_text_reader">
 <h2><span class="kind">class</span> time_text_reader</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/format/time_text_reader.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/format/time_text_reader.sharp">source</a></p>
 <p>A cursor over a string, used by every <code>parse</code> function in std.time.</p>
 <p>It reads from left to right and remembers where it is. The read functions throw a date_time_exception that names the text and the position when the text is not what they were asked to read, so the parsers built on it stay short and all report errors the same way:</p>
 <div class="code"><pre class="sharp">r := new time_text_reader(&quot;2024-02-29&quot;, &quot;date&quot;);
-year : decimal = r.read_digits(4, 4);      // 2024
+year : _int64 = r.read_digits(4, 4);      // 2024
 r.expect(&#x27;-&#x27;);
-month : decimal = r.read_digits(2, 2);     // 2
+month : _int64 = r.read_digits(2, 2);     // 2
 ...
 r.expect_end();</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="time_text_reader.time_text_reader"><div class="sig"><b>time_text_reader</b>(text: string, what: string)</div></div>
-<div class="fn" id="time_text_reader.accept"><div class="sig">def <b>accept</b>(ch: decimal): bool</div><p>consumes the next character when it is <code>ch</code>; returns true when it did</p></div>
-<div class="fn" id="time_text_reader.accept_ignore_case"><div class="sig">def <b>accept_ignore_case</b>(ch: decimal): bool</div><p>Like <code>accept</code> but upper and lower case letters are the same (<code>ch</code> may be given in either case).</p></div>
-<div class="fn" id="time_text_reader.accept_word"><div class="sig">def <b>accept_word</b>(words: string[]): decimal</div><p>Tries each of <code>words</code> at the cursor, ignoring upper/lower case, and consumes the first one that matches. Returns its index, or -1 when none matches (nothing is consumed then). Put longer words first when one is the start of another.</p></div>
+<div class="fn" id="time_text_reader.accept"><div class="sig">def <b>accept</b>(ch: _int64): bool</div><p>consumes the next character when it is <code>ch</code>; returns true when it did</p></div>
+<div class="fn" id="time_text_reader.accept_ignore_case"><div class="sig">def <b>accept_ignore_case</b>(ch: _int64): bool</div><p>Like <code>accept</code> but upper and lower case letters are the same (<code>ch</code> may be given in either case).</p></div>
+<div class="fn" id="time_text_reader.accept_word"><div class="sig">def <b>accept_word</b>(words: string[]): _int64</div><p>Tries each of <code>words</code> at the cursor, ignoring upper/lower case, and consumes the first one that matches. Returns its index, or -1 when none matches (nothing is consumed then). Put longer words first when one is the start of another.</p></div>
 <div class="fn" id="time_text_reader.at_digit"><div class="sig">def <b>at_digit</b>(): bool</div><p>true when the next character is a digit 0-9</p></div>
 <div class="fn" id="time_text_reader.at_end"><div class="sig">def <b>at_end</b>(): bool</div><p>true when every character has been read</p></div>
-<div class="fn" id="time_text_reader.count_digits"><div class="sig">def <b>count_digits</b>(): decimal</div><p>how many digits follow from the cursor on, without consuming them</p></div>
-<div class="fn" id="time_text_reader.expect"><div class="sig">def <b>expect</b>(ch: decimal)</div><p>The next character must be <code>ch</code>. @throws date_time_exception when it is something else or the text has ended</p></div>
+<div class="fn" id="time_text_reader.count_digits"><div class="sig">def <b>count_digits</b>(): _int64</div><p>how many digits follow from the cursor on, without consuming them</p></div>
+<div class="fn" id="time_text_reader.expect"><div class="sig">def <b>expect</b>(ch: _int64)</div><p>The next character must be <code>ch</code>. @throws date_time_exception when it is something else or the text has ended</p></div>
 <div class="fn" id="time_text_reader.expect_end"><div class="sig">def <b>expect_end</b>()</div><p>Nothing may be left to read. @throws date_time_exception when there are characters after the parsed value</p></div>
 <div class="fn" id="time_text_reader.failure"><div class="sig">def <b>failure</b>(reason: string): date_time_exception</div><p>Builds the exception every parser throws: <code>cannot parse &lt;what&gt; &quot;&lt;text&gt;&quot;: &lt;reason&gt; at index &lt;n&gt;</code>.</p></div>
-<div class="fn" id="time_text_reader.index"><div class="sig">def <b>index</b>(): decimal</div><p>index of the next character (0 at the start)</p></div>
-<div class="fn" id="time_text_reader.is_digit"><div class="sig">static def <b>is_digit</b>(ch: decimal): bool</div><p>true when <code>ch</code> is one of the characters &#x27;0&#x27; .. &#x27;9&#x27;</p></div>
-<div class="fn" id="time_text_reader.is_letter"><div class="sig">static def <b>is_letter</b>(ch: decimal): bool</div><p>true when <code>ch</code> is a letter a-z or A-Z</p></div>
-<div class="fn" id="time_text_reader.lower"><div class="sig">static def <b>lower</b>(ch: decimal): decimal</div><p>the lower case form of an upper case letter A-Z; anything else unchanged</p></div>
-<div class="fn" id="time_text_reader.next"><div class="sig">def <b>next</b>(): decimal</div><p>Consumes and returns the next character. @throws date_time_exception at the end of the text</p></div>
-<div class="fn" id="time_text_reader.peek"><div class="sig">def <b>peek</b>(): decimal</div><p>the next character without consuming it, or 0 at the end</p></div>
-<div class="fn" id="time_text_reader.peek_at"><div class="sig">def <b>peek_at</b>(ahead: decimal): decimal</div><p>the character <code>ahead</code> places after the next one without consuming, or 0 past the end</p></div>
-<div class="fn" id="time_text_reader.read_digits"><div class="sig">def <b>read_digits</b>(min_digits: decimal, max_digits: decimal): decimal</div><p>Reads a whole number that is not negative: at least <code>min_digits</code> and at most <code>max_digits</code> digits (it stops at <code>max_digits</code> even when more digits follow, which is what makes &quot;20240229&quot; readable as 4 + 2 + 2).</p>
+<div class="fn" id="time_text_reader.index"><div class="sig">def <b>index</b>(): _int64</div><p>index of the next character (0 at the start)</p></div>
+<div class="fn" id="time_text_reader.is_digit"><div class="sig">static def <b>is_digit</b>(ch: _int64): bool</div><p>true when <code>ch</code> is one of the characters &#x27;0&#x27; .. &#x27;9&#x27;</p></div>
+<div class="fn" id="time_text_reader.is_letter"><div class="sig">static def <b>is_letter</b>(ch: _int64): bool</div><p>true when <code>ch</code> is a letter a-z or A-Z</p></div>
+<div class="fn" id="time_text_reader.lower"><div class="sig">static def <b>lower</b>(ch: _int64): _int64</div><p>the lower case form of an upper case letter A-Z; anything else unchanged</p></div>
+<div class="fn" id="time_text_reader.next"><div class="sig">def <b>next</b>(): _int64</div><p>Consumes and returns the next character. @throws date_time_exception at the end of the text</p></div>
+<div class="fn" id="time_text_reader.peek"><div class="sig">def <b>peek</b>(): _int64</div><p>the next character without consuming it, or 0 at the end</p></div>
+<div class="fn" id="time_text_reader.peek_at"><div class="sig">def <b>peek_at</b>(ahead: _int64): _int64</div><p>the character <code>ahead</code> places after the next one without consuming, or 0 past the end</p></div>
+<div class="fn" id="time_text_reader.read_digits"><div class="sig">def <b>read_digits</b>(min_digits: _int64, max_digits: _int64): _int64</div><p>Reads a whole number that is not negative: at least <code>min_digits</code> and at most <code>max_digits</code> digits (it stops at <code>max_digits</code> even when more digits follow, which is what makes &quot;20240229&quot; readable as 4 + 2 + 2).</p>
 <p>@throws date_time_exception when fewer than <code>min_digits</code> digits are found</p></div>
-<div class="fn" id="time_text_reader.read_fraction_as_nanos"><div class="sig">def <b>read_fraction_as_nanos</b>(min_digits: decimal, max_digits: decimal): decimal</div><p>Reads the digits of a fraction (the part after a &#x27;.&#x27; or &#x27;,&#x27;) and scales them to nanoseconds: &quot;5&quot; -&gt; 500,000,000, &quot;000001&quot; -&gt; 1,000. Between <code>min_digits</code> and <code>max_digits</code> (at most 9) digits are read.</p>
+<div class="fn" id="time_text_reader.read_fraction_as_nanos"><div class="sig">def <b>read_fraction_as_nanos</b>(min_digits: _int64, max_digits: _int64): _int64</div><p>Reads the digits of a fraction (the part after a &#x27;.&#x27; or &#x27;,&#x27;) and scales them to nanoseconds: &quot;5&quot; -&gt; 500,000,000, &quot;000001&quot; -&gt; 1,000. Between <code>min_digits</code> and <code>max_digits</code> (at most 9) digits are read.</p>
 <p>@throws date_time_exception when fewer than <code>min_digits</code> digits are found</p></div>
-<div class="fn" id="time_text_reader.remaining"><div class="sig">def <b>remaining</b>(): decimal</div><p>how many characters are left</p></div>
-<div class="fn" id="time_text_reader.seek"><div class="sig">def <b>seek</b>(new_position: decimal)</div><p>moves the cursor back (or forward) to an index returned by <code>index()</code></p></div>
+<div class="fn" id="time_text_reader.remaining"><div class="sig">def <b>remaining</b>(): _int64</div><p>how many characters are left</p></div>
+<div class="fn" id="time_text_reader.seek"><div class="sig">def <b>seek</b>(new_position: _int64)</div><p>moves the cursor back (or forward) to an index returned by <code>index()</code></p></div>
 </div>
 </section>
 <section class="type" id="time_text_writer">
 <h2><span class="kind">class</span> time_text_writer</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/format/time_text_writer.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/format/time_text_writer.sharp">source</a></p>
 <p>A small text buffer used by std.time to build its strings: characters are appended to a byte array that grows by doubling, and <code>text()</code> copies the used part into a string.</p>
 <p>It exists because numbers have to be written as plain digits (&quot;7&quot;, &quot;07&quot;, &quot;2024&quot;) and <code>&quot;&quot; + number</code> prints a <code>decimal</code> with sixteen decimals. Nothing in here knows about dates; it only knows digits, padding and fractions.</p>
 <div class="code"><pre class="sharp">w := new time_text_writer();
@@ -1029,19 +1029,19 @@ w.put_padded(30, 2);         // &quot;07:30&quot;
 s := w.text();</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="time_text_writer.put"><div class="sig">def <b>put</b>(ch: _int8): time_text_writer</div><p>appends one character</p></div>
-<div class="fn" id="time_text_writer.put_fraction"><div class="sig">def <b>put_fraction</b>(nanos: decimal, fixed_digits: decimal): time_text_writer</div><p>Appends the digits of a fraction of a second.</p>
+<div class="fn" id="time_text_writer.put_fraction"><div class="sig">def <b>put_fraction</b>(nanos: _int64, fixed_digits: _int64): time_text_writer</div><p>Appends the digits of a fraction of a second.</p>
 <p><code>nanos</code> is 0 .. 999,999,999. With <code>fixed_digits</code> of 1 .. 9 exactly that many leading digits are written (500,000,000 with 3 -&gt; &quot;500&quot;). With <code>fixed_digits</code> 0 the trailing zeros are dropped and at least one digit is written (500,000,000 -&gt; &quot;5&quot;, 120,000 -&gt; &quot;00012&quot;).</p></div>
-<div class="fn" id="time_text_writer.put_iso_fraction"><div class="sig">def <b>put_iso_fraction</b>(nanos: decimal): time_text_writer</div><p>Appends the fraction of a second the way ISO-8601 output in java.time does: nothing when <code>nanos</code> is 0, otherwise a &#x27;.&#x27; followed by 3, 6 or 9 digits - the shortest of the three that loses nothing (500,000,000 -&gt; &quot;.500&quot;, 1,000 -&gt; &quot;.000001&quot;, 1 -&gt; &quot;.000000001&quot;).</p></div>
-<div class="fn" id="time_text_writer.put_number"><div class="sig">def <b>put_number</b>(n: decimal): time_text_writer</div><p>Appends a whole number in decimal, with a leading &#x27;-&#x27; when it is negative: 0 -&gt; &quot;0&quot;, 2024 -&gt; &quot;2024&quot;, -5 -&gt; &quot;-5&quot;. A fraction is ignored. Exact for sizes below 2^53.</p></div>
-<div class="fn" id="time_text_writer.put_padded"><div class="sig">def <b>put_padded</b>(n: decimal, width: decimal): time_text_writer</div><p>Appends a whole number that is not negative, with zeros in front until it is at least <code>width</code> digits long: (7, 2) -&gt; &quot;07&quot;, (123, 2) -&gt; &quot;123&quot;.</p></div>
+<div class="fn" id="time_text_writer.put_iso_fraction"><div class="sig">def <b>put_iso_fraction</b>(nanos: _int64): time_text_writer</div><p>Appends the fraction of a second the way ISO-8601 output in java.time does: nothing when <code>nanos</code> is 0, otherwise a &#x27;.&#x27; followed by 3, 6 or 9 digits - the shortest of the three that loses nothing (500,000,000 -&gt; &quot;.500&quot;, 1,000 -&gt; &quot;.000001&quot;, 1 -&gt; &quot;.000000001&quot;).</p></div>
+<div class="fn" id="time_text_writer.put_number"><div class="sig">def <b>put_number</b>(n: _int64): time_text_writer</div><p>Appends a whole number in decimal, with a leading &#x27;-&#x27; when it is negative: 0 -&gt; &quot;0&quot;, 2024 -&gt; &quot;2024&quot;, -5 -&gt; &quot;-5&quot;. A fraction is ignored.</p></div>
+<div class="fn" id="time_text_writer.put_padded"><div class="sig">def <b>put_padded</b>(n: _int64, width: _int64): time_text_writer</div><p>Appends a whole number that is not negative, with zeros in front until it is at least <code>width</code> digits long: (7, 2) -&gt; &quot;07&quot;, (123, 2) -&gt; &quot;123&quot;.</p></div>
 <div class="fn" id="time_text_writer.put_text"><div class="sig">def <b>put_text</b>(s: string): time_text_writer</div><p>appends every character of <code>s</code> (nothing for an empty string)</p></div>
-<div class="fn" id="time_text_writer.size"><div class="sig">def <b>size</b>(): decimal</div><p>how many characters have been written</p></div>
+<div class="fn" id="time_text_writer.size"><div class="sig">def <b>size</b>(): _int64</div><p>how many characters have been written</p></div>
 <div class="fn" id="time_text_writer.text"><div class="sig">def <b>text</b>(): string</div><p>a new string holding everything written so far (&quot;&quot; when nothing was)</p></div>
 </div>
 </section>
 <section class="type" id="zone_offset">
 <h2><span class="kind">class</span> zone_offset</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/time/zone_offset.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/time/zone_offset.sharp">source</a></p>
 <p>A fixed difference from UTC, such as +02:00 or -05:30.</p>
 <p>The offset is how far a local clock is AHEAD of UTC: at offset +02:00 a local clock shows 14:00 when it is 12:00 UTC. Offsets from -18:00 to +18:00 are accepted (the same limit java.time uses), with a resolution of one second.</p>
 <p>LIMITATION: the runtime has no time-zone database, so there are no named zones (&quot;Europe/Berlin&quot;) and no daylight saving rules. An offset is just a constant number of seconds. <code>zone_offset.system_default()</code> gives the offset the operating system uses right now, which is correct for the current moment but not necessarily for dates in another season.</p>
@@ -1053,7 +1053,7 @@ zone_offset.utc.to_string()            // &quot;Z&quot;</pre></div>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>max_seconds</code></td><td><code>decimal</code></td><td>the largest offset in either direction: 18 hours</td></tr><tr><td><code>utc</code></td><td><code>zone_offset</code></td><td>UTC itself: an offset of zero, written &quot;Z&quot;</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="zone_offset.compare_to"><div class="sig">def <b>compare_to</b>(other: zone_offset): decimal</div><p>Orders offsets by their size: -1 when this offset is further west (smaller) than <code>other</code>, 0 when equal, 1 when further east.</p></div>
-<div class="fn" id="zone_offset.hash"><div class="sig">override def <b>hash</b>(): int</div><p>a hash that is the same for equal offsets</p></div>
+<div class="fn" id="zone_offset.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash that is the same for equal offsets</p></div>
 <div class="fn" id="zone_offset.hours"><div class="sig">def <b>hours</b>(): decimal</div><p>the hours part with the sign of the offset: -5 for -05:30</p></div>
 <div class="fn" id="zone_offset.is_utc"><div class="sig">def <b>is_utc</b>(): bool</div><p>true when this is UTC (offset zero)</p></div>
 <div class="fn" id="zone_offset.minutes"><div class="sig">def <b>minutes</b>(): decimal</div><p>the minutes part with the sign of the offset: -30 for -05:30</p></div>
@@ -1092,6 +1092,6 @@ took.to_millis()                                    // the same as a number</pre
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=a6443973"></script>
+<script src="../site.js?v=dc975607"></script>
 </body>
 </html>

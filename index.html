@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="site.css?v=a6443973">
+<link rel="stylesheet" href="site.css?v=dc975607">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=a6443973" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=a6443973" alt="Sharp" height="40"></a>
-    <span class="version">0.6.0</span>
+    <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
+    <span class="version">0.6.10</span>
     <nav class="main" aria-label="Site">
       <a href="index.html" aria-current="page">Home</a>
       <a href="guide/index.html">Guide</a>
@@ -39,7 +39,7 @@
         <h1>Dependency injection, mocks, tests and GUI apps, <em>all built in.</em></h1>
         <p class="lede">Sharp ships with the tools most projects have to piece together from third-party libraries. Programs compile with <code>sharpc</code> and run on the Sharp VM.</p>
         <div class="actions">
-          <a class="btn primary" href="install.html">Download Sharp 0.6.0</a>
+          <a class="btn primary" href="install.html">Download Sharp 0.6.10</a>
           <a class="btn" href="guide/index.html">Read the guide</a>
         </div>
         <div class="runs"><span>Runs on <b>Windows</b></span><span><b>Linux x86-64</b></span><span><b>Raspberry Pi</b> (ARM)</span></div>
@@ -97,16 +97,13 @@ component app {
     factory { new bank() }
 }
 
-def main() {
-    tests("checkout") {
-        test("the bank says no") {
-            desk := subject&lt;checkout&gt;();        // its bank is a mock
-            given { desk.gateway.charge(30); }.returns(false);
+tests "checkout" {
+    test "the bank says no" {
+        desk := subject&lt;checkout&gt;();        // its bank is a mock
+        given { desk.gateway.charge(30); }.returns(false);
 
-            expect(desk.sell(30)).should_be("declined");
-        };
-    };
-    finish_tests();
+        expect(desk.sell(30)).should_be("declined");
+    }
 }</pre>
         <pre data-sample="files" class="sharp" hidden>mod app;
 
@@ -117,18 +114,15 @@ def write_diary(words: string) {
     new file("diary.txt").append_line("$year: $words");
 }
 
-def main() {
-    tests("diary") {
-        test("a line starts with the year") {
-            files := test_files();              // every file lives in memory
-            test_time(1764547200000);           // the time stands still
+tests "diary" {
+    test "a line starts with the year" {
+        files := test_files();              // every file lives in memory
+        test_time(1764547200000);           // the time stands still
 
-            write_diary("first snow");
+        write_diary("first snow");
 
-            expect(files.text("diary.txt")).should_be("2025: first snow\n");
-        };
-    };
-    finish_tests();
+        expect(files.text("diary.txt")).should_be("2025: first snow\n");
+    }
 }</pre>
         <pre data-sample="null" class="sharp" hidden>mod app;
 
@@ -178,17 +172,17 @@ no salt</pre>
   <section class="band">
     <div class="wrap">
       <div class="section-head">
-        <p class="eyebrow">New in 0.6.0</p>
+        <p class="eyebrow">New in 0.6.10</p>
         <h2>What this version adds.</h2>
-        <p>Since 0.5.14. <a href="https://github.com/AndroDevcd/Sharp/blob/develop/doc/CHANGELIST.md">The full change list</a></p>
+        <p>Since 0.6.0.<a href="https://github.com/AndroDevcd/Sharp/blob/master/doc/CHANGELIST.md">The full change list</a></p>
       </div>
       <div class="tools">
-        <article><h3>The class under test in one line</h3><p><code>subject&lt;checkout&gt;()</code> makes the class with a mock in every field it injects.</p><a href="testing.html#subject">See subject</a></article>
-        <article><h3>Tests take over the system</h3><p><code>test_files()</code>, <code>test_time()</code>, <code>test_network()</code>: the disk, the clock and the network belong to the test.</p><a href="testing.html#stand-ins">See the stand-ins</a></article>
-        <article><h3>Mocks of classes</h3><p><code>mock&lt;printer&gt;()</code> works for an ordinary class, not only an interface.</p><a href="testing.html#a-mock-of-a-class">See mocks</a></article>
-        <article><h3>Code coverage</h3><p><code>sharpc -coverage</code> says which lines the tests ran.</p><a href="tools.html#coverage">See coverage</a></article>
-        <article><h3>A profiler</h3><p><code>sharpc -profile</code> says where the time went.</p><a href="tools.html#profiler">See the profiler</a></article>
-        <article><h3>Numbers that may be null</h3><p><code>count : _int64? = null;</code> And <code>private</code>, <code>const</code> and fields without a value are now errors.</p><a href="guide/null-fields-and-const.html">See the guide</a></article>
+        <article><h3>Tests are declarations</h3><p><code>tests "basket" { test "a new basket is empty" { } }</code> in any file, with no <code>main</code>. <code>sharpc -tests</code> runs them.</p><a href="testing.html#tests-and-groups">See tests and groups</a></article>
+        <article><h3>Strings never change</h3><p><code>s += "x"</code> gives <code>s</code> a new string, and a string is one small object in memory.</p><a href="https://github.com/AndroDevcd/Sharp/blob/master/doc/CHANGELIST.md">See the change list</a></article>
+        <article><h3>Maps of plain numbers</h3><p><code>hash_map&lt;string, _int64&gt;</code> stores the numbers as they are, as keys or as values.</p><a href="std/std.collections.html">See the collections</a></article>
+        <article><h3>Generic code that knows its type</h3><p><code>if(t is _int64) { ... } else { ... }</code> is decided when the program is compiled.</p><a href="https://github.com/AndroDevcd/Sharp/blob/master/doc/CHANGELIST.md">See the change list</a></article>
+        <article><h3>Smaller objects</h3><p>A new heap: the header of every object is half as big, and its data sits right behind it.</p><a href="https://github.com/AndroDevcd/Sharp/blob/master/doc/CHANGELIST.md">See the change list</a></article>
+        <article><h3>Override completion in CLion</h3><p>Type the first letters of a function a class can override, and the editor writes the whole member.</p><a href="tools.html#clion">See the plugin</a></article>
       </div>
     </div>
   </section>
@@ -250,6 +244,6 @@ $ sharp hello
   </section>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="site.js?v=a6443973"></script>
+<script src="site.js?v=dc975607"></script>
 </body>
 </html>

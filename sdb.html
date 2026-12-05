@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="site.css?v=a6443973">
+<link rel="stylesheet" href="site.css?v=dc975607">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=a6443973" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=a6443973" alt="Sharp" height="40"></a>
-    <span class="version">0.6.0</span>
+    <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
+    <span class="version">0.6.10</span>
     <nav class="main" aria-label="Site">
       <a href="index.html">Home</a>
       <a href="guide/index.html">Guide</a>
@@ -154,7 +154,7 @@ printf &#x27;break app#fill\ncontinue\nlocals\nquit\n&#x27; | sdb program</pre><
 <p>sdb sees every instruction before it runs. A coverage run uses that to count instead of to stop: there is no prompt, the program runs from start to end as under <code>sharp</code>, and at the end sdb says which lines of the program&#x27;s own files ran.</p>
 <div class="code"><pre>sharpc -P shop -tests -coverage                       build the tests for coverage, run them, report
 sharpc -P shop -tests -coverage -coverage-min 80%     ... and fail when less than 80% ran (80 works too)
-sharpc till.sharp till_tests.sharp -o t -coverage     the same for single files</pre></div>
+sharpc -tests till.sharp till_tests.sharp -o t -coverage     the same for files named</pre></div>
 <p><code>sharpc -coverage</code> is the command a person types. It does two things, which also work alone (a build server that keeps the built program, an editor):</p>
 <div class="code"><pre>sharpc ... -coverage-build                            only build for coverage
 sdb -coverage [-coverage-min 80%] [-coverage-out &lt;folder&gt;] [-coverage-root &lt;folder&gt;] program</pre></div>
@@ -163,7 +163,7 @@ sdb -coverage [-coverage-min 80%] [-coverage-out &lt;folder&gt;] [-coverage-root
 <div class="code"><pre>coverage: 56.2% of lines (9 of 16) in 1 file
     src/till.sharp   56.2%   9 of 16    not run: 19, 27, 30, 36-43
 report: build/coverage/index.html   (for other tools: lcov.info, cobertura.xml)</pre></div>
-<ul class="plainlist"><li><b>What counts.</b> Lines of the program&#x27;s own source files that have code. The compiler writes into the executable whose each file is: the standard library, tests (the tests folder of a project, or any file that imports <code>std.testing</code>) and the classes the compiler writes for <code>mock&lt;t&gt;()</code> / <code>subject&lt;t&gt;()</code> are left out. A folder the project adds with <code>&quot;extern_lib&quot;</code> or <code>-L</code> is the programmer&#x27;s own code - a <code>common</code> folder two programs share - and counts; the report names it <code>../common/radio.sharp</code>. A comment or a <code>}</code> has no code: it is neither run nor missed.</li><li><b>Where it starts.</b> At the <code>main</code> of what is run: with <code>-tests</code>, the tests&#x27; <code>main</code>. What the tests make run is what ran. The program&#x27;s own <code>main</code> is then never run and shows as missed.</li><li><b>Why the build matters.</b> The compiler leaves out functions nothing reaches. A function no test calls would not be in the program at all, and the percentage would be too high. <code>-coverage</code> (and <code>-coverage-build</code>) keep every function of the program&#x27;s own files. A coverage run of an ordinary build still works and says that its number may be too high.</li><li><b>The report folder</b> (<code>coverage</code>, in a project <code>build/coverage</code>):</li><li><code>lcov.info</code>: an LCOV tracefile. Codecov, Coveralls, genhtml and editors&#x27; coverage gutters read it.</li><li><code>cobertura.xml</code>: Cobertura XML. GitLab, Jenkins, Azure DevOps, Codecov and Coveralls read it.</li><li><code>index.html</code> and <code>files/</code>: pages to read. A table of the files, and each file&#x27;s source with the lines that ran in green and the ones that did not in red.</li><li><b>The exit code</b> is the program&#x27;s own; 1 when that was 0 and the coverage is under <code>-coverage-min</code>.</li><li><b>Speed.</b> The interpreter runs everything (sdb has no machine-code compiler) and every instruction is counted, so a coverage run is slower than <code>sharp</code>.</li></ul>
+<ul class="plainlist"><li><b>What counts.</b> Lines of the program&#x27;s own source files that have code. The compiler writes into the executable whose each file is, and which function is test code: the standard library, tests (a test declaration, and every function of a test file - the tests folder of a project, or a file that imports <code>std.testing</code> and holds no part of the program: compiler/doc/tests.md, section 8) and the classes the compiler writes for <code>mock&lt;t&gt;()</code> / <code>subject&lt;t&gt;()</code> are left out. A folder the project adds with <code>&quot;extern_lib&quot;</code> or <code>-L</code> is the programmer&#x27;s own code - a <code>common</code> folder two programs share - and counts; the report names it <code>../common/radio.sharp</code>. A comment or a <code>}</code> has no code: it is neither run nor missed.</li><li><b>Where it starts.</b> At the start of what is run: with <code>-tests</code>, the entry the compiler writes for the tests (<code>test_run@entry</code>). What the tests make run is what ran. The program&#x27;s own <code>main</code> is then never run and shows as missed.</li><li><b>Why the build matters.</b> The compiler leaves out functions nothing reaches. A function no test calls would not be in the program at all, and the percentage would be too high. <code>-coverage</code> (and <code>-coverage-build</code>) keep every function of the program&#x27;s own files. A coverage run of an ordinary build still works and says that its number may be too high.</li><li><b>The report folder</b> (<code>coverage</code>, in a project <code>build/coverage</code>):</li><li><code>lcov.info</code>: an LCOV tracefile. Codecov, Coveralls, genhtml and editors&#x27; coverage gutters read it.</li><li><code>cobertura.xml</code>: Cobertura XML. GitLab, Jenkins, Azure DevOps, Codecov and Coveralls read it.</li><li><code>index.html</code> and <code>files/</code>: pages to read. A table of the files, and each file&#x27;s source with the lines that ran in green and the ones that did not in red.</li><li><b>The exit code</b> is the program&#x27;s own; 1 when that was 0 and the coverage is under <code>-coverage-min</code>.</li><li><b>Speed.</b> The interpreter runs everything (sdb has no machine-code compiler) and every instruction is counted, so a coverage run is slower than <code>sharp</code>.</li></ul>
 <p>Not there yet: branches (an <code>if</code> whose <code>else</code> never ran on one line), which test ran a line, and a generic function nobody uses with any type (it has no code to count).</p>
 <p>The code is <code>debugger/coverage</code>; <code>debugger/tests/run.sh</code> (step 4) tests it on <code>debugger/tests/programs/coverage</code>.</p>
 <h2 id="where-the-time-goes-the-profile">Where the time goes: the profile</h2>
@@ -215,6 +215,6 @@ report: build/profile/index.html   (for other tools: callgrind.out, stacks.folde
 </div></div>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="site.js?v=a6443973"></script>
+<script src="site.js?v=dc975607"></script>
 </body>
 </html>

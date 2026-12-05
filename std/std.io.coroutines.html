@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="../site.css?v=a6443973">
+<link rel="stylesheet" href="../site.css?v=dc975607">
 <script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=a6443973" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=a6443973" alt="Sharp" height="40"></a>
-    <span class="version">0.6.0</span>
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=dc975607" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=dc975607" alt="Sharp" height="40"></a>
+    <span class="version">0.6.10</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -66,10 +66,10 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / <a href="std.io.html">std.io</a> / std.io.coroutines</p>
 <h1>std.io.coroutines <small>module</small></h1>
-<p class="contents"><a href="#async">async</a> <a href="#cancellation_exception">cancellation_exception</a> <a href="#coroutine_body">coroutine_body</a> <a href="#coroutine_dispatcher">coroutine_dispatcher</a> <a href="#coroutine_exception_handler">coroutine_exception_handler</a> <a href="#coroutine_exceptions">coroutine_exceptions</a> <a href="#coroutine_scope">coroutine_scope</a> <a href="#deferred">deferred</a> <a href="#dispatchers">dispatchers</a> <a href="#global_scope">global_scope</a> <a href="#holding_dispatcher">holding_dispatcher</a> <a href="#job">job</a> <a href="#pool_dispatcher">pool_dispatcher</a> <a href="#thread_dispatcher">thread_dispatcher</a> <a href="#timeout_cancellation_exception">timeout_cancellation_exception</a> <a href="#timeout_timer">timeout_timer</a> <a href="#unconfined_dispatcher">unconfined_dispatcher</a> <a href="#functions">functions</a></p>
+<p class="contents"><a href="#async">async</a> <a href="#cancellation_exception">cancellation_exception</a> <a href="#coroutine_body">coroutine_body</a> <a href="#coroutine_dispatcher">coroutine_dispatcher</a> <a href="#coroutine_exception_handler">coroutine_exception_handler</a> <a href="#coroutine_exceptions">coroutine_exceptions</a> <a href="#coroutine_scope">coroutine_scope</a> <a href="#deferred">deferred</a> <a href="#dispatchers">dispatchers</a> <a href="#global_scope">global_scope</a> <a href="#holding_dispatcher">holding_dispatcher</a> <a href="#job">job</a> <a href="#pool_dispatcher">pool_dispatcher</a> <a href="#test_delay">test_delay</a> <a href="#test_delays">test_delays</a> <a href="#thread_dispatcher">thread_dispatcher</a> <a href="#timeout_cancellation_exception">timeout_cancellation_exception</a> <a href="#timeout_timer">timeout_timer</a> <a href="#unconfined_dispatcher">unconfined_dispatcher</a> <a href="#functions">functions</a></p>
 <section class="type" id="async">
 <h2><span class="kind">class</span> async&lt;t&gt;</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/async.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/async.sharp">source</a></p>
 <p>async&lt;t&gt; - start a coroutine that computes a value; the result is a deferred&lt;t&gt;.</p>
 <p>USAGE price := async&lt;int&gt;.start({ -&gt; (int) return fetch_price(); }); stock := async&lt;int&gt;.start(warehouse, { w: object -&gt; (int) house := w as storage;                    // the state object, see THE CLOSURE RULE return house.count(); }); println(&quot;worth ${price.await() * stock.await()}&quot;);</p>
 <p>The language has no generic functions, so <code>async</code> is a class whose static functions do the work: write the result type once, async&lt;int&gt;.start(...).</p>
@@ -89,7 +89,7 @@
 </section>
 <section class="type" id="cancellation_exception">
 <h2><span class="kind">class</span> cancellation_exception</h2>
-<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/cancellation_exception.sharp">source</a></p>
+<p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/cancellation_exception.sharp">source</a></p>
 <p>cancellation_exception - thrown inside a coroutine at a cancellation point after its job was cancelled.</p>
 <p>USAGE j := launch({ -&gt; try { delay(10000);                 // a cancellation point } catch(e: cancellation_exception) { println(&quot;cancelled, cleaning up&quot;); throw e;                      // let the coroutine end as cancelled } }); j.cancel();</p>
 <p>Cancellation is cooperative: nothing stops a coroutine by force. The cancellation points are delay(), yield(), ensure_active(), job.join(), deferred.await(), every channel operation, mutex.acquire() and semaphore.acquire(). A coroutine that never reaches one of them runs to its end even when it is cancelled.</p>
@@ -101,7 +101,7 @@
 </section>
 <section class="type" id="coroutine_body">
 <h2><span class="kind">interface</span> coroutine_body</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/coroutine_body.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/coroutine_body.sharp">source</a></p>
 <p>coroutine_body - the code a coroutine runs.</p>
 <p>USAGE class download : coroutine_body { url : string; download(url: string) { self-&gt;url = url; } override def run_body() { fetch(url); } }</p>
 <div class="code"><pre class="sharp">launch(new download(&quot;http://...&quot;));      // an object instead of a lambda</pre></div>
@@ -114,7 +114,7 @@
 </section>
 <section class="type" id="coroutine_dispatcher">
 <h2><span class="kind">interface</span> coroutine_dispatcher</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/dispatchers/coroutine_dispatcher.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/dispatchers/coroutine_dispatcher.sharp">source</a></p>
 <p>coroutine_dispatcher - decides which thread runs a coroutine.</p>
 <p>USAGE launch_on(dispatchers.default_pool(), { -&gt; crunch(); });     // any worker thread ui := dispatchers.single_thread(&quot;ui&quot;); launch_on(ui, { -&gt; draw(); });                               // always the &quot;ui&quot; thread</p>
 <p>The runtime knows two kinds of fibers and a dispatcher simply picks one: select_thread() returns null     an UNBOUND fiber: whichever thread is free takes it (and it may continue on another thread after it has slept) select_thread() returns a thread a fiber BOUND to that thread: only that thread ever runs it</p>
@@ -127,7 +127,7 @@
 </section>
 <section class="type" id="coroutine_exception_handler">
 <h2><span class="kind">interface</span> coroutine_exception_handler</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/coroutine_exception_handler.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/coroutine_exception_handler.sharp">source</a></p>
 <p>coroutine_exception_handler - what happens to an exception nobody is left to receive: a coroutine started with launch() directly in global_scope (or in a supervisor) ended with an exception that is not a cancellation.</p>
 <p>USAGE class log_errors : coroutine_exception_handler { override def handle_exception(failed: job, error: throwable) { println(&quot;coroutine failed: ${error.get_message()}&quot;); } }</p>
 <div class="code"><pre class="sharp">coroutine_exceptions.set_handler(new log_errors());</pre></div>
@@ -139,23 +139,27 @@
 </section>
 <section class="type" id="coroutine_exceptions">
 <h2><span class="kind">class</span> coroutine_exceptions</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/coroutine_exceptions.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/coroutine_exceptions.sharp">source</a></p>
 <p>coroutine_exceptions - where uncaught coroutine exceptions go.</p>
 <p>USAGE coroutine_exceptions.set_handler(my_handler);    // see coroutine_exception_handler coroutine_exceptions.set_handler(null);          // back to printing them coroutine_exceptions.count();                    // how many were reported so far</p>
 <p>WHICH EXCEPTIONS END UP HERE - launch() in global_scope or in a supervisor (supervisor_scope { }, coroutine_scope.supervisor()) and the coroutine throws: reported here. - launch() inside coroutine_scope { } / run_blocking { } / another coroutine: NOT reported here. The failure cancels the parent and is thrown again by the enclosing scope function. - async: never reported here, deferred.await() throws it. - cancellation_exception: never reported, being cancelled is not an error.</p>
 <p>Without a handler the exception is printed, like an uncaught exception of a thread: a headline, the calls that led to it, its class and what it said. It is printed as one piece and BEFORE the coroutine counts as finished: a join() on it goes on after the report, so a program that ends right after the join has not lost it. Kotlin equivalent: the default handler that calls Thread.uncaughtExceptionHandler.</p>
 <p>The handler is called on a fiber of its own, never inside the library code that noticed the failure (that code must not have user code on its stack, see NO RECURSION in job.sharp).</p>
-<p>LOCKING DISCIPLINE: <code>guard</code> protects handler and reported. The handler is called after the lock is released.</p>
+<p>IN A TEST (std.testing) they are kept instead and fail the test that was running: hold() and release() below.</p>
+<p>LOCKING DISCIPLINE: <code>guard</code> protects handler, reported and held. The handler is called after the lock is released.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="coroutine_exceptions.count"><div class="sig">static def <b>count</b>() : decimal</div><p>how many uncaught coroutine exceptions were reported since the program started</p></div>
+<div class="fn" id="coroutine_exceptions.count"><div class="sig">static def <b>count</b>() : _int64</div><p>how many uncaught coroutine exceptions were reported since the program started</p></div>
 <div class="fn" id="coroutine_exceptions.handler_entry"><div class="sig">static def <b>handler_entry</b>(args: object[]) : int</div><p>the function of the fiber that calls the handler</p></div>
+<div class="fn" id="coroutine_exceptions.held_so_far"><div class="sig">static def <b>held_so_far</b>() : list&lt;throwable&gt;</div><p>the exceptions kept since hold() so far, and they go on being kept: a test looks before the steps at its end run, so that they can be told of a coroutine that died (an empty list when hold() was not called)</p></div>
+<div class="fn" id="coroutine_exceptions.hold"><div class="sig">static def <b>hold</b>()</div><p>FOR A TEST (std.testing): from here on an uncaught coroutine exception that would be printed is kept instead (one for a handler the program installed still goes to that handler), and release() gives every one that came. A test holds them while it runs and fails when there are any: a coroutine the test started that died is the test&#x27;s failure, not a printout beside a passing test.</p></div>
+<div class="fn" id="coroutine_exceptions.release"><div class="sig">static def <b>release</b>() : list&lt;throwable&gt;</div><p>the exceptions kept since hold(), and an end to keeping them (an empty list when hold() was not called)</p></div>
 <div class="fn" id="coroutine_exceptions.report"><div class="sig">static def <b>report</b>(failed: job, error: throwable)</div><p>Called by job when a coroutine failed and nobody else will see the exception. Never throws.</p></div>
 <div class="fn" id="coroutine_exceptions.set_handler"><div class="sig">static def <b>set_handler</b>(new_handler: coroutine_exception_handler?)</div><p>Install the handler for uncaught coroutine exceptions; null prints them instead.</p></div>
 </div>
 </section>
 <section class="type" id="coroutine_scope">
 <h2><span class="kind">class</span> coroutine_scope</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/scope/coroutine_scope.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/scope/coroutine_scope.sharp">source</a></p>
 <p>coroutine_scope - an object that owns coroutines, so that they can be cancelled and waited for as a unit. Give one to everything that has a life time: a connection, a window, a request.</p>
 <p>USAGE class connection { scope := new coroutine_scope();</p>
 <div class="code"><pre class="sharp">def open() {
@@ -173,7 +177,7 @@
 <h3>Functions</h3><div>
 <div class="fn" id="coroutine_scope.coroutine_scope"><div class="sig"><b>coroutine_scope</b>()</div><p>A scope whose coroutines run on the default pool.</p></div>
 <div class="fn" id="coroutine_scope.coroutine_scope-2"><div class="sig"><b>coroutine_scope</b>(where: coroutine_dispatcher)</div><p>A scope whose coroutines run on <code>where</code>.</p></div>
-<div class="fn" id="coroutine_scope.active_count"><div class="sig">def <b>active_count</b>() : decimal</div><p>number of coroutines of this scope that are not finished yet</p></div>
+<div class="fn" id="coroutine_scope.active_count"><div class="sig">def <b>active_count</b>() : _int64</div><p>number of coroutines of this scope that are not finished yet</p></div>
 <div class="fn" id="coroutine_scope.cancel"><div class="sig">def <b>cancel</b>()</div><p>Cancel every coroutine of the scope; no new ones can be started afterwards. Does not suspend. Kotlin: scope.cancel()</p></div>
 <div class="fn" id="coroutine_scope.cancel_and_join"><div class="sig">def <b>cancel_and_join</b>()</div><p>cancel(), then wait until every coroutine has stopped. SUSPENDS; a cancellation point for the caller.</p></div>
 <div class="fn" id="coroutine_scope.cancel_children"><div class="sig">def <b>cancel_children</b>()</div><p>Cancel the coroutines that are running now but keep the scope usable. Kotlin: coroutineContext.cancelChildren()</p></div>
@@ -190,7 +194,7 @@
 </section>
 <section class="type" id="deferred">
 <h2><span class="kind">class</span> deferred&lt;t&gt;</h2>
-<p class="meta"><code>base job</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/deferred.sharp">source</a></p>
+<p class="meta"><code>base job</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/deferred.sharp">source</a></p>
 <p>deferred&lt;t&gt; - a job that produces a value: the result of async.</p>
 <p>USAGE a := async&lt;int&gt;.start({ -&gt; (int) return slow_sum(); }); b := async&lt;int&gt;.start({ -&gt; (int) return slow_product(); }); total := a.await() + b.await();          // both ran at the same time</p>
 <div class="code"><pre class="sharp">all := deferred&lt;int&gt;.await_all(new deferred&lt;int&gt;[] { a, b });   // a list&lt;int&gt;</pre></div>
@@ -211,7 +215,7 @@
 </section>
 <section class="type" id="dispatchers">
 <h2><span class="kind">class</span> dispatchers</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/dispatchers/dispatchers.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/dispatchers/dispatchers.sharp">source</a></p>
 <p>dispatchers - the ready made coroutine dispatchers.</p>
 <p>USAGE launch_on(dispatchers.default_pool(), { -&gt; crunch(); });     // in parallel, on the worker threads launch_on(dispatchers.current_thread(), { -&gt; step(); });     // on this thread, when it is free db := dispatchers.single_thread(&quot;db&quot;);                       // a thread of its own</p>
 <div class="code"><pre class="sharp">which one a coroutine gets when you do not say:
@@ -227,7 +231,7 @@
 <div class="code"><pre class="sharp">launch_on(dispatchers.io(), { -&gt; text := file_utils.read_text(&quot;big.txt&quot;); });</pre></div>
 <p>It is there in every program - with a window or without. Kotlin: Dispatchers.IO</p></div>
 <div class="fn" id="dispatchers.on_thread"><div class="sig">static def <b>on_thread</b>(target: thread) : coroutine_dispatcher</div><p>Coroutines run on <code>target</code>.</p></div>
-<div class="fn" id="dispatchers.set_parallelism"><div class="sig">static def <b>set_parallelism</b>(threads: decimal) : bool</div><p>Set the number of worker threads of the default pool. Call it before the first coroutine is started on the pool, afterwards it has no effect. @return true when the value was taken</p></div>
+<div class="fn" id="dispatchers.set_parallelism"><div class="sig">static def <b>set_parallelism</b>(threads: _int64) : bool</div><p>Set the number of worker threads of the default pool. Call it before the first coroutine is started on the pool, afterwards it has no effect. @return true when the value was taken</p></div>
 <div class="fn" id="dispatchers.shared_pool"><div class="sig">static def <b>shared_pool</b>() : pool_dispatcher</div><p>the default pool as its own class, for get_parallelism() and is_started()</p></div>
 <div class="fn" id="dispatchers.single_thread"><div class="sig">static def <b>single_thread</b>(name: string) : thread_dispatcher</div><p>Starts a new thread called <code>name</code> and returns a dispatcher that runs every coroutine on it. Call close() on the result when you are done. Kotlin: newSingleThreadContext(name)</p></div>
 <div class="fn" id="dispatchers.timers"><div class="sig">static def <b>timers</b>() : coroutine_dispatcher</div><p>The thread the timers of with_timeout { } run on. One thread for the whole program, started with the first timeout: a time limit has to fire even when every other thread is busy.</p></div>
@@ -236,14 +240,14 @@
 </section>
 <section class="type" id="global_scope">
 <h2><span class="kind">class</span> global_scope</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/scope/global_scope.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/scope/global_scope.sharp">source</a></p>
 <p>global_scope - the scope of coroutines that belong to nobody: they live until they are finished or the program ends.</p>
 <p>USAGE launch({ -&gt; background_work(); });       // outside any coroutine: lands here by itself global_scope.launch({ -&gt; ... });         // inside a coroutine: start one that is NOT its child global_scope.active_count();             // how many are still running</p>
 <p>Its job is a supervisor: a coroutine that fails here does not disturb the others, its exception goes to coroutine_exceptions. Coroutines run on the default pool. The program does not wait for them when main returns; use run_blocking { } or job.join() when you need them to finish.</p>
 <p>Kotlin equivalent: GlobalScope (and like there: prefer a scope with an end).</p>
 <p>LOCKING DISCIPLINE: <code>guard</code> protects root (created once, on first use).</p>
 <h3>Functions</h3><div>
-<div class="fn" id="global_scope.active_count"><div class="sig">static def <b>active_count</b>() : decimal</div><p>number of top level coroutines that are not finished yet</p></div>
+<div class="fn" id="global_scope.active_count"><div class="sig">static def <b>active_count</b>() : _int64</div><p>number of top level coroutines that are not finished yet</p></div>
 <div class="fn" id="global_scope.launch"><div class="sig">static def <b>launch</b>(block: ()()) : job</div><p>Start a top level coroutine, also from inside another coroutine. THE CLOSURE RULE applies. Kotlin: GlobalScope.launch { }</p></div>
 <div class="fn" id="global_scope.launch-2"><div class="sig">static def <b>launch</b>(state: object?, block: (object)()) : job</div><p>launch() with a state object handed to the coroutine</p></div>
 <div class="fn" id="global_scope.launch-3"><div class="sig">static def <b>launch</b>(task: coroutine_body) : job</div><p>launch() for a coroutine_body object</p></div>
@@ -252,7 +256,7 @@
 </section>
 <section class="type" id="holding_dispatcher">
 <h2><span class="kind">interface</span> holding_dispatcher</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/dispatchers/holding_dispatcher.sharp">source</a></p>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/dispatchers/holding_dispatcher.sharp">source</a></p>
 <p>holding_dispatcher - what a dispatcher ALSO is when it KEEPS the coroutines it is given instead of letting them start: they start when it says so. A class implements both: <code>class my_dispatcher : coroutine_dispatcher, holding_dispatcher</code>.</p>
 <p>It is what a test dispatcher is (std.guikit.testing: test_dispatcher()): the work a model starts must not run until the test asks for it, and then in the order it was started. An ordinary dispatcher only picks a thread; it cannot stop a coroutine from starting - on a thread that is busy too, the runtime gives a waiting fiber its turn sooner or later.</p>
 <p>start_coroutine (builders.sharp) hands every coroutine placed on a holding_dispatcher to hold() and does not start it. Whoever holds it calls start_held(coroutine) later; select_thread() then says where it runs, as for any dispatcher. A coroutine started INSIDE held work, without a dispatcher of its own, takes its parent&#x27;s - so it is held too.</p>
@@ -263,7 +267,7 @@
 </section>
 <section class="type" id="job">
 <h2><span class="kind">class</span> job</h2>
-<p class="meta"><code>: coroutine_body</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/job.sharp">source</a></p>
+<p class="meta"><code>: coroutine_body</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/job.sharp">source</a></p>
 <p>job - the handle of one coroutine (or of a scope that owns coroutines): ask what it is doing, wait for it, cancel it.</p>
 <p>USAGE j := launch({ -&gt; do_work(); }); j.is_active();           // true until the work and all its children are done j.join();                // suspends the caller until then j.cancel();              // asks it to stop (cooperative, see cancellation_exception) j.cancel_and_join();     // cancel, then wait until it really has stopped j.invoke_on_completion({ done: job -&gt; println(&quot;finished: ${done.is_cancelled()}&quot;); });</p>
 <p>Kotlin equivalent: kotlinx.coroutines.Job. C++ has no direct equivalent (the closest is a std::jthread with its stop_token, for a fiber instead of a thread).</p>
@@ -278,7 +282,7 @@ CANCELLED      false        true           true</pre></div>
 <p>LOCKING DISCIPLINE Every job is given one of the shared lock objects of lock_stripes (<code>lk</code>) when it is created. guarded by this job&#x27;s <code>lk</code>: state, cancel_flag, body_done, failure, failed, waiting, joiners, handlers, first_child, n_children, told, and the hand-over fields out_kids, out_sleeper, out_joiners, out_handlers (written under the lock by the one fiber that made the state change, read by that same fiber right after it released the lock) guarded by the PARENT&#x27;s <code>lk</code>: next_sibling, prev_sibling written once before the job is started, read only afterwards: parent, attached, supervisor, scoped, has_body, quiet, dispatcher, block0, block1, arg, body, fib state, cancel_flag and failed are also READ without the lock (one number each): the answer can be out of date by the time it is used, which is all a predicate like is_active() can promise anyway. cancel_flag only ever goes from 0 to 1. RULES: no second lock is ever taken while <code>lk</code> is held (two jobs may share a stripe, see lock_stripes), nothing that can throw and no user code runs inside a lock block (an exception that leaves a lock block does not release the lock).</p>
 <p>NO RECURSION The runtime cannot continue a fiber that was switched out while one function was on its call stack twice (known bug, see tests/suite/known_bugs/lib_coroutines_recursive_suspend.sharp). A job tree is therefore never walked by recursion: cancelling downwards and finishing upwards are both done by ONE loop with a work list (settle()). For the same reason completion handlers never run inside that loop: they get a fiber of their own, so whatever they call starts on a fresh stack.</p>
 <p>Suspends: join(), cancel_and_join(). Everything else returns at once.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>ACTIVE</code></td><td><code>decimal</code></td><td>the body is running, or has not started yet</td></tr><tr><td><code>COMPLETING</code></td><td><code>decimal</code></td><td>the body is finished, children are still running</td></tr><tr><td><code>CANCELLING</code></td><td><code>decimal</code></td><td>cancelled or failed; waiting for the body and the children to stop</td></tr><tr><td><code>COMPLETED</code></td><td><code>decimal</code></td><td>finished normally (final)</td></tr><tr><td><code>CANCELLED</code></td><td><code>decimal</code></td><td>finished after a cancellation or a failure (final)</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>ACTIVE</code></td><td><code>_int64</code></td><td>the body is running, or has not started yet</td></tr><tr><td><code>COMPLETING</code></td><td><code>_int64</code></td><td>the body is finished, children are still running</td></tr><tr><td><code>CANCELLING</code></td><td><code>_int64</code></td><td>cancelled or failed; waiting for the body and the children to stop</td></tr><tr><td><code>COMPLETED</code></td><td><code>_int64</code></td><td>finished normally (final)</td></tr><tr><td><code>CANCELLED</code></td><td><code>_int64</code></td><td>finished after a cancellation or a failure (final)</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="job.job"><div class="sig"><b>job</b>()</div><p>A job without code: active until complete() or cancel() is called. Kotlin: Job().</p></div>
 <div class="fn" id="job.job-2"><div class="sig"><b>job</b>(block: ()())</div><p>A job for a coroutine that runs <code>block</code>. Not started yet (the builders in builders.sharp do that).</p></div>
@@ -288,12 +292,12 @@ CANCELLED      false        true           true</pre></div>
 <div class="fn" id="job.cancel-2"><div class="sig">def <b>cancel</b>(reason: string)</div><p>cancel() with a text that says why (it is the message of the cancellation_exception)</p></div>
 <div class="fn" id="job.cancel_and_join"><div class="sig">def <b>cancel_and_join</b>()</div><p>cancel(), then wait until the job has really stopped. SUSPENDS. A cancellation point for the CALLER (throws cancellation_exception when the caller&#x27;s own job is cancelled). Kotlin: Job.cancelAndJoin()</p></div>
 <div class="fn" id="job.cancel_children"><div class="sig">def <b>cancel_children</b>()</div><p>Cancel the children but not this job. Kotlin: Job.cancelChildren()</p></div>
-<div class="fn" id="job.child_count"><div class="sig">def <b>child_count</b>() : decimal</div><p>how many children are not finished yet</p></div>
+<div class="fn" id="job.child_count"><div class="sig">def <b>child_count</b>() : _int64</div><p>how many children are not finished yet</p></div>
 <div class="fn" id="job.children"><div class="sig">def <b>children</b>() : job[]</div><p>the children that are not finished yet. Kotlin: Job.children</p></div>
 <div class="fn" id="job.complete"><div class="sig">def <b>complete</b>() : bool</div><p>For a job without code (new job(), a coroutine_scope object): no more work will be added, finish as soon as the children are done. @return true when this call made the difference Kotlin: CompletableJob.complete()</p></div>
 <div class="fn" id="job.get_failure"><div class="sig">def <b>get_failure</b>() : throwable?</div><p>Why the job was cancelled: the exception its coroutine (or a child) failed with, or the cancellation_exception it was cancelled with. Null for a job that is active or completed normally. Kotlin: Job.getCancellationException() (without wrapping).</p></div>
 <div class="fn" id="job.get_parent"><div class="sig">def <b>get_parent</b>() : job?</div><p>the job this one is a child of, or null. Kotlin: Job.parent</p></div>
-<div class="fn" id="job.get_state"><div class="sig">def <b>get_state</b>() : decimal</div><p>ACTIVE, COMPLETING, CANCELLING, COMPLETED or CANCELLED as a number</p></div>
+<div class="fn" id="job.get_state"><div class="sig">def <b>get_state</b>() : _int64</div><p>ACTIVE, COMPLETING, CANCELLING, COMPLETED or CANCELLED as a number</p></div>
 <div class="fn" id="job.invoke_on_completion"><div class="sig">def <b>invoke_on_completion</b>(handler: (job)())</div><p>Call <code>handler(this job)</code> once when the job is finished (right away when it is finished already).</p>
 <p>The handler ALWAYS runs on a fiber of its own, shortly after the job finished - never inside the fiber that calls this function and never inside the fiber that finished the job. So it must not use local variables of the function that created it (THE CLOSURE RULE, builders.sharp): it gets the job as its argument and may use globals. An exception thrown by a handler is dropped. Handlers of one job run in the order they were registered. Kotlin: Job.invokeOnCompletion { cause -&gt; }  (the cause is job.get_failure())</p></div>
 <div class="fn" id="job.is_active"><div class="sig">def <b>is_active</b>() : bool</div><p>true while the job is neither finished nor cancelled. Kotlin: Job.isActive</p></div>
@@ -307,7 +311,7 @@ CANCELLED      false        true           true</pre></div>
 </section>
 <section class="type" id="pool_dispatcher">
 <h2><span class="kind">class</span> pool_dispatcher</h2>
-<p class="meta"><code>: coroutine_dispatcher</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/dispatchers/pool_dispatcher.sharp">source</a></p>
+<p class="meta"><code>: coroutine_dispatcher</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/dispatchers/pool_dispatcher.sharp">source</a></p>
 <p>pool_dispatcher - runs coroutines on whichever worker thread is free. dispatchers.default_pool() is the one shared instance.</p>
 <p>USAGE dispatchers.set_parallelism(4);                      // optional, before the first coroutine launch_on(dispatchers.default_pool(), { -&gt; crunch(); });</p>
 <p>HOW IT WORKS Coroutines are started as unbound fibers. The scheduler of the runtime hands an unbound fiber to any thread that has nothing to run, so all this class has to do is make sure such threads exist: the first coroutine starts <code>parallelism</code> worker threads whose own first fiber just sleeps. A thread that is blocked in run_blocking { } or job.join() helps as well, it is free while it waits. Idle workers are parked by the scheduler and cost no cpu.</p>
@@ -316,17 +320,53 @@ CANCELLED      false        true           true</pre></div>
 <p>Kotlin equivalent: Dispatchers.Default. Java equivalent: Executors.newWorkStealingPool().</p>
 <p>LOCKING DISCIPLINE: <code>guard</code> protects started and parallelism. The threads are created after the lock is released, by the one caller that changed started from 0 to 1.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="pool_dispatcher.pool_dispatcher"><div class="sig"><b>pool_dispatcher</b>(threads: decimal)</div><p>@param threads number of worker threads; 0 or less means the automatic size (cores - 1, at most 4, see the class comment)</p></div>
-<div class="fn" id="pool_dispatcher.get_parallelism"><div class="sig">def <b>get_parallelism</b>() : decimal</div><p>number of worker threads this dispatcher has, or will start</p></div>
+<div class="fn" id="pool_dispatcher.pool_dispatcher"><div class="sig"><b>pool_dispatcher</b>(threads: _int64)</div><p>@param threads number of worker threads; 0 or less means the automatic size (cores - 1, at most 4, see the class comment)</p></div>
+<div class="fn" id="pool_dispatcher.get_parallelism"><div class="sig">def <b>get_parallelism</b>() : _int64</div><p>number of worker threads this dispatcher has, or will start</p></div>
 <div class="fn" id="pool_dispatcher.is_started"><div class="sig">def <b>is_started</b>() : bool</div><p>true once the worker threads were started</p></div>
 <div class="fn" id="pool_dispatcher.keep_alive"><div class="sig">static def <b>keep_alive</b>(args: object[]) : int</div><p>The function of a worker thread. Its first fiber only has to exist: while it sleeps the thread is free, and a free thread is given the unbound fibers that are ready. One timer per hour is the whole cost.</p></div>
 <div class="fn" id="pool_dispatcher.select_thread"><div class="sig">override def <b>select_thread</b>() : thread?</div><p>null: the coroutine is not tied to a thread. Starts the workers on first use.</p></div>
-<div class="fn" id="pool_dispatcher.set_parallelism"><div class="sig">def <b>set_parallelism</b>(threads: decimal) : bool</div><p>Change the number of worker threads. Only has an effect before the first coroutine was dispatched. @return true when the new value was taken</p></div>
+<div class="fn" id="pool_dispatcher.set_parallelism"><div class="sig">def <b>set_parallelism</b>(threads: _int64) : bool</div><p>Change the number of worker threads. Only has an effect before the first coroutine was dispatched. @return true when the new value was taken</p></div>
+</div>
+</section>
+<section class="type" id="test_delay">
+<h2><span class="kind">class</span> test_delay</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/test_delays.sharp">source</a></p>
+<p>one delay that waits on a test&#x27;s clock</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>sleeper</code></td><td><code>waiter</code></td><td></td></tr><tr><td><code>wanted</code></td><td><code>_int64</code></td><td>the clock&#x27;s time, in nanoseconds, at which it ends</td></tr><tr><td><code>asked</code></td><td><code>decimal</code></td><td>the milliseconds delay() was called with</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="test_delay.test_delay"><div class="sig"><b>test_delay</b>(sleeper: waiter, wanted: _int64, asked: decimal)</div></div>
+</div>
+</section>
+<section class="type" id="test_delays">
+<h2><span class="kind">class</span> test_delays</h2>
+<p class="meta"><code>: time_watcher</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/test_delays.sharp">source</a></p>
+<p>test_delays - a coroutine&#x27;s delay() on a test&#x27;s clock.</p>
+<p>In a test that put a time of its own in place (<code>time := test_time();</code>, std.testing), delay(ms) does not wait in real time. It waits until the test has MOVED its time that far:</p>
+<div class="code"><pre class="sharp">test &quot;the oven takes forty minutes&quot; {
+    time := test_time();
+    baking := launch { -&gt; oven.bake(); };      // bake() calls delay(40 * 60000)</pre></div>
+<div class="code"><pre class="sharp">    wait_for_delays(1);                         // the coroutine has reached its delay (std.testing)
+    time.advance_minutes(40);                   // ... and now it is over, at once
+    baking.join();
+}</pre></div>
+<p>so a test of code that waits runs in no time, and the same way every time.</p>
+<p>WHAT A DELAY DOES HERE. In a coroutine it notes the time it wants (the clock&#x27;s time now, plus ms) and sleeps. Every time the test moves the clock (advance_..., set_millis), the delays whose time has come are woken. Two that are woken by one move then run side by side: to have one finish before the other, move the clock in two steps and join the first between them.</p>
+<p>OUTSIDE A COROUTINE - the test&#x27;s own lines, or code the test calls directly - nobody else could move the clock while the delay waits. Such a delay moves the clock forward by its own length and returns at once.</p>
+<p>A DELAY NOBODY ENDS. The time only moves when the test moves it. A delay that is still waiting after ten seconds of REAL time is taken for forgotten: it throws illegal_state_exception, which says how far the clock has to be moved - better than a test that hangs. When a test ends, the delays still waiting are let go.</p>
+<p>ONLY delay(). A thread&#x27;s sleep, with_timeout and timers still wait in real time. Outside a test nothing here is reached: delay() looks at one field.</p>
+<p>LOCKING DISCIPLINE: <code>guard</code> protects <code>waiting</code>, and is the lock of every waiter made here (waiter.resume is called under it, unpark() after it).</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>PATIENCE</code></td><td><code>_int64</code></td><td>how long a delay waits for the test to move its clock, in real milliseconds, before it gives up</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="test_delays.clock"><div class="sig">static def <b>clock</b>() : mock_time_hal?</div><p>the clock of the test that is running, when it put one in place; else null</p></div>
+<div class="fn" id="test_delays.count"><div class="sig">static def <b>count</b>() : _int64</div><p>how many delays are waiting for the test to move its clock</p></div>
+<div class="fn" id="test_delays.let_go"><div class="sig">static def <b>let_go</b>()</div><p>a test ended: the delays that still wait are let go (they return as if their time had come)</p></div>
+<div class="fn" id="test_delays.time_moved"><div class="sig">override def <b>time_moved</b>(now_nanos: _int64)</div><p>the test moved its clock: wake the delays whose time has come, the earliest first</p></div>
+<div class="fn" id="test_delays.wait"><div class="sig">static def <b>wait</b>(clock: mock_time_hal, ms: decimal) : _int64</div><p>delay(ms) on a test&#x27;s clock: sleep until the clock has been moved <code>ms</code> further. Gives the waiter&#x27;s final state (waiter.RESUMED, or waiter.CANCELLED for the caller to throw).</p></div>
 </div>
 </section>
 <section class="type" id="thread_dispatcher">
 <h2><span class="kind">class</span> thread_dispatcher</h2>
-<p class="meta"><code>: coroutine_dispatcher</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/dispatchers/thread_dispatcher.sharp">source</a></p>
+<p class="meta"><code>: coroutine_dispatcher</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/dispatchers/thread_dispatcher.sharp">source</a></p>
 <p>thread_dispatcher - runs every coroutine on one particular thread.</p>
 <p>USAGE db := dispatchers.single_thread(&quot;database&quot;);     // a new thread of its own launch_on(db, { -&gt; run_query(); });              // never two of these at the same time db.close();                                      // when it is no longer needed</p>
 <div class="code"><pre class="sharp">here := dispatchers.current_thread();            // the thread that is running right now</pre></div>
@@ -345,7 +385,7 @@ CANCELLED      false        true           true</pre></div>
 </section>
 <section class="type" id="timeout_cancellation_exception">
 <h2><span class="kind">class</span> timeout_cancellation_exception</h2>
-<p class="meta"><code>base cancellation_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/timeout_cancellation_exception.sharp">source</a></p>
+<p class="meta"><code>base cancellation_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/timeout_cancellation_exception.sharp">source</a></p>
 <p>timeout_cancellation_exception - thrown by with_timeout() when its block did not finish in time.</p>
 <p>USAGE try { with_timeout(500, { -&gt; slow_work(); }); } catch(e: timeout_cancellation_exception) { println(&quot;gave up after half a second&quot;); }</p>
 <p>It is a cancellation_exception: inside the block it arrives at the next cancellation point like any other cancellation, and a coroutine that lets it escape ends as cancelled, not as failed. Use with_timeout_or_null() to get null instead of an exception.</p>
@@ -356,7 +396,7 @@ CANCELLED      false        true           true</pre></div>
 </section>
 <section class="type" id="timeout_timer">
 <h2><span class="kind">class</span> timeout_timer</h2>
-<p class="meta"><code>: coroutine_body</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/timeout_timer.sharp">source</a></p>
+<p class="meta"><code>: coroutine_body</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/timeout_timer.sharp">source</a></p>
 <p>timeout_timer - the coroutine behind with_timeout { }: sleeps for the time limit, then cancels the scope it guards.</p>
 <p>USAGE (by timeouts.sharp only) timer := new timeout_timer(scope_job, 500, error); ticking := new job(timer);          // started on dispatchers.timers() ... ticking.cancel();                   // the block finished in time</p>
 <p>It is a coroutine_body object because the timer runs on another fiber and has to carry its data with it (THE CLOSURE RULE, builders.sharp).</p>
@@ -369,7 +409,7 @@ CANCELLED      false        true           true</pre></div>
 </section>
 <section class="type" id="unconfined_dispatcher">
 <h2><span class="kind">class</span> unconfined_dispatcher</h2>
-<p class="meta"><code>: coroutine_dispatcher</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/develop/stdlib/std/io/coroutines/dispatchers/unconfined_dispatcher.sharp">source</a></p>
+<p class="meta"><code>: coroutine_dispatcher</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/dispatchers/unconfined_dispatcher.sharp">source</a></p>
 <p>unconfined_dispatcher - coroutines that are not tied to a thread and do not get worker threads either. dispatchers.unconfined() is the shared instance.</p>
 <p>USAGE launch_on(dispatchers.unconfined(), { -&gt; step(); });</p>
 <p>The coroutine is an unbound fiber: whichever thread is free runs it. Unlike pool_dispatcher this class starts no threads, so in a program that never used the default pool the coroutine runs on the thread of its creator the next time that thread waits (or on any other thread that happens to be idle).</p>
@@ -381,12 +421,12 @@ CANCELLED      false        true           true</pre></div>
 </div>
 </section>
 <section class="type" id="functions"><h2>Functions</h2><div>
-<div class="fn" id="await_waiter"><div class="sig">def <b>await_waiter</b>(w: waiter, ms: decimal) : decimal</div><p>Sleep on <code>w</code> until it is claimed - THE way a blocking operation of the library waits, because it makes the wait a cancellation point: the current job remembers the waiter and job.cancel() claims it with waiter.CANCELLED.</p>
+<div class="fn" id="await_waiter"><div class="sig">def <b>await_waiter</b>(w: waiter, ms: decimal) : _int64</div><p>Sleep on <code>w</code> until it is claimed - THE way a blocking operation of the library waits, because it makes the wait a cancellation point: the current job remembers the waiter and job.cancel() claims it with waiter.CANCELLED.</p>
 <p>The waiter must already be published (queued in the resource, under its guard) and the caller must hold no lock.</p>
 <p>@param ms  a time limit in milliseconds, or a negative number for none @return    the waiter&#x27;s final state: waiter.RESUMED, CANCELLED, TIMED_OUT or CLOSED. After CANCELLED or TIMED_OUT the waiter may still be in its wait_queue: the caller removes it (under the guard) and, for CANCELLED, calls throw_cancellation().</p>
 <p>SUSPENDS. Never throws by itself. Outside a coroutine it is a plain park()/park_for(). Kotlin equivalent: suspendCancellableCoroutine { }</p></div>
 <div class="fn" id="check_scope_nesting"><div class="sig">def <b>check_scope_nesting</b>(bit: decimal, name: string)</div><p>Throw illegal_state_exception if the calling fiber is already inside the scope function with this bit (THE NESTING RULE). Changes nothing.</p></div>
-<div class="fn" id="close_scope"><div class="sig">def <b>close_scope</b>(scope_job: job, error: throwable?, cancellation: decimal)</div><p>The block of an in-line scope is over: wait for the children and throw what the scope failed with. For the scope functions of this module; it is only ever on the stack of a fiber once, because an outer scope function is still inside its block while an inner one is here.</p>
+<div class="fn" id="close_scope"><div class="sig">def <b>close_scope</b>(scope_job: job, error: throwable?, cancellation: _int64)</div><p>The block of an in-line scope is over: wait for the children and throw what the scope failed with. For the scope functions of this module; it is only ever on the stack of a fiber once, because an outer scope function is still inside its block while an inner one is here.</p>
 <p>@param error        what the block threw, or null @param cancellation 1 when <code>error</code> is a cancellation_exception</p></div>
 <div class="fn" id="coroutine_scope-2"><div class="sig">def <b>coroutine_scope</b>(block: ()())</div><p>Run <code>block</code>, then wait for all the coroutines it launched.</p>
 <p>SUSPENDS (at the end, while children are still running). Cancellation: when the caller is cancelled, everything inside is cancelled and cancellation_exception is thrown. @throws the exception of the block or of the first child that failed (the other children are cancelled first and have stopped by then) @throws illegal_state_exception directly inside another coroutine_scope { } of the same fiber (THE NESTING RULE) Kotlin: coroutineScope { }</p></div>
@@ -408,7 +448,7 @@ CANCELLED      false        true           true</pre></div>
 <div class="fn" id="launch_on-2"><div class="sig">def <b>launch_on</b>(where: coroutine_dispatcher, state: object?, block: (object)()) : job</div><p>launch_on() with a state object, see launch(state, block).</p></div>
 <div class="fn" id="launch_on-3"><div class="sig">def <b>launch_on</b>(where: coroutine_dispatcher, task: coroutine_body) : job</div><p>launch_on() for a coroutine_body object.</p></div>
 <div class="fn" id="mark_scope"><div class="sig">def <b>mark_scope</b>(bit: decimal)</div><p>remember that the calling fiber is inside the scope function with this bit</p></div>
-<div class="fn" id="open_scope"><div class="sig">def <b>open_scope</b>(supervising: decimal) : job</div><p>Create the job of an in-line scope as a child of the current coroutine (a root when there is none). For the scope functions of this module. A cancellation point: throws when the current coroutine is cancelled.</p></div>
+<div class="fn" id="open_scope"><div class="sig">def <b>open_scope</b>(supervising: _int64) : job</div><p>Create the job of an in-line scope as a child of the current coroutine (a root when there is none). For the scope functions of this module. A cancellation point: throws when the current coroutine is cancelled.</p></div>
 <div class="fn" id="run_blocking"><div class="sig">def <b>run_blocking</b>(block: ()())</div><p>Run <code>block</code> as a coroutine in the CALLING fiber and return when it and every coroutine started inside it are finished. The bridge from ordinary code (main, a thread) into coroutines.</p>
 <div class="code"><pre class="sharp">def main(args: string[]) {
     run_blocking({ -&gt;
@@ -443,6 +483,6 @@ CANCELLED      false        true           true</pre></div>
 <script src="search.js"></script>
 
 <footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
-<script src="../site.js?v=a6443973"></script>
+<script src="../site.js?v=dc975607"></script>
 </body>
 </html>
