@@ -209,6 +209,19 @@ tests "suite.library.system.gc" {
         test "all pauses together are at least the longest" { expect(gc.total_pause()).should_be_at_least(gc.longest_pause()); }
         test "full collections are some of the collections" { expect(gc.full_collections()).should_be_at_most(gc.collections()); }
 
+        // (memory is counted by the blocks a thread was handed a few KB at a time: a whole page of
+        //  64 KB was counted for the first object of each size after every collection once)
+        test "one object of 1 KB after a collection counts a few KB as made, not a whole page" {
+            gc.set_mode(gc_mode.manual);
+            gc.collect();
+            before : _int64 = gc.allocated_since_collection();
+            piece := new _int8[1000];
+            piece[0] = 1;
+            kept = piece;
+            expect(gc.allocated_since_collection() - before).named("bytes counted as made").should_be_at_most(16 * 1024);
+            kept = null;
+        }
+
         tests "stats" {
             now : gc_stats?;
             before_each {

@@ -2284,14 +2284,14 @@ the assignment means:
 
 | target | `=` | compound (`+= -= *= /= %= &= \|= ^=`; there is no `**=`, `<<=`, `>>=`) |
 |---|---|---|
-| local, parameter | value converts to its type | numbers: as the binary operator, result converted back to the target's type; a class: its `operator+=` function (`E0712` when it has none) |
+| local, parameter | value converts to its type | numbers: as the binary operator, result converted back to the target's type; a class: its `operator+=` function - or, when it has none that takes the value but an `operator+` that does, `a = a + b` (Kotlin's rule: how a `string`, which never changes, is added to); `E0712` when it has neither |
 | field | the same | the same |
 | array element | the same | the same |
 | property with a setter (7.17) | the setter is called with the converted value | getter, operator, setter |
 | property with a getter only | the value is stored in the field directly - `g.value = 50;` works from anywhere (`properties_getter_only_assignment.sharp` in the suite) | getter, operator, store. (The C++ code generator stops with a fatal error on this form; the meaning follows from the two rows above.) |
 | object index `o[i]` | `o.put(i, value)`, or `operator=` on what `operator[]` returns (7.8.3) | `operator+=` on what `operator[]` returns |
 | a class-typed target and a value that only fits through the class | 7.5.4: `operator=`, or construct when the target may be null / is an array element | |
-| an OBJECT that an expression gave back, whose class has an `operator=` that takes the value: `title() = "x";` | that `operator=` is called on the object (a `string` changes its contents - checked by running it with the C++ compiler) | its `operator+=`, as for any object |
+| an OBJECT that an expression gave back, whose class has an `operator=` that takes the value: `title() = "x";` | that `operator=` is called on the object (`string` has none: a string never changes) | its `operator+=`, as for any object |
 | anything else: a call, a literal, `self`, a type, an enum value, the name of a function, `a + b`, a `?.` chain **[D58]**, `(a ?: b)` **[D59]** | `E0711` "cannot be assigned to" | `E0711` |
 
 Only something WRITTEN as a place is one - a name, `a.b`, `a[i]`, `module#name`,
@@ -3611,6 +3611,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0724` | `?:` fallback does not fit [EF] |
 | `E0725` | `x?.member` where the result would be a plain number [EF] |
 | `E0727` | a field (or a global) whose type cannot be null is not given its value for certain - where it is declared, in an `init { }` block, or on every path through every constructor - or is read before that (0.5.47; it was the warning `W1032`). Definite assignment over the typed tree: compiler/program/definite_fields.sharp, required_values.sharp. Left alone: `t?`, plain numbers, `string` and the number classes (they start as objects), `object`, `excuse`, `inject`, properties, `localized` |
+| `E0728` | a character of a string is written (`name.data[0] = 'B'`): a string never changes once it is made - `data` is the string itself, read as its characters (assignment/assignment_targets.sharp; the string of one object, VM 4.0.22) |
 | `E0730` | (not used in this build: base to derived is the warning `W1017`. Kept for the day it becomes an error) |
 | `E0800` | a lambda parameter without a type and nothing to take it from [LI] |
 | `E0801` | a lambda has another number of parameters than expected [LI] |
@@ -6460,7 +6461,7 @@ fields and nothing else? - answered for every class:
 | `bound_call` | `function`, `on` (null: static), `arguments` (already converted to the parameter types), `dispatch` (`CALL_STATIC`, `CALL_DIRECT`, `CALL_VIRTUAL` - through the method table; narrow it with `overridden_by` if you like -, `CALL_BASE` - the base's own body, `CALL_CONSTRUCTOR`), `written_as` (an operator, a getter, a setter, `o[i]`, `put`, `operator=`, a foreach's `get_elements`: for debug information only - the call is a call) | yes |
 | `bound_value_call` | `callee` (a function value), `arguments` | yes |
 | `bound_new` | `class_of`, `constructor`, `arguments` | yes |
-| `bound_conversion`, `bound_cast` | `operand`, `how.kind` (`CONV_IDENTITY`, `CONV_NUMERIC`, `CONV_NULL`, `CONV_TO_NULLABLE`, `CONV_UPCAST`, `CONV_TO_OBJECT`, `CONV_DOWNCAST` with `how.checked == 1`: test at run time, `CONV_UNBOX` with `how.field` the `value` field of the number class, `CONV_CONSTRUCT` (a number into an `int`, a text into a `string` ...) with `how.function` the constructor or `init(x)` and `how.inner` what to do to the value first, `CONV_RESULT_IGNORED`), `how.from`, `how.to` | yes |
+| `bound_conversion`, `bound_cast` | `operand`, `how.kind` (`CONV_IDENTITY`, `CONV_NUMERIC`, `CONV_NULL`, `CONV_TO_NULLABLE`, `CONV_UPCAST`, `CONV_TO_OBJECT`, `CONV_DOWNCAST` with `how.checked == 1`: test at run time, `CONV_UNBOX` with `how.field` the `value` field of the number class, `CONV_CONSTRUCT` (a number into an `int`, a text into a `string` ...) with `how.function` the constructor or `init(x)` and `how.inner` what to do to the value first, `CONV_RESULT_IGNORED`, `CONV_CHARACTERS` - `text.data`, a string read as its characters: no code), `how.from`, `how.to` | yes |
 | `bound_is` | `operand`, `tested` | yes |
 | `bound_not_null` | `operand`: nothing to emit - the value is passed on as it is. The C++ compiler emits no test for `!!` (probed: `y := x!!;` with a null `x` raises nothing); the `nullptr_exception` comes later, from whatever USES the value (codegen.md 6.5, Q2) | yes |
 | `bound_safe_navigation`, `bound_receiver` | `receiver` is evaluated once; when it is null the WHOLE chain gives null (`type` is nullable); `rest` is the chain, in which `bound_receiver` stands for the receiver's value | yes |

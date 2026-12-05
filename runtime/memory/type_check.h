@@ -88,8 +88,8 @@ void tc_forget_slots(unsigned char *first, unsigned char *last);
 
 // what the elements of the number object in task->ptr are (any when there is none)
 #define TC_PTR_KIND() \
-    ((task->ptr != NULL && task->ptr->o != NULL && task->ptr->o->type <= type_var) \
-        ? (task->ptr->o->type == type_var ? tk_dec : tk_int) : tk_any)
+    ((task->ptr != NULL && task->ptr->o != NULL && task->ptr->o->holds_numbers()) \
+        ? (task->ptr->o->holds_decimals() ? tk_dec : tk_int) : tk_any)
 
 // what the number field in slot `index` of the object in task->ptr is
 #define TC_FIELD_KIND(index) tc_field_kind(task->ptr->o, (index))

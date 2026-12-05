@@ -4,10 +4,12 @@
 // What the garbage collector needs around it:
 //
 //   - the count of managed bytes and the memory limit     (reserve_bytes ...)
-//   - the list of every object that exists                (push_object)
 //   - the table of object locks                           (create_mutex ...)
 //   - the garbage collector's helper thread               (gc_startup ...)
-//   - the bits packed into sharp_object::info             (the macros below)
+//
+// What the collector keeps in an object's header (its generation, the lock bit) is read and
+// written through the accessors of sharp_object (memory/sharp_object.h). Where objects live -
+// the pages, and the bitmaps that say which objects are alive - is the heap (memory/heap.h).
 //
 // The collector itself - deciding which objects are dead and freeing them - is
 // in tracing_collector.h/.cpp. Read the top of tracing_collector.h first.
@@ -31,27 +33,6 @@
 struct fib_mutex;
 struct fiber;
 
-/**
- * Stored in two bits of sharp_object::info (GENERATION / SET_GENERATION).
- * See GENERATIONS in tracing_collector.h.
- */
-enum collection_generation
-{
-    gc_normal = 0, // YOUNG: created since the last collection. Freed by the next collection
-                   // of any kind when nothing refers to it any more.
-
-    gc_old = 1,    // survived a collection. Only a full collection looks at it again.
-
-    /**
-     * A permanent object: it lives for the whole program and is never freed,
-     * and everything it refers to stays alive with it (the collector treats it
-     * as a root). The static object of every class and the reflection objects
-     * built at startup are permanent. Set with tgc_make_permanent() only - the
-     * collector keeps a list of them.
-     */
-    gc_perm  = 3
-};
-
 /** What OP_GC_STATE reports to the program (std library: gc state). */
 enum gc_state
 {
@@ -64,15 +45,11 @@ enum gc_state
 
 struct garbage_collector {
     gc_state state;
-    std::atomic<uInt> managedBytes;         // bytes handed out through reserve_bytes
+    // bytes handed out through reserve_bytes: the blocks of the heap's pages threads took (alive,
+    // or free in a page a thread allocates from), large objects, and what the runtime needs for
+    // itself (fiber stacks ...)
+    std::atomic<uInt> managedBytes;
     uInt memoryLimit;           // the program's limit (-mem)
-    std::atomic<sharp_object*> objects;     // YOUNG objects, newest first (linked through ->next): those made by
-                                            // threads that do not keep a list of their own (sharp_thread::youngObjects)
-    // The old and the permanent objects; only the collector changes it. An array
-    // of pointers and not a list through ->next: a full collection can then ask
-    // the CPU for the objects it will look at next (a prefetch) instead of
-    // waiting for each one in turn - old objects are scattered all over memory.
-    std::vector<sharp_object*> oldObjects;
     // the lock of every object that was ever locked, found by the object (see garbage_collector.cpp, Object locks)
     std::unordered_map<sharp_object*, fib_mutex*> f_locks;
 };
@@ -80,34 +57,18 @@ struct garbage_collector {
 extern garbage_collector gc;
 
 void reserve_bytes(size_t bytes, bool unsafe);
+bool reserve_bytes_if_room(size_t bytes, bool unsafe);
 void release_bytes(size_t bytes);
 void set_memory_limit(Int limit);
-void push_object(sharp_object*);
-void push_shared_object(sharp_object*);
-struct sharp_thread;
-void count_uncounted_bytes(sharp_thread *thread);   // a thread's own byte count handed to the shared counters
-#define COUNT_BYTES_EVERY (64 * 1024)               // ... which reserve_bytes does every this many bytes
 fib_mutex* create_mutex(sharp_object*);
-void remove_mutex(sharp_object*);
+/** after the marking of a collection: the locks of objects that died go (`alive` says which did not) */
+void forget_locks_of_dead_objects(bool (*alive)(sharp_object *o));
 void release_all_mutexes(fiber *task);
 void print_memory_diagnostics();
 void gc_startup();
 void sedate_gc();
 void wake_gc();
 void kill_gc();
-
-// object info macros
-#define GENERATION_MASK 0x3
-#define CLASS_MASK 0xfffffff
-#define GENERATION(inf) ((inf >> 28) & GENERATION_MASK)
-#define CLASS(inf) (inf & CLASS_MASK)
-#define MARKED(inf) ((inf >> 30) & 1UL)
-#define HAS_LOCK(inf) ((inf >> 31))
-#define IS_CLASS(o) (o->type == type_class)
-#define MARK(inf, enable) (inf ^= (-(unsigned long)enable ^ inf) & (1UL << 30))
-#define SET_LOCK(inf, enable) (inf ^= (-(unsigned long)enable ^ inf) & (1UL << 31))
-#define SET_GENERATION(inf, gen) (inf = (uint32_t)(CLASS(inf) | (gen << 28) | (MARKED(inf) << 30) | (HAS_LOCK(inf) << 31)))
-#define SET_INFO(inf, k, gen) (inf = (uint32_t)(k |  (gen << 28)))
 
 #define CHECK_STATE \
     if(hasSignal(thread_self->signal, tsig_suspend)) \

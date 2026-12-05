@@ -42,12 +42,14 @@
 #         (needs 8; skipped where the cross compilers or qemu are not installed)  (internal/arm_suite.sh)  -
 #     18  collector stress: the programs of 8 with a collection every 40 objects   (needs 8)
 #         (internal/gc_stress.sh)                                                                 -
+#     19  the accessors of an object cost what a field read by hand costs: their machine code
+#         read back with objdump, x64 and ARM 64   (internal/accessor_shape.sh)                5 s
 #
 # The SHORT set is 1 2 4 5 12 14 15 16. WHICH TESTS A CHANGE NEEDS beyond it:
 #     the standard library ............ 8
 #     the compiler's analysis ......... 3 6
 #     code generation, the optimizer .. 7 8 11 13
-#     the VM (runtime) .. full
+#     the VM (runtime) .. full   (19 too, when runtime/memory/sharp_object.h changed)
 #     the debugger (debugger) ..... 16 is in the short set; on Windows: windows/sdb_tests.sh
 # When a full run fails at one test, fix the cause and rerun just that one (`only 9`) until it
 # passes - then run `full` once more.
@@ -195,6 +197,11 @@ test_17() { echo "== [17] the ARM JIT (the VM built for ARM 64 and 32 bit; the s
 out=$(bash "$REPO/build-scripts/internal/arm_suite.sh" 2>&1) || ok=0; echo "$out" | tail -60
 }
 
+test_19() { echo "== [19] the accessors of an object (runtime/memory/sharp_object.h): no call, no branch, only the loads and"
+echo "   stores the layout needs - read back from their machine code"
+out=$(bash "$REPO/build-scripts/internal/accessor_shape.sh" 2>&1) || ok=0; echo "$out" | tail -40
+}
+
 test_18() { echo "== [18] collector stress (the programs test 8 built, with a collection after every 40 new objects:"
 echo "   an object the collector does not find is freed while in use, and shows at once)"
 out=$(bash "$REPO/build-scripts/internal/gc_stress.sh" $W/out/suite_runner/plain $W/out/suite_runner/O 2>&1) || ok=0; echo "$out" | tail -60
@@ -215,7 +222,7 @@ run_one() {     # $1 = the test's number
     ) > "$LOGS/$1.txt" 2>&1
 }
 WANTED=""; ONE_BY_ONE=""
-for n in 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do
+for n in 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19; do
     want $n || continue
     case $n in 7|8|9|10|17|18) ONE_BY_ONE="$ONE_BY_ONE $n" ;; *) WANTED="$WANTED $n" ;; esac
 done
@@ -228,7 +235,7 @@ for n in $WANTED; do
 done
 wait
 
-for n in 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do
+for n in 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19; do
     [ -f "$LOGS/$n.txt" ] || continue
     cat "$LOGS/$n.txt"
     [ "$(cat "$LOGS/$n.result" 2>/dev/null)" = 1 ] || { ok=0; echo "   TEST $n FAILED   (its whole report: $LOGS/$n.txt)"; }

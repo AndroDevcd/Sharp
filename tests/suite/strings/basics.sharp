@@ -87,13 +87,13 @@ tests "suite.strings.basics" {
         expect(with_char).should_be("abc");
     }
 
-    // ---- += changes the string itself, so another name for it sees the change
-    test "+= changes the string itself, so another name for it sees the change" {
+    // ---- a string never changes: += gives the name a new string, another name keeps the first
+    test "+= gives the name a new string, so another name for the first one keeps it" {
         first := "one";
         other := first;
         first += "two";
         expect(first).named("the string after +=").should_be("onetwo");
-        expect(other).named("the other name for the same string").should_be("onetwo");
+        expect(other).named("the other name for the first string").should_be("one");
     }
 
     // ---- string + number

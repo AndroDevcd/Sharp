@@ -540,6 +540,8 @@ def declare_constructor(file: sharp_file, node: _int64, owner: sharp_class?, ext
 
     declared := new sharp_function(D_CONSTRUCTOR, node_text(unit, node), unit, node, owner, file.module);
     declared.flags = flags_of(unit, node) | extra_flags;
+    // a constructor of string returns the string it makes: there is no object to call it on
+    if(declared.makes_a_string()) { declared.flags = declared.flags | FLAG_STATIC; }
     read_parameters_and_body(unit, node, declared);
 
     scope_for(file, owner).add(declared);

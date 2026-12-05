@@ -1,9 +1,9 @@
 //
 // Created by bknun on 9/16/2022.
 //
-// Memory accounting, the list of all objects, the table of object locks and
-// the garbage collector's helper thread. The collector itself is in
-// tracing_collector.cpp (see garbage_collector.h for the split).
+// Memory accounting, the table of object locks and the garbage collector's
+// helper thread. The collector itself is in tracing_collector.cpp, the heap
+// in heap.cpp (see garbage_collector.h for the split).
 //
 
 #include "garbage_collector.h"
@@ -15,11 +15,12 @@
 #include "../error/vm_exception.h"
 #include "../multitasking/fiber/fiber.h"
 #include "sharp_object.h"
+#include "heap.h"
 #include "../telemetry/telemetry.h"
 #include "tracing_collector.h"
 
 garbage_collector gc;
-recursive_mutex gc_lock;    // guards gc.f_locks (gc.managedBytes and gc.objects are atomic: no lock per allocation)
+recursive_mutex gc_lock;    // guards gc.f_locks (gc.managedBytes is atomic)
 
 // ---------------------------------------------------------------------------------
 // Memory accounting
@@ -34,74 +35,43 @@ recursive_mutex gc_lock;    // guards gc.f_locks (gc.managedBytes and gc.objects
  *                 much the program allocates; it may ask for a collection (which
  *                 then runs at the thread's next safe point, never here) and it
  *                 fails with "out of memory" when the limit is really reached.
+ *
+ * Objects are not counted one by one: a thread counts the free blocks of its page
+ * that it links into its free list, a few KB at a time (memory/heap.cpp,
+ * link_more), and the sweep gives back what died. So this runs once per few KB -
+ * every few dozen or hundred objects - and a new object touches no memory that
+ * other threads share. (Every new object used to cost atomic operations on shared
+ * counters and a shared list, about 5 ns each.)
+ *
+ *      C++ comparison: tcmalloc and jemalloc keep a cache per thread for the
+ *      same reason; a Java "TLAB" is the same idea for the objects themselves.
  */
 void reserve_bytes(size_t bytes, bool unsafe = false) {
+    if(!reserve_bytes_if_room(bytes, unsafe))
+        throw vm_exception(vm.out_of_memory_except, "out of memory");
+}
+
+/**
+ * reserve_bytes() without the throw: false = out of memory, nothing counted, and the
+ * out_of_memory_exception is the caller's to throw. For code that holds a lock the exception
+ * must not be made under (making it makes objects: the heap, memory/heap.cpp).
+ */
+bool reserve_bytes_if_room(size_t bytes, bool unsafe) {
     if(unsafe) {
         gc.managedBytes.fetch_add(bytes, std::memory_order_relaxed);
-        return;
-    }
-
-    // a thread that runs Sharp code counts for itself and tells the shared counters in batches
-    // (ALLOCATING WITHOUT SHARED MEMORY, below)
-    size_t asked = bytes;
-    sharp_thread *self = thread_self;
-    if(self != nullptr && self->gcSafe == 0) {
-        self->uncountedBytes += bytes;
-        if(self->uncountedBytes < COUNT_BYTES_EVERY) return;
-        bytes = self->uncountedBytes;
-        self->uncountedBytes = 0;
+        return true;
     }
 
     allocation_answer answer = tgc_note_allocation(bytes);
     if(answer == allocation_fits) {
         gc.managedBytes.fetch_add(bytes, std::memory_order_relaxed);
-        return;
+        return true;
     }
 
-    // out of memory (tracing_collector.h). What was asked for now is not made and not counted;
-    // the rest of the batch was made a while ago.
-    gc.managedBytes.fetch_add(bytes - asked, std::memory_order_relaxed);
+    // out of memory (tracing_collector.h). What was asked for now is not made and not counted.
     if(answer == allocation_raises) next_out_of_memory_can_be_caught();
     else tgc_out_of_memory_is_fatal();
-    throw vm_exception(vm.out_of_memory_except, "out of memory");
-}
-
-/*
- * ALLOCATING WITHOUT SHARED MEMORY
- *
- * Every new object used to cost three atomic operations on memory all threads
- * share: an add to the bytes since the last collection, an add to the managed
- * bytes, and a compare-and-swap that put it on the one list of young objects.
- * Each is about 5 ns even when nobody else is running - three quarters of
- * what a small `new` took.
- *
- * A thread that runs Sharp code (thread_self is set and gcSafe is 0) now keeps
- * both to itself:
- *
- *      thread->youngObjects    its new objects, a plain list (push_object)
- *      thread->uncountedBytes  its bytes, handed to the shared counters every
- *                              COUNT_BYTES_EVERY bytes (reserve_bytes)
- *
- * The collector only looks while every such thread is stopped at a safe point
- * or inside a safe region, so it reads the lists without a lock: it sweeps the
- * shared list and then every thread's (tgc_... in tracing_collector.cpp). Any
- * other thread - one that has not started, one inside a safe region, one that
- * is not a Sharp thread at all - still uses the shared list and counters, as
- * before. A thread that ends hands what it has over (tgc_unregister_thread).
- *
- * What the batches cost: a collection may be asked for, and the memory limit
- * noticed, up to COUNT_BYTES_EVERY bytes per thread late. The young budget is
- * 8 MB.
- *
- *      C++ comparison: tcmalloc and jemalloc keep a cache per thread for the
- *      same reason; a Java "TLAB" is the same idea for the objects themselves.
- */
-void count_uncounted_bytes(sharp_thread *thread) {
-    uInt bytes = thread->uncountedBytes;
-    if(bytes == 0) return;
-    thread->uncountedBytes = 0;
-    tgc_note_allocation(bytes, false);
-    gc.managedBytes.fetch_add(bytes, std::memory_order_relaxed);
+    return false;
 }
 
 void set_memory_limit(Int limit) {
@@ -145,28 +115,6 @@ void release_bytes(size_t bytes) {
     while(!gc.managedBytes.compare_exchange_weak(now, bytes <= now ? now - bytes : 0, std::memory_order_relaxed)) { }
 }
 
-/** A new object exists: put it on the list the collector sweeps. */
-void push_object(sharp_object *o) {
-    // a thread that runs Sharp code: its own list, two plain stores (ALLOCATING WITHOUT SHARED MEMORY)
-    sharp_thread *self = thread_self;
-    if(self != nullptr && self->gcSafe == 0) {
-        o->next = self->youngObjects;
-        self->youngObjects = o;
-        tgc_note_object();
-        return;
-    }
-    push_shared_object(o);
-    tgc_note_object();
-}
-
-/** onto the shared list of young objects, from any thread (the collector takes the whole list when it sweeps) */
-void push_shared_object(sharp_object *o) {
-    sharp_object *head = gc.objects.load(std::memory_order_relaxed);
-    do {
-        o->next = head;
-    } while(!gc.objects.compare_exchange_weak(head, o, std::memory_order_release, std::memory_order_relaxed));
-}
-
 // ---------------------------------------------------------------------------------
 // Object locks ( lock(x) { } ): one fib_mutex per object that was ever locked
 //
@@ -180,17 +128,25 @@ void push_shared_object(sharp_object *o) {
 // ---------------------------------------------------------------------------------
 
 fib_mutex* get_mutex(sharp_object *o) {
+    if(!o->has_lock()) return nullptr;      // never locked: nothing to look for
     auto found = gc.f_locks.find(o);
     return found != gc.f_locks.end() ? found->second : nullptr;
 }
 
-/** The object is being freed: its lock goes with it. */
-void remove_mutex(sharp_object *o) {
+/*
+ * An object that dies takes its lock with it. The sweep never reads a dead object (memory/heap.h),
+ * so it cannot see the object's has_lock() bit; instead the collector walks the lock table - it
+ * holds only objects that were ever locked, few - after the marking and before the sweep, while
+ * the dead objects are still there to be asked. A block that is freed may soon hold a new object:
+ * an entry left behind would hand that object somebody else's lock.
+ */
+void forget_locks_of_dead_objects(bool (*alive)(sharp_object *o)) {
     guard_mutex(gc_lock)
-    auto found = gc.f_locks.find(o);
-    if(found == gc.f_locks.end()) return;
-    delete found->second;
-    gc.f_locks.erase(found);
+    for(auto entry = gc.f_locks.begin(); entry != gc.f_locks.end(); ) {
+        if(alive(entry->first)) { ++entry; continue; }
+        delete entry->second;
+        entry = gc.f_locks.erase(entry);
+    }
 }
 
 fib_mutex* create_mutex(sharp_object *o) {
@@ -203,7 +159,7 @@ fib_mutex* create_mutex(sharp_object *o) {
         mut->id = -1;
         mut->o = o;
         mut->count = 0;
-        SET_LOCK(o->info, 1);
+        o->note_lock();
         gc.f_locks[o] = mut;
         return mut;
     }
@@ -322,28 +278,26 @@ void gc_startup() {
     );
 }
 
+struct object_count {
+    long types[type_label + 1] = {};
+    long total = 0, permanent = 0;
+};
+
+static void count_object(sharp_object *o, void *data) {
+    object_count &count = *(object_count*) data;
+    count.types[type_of(o)]++;
+    count.total++;
+    if(o->is_permanent()) count.permanent++;
+}
+
 /** Printed when the program runs out of memory. */
 void print_memory_diagnostics() {
     cout << "Memory Diagnostics\n";
     cout << "====================================\n\n";
 
-    long types[type_label+1] = {};
-    long total = 0, permanent = 0;
-
-    {
-        guard_mutex(gc_lock)
-        for(sharp_object *obj = gc.objects.load(); obj != nullptr; obj = obj->next) {
-            types[obj->type]++;
-            total++;
-            if(GENERATION(obj->info) == gc_perm) permanent++;
-        }
-        // (the young objects still on the running threads' own lists are not counted: they cannot be read from here)
-        for(sharp_object *obj : gc.oldObjects) {
-            types[obj->type]++;
-            total++;
-            if(GENERATION(obj->info) == gc_perm) permanent++;
-        }
-    }
+    object_count count;
+    heap_visit_objects(count_object, &count);       // every object in the heap's pages (memory/heap.h)
+    long *types = count.types, total = count.total, permanent = count.permanent;
 
     cout << "objects: " << total << " (" << permanent << " permanent)" << endl;
     cout << "managed memory: " << (gc.managedBytes / 1024) << " kb of " << (gc.memoryLimit / 1024) << " kb" << endl;

@@ -253,11 +253,10 @@ private:
     struct register_facts {
         Int objectInRax = -1;           // rax holds the object of this slot
         bool raxObjectNotNull = false;  //     ... and it was checked: not null
-        Int fieldsInRcx = -1;           // rcx holds the field block of this slot's object (not null)
+        Int fieldsInRcx = -1;           // rcx holds where the fields of this slot's object start: the object + 16 (not null)
         Int indexInRcx = -1;            // rcx holds the number of this slot (an index)
         Int objectInRdx = -1;           // rdx holds the object of this slot (maybe null)
-        Int elementsInRdx = -1;         // rdx holds the elements of this slot's array (not null)
-        bool rdxHoldsReferences = false;//     ... an array of objects (its node), not of numbers (its data)
+        Int elementsInRdx = -1;         // rdx holds where the elements of this slot's array start: the array + 16 (not null)
         Int checkedArray = -1;          // this array, at the index in rcx, was checked: the index is inside it
 
         bool knows_anything() const {
@@ -279,7 +278,7 @@ private:
     void emit_rebuild_stubs();
     asmjit::x86::Gp object_of_slot(Int slot, bool mustNotBeNull);
     asmjit::x86::Gp fields_of_slot(Int slot);
-    void element_ready(Int array, Int index, bool references);
+    void element_ready(Int array, Int index);
     // the slot forms of objects and arrays, written to use and keep what is known (opcode/tracked_slot_forms.cpp)
     void tracked_field_read();              // getf_s
     void tracked_field_write();             // putf_s
@@ -289,7 +288,7 @@ private:
     void tracked_object_copy(Int to, Int from);   // movobj_s, returnobj_s
     void verify_object(const asmjit::x86::Gp &reg, Int slot);
     void verify_fields(Int slot);
-    void verify_elements(Int array, bool references, bool alsoTheIndex);
+    void verify_elements(Int array, bool alsoTheIndex);
     void verify_index(Int slot);
 
     // ---- VM registers (x64_generator.cpp) ----

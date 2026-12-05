@@ -30,8 +30,7 @@ import (
  * The order (the C++ optimizer's, bytecode_optimizer.cpp, with the passes it
  * does not have put where their inputs are ready):
  *
- *  0. on the code as generated: string concatenation flattening (it reads
- *     the generator's own pattern, which the passes below take apart);
+ *  0. on the code as generated: std.math's sqrt becomes the VM's instruction;
  *  1. every function on its own: the local passes, again and again until
  *     none changes anything (one pass often makes work for another: a copy
  *     propagated leaves a dead copy; a constant folded decides a branch,
@@ -53,8 +52,7 @@ import (
  *     nothing else goes, and so does an object that is only ever filled;
  *  4. values: common subexpressions (what was computed already is not
  *     computed again), then null tests whose answer is known;
- *     then text literals: a literal's array is taken, not copied, by the
- *     string made of it, and a literal that is only read is one shared object;
+ *     then text literals: a literal that is only read is one shared string;
  *  5. loops: invariants moved in front of their loop, bounds checks proved
  *     unnecessary, a loop of a small known count unrolled, a loop that only
  *     adds up replaced by its formula; then rotation, the last pass that
@@ -85,7 +83,7 @@ import (
  *      passes/control/         jump cleanup; loops: invariants, bounds checks, unrolling, closed form, rotation
  *      passes/calls/           inlining, function splitting, box elimination (what inlining brings together),
  *                              native returns, pure functions, escape analysis, devirtualization, closures,
- *                              string concatenation
+ *                              shared literals
  *      passes/registers/       slot packing (small frames) and the register hand-off
  *
  *      C++ comparison: lib/grammar/backend/optimizer works on the finished
@@ -118,19 +116,8 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         if(code.instructions.size() > MAX_OPTIMIZED_INSTRUCTIONS) { report.too_large++; continue; }
         chosen.add(made);
     }
-    // ---- first of all, on the code as generated: in `a + b + c` every `+` after the first appends to
-    // the temporary string instead of copying it (the twins of string.operator+ this adds join `chosen`)
-    flattened : _int64 = 0;
-    if(settings.runs("string-concatenation")) {
-        started : _int64 = now();
-        joined := flatten_string_concatenation(layout, chosen);
-        report.took("string-concatenation", started);
-        report.count("string-concatenation", joined.sites, 0);
-        report.functions = report.functions + joined.twins.size();
-        report.append_twins = joined.twins.size();
-        flattened = joined.sites;
-    }
-    // ---- and std.math's sqrt is the VM's instruction, not a call (which no pass can see through)
+    // ---- first of all, on the code as generated: std.math's sqrt is the VM's instruction, not a call
+    // (which no pass can see through)
     roots : _int64 = 0;
     if(settings.runs("math-instructions")) {
         started : _int64 = now();
@@ -148,7 +135,7 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         kept.add(analyses);
         changed.add(run_local_passes(analyses, passes, report));
     }
-    if(flattened > 0 || roots > 0) { report.changed++; }     // (which functions' calls were redirected is not kept: at least one)
+    if(roots > 0) { report.changed++; }     // (which functions' calls were redirected is not kept: at least one)
 
     // ---- a function with a common way and a rare one (a loop, a throw): the rare way becomes a function
     // of its own, and the rest a hot part the inliner copies in instead of the whole (split_functions.sharp).
@@ -314,17 +301,15 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         }
     }
 
-    // ---- text literals: the new string takes the literal's array instead of copying it, and a
-    // literal that is only read is the one shared object (after inlining and the passes that take
-    // objects apart: what is left of a literal's uses is then plain to see)
+    // ---- text literals: a literal that is only read is the one shared string (after inlining and the
+    // passes that take objects apart: what is left of a literal's uses is then plain to see)
     if(settings.runs("shared-literals")) {
         started : _int64 = now();
         read_only := find_read_only_arguments(layout);
-        shape := new string_shape(layout);
         report.took("shared-literals", started);
         for(i : _int64 = 0; i < chosen.size(); i++) {
             started = now();
-            shared : _int64 = share_literals(kept.at(i), shape, read_only);
+            shared : _int64 = share_literals(kept.at(i), read_only);
             report.took("shared-literals", started);
             if(shared > 0) {
                 report.count("shared-literals", shared, 0);

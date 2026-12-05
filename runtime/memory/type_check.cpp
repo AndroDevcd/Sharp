@@ -123,11 +123,11 @@ void tc_after_interrupt(fiber *task, Int flag) {
 }
 
 int tc_field_kind(sharp_object *o, Int index) {
-    if(o == NULL || o->type != type_class || o->arrayFlag || index < 0 || index >= (Int)o->size)
+    if(o == NULL || !(o->is_instance() || o->is_statics()) || index < 0 || index >= (Int)o->length())
         return tk_any;
 
-    sharp_class *sc = vm.classes + CLASS(o->info);
-    sharp_field &field = sc->fields[o->staticObject ? sc->instanceFields + index : index];
+    sharp_class *sc = vm.classes + o->class_id();
+    sharp_field &field = sc->fields[o->is_statics() ? sc->instanceFields + index : index];
     if(field.type == NULL || field.type->type > type_var || field.isArray) {
         tc_report(tk_int, tk_any, "register", 0);   // GETF / PUTF on a reference field
         return tk_any;

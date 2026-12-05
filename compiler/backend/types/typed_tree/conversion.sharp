@@ -44,6 +44,8 @@ const CONV_ERROR        : _int64 = 10;  // one side was already reported as wron
 const CONV_RESULT_IGNORED : _int64 = 11; // a function value passed as an ARGUMENT whose parameters fit and whose result
                                         // is another type that is safe to read as the one wanted (a class below it,
                                         // or nothing is wanted): nothing changes at run time. An unsafe one is E0810
+const CONV_CHARACTERS   : _int64 = 13;  // a string read as the _int8[] of its characters (`text.data`): nothing is
+                                        // done - a string IS its characters, one object (std/string.sharp)
 
 // ---- why a value does not convert (for CONV_NONE)
 const WHY_UNRELATED        : _int64 = 1;    // the two types have nothing to do with each other
@@ -94,5 +96,6 @@ def conversion_kind_name(kind: _int64) : string {
     if(kind == CONV_CONSTRUCT) { return "construct"; }
     if(kind == CONV_ERROR) { return "after an error"; }
     if(kind == CONV_RESULT_IGNORED) { return "function, result not compared"; }
+    if(kind == CONV_CHARACTERS) { return "the characters of a string"; }
     return "none";
 }

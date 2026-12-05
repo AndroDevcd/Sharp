@@ -55,10 +55,10 @@ def inner_loop(a: item[], x: item) : _int64 {
     return 1;
 }
 
-/** the array shrinks on one branch: the store at the join may be past the new end */
+/** the array is replaced by a shorter one on one branch: the store at the join may be past the new end */
 def shrink_on_branch(a: item[], x: item, shrink: bool) : _int64 {
     for(i : _int64 = 0; i < sizeof(a); i++) {
-        if(shrink && i == 1) { realloc(a, 1); }     // (then a[1] is past the new end)
+        if(shrink && i == 1) { a = resized(a, 1) as item[]; }     // (then a[1] is past the new end)
         a[i] = x;
     }
     return 1;

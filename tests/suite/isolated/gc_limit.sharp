@@ -141,6 +141,22 @@ def be_the_child(what: string) {
         }
         make_garbage(400);
         println("too large " + thrown + " times, then made 400 MB in 64");
+    } else if(what == "too_long") {
+        // lengths whose bytes do not fit an address on a 32-bit machine (4 GB + a few bytes: they
+        // once wrapped round to a few bytes there, and the array wrote over its neighbours), and
+        // lengths the header cannot say: refused before anything is made, on every machine
+        neighbour := new _int32[1];
+        neighbour[0] = 11;
+        too_much : _int64 = 0;
+        too_long : _int64 = 0;
+        try { kept_ints := new _int32[1073741825]; kept_ints[6] = 888; } catch(none_left: out_of_memory_exception) { too_much++; }
+        try { kept_longs := new _int64[536870913]; kept_longs[6] = 888; } catch(none_left: out_of_memory_exception) { too_much++; }
+        try { kept_objects := new object[1073741825]; kept_objects[6] = neighbour; } catch(none_left: out_of_memory_exception) { too_much++; }
+        try { kept_grown := resized(new _int32[4], 1073741825); kept_grown[6] = 888; } catch(none_left: out_of_memory_exception) { too_much++; }
+        try { kept_bytes := new _int8[4294967296]; kept_bytes[6] = 1; } catch(too: invalid_operation_exception) { too_long++; }
+        try { kept_grown := resized(new _int8[4], 4294967297); kept_grown[6] = 1; } catch(too: invalid_operation_exception) { too_long++; }
+        make_garbage(100);
+        println("too much " + too_much + " times, too long " + too_long + " times, the neighbour holds " + neighbour[0]);
     } else if(what == "threads") {
         // four threads run out together, in manual mode; the hook collects for all of them
         gc.set_mode(gc_mode.manual);
@@ -249,6 +265,12 @@ tests "gc_limit" {
             large := child_said("large");
             expect(large).should_contain("too large 5 times, then made 400 MB in 64");
             expect(large).should_contain("ended well");
+        }
+
+        test "an array of more than 4 GB or more elements than a header can say is refused before anything is made, on a 32-bit machine too" {
+            too_long := child_said("too_long");
+            expect(too_long).should_contain("too much 4 times, too long 2 times, the neighbour holds 11");
+            expect(too_long).should_contain("ended well");
         }
     }
 }

@@ -342,15 +342,17 @@ tests "suite.library.data.json" {
             }
         }
 
-        // ---- member names: the parser makes a name once and the objects share it; what is handed out is a copy
-        test "member names are handed out as copies" {
+        // ---- member names: the parser makes a name once and the objects share it; a string never changes,
+        // so what is done with a name handed out leaves the objects' names as they are
+        test "member names handed out cannot change the objects" {
             records := json_parser.parse("[{" + q + "id" + q + ":1," + q + "name" + q + ":" + q + "a" + q + "},{"
                 + q + "id" + q + ":2," + q + "name" + q + ":" + q + "b" + q + "}]");
-            records.at(0).key_at(0).append("_changed");
-            expect(records.at(0).key_at(0)).named("key_at gives a copy").should_be("id");
+            changed := records.at(0).key_at(0) + "_changed";
+            expect(changed).named("a new string").should_be("id_changed");
+            expect(records.at(0).key_at(0)).named("key_at is the name as it was").should_be("id");
             expect(records.at(1).member("id").as_number()).named("the other object keeps its name").should_be(2);
             handed_out := records.at(0).keys();
-            handed_out.at(1).append("_changed");
+            handed_out.put(1, handed_out.at(1) + "_changed");
             expect_true(records.at(0).has("name") && records.at(1).has("name"));       // keys gives copies
             expect(records.to_string()!!).named("written with the names as they were").should_be("[{" + q + "id" + q + ":1," + q + "name" + q + ":"
                 + q + "a" + q + "},{" + q + "id" + q + ":2," + q + "name" + q + ":" + q + "b" + q + "}]");

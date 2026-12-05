@@ -22,7 +22,8 @@
 # THE PARTS
 #     compiler    reading and checking source, the error messages; full: code generation, self-hosting
 #     library     the standard library compiles; full: the suite compiles, and runs four ways
-#     vm          the suite run once, calls to C++; full: the suite four ways, the kind checks, collector stress, the ARM JIT under qemu, the Windows VM
+#     vm          the suite run once, calls to C++, the accessors' machine code; full: the suite four ways, the kind checks,
+#                 collector stress, the ARM JIT under qemu, the Windows VM
 #     debugger    sdb driven by its own tests; full: on Windows too
 #     tools       the command line, the files the editor reads; full: the CLion plugin's tests
 #     programs    the examples and the benchmarks still compile and run
@@ -54,8 +55,8 @@ LOGS="$REPO/build/test"
 
 PARTS="compiler library vm debugger tools programs"
 # the numbered tests of build-scripts/test.sh behind each part (test 1, the compiler builds, always runs)
-quick_of() { case $1 in compiler) echo "4 5";; library) echo "2";; vm) echo "8 15";; debugger) echo "16";; tools) echo "12 14";; programs) echo "11";; esac; }
-full_of()  { case $1 in compiler) echo "4 5 6 7 13";; library) echo "2 3 8";; vm) echo "8 9 10 15 17 18";; debugger) echo "16";; tools) echo "12 14";; programs) echo "11";; esac; }
+quick_of() { case $1 in compiler) echo "4 5";; library) echo "2";; vm) echo "8 15 19";; debugger) echo "16";; tools) echo "12 14";; programs) echo "11";; esac; }
+full_of()  { case $1 in compiler) echo "4 5 6 7 13";; library) echo "2 3 8";; vm) echo "8 9 10 15 17 18 19";; debugger) echo "16";; tools) echo "12 14";; programs) echo "11";; esac; }
 # the Windows half of a part (full runs, and quick runs with the word `windows`)
 windows_of() { case $1 in vm) echo "the suite on the Windows VM";; debugger) echo "sdb on Windows";; tools) echo "the CLion plugin's tests";; esac; }
 
@@ -64,7 +65,8 @@ list() {
     echo "part        quick                                          full adds"
     echo "compiler    frontend, backend                    2 min     helps, code generation, self-hosting   not measured yet"
     echo "library     the library compiles                 1 min     the suite compiles; the suite 4 ways   not measured yet"
-    echo "vm          the suite once, calls to C++         (*)       the suite 4 ways, kind checks,         not measured yet   + Windows: the suite, not measured yet"
+    echo "vm          the suite once, calls to C++,        (*)       the suite 4 ways, kind checks,         not measured yet   + Windows: the suite, not measured yet"
+    echo "            the accessors' machine code"
     echo "                                                           collector stress, the ARM JIT"
     echo "debugger    sdb's tests                          1 min                                                     + Windows: sdb's tests, 3 min"
     echo "tools       the command line, the editor's files 1 min                                                     + Windows: the plugin's tests, 2 min"

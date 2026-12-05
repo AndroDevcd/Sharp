@@ -84,22 +84,13 @@ void fill_stack_trace_from_frame_info() {
 
     if(methodsField->o && pcField->o) {
         std::list<KeyPair<Int, Int>> frameInfo;
-        for (Int i = 0; i < methodsField->o->size; i++) {
-            frameInfo.push_back(KeyPair<Int, Int>(integer_at(methodsField->o, i), integer_at(pcField->o, i)));
+        for (Int i = 0; i < methodsField->o->length(); i++) {
+            frameInfo.push_back(KeyPair<Int, Int>(methodsField->o->whole_at(i), pcField->o->whole_at(i)));
         }
 
         string str;
         fill_stack_trace(str, frameInfo);
-        auto stacktrace = &push_stack_object;
-
-        copy_object(stacktrace, create_object(vm.string_class));
-        auto dataField = resolve_field("data", stacktrace->o);
-        auto strObject = create_object(str.size(), type_int8);
-
-        copy_object(dataField, strObject);
-
-        if (str.size() > 0)
-            assign_string_field(strObject, str);
+        copy_object(&push_stack_object, create_string(str));
     } else {
         copy_object(&push_stack_object, (sharp_object*) nullptr);
     }
@@ -165,18 +156,7 @@ void vm_exception::push_exception() {
                 fill_stack_trace(str);
                 object *field = resolve_field("stack_trace", thread->task->exceptionObject.o);
 
-                if (field) {
-                    copy_object(field, create_object(vm.string_class, true));
-                    object *dataField = resolve_field("data", field->o);
-
-                    if (dataField != NULL) {
-                        copy_object(dataField, create_object(str.size(), type_int8, true));
-
-                        for (Int i = 0; i < str.size(); i++) {
-                            set_integer_at(dataField->o, i, str[i]);
-                        }
-                    }
-                }
+                if (field) copy_object(field, create_string(str, true));
             }
 
             // If there is no memory left at all we exit
@@ -187,11 +167,7 @@ void vm_exception::push_exception() {
         copy_object(&thread->task->exceptionObject, create_object(err.handlingClass));
         object *msg = resolve_field("message", thread->task->exceptionObject.o);
         object *info = resolve_field("frame_info", thread->task->exceptionObject.o);
-        copy_object(msg, create_object(err.message.size(), type_int8));
-
-        for (Int i = 0; i < err.message.size(); i++) {
-            set_integer_at(msg->o, i, err.message[i]);
-        }
+        copy_object(msg, create_string(err.message));
 
         auto frameInfo = get_frame_info(thread->task);
         copy_object(info, create_object(vm.stack_sate));
@@ -203,8 +179,8 @@ void vm_exception::push_exception() {
 
         Int i = 0; // here we assign frame info to the fields
         for(auto frame : frameInfo) {
-            set_integer_at(methods->o, i, frame.key);
-            set_integer_at(pc->o, i, frame.value);
+            methods->o->set_whole_at(i, frame.key);
+            pc->o->set_whole_at(i, frame.value);
 
             i++;
         }
@@ -223,16 +199,12 @@ void print_thrown_exception() {
         auto stackTrace = resolve_field("stack_trace", task->exceptionObject.o);
         sharp_class *exceptionClass = NULL;
         if(task->exceptionObject.o != NULL)
-            exceptionClass = &vm.classes[CLASS(task->exceptionObject.o->info)];
+            exceptionClass = &vm.classes[task->exceptionObject.o->class_id()];
 
 
         cout << "Unhandled exception on thread " << thread->name << " (most recent call last):\n";
         if(stackTrace != NULL && stackTrace->o != NULL){
-            auto data = resolve_field("data", stackTrace->o);
-
-            if(data != NULL) {
-                cout << read_string_value(data->o);
-            }
+            cout << read_string_value(stackTrace->o);
         } else if(frameInfo && frameInfo->o) {
             if(((task->sp - task->stack) + 1) >= task->stackLimit) {
                 task->sp = task->stack - 1;
@@ -242,9 +214,7 @@ void print_thrown_exception() {
                 copy_object(&(++task->sp)->obj, frameInfo);
                 fill_stack_trace_from_frame_info();
 
-                auto exceptionString = pop_stack_object.o;
-                auto data = resolve_field("data", exceptionString);
-                if(data) cout << read_string_value(data->o);
+                cout << read_string_value(pop_stack_object.o);
             }
         }
 

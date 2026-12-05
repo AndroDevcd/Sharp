@@ -24,7 +24,9 @@ import (
  *      a : animal = some_dog           CONV_UPCAST     nothing: the reference is the value
  *      d : dog = an_animal as dog      CONV_DOWNCAST   cast %v to class dog (the VM checks)
  *      n : _int64 = an_int             CONV_UNBOX      get_field %t, %an_int.value
- *      s : string = "text"             CONV_CONSTRUCT  %o = new string; call string(%o, %text)
+ *      s : string = text_array         CONV_CONSTRUCT  call %o = string(%text): a new string
+ *      s : string = "text"             CONV_CONSTRUCT  nothing: the literal IS a new string (`newstring`)
+ *      bytes := s.data                 CONV_CHARACTERS nothing: a string is its characters
  *
  * and a condition (`if`, a loop, `&&`) is an integer: a decimal becomes one
  * by its truth (`condition_of`).
@@ -38,7 +40,7 @@ import (
 def converted(g: generator, value: _int64, how: conversion, at: bound_expression) : _int64 {
     kind : _int64 = how.kind;
     if(kind == CONV_IDENTITY || kind == CONV_TO_NULLABLE || kind == CONV_NULL || kind == CONV_UPCAST
-       || kind == CONV_TO_OBJECT) {
+       || kind == CONV_TO_OBJECT || kind == CONV_CHARACTERS) {
         return value;
     }
     if(kind == CONV_RESULT_IGNORED) { return result_dropped(g, value, how, at); }
@@ -113,6 +115,16 @@ def converted(g: generator, value: _int64, how: conversion, at: bound_expression
         if(how.function == null || how.function!!.owner == null) { g.stop("a conversion through a constructor", at.unit, at.node); }
         inner : _int64 = value;
         if(how.inner != null) { inner = converted(g, value, how.inner!!, at); }
+        if(how.function!!.makes_a_string() == 1) {
+            // a text literal is a new string already (`newstring`): there is nothing to copy
+            if(at.kind == BX_CONVERSION && (at as bound_conversion).operand.literal == LIT_TEXT) { return inner; }
+            text : _int64 = g.b.temp(SLOT_REF);
+            given := new number_list();
+            given.add(inner);
+            g.b.call(text, how.function!!, given, CALL_HOW_DIRECT);
+            g.b.release(inner);
+            return text;
+        }
         made : _int64 = g.b.temp(SLOT_REF);
         g.b.new_object(made, how.function!!.owner!!);
         arguments := new number_list();

@@ -36,6 +36,13 @@ struct sharp_class {
     // build_number_slot_maps() once the classes are loaded.
     bool *instanceNumberSlots;
     bool *staticNumberSlots;
+
+    // What an instance takes in the heap (memory/heap.h), worked out once when the program is
+    // loaded (work_out_object_sizes): its bytes, header included, and the size class of its block
+    // - NOT_A_SIZE_CLASS for one too large for a page. create_object() and the JIT's inline
+    // `newclass` take the block straight from the thread's list of that class.
+    uint32_t object_bytes;
+    int32_t size_class;
 };
 
 CXX11_INLINE void init_struct(sharp_class *sc);

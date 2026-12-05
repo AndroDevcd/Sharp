@@ -126,28 +126,28 @@ tests "suite.strings.methods" {
         expect(taken).should_be(1);
     }
 
-    // ---- append changes the string
-    test "append a literal and a character" {
+    // ---- a string never changes: += gives the variable a new string
+    test "+= a literal and a character" {
         a := new string("abc");
-        a.append("def");
-        expect(a).named("append a literal").should_be("abcdef");
-        a.append('g');
-        expect(a).named("append a character").should_be("abcdefg");
-        expect(a.size()).named("size after appending").should_be(7);
+        a += "def";
+        expect(a).named("+= a literal").should_be("abcdef");
+        a += 'g';
+        expect(a).named("+= a character").should_be("abcdefg");
+        expect(a.size()).named("size after adding").should_be(7);
     }
-    test "append returns the string, so calls chain" {
+    test "+ chains, and the string it starts from stays as it was" {
         a := new string("abcdefg");
-        chained := a.append("1").append("2");
-        expect(a).named("the string").should_be("abcdefg12");
-        expect(chained).named("the result is that same string").should_be("abcdefg12");
+        chained := a + "1" + "2";
+        expect(a).named("the string").should_be("abcdefg");
+        expect(chained).named("the result is a new string").should_be("abcdefg12");
     }
-    test "append to an empty string" {
+    test "+= to an empty string" {
         start_empty := new string();
-        start_empty.append("x");
+        start_empty += "x";
         expect(start_empty).should_be("x");
     }
 
-    // ---- += changes the string too
+    // ---- += on a variable: the variable is given the new string
     test "+= literal, then += string" {
         b := new string("abc");
         b += "hi";
@@ -156,14 +156,15 @@ tests "suite.strings.methods" {
         expect(b).named("+= string").should_be("abchiabc");
     }
 
-    // ---- replace(position, character) changes one character
-    test "replace changes one character and keeps the size" {
+    // ---- with_char_at(position, character): a new string with one character replaced
+    test "with_char_at replaces one character and keeps the size" {
         r := new string("abc");
-        r.replace(0, 'X');
-        expect(r).named("replace the first").should_be("Xbc");
-        r.replace(2, 'Z');
-        expect(r).named("replace the last").should_be("XbZ");
-        expect(r.size()).named("replace keeps the size").should_be(3);
+        first := r.with_char_at(0, 'X');
+        expect(first).named("the first replaced").should_be("Xbc");
+        last := first.with_char_at(2, 'Z');
+        expect(last).named("the last replaced").should_be("XbZ");
+        expect(last.size()).named("the size is kept").should_be(3);
+        expect(r).named("the string it was made from").should_be("abc");
     }
 
     // ---- + makes a new string
@@ -248,10 +249,11 @@ tests "suite.strings.methods" {
         first := "same";
         second := first;
         second += "!";
-        expect(first).should_be("same!");
+        expect(first).named("the first name").should_be("same");
+        expect(second).named("the name added to").should_be("same!");
     }
     // (an assignment points the variable at a string: it never writes into the one it held.
-    //  `+=` above is what changes a string for everybody who holds it.)
+    //  `+=` above does the same - a string never changes once it is made.)
     test "= with a literal leaves the other name's string alone" {
         one := "one";
         two := one;
@@ -317,14 +319,14 @@ tests "suite.strings.methods" {
     test "substring(4, 2)" {
         expect_throws<illegal_argument_exception>() { hello.substring(4, 2); };
     }
-    test "replace(9, ...)" {
-        expect_throws<out_of_bounds_exception>() { abc.replace(9, 'q'); };
+    test "with_char_at(9, ...)" {
+        expect_throws<out_of_bounds_exception>() { abc.with_char_at(9, 'q'); };
     }
     test "the strings are intact after the errors" {
         expect_throws<out_of_bounds_exception>() { hello.at(50); };
         expect_throws<out_of_bounds_exception>() { hello.substring(50, 51); };
         expect_throws<illegal_argument_exception>() { hello.substring(4, 2); };
-        expect_throws<out_of_bounds_exception>() { abc.replace(9, 'q'); };
+        expect_throws<out_of_bounds_exception>() { abc.with_char_at(9, 'q'); };
         expect(abc + hello).should_be("abchello world");
     }
 

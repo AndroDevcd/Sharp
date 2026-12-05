@@ -51,7 +51,7 @@ mutate string_builder {
      */
     def trim_to_size() : string_builder {
         wanted : decimal = cursor > 0 ? cursor : 1;
-        if(data != null && sizeof(data) > wanted) realloc(data!!, wanted);
+        if(data != null && sizeof(data) > wanted) data = resized(data!!, wanted);
         return self;
     }
 

@@ -3,12 +3,14 @@ mod suite.arrays.grown_inline;
 import ( std.testing, std.io )
 
 /**
- * AN ARRAY'S LENGTH CHANGES WHEN `realloc` MAKES THE ARRAY LONGER.
+ * A FIELD'S ARRAY IS REPLACED BY A LONGER ONE (`resized`): ITS LENGTH IS READ AGAIN.
  *
  * With -O the optimizer once took a length for something that never changes:
  * `expand()` below is small enough to be put inline, and then the length read
- * before the `realloc` was used again after it - the bag grew once, to 8, then
- * asked for 8 again and wrote past its end.
+ * before the array grew was used again after it - the bag grew once, to 8, then
+ * asked for 8 again and wrote past its end. (It grew with `realloc` then, which
+ * changed the length of the array itself; an array keeps its length now, and
+ * growing is a new array put into the field.)
  */
 class bag {
     private count : _int64;
@@ -17,7 +19,7 @@ class bag {
     bag() { data = new _int64[4]; }
 
     private def expand() {
-        realloc(data!!, sizeof(data) + (sizeof(data) >> 4) + 4);
+        data = resized(data!!, sizeof(data) + (sizeof(data) >> 4) + 4);
     }
 
     def add(element: _int64) {
@@ -31,18 +33,23 @@ class bag {
     def at(index: _int64) : _int64 { return data[index]; }
 }
 
-/** the sum of an array that a call inside the loop makes shorter: the loop must see the new length */
-def sum_while_shrinking(numbers: _int64[]) : _int64 {
+class holder {
+    numbers : _int64[];
+    holder(numbers: _int64[]) { self->numbers = numbers; }
+}
+
+/** the sum of a field's array that a call inside the loop replaces by a shorter one: the loop must see the new length */
+def sum_while_shrinking(h: holder) : _int64 {
     total : _int64 = 0;
-    for(i : _int64 = 0; i < sizeof(numbers); i++) {
-        if(i == 2) { realloc(numbers, 4); }
-        total += numbers[i];
+    for(i : _int64 = 0; i < sizeof(h.numbers); i++) {
+        if(i == 2) { h.numbers = resized(h.numbers, 4); }
+        total += h.numbers[i];
     }
     return total;
 }
 
 tests "suite.arrays.grown_inline" {
-    test "a bag that grows by realloc keeps all forty it was given" {
+    test "a bag that grows by resized keeps all forty it was given" {
         b := new bag();
         rooms := "";
         for(i : _int64 = 0; i < 40; i++) {
@@ -56,10 +63,12 @@ tests "suite.arrays.grown_inline" {
         expect(total).named("every element is there").should_be(780);
     }
 
-    test "a loop over an array that gets shorter stops at its new end" {
+    test "a loop over a field whose array gets shorter stops at its new end" {
         numbers := new _int64[10];
         for(i : _int64 = 0; i < 10; i++) { numbers[i] = i + 1; }
-        expect(sum_while_shrinking(numbers)).named("the sum").should_be(10);
-        expect(sizeof(numbers)).named("the array is the shorter one").should_be(4);
+        h := new holder(numbers);
+        expect(sum_while_shrinking(h)).named("the sum").should_be(10);
+        expect(sizeof(h.numbers)).named("the field holds the shorter one").should_be(4);
+        expect(sizeof(numbers)).named("the first array kept its length").should_be(10);
     }
 }

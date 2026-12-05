@@ -24,9 +24,9 @@ void op_fiber_start(Int interrupt) {
     auto fibObj = pop_stack_object.o;
     auto fibArgs = pop_stack_object.o;
 
-    if(name != NULL && name->type <= type_var) {
+    if(name != NULL && name->holds_numbers()) {
         string fiberName;
-        populate_string(fiberName, name);
+        fiberName = read_string_value(name);
         fiber *fib;
         sharp_thread *binder = nullptr;
 

@@ -238,7 +238,7 @@ void ArmGenerator::call_found_function(Int instructionWords, int slowCall, int a
  * place has a cache of the classes it has met (jit_runtime.h): a word is the class in its low
  * half and the function's address in its high half.
  *
- *      class = receiver->info & CLASS_MASK
+ *      class = receiver's class_id(): the first word of its header & OBJECT_CLASS_ID_MASK
  *      for each entry of the cache: if(entry.class == class) { callee = vm.methods + entry.function; goto call; }
  *      -> the slow way (it looks the function up, puts it into the cache, calls it)
  */
@@ -251,8 +251,8 @@ void ArmGenerator::virtual_call(Int argumentCount) {
     // ---- which function
     m.p_load(PA, SP, slot_object(-argumentCount));          // the receiver
     m.p_jump_if_zero(PA, slowCall);                         // null: the runtime raises
-    m.p_load_32(PB, PA, (int32_t) offsetof(sharp_object, info));
-    m.p_and(PB, CLASS_MASK);
+    m.p_load_32(PB, PA, OBJECT_CLASS_OFFSET);
+    m.p_and(PB, OBJECT_CLASS_ID_MASK);
     m.p_constant(PC, (uintptr_t) cache);
     int entry[VIRTUAL_CALL_CACHE_ENTRIES];
     for(int i = 0; i < VIRTUAL_CALL_CACHE_ENTRIES; i++) {
@@ -292,9 +292,8 @@ void ArmGenerator::function_value_call(Int argumentCount) {
     // ---- the function value's two parts: V0 = the address, PC = what it captured
     m.p_load(PA, SP, valueSlot + 8);
     m.p_jump_if_zero(PA, raise);                            // null
-    m.p_load(PA, PA, (int32_t) offsetof(sharp_object, node));
-    m.v_load(V0, PA, (int32_t) (function_value_address_slot() * 8));
-    m.p_load(PC, PA, (int32_t) (function_value_captured_slot() * 8));
+    m.v_load(V0, PA, (int32_t) (OBJECT_DATA_OFFSET + function_value_address_slot() * 8));
+    m.p_load(PC, PA, (int32_t) (OBJECT_DATA_OFFSET + function_value_captured_slot() * 8));
     m.v_constant(V1, 0);
     m.v_compare(V1, V0, V1, LE);
     m.v_jump_if_not_zero(V1, raise);                        // no function has address 0 or less ...

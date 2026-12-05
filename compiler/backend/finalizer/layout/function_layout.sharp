@@ -177,7 +177,7 @@ def handed_record(function: sharp_function) : closure_record? {
 def function_kind_of(function: sharp_function) : _int64 {
     if(function.has(FLAG_NATIVE)) { return FUNCTION_NATIVE; }
     if(function.bound_body == null && !function.has_body()) { return FUNCTION_DELEGATE; }
-    if(function.kind == D_CONSTRUCTOR) { return FUNCTION_CONSTRUCTOR; }
+    if(function.kind == D_CONSTRUCTOR && function.makes_a_string() == 0) { return FUNCTION_CONSTRUCTOR; }
     if(function.kind == D_INIT) { return FUNCTION_INITIALIZER; }
     if(function.is_operator == 1) { return FUNCTION_OPERATOR; }
     return FUNCTION_NORMAL;

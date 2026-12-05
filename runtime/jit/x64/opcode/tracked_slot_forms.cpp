@@ -5,7 +5,7 @@
 // They do exactly what the cases in slot_forms.cpp do - those stay as they are, for when tracking is
 // off - but each one first asks `known`:
 //
-//      getf_s   k, o, kind      fields_of_slot(o): the field block in rcx, loaded only if not there yet
+//      getf_s   k, o, kind      fields_of_slot(o): where the fields start in rcx, worked out only if not there yet
 //      astore64_s a, i, v       element_ready(a, i): checked only if a[i] was not checked already
 //
 // and afterwards says what is left in rax, rcx and rdx.
@@ -22,13 +22,13 @@ namespace x64jit {
  * array (a null array goes to the null exception, an index outside it to the bounds exception). Nothing
  * is emitted when the last instruction left exactly that.
  */
-void X64Generator::element_ready(Int array, Int index, bool references) {
+void X64Generator::element_ready(Int array, Int index) {
     const bool alreadyReady = known.checkedArray == array && known.elementsInRdx == array
-                              && known.rdxHoldsReferences == references && known.indexInRcx == index;
+                              && known.indexInRcx == index;
     if(alreadyReady) {
         if(tracking == 2) {
             verify_index(index);
-            verify_elements(array, references, true);
+            verify_elements(array, true);
         }
         return;
     }
@@ -46,19 +46,17 @@ void X64Generator::element_ready(Int array, Int index, bool references) {
         a.emit(x86::Inst::kIdMov, rcx, slot_operand(index));
     }
 
-    a.mov(x86::edx, x86::dword_ptr(rax, offsetof(sharp_object, size)));
+    a.mov(x86::edx, x86::dword_ptr(rax, OBJECT_COUNT_OFFSET));
     a.cmp(rcx, rdx);                            // unsigned: a negative index is a huge one
     a.jae(request_slow_path(slow_bounds, pc));
     slowPaths.back().objectSlot = array;
 
-    const size_t elements = references ? offsetof(sharp_object, node) : offsetof(sharp_object, data);
-    a.mov(rdx, x86::qword_ptr(rax, elements));
+    a.lea(rdx, x86::qword_ptr(rax, OBJECT_DATA_OFFSET));   // where the elements start (no load: right behind the header)
 
     known.fieldsInRcx = -1;
     known.indexInRcx = index;
     known.objectInRdx = -1;
     known.elementsInRdx = array;
-    known.rdxHoldsReferences = references;
     known.checkedArray = array;
 }
 
@@ -117,7 +115,7 @@ void X64Generator::tracked_reference_field_read() {
 void X64Generator::tracked_element_read() {
     const Int to = triple1, array = triple2, index = triple3;
     const bool references = op == Opcode::AGETOBJ_S;
-    element_ready(array, index, references);
+    element_ready(array, index);
 
     if(references) {
         a.mov(rax, x86::qword_ptr(rdx, rcx, 3));
@@ -156,7 +154,7 @@ void X64Generator::tracked_element_read() {
 /** astore*_s a, i, v:   fp[a].obj[fp[i]] = fp[v] */
 void X64Generator::tracked_element_write() {
     const Int array = triple1, index = triple2, value = triple3;
-    element_ready(array, index, false);
+    element_ready(array, index);
 
     if(op == Opcode::ASTORE64_S && decimal_home(value) >= 0) {
         // a decimal that is at home in a register: from there, straight into the array

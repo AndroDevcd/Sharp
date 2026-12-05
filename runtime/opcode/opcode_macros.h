@@ -112,7 +112,7 @@
     } else { code }
 
 #define require_numeric_object_with_value(code) \
-    if(task->ptr==NULL || task->ptr->o == NULL || task->ptr->o->type > type_var) { \
+    if(task->ptr==NULL || task->ptr->o == NULL || !task->ptr->o->holds_numbers()) { \
         vm_exception err(vm.nullptr_except, ""); \
         enable_exception_flag(thread, true); \
         goto catch_exception;   \
@@ -139,10 +139,10 @@ if((condition) == (triple_arg3 != 0)) { \
 task->ptr = &(task->fp + (array))->obj; \
 data = (task->fp + (index))->var.i; \
 require( \
-    if(data < task->ptr->o->size && data >= 0) { code } \
+    if(data < task->ptr->o->length() && data >= 0) { code } \
     else { \
         stringstream ss; \
-        ss << "Access to Object at: " << data << " size is " << task->ptr->o->size; \
+        ss << "Access to Object at: " << data << " size is " << task->ptr->o->length(); \
         throw vm_exception(vm.bounds_except, ss.str()); \
     } \
 )

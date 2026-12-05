@@ -174,7 +174,7 @@ void X64Generator::direct_call(Int address) {
  * exactly as direct_call calls: the same steps, with the callee's numbers read from its record
  * instead of written into the code, because the callee is only known when the code runs.
  *
- *      class = receiver->info & CLASS_MASK
+ *      class = receiver's class_id(): the first word of its header & OBJECT_CLASS_ID_MASK
  *      for each entry of the cache: if(entry.class == class) { callee = vm.methods + entry.function; goto call; }
  *      -> the slow way (it looks the function up, puts it into the cache, calls it)
  */
@@ -188,8 +188,8 @@ void X64Generator::virtual_call(Int argumentCount) {
     a.mov(rax, stack_object(-argumentCount));           // the receiver
     a.test(rax, rax);
     a.jz(slowCall);                                     // null: the runtime raises
-    a.mov(x86::ecx, x86::dword_ptr(rax, offsetof(sharp_object, info)));
-    a.and_(x86::ecx, CLASS_MASK);
+    a.mov(x86::ecx, x86::dword_ptr(rax, OBJECT_CLASS_OFFSET));
+    a.and_(x86::ecx, OBJECT_CLASS_ID_MASK);
     a.mov(rax, (uint64_t)cache);
     for(int i = 0; i < VIRTUAL_CALL_CACHE_ENTRIES; i++) {
         a.mov(rdx, x86::qword_ptr(rax, i * 8));
@@ -225,9 +225,8 @@ void X64Generator::function_value_call(Int argumentCount) {
     a.mov(rax, x86::qword_ptr(SP, valueSlot + 8));
     a.test(rax, rax);
     a.jz(raise);                                        // null
-    a.mov(rcx, x86::qword_ptr(rax, offsetof(sharp_object, node)));
-    a.mov(rax, x86::qword_ptr(rcx, (int32_t)(function_value_address_slot() * 8)));
-    a.mov(rcx, x86::qword_ptr(rcx, (int32_t)(function_value_captured_slot() * 8)));
+    a.mov(rcx, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + function_value_captured_slot() * 8)));
+    a.mov(rax, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + function_value_address_slot() * 8)));
     a.test(rax, rax);
     a.jle(raise);                                       // no function has address 0 or less ...
     a.cmp(rax, (int32_t)vm.mf.methods);

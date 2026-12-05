@@ -18,11 +18,19 @@ import (
  *      the value is %o
  *
  * A constructor returns nothing, so the object stays in its slot.
+ *
+ * `new string(arguments)` is different: a string is one object the VM makes with its text, so
+ * there is nothing to make first. A constructor of string is a static function that returns the
+ * string it makes (sharp_function.makes_a_string), and `new` is a call of it:
+ *
+ *      arguments -> slots
+ *      call %s = string(arguments)
  */
 
 /** `new c(arguments)`: a new object, then its constructor run on it; the value is the object */
 def new_value(g: generator, e: bound_new) : _int64 {
     if(e.class_of.address < 0 || e.constructor.address < 0) { g.stop("`new` of a class that is not kept", e.unit, e.node); }
+    if(e.constructor.makes_a_string() == 1) { return string_made_by(g, e); }
     made : _int64 = g.b.temp(SLOT_REF);
     g.b.new_object(made, e.class_of);
     arguments := new number_list();
@@ -31,5 +39,16 @@ def new_value(g: generator, e: bound_new) : _int64 {
     g.line_of_node(e.unit, e.node);
     g.b.call(0 - 1, e.constructor, arguments, CALL_HOW_DIRECT);
     for(i : _int64 = 1; i < arguments.count; i++) { g.b.release(arguments.at(i)); }
+    return made;
+}
+
+/** `new string(arguments)`: the call of the constructor, which returns the string it makes */
+def string_made_by(g: generator, e: bound_new) : _int64 {
+    arguments := new number_list();
+    add_arguments(g, arguments, e.arguments);
+    g.line_of_node(e.unit, e.node);
+    made : _int64 = g.b.temp(SLOT_REF);
+    g.b.call(made, e.constructor, arguments, CALL_HOW_DIRECT);
+    for(i : _int64 = 0; i < arguments.count; i++) { g.b.release(arguments.at(i)); }
     return made;
 }

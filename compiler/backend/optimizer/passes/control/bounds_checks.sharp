@@ -42,8 +42,9 @@ import (
  * array is not null: a null array has length 0, and no `i` that is 0 or
  * more is below 0.
  *
- *   - NOTHING THAT MAY CHANGE ANYTHING RUNS IN BETWEEN: `realloc` makes the
- *     same array shorter, so a call of a function that is not known to
+ *   - NOTHING THAT MAY CHANGE ANYTHING RUNS IN BETWEEN: `realloc` made the
+ *     same array shorter (it is gone: an array keeps its length now, which
+ *     would let this rule be loosened), so a call of a function that is not known to
  *     change nothing (or a function value, a lock, `asm`) between the test
  *     and the element keeps the check; and where the length was taken
  *     before the loop, such an instruction anywhere in the loop, or between
@@ -122,7 +123,7 @@ def eliminate_bounds_checks(analyses: function_analyses) : _int64 {
                 if(written == array) { fits = 0; }
                 if(written == index && !(made.kind == IR_INT_IMMEDIATE && made.number == ARITH_ADD
                                          && made.first == index && made.detail >= 1)) { fits = 0; }
-                // (the length was taken before the loop: a `realloc` somewhere in the loop would make it an old one)
+                // (the length was taken before the loop: a call that may change anything in the loop - `realloc`, when it was there - could make it an old one)
                 if(length_outside == 1 && memory_written_by(made) == WRITES_ANYTHING) { fits = 0; }
             }
         }
@@ -156,7 +157,7 @@ def eliminate_bounds_checks(analyses: function_analyses) : _int64 {
 /**
  * Every element instruction `a[i]` of loop `l` that is reached ON EVERY PATH from the header's passed test
  * without `i` or `a` being written, without anything that may change anything (a call of that kind: `realloc`
- * makes the same array shorter), and without going through the header again, is marked `in_range`.
+ * made the same array shorter, before it was removed), and without going through the header again, is marked `in_range`.
  *
  * EVERY path, not some path. A block is proved when ALL the ways into it carry the proof (an "all paths"
  * forward data flow, the dragon book 9.2's available expressions): the header's test-passed edge carries it;

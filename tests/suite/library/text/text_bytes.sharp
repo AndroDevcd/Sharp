@@ -63,8 +63,8 @@ tests "suite.library.text.text_bytes" {
         long_a := mixed_text(5000, 3);
         long_b := mixed_text(5000, 3);
         expect_true(long_a == long_b);
-        long_b.replace(4999, 'x');
-        long_a.replace(4999, 'y');
+        long_b = long_b.with_char_at(4999, 'x');
+        long_a = long_a.with_char_at(4999, 'y');
         expect_false(long_a == long_b);
         expect_true(io_strings.equals(mixed_text(300, 9), mixed_text(300, 9)));
         expect_false(io_strings.equals("abc", "abC"));
@@ -205,9 +205,10 @@ tests "suite.library.text.text_bytes" {
         }
         expect(total).should_be(12000000);
 
-        // one large array made longer a thousand times: 7 GB went missing in the count this way
+        // one large array made longer again and again (each time a new one, the old one garbage):
+        // 7 GB went missing in the count when this grew the array in place
         large := new string[1000000];
-        for(round : _int64 = 1; round <= 1000; round++) { realloc(large, 1000000 + round); }
-        expect(sizeof(large)).should_be(1001000);
+        for(round : _int64 = 1; round <= 200; round++) { large = resized(large, 1000000 + round) as string[]; }
+        expect(sizeof(large)).should_be(1000200);
     }
 }

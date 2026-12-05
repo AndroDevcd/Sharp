@@ -3,10 +3,10 @@
 //
 // Every bytecode instruction becomes machine code on its own. Without tracking, each one starts from
 // memory, so reading two fields of the same object loads the object twice, tests it for null twice and
-// loads its field block twice:
+// works out where its fields start twice:
 //
-//      getf_s  k, o, kind      mov rax,[fp+o]  test rax,rax  jz null  mov rcx,[rax]  mov r8,[rcx+kind]
-//      getf_s  v, o, val       mov rax,[fp+o]  test rax,rax  jz null  mov rcx,[rax]  mov r9,[rcx+val]
+//      getf_s  k, o, kind      mov rax,[fp+o]  test rax,rax  jz null  lea rcx,[rax+16]  mov r8,[rcx+kind]
+//      getf_s  v, o, val       mov rax,[fp+o]  test rax,rax  jz null  lea rcx,[rax+16]  mov r9,[rcx+val]
 //
 // With tracking, the generator remembers what the first instruction left behind ("rcx holds o's field
 // block"), and the second one is a single instruction:
@@ -15,8 +15,8 @@
 //
 // What is remembered (register_facts in x64_generator.h):
 //      rax     the object of a slot, and whether it was checked for null
-//      rcx     the field block of a slot's object, or the number of an index slot
-//      rdx     the object of a slot, or the elements of an array slot
+//      rcx     where the fields of a slot's object start (object + 16), or the number of an index slot
+//      rdx     the object of a slot, or where the elements of an array slot start (array + 16)
 //      and     "this array was checked at the index in rcx" - so a[i] = a[i] + x checks once
 //
 // WHEN IT IS FORGOTTEN. Forgetting is the default; nothing is kept unless it is known to be right:
@@ -44,9 +44,9 @@
 // It is also off when homes_may_own_slots() says no - the debugger's switch: a debugger that changes a
 // local in memory needs the next instruction to read it again.
 //
-// ONE RACE, known and accepted: another thread that resizes an array without a lock while this code
-// holds its elements in rdx. That was a data race in the program already (locks are calls, and calls
-// forget everything); the window is a few instructions now instead of one.
+// What rcx and rdx hold cannot go stale behind this code's back: an object never moves, its fields
+// and elements are right behind its header (rcx and rdx are the object + 16), and an array never
+// changes its length (growing one makes a new array).
 //
 
 #include "x64_generator.h"
@@ -256,14 +256,14 @@ x86::Gp X64Generator::object_of_slot(Int slot, bool mustNotBeNull) {
     return rax;
 }
 
-/** rcx = the field block of the slot's object (a null object goes to the null exception) */
+/** rcx = where the fields of the slot's object start: the object + 16 (a null object goes to the null exception) */
 x86::Gp X64Generator::fields_of_slot(Int slot) {
     if(known.fieldsInRcx == slot) {
         if(tracking == 2) verify_fields(slot);
         return rcx;
     }
     x86::Gp object = object_of_slot(slot, true);
-    a.mov(rcx, x86::qword_ptr(object, offsetof(sharp_object, node)));
+    a.lea(rcx, x86::qword_ptr(object, OBJECT_DATA_OFFSET));   // (no load: the fields are right behind the header)
     known.fieldsInRcx = slot;
     known.indexInRcx = -1;              // rcx held that before
     known.checkedArray = -1;
@@ -282,23 +282,23 @@ void X64Generator::verify_object(const x86::Gp &reg, Int slot) {
 void X64Generator::verify_fields(Int slot) {
     a.push(rax);
     a.mov(rax, local_object(slot));
-    a.mov(rax, x86::qword_ptr(rax, offsetof(sharp_object, node)));
+    a.add(rax, OBJECT_DATA_OFFSET);
     a.cmp(rcx, rax);
     a.pop(rax);                         // (pop leaves the flags alone)
     a.jne(factWasWrong);
 }
 
-void X64Generator::verify_elements(Int array, bool references, bool alsoTheIndex) {
+void X64Generator::verify_elements(Int array, bool alsoTheIndex) {
     a.push(rax);
     a.mov(rax, local_object(array));
-    a.mov(rax, x86::qword_ptr(rax, references ? offsetof(sharp_object, node) : offsetof(sharp_object, data)));
+    a.add(rax, OBJECT_DATA_OFFSET);
     a.cmp(rdx, rax);
     a.pop(rax);
     a.jne(factWasWrong);
     if(alsoTheIndex) {                  // the index is still inside the array
         a.push(rax);
         a.mov(rax, local_object(array));
-        a.mov(x86::eax, x86::dword_ptr(rax, offsetof(sharp_object, size)));
+        a.mov(x86::eax, x86::dword_ptr(rax, OBJECT_COUNT_OFFSET));
         a.cmp(rcx, rax);
         a.pop(rax);
         a.jae(factWasWrong);
@@ -338,12 +338,11 @@ void X64Generator::emit_rebuild_stubs() {
             a.jz(factWasWrong);
             if(f.checkedArray >= 0 && f.indexInRcx >= 0) {
                 a.emit(x86::Inst::kIdMov, rcx, slot_operand(f.indexInRcx));
-                a.mov(x86::eax, x86::dword_ptr(rdx, offsetof(sharp_object, size)));
+                a.mov(x86::eax, x86::dword_ptr(rdx, OBJECT_COUNT_OFFSET));
                 a.cmp(rcx, rax);
                 a.jae(factWasWrong);
             }
-            const size_t elements = f.rdxHoldsReferences ? offsetof(sharp_object, node) : offsetof(sharp_object, data);
-            a.mov(rdx, x86::qword_ptr(rdx, elements));
+            a.add(rdx, OBJECT_DATA_OFFSET);     // the elements: right behind the header
         } else if(f.objectInRdx >= 0) {
             a.mov(rdx, local_object(f.objectInRdx));
         }
@@ -352,7 +351,7 @@ void X64Generator::emit_rebuild_stubs() {
             a.mov(rcx, local_object(f.fieldsInRcx));
             a.test(rcx, rcx);
             a.jz(factWasWrong);
-            a.mov(rcx, x86::qword_ptr(rcx, offsetof(sharp_object, node)));
+            a.add(rcx, OBJECT_DATA_OFFSET);
         } else if(f.indexInRcx >= 0) {
             a.emit(x86::Inst::kIdMov, rcx, slot_operand(f.indexInRcx));
         }

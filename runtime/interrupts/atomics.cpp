@@ -49,8 +49,8 @@ enum atomic_step {
 static sharp_object* atomic_cell(sharp_object *cell, bool numbers) {
     if(cell == nullptr)
         throw vm_exception(vm.nullptr_except, "an atomic value without its cell");
-    bool is_numbers = cell->type <= type_var;
-    if(!cell->arrayFlag || cell->size < 1 || is_numbers != numbers || (numbers && element_size(cell->type) != 8))
+    bool is_numbers = cell->is_number_array();
+    if(!cell->is_array() || cell->length() < 1 || is_numbers != numbers || (numbers && cell->element_bytes() != 8))
         throw vm_exception(vm.ill_state_except, numbers
             ? "an atomic number keeps its value in an array of one 8-byte number"
             : "an atomic reference keeps its value in an array of one object");
@@ -65,7 +65,7 @@ static sharp_object* atomic_cell(sharp_object *cell, bool numbers) {
 void op_atomic_number(Int interrupt) {
     auto task = thread_self->task;
     sharp_object *cell = atomic_cell(pop_stack_object.o, true);
-    int64_t *value = (int64_t*) cell->data;
+    int64_t *value = &cell->element<int64_t>(0);
 
     switch(registers[EBX].i) {
         case step_load:
@@ -122,7 +122,8 @@ void op_atomic_reference(Int interrupt) {
     if(operation == step_compare_and_set)
         expected = pop_stack_object.o;
     sharp_object *cell = atomic_cell(pop_stack_object.o, false);
-    sharp_object **value = &cell->node[0].o;
+    object *slot = cell->slot_at(0);
+    sharp_object **value = &slot->o;
 
     switch(operation) {
         case step_load: {
@@ -132,17 +133,17 @@ void op_atomic_reference(Int interrupt) {
         }
         case step_store:
             __atomic_store_n(value, given, __ATOMIC_SEQ_CST);
-            write_barrier(cell, given, cell->node);
+            write_barrier(cell, given, slot);
             break;
         case step_exchange: {
             sharp_object *held = __atomic_exchange_n(value, given, __ATOMIC_SEQ_CST);
-            write_barrier(cell, given, cell->node);
+            write_barrier(cell, given, slot);
             copy_object(&push_stack_object, held);
             break;
         }
         case step_compare_and_set: {
             bool swapped = __atomic_compare_exchange_n(value, &expected, given, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
-            if(swapped) write_barrier(cell, given, cell->node);
+            if(swapped) write_barrier(cell, given, slot);
             registers[EBX].i = swapped ? 1 : 0;
             break;
         }

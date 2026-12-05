@@ -15,10 +15,10 @@
 //
 void op_load_library(Int interrupt) {
     sharp_object *libNameObj = (thread_self->task->sp--)->obj.o;
-    if (libNameObj == NULL || libNameObj->type > type_var)
+    if (libNameObj == NULL || !libNameObj->holds_numbers())
         throw vm_exception(vm.nullptr_except, "");
     string name;
-    populate_string(name, libNameObj);
+    name = read_string_value(libNameObj);
     sni_load_library(name);
 }
 
@@ -29,9 +29,9 @@ void op_load_library(Int interrupt) {
 void op_free_library(Int interrupt) {
     sharp_object *libNameObj = (thread_self->task->sp--)->obj.o;
 
-    if (libNameObj != NULL && libNameObj->type <= type_var) {
+    if (libNameObj != NULL && libNameObj->holds_numbers()) {
         string name;
-        populate_string(name, libNameObj);
+        name = read_string_value(libNameObj);
         registers[EBX].i = sni_free_library(name);
     }
 }
@@ -45,12 +45,12 @@ void op_link_func(Int interrupt) {
     sharp_object *libNameObj = (thread_self->task->sp--)->obj.o;
     sharp_object *funcNameObj = (thread_self->task->sp--)->obj.o;
 
-    if (libNameObj != NULL && libNameObj->type <= type_var
-        && funcNameObj != NULL && funcNameObj->type <= type_var) {
+    if (libNameObj != NULL && libNameObj->holds_numbers()
+        && funcNameObj != NULL && funcNameObj->holds_numbers()) {
         string libname, funcname;
 
-        populate_string(libname, libNameObj);
-        populate_string(funcname, funcNameObj);
+        libname = read_string_value(libNameObj);
+        funcname = read_string_value(funcNameObj);
         registers[EBX].i = sni_link_from(libname, locate_function(funcname.c_str()));
     }
 }
@@ -62,11 +62,11 @@ void op_link_func(Int interrupt) {
 void op_c_library(Int interrupt) {
     sharp_object *placeObj = (thread_self->task->sp--)->obj.o;
     sharp_object *nameObj = (thread_self->task->sp--)->obj.o;
-    if (placeObj == NULL || placeObj->type > type_var || nameObj == NULL || nameObj->type > type_var)
+    if (placeObj == NULL || !placeObj->holds_numbers() || nameObj == NULL || !nameObj->holds_numbers())
         throw vm_exception(vm.nullptr_except, "");
     string name, place;
-    populate_string(name, nameObj);
-    populate_string(place, placeObj);
+    name = read_string_value(nameObj);
+    place = read_string_value(placeObj);
     c_set_library(name, place);
 }
 
@@ -77,9 +77,7 @@ void op_c_library(Int interrupt) {
 void op_c_link_all(Int interrupt) {
     auto task = thread_self->task;
     string missing = c_link_all();
-    auto strObject = create_object(missing.size(), type_int8);
-    copy_object(&push_stack_object, strObject);
-    if(strObject && missing.size() > 0) assign_string_field(strObject, missing);
+    copy_object(&push_stack_object, create_string(missing));
 }
 
 //

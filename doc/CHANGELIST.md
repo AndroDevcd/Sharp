@@ -57,6 +57,17 @@ not know the language: what can be done now, or what behaves differently.
         * `std.testing`: two tests with the same name in one group are no longer both counted: the
           second one fails ("a second test called `<name>` in `<group>`: each test needs a name of
           its own") and does not run - names made as the program runs (in a loop) included
+        * `realloc` is gone: an array keeps the length it was made with. `resized(array, length)`
+          gives a NEW array of that length with the elements copied over (as many as fit; the rest
+          0, 0.0 or null), and the old one is left as it was: `items = resized(items, 64);`. An
+          array of a class comes back as `object[]` (`resized(items, 64) as T[]`). The library's
+          lists, texts, string builders, regular expressions and guikit buffers grow this way
+        * A `string` never changes once it is made. Every function that gives other text gives a
+          NEW string and leaves the one it was called on as it was: `s += "x"` gives `s` a new
+          string (another name for the old one keeps the old text), `s.with_char_at(0, 'X')` is
+          the string with one character replaced. `to_string()` of a string is the string itself.
+          Text built piece by piece belongs in a `string_builder`, which makes the string once, at
+          the end. `read_line()` builds its line that way
         * `std.testing`: a test program started with `-only-failures` prints only the tests that
           fail, and the summary
         * `std.testing` runs the tests written as declarations (below, under The compiler): groups
@@ -86,6 +97,14 @@ not know the language: what can be done now, or what behaves differently.
           `||`, `!`, `else if` and in `when`, and `t is _int64` is also a plain true or false. When a
           condition also depends on the running program (`if(ready() && t is _int64)`), it still runs;
           a part that then has to be kept for a type it does not compile for is an error that says why
+        * `a += b` on an object whose class has no `operator+=` for `b`, but an `operator+`, is
+          `a = a + b` (as in Kotlin) - how a string, which never changes, is added to
+        * `text.data` is the string itself, read as the `_int8[]` of its characters: nothing is
+          copied. Writing a character through it (`name.data[0] = 'B'`) is the error E0728: a
+          string never changes, and the same text may be held in many places
+        * A constructor of `string` returns the string it makes (`string(str: _int8[]?) { return
+          ...; }`): a string is made by the VM in one go, so there is no `self` to fill in.
+          `new string(x)` is written as before
 
     # The compiler
         * With `-O`, a number made with `:=` (`total := 0`, `sum := 0.5`) and changed in a loop
@@ -134,6 +153,10 @@ not know the language: what can be done now, or what behaves differently.
         * `sharpc --new-project` makes its first test as a declaration, `tests "hello_world" { }`
           in `tests/main_tests.sharp`, with no `main`; `sharpc --h` says that `-tests` builds the
           declared tests of a project or of the files named
+        * A text literal used as a `string` IS that string: no array is copied into a new one
+          (it was three objects for every literal). With `-O` a literal that is only read is the
+          one shared string of its text, as before; the pass that appended in place to the
+          temporaries of `a + b + c` is gone with the strings that could grow
 
     # The virtual machine
         * Programs are written in file version 7: each function says whether it is test code, which
@@ -151,6 +174,53 @@ not know the language: what can be done now, or what behaves differently.
         * A stack trace names a function the optimizer made from one of the program's own (the
           rare path of a split function, the twins of native returns) by the program's name for it:
           `tape.move()`, not `tape.move$rare()`. Its file and lines were already the function's
+        * Inside the VM, C++ reads and writes objects only through named functions of the object
+          (`length()`, `object_field(i)`, `whole_at(i)`, `element<T>(i)`, `text()`, `is_old()` ...),
+          so that the coming smaller object layout changes in one place. They cost nothing - a test
+          reads their machine code back and finds only the loads and stores a field read by hand
+          has. A VM built with `-DSHARP_CHECKED` (the kind-check VM includes it) checks each of them:
+          the kind of object, the index, and that a number slot is not read as a reference. Programs
+          behave as before
+        * A new heap. Every object is one block of a 64 KB page that holds blocks of one size (39
+          sizes, 16 bytes to 8 KB; a larger object gets a region of its own), its data right behind
+          its header - a large array no longer has a separate block for its elements. The header is
+          half as big, 16 bytes instead of 32, and holds no pointer to the data: the fields or
+          elements always start right after it, so compiled code and the VM reach a field or an
+          element with one memory read instead of two. An object of two fields takes 32 bytes, an
+          empty one 16 (48 and 32 before). Each thread allocates from
+          its own pages without a lock, a few KB of a page at a time; the collector marks what it
+          reaches in a bitmap of the page and frees page by page from the bitmaps, without reading a
+          dead object; empty pages are reused by any size, and those beyond 16 MB of written memory
+          are given back to the system after the collection, while the program runs on - not
+          inside the pause. A large object of up to about 63 KB (a list's array of a few thousand
+          elements) takes an empty page, so growing lists and texts reuse memory with no call to
+          the system; larger ones get a region of their own, kept (up to 64 MB of them) for the
+          next one when they die. A thread that ends gives its pages to the others
+        * A string is ONE object: its 16-byte header and its UTF-8 bytes right behind it. "hi" takes
+          one 24-byte block (it was a string object, an array for its characters and their two
+          headers: 72 bytes, 108 before the new heap). Every reader of an `_int8[]` - the array
+          instructions, `sizeof`, every native function that takes text - reads a string as one,
+          so nothing is copied to read it. A string keeps the hash of its text in its header once
+          worked out: a map of texts asks for it on every call. Joining two strings, adding a
+          number to one, a substring and the end of a `string_builder` make the new string with
+          one copy of each part
+        * `std.export` writes a string as text (format 3): smaller, and read back as one object
+        * `std.system gc`: memory in use counts the blocks handed to the threads that allocate - a
+          few KB at a time - so it is the memory really taken (it used to count an object's own
+          bytes, not the block it was in). `SHARP_GC=log` lines say how many pages, empty pages and
+          large objects there are
+        * An array longer than 4294967295 elements (`new _int8[5000000000]`, `resized(a, ...)`) is
+          refused with `invalid_operation_exception` instead of being made with a wrong length; on
+          a 32-bit machine one of 4 GB or more (`new _int32[1073741825]`) is an
+          `out_of_memory_exception` the program can catch - it used to be made a few bytes long, and
+          writing to it overwrote the objects next to it. Two texts too long to join are refused
+          the same way, and `resized` refuses anything that is not an array
+        * A page whose memory went back to the system is taken as empty of old bytes only where
+          the system promises that (Linux, Windows) and the call succeeded; anywhere else it is
+          cleared before an object is made in it
+        * A program with threads could, rarely, crash after its last line had run ("corrupted
+          double-linked list" or a double free): a thread still ending while the process exited
+          handed its last notes to the collector after the collector's lists were already gone
 
     # Tools
         * The language's own test suite (tests/suite, about 11,400 tests) is written as test
@@ -219,6 +289,15 @@ not know the language: what can be done now, or what behaves differently.
         * The call form of tests (`tests(...)`, `test(...)`, `before_each(...)`, `after_each(...)`,
           `finish_tests()`, `show_only_failures()`) and `sharpc -testdir` are removed
         * `ui_test(...)` is removed: a UI test is a `test "..." { }` that calls `set_content`
+        * `string.append(...)`, `string.replace(position, character)` and `operator=` of string
+          are removed: a string never changes. `s.append(x);` is `s += x;` - which no longer
+          changes the string that other names for it hold - or a `string_builder`;
+          `s.replace(i, c)` is `s = s.with_char_at(i, c)`. `s += x` copies all of `s` each time, so
+          a loop that builds a long text with `+=` slows down with the square of its length (20,000
+          characters one at a time: about 40 ms instead of 1.4); such a loop belongs in a
+          `string_builder`
+        * `-nstring-concatenation` is no longer an optimization name
+        * `std.export` reads format 3 only: bytes written by 0.6.0 are refused - serialize again
 
 ##### Version 0.6.0 (December 2, 2026)
     Everything since 0.5.14.

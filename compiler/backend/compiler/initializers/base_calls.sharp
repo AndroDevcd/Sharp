@@ -64,7 +64,8 @@ def implied_base_call(context: analysis_context, function: sharp_function) : bou
 
 /** does this function make an object (so it calls a base constructor)? A constructor, or an `init(x)` */
 def makes_an_object(function: sharp_function) : _int64 {
-    if(function.kind == D_CONSTRUCTOR) { return 1; }
+    // (a constructor of string makes no object of its own to fill in: it returns the string)
+    if(function.kind == D_CONSTRUCTOR) { return 1 - function.makes_a_string(); }
     return function.kind == D_INIT && function.parameters.size() > 0;
 }
 

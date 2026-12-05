@@ -290,13 +290,14 @@ tests "suite.arrays.objects" {
         expect_null(empty_words[1]);
     }
 
-    // two slots referring to one string object
-    test "+= through one slot changes the shared string" {
+    // two slots referring to one string object: a string never changes, `+=` gives the slot a new one
+    test "+= through one slot gives it a new string, the other slot keeps the first" {
         empty_words := new string[2];
         empty_words[0] = "x";
         empty_words[1] = empty_words[0];
         empty_words[1] += "y";
-        expect(empty_words[0]).should_be("xy");
+        expect(empty_words[0]).named("the other slot").should_be("x");
+        expect(empty_words[1]).named("the slot added to").should_be("xy");
     }
 
     test "a string array from a function" {

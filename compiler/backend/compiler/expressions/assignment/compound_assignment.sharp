@@ -25,7 +25,10 @@ import (
  *                              with small : _int8 cuts the sum to 8 bits): a bound_assign
  *      p.count += 1;           a property: read through the getter, worked out, written through
  *                              the setter (a getter without a setter: stored into the field)
- *      text += "x";            an object: the class's operator+= (AS_ASSIGN_OPERATOR)
+ *      text += "x";            an object: the class's operator+= (AS_ASSIGN_OPERATOR); a class
+ *                              with no operator+= that takes the value, but an operator+ that
+ *                              does: `text = text + "x"` - how a value that never changes (a
+ *                              string) is added to. Kotlin has the same rule (plus / plusAssign).
  *      names[0] += 1;          an object indexed: operator+= on what operator[] returned
  *
  *      E0712   there is no compound assignment for this type (an object whose class has
@@ -54,6 +57,12 @@ def compound_assignment(context: analysis_context, node: _int64, target: assign_
         if(called != null) {
             if(called!!.kind == BX_CALL) { (called as bound_call).written_as = AS_ASSIGN_OPERATOR; }
             return called!!;
+        }
+        // no `operator+=` for it: `a = a + b` when the class has that `+` and `a` is a place
+        text := name_at(context, node);
+        if(target.kind == TARGET_STORAGE
+           && takes_operator(context, type.class_of!!, "operator" + text.substring(0, text.size() - 1), value)) {
+            return compound_on_class_property(context, node, target, value);
         }
         report_no_compound(context, node, target, value);
         return new bound_error(context.unit, node, error_type);

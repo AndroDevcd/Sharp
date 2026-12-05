@@ -34,9 +34,10 @@ mutate string {
      * returned as an unchanged copy.
      */
     def capitalize(): string {
-        result := string_support.slice(data, 0, sizeof(data));
-        if(sizeof(data) > 0) result.data[0] = string_support.upper_of(data[0]);
-        return result;
+        if(sizeof(data) == 0) return new string();
+        out := copy(data!!, 0, sizeof(data));
+        out[0] = string_support.upper_of(data[0]);
+        return string_support.of_buffer(out, sizeof(out));
     }
 
     /**
@@ -44,9 +45,10 @@ mutate string {
      * ("Hello World".decapitalize() is "hello World"). The rest is not changed.
      */
     def decapitalize(): string {
-        result := string_support.slice(data, 0, sizeof(data));
-        if(sizeof(data) > 0) result.data[0] = string_support.lower_of(data[0]);
-        return result;
+        if(sizeof(data) == 0) return new string();
+        out := copy(data!!, 0, sizeof(data));
+        out[0] = string_support.lower_of(data[0]);
+        return string_support.of_buffer(out, sizeof(out));
     }
 
     /** Capital letters made small and small letters made capital ("Hello".swap_case() is "hELLO"). */

@@ -305,7 +305,7 @@ static int parse_shape(const char *&p, std::deque<c_shape> &shapes, std::string 
 
 /** The field `name` of the class `o` is an object of (not a static one); null when it has none. */
 static sharp_field *field_named(sharp_object *o, const std::string &name) {
-    sharp_class *of = &vm.classes[CLASS(o->info)];
+    sharp_class *of = &vm.classes[o->class_id()];
     for(Int i = 0; i < of->totalFieldCount; i++) {
         sharp_field &field = of->fields[i];
         if(field.name == name && !check_flag(field.flags, flag_static)) return &field;
@@ -316,7 +316,7 @@ static sharp_field *field_named(sharp_object *o, const std::string &name) {
 static sharp_field *member_field(sharp_object *o, const c_shape_field &member) {
     sharp_field *field = field_named(o, member.name);
     if(field == nullptr) {
-        throw vm_exception(vm.runtime_except, "the struct class `" + vm.classes[CLASS(o->info)].fullName + "` has no field `" + member.name
+        throw vm_exception(vm.runtime_except, "the struct class `" + vm.classes[o->class_id()].fullName + "` has no field `" + member.name
                            + "`: the object is not of the class the extern function was declared with");
     }
     return field;
@@ -404,22 +404,22 @@ static void pack(const std::deque<c_shape> &shapes, int index, sharp_object *o, 
         sharp_field *field = member_field(o, member);
         uint8_t *to = bytes + member.offset;
         if(member.inner >= 0) {
-            sharp_object *inner = o->node[field->address].o;
+            sharp_object *inner = o->object_field(field->address);
             if(inner != nullptr) pack(shapes, member.inner, inner, to);     // (a struct that is not there: all zero)
             continue;
         }
         if(member.count > 0) {
             // an array member: as many items as the array has, up to the member's count (the rest stays zero)
-            sharp_object *items = o->node[field->address].o;
-            if(items == nullptr || items->type > type_var) continue;
-            uint32_t have = items->size < member.count ? (uint32_t) items->size : member.count;
+            sharp_object *items = o->object_field(field->address);
+            if(items == nullptr || !items->holds_numbers()) continue;
+            uint32_t have = items->length() < member.count ? (uint32_t) items->length() : member.count;
             for(uint32_t k = 0; k < have; k++) {
-                if(holds_decimals(items)) put_number(member.kind, to + k * member.item_size, (int64_t) number_at(items, k), number_at(items, k));
-                else put_number(member.kind, to + k * member.item_size, integer_at(items, k), (double) integer_at(items, k));
+                if(items->holds_decimals()) put_number(member.kind, to + k * member.item_size, (int64_t) items->decimal_at(k), items->decimal_at(k));
+                else put_number(member.kind, to + k * member.item_size, items->whole_at(k), (double) items->whole_at(k));
             }
             continue;
         }
-        vm_cell cell = number_slot(o, field->address);
+        vm_cell cell = o->number_field(field->address);
         bool decimal = field->type->type == type_var;
         int64_t whole = decimal ? (int64_t) cell.d : (int64_t) cell.i;
         double fraction = decimal ? cell.d : (double) cell.i;
@@ -443,7 +443,7 @@ static void unpack(const std::deque<c_shape> &shapes, int index, const uint8_t *
         sharp_field *field = member_field(o, member);
         const uint8_t *from = bytes + member.offset;
         if(member.inner >= 0) {
-            object *slot = &o->node[field->address];
+            object *slot = o->field_slot(field->address);
             if(slot->o == nullptr) {
                 if(field->type == nullptr || field->type->sc == nullptr) continue;
                 copy_object(slot, create_object(field->type->sc));
@@ -453,21 +453,21 @@ static void unpack(const std::deque<c_shape> &shapes, int index, const uint8_t *
         }
         if(member.count > 0) {
             // an array member: into the array the field has; one is made when it has none (an object C returned)
-            object *slot = &o->node[field->address];
+            object *slot = o->field_slot(field->address);
             if(slot->o == nullptr) {
                 if(field->type == nullptr) continue;
                 copy_object(slot, create_object((Int) member.count, (data_type) field->type->type));
             }
             sharp_object *items = slot->o;
-            if(items->type > type_var) continue;
-            uint32_t have = items->size < member.count ? (uint32_t) items->size : member.count;
+            if(!items->holds_numbers()) continue;
+            uint32_t have = items->length() < member.count ? (uint32_t) items->length() : member.count;
             for(uint32_t k = 0; k < have; k++) {
                 int64_t whole;
                 double fraction;
                 bool is_fraction;
                 get_number(member.kind, from + k * member.item_size, whole, fraction, is_fraction);
-                if(holds_decimals(items)) set_number_at(items, k, is_fraction ? fraction : (double) whole);
-                else set_integer_at(items, k, is_fraction ? (int64_t) fraction : whole);
+                if(items->holds_decimals()) items->set_decimal_at(k, is_fraction ? fraction : (double) whole);
+                else items->set_whole_at(k, is_fraction ? (int64_t) fraction : whole);
             }
             continue;
         }
@@ -487,8 +487,8 @@ static void unpack(const std::deque<c_shape> &shapes, int index, const uint8_t *
             case C_PTR: { uintptr_t v = 0; memcpy(&v, from, sizeof(v)); whole = (int64_t) v; break; }
             default: break;
         }
-        if(field->type->type == type_var) number_slot(o, field->address).d = is_fraction ? fraction : (double) whole;
-        else number_slot(o, field->address).i = is_fraction ? (int64_t) fraction : whole;
+        if(field->type->type == type_var) o->set_decimal_field(field->address, is_fraction ? fraction : (double) whole);
+        else o->set_whole_field(field->address, is_fraction ? (int64_t) fraction : whole);
     }
 }
 
@@ -634,12 +634,10 @@ std::string c_link_all() {
 // 3. The call
 // ---------------------------------------------------------------------------------
 
-/** The `_int8[]` that holds a Sharp string's bytes (the string itself when it is handed as the array); null when there is none. */
+/** The bytes of a Sharp string (a string is its bytes; an _int8[] handed for one is too); null when there is none. */
 static sharp_object *bytes_of(sharp_object *text) {
-    if(text == nullptr) return nullptr;
-    if(text->type <= type_var) return text;
-    object *data = resolve_field("data", text);
-    return data == nullptr ? nullptr : data->o;
+    if(text == nullptr || !text->holds_numbers()) return nullptr;
+    return text;
 }
 
 /** What a thread that is inside a C function was handed (for the crash report). */
@@ -714,19 +712,19 @@ void c_call_extern(sharp_function *fun, Int argSize) {
                 sharp_object *bytes = bytes_of(first[i].obj.o);
                 if(first[i].obj.o == nullptr) { values[i].p = nullptr; break; }
                 texts.emplace_front();
-                if(bytes != nullptr && bytes->size > 0) {
+                if(bytes != nullptr && bytes->length() > 0) {
                     // (a text's characters are numbers of the array's own width: one byte each is what C gets)
                     std::string &text = texts.front();
-                    text.resize((size_t) bytes->size);
-                    for(Int k = 0; k < (Int) bytes->size; k++) text[(size_t) k] = (char) integer_at(bytes, k);
+                    text.resize((size_t) bytes->length());
+                    for(Int k = 0; k < (Int) bytes->length(); k++) text[(size_t) k] = (char) bytes->whole_at(k);
                 }
                 values[i].p = (void*) texts.front().c_str();
                 break;
             }
             case ROLE_ITEMS: {
                 sharp_object *items = first[i].obj.o;
-                values[i].p = items == nullptr || items->size == 0 ? nullptr : (void*) items->data;
-                here.item_counts[i] = items == nullptr ? 0 : (Int) items->size;
+                values[i].p = items == nullptr || items->length() == 0 ? nullptr : (void*) items->elements<char>();
+                here.item_counts[i] = items == nullptr ? 0 : (Int) items->length();
                 break;
             }
             default: values[i].i = first[i].var.i; break;
@@ -802,17 +800,7 @@ void c_call_extern(sharp_function *fun, Int argSize) {
             // a C string that comes back is copied into a Sharp string (C keeps its own); NULL is null
             const char *chars = (const char*) result.p;
             if(chars == nullptr) { copy_object(&task->sp->obj, (sharp_object*) nullptr); break; }
-            size_t count = strlen(chars);
-            sharp_object *text = create_object(vm.string_class);
-            copy_object(&task->sp->obj, text);              // (in use before the second allocation can collect)
-            if(count > 0) {
-                object *data = resolve_field("data", text);
-                if(data != nullptr) {
-                    sharp_object *bytes = create_object((Int) count, type_int8);
-                    copy_object(data, bytes);
-                    for(size_t k = 0; k < count; k++) set_integer_at(bytes, (Int) k, chars[k]);
-                }
-            }
+            copy_object(&task->sp->obj, create_string(std::string_view(chars, strlen(chars))));
             break;
         }
         default:

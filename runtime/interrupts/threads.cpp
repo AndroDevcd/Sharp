@@ -31,13 +31,9 @@ void op_thread_start(Int interrupt) {
 
         auto name = resolve_field("name", thread->currentThread.o);
         if(name != NULL) {
-            auto data = resolve_field("data", name->o);
-
-            if(data) {
-                string threadName = read_string_value(data->o);
-                if(threadName != "") {
-                    thread->name = threadName;
-                }
+            string threadName = read_string_value(name->o);
+            if(threadName != "") {
+                thread->name = threadName;
             }
         }
     }

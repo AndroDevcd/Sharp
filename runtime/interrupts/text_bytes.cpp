@@ -9,6 +9,8 @@
 //      text_find_text      where a text first is inside another
 //      text_hash           the number string.hash() gives
 //      text_case           a copy with A-Z as a-z, or a-z as A-Z
+//      text_of             a new string of some of the characters of a text
+//      text_joined         a new string of two texts, one after the other
 //
 // WHY THEY ARE HERE. The library did all of these as loops of its own over
 // the characters. The best such loop costs most of a nanosecond for every
@@ -20,8 +22,8 @@
 // them - compiled code takes a new object from the thread's own memory, a
 // handler here takes it the long way.)
 //
-// A text is an array of 1-byte characters (the `data` of a string). A text
-// of no characters is null: null and empty are the same thing here.
+// A text is a string, or an array of 1-byte characters (an _int8[]): a string
+// is read as the _int8[] of its bytes. Null is a text of no characters here.
 //
 // See interrupt_internal.h for what a handler is.
 //
@@ -32,10 +34,10 @@
 static const char* characters_of(sharp_object *text, size_t &count) {
     count = 0;
     if(text == nullptr) return nullptr;
-    if(text->type > type_var || element_size(text->type) != 1)
+    if(!text->holds_bytes())
         throw vm_exception(vm.ill_state_except, "a text is an array of characters");
-    count = text->size;
-    return (const char*) text->data;
+    count = text->length();
+    return text->elements<char>();
 }
 
 //
@@ -105,7 +107,15 @@ void op_text_find_text(Int interrupt) {
 void op_text_hash(Int interrupt) {
     auto task = thread_self->task;
     size_t count;
-    const char *text = characters_of(pop_stack_object.o, count);
+    sharp_object *of = pop_stack_object.o;
+    // a string never changes: its hash is worked out once and kept in its header. (The hash is
+    // -1000000008 .. 1000000008 - the sum below is cut to 32 bits, and may be negative - so its
+    // 32 bits are kept, and read back as the signed number they were.)
+    if(of != nullptr && of->is_string() && of->kept_hash() != 0) {
+        registers[EBX].i = (int32_t) of->kept_hash();
+        return;
+    }
+    const char *text = characters_of(of, count);
 
     int64_t hash = 0, power = 1;
     for(size_t i = 0; i < count; i++) {
@@ -116,40 +126,69 @@ void op_text_hash(Int interrupt) {
         power = (power * 31) % 1000000009;
     }
     registers[EBX].i = hash;
+    if(of != nullptr && of->is_string()) of->keep_hash((uint32_t)(int32_t) hash);
 }
 
 //
 // text_case(text): the text stays on the stack until the copy is made, then
-// the copy - a string - takes its place. ecx: 1 for A-Z out of a-z, 0 for
+// the copy - a new string - takes its place. ecx: 1 for A-Z out of a-z, 0 for
 // a-z out of A-Z.
 //
 void op_text_case(Int interrupt) {
     auto task = thread_self->task;
     size_t count;
-    characters_of(task->sp->obj.o, count);
+    const char *from = characters_of(task->sp->obj.o, count);
     bool upper = registers[ECX].i != 0;
 
-    // the string goes on the stack before its characters are made: a collection may run in between
-    grow_stack
-    stack_overflow_check
-    stack_item *source = task->sp;
-    copy_object(&push_stack_object, create_object(vm.string_class));
-    stack_item *result = task->sp;
-
-    if(count > 0) {
-        auto characters = create_object((Int) count, type_int8);
-        copy_object(resolve_field("data", result->obj.o), characters);
-        const char *from = (const char*) source->obj.o->data;
-        char *into = (char*) characters->data;
-        for(size_t i = 0; i < count; i++) {
-            char ch = from[i];
-            if(upper) { if(ch >= 'a' && ch <= 'z') ch = (char)(ch - 32); }
-            else if(ch >= 'A' && ch <= 'Z') ch = (char)(ch + 32);
-            into[i] = ch;
-        }
+    // (the text stays on the stack while the copy is made, and objects never move: `from` holds)
+    sharp_object *made = create_string(std::string_view(from, count));
+    char *into = made->elements<char>();
+    for(size_t i = 0; i < count; i++) {
+        char ch = into[i];
+        if(upper) { if(ch >= 'a' && ch <= 'z') into[i] = (char)(ch - 32); }
+        else if(ch >= 'A' && ch <= 'Z') into[i] = (char)(ch + 32);
     }
+    copy_object(&task->sp->obj, made);
+}
 
-    copy_object(&source->obj, result->obj.o);
-    copy_object(&result->obj, (sharp_object*) nullptr);
-    task->sp--;
+//
+// text_of(text): pops the text. ebx: the first position, ecx: the position the copy stops before.
+// Pushes a NEW string of those characters: the way the library makes a string out of an _int8[]
+// (a string is one object the VM makes - it cannot be grown from the library). A text of any
+// other numbers (an _int32[] ...) gives each element as one character.
+//
+void op_text_of(Int interrupt) {
+    auto task = thread_self->task;
+    sharp_object *text = pop_stack_object.o;
+    int64_t from = registers[EBX].i, end = registers[ECX].i;
+    int64_t count = text == nullptr ? 0 : (int64_t) text->length();
+    if(text != nullptr && !text->holds_numbers())
+        throw vm_exception(vm.ill_state_except, "a string is made of characters: an array of numbers");
+    if(from < 0 || end < from || end > count)
+        throw vm_exception(vm.bounds_except, "the characters " + to_string((long long) from) + " up to " + to_string((long long) end)
+                           + " are not in a text of " + to_string((long long) count));
+
+    sharp_object *made;
+    if(text == nullptr || text->holds_bytes()) {
+        made = create_string(std::string_view(text == nullptr ? nullptr : text->elements<char>() + from, (size_t)(end - from)));
+    } else {
+        std::string characters;
+        for(int64_t i = from; i < end; i++) characters += (char) text->whole_at(i);
+        made = create_string(characters);
+    }
+    copy_object(&push_stack_object, made);
+}
+
+//
+// text_joined(first, second): pops both. Pushes a NEW string of the two, one after the other -
+// made once, each text copied once (`a + b` on strings). Null is a text of no characters.
+//
+void op_text_joined(Int interrupt) {
+    auto task = thread_self->task;
+    size_t second_count, first_count;
+    const char *second = characters_of(pop_stack_object.o, second_count);
+    const char *first = characters_of(pop_stack_object.o, first_count);
+    // (both were popped, but they live until the copy is made: a collection never runs inside an
+    //  allocation - memory/tracing_collector.h - and objects never move)
+    copy_object(&push_stack_object, create_string(std::string_view(first, first_count), std::string_view(second, second_count)));
 }

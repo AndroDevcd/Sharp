@@ -72,11 +72,10 @@ int initialize_virtual_machine()
     vm.fiber_class = locate_class("std.io.fiber#fiber");
     cout.precision(16);
 
+    work_out_object_sizes();    // each class's object bytes and size class (memory/heap.h): before the first object
     copy_object(&vm.memoryExcept, create_object(vm.out_of_memory_except));
 
-    string outOfMemoryMsg = "out of memory";
-    copy_object(resolve_field("message",  vm.memoryExcept.o), create_object(outOfMemoryMsg.size(), type_int8));
-    assign_string_field(resolve_field("message",  vm.memoryExcept.o)->o, outOfMemoryMsg);
+    copy_object(resolve_field("message",  vm.memoryExcept.o), create_string("out of memory"));
 
     /**
      * Initialize all classes to be used for static access

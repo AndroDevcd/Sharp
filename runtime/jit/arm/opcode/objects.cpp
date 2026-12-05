@@ -20,16 +20,15 @@ emit_result ArmGenerator::emit_objects() {
         case Opcode::MOVG:      // ptr = vm.staticHeap + a
             m.p_constant(PTR, (uintptr_t) (vm.staticHeap + single));
             return emitted;
-        case Opcode::MOVN:      // ptr = ptr->o->node + b
+        case Opcode::MOVN:      // ptr = ptr->o->slot_address(b)
             load_object_or_throw(PA);
             m.p_store(PA, TASK, (int32_t) offsetof(fiber, ptrOwner));
-            m.p_load(PA, PA, (int32_t) offsetof(sharp_object, node));
-            m.p_add(PTR, PA, (int32_t) (raw * 8));
+            m.p_add(PTR, PA, (int32_t) (OBJECT_DATA_OFFSET + raw * 8));     // slot b: right behind the header
             return emitted;
-        case Opcode::MOVND:     // ptr = ptr->o->node + regs[a]
+        case Opcode::MOVND:     // ptr = ptr->o->slot_address(regs[a])
             load_object_or_throw(PA);
             m.p_store(PA, TASK, (int32_t) offsetof(fiber, ptrOwner));
-            m.p_load(PA, PA, (int32_t) offsetof(sharp_object, node));
+            m.p_add(PA, PA, OBJECT_DATA_OFFSET);
             load_register(V0, single);
             m.v_to_pointer(PB, V0);
             m.p_add_scaled(PTR, PA, PB, 3);
@@ -78,14 +77,13 @@ emit_result ArmGenerator::emit_objects() {
             int done = m.label();
             int remember = request_slow_path(slow_barrier, pc, done);
             m.p_jump_if_zero(PA, done);
-            m.p_load_32(PB, PA, (int32_t) offsetof(sharp_object, info));
-            m.p_jump_if_bits(PB, 0x30000000, true, done);       // the value is not young
+            m.p_load_32(PB, PA, OBJECT_COLLECTOR_OFFSET);
+            m.p_jump_if_bits(PB, OBJECT_GENERATION_BITS, true, done);       // the value is not young
             m.p_load(PA, TASK, (int32_t) offsetof(fiber, ptrOwner));
             m.p_jump_if_zero(PA, done);
-            m.p_load_32(PB, PA, (int32_t) offsetof(sharp_object, info));
-            m.p_jump_if_bits(PB, 0x30000000, false, done);      // the owner is young
-            m.p_load_8(PB, PA, (int32_t) offsetof(sharp_object, remembered));
-            m.p_jump_if_zero(PB, remember);
+            m.p_load_32(PB, PA, OBJECT_COLLECTOR_OFFSET);
+            m.p_jump_if_bits(PB, OBJECT_GENERATION_BITS, false, done);      // the owner is young
+            m.p_jump_if_bits(PB, OBJECT_REMEMBERED_BIT, false, remember);   // not remembered yet (the same word)
             m.bind(done);
             return emitted;
         }
@@ -118,7 +116,7 @@ emit_result ArmGenerator::emit_objects() {
             m.p_jump_if_zero(PTR, done);
             m.p_load(PA, PTR, 0);
             m.p_jump_if_zero(PA, done);
-            m.p_load_32(PB, PA, (int32_t) offsetof(sharp_object, size));
+            m.p_load_32(PB, PA, OBJECT_COUNT_OFFSET);
             m.v_from_pointer(V0, PB);
             m.bind(done);
             store_register(single, V0);
@@ -128,7 +126,7 @@ emit_result ArmGenerator::emit_objects() {
             load_object_or_throw(PA);
             int outside = request_slow_path(slow_bounds, pc);   // (it reads the index from V1)
             load_register(V1, single);
-            m.p_load_32(PB, PA, (int32_t) offsetof(sharp_object, size));
+            m.p_load_32(PB, PA, OBJECT_COUNT_OFFSET);
             m.v_jump_if_not_below(V1, PB, outside);             // (a negative index is a huge one)
             return emitted;
         }

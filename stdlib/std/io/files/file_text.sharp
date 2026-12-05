@@ -134,6 +134,8 @@ mutate file {
      */
     def read_bytes() : _int8[]? {
         text := read_text();
+        // (the string was made for this call alone: its characters are handed out as they are)
+        if(sizeof(text.data) == 0) return null;
         return text.data;
     }
 

@@ -1,0 +1,161 @@
+mod suite.arrays.large_arrays;
+
+import ( std.testing, std.io, std.system )
+
+/**
+ * ARRAYS LARGER THAN THE LARGEST BLOCK OF THE HEAP (8 KB), and arrays made where dead ones were.
+ *
+ * The heap (runtime/memory/heap.h) keeps such an array in a page of 64 KB of its own when it fits
+ * in one - the same pages every small object comes from - and in a region of memory of its own
+ * when it does not. A page or region a dead array used is used again for the next one, so what is
+ * new must still read as 0 there, and what `resized` copies must be all that is not 0.
+ *
+ *      sizes       just over 8 KB, most of a page, the last size that fits in a page, just past it
+ *      zeros       a new array where dead ones were: every element 0 (small, in a page, in a region)
+ *      resized     the copied part is kept, the rest is 0 - growing and shrinking, numbers and objects
+ *      references  what a large object array refers to lives as long as the array
+ */
+kept : object?;         // the last piece of garbage made: the optimizer may not drop a `new` nobody keeps
+
+/** an _int8[] of `length` bytes, byte i = i % 251 */
+def pattern(length: _int64) : _int8[] {
+    bytes := new _int8[length];
+    for(i : _int64 = 0; i < length; i++) { bytes[i] = i % 251; }
+    return bytes;
+}
+
+/** how many bytes of the array are not i % 251 */
+def wrong_in(bytes: _int8[]) : _int64 {
+    wrong : _int64 = 0;
+    for(i : _int64 = 0; i < sizeof(bytes); i++) {
+        expected : _int8 = i % 251;
+        if(bytes[i] != expected) { wrong++; }
+    }
+    return wrong;
+}
+
+/** `count` arrays of `length` bytes, every byte 7, that nobody refers to afterwards */
+def dirty_garbage(count: _int64, length: _int64) {
+    for(i : _int64 = 0; i < count; i++) {
+        bytes := new _int8[length];
+        for(j : _int64 = 0; j < length; j++) { bytes[j] = 7; }
+        kept = bytes;
+    }
+    kept = null;
+}
+
+/** the same with _int64[]: every element -1 */
+def dirty_number_garbage(count: _int64, length: _int64) {
+    for(i : _int64 = 0; i < count; i++) {
+        numbers := new _int64[length];
+        for(j : _int64 = 0; j < length; j++) { numbers[j] = 0 - 1; }
+        kept = numbers;
+    }
+    kept = null;
+}
+
+/** how many bytes of a new array of `length` bytes are not 0, after dead dirty ones of the same size were collected */
+def not_zero_after_garbage(length: _int64) : _int64 {
+    dirty_garbage(40, length);
+    gc.collect();
+    not_zero : _int64 = 0;
+    for(round : _int64 = 0; round < 20; round++) {
+        bytes := new _int8[length];
+        for(i : _int64 = 0; i < length; i++) { if(bytes[i] != 0) { not_zero++; } }
+        kept = bytes;
+    }
+    kept = null;
+    return not_zero;
+}
+
+/** `length` numbers 5, resized to `to` after dead dirty arrays of that size were collected: how many elements are wrong */
+def wrong_after_resized(length: _int64, to: _int64) : _int64 {
+    dirty_number_garbage(40, to);
+    gc.collect();
+    numbers := new _int64[length];
+    for(i : _int64 = 0; i < length; i++) { numbers[i] = 5; }
+    grown := resized(numbers, to);
+    wrong : _int64 = 0;
+    for(i : _int64 = 0; i < to; i++) {
+        expected : _int64 = 0;
+        if(i < length) { expected = 5; }
+        if(grown[i] != expected) { wrong++; }
+    }
+    if(sizeof(grown) != to) { wrong++; }
+    return wrong;
+}
+
+tests "suite.arrays.large_arrays" {
+    tests "sizes" {
+        test "arrays of 9 KB, 60 KB, the last size that fits in a page and just past it keep every byte through collections" {
+            lengths := new _int64[7];
+            lengths[0] = 8200; lengths[1] = 9000; lengths[2] = 60000; lengths[3] = 65400;
+            lengths[4] = 65520; lengths[5] = 70000; lengths[6] = 300000;
+            arrays := new object[sizeof(lengths)];
+            for(i : _int64 = 0; i < sizeof(lengths); i++) { arrays[i] = pattern(lengths[i]); }
+            gc.collect_young();
+            dirty_garbage(100, 20000);
+            gc.collect();
+            dirty_garbage(100, 70000);
+            gc.collect_young();
+            wrong : _int64 = 0;
+            for(i : _int64 = 0; i < sizeof(lengths); i++) {
+                bytes := arrays[i] as _int8[];
+                if(sizeof(bytes) != lengths[i]) { wrong++; }
+                wrong += wrong_in(bytes);
+            }
+            expect(wrong).named("bytes that changed").should_be(0);
+        }
+
+        test "a thousand arrays of 10 KB to 70 KB made and dropped, the last ones kept whole" {
+            last := new object[10];
+            for(i : _int64 = 0; i < 1000; i++) {
+                last[i % 10] = pattern(10000 + (i % 7) * 10000);
+            }
+            gc.collect();
+            wrong : _int64 = 0;
+            for(i : _int64 = 0; i < 10; i++) { wrong += wrong_in(last[i] as _int8[]); }
+            expect(wrong).should_be(0);
+        }
+    }
+
+    tests "zeros" {
+        test "a new small array where dead dirty ones were is all 0" { expect(not_zero_after_garbage(600)).should_be(0); }
+        test "a new array of 20 KB (a page of its own) where dead dirty ones were is all 0" { expect(not_zero_after_garbage(20000)).should_be(0); }
+        test "a new array of 65400 bytes (all of a page) where dead dirty ones were is all 0" { expect(not_zero_after_garbage(65400)).should_be(0); }
+        test "a new array of 200 KB (a region of its own) where dead dirty ones were is all 0" { expect(not_zero_after_garbage(200000)).should_be(0); }
+    }
+
+    tests "resized" {
+        test "a small array grown: the copied part kept, the rest 0" { expect(wrong_after_resized(10, 40)).should_be(0); }
+        test "grown into a page of its own: the copied part kept, the rest 0" { expect(wrong_after_resized(1000, 4000)).should_be(0); }
+        test "grown into a region of its own: the copied part kept, the rest 0" { expect(wrong_after_resized(10000, 40000)).should_be(0); }
+        test "shrunk: what fits is kept" { expect(wrong_after_resized(5000, 100)).should_be(0); }
+
+        test "an object array grown: the references copied, the rest null" {
+            names := new object[3];
+            names[0] = "a"; names[1] = "b"; names[2] = "c";
+            grown := resized(names, 3000);
+            nulls : _int64 = 0;
+            for(i : _int64 = 3; i < 3000; i++) { if(grown[i] == null) { nulls++; } }
+            expect((grown[0] as string) + (grown[1] as string) + (grown[2] as string)).should_be("abc");
+            expect(nulls).should_be(2997);
+        }
+    }
+
+    tests "references" {
+        test "the strings an object array of 16 KB and one of 160 KB refer to live as long as the arrays" {
+            small := new object[2000];
+            large := new object[20000];
+            for(i : _int64 = 0; i < 2000; i++) { small[i] = "s" + i; }
+            for(i : _int64 = 0; i < 20000; i++) { large[i] = "l" + i; }
+            gc.collect_young();
+            dirty_garbage(200, 600);
+            gc.collect();
+            wrong : _int64 = 0;
+            for(i : _int64 = 0; i < 2000; i++) { if((small[i] as string) != "s" + i) { wrong++; } }
+            for(i : _int64 = 0; i < 20000; i++) { if((large[i] as string) != "l" + i) { wrong++; } }
+            expect(wrong).should_be(0);
+        }
+    }
+}

@@ -28,9 +28,7 @@ void op_whole_text(Int interrupt) {
     auto task = thread_self->task;
 
     string digits = registers[ECX].i != 0 ? to_string((uint64_t) registers[EBX].i) : to_string((int64_t) registers[EBX].i);
-    auto text = create_object(digits.size(), type_int8);
-    copy_object(&push_stack_object, text);
-    assign_string_field(text, digits);
+    copy_object(&push_stack_object, create_string(digits));
 }
 
 //
@@ -52,11 +50,11 @@ void op_print_bytes(Int interrupt) {
     auto task = thread_self->task;
 
     auto text = pop_stack_object.o;
-    if(text != NULL && text->type <= type_var && text->data != NULL) {
-        if(element_size(text->type) == 1) {
-            fwrite(text->data, 1, text->size, stdout);
+    if(text != NULL && text->holds_numbers() && text->length() > 0) {
+        if(text->element_bytes() == 1) {
+            fwrite(text->elements<char>(), 1, text->length(), stdout);
         } else {
-            for(Int i = 0; i < text->size; i++) putc((char)integer_at(text, i), stdout);
+            for(Int i = 0; i < text->length(); i++) putc((char)text->whole_at(i), stdout);
         }
     }
     if(registers[EBX].i != 0) putc('\n', stdout);
@@ -86,9 +84,9 @@ void op_strtod(Int interrupt) {
     auto task = thread_self->task;
 
     auto strObject = pop_stack_object.o;
-    if (strObject != NULL && strObject->type <= type_var && strObject->data != NULL) {
+    if (strObject != NULL && strObject->holds_numbers() && strObject->length() > 0) {
         string num_str;
-        populate_string(num_str, strObject);
+        num_str = read_string_value(strObject);
         registers[EBX].d = strtod(num_str.c_str(), NULL);
     } else
         throw vm_exception(vm.nullptr_except, "");
@@ -103,9 +101,9 @@ void op_strtol(Int interrupt) {
 
     Int baseNum = pop_stack_number.i;
     auto str = pop_stack_object.o;
-    if(str != NULL && str->type <= type_var) {
+    if(str != NULL && str->holds_numbers()) {
         string numStr;
-        populate_string(numStr, str);
+        numStr = read_string_value(str);
         registers[EBX].i = strtoll(numStr.c_str(), NULL, baseNum);
     } else {
         throw vm_exception(vm.nullptr_except, "");

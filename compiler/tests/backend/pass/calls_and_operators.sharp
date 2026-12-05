@@ -27,6 +27,8 @@ class named {
     named(name: string) { self->name = name; }
     named(name: string, times: _int64) { self->name = name; }
     def title() : string { return name; }
+    notes : string_builder = new string_builder();
+    def log() : string_builder { return notes; }
 }
 class pet base named {
     pet() -> base() { }
@@ -125,8 +127,8 @@ def calls() {
     if(sh.on_change != null) { sh.on_change(1); }   // a function value, may be null
     k := new keeper<string>("kept");
     owner := new pet("rex", 3);
-    owner.title() = "max";                      // an object a call gave back, changed through string.operator=
-    owner.title() += "!";                       // ... and through operator+=
+    owner.log() = "max";                        // an object a call gave back, changed through string_builder.operator=
+    owner.log() += "!";                         // ... and through operator+=
     (owner).name = "x";                         // parentheses around a place are still a place
 }
 

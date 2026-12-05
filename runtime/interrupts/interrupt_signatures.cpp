@@ -42,7 +42,7 @@ static const interrupt_signature signatures[] = {
     { OP_COPY,                  "copy",                 "",                     "i i o",        "" },
     { OP_MEM_COPY,              "mem_copy",             "",                     "i i i o o",    "" },
     { OP_INVERT,                "invert",               "",                     "i i o",        "" },
-    { OP_REALLOC,               "realloc",              "",                     "i",            "" },
+    { OP_RESIZED,               "resized",              "",                     "i o",          "" },
 
     // ---- threads
     { OP_THREAD_START,          "thread_start",         "adx:i ebx:i",          "",             "cmt:i" },

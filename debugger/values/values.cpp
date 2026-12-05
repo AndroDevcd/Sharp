@@ -10,6 +10,7 @@
 #include "../../runtime/types/access_flag.h"
 #include "../../runtime/types/sharp_field.h"
 #include "../../runtime/types/sharp_type.h"
+#include "../../runtime/types/sharp_class.h"
 #include "../../runtime/reflect/reflect_helpers.h"
 #include "../../runtime/error/vm_exception.h"
 #include <cmath>
@@ -111,9 +112,11 @@ static held_value value_of_kind(int kind, vm_cell *cell, object *slot) {
 static fiber *viewed_fiber = nullptr;
 
 static held_value field_value(sharp_object *owner, sharp_field &field) {
-    // where the field is: in the object - or, for a `localized` one, at the bottom of the fiber's stack
-    vm_cell *cell = &number_slot(owner, field.address);
-    object *slot = &owner->node[field.address];
+    // where the field is: in the object - or, for a `localized` one, at the bottom of the fiber's stack.
+    // A number field's slot is a number cell, any other field's a reference (sharp_object.h).
+    bool numberSlot = is_number_field(field);
+    vm_cell *cell = numberSlot ? &owner->number_field(field.address) : nullptr;
+    object *slot = numberSlot ? nullptr : owner->field_slot(field.address);
     sharp_object *holder = owner;
     if(field.threadLocal && viewed_fiber != nullptr) {
         cell = &viewed_fiber->stack[field.address].var;
@@ -138,8 +141,9 @@ static held_value field_value(sharp_object *owner, sharp_field &field) {
 
 /** the class an object is an instance of (null for an array and for null) */
 static sharp_class* class_of(sharp_object *o) {
-    if(o == nullptr || !IS_CLASS(o) || o->arrayFlag) return nullptr;
-    return &vm.classes[CLASS(o->info)];
+    // (a string is an object of std#string: one object, its text behind the header)
+    if(o == nullptr || !(o->is_instance() || o->is_statics() || o->is_string())) return nullptr;
+    return &vm.classes[o->class_id()];
 }
 
 /** the field `name` of an object's class - a static one for a class's static object, an instance one otherwise */
@@ -149,7 +153,7 @@ static sharp_field* find_field(sharp_object *o, const string &name) {
 
     for(Int i = 0; i < of->totalFieldCount; i++) {
         sharp_field &field = of->fields[i];
-        if((bool)o->staticObject != check_flag(field.flags, flag_static)) continue;
+        if(o->is_statics() != check_flag(field.flags, flag_static)) continue;
         if(written_name(field, of) == name) return &field;
     }
     return nullptr;
@@ -210,13 +214,17 @@ bool value_of_local(const frame_view &frame, const local_data &local, held_value
         // in a closure record: the frame's slot holds the record, or the record to start from
         sharp_object *record = item.obj.o;
         for(int32_t step = 0; step < local.stepCount && record != nullptr; step++) {
-            record = local.steps[step] < (Int)record->size ? record->node[local.steps[step]].o : nullptr;
+            record = local.steps[step] < (Int)record->length() ? record->object_field(local.steps[step]) : nullptr;
         }
-        if(record == nullptr || local.field >= (Int)record->size) {
+        if(record == nullptr || local.field >= (Int)record->length()) {
             problem = "`" + written_name(local) + "` is kept for a lambda, in a record this call has not made yet";
             return false;
         }
-        value = value_of_kind(local.kind & LOCAL_KIND_MASK, &number_slot(record, local.field), &record->node[local.field]);
+        // (the slot is a number cell or a reference, as the record's class says: sharp_object.h)
+        const bool *numbers = number_slots_of(record);
+        bool numberSlot = numbers != nullptr && numbers[local.field];
+        value = value_of_kind(local.kind & LOCAL_KIND_MASK, numberSlot ? &record->number_field(local.field) : nullptr,
+                              numberSlot ? nullptr : record->field_slot(local.field));
         value.owner = record;
     }
     value.carried = local.name;
@@ -231,7 +239,7 @@ bool value_of_local(const frame_view &frame, const local_data &local, held_value
 
 static bool is_list(sharp_object *o) {
     sharp_class *of = class_of(o);
-    if(of == nullptr || o->staticObject || written_name(of).compare(0, 9, "std#list<") != 0) return false;
+    if(of == nullptr || o->is_statics() || written_name(of).compare(0, 9, "std#list<") != 0) return false;
 
     // (The compiler leaves out a field no code uses: a kind of list the program never adds to
     //  has no `n_elements`. Such a list is empty. What is there must be what it is expected to be.)
@@ -251,10 +259,10 @@ static sharp_object* array_of_list(sharp_object *o, Int &count) {
     sharp_field *kept = find_field(o, "data");
     if(counted == nullptr || kept == nullptr) return nullptr;
 
-    sharp_object *data = o->node[kept->address].o;
-    count = number_slot(o, counted->address).i;
+    sharp_object *data = o->object_field(kept->address);
+    count = o->whole_field(counted->address);
     if(data == nullptr || count < 0) count = 0;
-    else if(count > (Int)data->size) count = data->size;
+    else if(count > (Int)data->length()) count = data->length();
     return data;
 }
 
@@ -297,31 +305,31 @@ static bool element_of(const held_value &owner, Int index, const string &written
         problem = "`" + written + "` is an object (" + name_of(class_of(o)) + "), not an array: name one of its fields (`print " + written + "` lists them)";
         return false;
     }
-    if(index >= (Int)o->size) {
+    if(index >= (Int)o->length()) {
         stringstream words;
-        words << "`" << written << "` has " << o->size << " elements: the last is [" << (Int)o->size - 1 << "]";
+        words << "`" << written << "` has " << o->length() << " elements: the last is [" << (Int)o->length() - 1 << "]";
         problem = words.str();
         return false;
     }
 
-    if(o->type <= type_var) {
+    if(o->is_number_array()) {
         // a number array: its elements are packed, there is no cell to point at
         value = held_value();
         value.array = o;
         value.element = index;
-        if(holds_decimals(o)) {
+        if(o->holds_decimals()) {
             value.kind = VALUE_DECIMAL;
-            value.decimal = number_at(o, index);
+            value.decimal = o->decimal_at(index);
         } else {
-            value.kind = o->type == type_uint64 ? VALUE_UNSIGNED : VALUE_INTEGER;
+            value.kind = o->element_type() == number_type::uint64 ? VALUE_UNSIGNED : VALUE_INTEGER;
             if(owner.boolElements) value.kind = VALUE_BOOL;
-            value.integer = integer_at(o, index);
+            value.integer = o->whole_at(index);
         }
-        value.type = o->type;
+        value.type = type_of(o);
     } else {
-        value = reference_at(&o->node[index]);
+        value = reference_at(o->slot_at(index));
         value.owner = o;
-        value.holdsText = IS_CLASS(o) && &vm.classes[CLASS(o->info)] == vm.string_class;    // an array of texts
+        value.holdsText = o->has_class() && &vm.classes[o->class_id()] == vm.string_class;    // an array of texts
     }
     return true;
 }
@@ -553,7 +561,7 @@ static bool set_text(held_value &value, const string &characters, string &proble
     // what kind of text the variable holds: a `string`, or the plain `_int8[]` - told by what is
     // there now. When it is null, a `string`: that is what a text variable nearly always is.
     sharp_object *now = value.reference;
-    bool plainArray = now != nullptr && class_of(now) == nullptr && now->type == type_int8;
+    bool plainArray = now != nullptr && class_of(now) == nullptr && type_of(now) == type_int8;
     bool isText = value.holdsText || plainArray || (now != nullptr && class_of(now) == vm.string_class);
     if(!isText) {
         // (a text put where the program expects another kind of object would break the program)
@@ -565,19 +573,12 @@ static bool set_text(held_value &value, const string &characters, string &proble
     string failure;
     bool ran = sdb_run_on_held_thread([&] {
         try {
-            sharp_object *array = create_object((Int)characters.size(), type_int8);
-            for(size_t i = 0; i < characters.size(); i++) set_integer_at(array, i, characters[i]);
-
-            sharp_object *made = array;
-            if(!plainArray) {
-                // (until the text is stored below, nothing but this thread knows the two new
-                //  objects: it runs no instruction in between, so no collection can come by)
-                made = create_object(vm.string_class);
-                object *data = resolve_field("data", made);
-                if(data != nullptr) {
-                    store_object(data, array);
-                    write_barrier(made, array, data);
-                }
+            sharp_object *made;
+            if(plainArray) {
+                made = create_object((Int)characters.size(), type_int8);
+                for(size_t i = 0; i < characters.size(); i++) made->set_whole_at(i, characters[i]);
+            } else {
+                made = create_string(characters);
             }
             store_object(value.slot, made);
             write_barrier(value.owner, made, value.slot);
@@ -644,12 +645,12 @@ bool set_value(held_value &value, const string &text, string &problem) {
     // ... written where the value lives
     if(value.kind == VALUE_DECIMAL) {
         if(value.cell != nullptr) value.cell->d = decimal;
-        else if(value.array != nullptr) set_number_at(value.array, value.element, decimal);
+        else if(value.array != nullptr) value.array->set_decimal_at(value.element, decimal);
         value.decimal = decimal;
     } else {
         whole = narrowed(whole, value.type);
         if(value.cell != nullptr) value.cell->i = whole;
-        else if(value.array != nullptr) set_integer_at(value.array, value.element, whole);
+        else if(value.array != nullptr) value.array->set_whole_at(value.element, whole);
         value.integer = whole;
     }
     return true;
@@ -681,16 +682,14 @@ static string decimal_text(double number) {
 }
 
 /** the characters of a text object (`std#string`), in quotes; what cannot be printed is written as `\n`, `\t`, `\x..` */
-static string quoted_text(sharp_object *text) {
-    sharp_field *data = find_field(text, "data");
-    sharp_object *characters = data == nullptr ? nullptr : text->node[data->address].o;
-    if(characters == nullptr || characters->type > type_var) return "\"\"";
+static string quoted_text(sharp_object *characters) {
+    if(characters == nullptr || !characters->holds_numbers()) return "\"\"";
 
     stringstream words;
     words << "\"";
-    Int shown = characters->size > MOST_CHARACTERS ? MOST_CHARACTERS : characters->size;
+    Int shown = characters->length() > MOST_CHARACTERS ? MOST_CHARACTERS : characters->length();
     for(Int i = 0; i < shown; i++) {
-        unsigned char c = (unsigned char)integer_at(characters, i);
+        unsigned char c = (unsigned char)characters->whole_at(i);
         if(c == '\n') words << "\\n";
         else if(c == '\t') words << "\\t";
         else if(c == '\r') words << "\\r";
@@ -700,7 +699,7 @@ static string quoted_text(sharp_object *text) {
         else words << c;
     }
     words << "\"";
-    if(shown < (Int)characters->size) words << "... (" << characters->size << " characters)";
+    if(shown < (Int)characters->length()) words << "... (" << characters->length() << " characters)";
     return words.str();
 }
 
@@ -785,15 +784,15 @@ static string value_text(const held_value &value, bool inside) {
             if(!inside && count > 0) words << " " << elements_text(kept, count, false);
             return words.str();
         }
-        return o->staticObject ? "the static fields of " + name_of(of) + carried_note(of) : name_of(of) + carried_note(of);
+        return o->is_statics() ? "the static fields of " + name_of(of) + carried_note(of) : name_of(of) + carried_note(of);
     }
 
     // an array
-    if(o->type <= type_var) words << (value.boolElements ? "bool" : number_type_name(o->type));
-    else if(IS_CLASS(o)) words << name_of(&vm.classes[CLASS(o->info)]);
+    if(o->is_number_array()) words << (value.boolElements ? "bool" : number_type_name(type_of(o)));
+    else if(o->has_class()) words << name_of(&vm.classes[o->class_id()]);
     else words << "object";
-    words << "[" << o->size << "]";
-    if(!inside && o->size > 0) words << " " << elements_text(o, o->size, value.boolElements);
+    words << "[" << o->length() << "]";
+    if(!inside && o->length() > 0) words << " " << elements_text(o, o->length(), value.boolElements);
     return words.str();
 }
 
@@ -808,7 +807,7 @@ std::vector<value_part> parts_between(const held_value &value, Int from, Int cou
         if(of == vm.string_class || is_number_object(of)) return parts;
         for(Int i = 0; i < of->totalFieldCount; i++) {
             sharp_field &field = of->fields[i];
-            if((bool)o->staticObject != check_flag(field.flags, flag_static)) continue;
+            if(o->is_statics() != check_flag(field.flags, flag_static)) continue;
             if(!field.name.empty() && field.name[0] == '@') continue;      // the compiler's own
             if(total >= from && total < from + count) {
                 value_part part;
@@ -824,7 +823,7 @@ std::vector<value_part> parts_between(const held_value &value, Int from, Int cou
 
     // an array, or a list: its elements
     if(of != nullptr) array_of_list(o, total);
-    else total = o->size;
+    else total = o->length();
     for(Int i = from; i < total && i < from + count; i++) {
         value_part part;
         string unused;
@@ -859,10 +858,10 @@ string kind_of(const held_value &value) {
 
     // an array: what its elements are, and how many
     stringstream words;
-    if(o->type <= type_var) words << (value.boolElements ? "bool" : number_type_name(o->type));
-    else if(IS_CLASS(o)) words << name_of(&vm.classes[CLASS(o->info)]);
+    if(o->is_number_array()) words << (value.boolElements ? "bool" : number_type_name(type_of(o)));
+    else if(o->has_class()) words << name_of(&vm.classes[o->class_id()]);
     else words << "object";
-    words << "[" << o->size << "]";
+    words << "[" << o->length() << "]";
     return words.str();
 }
 
@@ -876,7 +875,7 @@ std::vector<string> parts_of(const held_value &value) {
         if(of == vm.string_class || is_number_object(of) || is_list(o)) return lines;
         for(Int i = 0; i < of->totalFieldCount; i++) {
             sharp_field &field = of->fields[i];
-            if((bool)o->staticObject != check_flag(field.flags, flag_static)) continue;
+            if(o->is_statics() != check_flag(field.flags, flag_static)) continue;
             if(!field.name.empty() && field.name[0] == '@') continue;      // the compiler's own (`@static_init_flag`)
             string name = written_name(field, of);
             lines.push_back(name + carried_note(name, field.name) + " = " + text_of(field_value(o, field)));

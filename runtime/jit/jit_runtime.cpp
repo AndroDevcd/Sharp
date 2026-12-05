@@ -58,8 +58,8 @@ void jit_rt_invoke_virtual(Int address, Int argumentCount, uint64_t *cache) {
     // which function the receiver's class runs for this call (the search invoke_delegate() makes):
     // remembered, so that the next object of this class is called directly
     sharp_object *receiver = (thread_self->task->sp - argumentCount)->obj.o;
-    if(receiver != nullptr && receiver->type == type_class) {
-        const uint64_t classAddress = CLASS(receiver->info);
+    if(receiver != nullptr && receiver->has_class()) {
+        const uint64_t classAddress = receiver->class_id();
         sharp_function *found = nullptr;
         for(sharp_class *at = vm.classes + classAddress; at != nullptr && found == nullptr; at = at->base)
             for(Int i = at->methodCount - 1; i >= 0; i--)
@@ -141,7 +141,7 @@ void jit_rt_out_of_bounds(sharp_thread *thread, Int index) {
     fiber *task = thread->task;
     stringstream ss;
     ss << "Access to Object at: " << index << " size is "
-       << (task->ptr != NULL && task->ptr->o != NULL ? task->ptr->o->size : 0);
+       << (task->ptr != NULL && task->ptr->o != NULL ? task->ptr->o->length() : 0);
     vm_exception err(vm.bounds_except, ss.str());
     enable_exception_flag(thread, true);
 }
@@ -186,12 +186,8 @@ sharp_object* jit_rt_new_class_array(Int classAddress, Int size) {
 
 sharp_object* jit_rt_new_string(Int stringIndex) {
     GUARDED(
-        if(stringIndex < 0) return shared_text(stringIndex);      // a text that is only read: the one shared object
-        string &text = vm.strings[stringIndex];
-        sharp_object *o = create_object(text.size(), type_int8);
-        if(text.size() > 0)
-            assign_string_field(o, text);
-        return o;
+        if(stringIndex < 0) return shared_text(stringIndex);      // a text that is only read: the one shared string
+        return create_string(vm.strings[stringIndex]);
     )
     return nullptr;
 }

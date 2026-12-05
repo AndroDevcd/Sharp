@@ -196,6 +196,10 @@ def resolve_function_types(prog: sharp_program, function: sharp_function, enviro
     if(function.returns_self == 1) {
         function.result_type = self_result_type(prog, function, problems);
         function.type_state = TYPE_KNOWN;
+    } else if(function.makes_a_string()) {
+        // (a constructor of string returns the string it makes: sharp_function.makes_a_string)
+        function.result_type = type_of_class(function.owner!!);
+        function.type_state = TYPE_KNOWN;
     } else if(function.return_type != null) {
         function.result_type = member_type(prog, function.return_type!!, environment, may_be_open, problems);
         function.type_state = TYPE_KNOWN;

@@ -15,6 +15,7 @@
 #include "tracing_collector.h"
 #include "../sni/sni_runtime.h"
 #include "garbage_collector.h"
+#include "heap.h"
 #include "../virtual_machine.h"
 #include "../types/sharp_class.h"
 #include "../types/sharp_field.h"
@@ -35,13 +36,12 @@
 
 // defined in garbage_collector.cpp
 extern recursive_mutex gc_lock;
-void remove_mutex(sharp_object *o);
 
 // ---------------------------------------------------------------------------------
 // 1. Configuration
 // ---------------------------------------------------------------------------------
 
-static Int stressEvery = 0;         // > 0: ask for a collection every N allocated objects
+Int stressEvery = 0;                // > 0: ask for a collection every N allocated objects (tgc_note_object, tracing_collector.h)
 static bool logging = false;        // one line per collection on stderr
 
 // The two numbers that decide WHEN (tracing_collector.h, GENERATIONS). Bytes, not objects:
@@ -107,9 +107,11 @@ void tgc_configure_from_environment() {
 // while holding task_mutex, gc_lock, registry_mut or a thread's own mutex -
 // which is why tgc_leave_safe() must not be called with a runtime lock held.
 
-static std::mutex world_mut;        // held by the collector while the world is stopped
-static std::mutex registry_mut;     // guards `threads`
-static std::vector<sharp_thread*> threads;
+// (never destroyed: a thread may still end - and unregister - while the process runs its exit
+// handlers, after main() has returned; see the remembered set below)
+static std::mutex &world_mut = *new std::mutex();          // held by the collector while the world is stopped
+static std::mutex &registry_mut = *new std::mutex();       // guards `threads`
+static std::vector<sharp_thread*> &threads = *new std::vector<sharp_thread*>();
 
 void tgc_register_thread(sharp_thread *thread) {
     std::lock_guard<std::mutex> guard(registry_mut);
@@ -118,19 +120,13 @@ void tgc_register_thread(sharp_thread *thread) {
 }
 
 void tgc_unregister_thread(sharp_thread *thread) {
+    // the pages it allocates from go to the other threads, with their free blocks (memory/heap.h).
+    // First, and on its own: a collection holds the heap and then takes registry_mut, so the two
+    // are never held the other way round.
+    heap_give_back_cache(&thread->heap);
+
     std::lock_guard<std::mutex> guard(registry_mut);
     threads.erase(std::remove(threads.begin(), threads.end(), thread), threads.end());
-
-    // what it kept to itself goes to the shared list and counters (garbage_collector.cpp,
-    // ALLOCATING WITHOUT SHARED MEMORY): the thread is gone, its objects may not be
-    count_uncounted_bytes(thread);
-    sharp_object *o = thread->youngObjects;
-    thread->youngObjects = nullptr;
-    while(o != nullptr) {
-        sharp_object *next = o->next;
-        push_shared_object(o);
-        o = next;
-    }
 }
 
 void tgc_enter_safe(sharp_thread *thread) {
@@ -230,10 +226,7 @@ Int tgc_fact(Int which) {
         case 2: return (Int)lastPauseMicros.load();
         case 3: return (Int)longestPauseMicros.load();
         case 4: return (Int)totalPauseMicros.load();
-        case 5: {
-            if(thread_self != nullptr) count_uncounted_bytes(thread_self);
-            return (Int)bytesSinceCollection.load();
-        }
+        case 5: return (Int)bytesSinceCollection.load();
         default: return -1;
     }
 }
@@ -254,8 +247,7 @@ void tgc_nudge() {
     }
 }
 
-void tgc_note_object() {
-    if(stressEvery <= 0) return;        // the count is only used by -gcstress
+void tgc_count_object_for_stress() {
     uInt count = ++objectsSinceCollection;
     if(stressEvery > 0 && (count % (uInt)stressEvery) == 0)
         tgc_request();
@@ -311,11 +303,6 @@ allocation_answer tgc_note_allocation(size_t bytes, bool mayFail) {
     if(wanted < gc.memoryLimit)
         return allocation_fits;
 
-    // memory came back under the limit since the last out of memory (an allocation that was simply
-    // too large took nothing): the reserve is whole, and this is a new one
-    if(reserveOpen.load() && inUse < gc.memoryLimit)
-        reserveOpen.store(false);
-
     if(!reserveOpen.load()) {
         if(gc.state != SLEEPING && !lastCollectionLeftHeapFull.load() && wanted < gc.memoryLimit + gc.memoryLimit / 4) {
             tgc_request(true);
@@ -334,8 +321,17 @@ allocation_answer tgc_note_allocation(size_t bytes, bool mayFail) {
         notice_request_soon();
         return allocation_fits;
     }
-    if(!raisedOnce.exchange(true))
+    if(!raisedOnce.exchange(true)) {
+        // An allocation that could never fit, not even into the reserve (a 2 GB array), takes
+        // nothing: that out of memory is over as soon as it is raised, and the next one is a new
+        // one. (Memory merely being under the limit again does not end one: memory is counted a
+        // page at a time - memory/heap.h - so the allocation that ran out may have been a 64 KB
+        // page that did not fit while memory was under the limit, and the handler's first
+        // objects would then have started a second out of memory instead of using the reserve.
+        // A collection that leaves memory under the limit ends it: collect_now.)
+        if(!inReserve && inUse < gc.memoryLimit) reserveOpen.store(false);
         return allocation_raises;
+    }
     return inReserve ? allocation_fits : allocation_is_fatal;
 }
 
@@ -422,9 +418,10 @@ void tgc_unpin(sharp_object *o) {
 }
 
 void tgc_make_permanent(sharp_object *o) {
-    if(o == nullptr || GENERATION(o->info) == gc_perm) return;
+    if(o == nullptr || o->is_permanent()) return;
 
-    SET_GENERATION(o->info, gc_perm);
+    o->make_permanent();
+    heap_keep_alive(o);         // alive in its page from now on, as an old object is (a minor collection does not mark it)
     {
         std::lock_guard<std::mutex> guard(pin_mut);
         permanentObjects.push_back(o);
@@ -477,37 +474,55 @@ static bool stop_the_world(sharp_thread *self) {
 // 5. Marking
 // ---------------------------------------------------------------------------------
 //
-// The mark bit lives in sharp_object::info (MARKED / MARK in
-// garbage_collector.h). Marking uses an explicit list of objects whose fields
-// still have to be looked at instead of recursion: a linked list with a million
-// nodes would otherwise need a million nested C++ calls.
+// WHERE THE MARK IS: in the bitmap of the object's page (heap_page::mark in memory/heap.h), not
+// in the object's header. Three reasons:
+//
+//   - "reached before?" is answered without reading the object. An object that many others
+//     refer to is reached many times; only the first time is its memory read. (Its page's
+//     bitmap is a few hundred bytes for thousands of objects, and stays in the cache.)
+//   - nothing has to be cleared afterwards: the sweep reads every page's mark bits anyway, and
+//     sets them to 0 as it goes. A mark bit in the header had to be cleared object by object -
+//     every live object touched once more in every full collection.
+//   - the sweep works on the bitmaps alone and never reads a dead object.
+//
+// A MINOR collection does not use the marks to know what it has seen: there "seen" is "old".
+// An object it reaches is made OLD at once (the promotion; it survived a collection) and marked
+// in its page, which is what the sweep keeps. Old objects are not followed: alive by definition,
+// and what they refer to is found through the remembered set.
+//
+// Marking uses an explicit list of objects whose fields still have to be looked at instead of
+// recursion: a linked list with a million nodes would otherwise need a million nested C++ calls.
 
 static std::vector<sharp_object*> pending;     // marked, fields not followed yet
-static std::vector<object*> interiorPointers;  // task->ptr values that point into some object
 static bool minorCollection = false;           // this collection looks at young objects only
 
-static inline void mark_now(sharp_object *o) {
-    // an old (or permanent) object is alive by definition in a minor collection,
-    // and what it refers to is found through the remembered set instead
-    if(minorCollection && GENERATION(o->info) != gc_normal) return;
+/** minor collection: a young object reached for the first time becomes old */
+static inline void mark_young(sharp_object *o) {
+    if(o->is_old()) return;
 
-    if(!MARKED(o->info)) {
-        MARK(o->info, 1);
+    o->make_old();
+    page_of(o)->mark(o);
+    // a number array has nothing to follow, everything else is slots
+    // (an instance with no fields has none either)
+    if(!o->holds_numbers() && o->length() > 0)
+        pending.push_back(o);
+}
 
-        // numbers have nothing to follow (type <= type_var: HEAD is an array
-        // of vm_cell), everything else is an array of object slots
-        if(o->type > type_var && o->node != nullptr)
-            pending.push_back(o);
-    }
+/** full collection: an object marked a moment ago, its header in the cache by now */
+static inline void look_at(sharp_object *o) {
+    if(o->is_young()) o->make_old();       // it survives this collection
+    if(!o->holds_numbers() && o->length() > 0)
+        pending.push_back(o);
 }
 
 /*
  * WAITING FOR MEMORY, ONCE PER OBJECT. Marking reads the header of every object
  * it reaches, and the objects of a large heap are not in the processor's cache:
  * each read waited for memory, about 20 ns an object in a full collection.
- * So an object that is reached is not looked at straight away. Its memory is
- * asked for (a prefetch) and it waits in a short queue; by the time its turn
- * comes - MARK_AHEAD objects later - the header has arrived.
+ * So an object that is reached for the first time (its page's mark bit says so)
+ * is not looked at straight away. Its memory is asked for (a prefetch) and it
+ * waits in a short queue; by the time its turn comes - MARK_AHEAD objects
+ * later - the header has arrived.
  *
  *      (Cher, Hosking, Vijaykumar: "Software prefetching for mark-sweep
  *       garbage collection", ASPLOS 2004. Java's and Go's collectors do the same.)
@@ -521,13 +536,14 @@ static inline void mark(sharp_object *o) {
 
     // (a minor collection looks at objects made a moment ago: they are in the cache still,
     //  and the queue only cost time there - measured, 4% of a minor collection)
-    if(minorCollection) { mark_now(o); return; }
+    if(minorCollection) { mark_young(o); return; }
 
+    if(!page_of(o)->mark(o)) return;       // reached before
     __builtin_prefetch(o);
     sharp_object *due = reached[reachedAt];
     reached[reachedAt] = o;
     reachedAt = (reachedAt + 1) % MARK_AHEAD;
-    if(due != nullptr) mark_now(due);
+    if(due != nullptr) look_at(due);
 }
 
 /** look at every object still waiting in the queue; true when there was one */
@@ -537,7 +553,7 @@ static bool mark_the_reached() {
         sharp_object *o = reached[i];
         if(o == nullptr) continue;
         reached[i] = nullptr;
-        mark_now(o);
+        look_at(o);
         any = true;
     }
     return any;
@@ -545,18 +561,19 @@ static bool mark_the_reached() {
 
 /** mark what the slots of `o` refer to */
 static inline void mark_slots_of(sharp_object *o) {
-    if(o->type <= type_var || o->node == nullptr) return;
+    if(o->holds_numbers() || o->length() == 0) return;
 
     // A class instance has number fields in some of its slots: those are
     // not references and must not be followed (their bits are an integer
     // or a decimal, not an address).
     const bool *numbers = number_slots_of(o);
-    object *slot = o->node;
+    object *slot = o->slots();
+    uInt count = o->length();
     if(numbers == nullptr) {
-        for(uInt i = 0; i < o->size; i++, slot++)
+        for(uInt i = 0; i < count; i++, slot++)
             mark(slot->o);
     } else {
-        for(uInt i = 0; i < o->size; i++, slot++) {
+        for(uInt i = 0; i < count; i++, slot++) {
             if(!numbers[i]) mark(slot->o);
         }
     }
@@ -581,8 +598,6 @@ static void mark_everything_reachable() {
 //                  their slots are looked at
 // rememberedRanges the same for LARGE ARRAYS, where only the elements that were
 //                  stored into are looked at: (array, first element, how many).
-//                  By index and not by address: an array that grows gets new
-//                  memory for its elements (realloc_object).
 // keptYoung        YOUNG objects that C++ code stored into a slot it could not
 //                  name the owner of (copy_object): kept alive once, as roots
 //
@@ -590,11 +605,14 @@ static void mark_everything_reachable() {
 // A young object is never freed between collections and an old one only by a
 // full collection (which empties the lists first), so no entry can dangle.
 
-static std::mutex remembered_mut;
+// (Made with `new` and never destroyed, these and the two lists of ranges below: a thread that
+// ends after main() has returned - while the process runs its exit handlers - still hands its
+// ranges over (~range_buffer). Had the lists been destroyed by then, that was a double free.)
+static std::mutex &remembered_mut = *new std::mutex();
 struct remembered_range { sharp_object *owner; uInt first; uInt count; };
 
-static std::vector<sharp_object*> rememberedSet;
-static std::vector<sharp_object*> keptYoung;
+static std::vector<sharp_object*> &rememberedSet = *new std::vector<sharp_object*>();
+static std::vector<sharp_object*> &keptYoung = *new std::vector<sharp_object*>();
 
 /*
  * The ranges of ONE thread. A program that fills a large array stores into it
@@ -608,8 +626,8 @@ struct range_buffer {
     ~range_buffer();
 };
 
-static std::vector<range_buffer*> rangeBuffers;         // guarded by remembered_mut
-static std::vector<remembered_range> orphanRanges;      // guarded by remembered_mut
+static std::vector<range_buffer*> &rangeBuffers = *new std::vector<range_buffer*>();               // guarded by remembered_mut
+static std::vector<remembered_range> &orphanRanges = *new std::vector<remembered_range>();       // guarded by remembered_mut
 
 range_buffer::range_buffer() {
     std::lock_guard<std::mutex> guard(remembered_mut);
@@ -626,7 +644,7 @@ static thread_local range_buffer rangesOfThread;
 static uInt rememberedSlots;        // slots a minor collection read because of the two lists above (for the log)
 
 static inline bool remembered_by_range(const sharp_object *o) {
-    return o->arrayFlag && o->type > type_var && o->size > LARGE_ARRAY_SLOTS;
+    return o->is_object_array() && o->length() > LARGE_ARRAY_SLOTS;
 }
 
 void gc_remember_range(sharp_object *owner, Int first, Int count) {
@@ -650,11 +668,11 @@ void gc_remember_range(sharp_object *owner, Int first, Int count) {
 static void mark_ranges(std::vector<remembered_range> &ranges) {
     for(remembered_range &range : ranges) {
         sharp_object *o = range.owner;
-        if(o->type <= type_var || o->node == nullptr) continue;
+        if(o->holds_numbers() || o->length() == 0) continue;
         uInt end = range.first + range.count;
-        if(end > o->size) end = o->size;        // the array was made shorter since
+        if(end > o->length()) end = o->length();        // (a range never runs past the end: kept as a guard)
         for(uInt i = range.first; i < end; i++)
-            mark(o->node[i].o);
+            mark(o->object_at(i));
         if(end > range.first) rememberedSlots += end - range.first;
     }
     ranges.clear();
@@ -666,22 +684,22 @@ void gc_remember_store(sharp_object *owner, object *slot) {
     // store may have had nothing to do with this object. Then there is nothing
     // to remember - and the fiber forgets the owner, so that the next store
     // through the same ptr does not come here again.
-    if(owner->type <= type_var || owner->node == nullptr
-       || slot < owner->node || slot >= owner->node + owner->size) {
+    if(owner->holds_numbers() || owner->length() == 0
+       || slot < owner->slots() || slot >= owner->slots() + owner->length()) {
         sharp_thread *self = thread_self;
         if(self != nullptr && self->task != nullptr && self->task->ptrOwner == owner)
             self->task->ptrOwner = nullptr;
         return;
     }
 
-    if(remembered_by_range(owner)) gc_remember_range(owner, (Int)(slot - owner->node), 1);
+    if(remembered_by_range(owner)) gc_remember_range(owner, (Int)(slot - owner->slots()), 1);
     else gc_remember(owner);
 }
 
 void gc_remember(sharp_object *owner) {
     std::lock_guard<std::mutex> guard(remembered_mut);
-    if(owner->remembered) return;       // another thread was first
-    owner->remembered = 1;
+    if(owner->is_remembered()) return;       // another thread was first
+    owner->remember();
     rememberedSet.push_back(owner);
 }
 
@@ -704,9 +722,9 @@ static void mark_from_remembered_set() {
     std::lock_guard<std::mutex> guard(remembered_mut);
     rememberedSlots = 0;
     for(sharp_object *o : rememberedSet) {
-        o->remembered = 0;
+        o->forget_remembered();
         mark_slots_of(o);
-        if(o->type > type_var) rememberedSlots += o->size;
+        if(!o->holds_numbers()) rememberedSlots += o->length();
     }
     for(range_buffer *buffer : rangeBuffers)
         mark_ranges(buffer->ranges);
@@ -721,7 +739,7 @@ static void mark_from_remembered_set() {
 static void forget_remembered_set() {
     std::lock_guard<std::mutex> guard(remembered_mut);
     for(sharp_object *o : rememberedSet)
-        o->remembered = 0;
+        o->forget_remembered();
     rememberedSet.clear();
     for(range_buffer *buffer : rangeBuffers)
         buffer->ranges.clear();
@@ -735,6 +753,24 @@ static void forget_remembered_set() {
  * clears the stack slots above sp (see "STACK SLOTS ABOVE sp" in the header).
  * Called with task_mutex held, so the fiber cannot be freed underneath us.
  */
+/**
+ * task->ptr points INTO an object (a field or an element): mark that object. The heap finds the
+ * block the address is in (memory/heap.h) - the page by rounding down, the block by a multiply -
+ * and the slot belongs to its object when it lies inside the object's slots:
+ *
+ *      o->slots() <= slot < o->slots() + o->length()
+ *
+ * Not inside them is no slot of anybody's: the compiler writes `movn 0` as the null test of
+ * `x!!` on any object, so ptr may also point at the elements of a number array, or just past an
+ * object with no slots - the first bytes of the block behind it. That address is never used.
+ */
+static void mark_owner_of_slot(object *slot) {
+    sharp_object *o = heap_object_containing(slot);
+    if(o == nullptr || o->holds_numbers() || o->length() == 0) return;
+    if(slot >= o->slots() && slot < o->slots() + o->length())
+        mark(o);
+}
+
 static void mark_fiber(fiber *fib, void *) {
     mark(fib->exceptionObject.o);
     mark(fib->fiberObject.o);
@@ -759,8 +795,7 @@ static void mark_fiber(fiber *fib, void *) {
     //     used, so it is kept and not cleared
     //   - a static field: always a root
     //   - a field or element INSIDE some object: that object must stay alive
-    //     or the slot itself is freed. Which object it is, is found later by
-    //     one walk over the heap (mark_owners_of_interior_pointers).
+    //     or the slot itself is freed (mark_owner_of_slot)
     object *keep = nullptr;
     if(fib->ptr != nullptr) {
         object *stackFirst = &fib->stack->obj, *stackLast = &(end - 1)->obj;
@@ -771,7 +806,7 @@ static void mark_fiber(fiber *fib, void *) {
                 mark(keep->o);
             }
         } else if(!(fib->ptr >= vm.staticHeap && fib->ptr < vm.staticHeap + vm.mf.classes)) {
-            interiorPointers.push_back(fib->ptr);
+            mark_owner_of_slot(fib->ptr);
         }
     }
 
@@ -779,48 +814,6 @@ static void mark_fiber(fiber *fib, void *) {
         if(&item->obj != keep)
             item->obj.o = nullptr;
     }
-}
-
-/**
- * Find the objects that contain the slots collected in interiorPointers and
- * mark them. A slot belongs to object o when it lies inside o's slot array:
- *
- *      o->node <= slot < o->node + o->size
- *
- * The pointers are sorted once so each object needs one binary search.
- *
- * A minor collection walks the young list only: an old object is not freed by
- * it, so a slot inside one stays valid whoever owns it.
- */
-static inline void mark_if_owner_of_interior_pointer(sharp_object *o) {
-    if(o->type <= type_var || o->node == nullptr) return;
-
-    auto first = std::lower_bound(interiorPointers.begin(), interiorPointers.end(), o->node);
-    if(first != interiorPointers.end() && *first < o->node + o->size)
-        mark(o);
-}
-
-static void mark_owners_of_interior_pointers(bool oldObjectsToo) {
-    if(interiorPointers.empty()) return;
-    std::sort(interiorPointers.begin(), interiorPointers.end());
-
-    for(sharp_object *o = gc.objects.load(); o != nullptr; o = o->next)
-        mark_if_owner_of_interior_pointer(o);
-    {
-        // ... and the young objects every thread keeps on its own list
-        std::lock_guard<std::mutex> guard(registry_mut);
-        for(sharp_thread *thread : threads) {
-            for(sharp_object *o = thread->youngObjects; o != nullptr; o = o->next)
-                mark_if_owner_of_interior_pointer(o);
-        }
-    }
-
-    if(oldObjectsToo) {
-        for(sharp_object *o : gc.oldObjects)
-            mark_if_owner_of_interior_pointer(o);
-    }
-
-    interiorPointers.clear();
 }
 
 static void mark_roots() {
@@ -856,99 +849,20 @@ static void mark_roots() {
 // ---------------------------------------------------------------------------------
 // 6. Sweeping
 // ---------------------------------------------------------------------------------
+//
+// The sweep is the heap's (heap_sweep in memory/heap.cpp): page by page, from the bitmaps alone.
+// A minor collection sweeps the pages threads allocated from since the last collection - the
+// only pages a young object can be in - and keeps what was alive before and what it marked; a
+// full one sweeps every page and keeps what it marked. What is left of the collector's work is
+// the lock table: an object that dies takes its lock with it.
 
-static uInt sweptObjects, sweptBytes, liveObjects, promotedObjects;
-
-/** an object nothing can reach any more: give its memory back */
-static inline void free_dead_object(sharp_object *o) {
-    if(o->type <= type_var) {
-        sweptBytes += (size_t)element_size(o->type) * o->size;
-        if(!o->inlineData) std::free(o->data);       // an inline payload goes with the header
-    } else if(o->node != nullptr) {
-        sweptBytes += sizeof(object) * o->size;
-        if(!o->inlineData) std::free(o->node);
-    }
-
-    if(HAS_LOCK(o->info))
-        remove_mutex(o);
-
-    sweptBytes += sizeof(sharp_object);
-    sweptObjects++;
-    pool_free_swept(o);     // back to the object pool, or free() for a large one
+/** after the marking: did the object survive this collection? */
+static bool survives(sharp_object *o) {
+    // (a minor collection made every young object it reached old; a full one marked everything it reached)
+    return minorCollection ? o->is_old() : page_of(o)->is_marked(o);
 }
 
-/**
- * Full collection: the old objects. What was not marked is freed and the array
- * is closed up over the gaps. The objects are scattered all over memory, so the
- * loop asks for the ones it will reach in a moment (a prefetch) while it works
- * on the current one; without that it waits for memory once per object.
- */
-static void sweep_old_objects() {
-    std::vector<sharp_object*> &old = gc.oldObjects;
-    size_t kept = 0, count = old.size();
-
-    for(size_t i = 0; i < count; i++) {
-        if(i + 12 < count) __builtin_prefetch(old[i + 12]);
-        sharp_object *o = old[i];
-
-        if(MARKED(o->info)) {
-            MARK(o->info, 0);       // ready for the next collection
-            old[kept++] = o;
-            liveObjects++;
-        } else {
-            free_dead_object(o);    // not reached from any root: nothing can ever use it again
-        }
-    }
-
-    old.resize(kept);
-}
-
-/**
- * Every collection: the young list. What was not marked is freed; what was
- * reached has survived a collection and becomes OLD - it leaves the young list
- * and its address is added to the old objects (the object stays where it is).
- *
- * There is one shared list and one per thread that runs Sharp code
- * (garbage_collector.cpp, ALLOCATING WITHOUT SHARED MEMORY). The shared one is
- * pushed to without a lock, so the sweep takes the whole of it for itself
- * first; anything pushed meanwhile stays young. The threads' own lists are
- * simply taken: their threads are stopped.
- */
-static void sweep_young_objects(sharp_object *o);
-
-static void sweep_young_list() {
-    sweep_young_objects(gc.objects.exchange(nullptr));
-
-    std::lock_guard<std::mutex> guard(registry_mut);
-    for(sharp_thread *thread : threads) {
-        sharp_object *own = thread->youngObjects;
-        thread->youngObjects = nullptr;
-        sweep_young_objects(own);
-    }
-}
-
-static void sweep_young_objects(sharp_object *o) {
-    while(o != nullptr) {
-        sharp_object *next = o->next;
-        if(next != nullptr) __builtin_prefetch(next);
-
-        // (a permanent object is never marked by a minor collection and never freed)
-        if(MARKED(o->info) || GENERATION(o->info) != gc_normal) {
-            MARK(o->info, 0);
-            if(GENERATION(o->info) == gc_normal)
-                SET_GENERATION(o->info, gc_old);
-
-            o->next = nullptr;
-            gc.oldObjects.push_back(o);
-            liveObjects++;
-            promotedObjects++;
-        } else {
-            free_dead_object(o);
-        }
-
-        o = next;
-    }
-}
+static heap_sweep_result swept;
 
 // ---------------------------------------------------------------------------------
 // 7. The safe point
@@ -971,9 +885,16 @@ static void collect(bool full) {
         std::lock_guard<recursive_mutex> noFiberChanges(task_mutex);
         std::lock_guard<recursive_mutex> noHeapChanges(gc_lock);
 
+        // the heap is the collector's until the sweep is done: threads that run no Sharp code
+        // allocate behind its lock, and wait. The pages threads were allocating from are swept
+        // like the rest; they take new ones afterwards.
+        heap_collection_begins();
+        {
+            std::lock_guard<std::mutex> guard(registry_mut);
+            for(sharp_thread *thread : threads) heap_drop_cache(&thread->heap);
+        }
+
         pending.clear();
-        interiorPointers.clear();
-        sweptObjects = sweptBytes = liveObjects = promotedObjects = 0;
 
         mark_roots();
 
@@ -983,17 +904,14 @@ static void collect(bool full) {
             mark_from_remembered_set();
         }
 
-        mark_owners_of_interior_pointers(full);
-
         mark_everything_reachable();
 
-        pool_sweep_begins(full);
-        if(full) sweep_old_objects();
-        sweep_young_list();
-        pool_sweep_done();
+        forget_locks_of_dead_objects(survives);
+        heap_sweep(full, swept);
+        heap_collection_ends();
     }
 
-    release_bytes(sweptBytes);
+    release_bytes(swept.freedBytes);
     collections++;
     minorCollection = false;
 
@@ -1011,10 +929,14 @@ static void collect(bool full) {
     if((uInt)micros > longestPauseMicros.load()) longestPauseMicros.store((uInt)micros);
 
     if(logging) {
-        fprintf(stderr, "[gc %llu %s] freed %llu objects (%llu kb), %llu %s, heap %llu kb -> %llu kb, pause %lld us",
-                (unsigned long long)collections, full ? "full" : "minor", (unsigned long long)sweptObjects,
-                (unsigned long long)(sweptBytes / 1024),
-                (unsigned long long)(full ? liveObjects : promotedObjects), full ? "objects live" : "objects became old",
+        // (blocks, not objects: what a page a thread took had free counts as freed too)
+        fprintf(stderr, "[gc %llu %s] freed %llu blocks (%llu kb), %llu %s, %llu pages (%llu empty), %llu large objects, "
+                        "heap %llu kb -> %llu kb, pause %lld us",
+                (unsigned long long)collections, full ? "full" : "minor", (unsigned long long)swept.freedBlocks,
+                (unsigned long long)(swept.freedBytes / 1024),
+                (unsigned long long)swept.liveBlocks, full ? "blocks live" : "blocks live in the pages swept",
+                (unsigned long long)swept.pages, (unsigned long long)swept.emptyPages,
+                (unsigned long long)swept.largeObjects,
                 (unsigned long long)(bytesBefore / 1024), (unsigned long long)(live / 1024),
                 (long long)micros);
         if(!full) fprintf(stderr, ", %llu remembered slots", (unsigned long long)rememberedSlots);
@@ -1078,7 +1000,6 @@ void tgc_safepoint() {
     if(self == nullptr) return;
 
     set_gc_signal(self, false);
-    count_uncounted_bytes(self);    // what this thread allocated is in the counters the collection reads
 
     // out of memory, and the program has a hook for it: the hook runs before this thread goes on
     if(hookPending.load() && self != hookThread.load())
@@ -1087,15 +1008,21 @@ void tgc_safepoint() {
     // Safe first, lock second (rule b): if another thread is collecting it is
     // waiting for exactly this flag while holding world_mut.
     tgc_enter_safe(self);
-    std::lock_guard<std::mutex> world(world_mut);
-    __atomic_store_n(&self->gcSafe, 0, __ATOMIC_SEQ_CST);
-    SDB_THREAD_BACK(self)           // (it left the region here, not through tgc_leave_safe)
+    {
+        std::lock_guard<std::mutex> world(world_mut);
+        __atomic_store_n(&self->gcSafe, 0, __ATOMIC_SEQ_CST);
+        SDB_THREAD_BACK(self)           // (it left the region here, not through tgc_leave_safe)
 
-    // Somebody else may have collected while we waited for the lock.
-    if(!requested.load()) return;
+        // Somebody else may have collected while we waited for the lock.
+        if(!requested.load()) return;
 
-    if(stop_the_world(self))
-        collect_now();
+        if(stop_the_world(self))
+            collect_now();
 
-    requested.store(false);
+        requested.store(false);
+    }
+
+    // the world runs again: what the collection freed goes back to the system now, on this
+    // thread, not inside the pause (memory/heap.h, heap_give_back_memory)
+    heap_give_back_memory();
 }

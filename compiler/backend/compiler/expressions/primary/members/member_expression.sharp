@@ -32,6 +32,9 @@ import (
  *      a number, an array,         nothing: E0405. (An array has no members; its length
  *      `object`, a function value  is `sizeof(a)`.)
  *      a text literal              the members of `string`: "abc".size() makes a string first
+ *      a string                    also `data`: the string itself, read as the `_int8[]` of its
+ *                                  characters (a string IS its characters: std/string.sharp).
+ *                                  Nothing is copied, and nothing may be written through it.
  *
  * Null safety - the one null rule the language checks at this point: reaching
  * INTO a value that may be null needs to say what happens when it is null.
@@ -102,12 +105,16 @@ def analyse_member(context: analysis_context, node: _int64, is_called: _int64) :
     owner : sharp_class = type.class_of!!;
     found := new lookup_result();
     find_class_member(context.prog, owner, name, found);
+    if(found.kind == FOUND_NOTHING && name == "data" && owner == context.session.known.string_class) {
+        return characters_of_string(context, receiver_of(context, target, node, name), name_node);
+    }
     if(found.kind == FOUND_NOTHING) {
         report_no_member(context, owner, name, name_node, 0, hidden_class_note(context, target));
         return new bound_error(context.unit, name_node, error_type);
     }
     return member_of_value(context, receiver_of(context, target, node, name), found, name, name_node);
 }
+
 
 /**
  * `value.name`: the member `found` (what the class of the value has under

@@ -80,8 +80,8 @@ static const interrupt_row interrupt_rows[] = {
     { OP_SIZEOF,                "sizeof",               op_sizeof },
     { OP_MEM_COPY,              "mem_copy",             op_mem_copy },
     { OP_INVERT,                "invert",               op_invert },
-    { OP_REALLOC,               "realloc",              op_realloc },
     { OP_COPY,                  "copy",                 op_copy },
+    { OP_RESIZED,               "resized",              op_resized },
     { OP_SERIALIZE,             "serialize",            op_serialize },
     { OP_DESERIALIZE,           "deserialize",          op_deserialize },
 
@@ -177,6 +177,8 @@ static const interrupt_row interrupt_rows[] = {
     { OP_TEXT_FIND_TEXT,        "text_find_text",       op_text_find_text },
     { OP_TEXT_HASH,             "text_hash",            op_text_hash },
     { OP_TEXT_CASE,             "text_case",            op_text_case },
+    { OP_TEXT_OF,               "text_of",              op_text_of },
+    { OP_TEXT_JOINED,           "text_joined",          op_text_joined },
 };
 
 //

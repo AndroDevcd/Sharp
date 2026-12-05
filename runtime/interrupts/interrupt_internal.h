@@ -108,8 +108,8 @@ void op_memory(Int interrupt);
 void op_sizeof(Int interrupt);
 void op_mem_copy(Int interrupt);
 void op_invert(Int interrupt);
-void op_realloc(Int interrupt);
 void op_copy(Int interrupt);
+void op_resized(Int interrupt);
 void op_serialize(Int interrupt);
 void op_deserialize(Int interrupt);
 
@@ -193,5 +193,7 @@ void op_text_find_char(Int interrupt);
 void op_text_find_text(Int interrupt);
 void op_text_hash(Int interrupt);
 void op_text_case(Int interrupt);
+void op_text_of(Int interrupt);
+void op_text_joined(Int interrupt);
 
 #endif //SHARP_INTERRUPT_INTERNAL_H

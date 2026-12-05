@@ -31,6 +31,8 @@ import (
  *                              it and stops the program when `p` is null, doc/backend.md D58)
  *      title() = "x";          one exception: an OBJECT that a call gave back can be changed
  *                              through its class's operator= (plain_assignment.sharp)
+ *      name.data[0] = 'B';     E0728: a string never changes once it is made - the characters
+ *                              `data` reads are the string itself (std/string.sharp)
  *
  * The target is analysed like any expression first - `p.size` reads
  * through the getter - and then classified here into an `assign_target`,
@@ -117,6 +119,10 @@ def target_of(context: analysis_context, read: bound_expression) : assign_target
     }
     if(kind == BX_ERROR || kind == BX_PENDING || read.type.kind == RT_ERROR) { return target; }
 
+    if(kind == BX_INDEX && is_characters_of_string((read as bound_index).array)) {
+        report_string_written(context, read);
+        return target;
+    }
     if(kind == BX_LOCAL || kind == BX_INDEX) {
         target.kind = TARGET_STORAGE;
         target.storage = read;
@@ -152,6 +158,21 @@ def target_of(context: analysis_context, read: bound_expression) : assign_target
     }
     target.kind = TARGET_NONE;
     return target;
+}
+
+/** `text.data`: the characters of a string (member_expression.sharp, characters_of_string) */
+def is_characters_of_string(value: bound_expression) : _int64 {
+    return value.kind == BX_CONVERSION && (value as bound_conversion).how.kind == CONV_CHARACTERS;
+}
+
+/** E0728: `name.data[0] = 'B'` - a string is never changed, its characters are the string */
+def report_string_written(context: analysis_context, read: bound_expression) {
+    written := source_text_of(context, read.node);
+    d := problem_at(context, "E0728", "`" + written + "` cannot be assigned to: a string never changes once it is made", read.node);
+    d.with_label("a character of a string");
+    d.with_note("`data` is the string itself, read as its characters: the same text may be held in many places, a text literal too");
+    d.with_help("make a new string: `string_builder` builds one piece by piece, or copy the characters first: `chars := copy(text.data!!, 0, sizeof(text.data));`");
+    report(context, d);
 }
 
 /**

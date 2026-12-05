@@ -691,19 +691,9 @@ void setup_thread(sharp_thread* thread) {
 
     if(thread->id != main_threadid){
         if(thread->currentThread.o != nullptr
-           && IS_CLASS(thread->currentThread.o)) {
-            auto threadName = create_object(thread->name.size(), type_int8);
-            copy_object(
-                    resolve_field(
-                        "data",
-                        resolve_field("name", thread->currentThread.o)->o
-                    ),
-                    threadName
-            );
-
-            for(Int i = 0; i < thread->name.size(); i++) {
-                set_integer_at(threadName, i, thread->name[i]);
-            }
+           && thread->currentThread.o->has_class()) {
+            object *name = resolve_field("name", thread->currentThread.o);
+            if(name != nullptr) copy_object(name, create_string(thread->name));
         }
     } else {
         vm.state = VM_RUNNING;
@@ -723,7 +713,7 @@ void setup_thread(sharp_thread* thread) {
 #endif
 
     if(thread->currentThread.o != nullptr
-       && CLASS(thread->currentThread.o->info) == vm.thread_class->address) {
+       && thread->currentThread.o->class_id() == vm.thread_class->address) {
         auto fib = resolve_field("fib", thread->currentThread.o);
         auto name = resolve_field("name", thread->currentThread.o);
 
@@ -762,8 +752,8 @@ void __os_sleep(uInt time) {
 void shutdown_thread(sharp_thread* thread) {
     if (thread->id == main_threadid && thread->task && thread->task->stack != NULL
         && thread->task->stack[vm.mf.threadLocals].obj.o != NULL
-        && thread->task->stack[vm.mf.threadLocals].obj.o->type == type_class
-        && CLASS(thread->task->stack[vm.mf.threadLocals].obj.o->info) == vm.int_class->address) {
+        && thread->task->stack[vm.mf.threadLocals].obj.o->has_class()
+        && thread->task->stack[vm.mf.threadLocals].obj.o->class_id() == vm.int_class->address) {
         thread->task->exitVal = number_field(thread->task->stack[vm.mf.threadLocals].obj.o, "value");
         /*
          * ... and that is the exit code of the process. destroy() (vm_initializer.cpp)
