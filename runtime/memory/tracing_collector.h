@@ -23,9 +23,10 @@
 //              a place between two instructions where everything it refers to
 //              is in a location the collector knows about (see below).
 //   2. MARK    start at the roots and follow every reference, setting the mark
-//              bit of each object that is reached.
-//   3. SWEEP   walk the list of all objects: unmarked ones are freed, marked
-//              ones get their mark bit cleared for the next collection.
+//              bit of each object that is reached (a bit of its page's bitmap:
+//              memory/heap.h).
+//   3. SWEEP   page by page, from the bitmaps: what was not marked is free
+//              again. A dead object is never read.
 //   4. RESUME  the threads continue.
 //
 // GENERATIONS: MOST COLLECTIONS LOOK AT NEW OBJECTS ONLY
@@ -35,15 +36,18 @@
 // work on objects that are not going anywhere: with a million live objects a
 // collection took 160 to 210 ms, however little had been allocated.
 //
-//      YOUNG   created since the last collection      list: gc.objects
-//      OLD     survived a collection                  array: gc.oldObjects
+//      YOUNG   created since the last collection      its header says so; it can
+//                                                     only be in a page a thread
+//                                                     took since then
+//      OLD     survived a collection                  its page's live bits
 //
 //   MINOR collection (the usual one, after about 8 MB of new objects):
 //      mark    from the roots, through YOUNG objects only. An old object is
-//              alive by definition and is not followed.
-//      sweep   the young list only. What was reached becomes OLD: it is taken
-//              off the young list and put on the old one. Nothing is copied
-//              and no object ever changes its address.
+//              alive by definition and is not followed. What is reached
+//              becomes OLD there and then.
+//      sweep   the pages threads took since the last collection only: what
+//              was alive before and what was reached stays, the rest is free.
+//              Nothing is copied and no object ever changes its address.
 //   FULL collection (when the old objects take three times the bytes the last
 //      full one left, when the memory limit is near, or when the program asks):
 //      mark and sweep everything, as every collection used to.
@@ -283,8 +287,16 @@ void tgc_out_of_memory_is_fatal();
  */
 Int tgc_memory_hook(Int command, Int millis);
 
-/** Called by push_object(): one more object exists. */
-void tgc_note_object();
+/**
+ * Called for every new object (sharp_object.cpp): only counted, for -gcstress. Inline, because it
+ * is on the path of every object made in C++ and nearly always does nothing: a call there cost
+ * more than the test.
+ */
+extern Int stressEvery;                 // > 0 under -gcstress: a collection every stressEvery objects
+void tgc_count_object_for_stress();
+inline void tgc_note_object() {
+    if(stressEvery > 0) tgc_count_object_for_stress();
+}
 
 /** The safe point: called when the running thread sees tsig_gc. */
 void tgc_safepoint();

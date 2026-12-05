@@ -17,7 +17,7 @@ struct file_data {
     {}
 
     string name;
-    // whose code the file is, as the compiler wrote it (file version 6 on; 0: an older file, not said):
+    // whose code the file is, as the compiler wrote it:
     // 'p' the program's own, 'P' the same in a build that kept every function of the program
     // (sharpc -coverage), 't' a test's, 'l' the standard library's, 'w' written by the compiler.
     // (A folder a project adds with "extern_lib" or -L is the program's own.)

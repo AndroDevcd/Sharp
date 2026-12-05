@@ -1,0 +1,191 @@
+mod backend.compiler.testing;
+
+import (
+    std.io,
+    frontend.lexer,
+    frontend.syntax.tree,
+    frontend.syntax.parser,
+    frontend.diagnostics,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system,
+    backend.types.typed_tree,
+    backend.types.typed_tree.statements,
+    backend.compiler.context,
+    backend.compiler.expressions.arithmetic,
+    backend.compiler.expressions.calls,
+    backend.compiler.overloads
+)
+
+/**
+ * TESTS WRITTEN AS DECLARATIONS: WHAT THEY BECOME
+ *
+ *      tests "basket" {                            a group: no parentheses, no `;`
+ *          b : basket;                             the group's own lines
+ *          before_each { b = new basket(); }       set-up
+ *          test "a new basket is empty" { ... }    a test: a sentence
+ *      }
+ *      test "prices are never negative" { ... }    a loose test: the file's own group
+ *
+ * The parser reads them and checks what one file can say (frontend/syntax/parser/parse_tests.sharp).
+ * A build that collects tests (-tests, -ide) turns each one into a call of std.testing's
+ * `test_run`, which runs it straight away:
+ *
+ *      tests "g" { B }         in a group          test_run.group("g", "<file>", <line>, { B })
+ *      test "t" { B }          in a group, a loop  test_run.one("t" or its template, "<file>", <line>, { B })
+ *      before_each { B }                           test_run.add_before({ B })      (add_after, add_before_all,
+ *                                                                                   add_after_all)
+ *      tests "ui" { B }        at the top          the function tests@ui:  test_run.open("ui", f, l); test_run.lines({ B });
+ *      tests "ui.login" { B }  at the top          tests@ui.login:  test_run.open("login", f, l); test_run.lines({ B });
+ *      test "t" { B }          at the top          test@<file's group>@<line>:  test_run.one("t", f, l, { B })
+ *
+ * The functions of the top-level ones are declared by preprocessor/declare.sharp (declare_test);
+ * the entry point that calls them, and closes the groups they open, is written by
+ * tests_entry.sharp. `<file>` is the text the executable's meta section records for the file -
+ * the path a stack trace prints - so an editor that opens a group's place opens the file a
+ * failure's trace names; `<line>` is the line of its name.
+ *
+ * The targets are looked up in std.testing directly, never through the file's imports: a
+ * function of one's own called `test` or `before_each` cannot take over. Whether the library
+ * has them all is checked once, first (E0934, test_names.sharp): when it has not, nothing is
+ * lowered, and no call of the library is reported as missing.
+ *
+ * The bodies are lambdas (the node is shaped as a call with a trailing lambda): a group's
+ * variables are locals of its lambda, which the tests and set-up blocks in it capture, and
+ * `return;` ends a test.
+ */
+
+/** the class std.testing#test_run; null when the build has no std.testing */
+def test_run_class(prog: sharp_program) : sharp_class? {
+    module := prog.find_module("std.testing");
+    if(module == null) { return null; }
+    classes := module!!.classes;
+    for(i : _int64 = 0; i < classes.size(); i++) {
+        if(classes.at(i).name == "test_run") { return classes.at(i); }
+    }
+    return null;
+}
+
+/**
+ * A `tests` / `test` / set-up declaration where a statement stands: in a build that collects
+ * tests, what it becomes (the table at the top); in any other, nothing - where it may not stand
+ * the parser has said so already.
+ */
+def analyse_test_declaration(context: analysis_context, node: _int64, into: list<bound_statement>) {
+    prog : sharp_program = context.prog;
+    if(prog.collects_tests == 0 || prog.tests_library_ready == 0) {
+        into.add(new bound_empty(context.unit, node));
+        return;
+    }
+    tree : syntax_tree = context.tree;
+    kind : _int64 = tree.kinds!![node];
+    lambda_node : _int64 = tree.child_of_kind(node, N_LAMBDA);
+    if(lambda_node < 0) {
+        into.add(new bound_empty(context.unit, node));     // (no body: the parser said so)
+        return;
+    }
+
+    if(kind == N_TEST_HOOK) {
+        word : string = node_text(context.unit, node);
+        target : string = "add_before";
+        if(word == "after_each") { target = "add_after"; }
+        else if(word == "before_all") { target = "add_before_all"; }
+        else if(word == "after_all") { target = "add_after_all"; }
+        arguments := new list<call_argument>();
+        arguments.add(argument_at(context, lambda_node));
+        add_test_run_call(context, node, target, arguments, into);
+        return;
+    }
+
+    name_node : _int64 = name_node_of(tree, node);
+    if(name_node < 0) {
+        into.add(new bound_empty(context.unit, node));
+        return;
+    }
+    function : sharp_function? = context.function;
+    at_top : _int64 = function != null && function!!.is_test_declaration == 1 && function!!.body == node;
+    file_text := text_literal(context, name_node, context.unit.file);
+    line_value := whole_literal(context, name_node, line_of_node(context, node));
+
+    if(kind == N_TESTS) {
+        written : string = written_name(context.state, node);
+        arguments := new list<call_argument>();
+        if(at_top == 1) {
+            // the function of a group at the top of a file: it opens the group and runs its lines;
+            // the entry point runs the groups that name it as their parent, then closes it
+            arguments.add(new call_argument(text_literal(context, name_node, last_segment(written)), name_node));
+            arguments.add(new call_argument(file_text, name_node));
+            arguments.add(new call_argument(line_value, name_node));
+            block := new bound_block(context.unit, node);
+            add_test_run_call(context, node, "open", arguments, block.statements);
+            lines := new list<call_argument>();
+            lines.add(argument_at(context, lambda_node));
+            add_test_run_call(context, node, "lines", lines, block.statements);
+            into.add(block);
+            return;
+        }
+        arguments.add(new call_argument(text_literal(context, name_node, written), name_node));
+        arguments.add(new call_argument(file_text, name_node));
+        arguments.add(new call_argument(line_value, name_node));
+        arguments.add(argument_at(context, lambda_node));
+        add_test_run_call(context, node, "group", arguments, into);
+        return;
+    }
+
+    // a test: its name is a literal, or (in a loop) a template made as the program runs
+    arguments := new list<call_argument>();
+    arguments.add(argument_at(context, name_node));
+    arguments.add(new call_argument(file_text, name_node));
+    arguments.add(new call_argument(line_value, name_node));
+    arguments.add(argument_at(context, lambda_node));
+    if(at_top == 1) {
+        block := new bound_block(context.unit, node);
+        add_test_run_call(context, node, "one", arguments, block.statements);
+        into.add(block);
+        return;
+    }
+    add_test_run_call(context, node, "one", arguments, into);
+}
+
+/** the line a declaration's name stands on */
+def line_of_node(context: analysis_context, node: _int64) : _int64 {
+    p : parse_state = context.state;
+    return line_of(p.table, p.start_of(context.tree.tokens!![node]));
+}
+
+/** "ui.login" -> "login": the group's own name, the part after its parent's */
+def last_segment(name: string) : string {
+    from : _int64 = 0;
+    for(i : _int64 = 0; i < name.size(); i++) {
+        if(name.at(i).value == '.') { from = i + 1; }
+    }
+    if(from == 0) { return name; }
+    return name.substring(from, name.size());
+}
+
+/**
+ * The statement `test_run.<word>(arguments)`, added to `into`. The call is bound by the ordinary
+ * overload resolution among test_run's functions of that name, so a lambda argument is analysed
+ * against its parameter exactly as one written in a call would be.
+ */
+def add_test_run_call(context: analysis_context, node: _int64, word: string, arguments: list<call_argument>,
+                      into: list<bound_statement>) {
+    made := test_run_call(context, node, word, arguments);
+    if(made == null) {
+        into.add(new bound_empty(context.unit, node));
+        return;
+    }
+    into.add(new bound_expression_statement(context.unit, node, made!!));
+}
+
+/** the call of `test_run.<word>` with these arguments; null when nothing of that name fits (checked first: E0934) */
+def test_run_call(context: analysis_context, node: _int64, word: string, arguments: list<call_argument>) : bound_expression? {
+    runner := test_run_class(context.prog);
+    if(runner == null) { return null; }
+    functions := new list<sharp_function>();
+    for(i : _int64 = 0; i < runner!!.functions.size(); i++) {
+        if(runner!!.functions.at(i).name == word) { functions.add(runner!!.functions.at(i)); }
+    }
+    if(functions.size() == 0) { return null; }
+    return call_in_scope(context, functions, arguments, null, runner, null, 0, node, node, word, new call_search());
+}

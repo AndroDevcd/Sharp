@@ -1,0 +1,95 @@
+{
+  "about": [
+    "How track.sh measures a version of Sharp. track.sh reads everything from here and has no settings of its own.",
+    "The work every program does is the same for every version, from 0.2.9 on, so their numbers compare. It was",
+    "chosen so that each Sharp program (0.6.0, -O) runs for about 2 seconds or more: shorter runs are mostly",
+    "start-up and hide what got faster.",
+    "LOCKED: never change a number in `game`, `kostya` or `io`. Every version kept in history/ was measured with",
+    "them; a new number would make the history useless. A new test may be added (older versions show a dash).",
+    "A version is measured ONCE, when it is released, and its numbers are kept: track.sh refuses to measure a",
+    "version that history/data already has (AGAIN=1 overrides that, for a run that went wrong)."
+  ],
+
+  "versions": {
+    "about": [
+      "The published versions, oldest first, and where each one's release is. Only published versions are",
+      "measured, never a development build. A new release adds itself here (release.sh does it). The entries",
+      "are also the record of how each version was run: older ones are never run again."
+    ],
+    "0.2.9": {
+      "zip": "releases/sharp-0.2.9.zip",
+      "about": [
+        "The 2020 release (GitHub release v0.2.9, release-pkg.zip, renamed). Its layout and language are older:",
+        "the programs it runs are written in its dialect in `programs`, doing the same work as today's."
+      ],
+      "compiler": "release/bin/x64/linux/sharpc",
+      "runtime": "release/bin/x64/linux/sharp",
+      "library": "release/lib/support/0.2.9",
+      "library_flag": "-L",
+      "compiler_flags": "",
+      "runtime_flags": "-mem 2800M",
+      "flags_about": "No -j (0.2.9 rejects it). -mem 2800M is the same memory as the newer versions get; without it the 0.2.9 VM can hang.",
+      "programs": "benchmark/legacy/0.2.9",
+      "timeout_seconds": 1200,
+      "timeout_about": "20 minutes a run: its longest program (mandel.b) takes about 15; json at this size may run out of its memory and never end.",
+      "runs": 1,
+      "runs_about": "One run of each program, not best of 3: at these sizes its programs run for minutes, where one run is exact enough."
+    },
+    "0.5.13": { "zip": "releases/sharp-0.5.13.zip" },
+    "0.5.14": { "zip": "releases/sharp-0.5.14.zip" },
+    "0.6.0":  { "zip": "releases/sharp-0.6.0.zip" }
+  },
+
+  "release_layout": {
+    "about": [
+      "How a release zip (0.5.13 on) is laid out under its top folder <name>/: `shared` (compiler/, lib/) and",
+      "`bin` (sharp, sharpc for Linux). track.sh puts them together as an installer does - bin/ beside",
+      "compiler/ and lib/ - so the version's sharpc finds its own library: every version runs with its own",
+      "compiler, runtime and library, never the repository's. track.sh checks that before it measures."
+    ],
+    "shared": "shared",
+    "bin": "linux",
+    "compiler_flags": "-j 1",
+    "runtime_flags": "-mem 2800mb"
+  },
+
+  "builds": {
+    "about": "How each program is built. Sharp is measured built with -O only; C is the reference (1x), built by gcc.",
+    "sharp": "-O",
+    "c_game": "gcc -O3 -march=native -ffp-contract=off",
+    "c": "gcc -O3 -march=native"
+  },
+
+  "runs": 3,
+  "timeout_seconds": 3600,
+  "timeout_about": "A run that takes longer is stopped and kept as `timed out` (old versions take minutes a program).",
+
+  "game": {
+    "about": "The Benchmarks Game: the input of each program. Timed from start to exit, best of `runs`.",
+    "nbody": 18000000,
+    "spectralnorm": 5500,
+    "fannkuchredux": 11,
+    "binarytrees": 19,
+    "mandelbrot": 6560,
+    "fasta": 18000000
+  },
+
+  "kostya": {
+    "about": "github.com/kostya/benchmarks: each program times its own work and prints it. One run.",
+    "programs_about": [
+      "2026-12-03: the programs' counters, positions and other whole numbers became _int64 (they were decimal,",
+      "which costs a conversion at every array index); the work is the same and so is every output. 0.5.13,",
+      "0.5.14 and 0.6.0 were measured with the decimal programs, every version after them with these."
+    ],
+    "brainfuck": ["bench.b", "mandel.b"],
+    "base64": { "bytes": 131072, "times": 8192 },
+    "json": { "entries": 786432 },
+    "matmul": { "size": 1500 },
+    "primes": { "up_to": 20000000, "prefix": 32338 }
+  },
+
+  "io": {
+    "about": "benchmark/io: each program times its own work and prints it. Best of `runs` (a disk is noisy).",
+    "fileio": { "megabytes": 16, "rounds": 240 }
+  }
+}

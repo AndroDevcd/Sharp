@@ -5,7 +5,7 @@ import ( std, std.testing, std.guikit.*, std.guikit.testing )
 /**
  * UI TESTS OF A SMALL APP: a sign-up form, the page it leads to, and a dialog.
  *
- *      sharpc sign_up_tests.sharp -o sign_up_tests
+ *      sharpc -tests sign_up_tests.sharp -o sign_up_tests
  *      sharp sign_up_tests             runs the tests: no window opens, it takes a moment
  *      sharp sign_up_tests -watch      the same tests in a real window, slowly, to look at
  *
@@ -71,57 +71,54 @@ class sign_up base composable {
     }
 }
 
-def main(args: string[]) {
-    tests("signing_up") {
-        ui_test("an empty form says what is missing") {
-            set_content(new sign_up());
-            on_tag("problem").should_not_exist();
-            on_tag("join").click();
-            on_tag("problem").should_be_shown().should_say("Say what to call you");
-        };
+tests "signing_up" {
+    test "an empty form says what is missing" {
+        set_content(new sign_up());
+        on_tag("problem").should_not_exist();
+        on_tag("join").click();
+        on_tag("problem").should_be_shown().should_say("Say what to call you");
+    }
 
-        ui_test("an email address needs an @") {
-            set_content(new sign_up());
-            on_tag("name").type("Ann");
-            on_tag("email").type("ann.example.com");
-            on_tag("join").click();
-            on_tag("problem").should_say("That is not an email address");
-            on_tag("email").replace("ann@example.com");
-            on_tag("join").click();
-            on_tag("problem").should_say("The terms have to be agreed to");
-        };
+    test "an email address needs an @" {
+        set_content(new sign_up());
+        on_tag("name").type("Ann");
+        on_tag("email").type("ann.example.com");
+        on_tag("join").click();
+        on_tag("problem").should_say("That is not an email address");
+        on_tag("email").replace("ann@example.com");
+        on_tag("join").click();
+        on_tag("problem").should_say("The terms have to be agreed to");
+    }
 
-        ui_test("a filled-in form leads to the welcome page") {
-            set_content(new sign_up());
-            on_tag("name").type("Ann");
-            on_tag("email").type("ann@example.com");
-            on_tag("yearly").click().should_be_selected();
-            on_tag("monthly").should_be_off();
-            on_tag("agree").click().should_be_on();
-            on_tag("join").click();
+    test "a filled-in form leads to the welcome page" {
+        set_content(new sign_up());
+        on_tag("name").type("Ann");
+        on_tag("email").type("ann@example.com");
+        on_tag("yearly").click().should_be_selected();
+        on_tag("monthly").should_be_off();
+        on_tag("agree").click().should_be_on();
+        on_tag("join").click();
 
-            on_tag("welcome").should_say("Welcome, Ann");
-            on_tag("plan_line").should_say("You are on the yearly plan");
-            on_tag("join").should_not_exist();
-        };
+        on_tag("welcome").should_say("Welcome, Ann");
+        on_tag("plan_line").should_say("You are on the yearly plan");
+        on_tag("join").should_not_exist();
+    }
 
-        ui_test("signing out asks first") {
-            set_content(new sign_up());
-            on_tag("name").type("Ann");
-            on_tag("email").type("ann@example.com");
-            on_tag("agree").click();
-            on_tag("join").click();
+    test "signing out asks first" {
+        set_content(new sign_up());
+        on_tag("name").type("Ann");
+        on_tag("email").type("ann@example.com");
+        on_tag("agree").click();
+        on_tag("join").click();
 
-            on_tag("sign_out").click();
-            on_text("Sign out of your account?").should_be_shown();
-            on_tag("stay").click();
-            on_tag("welcome").should_be_shown();
+        on_tag("sign_out").click();
+        on_text("Sign out of your account?").should_be_shown();
+        on_tag("stay").click();
+        on_tag("welcome").should_be_shown();
 
-            on_tag("sign_out").click();
-            on_tag("really_out").click();
-            on_tag("join").should_be_shown();
-            on_tag("name").should_say("");
-        };
-    };
-    finish_tests();
+        on_tag("sign_out").click();
+        on_tag("really_out").click();
+        on_tag("join").should_be_shown();
+        on_tag("name").should_say("");
+    }
 }

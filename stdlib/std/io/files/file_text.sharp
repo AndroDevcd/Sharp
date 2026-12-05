@@ -78,8 +78,8 @@ mutate file {
      */
     def write_lines(lines: list<string>) {
         buf := new char_buffer(256);
-        count : decimal = lines.size();
-        for(i : decimal = 0; i < count; i++) {
+        count : _int64 = lines.size();
+        for(i : _int64 = 0; i < count; i++) {
             buf.append(lines.at(i));
             buf.append_char('\n');
         }
@@ -134,6 +134,8 @@ mutate file {
      */
     def read_bytes() : _int8[]? {
         text := read_text();
+        // (the string was made for this call alone: its characters are handed out as they are)
+        if(sizeof(text.data) == 0) return null;
         return text.data;
     }
 

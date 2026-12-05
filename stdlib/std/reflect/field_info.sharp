@@ -46,8 +46,8 @@ class field_info {
     private place : _int64;
     private declared_id : _int64;
     // what the protections go by (not the public fields above, which a program can change)
-    private guarded : decimal;
-    private constant : decimal;
+    private guarded : bool = false;
+    private constant : bool = false;
     private hidden_as : string = "private";
 
     field_info(owner: class_info, place: _int64) {
@@ -63,7 +63,7 @@ class field_info {
         is_private = (flags & 2) != 0;
         is_protected = (flags & 4) != 0;
         is_constant = (flags & 64) != 0;
-        constant = is_constant;
+        constant = (flags & 64) != 0;
         guarded = (is_private || is_protected) && !owner.is_open();
         if(is_protected) { hidden_as = "protected"; }
     }
@@ -72,7 +72,7 @@ class field_info {
     def open() : field_info {
         if(!guarded) { return self; }
         made := new field_info(owner, place);
-        made.guarded = 0;
+        made.guarded = false;
         return made;
     }
 
@@ -205,7 +205,7 @@ class field_info {
 
     /** refuse a value the field cannot hold, saying what it holds and what it was given */
     private def check(given: type_info) {
-        fits : decimal = 1;
+        fits : bool = true;
         if(type.is_number) {
             fits = (given.is_class && function_info.is_number_class(given.full_name)) || (given.is_array && given.kind <= type_info.DECIMAL);
         } else if(!given.is_nothing && type.kind != type_info.OBJECT && type.kind != type_info.FUNCTION) {

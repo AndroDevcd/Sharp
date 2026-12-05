@@ -300,7 +300,7 @@ class duration {
     }
 
     /** a hash that is the same for equal durations */
-    override def hash(): int {
+    override def hash_code() : _int64 {
         return (secs * 31 + nano_part) % 2147483647;
     }
 
@@ -402,20 +402,20 @@ class duration {
             w.put('-');
         }
         days : decimal = d.to_days();
-        first : decimal = 1;
+        first : bool = true;
         if(days > 0) {
             w.put_number(days).put('d');
-            first = 0;
+            first = false;
         }
         if(d.hours_part() > 0) {
             if(!first) { w.put(' '); }
             w.put_number(d.hours_part()).put('h');
-            first = 0;
+            first = false;
         }
         if(d.minutes_part() > 0) {
             if(!first) { w.put(' '); }
             w.put_number(d.minutes_part()).put('m');
-            first = 0;
+            first = false;
         }
         if(d.seconds_part() > 0 || d.nano_part > 0) {
             if(!first) { w.put(' '); }
@@ -444,7 +444,7 @@ class duration {
         }
         w := new time_text_writer();
         d : duration = abs();
-        negative : decimal = is_negative();
+        negative : bool = is_negative();
         w.put('P').put('T');
         hours : decimal = d.to_hours();
         if(hours > 0) {
@@ -486,9 +486,9 @@ class duration {
      */
     static def parse(text: string): duration {
         r := new time_text_reader(text, "duration");
-        negative : decimal = 0;
+        negative : bool = false;
         if(r.accept('-')) {
-            negative = 1;
+            negative = true;
         } else {
             r.accept('+');
         }
@@ -509,37 +509,37 @@ class duration {
     /** the part of an ISO duration after the 'P' */
     private static def parse_iso(r: time_text_reader): duration {
         total : duration = zero;
-        parts : decimal = 0;
-        in_time : decimal = 0;
+        parts : _int64 = 0;
+        in_time : bool = false;
         // 0 = nothing yet, 1 = days seen, 2 = hours, 3 = minutes, 4 = seconds: units must come in order
-        last_unit : decimal = 0;
+        last_unit : _int64 = 0;
 
         while(!r.at_end()) {
             if(!in_time && r.accept_ignore_case('T')) {
-                in_time = 1;
+                in_time = true;
                 if(r.at_end()) {
                     throw r.failure("expected a number after 'T'");
                 }
                 continue;
             }
 
-            sign : decimal = 1;
+            sign : _int64 = 1;
             if(r.accept('-')) {
                 sign = 0 - 1;
             } else {
                 r.accept('+');
             }
-            amount : decimal = r.read_digits(1, 15);
-            nanos : decimal = 0;
-            has_fraction : decimal = 0;
+            amount : _int64 = r.read_digits(1, 15);
+            nanos : _int64 = 0;
+            has_fraction : bool = false;
             if(r.accept('.') || r.accept(',')) {
                 nanos = r.read_fraction_as_nanos(1, 9);
-                has_fraction = 1;
+                has_fraction = true;
             }
 
-            unit : decimal = time_text_reader.lower(r.next());
+            unit : _int64 = time_text_reader.lower(r.next());
             part : duration = zero;
-            order : decimal = 0;
+            order : _int64 = 0;
             if(unit == 'd' && !in_time) {
                 part = of_days(amount);
                 order = 1;
@@ -581,7 +581,7 @@ class duration {
     /** the readable form: "1h 2m 3.5s" (the leading sign is already consumed) */
     private static def parse_readable(r: time_text_reader): duration {
         total : duration = zero;
-        parts : decimal = 0;
+        parts : _int64 = 0;
 
         while(!r.at_end()) {
             while(r.accept(' ')) { }
@@ -589,18 +589,18 @@ class duration {
                 break;
             }
 
-            amount : decimal = r.read_digits(1, 15);
-            nanos : decimal = 0;
-            has_fraction : decimal = 0;
+            amount : _int64 = r.read_digits(1, 15);
+            nanos : _int64 = 0;
+            has_fraction : bool = false;
             if(r.accept('.')) {
                 nanos = r.read_fraction_as_nanos(1, 9);
-                has_fraction = 1;
+                has_fraction = true;
             }
 
-            unit : decimal = time_text_reader.lower(r.next());
-            second : decimal = time_text_reader.lower(r.peek());
+            unit : _int64 = time_text_reader.lower(r.next());
+            second : _int64 = time_text_reader.lower(r.peek());
             part : duration = zero;
-            fraction_allowed : decimal = 0;
+            fraction_allowed : bool = false;
             if(unit == 'm' && second == 's') {
                 r.next();
                 part = of_millis(amount);
@@ -618,7 +618,7 @@ class duration {
                 part = of_minutes(amount);
             } else if(unit == 's') {
                 part = of_seconds(amount, nanos);
-                fraction_allowed = 1;
+                fraction_allowed = true;
             } else {
                 r.seek(r.index() - 1);
                 throw r.failure("unknown unit (use d, h, m, s, ms, us or ns)");

@@ -7,7 +7,8 @@
  *   included), so both contributors read it and answer from memory (doc/ide.md 6.10):
  *
  *     SharpGotoClassContributor     classes, interfaces and enums
- *     SharpGotoSymbolContributor    functions, globals, fields, enum values
+ *     SharpGotoSymbolContributor    functions, globals, fields, enum values; and the groups and tests
+ *                                   written as declarations, by their full names (`ui.login > logs in`)
  *
  *   An item is a NavigationItem: a name, a line of presentation (icon, `kind`, where it is) and
  *   `navigate`, which opens the file at the declaration (TargetPlaces moves the compiler's offset onto
@@ -32,6 +33,7 @@ import sharp.ide.index.EnumValueInfo
 import sharp.ide.index.FieldInfo
 import sharp.ide.index.FunctionInfo
 import sharp.ide.index.RunIndex
+import sharp.ide.index.TestPlaceInfo
 import sharp.ide.run.AnalysisService
 import javax.swing.Icon
 
@@ -97,17 +99,50 @@ class SharpGotoClassContributor : GotoClassContributor {
         includeLibrary || index.fileEntry(c.file)?.library != true
 }
 
+/**
+ * A group or test written as a declaration, by its full name (`ui.login`, `ui.login > logs in`): the
+ * compiler lists them (declarations.json `tests`), so Go to Symbol finds every one of the program.
+ */
+class SharpTestNavigationItem(
+    private val project: Project,
+    private val index: RunIndex,
+    private val test: TestPlaceInfo,
+) : NavigationItem {
+    override fun getName(): String = test.name
+
+    override fun getPresentation(): ItemPresentation = object : ItemPresentation {
+        override fun getPresentableText(): String = test.name
+        override fun getLocationString(): String = index.fileNameOf(test.file) + when (test.kind) {
+            "test" -> " (test)"
+            "file" -> " (the file's loose tests)"
+            else -> " (group)"
+        }
+        override fun getIcon(unused: Boolean): Icon =
+            if (test.isTest) AllIcons.RunConfigurations.TestState.Run else AllIcons.RunConfigurations.TestState.Run_run
+    }
+
+    override fun navigate(requestFocus: Boolean) {
+        val place = TargetPlaces.resolve(project, index, test.file, test.at.from) ?: return
+        OpenFileDescriptor(project, place.first, place.second).navigate(requestFocus)
+    }
+
+    override fun canNavigate(): Boolean = true
+
+    override fun canNavigateToSource(): Boolean = true
+}
+
 class SharpGotoSymbolContributor : ChooseByNameContributor {
 
     override fun getNames(project: Project, includeNonProjectItems: Boolean): Array<String> {
         val index = AnalysisService.getInstance(project).index ?: return emptyArray()
-        return symbols(index, includeNonProjectItems).map { it.name }.distinct().toTypedArray()
+        return (symbols(index, includeNonProjectItems).map { it.name } + index.tests.map { it.name }).distinct().toTypedArray()
     }
 
     override fun getItemsByName(name: String, pattern: String, project: Project, includeNonProjectItems: Boolean): Array<NavigationItem> {
         val index = AnalysisService.getInstance(project).index ?: return emptyArray()
-        return symbols(index, includeNonProjectItems).filter { it.name == name }
-            .map { SharpNavigationItem(project, index, it) as NavigationItem }.toTypedArray()
+        val declared = symbols(index, includeNonProjectItems).filter { it.name == name }.map { SharpNavigationItem(project, index, it) as NavigationItem }
+        val tests = index.tests.filter { it.name == name }.map { SharpTestNavigationItem(project, index, it) as NavigationItem }
+        return (declared + tests).toTypedArray()
     }
 
     private fun symbols(index: RunIndex, includeLibrary: Boolean): List<Declaration> =

@@ -36,16 +36,16 @@ import ( std.io )
  */
 class url_codec {
     /** true for the characters that never need encoding: A-Z a-z 0-9 - . _ ~ */
-    private static def is_unreserved(ch: decimal) : bool {
+    private static def is_unreserved(ch: _int64) : bool {
         return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
             || ch == '-' || ch == '.' || ch == '_' || ch == '~';
     }
 
-    private static def encode_with(text: string, keep_slash: decimal, plus_for_space: decimal) : string {
-        n : decimal = sizeof(text.data);
+    private static def encode_with(text: string, keep_slash: bool, plus_for_space: bool) : string {
+        n : _int64 = sizeof(text.data);
         buf := new char_buffer(n * 3 + 1);
-        for(i : decimal = 0; i < n; i++) {
-            ch : decimal = text.data[i] & 0xff;
+        for(i : _int64 = 0; i < n; i++) {
+            ch : _int64 = text.data[i] & 0xff;
             if(is_unreserved(ch) || (keep_slash && ch == '/')) {
                 buf.append_char(ch);
             } else if(plus_for_space && ch == ' ') {
@@ -65,7 +65,7 @@ class url_codec {
      * - . _ ~ becomes %XX (upper case digits). A space becomes "%20".
      */
     static def encode(text: string) : string {
-        return encode_with(text, 0, 0);
+        return encode_with(text, false, false);
     }
 
     /**
@@ -73,23 +73,23 @@ class url_codec {
      * encode_path("/my files/a&b.txt") gives "/my%20files/a%26b.txt".
      */
     static def encode_path(text: string) : string {
-        return encode_with(text, 1, 0);
+        return encode_with(text, true, false);
     }
 
     /** like encode() but a space becomes '+': the encoding of query strings and HTML form data */
     static def encode_form(text: string) : string {
-        return encode_with(text, 0, 1);
+        return encode_with(text, false, true);
     }
 
-    private static def decode_with(text: string, plus_is_space: decimal) : string {
-        n : decimal = sizeof(text.data);
+    private static def decode_with(text: string, plus_is_space: bool) : string {
+        n : _int64 = sizeof(text.data);
         buf := new char_buffer(n + 1);
-        i : decimal = 0;
+        i : _int64 = 0;
         while(i < n) {
-            ch : decimal = text.data[i];
+            ch : _int64 = text.data[i];
             if(ch == '%') {
-                high : decimal = 0 - 1;
-                low : decimal = 0 - 1;
+                high : _int64 = 0 - 1;
+                low : _int64 = 0 - 1;
                 if(i + 2 < n) {
                     high = character.digit_value(text.data[i + 1], 16);
                     low = character.digit_value(text.data[i + 2], 16);
@@ -119,7 +119,7 @@ class url_codec {
      * hexadecimal digits.
      */
     static def decode(text: string) : string {
-        return decode_with(text, 0);
+        return decode_with(text, false);
     }
 
     /**
@@ -129,7 +129,7 @@ class url_codec {
      * hexadecimal digits.
      */
     static def decode_form(text: string) : string {
-        return decode_with(text, 1);
+        return decode_with(text, true);
     }
 
     /**
@@ -145,8 +145,8 @@ class url_codec {
                 + " keys but " + io_strings.int_to_string(values.size()) + " values");
         }
         buf := new char_buffer(128);
-        total : decimal = keys.size();
-        for(i : decimal = 0; i < total; i++) {
+        total : _int64 = keys.size();
+        for(i : _int64 = 0; i < total; i++) {
             if(i > 0) {
                 buf.append_char('&');
             }
@@ -168,28 +168,28 @@ class url_codec {
      * pairs added.
      * Throws parse_exception for a malformed %XX.
      */
-    static def parse_query(query: string, keys: list<string>, values: list<string>) : decimal {
-        n : decimal = sizeof(query.data);
-        start : decimal = 0;
+    static def parse_query(query: string, keys: list<string>, values: list<string>) : _int64 {
+        n : _int64 = sizeof(query.data);
+        start : _int64 = 0;
         // (a `?` after the first `=` or `&` is part of a value - "next=/a?b=1" - not where a query begins)
-        mark : decimal = io_strings.index_of(query, '?', 0);
-        first_equals : decimal = io_strings.index_of(query, '=', 0);
-        first_and : decimal = io_strings.index_of(query, '&', 0);
+        mark : _int64 = io_strings.index_of(query, '?', 0);
+        first_equals : _int64 = io_strings.index_of(query, '=', 0);
+        first_and : _int64 = io_strings.index_of(query, '&', 0);
         if(mark >= 0 && (first_equals < 0 || mark < first_equals) && (first_and < 0 || mark < first_and)) {
             start = mark + 1;
         }
-        end : decimal = io_strings.index_of(query, '#', start);
+        end : _int64 = io_strings.index_of(query, '#', start);
         if(end < 0) {
             end = n;
         }
 
-        added : decimal = 0;
-        piece_start : decimal = start;
-        for(i : decimal = start; i <= end; i++) {
+        added : _int64 = 0;
+        piece_start : _int64 = start;
+        for(i : _int64 = start; i <= end; i++) {
             if(i == end || query.data[i] == '&' || query.data[i] == ';') {
                 if(i > piece_start) {
-                    eq_at : decimal = 0 - 1;
-                    for(k : decimal = piece_start; k < i; k++) {
+                    eq_at : _int64 = 0 - 1;
+                    for(k : _int64 = piece_start; k < i; k++) {
                         if(query.data[k] == '=') {
                             eq_at = k;
                             break;
@@ -218,8 +218,8 @@ class url_codec {
     static def query_value(query: string, key: string) : string? {
         keys := new list<string>();
         values := new list<string>();
-        total : decimal = parse_query(query, keys, values);
-        for(i : decimal = 0; i < total; i++) {
+        total : _int64 = parse_query(query, keys, values);
+        for(i : _int64 = 0; i < total; i++) {
             if(io_strings.equals(keys.at(i), key)) {
                 return values.at(i);
             }

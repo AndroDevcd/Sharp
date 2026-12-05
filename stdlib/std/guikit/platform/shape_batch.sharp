@@ -124,9 +124,9 @@ stable class shape_batch {
     private def add(kind: _int8, packed: _int64) : _int64 {
         if(count == room) {
             room = room * 2;
-            realloc(kinds, room);
-            realloc(data, room * 6);
-            realloc(colors, room);
+            kinds = resized(kinds, room);
+            data = resized(data, room * 6);
+            colors = resized(colors, room);
         }
         kinds[count] = kind;
         colors[count] = packed;

@@ -144,7 +144,27 @@ class sharp_function base sharp_declaration {
     // the lambdas written directly in this function, in order
     lambdas : list<sharp_function>?;
 
+    // ---- tests written as declarations (backend/compiler/testing, doc/tests.md) ----
+    // 1: a function the compiler made for a `tests "g" { }` or `test "t" { }` at the top of a file
+    // (`tests@g`, `test@<file's group>@<line>`): `body` is that declaration's node. It is in no
+    // module's list and no scope - nothing can name it - but in `sharp_program.test_declarations`.
+    // (Not `is_synthesized`, which means "a constructor the compiler added".)
+    is_test_declaration : _int64 = 0;
+    // 1: the entry point the compiler writes for a tests build (`test_run@entry`), which calls them
+    is_tests_entry : _int64 = 0;
+
     def has_body() : _int64 { return body >= 0 || expression >= 0; }
+
+    /**
+     * A constructor of `string` (std#string). A string is ONE object that the VM makes with its
+     * text behind the header (std/string.sharp), so `new` cannot make an empty one first for a
+     * constructor to fill in: each constructor of string is a static function that RETURNS the
+     * string it makes, and `new string(x)` is a call of it - no `new_object`, no `self`.
+     */
+    def makes_a_string() : _int64 {
+        return kind == D_CONSTRUCTOR && owner != null && owner!!.full_name() == "std#string";
+    }
+
     def is_extension() : _int64 { return extends != null; }
     def is_generic() : _int64 { return type_parameters.size() > 0; }
 

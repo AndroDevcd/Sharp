@@ -41,49 +41,47 @@ def name_it(name: string, number: _int64, kept: bool) : string {
     return not_taken.last;
 }
 
-def results_not_taken_tests() {
-    tests("results_not_taken") {
-        test("many calls inside the function it is handed to") {
-            not_taken.calls = 0;
-            run_many(count_one, 3000000);
-            expect(not_taken.calls).should_be(3000000);
-        };
-        test("many calls from a loop of the caller, which has a try") {
-            not_taken.calls = 0;
-            i : _int64 = 0;
-            while(i < 3000000) { run_it(count_one); i++; }
-            caught : bool = false;
-            try { expect(not_taken.calls).should_be(3000000); } catch(failed: test_failure) { caught = true; }
-            expect_false(caught);
-        };
-        test("the arguments are handed on: a decimal; a text, a number and a bool") {
-            not_taken.sum = 0;
-            run_with_parts(add_part, 200000);
-            expect(not_taken.sum).should_be(100000);
-            not_taken.last = "";
-            run_with_names(name_it, 200000);
-            expect(not_taken.last).should_be("n199999");
-        };
-        test("a lambda with a written result, and what it captured") {
-            total : _int64 = 0;
-            run_many({ -> (_int64) total++; return total; }, 200000);
-            expect(total).should_be(200000);
-        };
-        test("a function value kept in a variable") {
-            not_taken.calls = 0;
-            kept : ()(_int64) = count_one;
-            run_many(kept, 200000);
-            expect(not_taken.calls).should_be(200000);
-            expect(kept()).should_be(7);            // whoever takes the result still gets it
-        };
-        test("a function value that may be null: null stays null") {
-            not_taken.calls = 0;
-            none : ()(_int64)? = null;
-            there : ()(_int64)? = count_one;
-            run_if_there(none);
-            expect(not_taken.calls).should_be(0);
-            run_if_there(there);
-            expect(not_taken.calls).should_be(1);
-        };
-    };
+tests "suite.functions.results_not_taken" {
+    test "many calls inside the function it is handed to" {
+        not_taken.calls = 0;
+        run_many(count_one, 3000000);
+        expect(not_taken.calls).should_be(3000000);
+    }
+    test "many calls from a loop of the caller, which has a try" {
+        not_taken.calls = 0;
+        i : _int64 = 0;
+        while(i < 3000000) { run_it(count_one); i++; }
+        caught : bool = false;
+        try { expect(not_taken.calls).should_be(3000000); } catch(failed: test_failure) { caught = true; }
+        expect_false(caught);
+    }
+    test "the arguments are handed on: a decimal; a text, a number and a bool" {
+        not_taken.sum = 0;
+        run_with_parts(add_part, 200000);
+        expect(not_taken.sum).should_be(100000);
+        not_taken.last = "";
+        run_with_names(name_it, 200000);
+        expect(not_taken.last).should_be("n199999");
+    }
+    test "a lambda with a written result, and what it captured" {
+        total : _int64 = 0;
+        run_many({ -> (_int64) total++; return total; }, 200000);
+        expect(total).should_be(200000);
+    }
+    test "a function value kept in a variable" {
+        not_taken.calls = 0;
+        kept : ()(_int64) = count_one;
+        run_many(kept, 200000);
+        expect(not_taken.calls).should_be(200000);
+        expect(kept()).should_be(7);            // whoever takes the result still gets it
+    }
+    test "a function value that may be null: null stays null" {
+        not_taken.calls = 0;
+        none : ()(_int64)? = null;
+        there : ()(_int64)? = count_one;
+        run_if_there(none);
+        expect(not_taken.calls).should_be(0);
+        run_if_there(there);
+        expect(not_taken.calls).should_be(1);
+    }
 }

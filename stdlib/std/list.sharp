@@ -168,7 +168,7 @@ class list<T> : loopable<T> {
             data = new T[more];
             return;
         }
-        realloc(data!!, sizeof(data) + more);
+        data = resized(data!!, sizeof(data) + more) as T[];
     }
 
     /** Remove every element. O(1). */
@@ -371,14 +371,14 @@ class list<T> : loopable<T> {
 //       return str.to_string();
 //    }
 
-//    override def hash() : int {
+//    override def hash_code() : _int64 {
 //       i : decimal = 0;
 //       hash_value := 0;
 //       multiplier : decimal = 0;
 //       const m := 1e9 + 9;
 //
 //       foreach(item in data) {
-//           hash_value = (hash_value + item.hash().value + multiplier) % m;
+//           hash_value = (hash_value + item.hash_code() + multiplier) % m;
 //           multiplier = i * (i % 10);
 //       }
 //

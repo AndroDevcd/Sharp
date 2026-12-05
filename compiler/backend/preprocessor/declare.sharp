@@ -4,6 +4,7 @@ import (
     std.io,
     frontend.lexer,
     frontend.syntax.tree,
+    frontend.syntax.parser,
     frontend.diagnostics,
     backend.types.declarations,
     backend.types.program,
@@ -39,10 +40,17 @@ import (
  *
  * (The C++ compiler's stage of the same name: lib/grammar/backend/preprocessor.)
  *
- *      pre_process(units, problems)    the way in; gives the sharp_program
+ *      pre_process(units, problems, collects_tests, library_folders)    the way in; gives the sharp_program
+ *
+ * `collects_tests` says whether the tests written as declarations (`tests "g" { }`) are part of
+ * this build (-tests, -ide: main.sharp, collects_test_declarations); `library_folders` are the
+ * folders whose files are a library's, whose declarations are never collected.
  */
-def pre_process(units: list<source_unit>, problems: list<diagnostic>) : sharp_program {
+def pre_process(units: list<source_unit>, problems: list<diagnostic>, collects_tests: _int64,
+                library_folders: list<string>) : sharp_program {
     prog := new sharp_program();
+    prog.collects_tests = collects_tests;
+    for(i : _int64 = 0; i < library_folders.size(); i++) { prog.library_folders.add(library_folders.at(i)); }
 
     for(i : _int64 = 0; i < units.size(); i++) {
         unit := units.at(i);
@@ -109,7 +117,85 @@ def declare(prog: sharp_program, file: sharp_file, node: _int64, owner: sharp_cl
         // known, so it is noted here and carried out by the postprocessor.
         prog.mutations.add(new pending_mutation(file, node));
     }
+    else if((kind == N_TESTS || kind == N_TEST) && owner == null) { declare_test(prog, file, node); }
     // (N_MODULE, N_IMPORT and N_OBFUSCATE declare nothing.)
+}
+
+/**
+ * `tests "ui" { }` or `test "a loose test" { }` at the top of a file. In a build that collects
+ * tests (prog.collects_tests) it becomes a function of its own, which the compiler calls from the
+ * entry point it writes (backend/compiler/testing):
+ *
+ *      tests "ui" { }                  tests@ui
+ *      tests "ui.login" { }            tests@ui.login
+ *      test "adds up" { }   (line 12 of basket_tests.sharp)       test@basket_tests@12
+ *
+ * Names that cannot be written in Sharp, that read well in a stack trace, sdb and the profiler,
+ * and hold no space, quote or `:` (sdb reads `a:12` as a file and a line). The function is in no
+ * module's list and no scope: nothing can name or call it but the entry. Its signature is settled
+ * here - it takes nothing and returns nothing - because the stage that settles signatures walks
+ * the modules' lists only.
+ *
+ * A build that does not collect tests leaves the declaration out: nothing in it is declared or
+ * analysed. It is counted (for E0975's note when the program then has no `main`). A library's
+ * declarations are never collected: a tester's build does not run the library's own tests.
+ */
+def declare_test(prog: sharp_program, file: sharp_file, node: _int64) {
+    unit := file.unit;
+    if(prog.side_of(unit.file) == SIDE_LIBRARY) { return; }
+    p : parse_state = unit.parsed!!;
+    tree : syntax_tree = p.tree;
+    is_group : _int64 = tree.kinds!![node] == N_TESTS;
+
+    if(prog.collects_tests == 0) {
+        if(prog.left_out_test_declarations == 0) {
+            if(is_group) { prog.left_out_test_example = "tests \"" + written_name(p, node) + "\""; }
+            else { prog.left_out_test_example = "test \"" + written_name(p, node) + "\""; }
+        }
+        prog.left_out_test_declarations++;
+        return;
+    }
+
+    name : string = "";
+    if(is_group) { name = "tests@" + written_name(p, node); }
+    else {
+        name = "test@" + default_group_name(unit.file) + "@" + line_of(p.table, p.start_of(tree.tokens!![node]));
+        // two loose tests that start on one line would have one name, and sdb's `break test@basket@3` or a
+        // profile's row could not tell them apart: the second is `test@basket@3.2`, the third `.3`
+        name = loose_test_name_free(prog, name);
+    }
+
+    declared := new sharp_function(D_FUNCTION, name, unit, node, null, file.module);
+    declared.flags = FLAG_STATIC;
+    declared.body = node;
+    declared.is_test_declaration = 1;
+    declared.returns_nil = 1;
+    declared.result_type = prog.types.nil_type;
+    declared.type_state = TYPE_KNOWN;
+    prog.test_declarations.add(declared);
+}
+
+/**
+ * `name` when no loose test of the build has it yet, else `name.2`, `name.3`, ... (the first free one).
+ * The declarations are few, so they are looked through. A group's function (`tests@x`) never has a
+ * name of this form, and a loose test's line is a whole number, so `@3.2` is no line of another test.
+ */
+def loose_test_name_free(prog: sharp_program, name: string) : string {
+    tried : string = name;
+    next : _int64 = 2;
+    while(test_declaration_named(prog, tried) == 1) {
+        tried = name + "." + next;
+        next++;
+    }
+    return tried;
+}
+
+/** 1 when a test declaration of the build already has the function name `name` */
+def test_declaration_named(prog: sharp_program, name: string) : _int64 {
+    for(i : _int64 = 0; i < prog.test_declarations.size(); i++) {
+        if(prog.test_declarations.at(i).name == name) { return 1; }
+    }
+    return 0;
 }
 
 /** where a declaration with this owner is entered by name: the class's members, or the module's */
@@ -454,6 +540,8 @@ def declare_constructor(file: sharp_file, node: _int64, owner: sharp_class?, ext
 
     declared := new sharp_function(D_CONSTRUCTOR, node_text(unit, node), unit, node, owner, file.module);
     declared.flags = flags_of(unit, node) | extra_flags;
+    // a constructor of string returns the string it makes: there is no object to call it on
+    if(declared.makes_a_string()) { declared.flags = declared.flags | FLAG_STATIC; }
     read_parameters_and_body(unit, node, declared);
 
     scope_for(file, owner).add(declared);

@@ -4,21 +4,33 @@
 # selfhost.sh, build-scripts/internal/gc_stress.sh, arm_suite.sh, release_compilers.sh,
 # build-scripts/windows/suite.sh and the test.sh at the top of the repository.
 #
-# The suite (tests/suite, tests/suite/README.md) is ONE project: built with
+# The suite (tests/suite, tests/suite/README.md) is ONE project of test declarations: a TESTS
+# build,
 #
-#       sharp <compiler> -P <the suite's folder> -j 1 -L <library> [-O]
+#       sharp <compiler> -P <the suite's folder> -tests -j 1 -stdlib <library> [-O]
 #
-# into <the suite's folder>/build/outputs/suite, and run with the project's folder as the current
+# into <the suite's folder>/build/outputs/suite_tests, run with the project's folder as the current
 # one. It prints a line for every test, the full names of the failed ones under `failed:`, and last
 #
 #       all N tests passed                      or      K failed, P passed (N tests)
 #
 # and its exit code is 0 only when everything passed.
 #
+# Beside it stand THE ISOLATED PROGRAMS (tests/suite/isolated, left out of the project): tests that
+# need a process of their own, each file built on its own by the same compiler with the same
+# options, and started by a test of the suite (run_isolated, suite.helpers) from the suite's folder:
+#
+#       isolated/<name>.sharp with declarations   -> isolated_<name>          (a tests build, -tests)
+#       ... and a main as well                    -> isolated_<name>_child    (a normal build: main is
+#                                                    the child the tests start; it runs no group)
+#       isolated/<name>.sharp with a main only    -> isolated_<name>          (a normal build)
+#
 #     suite_build <project> <copy to> <log> <the compile command...>
 #         deletes the project's build/ first (no cache of an earlier build is read), runs the command
-#         (the whole compile, -P <project> included), and copies the program to <copy to>, where it is
-#         kept for the tests that run it later. When no program was written it says why and returns 1.
+#         (the whole compile, -P <project> included) with -tests, and copies the program to
+#         <copy to>, where it is kept for the tests that run it later; then builds every isolated
+#         program with the same command (file mode instead of -P <project>) into the folder of
+#         <copy to>. When a program was not written it says why and returns 1.
 #
 #     suite_way <label> <project> <log> <seconds> <the run command...>
 #         runs the program (the command ends with the program's path) in the project's folder and
@@ -31,17 +43,18 @@
 #
 #     SUITE_PICK="<group> ..."    run only these groups (-test-only each); the runs again keep to them
 #
-#     suite_groups <project>                  the top-level groups, as main.sharp calls them
+#     suite_groups <project>                  the top-level groups (suite.language, ...), as declared
 #     suite_without_self_starters <project>   the groups to name to leave out every group whose file
-#                                             starts the program once more (run_isolated, program_path(),
-#                                             runtime_path()); prints the left-out ones on stderr
+#                                             starts a program (run_isolated, isolated_program(),
+#                                             program_path(), runtime_path()); prints the left-out
+#                                             ones on stderr
 
-SUITE_OUTPUT=suite      # settings.json's "output"
+SUITE_OUTPUT=suite_tests    # settings.json's "output", and the `_tests` of a tests build
 
 suite_build() {
     local project=$1 copy_to=$2 log=$3; shift 3
     rm -rf "$project/build" "$copy_to"
-    timeout -s KILL "${SUITE_BUILD_SECONDS:-1200}" "$@" > "$log" 2>&1 < /dev/null
+    timeout -s KILL "${SUITE_BUILD_SECONDS:-1200}" "$@" -tests > "$log" 2>&1 < /dev/null
     if [ ! -f "$project/build/outputs/$SUITE_OUTPUT" ]; then
         echo "the suite did not compile: $(grep -a -c '^error' "$log") error(s)   (what the compiler printed: $log)"
         grep -a -A4 "^error" "$log" | head -15 | cut -c1-200
@@ -50,12 +63,49 @@ suite_build() {
     fi
     mkdir -p "$(dirname "$copy_to")"
     cp "$project/build/outputs/$SUITE_OUTPUT" "$copy_to"
+    suite_build_isolated "$project" "$(dirname "$copy_to")" "$log" "$@"
 }
 
-# (read from the calls in main's tests("suite") { ... }: `language_tests();` is the group suite.language)
+# The isolated programs (see the top), built with the suite's own command into <folder>. The
+# command loses `-P <project>` and gets the file and `-o` instead: the same compiler, the same
+# options (-O, the library), as each way needs. What a build printed: <log>.isolated_<output>.txt
+suite_build_isolated() {
+    local project=$1 folder=$2 log=$3; shift 3
+    local way=() file name output kind
+    while [ $# -gt 0 ]; do
+        if [ "$1" = "-P" ]; then shift 2; continue; fi
+        way+=("$1"); shift
+    done
+    rm -f "$folder"/isolated_*
+    for file in "$project"/isolated/*.sharp; do
+        [ -f "$file" ] || continue
+        name=$(basename "$file" .sharp)
+        local builds=()
+        if grep -q -E '^tests? "' "$file"; then
+            builds+=("tests isolated_$name")
+            grep -q '^def main(' "$file" && builds+=("program isolated_${name}_child")
+        elif grep -q '^def main(' "$file"; then
+            builds+=("program isolated_$name")
+        fi
+        for build in "${builds[@]}"; do
+            kind=${build%% *}; output=${build#* }
+            local tests_option=(); [ "$kind" = tests ] && tests_option=(-tests)
+            timeout -s KILL "${SUITE_BUILD_SECONDS:-1200}" "${way[@]}" "${tests_option[@]}" "$file" -o "$folder/$output" \
+                > "$log.$output.txt" 2>&1 < /dev/null
+            if [ ! -f "$folder/$output" ]; then
+                echo "the isolated program $output (isolated/$name.sharp) did not compile: $(grep -a -c '^error' "$log.$output.txt") error(s)   (what the compiler printed: $log.$output.txt)"
+                grep -a -A4 "^error" "$log.$output.txt" | head -15 | cut -c1-200
+                grep -a -v '^$' "$log.$output.txt" | tail -2 | cut -c1-200
+                return 1
+            fi
+        done
+    done
+}
+
+# (read from the declarations: `tests "suite.language" {` at the top of a file is the group suite.language)
 suite_groups() {
-    sed -n '/tests("suite")/,/^[[:space:]]*};/p' "$1/main.sharp" | grep -o -E '^[[:space:]]+[A-Za-z0-9_]+_tests\(\);' \
-        | tr -d ' \t\r' | sed 's/^\(.*\)_tests();$/suite.\1/'
+    find "$1" -name '*.sharp' -not -path '*/build/*' -not -path '*/isolated/*' -not -path '*/known_bugs/*' -print0 \
+        | sort -z | xargs -0 grep -h -o -E '^tests "suite\.[A-Za-z0-9_]+" \{' | sed -E 's/^tests "(.*)" \{$/\1/'
 }
 
 # the last line of a run's report ("" when it has none: the run died before it)
@@ -109,9 +159,9 @@ suite_way() {
     return 1
 }
 
-# does this file start the program once more?
+# does this file start a program - an isolated one, or the suite once more?
 suite_starts_itself() {
-    grep -q -E 'run_isolated\(|program_path\(\)|runtime_path\(\)' "$1"
+    grep -q -E 'run_isolated\(|isolated_program\(|program_path\(\)|runtime_path\(\)' "$1"
 }
 
 # the fewest groups that cover everything but the files that start the program once more: a folder
@@ -125,12 +175,12 @@ suite_cover() {
     path="$project/$(echo "${group#suite.}" | tr . /)"
     if [ -f "$path.sharp" ]; then
         # a file without a group of its own (classes other files' tests use) is no group to name
-        grep -q 'tests("' "$path.sharp" || return
+        grep -q '^tests "' "$path.sharp" || return
         if suite_starts_itself "$path.sharp"; then echo "left out: $group" >&2; else echo "$group"; fi
         return
     fi
     [ -d "$path" ] || return
-    if ! grep -r -q -l -E 'run_isolated\(|program_path\(\)|runtime_path\(\)' --include='*.sharp' "$path"; then echo "$group"; return; fi
+    if ! grep -r -q -l -E 'run_isolated\(|isolated_program\(|program_path\(\)|runtime_path\(\)' --include='*.sharp' "$path"; then echo "$group"; return; fi
     for entry in $(ls "$path" | sort); do
         case "$entry" in
             entry.sharp) suite_starts_itself "$path/entry.sharp" && echo "left out: the tests written in $group's entry.sharp" >&2 ;;

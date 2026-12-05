@@ -34,9 +34,9 @@ void op_nop(Int interrupt) {
 void op_system(Int interrupt) {
     auto task = thread_self->task;
     auto str = pop_stack_object.o;
-    if(str != NULL && str->type <= type_var) {
+    if(str != NULL && str->holds_numbers()) {
         string cmd;
-        populate_string(cmd, str);
+        cmd = read_string_value(str);
         console_output_flush();     // (the command writes to the same screen: ours first)
         gc_safe_region waitingForCommand;
         registers[CMT].i = system(cmd.c_str());
@@ -89,10 +89,7 @@ void op_os_name(Int interrupt) {
 #else
     string name = "posix";
 #endif
-    auto strObject = create_object(name.size(), type_int8);
-
-    copy_object(&push_stack_object, strObject);
-    if(strObject) assign_string_field(strObject, name);
+    copy_object(&push_stack_object, create_string(name));
 }
 
 //
@@ -104,10 +101,7 @@ void op_program_path(Int interrupt) {
     auto task = thread_self->task;
     string absolute;
     File::resolvePath(executable, absolute);
-    auto strObject = create_object(absolute.size(), type_int8);
-
-    copy_object(&push_stack_object, strObject);
-    if(strObject) assign_string_field(strObject, absolute);
+    copy_object(&push_stack_object, create_string(absolute));
 }
 
 //
@@ -138,7 +132,5 @@ void op_runtime_path(Int interrupt) {
     if(path.empty())                       // last resort (very old/odd systems)
         File::resolvePath(executable, path);
 
-    auto strObject = create_object(path.size(), type_int8);
-    copy_object(&push_stack_object, strObject);
-    if(strObject) assign_string_field(strObject, path);
+    copy_object(&push_stack_object, create_string(path));
 }

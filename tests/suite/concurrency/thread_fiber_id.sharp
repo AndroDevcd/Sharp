@@ -41,21 +41,19 @@ def thread_main(args: object[]) : int {
     return 0;
 }
 
-def thread_fiber_id_tests() {
-    tests("thread_fiber_id") {
-        test("the main fiber has id 0") { expect(fiber.current().id).should_be(0); };
+tests "suite.concurrency.thread_fiber_id" {
+    test "the main fiber has id 0" { expect(fiber.current().id).should_be(0); }
 
-        test("the first fiber of another thread has its own id") {
-            id_on_thread.value = 0;
-            finished.value = 0;
-            t := new thread("second", thread_main);
-            t.start();
-            for(i : decimal = 0; i < 400 && finished.value == 0; i++) {
-                delay(5);
-            }
+    test "the first fiber of another thread has its own id" {
+        id_on_thread.value = 0;
+        finished.value = 0;
+        t := new thread("second", thread_main);
+        t.start();
+        for(i : decimal = 0; i < 400 && finished.value == 0; i++) {
+            delay(5);
+        }
 
-            expect(finished.value).named("the thread ran").should_be(1);
-            expect_true(id_on_thread.value != 0);
-        };
-    };
+        expect(finished.value).named("the thread ran").should_be(1);
+        expect_true(id_on_thread.value != 0);
+    }
 }

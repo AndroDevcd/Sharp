@@ -1,0 +1,32 @@
+// expect: E0104 E0104 E0104 E0104 E0104 E0104 E0104 E0104
+//
+// A `tests` group stands at the top of a file or directly in another group, nowhere else (E0104).
+mod tests.fail;
+
+def check_prices() {
+    tests "prices" { }                          // in a function
+}
+
+class shop {
+    tests "inside" { }                          // in a class
+}
+
+tests "basket" {
+    test "a new basket is empty" {
+        tests "three_things" { }                // in a test: a test does not hold groups
+    }
+    if(fast()) {
+        tests "quick" { }                       // chosen with `if`
+    }
+    for(i : _int64 = 0; i < 2; i++) {
+        tests "looped" { }                      // in a loop: only tests are made in loops
+    }
+    before_each {
+        tests "set_up" { }                      // in set-up
+    }
+    {
+        tests "block" { }                       // in a block of its own
+    }
+}
+
+maker := { -> tests "lambda" { } };             // in a lambda

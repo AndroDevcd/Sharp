@@ -75,281 +75,279 @@ def said_by(block: ()()) : string {
     return "";
 }
 
-def mock_numbers_tests() {
-    tests("mock_numbers") {
-        tests("whole_numbers") {
-            test("two ids that differ by one are two ids") {
-                m := mock<accounts>();
-                given { m.name_of(9007199254740992); }.returns("ann");
-                other : _int64 = 9007199254740993;
-                expect(m.name_of(9007199254740992)).should_be("ann");
-                expect(m.name_of(other)).should_be("");
-            };
-            test("verify counts only the id asked about") {
-                m := mock<accounts>();
-                m.name_of(9007199254740993);
-                verify { m.name_of(9007199254740992); }.never();
-                verify { m.name_of(9007199254740993); }.once();
-            };
-            test("the story and the last argument have the number whole") {
-                m := mock<accounts>();
-                m.name_of(9007199254740993);
-                expect(m.mock_held().story()).should_be("name_of(9007199254740993)");
-                last := m.mock_held().last_argument("name_of") as long;
-                expect(last.value == 9007199254740993);
-            };
-            test("a decimal stays a decimal") {
-                m := mock<accounts>();
-                given { m.part(2.5); }.returns(4);
-                expect(m.part(2.5)).should_be(4);
-                expect(m.part(2)).should_be(0);
-                expect(m.mock_held().story()).should_be("part(2.5), part(2)");
-                last := m.mock_held().last_argument("part") as double;
-                expect(last.value).should_be(2);
-            };
-        };
+tests "suite.library.testing.mock_numbers" {
+    tests "whole_numbers" {
+        test "two ids that differ by one are two ids" {
+            m := mock<accounts>();
+            given { m.name_of(9007199254740992); }.returns("ann");
+            other : _int64 = 9007199254740993;
+            expect(m.name_of(9007199254740992)).should_be("ann");
+            expect(m.name_of(other)).should_be("");
+        }
+        test "verify counts only the id asked about" {
+            m := mock<accounts>();
+            m.name_of(9007199254740993);
+            verify { m.name_of(9007199254740992); }.never();
+            verify { m.name_of(9007199254740993); }.once();
+        }
+        test "the story and the last argument have the number whole" {
+            m := mock<accounts>();
+            m.name_of(9007199254740993);
+            expect(m.mock_held().story()).should_be("name_of(9007199254740993)");
+            last := m.mock_held().last_argument("name_of") as long;
+            expect(last.value == 9007199254740993);
+        }
+        test "a decimal stays a decimal" {
+            m := mock<accounts>();
+            given { m.part(2.5); }.returns(4);
+            expect(m.part(2.5)).should_be(4);
+            expect(m.part(2)).should_be(0);
+            expect(m.mock_held().story()).should_be("part(2.5), part(2)");
+            last := m.mock_held().last_argument("part") as double;
+            expect(last.value).should_be(2);
+        }
+    }
 
-        tests("any_number") {
-            test("for a parameter of every number type") {
-                m := mock<accounts>();
-                given { m.tiny(any_number()); }.returns(1);
-                given { m.small(any_number()); }.returns(2);
-                given { m.wide(any_number()); }.returns(3);
-                given { m.tiny_unsigned(any_number()); }.returns(4);
-                given { m.small_unsigned(any_number()); }.returns(5);
-                given { m.wide_unsigned(any_number()); }.returns(6);
-                given { m.big_unsigned(any_number()); }.returns(7);
-                given { m.name_of(any_number()); }.returns("any id");
-                given { m.part(any_number()); }.returns(8);
-                expect(m.tiny(3)).should_be(1);
-                expect(m.small(3)).should_be(2);
-                expect(m.wide(3)).should_be(3);
-                expect(m.tiny_unsigned(3)).should_be(4);
-                expect(m.small_unsigned(3)).should_be(5);
-                expect(m.wide_unsigned(3)).should_be(6);
-                expect(m.big_unsigned(3)).should_be(7);
-                expect(m.name_of(3)).should_be("any id");
-                expect(m.part(3.5)).should_be(8);
-            };
-            test("verify with any_number counts every call, whatever its number") {
-                m := mock<accounts>();
-                m.tiny(3);
-                m.tiny(0 - 109);
-                m.tiny(5);
-                verify { m.tiny(any_number()); }.times(3);
-                verify { m.tiny(5); }.once();
-            };
-            test("beside other arguments, and twice") {
-                m := mock<accounts>();
-                given { m.pair(any_number(), any_number()); }.returns(5);
-                given { m.pair(7, any_number()); }.returns(6);
-                given { m.named(any_text(), any_number()); }.returns(9);
-                expect(m.pair(1, 2)).should_be(5);
-                expect(m.pair(7, 2)).should_be(6);
-                expect(m.named("x", 12)).should_be(9);
-                verify { m.pair(any_number(), 2); }.times(2);
-            };
-            test("it is said as <any number>") {
-                m := mock<accounts>();
-                said := said_by() { verify { m.pair(7, any_number()); }.once(); };
-                expect(said).should_contain("expected pair(7, <any number>) to be called once");
-            };
-            test("for a number object") {
-                m := mock<accounts>();
-                given { m.letter(any_number()); }.returns(1);
-                given { m.level(any_number()); }.returns(2);
-                given { m.ratio(any_number()); }.returns(3);
-                expect(m.letter('a')).should_be(1);
-                expect(m.level(40000)).should_be(2);
-                expect(m.ratio(0.5)).should_be(3);
-            };
-            test("for a number that may be null: any number, not null") {
-                m := mock<accounts>();
-                given { m.maybe(any_number()); }.returns(1);
-                expect(m.maybe(4)).should_be(1);
-                expect(m.maybe(null)).should_be(0);
-            };
-            test("inside a calculation it is refused, in words") {
-                m := mock<accounts>();
-                said := said_by() { given { m.pair(any_number() + 1, 2); }.returns(1); };
-                expect(said).should_contain("any_number() was written 1 time(s) in this block, but only 0 argument(s)");
-                expect(said).should_contain("write it as the argument itself");
-            };
-            test("beside the very number it hands a narrow parameter, it is refused: which one is it?") {
-                m := mock<accounts>();
-                said := said_by() { given { m.pair(0 - 109, any_number()); }.returns(1); };
-                expect(said).should_contain("but 2 arguments of pair(-109, -109) could be it");
-            };
-            test("written outside a block it changes nothing") {
-                m := mock<accounts>();
-                unused : decimal = any_number();
-                m.tiny(0 - 109);
-                verify { m.tiny(0 - 109); }.once();
-                verify { m.tiny(4); }.never();
-            };
-        };
+    tests "any_number" {
+        test "for a parameter of every number type" {
+            m := mock<accounts>();
+            given { m.tiny(any_number()); }.returns(1);
+            given { m.small(any_number()); }.returns(2);
+            given { m.wide(any_number()); }.returns(3);
+            given { m.tiny_unsigned(any_number()); }.returns(4);
+            given { m.small_unsigned(any_number()); }.returns(5);
+            given { m.wide_unsigned(any_number()); }.returns(6);
+            given { m.big_unsigned(any_number()); }.returns(7);
+            given { m.name_of(any_number()); }.returns("any id");
+            given { m.part(any_number()); }.returns(8);
+            expect(m.tiny(3)).should_be(1);
+            expect(m.small(3)).should_be(2);
+            expect(m.wide(3)).should_be(3);
+            expect(m.tiny_unsigned(3)).should_be(4);
+            expect(m.small_unsigned(3)).should_be(5);
+            expect(m.wide_unsigned(3)).should_be(6);
+            expect(m.big_unsigned(3)).should_be(7);
+            expect(m.name_of(3)).should_be("any id");
+            expect(m.part(3.5)).should_be(8);
+        }
+        test "verify with any_number counts every call, whatever its number" {
+            m := mock<accounts>();
+            m.tiny(3);
+            m.tiny(0 - 109);
+            m.tiny(5);
+            verify { m.tiny(any_number()); }.times(3);
+            verify { m.tiny(5); }.once();
+        }
+        test "beside other arguments, and twice" {
+            m := mock<accounts>();
+            given { m.pair(any_number(), any_number()); }.returns(5);
+            given { m.pair(7, any_number()); }.returns(6);
+            given { m.named(any_text(), any_number()); }.returns(9);
+            expect(m.pair(1, 2)).should_be(5);
+            expect(m.pair(7, 2)).should_be(6);
+            expect(m.named("x", 12)).should_be(9);
+            verify { m.pair(any_number(), 2); }.times(2);
+        }
+        test "it is said as <any number>" {
+            m := mock<accounts>();
+            said := said_by() { verify { m.pair(7, any_number()); }.once(); };
+            expect(said).should_contain("expected pair(7, <any number>) to be called once");
+        }
+        test "for a number object" {
+            m := mock<accounts>();
+            given { m.letter(any_number()); }.returns(1);
+            given { m.level(any_number()); }.returns(2);
+            given { m.ratio(any_number()); }.returns(3);
+            expect(m.letter('a')).should_be(1);
+            expect(m.level(40000)).should_be(2);
+            expect(m.ratio(0.5)).should_be(3);
+        }
+        test "for a number that may be null: any number, not null" {
+            m := mock<accounts>();
+            given { m.maybe(any_number()); }.returns(1);
+            expect(m.maybe(4)).should_be(1);
+            expect(m.maybe(null)).should_be(0);
+        }
+        test "inside a calculation it is refused, in words" {
+            m := mock<accounts>();
+            said := said_by() { given { m.pair(any_number() + 1, 2); }.returns(1); };
+            expect(said).should_contain("any_number() was written 1 time(s) in this block, but only 0 argument(s)");
+            expect(said).should_contain("write it as the argument itself");
+        }
+        test "beside the very number it hands a narrow parameter, it is refused: which one is it?" {
+            m := mock<accounts>();
+            said := said_by() { given { m.pair(0 - 109, any_number()); }.returns(1); };
+            expect(said).should_contain("but 2 arguments of pair(-109, -109) could be it");
+        }
+        test "written outside a block it changes nothing" {
+            m := mock<accounts>();
+            unused : decimal = any_number();
+            m.tiny(0 - 109);
+            verify { m.tiny(0 - 109); }.once();
+            verify { m.tiny(4); }.never();
+        }
+    }
 
-        tests("objects_that_hold_a_number") {
-            test("number objects are the same argument when they hold the same number") {
-                m := mock<accounts>();
-                given { m.letter('a'); }.returns(8);
-                given { m.level(5); }.returns(9);
-                given { m.ratio(0.5); }.returns(10);
-                expect(m.letter('a')).should_be(8);
-                expect(m.letter('b')).should_be(0);
-                expect(m.level(5)).should_be(9);
-                expect(m.level(6)).should_be(0);
-                expect(m.ratio(0.5)).should_be(10);
-                verify { m.level(5); }.once();
-                expect(m.mock_held().story()).should_be("letter(97), letter(98), level(5), level(6), ratio(0.5)");
-            };
-            test("a class with parameters that are numbers which may be null can be mocked") {
-                m := mock<accounts>();
-                given { m.maybe(5); }.returns(1);
-                given { m.maybe(null); }.returns(2);
-                given { m.maybe_part(0.5); }.returns(3);
-                given { m.maybe_on(true); }.returns(4);
-                expect(m.maybe(5)).should_be(1);
-                expect(m.maybe(6)).should_be(0);
-                expect(m.maybe(null)).should_be(2);
-                expect(m.maybe_part(0.5)).should_be(3);
-                expect(m.maybe_part(null)).should_be(0);
-                expect(m.maybe_on(true)).should_be(4);
-                expect(m.maybe_on(false)).should_be(0);
-                expect(m.mock_held().story()).should_be("maybe(5), maybe(6), maybe(null), maybe_part(0.5), maybe_part(null), maybe_on(true), maybe_on(false)");
-            };
-        };
+    tests "objects_that_hold_a_number" {
+        test "number objects are the same argument when they hold the same number" {
+            m := mock<accounts>();
+            given { m.letter('a'); }.returns(8);
+            given { m.level(5); }.returns(9);
+            given { m.ratio(0.5); }.returns(10);
+            expect(m.letter('a')).should_be(8);
+            expect(m.letter('b')).should_be(0);
+            expect(m.level(5)).should_be(9);
+            expect(m.level(6)).should_be(0);
+            expect(m.ratio(0.5)).should_be(10);
+            verify { m.level(5); }.once();
+            expect(m.mock_held().story()).should_be("letter(97), letter(98), level(5), level(6), ratio(0.5)");
+        }
+        test "a class with parameters that are numbers which may be null can be mocked" {
+            m := mock<accounts>();
+            given { m.maybe(5); }.returns(1);
+            given { m.maybe(null); }.returns(2);
+            given { m.maybe_part(0.5); }.returns(3);
+            given { m.maybe_on(true); }.returns(4);
+            expect(m.maybe(5)).should_be(1);
+            expect(m.maybe(6)).should_be(0);
+            expect(m.maybe(null)).should_be(2);
+            expect(m.maybe_part(0.5)).should_be(3);
+            expect(m.maybe_part(null)).should_be(0);
+            expect(m.maybe_on(true)).should_be(4);
+            expect(m.maybe_on(false)).should_be(0);
+            expect(m.mock_held().story()).should_be("maybe(5), maybe(6), maybe(null), maybe_part(0.5), maybe_part(null), maybe_on(true), maybe_on(false)");
+        }
+    }
 
-        tests("what_a_function_gives_back") {
-            test("a whole number given back arrives whole") {
-                ledger := new hand_ledger<int>();
-                given { ledger.next_id(); }.returns(9007199254740993);
-                got : _int64 = ledger.next_id();
-                expect(got == 9007199254740993);
-                given { ledger.total(); }.returns(9007199254740993);
-                expect(ledger.total().value == 9007199254740993);
-            };
-            test("a whole number for a decimal, a decimal for a whole number") {
-                ledger := new hand_ledger<int>();
-                given { ledger.share(); }.returns(3);
-                expect(ledger.share()).should_be(3);
-                given { ledger.share(); }.returns(0.25);
-                expect(ledger.share()).should_be(0.25);
-                given { ledger.next_id(); }.returns(2.75);
-                expect(ledger.next_id()).should_be(2);
-            };
-            test("true and false") {
-                ledger := new hand_ledger<int>();
-                expect_false(ledger.open());
-                given { ledger.open(); }.returns(true);
-                expect(ledger.open());
-                given { ledger.open(); }.returns(false);
-                expect_false(ledger.open());
-                given { ledger.open(); }.returns(1);
-                expect(ledger.open());
-            };
-            test("a text for true or false fails in words: true or false, not a number") {
-                ledger := new hand_ledger<int>();
-                given { ledger.open(); }.returns("yes");
-                said := said_by() { ledger.open(); };
-                expect(said).should_be("`open` gives back true or false, but its given { } was told to return something that is not one");
-                given { ledger.share(); }.returns("yes");
-                expect(said_by() { ledger.share(); }).should_contain("`share` gives back a number");
-            };
-            test("true and false as arguments are told apart, and said as true and false") {
-                ledger := new hand_ledger<int>();
-                given { ledger.bolt(true); }.returns(true);
-                expect(ledger.bolt(true));
-                expect_false(ledger.bolt(false));
-                verify { ledger.bolt(false); }.once();
-                expect(ledger.story()).should_be("bolt(true), bolt(false)");
-            };
-            test("a number for a function that gives a number object of its type argument") {
-                numbers := new hand_ledger<int>();
-                given { numbers.first(); }.returns(5);
-                expect(numbers.first()!!.value).should_be(5);
-                given { numbers.first(); }.returns(new int(6));
-                expect(numbers.first()!!.value).should_be(6);
-                letters := new hand_ledger<char>();
-                given { letters.first(); }.returns(65);
-                expect(letters.first()!!.value).should_be(65);
-                halves := new hand_ledger<double>();
-                given { halves.first(); }.returns(0.5);
-                expect(halves.first()!!.value).should_be(0.5);
-            };
-            test("an object of the type is given as it is; another kind fails in words") {
-                coins := new hand_ledger<coin>();
-                given { coins.first(); }.returns(new coin());
-                expect(coins.first()!!.side()).should_be("heads");
-                given { coins.first(); }.returns(4);
-                expect(said_by() { coins.first(); })
-                    .should_be("`first` cannot give back what its given { } was told to return: a number is not what the function gives back");
-                numbers := new hand_ledger<int>();
-                given { numbers.first(); }.returns(new coin());
-                expect(said_by() { numbers.first(); }).should_contain("a `coin` is not what the function gives back");
-            };
-        };
+    tests "what_a_function_gives_back" {
+        test "a whole number given back arrives whole" {
+            ledger := new hand_ledger<int>();
+            given { ledger.next_id(); }.returns(9007199254740993);
+            got : _int64 = ledger.next_id();
+            expect(got == 9007199254740993);
+            given { ledger.total(); }.returns(9007199254740993);
+            expect(ledger.total().value == 9007199254740993);
+        }
+        test "a whole number for a decimal, a decimal for a whole number" {
+            ledger := new hand_ledger<int>();
+            given { ledger.share(); }.returns(3);
+            expect(ledger.share()).should_be(3);
+            given { ledger.share(); }.returns(0.25);
+            expect(ledger.share()).should_be(0.25);
+            given { ledger.next_id(); }.returns(2.75);
+            expect(ledger.next_id()).should_be(2);
+        }
+        test "true and false" {
+            ledger := new hand_ledger<int>();
+            expect_false(ledger.open());
+            given { ledger.open(); }.returns(true);
+            expect(ledger.open());
+            given { ledger.open(); }.returns(false);
+            expect_false(ledger.open());
+            given { ledger.open(); }.returns(1);
+            expect(ledger.open());
+        }
+        test "a text for true or false fails in words: true or false, not a number" {
+            ledger := new hand_ledger<int>();
+            given { ledger.open(); }.returns("yes");
+            said := said_by() { ledger.open(); };
+            expect(said).should_be("`open` gives back true or false, but its given { } was told to return something that is not one");
+            given { ledger.share(); }.returns("yes");
+            expect(said_by() { ledger.share(); }).should_contain("`share` gives back a number");
+        }
+        test "true and false as arguments are told apart, and said as true and false" {
+            ledger := new hand_ledger<int>();
+            given { ledger.bolt(true); }.returns(true);
+            expect(ledger.bolt(true));
+            expect_false(ledger.bolt(false));
+            verify { ledger.bolt(false); }.once();
+            expect(ledger.story()).should_be("bolt(true), bolt(false)");
+        }
+        test "a number for a function that gives a number object of its type argument" {
+            numbers := new hand_ledger<int>();
+            given { numbers.first(); }.returns(5);
+            expect(numbers.first()!!.value).should_be(5);
+            given { numbers.first(); }.returns(new int(6));
+            expect(numbers.first()!!.value).should_be(6);
+            letters := new hand_ledger<char>();
+            given { letters.first(); }.returns(65);
+            expect(letters.first()!!.value).should_be(65);
+            halves := new hand_ledger<double>();
+            given { halves.first(); }.returns(0.5);
+            expect(halves.first()!!.value).should_be(0.5);
+        }
+        test "an object of the type is given as it is; another kind fails in words" {
+            coins := new hand_ledger<coin>();
+            given { coins.first(); }.returns(new coin());
+            expect(coins.first()!!.side()).should_be("heads");
+            given { coins.first(); }.returns(4);
+            expect(said_by() { coins.first(); })
+                .should_be("`first` cannot give back what its given { } was told to return: a number is not what the function gives back");
+            numbers := new hand_ledger<int>();
+            given { numbers.first(); }.returns(new coin());
+            expect(said_by() { numbers.first(); }).should_contain("a `coin` is not what the function gives back");
+        }
+    }
 
-        // the class the compiler writes for mock<t>() answers through the same functions
-        tests("written_mocks") {
-            test("a whole number given back arrives whole, also one that may be null and a number object") {
-                v := mock<vault>();
-                given { v.next_id(); }.returns(9007199254740993);
-                given { v.maybe_id(); }.returns(9007199254740993);
-                given { v.total(); }.returns(9007199254740993);
-                expect(v.next_id() == 9007199254740993);
-                expect(v.maybe_id() == 9007199254740993);
-                expect(v.total().value == 9007199254740993);
-            };
-            test("a decimal stays a decimal") {
-                v := mock<vault>();
-                given { v.share(); }.returns(0.25);
-                given { v.half(); }.returns(0.5);
-                expect(v.share()).should_be(0.25);
-                expect(v.half().value).should_be(0.5);
-            };
-            test("nothing set up: 0, false, null, a number object that holds 0") {
-                v := mock<vault>();
-                expect(v.next_id()).should_be(0);
-                expect_false(v.open());
-                expect_true(v.maybe_id() == null);
-                expect_true(v.maybe_open() == null);
-                expect(v.total().value).should_be(0);
-            };
-            test("true and false, also one that may be null") {
-                v := mock<vault>();
-                given { v.open(); }.returns(true);
-                given { v.maybe_open(); }.returns(true);
-                expect_true(v.open());
-                expect_true(v.maybe_open() == true);
-            };
-            test("a text for true or false fails in words") {
-                v := mock<vault>();
-                given { v.open(); }.returns("yes");
-                expect(said_by() { v.open(); }).should_contain("true or false");
-            };
-            test("true and false as arguments are told apart, and the story says them as true and false") {
-                v := mock<vault>();
-                given { v.bolt(true); }.returns(true);
-                expect_true(v.bolt(true));
-                expect_false(v.bolt(false));
-                expect(v.mock_held().story()).should_be("bolt(true), bolt(false)");
-            };
-            test("a number for a function that gives the number object its class's type argument names") {
-                numbers := mock<shelf<int>>();
-                given { numbers.first(); }.returns(5);
-                given { numbers.top(); }.returns(new int(6));
-                expect(numbers.first()!!.value).should_be(5);
-                expect(numbers.top()!!.value).should_be(6);
-            };
-            test("an object of another kind fails in words, not as a failed cast") {
-                v := mock<vault>();
-                given { v.held(); }.returns(4);
-                expect(said_by() { v.held(); }).should_contain("is not what the function gives back");
-                coins := mock<shelf<coin>>();
-                given { coins.first(); }.returns(new coin());
-                expect(coins.first()!!.side()).should_be("heads");
-            };
-        };
-    };
+    // the class the compiler writes for mock<t>() answers through the same functions
+    tests "written_mocks" {
+        test "a whole number given back arrives whole, also one that may be null and a number object" {
+            v := mock<vault>();
+            given { v.next_id(); }.returns(9007199254740993);
+            given { v.maybe_id(); }.returns(9007199254740993);
+            given { v.total(); }.returns(9007199254740993);
+            expect(v.next_id() == 9007199254740993);
+            expect(v.maybe_id() == 9007199254740993);
+            expect(v.total().value == 9007199254740993);
+        }
+        test "a decimal stays a decimal" {
+            v := mock<vault>();
+            given { v.share(); }.returns(0.25);
+            given { v.half(); }.returns(0.5);
+            expect(v.share()).should_be(0.25);
+            expect(v.half().value).should_be(0.5);
+        }
+        test "nothing set up: 0, false, null, a number object that holds 0" {
+            v := mock<vault>();
+            expect(v.next_id()).should_be(0);
+            expect_false(v.open());
+            expect_true(v.maybe_id() == null);
+            expect_true(v.maybe_open() == null);
+            expect(v.total().value).should_be(0);
+        }
+        test "true and false, also one that may be null" {
+            v := mock<vault>();
+            given { v.open(); }.returns(true);
+            given { v.maybe_open(); }.returns(true);
+            expect_true(v.open());
+            expect_true(v.maybe_open() == true);
+        }
+        test "a text for true or false fails in words" {
+            v := mock<vault>();
+            given { v.open(); }.returns("yes");
+            expect(said_by() { v.open(); }).should_contain("true or false");
+        }
+        test "true and false as arguments are told apart, and the story says them as true and false" {
+            v := mock<vault>();
+            given { v.bolt(true); }.returns(true);
+            expect_true(v.bolt(true));
+            expect_false(v.bolt(false));
+            expect(v.mock_held().story()).should_be("bolt(true), bolt(false)");
+        }
+        test "a number for a function that gives the number object its class's type argument names" {
+            numbers := mock<shelf<int>>();
+            given { numbers.first(); }.returns(5);
+            given { numbers.top(); }.returns(new int(6));
+            expect(numbers.first()!!.value).should_be(5);
+            expect(numbers.top()!!.value).should_be(6);
+        }
+        test "an object of another kind fails in words, not as a failed cast" {
+            v := mock<vault>();
+            given { v.held(); }.returns(4);
+            expect(said_by() { v.held(); }).should_contain("is not what the function gives back");
+            coins := mock<shelf<coin>>();
+            given { coins.first(); }.returns(new coin());
+            expect(coins.first()!!.side()).should_be("heads");
+        }
+    }
 }

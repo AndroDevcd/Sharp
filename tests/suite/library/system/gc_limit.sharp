@@ -7,12 +7,10 @@ import ( std.testing, suite.helpers )
  * limit (`sharp -mem 64mb ...`), so they run in a process of their own:
  * suite.isolated.gc_limit (isolated/gc_limit.sharp). Here they are one test.
  */
-def gc_limit_tests() {
-    tests("gc_limit") {
-        test("the tests at the memory limit pass, in a process of their own") {
-            ran := run_isolated("gc_limit");
-            expect(ran.code).named("suite isolated gc_limit said:\n" + ran.said).should_be(0);
-            expect(ran.said).should_contain("RESULT PASS gc_limit");
-        };
-    };
+tests "suite.library.system.gc_limit" {
+    test "the tests at the memory limit pass, in a process of their own" {
+        ran := run_isolated("gc_limit");
+        expect(ran.code).named("isolated_gc_limit said:\n" + ran.said).should_be(0);
+        expect(ran.said).should_contain("RESULT PASS isolated_gc_limit (");
+    }
 }

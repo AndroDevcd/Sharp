@@ -52,59 +52,57 @@ class getter_only {
         get { return value; }
 }
 
-def properties_fixes_tests() {
-    tests("properties_fixes") {
-        // ---- bug 1: getter and setter on one field, -O
-        test("read through the getter") { expect(new both().value).should_be(5); };
-        test("assigned through the setter") {
-            b := new both();
-            b.value = 10;
-            expect(b.value).should_be(10);                  // before the fix, with -O: 5
-        };
+tests "suite.classes.properties_fixes" {
+    // ---- bug 1: getter and setter on one field, -O
+    test "read through the getter" { expect(new both().value).should_be(5); }
+    test "assigned through the setter" {
+        b := new both();
+        b.value = 10;
+        expect(b.value).should_be(10);                  // before the fix, with -O: 5
+    }
 
-        // ---- bugs 1 and 2: the same with counters
-        test("an assignment runs the setter once and not the getter") {
-            c := new both_counted();
-            c.value = 10;
-            expect(c.writes).named("the setter ran").should_be(1);
-            expect(c.reads).named("the getter ran").should_be(0);       // before the fix: 1
-            expect(c.value).named("the new value").should_be(10);
-        };
+    // ---- bugs 1 and 2: the same with counters
+    test "an assignment runs the setter once and not the getter" {
+        c := new both_counted();
+        c.value = 10;
+        expect(c.writes).named("the setter ran").should_be(1);
+        expect(c.reads).named("the getter ran").should_be(0);       // before the fix: 1
+        expect(c.value).named("the new value").should_be(10);
+    }
 
-        // ---- bug 3: ++ on a property
-        test("++ on a property") {
-            p := new both();
-            p.value++;
-            expect(p.value).should_be(6);                   // before the fix: 43 without -O, 5 with -O
-        };
+    // ---- bug 3: ++ on a property
+    test "++ on a property" {
+        p := new both();
+        p.value++;
+        expect(p.value).should_be(6);                   // before the fix: 43 without -O, 5 with -O
+    }
 
-        // ---- bug 4: += on a property (the compiler used to stop)
-        test("+= on a property") {
-            q := new both();
-            q.value += 5;
-            expect(q.value).should_be(10);
-        };
-        test("-- on a property") {
-            q := new both();
-            q.value = 10;
-            q.value--;
-            expect(q.value).should_be(9);
-        };
-        test("prefix -- on a property") {
-            q := new both();
-            q.value = 9;
-            --q.value;
-            expect(q.value).should_be(8);
-        };
-        test("+= reads once and writes once") {
-            counted := new both_counted();
-            counted.value += 1;
-            expect(counted.reads).named("reads").should_be(1);
-            expect(counted.writes).named("writes").should_be(1);
-        };
+    // ---- bug 4: += on a property (the compiler used to stop)
+    test "+= on a property" {
+        q := new both();
+        q.value += 5;
+        expect(q.value).should_be(10);
+    }
+    test "-- on a property" {
+        q := new both();
+        q.value = 10;
+        q.value--;
+        expect(q.value).should_be(9);
+    }
+    test "prefix -- on a property" {
+        q := new both();
+        q.value = 9;
+        --q.value;
+        expect(q.value).should_be(8);
+    }
+    test "+= reads once and writes once" {
+        counted := new both_counted();
+        counted.value += 1;
+        expect(counted.reads).named("reads").should_be(1);
+        expect(counted.writes).named("writes").should_be(1);
+    }
 
-        // ---- bug 5: assigning a getter-only field from outside: see
-        // properties_getter_only_assignment.sharp
+    // ---- bug 5: assigning a getter-only field from outside: see
+    // properties_getter_only_assignment.sharp
 
-    };
 }

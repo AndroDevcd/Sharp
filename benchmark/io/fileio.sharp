@@ -1,0 +1,70 @@
+mod main;
+
+import ( std.io, std.math, std.text )
+
+/**
+ * File I/O - writes a large text file and reads it back, again and again.
+ *
+ *      sharp fileio [megabytes] [rounds]          (default 16 and 10)
+ *
+ * The text is `megabytes` blocks of 1 MB; a block is 32768 lines of 32
+ * characters ("00000000,abcdefghijklmnopqrstuv\n" with the line's number).
+ * Each round writes the whole text to the file `fileio.txt` in the folder
+ * the program runs in, then reads the whole file back and checks its size.
+ * After the last round the text read back must equal the text written.
+ *
+ * Only whole-file writing and reading is used, because that is what every
+ * version of Sharp since 0.2.9 has, so every version does the same work.
+ *
+ * Measured: the writing and reading. Not measured: making the text, the
+ * last check and removing the file. The last line is `time: <seconds>`.
+ */
+
+def block() : string {
+    text := new string_builder();
+    for(i : decimal = 0; i < 32768; i++) {
+        digits := number_to_fixed(i, 0);
+        for(pad : decimal = digits.size(); pad < 8; pad++) { text += "0"; }
+        text += digits;
+        text += ",abcdefghijklmnopqrstuv\n";
+    }
+    return text.to_string()!!;
+}
+
+def main(args: string[]) {
+    megabytes : decimal = 16;
+    rounds : decimal = 10;
+    if(sizeof(args) > 0) { megabytes = args[0].to_int(); }
+    if(sizeof(args) > 1) { rounds = args[1].to_int(); }
+
+    one := block();
+    whole := new string_builder();
+    for(i : decimal = 0; i < megabytes; i++) { whole += one; }
+    text := whole.to_string()!!;
+
+    f := new file("fileio.txt");
+    back := "";
+    total : decimal = 0;
+
+    start : decimal = nano_time().value;
+    for(r : decimal = 0; r < rounds; r++) {
+        f.write_text(text);
+        back = f.read_text();
+        if(back.size() != text.size()) {
+            println("round " + number_to_fixed(r, 0) + ": read " + number_to_fixed(back.size(), 0)
+                    + " characters, wrote " + number_to_fixed(text.size(), 0));
+            exit(1);
+        }
+        total += back.size();
+    }
+    seconds : decimal = (nano_time().value - start) / 1000000000;
+
+    if(back != text) {
+        println("the text read back is not the text written");
+        exit(1);
+    }
+    f.remove();
+
+    println("rounds: " + number_to_fixed(rounds, 0) + ", bytes read: " + number_to_fixed(total, 0));
+    println("time: " + number_to_fixed(seconds, 3));
+}

@@ -35,9 +35,9 @@ class day_of_week {
     static const sunday : day_of_week = new day_of_week(7);
 
     /** ISO number of the day: 1 (Monday) .. 7 (Sunday) */
-    private number : decimal = 1;
+    private number : _int64 = 1;
 
-    private day_of_week(n: decimal) {
+    private day_of_week(n: _int64) {
         number = n;
     }
 
@@ -68,7 +68,7 @@ class day_of_week {
      */
     static def parse(text: string): day_of_week {
         r := new time_text_reader(text, "day of week");
-        index : decimal = r.accept_word(full_names);
+        index : _int64 = r.accept_word(full_names);
         if(index < 0) {
             index = r.accept_word(short_names);
         }

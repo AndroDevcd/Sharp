@@ -7,8 +7,7 @@ build_site.py  -  makes the Sharp website: a folder of plain files for GitHub Pa
 WHAT IT MAKES
 
     index.html  gui.html  projects.html  install.html   the pages written by hand: pages/*.html
-                                                        with the header and the footer put round them
-    benchmarks.html                                     doc/benchmarks.html as it is
+    testing.html  tools.html  debugger.html ...         with the header and the footer put round them
     std/index.html                                      the standard library: every module
     std/<module>.html                                   one page a module, READ FROM THE LIBRARY ITSELF
     std/search.js                                       every name, for the search box
@@ -41,8 +40,10 @@ LOGOS = {"logo-light.png": "logo-light.png", "logo-dark.png": "logo-dark.png"}
 
 # the top bar: address, words, and the pages that light it up besides its own
 NAV = [("index.html", "Home", ()), ("guide/index.html", "Guide", ("guide/", "projects.html")),
-       ("std/index.html", "Library", ("std/",)), ("gui.html", "GUI", ("gui-guide.html",)),
-       ("debugger.html", "Debugger", ("sdb.html",)), ("performance.html", "Performance", ("benchmarks.html",)),
+       ("std/index.html", "Library", ("std/",)), ("testing.html", "Testing", ()),
+       ("gui.html", "GUI", ("gui-guide.html",)),
+       # Tools: coverage, the profiler, the debugger (its own page and its guide) and the editor plugin
+       ("tools.html", "Tools", ("debugger.html", "sdb.html")),
        ("install.html", "Download", ())]
 
 # the guide: GETTING_STARTED.md, a page for each of its numbered parts ("## 4. A tour of the language")
@@ -61,10 +62,12 @@ HAND_WRITTEN = [
      "A Sharp project: a folder, a settings.json and one command to build it."),
     ("install.html", "Download - Sharp",
      "Download and install Sharp on Windows, Linux or a Raspberry Pi."),
+    ("testing.html", "Testing - Sharp",
+     "Testing in Sharp: tests, mocks of interfaces and classes, subject<t>(), stand-ins for the disk, the clock and the network."),
+    ("tools.html", "Tools - Sharp",
+     "The tools that come with Sharp: code coverage, a profiler, the debugger sdb and the CLion plugin."),
     ("debugger.html", "sdb, the debugger - Sharp",
      "sdb, the Sharp debugger: breakpoints, variables, threads and fibers in the terminal."),
-    ("performance.html", "Performance - Sharp",
-     "How fast Sharp is: the Benchmarks Game against other languages, and against Sharp in 2020."),
 ]
 
 
@@ -93,6 +96,10 @@ def newest(names):
 
 
 def branch():
+    # SITE_BRANCH names it when the site is made from a checkout that is on no branch (an older
+    # commit, so that the library pages stay those of the released version)
+    if os.environ.get("SITE_BRANCH"):
+        return os.environ["SITE_BRANCH"]
     try:
         found = subprocess.run(["git", "-C", ROOT, "rev-parse", "--abbrev-ref", "HEAD"],
                                capture_output=True, text=True).stdout.strip()
@@ -231,8 +238,10 @@ def guide_pages(facts):
         for other, name, _ in chapters:
             items.append('<li%s><a href="%s">%s</a></li>' % (' class="on"' if other == file else "", other, esc(name)))
         items.append('<li><a href="../projects.html">Projects</a></li>')
+        items.append('<li><a href="../testing.html">Testing</a></li>')
         items.append('<li><a href="../gui.html">GUI development</a></li>')
         items.append('<li><a href="../gui-guide.html">The GUI guide</a></li>')
+        items.append('<li><a href="../tools.html">Tools</a></li>')
         items.append('<li><a href="../debugger.html">Debugging with sdb</a></li>')
         pager = []
         if n > 0:
@@ -750,9 +759,6 @@ def main():
         shutil.copy(os.path.join(ROOT, "doc", source), os.path.join(out, name))
     for name in os.listdir(os.path.join(HERE, "brand")):                # the browser-tab icons
         shutil.copy(os.path.join(HERE, "brand", name), os.path.join(out, name))
-    # the chart is a page of its own (benchmark/game/chart.py makes it): on the site it gets a way back
-    write(os.path.join(out, "benchmarks.html"), read(os.path.join(ROOT, "doc", "benchmarks.html")).replace(
-        "<main>", '<main>\n  <p><a href="performance.html" style="color: var(--sharp); font-weight: 600; text-decoration: none">&larr; Performance</a></p>', 1))
 
     modules = read_library(library)
     modules = {name: m for name, m in modules.items() if m["types"] or m["functions"] or m["constants"]}

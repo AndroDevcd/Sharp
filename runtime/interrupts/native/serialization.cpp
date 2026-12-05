@@ -16,7 +16,8 @@
 //
 //      NOTHING       null
 //      SEEN          an object that was written before: its number
-//      NUMBERS       a number array (a string's characters, a decimal[] ...): the element type (1 byte),
+//      TEXT          a string: how many bytes, then its bytes
+//      NUMBERS       a number array (an _int8[], a decimal[] ...): the element type (1 byte),
 //                    how many, then the elements exactly as they lie in memory
 //      OBJECTS       an object[]: how many, then each element
 //      INSTANCE      a class instance: which class (its place in the list above), then each field in
@@ -38,7 +39,7 @@
 //
 // WHY IT IS FAST
 //
-//  - Number arrays, and so every string, are copied as one block (memcpy), not a byte at a time.
+//  - Strings and number arrays are copied as one block (memcpy), not a byte at a time.
 //  - "Was this object written before?" is asked of a table made for exactly that (seen_before): one
 //    multiplication and, nearly always, one look, into a table of 4 bytes an object.
 //  - A class is looked up in its list by its place among the program's classes, not searched for.
@@ -65,16 +66,16 @@
 #include <vector>
 
 namespace {
-    // what the first two bytes are. (The format before this one began with 0x3b.)
+    // what the first two bytes are
     constexpr unsigned char START = 0x3c;
-    constexpr unsigned char VERSION = 2;
-    constexpr unsigned char OLD_START = 0x3b;
+    constexpr unsigned char VERSION = 3;        // 3: a string is TEXT, one object (it was an instance of std#string around an _int8[])
     constexpr unsigned char END = 0x3d;
 
     // what an object is
     constexpr unsigned char NOTHING = 0x08;
     constexpr unsigned char SEEN = 0x0f;
     constexpr unsigned char NUMBERS = 0x3a;
+    constexpr unsigned char TEXT = 0x3e;
     constexpr unsigned char OBJECTS = 0x09;
     constexpr unsigned char INSTANCE = 0x1a;
     constexpr unsigned char INSTANCES = 0x1b;
@@ -273,34 +274,39 @@ namespace {
             return;
         }
 
-        if(o->type == type_class) {
-            if(o->staticObject) throw vm_exception("cannot serialize static objects");
-            sharp_class *klass = vm.classes + CLASS(o->info);
-            if(o->arrayFlag) {
+        if(o->is_statics()) throw vm_exception("cannot serialize static objects");
+        if(o->is_string()) {
+            put_byte(body, TEXT);
+            put_count(body, o->length());
+            put_bytes(body, o->elements<char>(), (Int) o->length());
+        }
+        else if(o->has_class()) {
+            sharp_class *klass = vm.classes + o->class_id();
+            if(o->is_array()) {
                 put_byte(body, INSTANCES);
                 put_count(body, place_of(klass));
-                put_count(body, o->size);
-                if(o->size > 0) writing.push_back({ o, 0, nullptr });
+                put_count(body, o->length());
+                if(o->length() > 0) writing.push_back({ o, 0, nullptr });
             } else {
                 // (the reader builds an instance from its class: both must mean the same number of fields)
-                if((Int) o->size != klass->instanceFields) {
+                if((Int) o->length() != klass->instanceFields) {
                     throw vm_exception("cannot serialize an instance of `" + klass->fullName + "`: it does not have the fields of its class");
                 }
                 put_byte(body, INSTANCE);
                 put_count(body, place_of(klass));
-                if(o->size > 0) writing.push_back({ o, 0, number_slots_of(o) });
+                if(o->length() > 0) writing.push_back({ o, 0, number_slots_of(o) });
             }
         }
-        else if(o->type == type_object) {
+        else if(o->is_object_array()) {
             put_byte(body, OBJECTS);
-            put_count(body, o->size);
-            if(o->size > 0) writing.push_back({ o, 0, nullptr });
+            put_count(body, o->length());
+            if(o->length() > 0) writing.push_back({ o, 0, nullptr });
         }
-        else if(o->type <= type_var && o->type != type_unused_8) {
+        else if(o->is_number_array() && o->element_type() != number_type::unused_8) {
             put_byte(body, NUMBERS);
-            put_byte(body, (unsigned char) o->type);
-            put_count(body, o->size);
-            put_bytes(body, o->data, (Int) o->size * element_size(o->type));
+            put_byte(body, (unsigned char) o->element_type());
+            put_count(body, o->length());
+            put_bytes(body, o->elements<char>(), (Int) o->data_bytes());
         }
         else {
             throw vm_exception("invalid type found while serializing object");
@@ -312,15 +318,15 @@ namespace {
         write_object(first);
         while(!writing.empty()) {
             write_step &step = writing.back();
-            if(step.next == step.o->size) {
+            if(step.next == step.o->length()) {
                 writing.pop_back();
                 continue;
             }
             uint32_t at = step.next++;
             if(step.numbers != nullptr && step.numbers[at]) {
-                put_bytes(body, &number_slot(step.o, at).i, 8);
+                put_bytes(body, &step.o->number_field(at).i, 8);
             } else {
-                write_object(step.o->node[at].o);       // (may add to `writing`: `step` is not used after it)
+                write_object(step.o->slots()[at].o);    // (may add to `writing`: `step` is not used after it)
             }
         }
     }
@@ -451,13 +457,28 @@ namespace {
                 throw vm_exception("invalid object reference found in deserialization buffer");
             }
             sharp_object *o = made[number];
-            if(kind != -1 && o->type != kind) {
+            // (a string is read as an _int8[] too: it may be what an _int8[] field held)
+            if(kind != -1 && type_of(o) != kind && !(o->is_string() && kind == type_int8)) {
                 throw vm_exception("invalid type found when processing deserialization buffer`");
             }
-            if(of != nullptr && !are_classes_related(vm.classes + CLASS(o->info), of)) {
+            if(of != nullptr && !are_classes_related(vm.classes + o->class_id(), of)) {
                 throw vm_exception("type mismatch when deserializing buffer, expected class `" + of->fullName + "`");
             }
             put_into(to, owner, o);
+        }
+        else if(what == TEXT) {
+            uint32_t size = get_count();
+            if(kind != -1 && kind != type_object && kind != type_class && kind != type_int8) {
+                throw vm_exception("invalid type found when processing deserialization buffer`");
+            }
+            if(of != nullptr && (vm.string_class == nullptr || !are_classes_related(vm.string_class, of))) {
+                throw vm_exception("type mismatch when deserializing buffer, expected class `" + of->fullName + "` but a string was found.");
+            }
+            need(size);                                         // (before anything is made: bytes that lie cannot ask for memory)
+            sharp_object *o = create_string(std::string_view((const char*) in.at + in.pos, size));
+            made.push_back(o);
+            put_into(to, owner, o);
+            in.pos += size;
         }
         else if(what == NUMBERS) {
             int type = get_byte();
@@ -476,7 +497,7 @@ namespace {
             sharp_object *o = create_object(size, (data_type) type);
             made.push_back(o);
             put_into(to, owner, o);
-            memcpy(o->data, in.at + in.pos, (size_t) bytes);
+            if(bytes > 0) memcpy(o->elements<char>(), in.at + in.pos, (size_t) bytes);
             in.pos += bytes;
         }
         else if(what == OBJECTS) {
@@ -539,13 +560,13 @@ namespace {
             if(step.instance) {
                 if(step.numbers != nullptr && step.numbers[at]) {
                     need(8);
-                    memcpy(&number_slot(step.o, at).i, in.at + in.pos, 8);
+                    memcpy(&step.o->number_field(at).i, in.at + in.pos, 8);
                     in.pos += 8;
                 } else {
-                    read_object(step.o->node + at, step.o, step.klass->fields[at].type->type, nullptr);
+                    read_object(step.o->field_slot(at), step.o, step.klass->fields[at].type->type, nullptr);
                 }
             } else {
-                read_object(step.o->node + at, step.o, -1, step.klass);
+                read_object(step.o->slot_at(at), step.o, -1, step.klass);
             }
         }
     }
@@ -553,7 +574,7 @@ namespace {
 
 void serialize(object *from, object *to) {
     try {
-        if(from->o != nullptr && GENERATION(from->o->info) == gc_perm) {
+        if(from->o != nullptr && from->o->is_permanent()) {
             throw vm_exception("cannot serialize static objects");
         }
 
@@ -568,8 +589,8 @@ void serialize(object *from, object *to) {
         // the head and the objects, one after the other, in the array that is handed back
         sharp_object *bytes = create_object(head.used + body.used, type_int8);
         copy_object(to, bytes);
-        memcpy(bytes->data, head.at, (size_t) head.used);
-        memcpy((char*) bytes->data + head.used, body.at, (size_t) body.used);
+        memcpy(bytes->elements<char>(), head.at, (size_t) head.used);
+        memcpy(bytes->elements<char>() + head.used, body.at, (size_t) body.used);
 
         give_back(body);
         give_back(head);
@@ -587,22 +608,18 @@ void serialize(object *from, object *to) {
 
 void deserialize(object *from, object *to) {
     try {
-        if(from->o == nullptr || from->o->type > type_var) {
+        if(from->o == nullptr || !from->o->holds_numbers()) {
             throw vm_exception("attempting to deserialize null or non-string object");
         }
         // the data to read is an array of bytes (what serialize() produces)
-        if(from->o->type != type_int8 && from->o->type != type_uint8) {
+        if(from->o->element_type() != number_type::int8 && from->o->element_type() != number_type::uint8) {
             throw vm_exception("deserialize: the data must be an _int8[]");
         }
-        in.at = (const unsigned char*) from->o->data;
-        in.size = from->o->size;
+        in.at = from->o->elements<unsigned char>();
+        in.size = from->o->length();
         in.pos = 0;
 
-        unsigned char start = get_byte();
-        if(start == OLD_START) {
-            throw vm_exception("this data was serialized by an older Sharp: its format is not read any more (serialize it again)");
-        }
-        if(start != START) {
+        if(get_byte() != START) {
             throw vm_exception("unexpected data found in deserialization buffer");
         }
         if(get_byte() != VERSION) {

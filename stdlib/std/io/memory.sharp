@@ -1,84 +1,133 @@
 mod std.io;
 
-
-def realloc(data: object[]?, size: _int32) {
+/*
+* resized(data, length): a NEW array of `length` elements, the first ones copied from `data`
+* (as many as fit) and the rest 0, 0.0 or null. `data` itself is not changed. One version per
+* kind of array; the array of a class comes back as object[] (`resized(items, 20) as T[]`).
+*
+*      items = resized(items, sizeof(items) * 2);     // room for twice as many
+*
+* An array never changes its length once it is made: growing one is making a longer one with
+* this and putting it where the old one was. `length` must be at least 1.
+*/
+def resized(data: object[], length: _int64) : object[] {
     asm {
         pushl [data]
-        ipushl [size]
-        int 0x23       // call realloc
+        ipushl [length]
+        int 0x75       // a new array of `length`, the old elements copied
+        popObj2
+        returnObj
+        ret 0
     }
+    return data; // not reached: the asm returns the new array
 }
 
-def realloc(data: decimal[]?, size: _int32) {
+def resized(data: decimal[], length: _int64) : decimal[] {
     asm {
         pushl [data]
-        ipushl [size]
-        int 0x23       // call realloc
+        ipushl [length]
+        int 0x75       // a new array of `length`, the old elements copied
+        popObj2
+        returnObj
+        ret 0
     }
+    return data; // not reached: the asm returns the new array
 }
 
-def realloc(data: _int8[]?, size: _int32) {
+def resized(data: _int8[], length: _int64) : _int8[] {
     asm {
         pushl [data]
-        ipushl [size]
-        int 0x23       // call realloc
+        ipushl [length]
+        int 0x75       // a new array of `length`, the old elements copied
+        popObj2
+        returnObj
+        ret 0
     }
+    return data; // not reached: the asm returns the new array
 }
 
-def realloc(data: _int16[]?, size: _int32) {
+def resized(data: _int16[], length: _int64) : _int16[] {
     asm {
         pushl [data]
-        ipushl [size]
-        int 0x23       // call realloc
+        ipushl [length]
+        int 0x75       // a new array of `length`, the old elements copied
+        popObj2
+        returnObj
+        ret 0
     }
+    return data; // not reached: the asm returns the new array
 }
 
-def realloc(data: _int32[]?, size: _int32) {
+def resized(data: _int32[], length: _int64) : _int32[] {
     asm {
         pushl [data]
-        ipushl [size]
-        int 0x23       // call realloc
+        ipushl [length]
+        int 0x75       // a new array of `length`, the old elements copied
+        popObj2
+        returnObj
+        ret 0
     }
+    return data; // not reached: the asm returns the new array
 }
 
-def realloc(data: _int64[]?, size: _int32) {
+def resized(data: _int64[], length: _int64) : _int64[] {
     asm {
         pushl [data]
-        ipushl [size]
-        int 0x23       // call realloc
+        ipushl [length]
+        int 0x75       // a new array of `length`, the old elements copied
+        popObj2
+        returnObj
+        ret 0
     }
+    return data; // not reached: the asm returns the new array
 }
 
-def realloc(data: _uint8[]?, size: _int32) {
+def resized(data: _uint8[], length: _int64) : _uint8[] {
     asm {
         pushl [data]
-        ipushl [size]
-        int 0x23       // call realloc
+        ipushl [length]
+        int 0x75       // a new array of `length`, the old elements copied
+        popObj2
+        returnObj
+        ret 0
     }
+    return data; // not reached: the asm returns the new array
 }
 
-def realloc(data: _uint16[]?, size: _int32) {
+def resized(data: _uint16[], length: _int64) : _uint16[] {
     asm {
         pushl [data]
-        ipushl [size]
-        int 0x23       // call realloc
+        ipushl [length]
+        int 0x75       // a new array of `length`, the old elements copied
+        popObj2
+        returnObj
+        ret 0
     }
+    return data; // not reached: the asm returns the new array
 }
 
-def realloc(data: _uint32[]?, size: _int32) {
+def resized(data: _uint32[], length: _int64) : _uint32[] {
     asm {
         pushl [data]
-        ipushl [size]
-        int 0x23       // call realloc
+        ipushl [length]
+        int 0x75       // a new array of `length`, the old elements copied
+        popObj2
+        returnObj
+        ret 0
     }
+    return data; // not reached: the asm returns the new array
 }
 
-def realloc(data: _uint64[]?, size: _int32) {
+def resized(data: _uint64[], length: _int64) : _uint64[] {
     asm {
         pushl [data]
-        ipushl [size]
-        int 0x23       // call realloc
+        ipushl [length]
+        int 0x75       // a new array of `length`, the old elements copied
+        popObj2
+        returnObj
+        ret 0
     }
+    return data; // not reached: the asm returns the new array
 }
 
 /*
@@ -339,12 +388,16 @@ def copy(src: _int64[], src_start: _int32, src_end: _int32) : _int64[]? {
 
 // ---- arrays of bool (the items are one byte each, like _uint8): what list<bool> needs
 
-def realloc(data: bool[]?, size: _int32) {
+def resized(data: bool[], length: _int64) : bool[] {
     asm {
         pushl [data]
-        ipushl [size]
-        int 0x23       // call realloc
+        ipushl [length]
+        int 0x75       // a new array of `length`, the old elements copied
+        popObj2
+        returnObj
+        ret 0
     }
+    return data; // not reached: the asm returns the new array
 }
 
 def copy(src: bool[], src_start: _int32, src_end: _int32) : bool[]? {

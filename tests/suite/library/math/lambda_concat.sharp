@@ -20,12 +20,10 @@ def run(action: (string)(), argument: string) {
     action(argument);
 }
 
-def lambda_concat_tests() {
-    tests("lambda_concat") {
-        test("literal + parameter assigned inside a lambda") {
-            note := new holder();
-            run({ s: string -> note.text = "left " + s; }, "side");     // the compiler crashed here
-            expect(note.text).should_be("left side");
-        };
-    };
+tests "suite.library.math.lambda_concat" {
+    test "literal + parameter assigned inside a lambda" {
+        note := new holder();
+        run({ s: string -> note.text = "left " + s; }, "side");     // the compiler crashed here
+        expect(note.text).should_be("left side");
+    }
 }

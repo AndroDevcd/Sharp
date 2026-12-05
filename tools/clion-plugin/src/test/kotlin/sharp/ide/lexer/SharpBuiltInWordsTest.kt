@@ -64,8 +64,6 @@ class SharpBuiltInWordsTest {
 
     @Test
     fun theTestingWordsAreMarkedWhenCalled() {
-        assertEquals("TESTING_WORD[tests]", kinds("tests(\"a\") { }").first())
-        assertEquals("TESTING_WORD[test]", kinds("test(\"a\") { }").first())
         assertEquals("TESTING_WORD[expect]", kinds("expect(x)").first())
         assertEquals("TESTING_WORD[given]", kinds("given { store.load(); }").first())
         assertEquals("TESTING_WORD[verify]", kinds("verify { store.save(1); }").first())
@@ -113,6 +111,34 @@ class SharpBuiltInWordsTest {
     fun externIsAKeywordOnlyInFrontOfALibrarysName() {
         assertEquals("CONTEXT_KEYWORD[extern]", kinds("extern \"sdl\" { }").first())
         assertEquals(listOf("IDENTIFIER[extern]", "OPERATOR[=]", "INTEGER[1]"), kinds("extern = 1"))
+    }
+
+    @Test
+    fun testsAndTestAreKeywordsOnlyInFrontOfAName() {
+        assertEquals(listOf("CONTEXT_KEYWORD[tests]", "STRING_TEXT[\"basket\"]", "LBRACE[{]", "RBRACE[}]"), kinds("tests \"basket\" { }"))
+        assertEquals("CONTEXT_KEYWORD[test]", kinds("test \"a new basket is empty\" { }").first())
+        assertEquals("CONTEXT_KEYWORD[test]", kinds("test \"adds \$n\" { }").first())
+        // a call of that name is a function of one's own, and so are these
+        assertEquals("IDENTIFIER[test]", kinds("test(\"a\") { }").first())
+        assertEquals("IDENTIFIER[tests]", kinds("tests := new list<string>()").first())
+        assertEquals(listOf("IDENTIFIER[options]", "DOT[.]", "IDENTIFIER[tests]"), kinds("options.tests"))
+        assertEquals("IDENTIFIER[test]", kinds("def test(index: int)")[1])
+        // the compiler reads tokens: the name may stand on the next line, or after a comment
+        assertEquals("CONTEXT_KEYWORD[tests]", kinds("tests\n    \"a\" { }").first())
+        assertEquals("CONTEXT_KEYWORD[test]", kinds("test /* the first */ \"a\" { }").first())
+        assertEquals("CONTEXT_KEYWORD[tests]", kinds("tests // the group\n\"a\" { }").first())
+        assertEquals("IDENTIFIER[tests]", kinds("tests\n;").first())
+    }
+
+    @Test
+    fun theSetUpWordsAreKeywordsInFrontOfABlock() {
+        assertEquals(listOf("CONTEXT_KEYWORD[before_each]", "LBRACE[{]", "IDENTIFIER[b]", "OPERATOR[=]", "INTEGER[1]", "SEMICOLON[;]", "RBRACE[}]"),
+            kinds("before_each { b = 1; }"))
+        assertEquals("CONTEXT_KEYWORD[before_all]", kinds("before_all\n{ }").first())
+        assertEquals("CONTEXT_KEYWORD[after_each]", kinds("after_each { }").first())
+        assertEquals("CONTEXT_KEYWORD[after_all]", kinds("after_all { }").first())
+        assertEquals("IDENTIFIER[before_each]", kinds("before_each(1)").first())
+        assertEquals("IDENTIFIER[after_all]", kinds("x.after_all { }")[2])
     }
 
     @Test

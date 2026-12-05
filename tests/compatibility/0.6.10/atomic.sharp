@@ -1,0 +1,29 @@
+mod main;
+
+import (
+    std.io
+)
+
+count := new atomic_int();              // a number several threads may change at once
+
+def count_up(args: object[]) : int {
+    for(i : decimal = 0; i < 1000; i++) {
+        count.increment();
+    }
+    return 0;
+}
+
+/**
+ * Two threads add to the same number. With a plain number some additions
+ * would be lost; an atomic_int makes each one whole, without a lock. (There
+ * are atomic_decimal and atomic_bool too, and atomic_ref<t> for an object.)
+ */
+def main() {
+    first := new thread("counter 1", count_up);
+    second := new thread("counter 2", count_up);
+    first.start();
+    second.start();
+    first.join();
+    second.join();
+    println("count = " + count.read());    // always 2000
+}

@@ -1,0 +1,67 @@
+mod main;
+
+/**
+ * fannkuch-redux - the Benchmarks Game, written for Sharp 0.2.9 (2020).  Every permutation of 1..n: flip the
+ * first k numbers, where k is the first number, until the first is 1. Prints
+ * a checksum of the flip counts and the most flips any permutation needed.
+ *
+ *      sharp fannkuchredux <n>
+ */
+
+def main(args: string[]) {
+    n : var = 7;
+    if(sizeof(args) > 0) { n = int.parse(args[0]); }
+
+    perm := new var[32];
+    perm1 := new var[32];
+    count := new var[32];
+    max_flips : var = 0;
+    checksum : var = 0;
+    permutations : var = 0;
+    r : var = n;
+
+    for(i : var = 0; i < n; i++) { perm1[i] = i; }
+
+    while(true) {
+        while(r != 1) {
+            count[r - 1] = r;
+            r--;
+        }
+
+        for(i : var = 0; i < n; i++) { perm[i] = perm1[i]; }
+        flips : var = 0;
+        k : var = perm[0];
+        while(k != 0) {
+            i : var = 0;
+            j : var = k;
+            while(i < j) {
+                t : var = perm[i];
+                perm[i] = perm[j];
+                perm[j] = t;
+                i++;
+                j--;
+            }
+            flips++;
+            k = perm[0];
+        }
+        if(flips > max_flips) { max_flips = flips; }
+        if(permutations % 2 == 0) { checksum += flips; }
+        else { checksum -= flips; }
+
+        // the next permutation
+        while(true) {
+            if(r == n) {
+                println("$checksum");
+                println("Pfannkuchen($n) = $max_flips");
+                return;
+            }
+            first : var = perm1[0];
+            for(i : var = 0; i < r; i++) { perm1[i] = perm1[i + 1]; }
+            perm1[r] = first;
+            count[r]--;
+            if(count[r] > 0) { break; }
+            r++;
+        }
+        permutations++;
+    }
+}

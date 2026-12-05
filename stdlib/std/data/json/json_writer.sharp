@@ -38,9 +38,9 @@ import ( std.io )
  * writer object can be used again and again. Not thread safe.
  */
 class json_writer {
-    private indent : decimal = 0;
-    private sort_keys : decimal = 0;
-    private ascii_only : decimal = 0;
+    private indent : _int64 = 0;
+    private sort_keys : bool = false;
+    private ascii_only : bool = false;
 
     /** `value` as compact JSON text. Throws json_exception for NaN or infinite numbers. */
     static def to_compact(value: json_value) : string {
@@ -64,7 +64,7 @@ class json_writer {
      * writer.
      * Throws illegal_argument_exception when spaces is negative.
      */
-    def set_indent(spaces: decimal) : json_writer {
+    def set_indent(spaces: _int64) : json_writer {
         if(spaces < 0) {
             throw new illegal_argument_exception("set_indent: the indent cannot be negative");
         }
@@ -74,13 +74,13 @@ class json_writer {
 
     /** write the members of objects sorted by name (true) or in the order they were added (false). Returns this writer. */
     def set_sort_keys(enabled: bool) : json_writer {
-        if(enabled) { sort_keys = 1; } else { sort_keys = 0; }
+        sort_keys = enabled;
         return self;
     }
 
     /** write characters outside ASCII as \uXXXX escapes (true) or as they are (false). Returns this writer. */
     def set_ascii_only(enabled: bool) : json_writer {
-        if(enabled) { ascii_only = 1; } else { ascii_only = 0; }
+        ascii_only = enabled;
         return self;
     }
 
@@ -108,12 +108,13 @@ class json_writer {
         /*
         * Instead of a function that calls itself for nested values, the
         * arrays and objects that are being written are kept in `open` (the
-        * innermost last). `next` holds for each of them how many of its
-        * entries are written already, and `orders` the order in which the
-        * members of an object are written (null for arrays).
+        * innermost last). `next[d]` holds for the container at depth d how
+        * many of its entries are written already (a plain array that grows
+        * with the depth, so no number is boxed), and `orders` the order in
+        * which the members of an object are written.
         */
         open := new list<json_value>();
-        next := new list<int>();
+        next := new _int64[16];
         orders := new list<json_member_order>();
 
         current : json_value? = value;
@@ -121,7 +122,7 @@ class json_writer {
             if(current != null) {
                 v := current!!;
                 current = null;
-                kind : decimal = v.kind();
+                kind : _int64 = v.kind();
                 if(kind == json_value.kind_null) {
                     buf.append("null");
                 } else if(kind == json_value.kind_bool) {
@@ -138,8 +139,16 @@ class json_writer {
                     if(kind == json_value.kind_array) { buf.append("[]"); } else { buf.append("{}"); }
                 } else {
                     if(kind == json_value.kind_array) { buf.append_char('['); } else { buf.append_char('{'); }
+                    depth : _int64 = open.size();
+                    if(depth == sizeof(next)) {
+                        grown := new _int64[depth * 2];
+                        for(d : _int64 = 0; d < depth; d++) {
+                            grown[d] = next[d];
+                        }
+                        next = grown;
+                    }
+                    next[depth] = 0;
                     open.add(v);
-                    next.add(new int(0));
                     orders.add(new json_member_order(v, kind == json_value.kind_object && sort_keys));
                 }
                 continue;
@@ -147,11 +156,11 @@ class json_writer {
 
             // continue with the innermost open container
             container := open.last();
-            done : decimal = next.last().value;
-            total : decimal = container.size();
+            innermost : _int64 = open.size() - 1;
+            done : _int64 = next[innermost];
+            total : _int64 = container.size();
             if(done >= total) {
                 open.pop_back();
-                next.pop_back();
                 orders.pop_back();
                 new_line(buf, open.size());
                 if(container.is_array()) { buf.append_char(']'); } else { buf.append_char('}'); }
@@ -162,9 +171,9 @@ class json_writer {
                 buf.append_char(',');
             }
             new_line(buf, open.size());
-            next.put(next.size() - 1, new int(done + 1));
+            next[innermost] = done + 1;
 
-            position : decimal = orders.last().position_of(done);
+            position : _int64 = orders.last().position_of(done);
             if(container.is_object()) {
                 write_string(buf, container.shared_key_at(position));
                 buf.append_char(':');
@@ -178,7 +187,7 @@ class json_writer {
     }
 
     /** in indented output: start a new line, indented for nesting depth `depth` */
-    private def new_line(buf: char_buffer, depth: decimal) {
+    private def new_line(buf: char_buffer, depth: _int64) {
         if(indent > 0) {
             buf.append_char('\n');
             buf.append_repeated(' ', depth * indent);
@@ -187,11 +196,11 @@ class json_writer {
 
     /** append `text` in double quotes with everything escaped that has to be */
     private def write_string(buf: char_buffer, text: string) {
-        n : decimal = sizeof(text.data);
+        n : _int64 = sizeof(text.data);
         buf.append_char('"');
-        i : decimal = 0;
+        i : _int64 = 0;
         while(i < n) {
-            ch : decimal = text.data[i] & 0xff;
+            ch : _int64 = text.data[i] & 0xff;
             if(ch == '"') {
                 buf.append_char(92);
                 buf.append_char('"');
@@ -219,17 +228,17 @@ class json_writer {
                 buf.append_char(ch);
             } else {
                 // decode one UTF-8 character: how many bytes follow the first one?
-                extra : decimal = 0;
-                code : decimal = ch;
+                extra : _int64 = 0;
+                code : _int64 = ch;
                 if(ch >= 0xF0 && ch < 0xF8) { extra = 3; code = ch & 0x07; }
                 else if(ch >= 0xE0) { extra = 2; code = ch & 0x0F; }
                 else if(ch >= 0xC0) { extra = 1; code = ch & 0x1F; }
 
-                valid : decimal = extra > 0 && i + extra < n;
-                for(k : decimal = 1; valid && k <= extra; k++) {
-                    following : decimal = text.data[i + k] & 0xff;
+                valid : bool = extra > 0 && i + extra < n;
+                for(k : _int64 = 1; valid && k <= extra; k++) {
+                    following : _int64 = text.data[i + k] & 0xff;
                     if(following < 0x80 || following > 0xBF) {
-                        valid = 0;
+                        valid = false;
                     } else {
                         code = code * 64 + (following & 0x3F);
                     }
@@ -256,7 +265,7 @@ class json_writer {
     }
 
     /** append a back slash, 'u' and the four hexadecimal digits of `code` */
-    private static def write_unicode_escape(buf: char_buffer, code: decimal) {
+    private static def write_unicode_escape(buf: char_buffer, code: _int64) {
         buf.append_char(92);
         buf.append_char('u');
         buf.append(io_strings.int_to_hex(code, 4));

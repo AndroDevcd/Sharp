@@ -22,6 +22,9 @@ parser only:
 - Not here at all: `with ... as`, `apply`, `native "group" { }` and `extern "library" { }`
   blocks, numbers that may be null (`_int64?`), and the built-in calls `mock<t>()`,
   `subject<t>()`, `provide<t>() { }`, `replaceable<t>() { }`.
+- Not here either: tests written as declarations, `tests "group" { }`, `test "name" { }` and
+  `before_each { }` & co (`tests_decl`, `test_decl`, `hook_decl`). The words are not keywords: the
+  rules are in `compiler/frontend/syntax/parser/parse_tests.sharp` and `parser_differences.md`.
 - `: self` and `bool` (in the notes under the keyword list) were added to this document later
   and are the Sharp-written parser's; the C++ parser has neither. `bool` belongs in the
   keyword list and among the native types.

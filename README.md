@@ -126,17 +126,14 @@ def welcome(mail: mailer, name: string) {
     mail.send(name, "Welcome, $name!");
 }
 
-def main() {
-    tests("signing_up") {
-        test("a new member gets exactly one welcome") {
-            mail := mock<mailer>();             // the compiler writes this class
+tests "signing_up" {
+    test "a new member gets exactly one welcome" {
+        mail := mock<mailer>();             // the compiler writes this class
 
-            welcome(mail, "ada");
+        welcome(mail, "ada");
 
-            verify { mail.send("ada", any_text()); }.once();
-        };
-    };
-    finish_tests();
+        verify { mail.send("ada", any_text()); }.once();
+    }
 }
 ```
 
@@ -146,6 +143,8 @@ signing_up
 
 all 1 tests passed
 ```
+
+Tests are declarations, not a program: `sharpc -tests app.sharp -o app_tests` builds them, and the compiler writes the start that runs them all. A build without `-tests` leaves them out.
 
 ### Test code that touches the outside world
 
@@ -171,35 +170,32 @@ def save_report() {
 }
 
 // ---- the test: the network, the clock and the disk are the test's
-def main() {
-    tests("report") {
-        test("the rate and the time are written down") {
-            net := test_network();                      // no request leaves the program
-            files := test_files();                      // every file lives in memory
-            test_time(1764547200000);                   // the time stands still
+tests "report" {
+    test "the rate and the time are written down" {
+        net := test_network();                      // no request leaves the program
+        files := test_files();                      // every file lives in memory
+        test_time(1764547200000);                   // the time stands still
 
-            net.server("https://api.rates.example").GET("/latest/{code}") {
-                note("asked for", it.request.path("code"));
-                answer := new rate();
-                answer.value = 1.08;
-                it.respond.json(answer);
-            };
-
-            save_report();                              // the program's own code, unchanged
-
-            expect(files.text("report.txt")).should_be("EUR 1.08 at 1764547200000");
-            expect(net.requests().size() == 1);
+        net.server("https://api.rates.example").GET("/latest/{code}") {
+            note("asked for", it.request.path("code"));
+            answer := new rate();
+            answer.value = 1.08;
+            it.respond.json(answer);
         };
 
-        test("no network: nothing is written") {
-            files := test_files();
-            test_network().offline();
+        save_report();                              // the program's own code, unchanged
 
-            expect_throws<http_exception>() { save_report(); };
-            expect(files.has("report.txt") == false);
-        };
-    };
-    finish_tests();
+        expect(files.text("report.txt")).should_be("EUR 1.08 at 1764547200000");
+        expect(net.requests().size() == 1);
+    }
+
+    test "no network: nothing is written" {
+        files := test_files();
+        test_network().offline();
+
+        expect_throws<http_exception>() { save_report(); };
+        expect(files.has("report.txt") == false);
+    }
 }
 ```
 
@@ -269,17 +265,14 @@ component app {
     factory { replaceable<clock>() { return system_clock(); } }
 }
 
-def main() {
-    tests("report") {
-        test("the title shows the time") {
-            fake := mock<clock>();
-            given { fake.now(); }.returns("09:30");
-            provide<clock>() { return fake; };      // every `inject clock` now gets the mock
+tests "report" {
+    test "the title shows the time" {
+        fake := mock<clock>();
+        given { fake.now(); }.returns("09:30");
+        provide<clock>() { return fake; };      // every `inject clock` now gets the mock
 
-            expect(report().title()).should_be("Sales at 09:30");
-        };
-    };
-    finish_tests();
+        expect(report().title()).should_be("Sales at 09:30");
+    }
 }
 ```
 
@@ -316,25 +309,22 @@ component app {
     factory { new mailer() }
 }
 
-def main() {
-    tests("checkout") {
-        test("a sale that is paid sends a receipt") {
-            desk := subject<checkout>();                    // gateway and mail are mocks
+tests "checkout" {
+    test "a sale that is paid sends a receipt" {
+        desk := subject<checkout>();                    // gateway and mail are mocks
 
-            given { desk.gateway.charge(30); }.returns(true);
+        given { desk.gateway.charge(30); }.returns(true);
 
-            expect_true(desk.sell("ada", 30));
-            verify { desk.mail.receipt("ada", 30); }.once();
-        };
+        expect_true(desk.sell("ada", 30));
+        verify { desk.mail.receipt("ada", 30); }.once();
+    }
 
-        test("a payment that fails sends nothing") {
-            desk := subject<checkout>();                    // charge(...) answers false until told otherwise
+    test "a payment that fails sends nothing" {
+        desk := subject<checkout>();                    // charge(...) answers false until told otherwise
 
-            expect_false(desk.sell("ada", 30));
-            verify { desk.mail.receipt("ada", 30); }.never();
-        };
-    };
-    finish_tests();
+        expect_false(desk.sell("ada", 30));
+        verify { desk.mail.receipt("ada", 30); }.never();
+    }
 }
 ```
 
@@ -503,11 +493,11 @@ Six programs of the [Benchmarks Game](benchmark/game), written the same plain si
 | C (gcc) | 1.3× |
 | Go | 1.3× |
 | JavaScript (Node) | 1.4× |
-| **Sharp `-O`** | **2.2×** |
+| **Sharp `-O`** | **1.8×** |
 | Lua (LuaJIT) | 2.3× |
 | Python (PyPy) | 2.6× |
 | C# (Mono) | 2.7× |
-| **Sharp** | **3.9×** |
+| **Sharp** | **3.4×** |
 | Lua | 15× |
 | PHP | 17× |
 

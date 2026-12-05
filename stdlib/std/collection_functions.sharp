@@ -383,8 +383,8 @@ def list<T>.contains_all(others: loopable<T>) : bool {
     mine := get_elements();
     theirs := others.get_elements();
     for(i : _int64 = 0; i < sizeof(theirs); i++) {
-        found : decimal = 0;
-        for(j : _int64 = 0; j < sizeof(mine); j++) { if(mine[j] == theirs[i]) { found = 1; break; } }
+        found : bool = false;
+        for(j : _int64 = 0; j < sizeof(mine); j++) { if(mine[j] == theirs[i]) { found = true; break; } }
         if(!found) { return false; }
     }
     return true;
@@ -543,26 +543,26 @@ def list<T>.sorted_with(compare: (T, T)(decimal)) : list<T> {
 
 /** the elements by the number the block gives, smallest first */
 def list<T>.sorted_by(number: (T)(decimal)) : list<T> {
-    return ordered_by_number(number, 0);
+    return ordered_by_number(number, false);
 }
 
 /** the elements by the number the block gives, largest first */
 def list<T>.sorted_by_descending(number: (T)(decimal)) : list<T> {
-    return ordered_by_number(number, 1);
+    return ordered_by_number(number, true);
 }
 
 /** the elements by the text the block gives, in the order of a dictionary ("a" before "b") */
 def list<T>.sorted_by_text(text: (T)(string)) : list<T> {
-    return ordered_by_text(text, 0);
+    return ordered_by_text(text, false);
 }
 
 /** the elements by the text the block gives, from the end of the dictionary */
 def list<T>.sorted_by_text_descending(text: (T)(string)) : list<T> {
-    return ordered_by_text(text, 1);
+    return ordered_by_text(text, true);
 }
 
 /** (the work of sorted_by: the block is asked once for each element, then the positions are put in the order of the numbers) */
-def list<T>.ordered_by_number(number: (T)(decimal), backwards: decimal) : list<T> {
+def list<T>.ordered_by_number(number: (T)(decimal), backwards: bool) : list<T> {
     items := get_elements();
     count : _int64 = sizeof(items);
     made := new list<T>();
@@ -577,7 +577,7 @@ def list<T>.ordered_by_number(number: (T)(decimal), backwards: decimal) : list<T
 }
 
 /** (the work of sorted_by_text: the block is asked once for each element, then the positions are sorted by their texts) */
-def list<T>.ordered_by_text(text: (T)(string), backwards: decimal) : list<T> {
+def list<T>.ordered_by_text(text: (T)(string), backwards: bool) : list<T> {
     items := get_elements();
     count : _int64 = sizeof(items);
     made := new list<T>();

@@ -24,33 +24,31 @@ import ( std.testing )
 
 class holder { def text() : string { return "b"; } }
 
-def list_index_assignment_tests() {
-    tests("list_index_assignment") {
-        test("a variable assigned through list[i]") {
-            names := new list<string>();
-            names.add("a");
-            s : string = "c";
-            names[0] = s;
-            expect(names.at(0)).should_be("c");
-        };
+tests "suite.arrays.list_index_assignment" {
+    test "a variable assigned through list[i]" {
+        names := new list<string>();
+        names.add("a");
+        s : string = "c";
+        names[0] = s;
+        expect(names.at(0)).should_be("c");
+    }
 
-        test("a call result assigned through list[i]") {
-            names := new list<string>();
-            names.add("c");
-            h := new holder();
-            names[0] = h.text();
-            expect(names.at(0)).should_be("b");
-        };
+    test "a call result assigned through list[i]" {
+        names := new list<string>();
+        names.add("c");
+        h := new holder();
+        names[0] = h.text();
+        expect(names.at(0)).should_be("b");
+    }
 
-        // the object that was in the list is not touched: the list got another one
-        test("list[i] = literal puts a new value in the list and leaves the old object unchanged") {
-            first := new string("first");
-            words := new list<string>();
-            words.add(first);
-            words[0] = "second";
-            expect(words.at(0)).named("the list holds the new value").should_be("second");
-            expect(first).named("the old object").should_be("first");
-        };
+    // the object that was in the list is not touched: the list got another one
+    test "list[i] = literal puts a new value in the list and leaves the old object unchanged" {
+        first := new string("first");
+        words := new list<string>();
+        words.add(first);
+        words[0] = "second";
+        expect(words.at(0)).named("the list holds the new value").should_be("second");
+        expect(first).named("the old object").should_be("first");
+    }
 
-    };
 }

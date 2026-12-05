@@ -44,6 +44,7 @@ object IndexLoader {
             run = manifest.run, level = manifest.level, files = manifest.files, types = types,
             modules = declarations.modules, classesById = declarations.classes,
             declarations = declarations.byIdentity, bodies = bodies, definitions = declarations.definitions,
+            tests = declarations.tests,
         )
     }
 
@@ -73,6 +74,7 @@ object IndexLoader {
         val classes: Map<String, ClassInfo>,
         val byIdentity: Map<Pair<Int, Int>, Declaration>,
         val definitions: List<DefinitionInfo>,
+        val tests: List<TestPlaceInfo>,
     )
 
     /** The state of one reading of declarations.json: the maps being filled and the table to look types up in. */
@@ -111,7 +113,13 @@ object IndexLoader {
                 name = d.get("name")?.takeIf { c -> c.isJsonPrimitive }?.asString,
             )
         }
-        return Declared(modules, reading.classes, reading.byIdentity, definitions)
+        // (the groups and tests written as declarations, by their full names)
+        val tests = array(root, "tests").mapNotNull {
+            val t = it.asJsonObject
+            val name = t.get("name")?.takeIf { n -> n.isJsonPrimitive }?.asString ?: return@mapNotNull null
+            TestPlaceInfo(name, t.get("kind")?.asString ?: "group", t.get("file")?.asInt ?: -1, place(t.get("at")))
+        }
+        return Declared(modules, reading.classes, reading.byIdentity, definitions, tests)
     }
 
     private fun readClass(c: JsonObject, owner: ClassInfo?, module: String, defaultFile: Int, r: Reading): ClassInfo {

@@ -107,78 +107,76 @@ class holder {
 seen_on_fiber := new box();
 fiber_done := new box();
 
-def lambdas_capture_per_call_tests() {
-    tests("lambdas_capture_per_call") {
-        // 1. recursion
-        test("the lambda of each recursion level kept its own variable") {
-            made := new ()(decimal)[4];
-            collect(3, made);
-            for(i : decimal = 0; i < 4; i++) {
-                expect(made[i]()).named("level " + i).should_be(i + 100);
-            }
-        };
+tests "suite.functions.lambdas_capture_per_call" {
+    // 1. recursion
+    test "the lambda of each recursion level kept its own variable" {
+        made := new ()(decimal)[4];
+        collect(3, made);
+        for(i : decimal = 0; i < 4; i++) {
+            expect(made[i]()).named("level " + i).should_be(i + 100);
+        }
+    }
 
-        test("lambdas at every level of a recursion add up") {
-            total := new box();
-            sum_down(4, total);
-            expect(total.value).should_be(10);
-        };
+    test "lambdas at every level of a recursion add up" {
+        total := new box();
+        sum_down(4, total);
+        expect(total.value).should_be(10);
+    }
 
-        // 2. outliving the call, two independent closures
-        test("two adders made by the same function count on their own") {
-            a := make_adder(10);
-            b := make_adder(1000);
-            a(1);
-            b(1);
-            expect(a(1)).named("first adder").should_be(12);
-            expect(b(1)).named("second adder").should_be(1002);
-        };
+    // 2. outliving the call, two independent closures
+    test "two adders made by the same function count on their own" {
+        a := make_adder(10);
+        b := make_adder(1000);
+        a(1);
+        b(1);
+        expect(a(1)).named("first adder").should_be(12);
+        expect(b(1)).named("second adder").should_be(1002);
+    }
 
-        // 3. a lambda inside a lambda
-        test("an inner lambda reaches two functions out") {
-            result := new box();
-            expect(nested(result)).should_be(25);
-        };
+    // 3. a lambda inside a lambda
+    test "an inner lambda reaches two functions out" {
+        result := new box();
+        expect(nested(result)).should_be(25);
+    }
 
-        // 4. self
-        test("self captured by a lambda") {
-            c := new counter();
-            c.bump_through_lambda();
-            c.bump_through_lambda();
-            read := c.reader();
-            expect(read()).should_be(2);
-        };
+    // 4. self
+    test "self captured by a lambda" {
+        c := new counter();
+        c.bump_through_lambda();
+        c.bump_through_lambda();
+        read := c.reader();
+        expect(read()).should_be(2);
+    }
 
-        // 5. function values behave like objects
-        test("a named function stored in a field") {
-            h := new holder();
-            h.action = twice;
-            expect(h.action(21)).should_be(42);
-        };
-        test("a named function passed as an argument") { expect(use(twice, 4)).should_be(8); };
+    // 5. function values behave like objects
+    test "a named function stored in a field" {
+        h := new holder();
+        h.action = twice;
+        expect(h.action(21)).should_be(42);
+    }
+    test "a named function passed as an argument" { expect(use(twice, 4)).should_be(8); }
 
-        test("function values in an array") {
-            steps := new (decimal)(decimal)[2];
-            steps[0] = twice;
-            steps[1] = { x: decimal -> (decimal) return x + 1; };
-            expect(steps[1](steps[0](5))).should_be(11);
-        };
+    test "function values in an array" {
+        steps := new (decimal)(decimal)[2];
+        steps[0] = twice;
+        steps[1] = { x: decimal -> (decimal) return x + 1; };
+        expect(steps[1](steps[0](5))).should_be(11);
+    }
 
-        // 6. a closure run on another fiber
-        test("a captured local on another fiber") {
-            seen_on_fiber.value = 0;
-            fiber_done.value = 0;
-            carried := new box();
-            carried.value = 9;
-            slice({ fiber_args: object[] -> (int)
-                seen_on_fiber.value = carried.value;
-                fiber_done.value = 1;
-                return 0;
-            });
-            for(i : decimal = 0; i < 200 && fiber_done.value == 0; i++) {
-                delay(5);
-            }
-            expect(seen_on_fiber.value).should_be(9);
-        };
-    };
+    // 6. a closure run on another fiber
+    test "a captured local on another fiber" {
+        seen_on_fiber.value = 0;
+        fiber_done.value = 0;
+        carried := new box();
+        carried.value = 9;
+        slice({ fiber_args: object[] -> (int)
+            seen_on_fiber.value = carried.value;
+            fiber_done.value = 1;
+            return 0;
+        });
+        for(i : decimal = 0; i < 200 && fiber_done.value == 0; i++) {
+            delay(5);
+        }
+        expect(seen_on_fiber.value).should_be(9);
+    }
 }

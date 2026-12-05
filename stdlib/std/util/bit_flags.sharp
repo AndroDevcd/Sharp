@@ -6,9 +6,9 @@ mod std.util;
  * A small set of on/off options packed into one number, one bit per option.
  * Define the options as powers of two and combine them with add():
  *
- *     const READ : decimal = 1;       // bit_flags.flag(0)
- *     const WRITE : decimal = 2;      // bit_flags.flag(1)
- *     const EXECUTE : decimal = 4;    // bit_flags.flag(2)
+ *     const READ : _int64 = 1;        // bit_flags.flag(0)
+ *     const WRITE : _int64 = 2;       // bit_flags.flag(1)
+ *     const EXECUTE : _int64 = 4;     // bit_flags.flag(2)
  *
  *     access := new bit_flags(READ);
  *     access.add(WRITE);
@@ -24,11 +24,11 @@ mod std.util;
  * calls can be chained).
  *
  * Every method throws illegal_argument_exception for a mask that is
- * negative, fractional or above 4294967295.
+ * negative or above 4294967295.
  */
 class bit_flags {
     /** all flags that are currently set, as one number (read only; use add / remove / assign) */
-    value : decimal = 0;
+    value : _int64 = 0;
         private set v -> { value = v; }
 
     /** no flag set */
@@ -36,13 +36,13 @@ class bit_flags {
     }
 
     /** the flags of `mask` set */
-    bit_flags(mask: decimal) {
+    bit_flags(mask: _int64) {
         check(mask);
         value = mask;
     }
 
-    private static def check(mask: decimal) {
-        if(mask < 0 || mask > 4294967295 || mask != (mask as _int64))
+    private static def check(mask: _int64) {
+        if(mask < 0 || mask > 4294967295)
             throw new illegal_argument_exception("bit_flags: a mask must be a whole number in 0 .. 4294967295");
     }
 
@@ -51,40 +51,36 @@ class bit_flags {
      * flag(0) == 1, flag(1) == 2, flag(5) == 32.
      * Throws illegal_argument_exception for any other position.
      */
-    static def flag(position: decimal): decimal {
-        if(position < 0 || position > 31 || position != (position as _int64))
+    static def flag(position: _int64): _int64 {
+        if(position < 0 || position > 31)
             throw new illegal_argument_exception("bit_flags: a flag position must be in 0 .. 31");
-
-        result : decimal = 1;
-        for(i : decimal = 0; i < position; i++) {
-            result = result * 2;
-        }
-        return result;
+        one : _int64 = 1;
+        return one << position;
     }
 
     /** switch on every flag of `mask`; flags that are already on stay on */
-    def add(mask: decimal): bit_flags {
+    def add(mask: _int64): bit_flags {
         check(mask);
         value = value | mask;
         return self;
     }
 
     /** switch off every flag of `mask`; flags that are already off stay off */
-    def remove(mask: decimal): bit_flags {
+    def remove(mask: _int64): bit_flags {
         check(mask);
         value = value - (value & mask);
         return self;
     }
 
     /** flip every flag of `mask`: on becomes off, off becomes on */
-    def toggle(mask: decimal): bit_flags {
+    def toggle(mask: _int64): bit_flags {
         check(mask);
         value = value ^ mask;
         return self;
     }
 
     /** switch the flags of `mask` on (enabled true) or off (enabled false) */
-    def assign(mask: decimal, enabled: bool): bit_flags {
+    def assign(mask: _int64, enabled: bool): bit_flags {
         if(enabled) return add(mask);
         return remove(mask);
     }
@@ -96,19 +92,19 @@ class bit_flags {
     }
 
     /** true when ALL flags of `mask` are on (true for the empty mask 0) */
-    def has(mask: decimal): bool {
+    def has(mask: _int64): bool {
         check(mask);
         return (value & mask) == mask;
     }
 
     /** true when AT LEAST ONE flag of `mask` is on (false for the empty mask 0) */
-    def has_any(mask: decimal): bool {
+    def has_any(mask: _int64): bool {
         check(mask);
         return (value & mask) != 0;
     }
 
     /** true when NO flag of `mask` is on */
-    def has_none(mask: decimal): bool {
+    def has_none(mask: _int64): bool {
         check(mask);
         return (value & mask) == 0;
     }
@@ -119,9 +115,9 @@ class bit_flags {
     }
 
     /** how many flags are on */
-    def count(): decimal {
-        remaining : decimal = value;
-        total : decimal = 0;
+    def count(): _int64 {
+        remaining : _int64 = value;
+        total : _int64 = 0;
         while(remaining > 0) {
             total += remaining & 1;
             remaining = remaining >> 1;
@@ -161,8 +157,8 @@ class bit_flags {
     override def to_string(): string? {
         if(value == 0) return "0";
 
-        length : decimal = 0;
-        remaining : decimal = value;
+        length : _int64 = 0;
+        remaining : _int64 = value;
         while(remaining > 0) {
             remaining = remaining >> 1;
             length++;
@@ -170,7 +166,7 @@ class bit_flags {
 
         text := new _int8[length];
         remaining = value;
-        for(i : decimal = length - 1; i >= 0; i--) {
+        for(i : _int64 = length - 1; i >= 0; i--) {
             text[i] = '0' + (remaining & 1);
             remaining = remaining >> 1;
         }
@@ -178,7 +174,7 @@ class bit_flags {
     }
 
     /** the hash code is the mask itself (equal sets have equal hashes) */
-    override def hash(): int {
+    override def hash_code() : _int64 {
         return value % 2147483647;
     }
 }

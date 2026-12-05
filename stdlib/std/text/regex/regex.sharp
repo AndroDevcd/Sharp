@@ -211,12 +211,12 @@ class regex {
     private def new_node(kind: decimal, a: decimal, b: decimal, c: decimal, d: decimal): decimal {
         if(nodes >= sizeof(node_kind)) {
             bigger : decimal = sizeof(node_kind) * 2;
-            realloc(node_kind!!, bigger);
-            realloc(node_a!!, bigger);
-            realloc(node_b!!, bigger);
-            realloc(node_c!!, bigger);
-            realloc(node_d!!, bigger);
-            realloc(node_next!!, bigger);
+            node_kind = resized(node_kind!!, bigger);
+            node_a = resized(node_a!!, bigger);
+            node_b = resized(node_b!!, bigger);
+            node_c = resized(node_c!!, bigger);
+            node_d = resized(node_d!!, bigger);
+            node_next = resized(node_next!!, bigger);
         }
         node_kind[nodes] = kind;
         node_a[nodes] = a;
@@ -414,7 +414,7 @@ class regex {
         if(sets == null) {
             sets = new decimal[needed];
         } else {
-            realloc(sets!!, needed);           // (new entries are 0)
+            sets = resized(sets!!, needed);           // (new entries are 0)
         }
         set_count++;
         return set_count - 1;
@@ -529,9 +529,9 @@ class regex {
             throw new parse_exception("regex \"" + source + "\": the pattern is too large (repeat counts multiply)");
         if(prog_len >= sizeof(ops)) {
             bigger : decimal = sizeof(ops) * 2;
-            realloc(ops!!, bigger);
-            realloc(arg_a!!, bigger);
-            realloc(arg_b!!, bigger);
+            ops = resized(ops!!, bigger);
+            arg_a = resized(arg_a!!, bigger);
+            arg_b = resized(arg_b!!, bigger);
         }
         ops[prog_len] = op;
         arg_a[prog_len] = a;
@@ -656,9 +656,9 @@ class regex {
     private def push(kind: decimal, a: decimal, b: decimal) {
         if(stack_top >= sizeof(stack_kind)) {
             bigger : decimal = sizeof(stack_kind) * 2;
-            realloc(stack_kind!!, bigger);
-            realloc(stack_a!!, bigger);
-            realloc(stack_b!!, bigger);
+            stack_kind = resized(stack_kind!!, bigger);
+            stack_a = resized(stack_a!!, bigger);
+            stack_b = resized(stack_b!!, bigger);
         }
         stack_kind[stack_top] = kind;
         stack_a[stack_top] = a;

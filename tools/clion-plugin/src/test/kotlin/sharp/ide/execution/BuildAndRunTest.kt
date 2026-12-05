@@ -322,12 +322,45 @@ class BuildAndRunTest {
         assertTrue(!program.scriptText.contains("-tests") && program.scriptText.contains("\\build\\outputs\\shop\""))
         assertTrue(ProgramFiles.normalise(program.runFolder.toString()).endsWith("/shop/build/.sharp-run"))
 
-        // what cannot work says why: an older Sharp, no tests folder, a folder that is no project
+        // a Sharp too old for the tests says what it takes
         assertTrue(messageOf { SharpRunState.plan(fakeToolchain(), folder, base.path, emptyList(), "", emptyList(), emptyList(), "", false, false, true, tests = true) }.contains("need Sharp 0.5.7"))
-        File(base, "shop/tests").deleteRecursively()
-        assertTrue(messageOf { SharpRunState.plan(toolchain, folder, base.path, emptyList(), "", emptyList(), emptyList(), "", false, false, true, tests = true) }.contains("has no tests"))
-        touch(base, "plain/main.sharp", "mod main;\n")
-        assertTrue(messageOf { SharpRunState.plan(toolchain, File(base, "plain").path, base.path, emptyList(), "", emptyList(), emptyList(), "", false, false, true, tests = true) }.contains("not a Sharp project"))
+    }
+
+    /**
+     * Tests are declarations: they may stand in any file, so a project needs no tests folder to have
+     * tests, and a plain folder of files is a tests build too (`-tests` in file mode).
+     */
+    @Test
+    fun withTestDeclarationsAProjectNeedsNoTestsFolderAndAPlainFolderBuildsItsTestsFromItsFiles() {
+        val base = temp.newFolder("declared")
+        touch(base, "shop/settings.json", "{ \"name\": \"shop\", \"output\": \"shop\" }")
+        touch(base, "shop/src/main.sharp", "mod main;\ntests \"shop\" { test \"opens\" { } }\n")
+        touch(base, "plain/sums.sharp", "mod sums;\ntest \"one and one\" { }\n")
+        val home = temp.newFolder("development install")
+        touch(home, "bin/sharp.exe")
+        touch(home, "lib/std/list.sharp")
+        touch(home, "compiler/sharpc-v0.6.1-dev")
+        val toolchain = SharpToolchains.at(home.path)!!
+
+        val project = SharpRunState.plan(toolchain, File(base, "shop").path, base.path, emptyList(), "", emptyList(), emptyList(), "", false, false, true, tests = true)
+        assertTrue(project.scriptText, project.scriptText.contains(" -tests > "))
+        assertTrue(project.scriptText, project.scriptText.contains("\\build\\outputs\\shop_tests\""))
+
+        val plain = SharpRunState.plan(toolchain, File(base, "plain").path, base.path, listOf("tests", "build"), "", emptyList(), emptyList(), "", false, false, true, tests = true)
+        assertTrue(plain.scriptText, plain.scriptText.contains(" -tests"))
+        assertTrue(plain.scriptText, plain.scriptText.contains("\\build\\plain_tests\""))
+        assertTrue("a build of its own", ProgramFiles.normalise(plain.runFolder.toString()).endsWith("/plain/build/.sharp-run/tests"))
+        // the program of the plain folder is as before
+        val program = SharpRunState.plan(toolchain, File(base, "plain").path, base.path, listOf("tests", "build"), "", emptyList(), emptyList(), "", false, false, true)
+        assertTrue(program.scriptText, !program.scriptText.contains("-tests") && program.scriptText.contains("\\build\\plain\""))
+
+        // a plain folder's tests folder is part of its TESTS build (the plugin's list leaves `tests` out
+        // of the program only) - the file whose arrow was clicked is in the build it starts
+        touch(base, "plain/tests/more.sharp", "mod more;\ntests \"more\" { }\n")
+        val withFolder = SharpRunState.plan(toolchain, File(base, "plain").path, base.path, listOf("tests", "build"), "", emptyList(), emptyList(), "", false, false, true, tests = true)
+        assertTrue(withFolder.files.toString(), withFolder.files.any { it.endsWith("/plain/tests/more.sharp") })
+        val programAgain = SharpRunState.plan(toolchain, File(base, "plain").path, base.path, listOf("tests", "build"), "", emptyList(), emptyList(), "", false, false, true)
+        assertTrue(programAgain.files.toString(), programAgain.files.none { it.endsWith("/plain/tests/more.sharp") })
     }
 
     @Test

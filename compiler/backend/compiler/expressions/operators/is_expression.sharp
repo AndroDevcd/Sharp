@@ -60,6 +60,17 @@ def analyse_is(context: analysis_context, node: _int64) : bound_expression {
     types : type_table = context.session.types;
     if(value_node < 0 || type_node < 0) { return new bound_error(context.unit, node, types.error_type); }
 
+    // `t is type` with `t` a type parameter: known in each instance (type_parameter_tests.sharp)
+    decided : _int64 = type_parameter_test(context, node);
+    if(decided == TYPE_TEST_HOLDS || decided == TYPE_TEST_FAILS) {
+        return new bound_literal(context.unit, node, types.bool_type, integer_constant(decided), LIT_BOOL);
+    }
+    if(decided == TYPE_TEST_UNKNOWN) {
+        // (a generic class nothing uses: a `bool` that is no constant, so nothing is taken as decided)
+        return new bound_is(context.unit, node, new bound_error(context.unit, value_node, types.error_type),
+                            resolve_type_at(context, type_node), types.bool_type);
+    }
+
     value := analyse_value(context, value_node, null);
     tested := resolve_type_at(context, type_node);
     result := new bound_is(context.unit, node, value, tested, types.bool_type);

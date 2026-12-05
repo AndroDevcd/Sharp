@@ -114,6 +114,39 @@ def inbox(count: _int64) {
 }
 ```
 
+A `lazy_row` is the same list sideways:
+
+```javascript
+def photo_strip(count: _int64) {
+    lazy_row(modifier().fill_width().height(120).tag("photos")) {
+        items(count) { i: _int64 ->
+            text("photo " + i, modifier().tag("photo_" + i).width(160));
+        };
+    };
+}
+```
+
+The program can move a list too. Make a `scroll_state()`, give it to the list, then ask for a row:
+
+```javascript
+class jump_list base composable {
+    where := scroll_state();
+
+    override def build() : element {
+        return column(modifier().fill()) {
+            button("To row 500", modifier().tag("jump")) { where.scroll_to(500); };
+            lazy_column(where, modifier().fill().tag("rows")) {
+                items(1000) { i: _int64 ->
+                    text("row " + i, modifier().tag("row_" + i).height(40));
+                };
+            };
+        };
+    }
+}
+```
+
+`where.animate_scroll_to(500)` glides there.
+
 ## The modifier
 
 Every widget takes a modifier, and the modifier is the one place a widget's box is changed. The
@@ -492,144 +525,152 @@ import (
     std.guikit.testing
 )
 
-def main(args: string[]) {
-    tests("gui_guide_screens") {
-        ui_test("the counter counts") {
-            set_content(counter());
-            on_tag("total").should_say("Count: 0");
-            on_tag("more").click().click();
-            on_tag("less").click();
-            on_tag("total").should_say("Count: 1");
-        };
+tests "gui_guide_screens" {
+    test "the counter counts" {
+        set_content(counter());
+        on_tag("total").should_say("Count: 0");
+        on_tag("more").click().click();
+        on_tag("less").click();
+        on_tag("total").should_say("Count: 1");
+    }
 
-        ui_test("widgets written right in the test") {
-            set_content {
-                column {
-                    profile_row("Ann", "Designer");
-                    price_tag("12.50");
-                    theme_buttons();
-                };
+    test "widgets written right in the test" {
+        set_content {
+            column {
+                profile_row("Ann", "Designer");
+                price_tag("12.50");
+                theme_buttons();
             };
-            on_tag("profile").on_text("Ann").should_be_shown();
-            on_tag("profile").on_kind<button>().should_say("Message");
-            on_tag("price").should_say("12.50");
-            all_kinds<button>().should_have_count(3);
         };
+        on_tag("profile").on_text("Ann").should_be_shown();
+        on_tag("profile").on_kind<button>().should_say("Message");
+        on_tag("price").should_say("12.50");
+        all_kinds<button>().should_have_count(3);
+    }
 
-        ui_test("a row far down a long list") {
-            set_content { inbox(5000); };
-            on_tag("mail_4000").should_not_exist();
-            on_tag("inbox").scroll_to(on_tag("mail_4000"));
-            on_tag("mail_4000").should_be_shown();
-        };
+    test "a row far down a long list" {
+        set_content { inbox(5000); };
+        on_tag("mail_4000").should_not_exist();
+        on_tag("inbox").scroll_to(on_tag("mail_4000"));
+        on_tag("mail_4000").should_be_shown();
+    }
 
-        ui_test("the form: typing, ticking, choosing, saving") {
-            set_content(settings_form());
-            on_tag("save").should_be_disabled();
-            on_tag("name").type("Ann");
-            on_tag("save").should_be_enabled();
+    test "the program moves a list" {
+        set_content(jump_list());
+        on_tag("row_500").should_not_exist();
+        on_tag("jump").click();
+        on_tag("row_500").should_be_shown();
+    }
 
-            on_tag("updates").should_be_on().click().should_be_off();
-            on_tag("dark").click().should_be_on();
-            on_tag("yearly").click().should_be_selected();
-            on_tag("monthly").should_be_off();
-            on_tag("volume").should_have_value(0.5);
+    test "the form: typing, ticking, choosing, saving" {
+        set_content(settings_form());
+        on_tag("save").should_be_disabled();
+        on_tag("name").type("Ann");
+        on_tag("save").should_be_enabled();
 
-            on_tag("save").click();
-            should_show_toast("Saved for Ann");
-            advance(20);
-            should_show_no_toast();
-        };
+        on_tag("updates").should_be_on().click().should_be_off();
+        on_tag("dark").click().should_be_on();
+        on_tag("yearly").click().should_be_selected();
+        on_tag("monthly").should_be_off();
+        on_tag("volume").should_have_value(0.5);
 
-        ui_test("deleting asks first") {
-            set_content(delete_button());
-            on_tag("really").should_not_exist();
-            on_tag("delete").click();
-            on_text("Delete report.txt?").should_be_shown();
-            on_tag("keep").click();
-            on_tag("file").should_say("report.txt");
+        on_tag("save").click();
+        should_show_toast("Saved for Ann");
+        advance(20);
+        should_show_no_toast();
+    }
 
-            on_tag("delete").click();
-            on_tag("really").click();
-            on_tag("file").should_say("The file is gone");
-        };
+    test "deleting asks first" {
+        set_content(delete_button());
+        on_tag("really").should_not_exist();
+        on_tag("delete").click();
+        on_text("Delete report.txt?").should_be_shown();
+        on_tag("keep").click();
+        on_tag("file").should_say("report.txt");
 
-        ui_test("from the list to an item") {
-            set_content(shop());
-            on_tag("item_words").should_not_exist();
-            on_tag("item_2").click();
-            on_tag("item_words").should_say("This is item 2");
-            back();
-            advance(1);                                     // the slide back takes a moment
-            on_tag("item_words").should_not_exist();
-        };
+        on_tag("delete").click();
+        on_tag("really").click();
+        on_tag("file").should_say("The file is gone");
+    }
 
-        test("the basket's model, with no screen at all") {
-            basket := new basket_model();
-            basket.add("");
-            expect(basket.problem.value).should_be("Say what to add");
-            expect(basket.things.size()).should_be(0);
+    test "from the list to an item" {
+        set_content(shop());
+        on_tag("item_words").should_not_exist();
+        on_tag("item_2").click();
+        on_tag("item_words").should_say("This is item 2");
+        back();
+        advance(1);                                     // the slide back takes a moment
+        on_tag("item_words").should_not_exist();
+    }
 
-            basket.add("milk");
-            basket.add("bread");
-            expect(basket.problem.value).should_be("");
-            expect(basket.things.size()).should_be(2);
-            basket.take_out(0);
-            expect(basket.things.at(0)).should_be("bread");
-        };
+    test "the basket's model, with no screen at all" {
+        basket := new basket_model();
+        basket.add("");
+        expect(basket.problem.value).should_be("Say what to add");
+        expect(basket.things.size()).should_be(0);
 
-        ui_test("the basket's screen follows its model") {
-            set_content(basket_screen());
-            on_tag("add_thing").click();
-            on_tag("basket_problem").should_say("Say what to add");
+        basket.add("milk");
+        basket.add("bread");
+        expect(basket.problem.value).should_be("");
+        expect(basket.things.size()).should_be(2);
+        basket.take_out(0);
+        expect(basket.things.at(0)).should_be("bread");
+    }
 
-            on_tag("thing").type("milk");
-            on_tag("add_thing").click();
-            on_tag("thing").type("bread");
-            on_tag("add_thing").click();
-            on_tag("basket_title").should_say("Basket (2)");
-            on_tag("basket_problem").should_not_exist();
-            on_tag("thing").should_say("");
+    test "the basket's screen follows its model" {
+        set_content(basket_screen());
+        on_tag("add_thing").click();
+        on_tag("basket_problem").should_say("Say what to add");
 
-            on_tag("take_out_0").click();
-            on_tag("basket_title").should_say("Basket (1)");
-            on_tag("thing_0").should_say("bread");
-        };
+        on_tag("thing").type("milk");
+        on_tag("add_thing").click();
+        on_tag("thing").type("bread");
+        on_tag("add_thing").click();
+        on_tag("basket_title").should_say("Basket (2)");
+        on_tag("basket_problem").should_not_exist();
+        on_tag("thing").should_say("");
 
-        test("the notes' model: its background work, run when the test says") {
-            work := test_dispatcher();
-            provide<coroutine_dispatcher>() { return work; };
+        on_tag("take_out_0").click();
+        on_tag("basket_title").should_say("Basket (1)");
+        on_tag("thing_0").should_say("bread");
+    }
 
-            model := new notes_model();
-            seen := watching(model.busy);
-            model.load();
-            expect(model.notes.size()).should_be(0);        // the work is held: nothing has run yet
+    test "the notes' model: its background work, run when the test says" {
+        work := test_dispatcher();
+        provide<coroutine_dispatcher>() { return work; };
 
-            run_work();
-            expect(model.notes.size()).should_be(2);
-            seen.should_have_been(0, 1, 0);                 // not busy, busy, not busy again
-        };
+        model := new notes_model();
+        seen := watching(model.busy);
+        model.load();
+        expect(model.notes.size()).should_be(0);        // the work is held: nothing has run yet
 
-        ui_test("the stopwatch, without waiting for it") {
-            set_content(stopwatch());
-            on_tag("seconds").should_say("0 s");
-            advance(3.5);
-            on_tag("seconds").should_say("3 s");
-        };
-    };
-    finish_tests();
+        run_work();
+        expect(model.notes.size()).should_be(2);
+        seen.should_have_been(0, 1, 0);                 // not busy, busy, not busy again
+    }
+
+    test "the stopwatch, without waiting for it" {
+        set_content(stopwatch());
+        on_tag("seconds").should_say("0 s");
+        advance(3.5);
+        on_tag("seconds").should_say("3 s");
+    }
 }
 ```
 
 ```
-sharpc guide_tests.sharp -o guide_tests
+sharpc -tests guide_tests.sharp -o guide_tests
 sharp guide_tests
 ```
 
+There is no `main`: `-tests` builds the groups, and the compiler writes the start that runs them.
+
 ### How it works
 
-- `ui_test("...") { }` is one test, inside a `tests(...)` group like any other test.
+- A UI test is a `test "..." { }` like any other: one that calls `set_content`.
 - `set_content(counter())` puts a screen up. `set_content { ... }` takes widgets written right there.
+- The screen belongs to the test. When the test ends, passed or failed, the screen is closed and
+  every timer stopped, so the next test starts with nothing on the screen.
 - No window opens. The screen is built, laid out, clicked and typed into through the same code a
   real window uses, so a click on a disabled button does nothing and a click on something a dialog
   covers fails the test.
@@ -703,11 +744,12 @@ answer on every machine.
 sharp guide_tests -watch
 ```
 
-The same tests run in a real window, slowly enough to follow: the screen comes up, a ring shows
-where the test presses, the words appear as it types. Nothing in the tests changes for it.
+The same tests run in a real window, titled with the test's name, slowly enough to follow: the
+screen comes up, a ring shows where the test presses, the words appear as it types. Nothing in the
+tests changes for it.
 
-`hold_on_failure()` at the top of `main` keeps the window of a failed test up, as it was when the
-check did not hold, until you close it.
+`hold_on_failure()` in a group's `before_all { }` keeps the window of a failed test up, as the
+test left it, until you close it.
 
 ### What something looks like
 
@@ -724,8 +766,8 @@ Without `-watch` they stop the test with an error that says so. They never pass 
 
 ### A model's background work
 
-A model that starts work on another thread is tested in an ordinary `test(...)` or a `ui_test(...)`;
-there is no third kind of test. Three words do it:
+A model that starts work on another thread is tested in an ordinary `test "..." { }`, with a
+screen in front of it or without one; there is no other kind of test. Three words do it:
 
 | | |
 |---|---|
@@ -734,14 +776,15 @@ there is no third kind of test. Three words do it:
 | `watching(state)` | writes down every value a state takes: `seen.should_have_been(0, 1, 0)`, `seen.last()`, `seen.size()` |
 
 Until `run_work()` nothing the model started has run, so a test can also check what the screen
-shows in between ("Loading"). In a `ui_test`, `run_work()` lets the screen follow what changed.
+shows in between ("Loading"). When the test has a screen up, `run_work()` lets it follow what changed.
 
 ### The rest of testing
 
 The UI words sit on top of `std.testing`, and everything there works in a UI test too:
 
-- Groups can hold groups: `tests("a") { tests("b") { test(...) }; };`. `before_each { }` and
-  `after_each { }` of every group around a test run for it.
+- Groups can hold groups: `tests "a" { tests "b" { test "..." { } } }`. `before_each { }` and
+  `after_each { }` of every group around a test run for it; `before_all { }` and `after_all { }`
+  run once for the group.
 - `skip_test("why")` leaves a test, counted as skipped.
 - `mock<store>()` makes a stand-in for an interface or a class, and `subject<car>()` builds a `car` with
   every injected field mocked; `given { }`, `verify { }` and

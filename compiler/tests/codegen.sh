@@ -343,9 +343,10 @@ elif runs_quietly "the library (-eager -O)" "$OUT/library_O"; then
 fi
 
 # ---- the suite's program (doc/codegen.md 13.2 - 13.4)
-#   The suite is ONE program (tests/suite/README.md): built as a project, without -O, in a copy of
-#   its folder (OUT/suite_project) - the VM starts it at platform.srt_init, which sets the platform
-#   up and calls its main - and run with the JIT and with -nojit. It must RUN and pass both ways:
+#   The suite is ONE program (tests/suite/README.md): built as a project of tests (-tests, added by
+#   suite_build, with the isolated programs beside it), without -O, in a copy of its folder
+#   (OUT/suite_project) - the VM starts it at platform.srt_init, which sets the platform up and
+#   calls the entry the compiler wrote - and run with the JIT and with -nojit. It must RUN and pass both ways:
 #   a compile that writes no file, a file the VM cannot run, a crash or a failed test fails the
 #   step (suite_program.sh judges; a run that dies without its summary is run again one top-level
 #   group at a time). build-scripts/test.sh's test 8 runs it four ways; this is code generation's

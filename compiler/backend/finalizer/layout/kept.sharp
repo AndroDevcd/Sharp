@@ -2,6 +2,7 @@ mod backend.finalizer.layout;
 
 import (
     std.io,
+    frontend.syntax.tree,
     backend.types.declarations,
     backend.types.program,
     backend.types.type_system
@@ -305,9 +306,133 @@ def is_the_programs_own(analysed: analysed_program, declared: sharp_declaration)
     // with its written constructor showed as "not run".
     kind : _int64 = declared.kind;
     if((kind == D_FUNCTION || kind == D_CONSTRUCTOR) && (declared as sharp_function).is_synthesized == 1) { return 0; }
-    if(analysed.prog.side_of(declared.unit.file) == SIDE_TESTS) { return 0; }
+    // test code is never the program's own (the rule below): a test file's helpers are not forced in
+    if(kind == D_FUNCTION || kind == D_CONSTRUCTOR || kind == D_INIT || kind == D_GETTER || kind == D_SETTER) {
+        if(is_test_code(analysed, declared as sharp_function) == 1) { return 0; }
+    } else if(is_test_file(analysed, declared.unit) == 1) {
+        return 0;
+    }
     file : sharp_file? = analysed.prog.files_by_path.at(declared.unit.file);
     return file != null && file!!.module.is_library() == 0 ? 1 : 0;
+}
+
+/**
+ * IS THIS FUNCTION TEST CODE? What a coverage report leaves out (the function record says so:
+ * output/sections.sharp; sdb's coverage skips it), and what -coverage-build does not force in.
+ *
+ *      a test written as a declaration (`tests@ui`), the entry that calls them, and every
+ *      lambda inside them - in any file, a file of the program's own included
+ *      every function of a TEST FILE (is_test_file)
+ *
+ * Files keep one record each, whose letter says whose they are: a file that is the program's
+ * and holds tests as well (a "really mixed" file) counts as the program's, and only its tests
+ * are marked, function by function.
+ */
+def is_test_code(analysed: analysed_program, function: sharp_function) : _int64 {
+    current : sharp_function? = function;
+    for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+        if(current!!.is_test_declaration == 1 || current!!.is_tests_entry == 1) { return 1; }
+        current = current!!.enclosing;
+    }
+    return is_test_file(analysed, function.unit);
+}
+
+/**
+ * IS THIS A TEST FILE? One in the tests folder of a tests build; or one that imports the testing
+ * library (std.testing, std.guikit.testing) - a build of single files has no tests folder - and
+ * is not REALLY MIXED: a file that holds the program's `main`, or whose module the program's
+ * other files use, is the program's, whatever it imports. So fixtures and fake stores of a test
+ * file stay test code in every build.
+ */
+def is_test_file(analysed: analysed_program, unit: source_unit) : _int64 {
+    if(analysed.test_files_settled == 0) { settle_test_files(analysed); }
+    known := analysed.test_file_answers.at(unit.file);
+    if(known != null) { return known!!.value; }
+    return 0;
+}
+
+/**
+ * Every file's answer at once. Whether a file is really mixed depends on whether the files that
+ * see its module are test files - which can depend on it in turn (two files of tests that import
+ * each other). So the files that import the testing library start as test files, and one becomes
+ * the program's when a file of the program that is NOT a test file sees its module; that is
+ * repeated until nothing changes. A file of the program that also holds tests - and is used only by
+ * others like it, which hold the program's `main` - is the program's that way (calc.sharp with
+ * `tests "calc"`, used by main.sharp with `main` and loose tests).
+ */
+def settle_test_files(analysed: analysed_program) {
+    analysed.test_files_settled = 1;
+    prog : sharp_program = analysed.prog;
+    answers := new list<numbered_answer>();
+    for(i : _int64 = 0; i < prog.files.size(); i++) {
+        answer := new numbered_answer(first_test_file_answer(prog, prog.files.at(i)));
+        answers.add(answer);
+        analysed.test_file_answers.put(prog.files.at(i).unit.file, answer);
+    }
+    changed : _int64 = 1;
+    while(changed == 1) {
+        changed = 0;
+        for(i : _int64 = 0; i < prog.files.size(); i++) {
+            file := prog.files.at(i);
+            if(answers.at(i).value == 0 || prog.side_of(file.unit.file) == SIDE_TESTS) { continue; }
+            for(j : _int64 = 0; j < prog.files.size(); j++) {
+                other := prog.files.at(j);
+                if(other == file || answers.at(j).value == 1 || sees_module_as_program(prog, other, file) == 0) { continue; }
+                answers.at(i).value = 0;
+                changed = 1;
+                break;
+            }
+        }
+    }
+}
+
+/**
+ * A file's answer before the files that see it are looked at: 1 for a file of the tests folder
+ * (final), and for one of the program that imports the testing library and does not hold the
+ * program's `main` (it may still turn out the program's); 0 otherwise.
+ */
+private def first_test_file_answer(prog: sharp_program, file: sharp_file) : _int64 {
+    if(file.unit.written_by_compiler == 1) { return 0; }
+    if(prog.side_of(file.unit.file) == SIDE_TESTS) { return 1; }
+    if(file.module.is_library() == 1) { return 0; }
+    if(imports_testing(file) == 0) { return 0; }
+    return holds_main(file) == 1 ? 0 : 1;
+}
+
+/** is `other` a file of the program (not the compiler's, a library's or the tests folder's) whose code sees `file`'s module? */
+def sees_module_as_program(prog: sharp_program, other: sharp_file, file: sharp_file) : _int64 {
+    if(other.unit.written_by_compiler == 1 || other.module.is_library() == 1) { return 0; }
+    if(prog.side_of(other.unit.file) != SIDE_PROGRAM) { return 0; }
+    if(other.module == file.module) { return 1; }
+    for(j : _int64 = 0; j < other.imports.size(); j++) {
+        if(other.imports.at(j) == file.module) { return 1; }
+    }
+    return 0;
+}
+
+/** does the file import std.testing or std.guikit.testing? */
+def imports_testing(file: sharp_file) : _int64 {
+    for(i : _int64 = 0; i < file.imports.size(); i++) {
+        name : string = file.imports.at(i).name;
+        if(name == "std.testing" || name == "std.guikit.testing") { return 1; }
+    }
+    return 0;
+}
+
+/**
+ * A file that imports the testing library is REALLY MIXED - the program's all the same - when it
+ * holds the program's global `main` (this), or when a file of the program that is no test file
+ * sees its module (it imports it, or shares it: settle_test_files). No `main` runs tests (a tests
+ * build starts at the entry the compiler writes), so a file with one is a program's, whatever else
+ * it holds - test declarations, or none (a program that checks something with std.testing's words).
+ */
+def holds_main(file: sharp_file) : _int64 {
+    functions := file.module.functions;
+    for(i : _int64 = 0; i < functions.size(); i++) {
+        function := functions.at(i);
+        if(function.name == "main" && function.owner == null && function.extends == null && function.unit == file.unit) { return 1; }
+    }
+    return 0;
 }
 
 /** Walk the program from its roots. `eager` keeps everything analysis has (1), or everything of the program's own files (2). */
@@ -416,7 +541,7 @@ def split_words(text: string) : list<string> {
 }
 
 /**
- * The constructor enum values are made with: `_enum_(n: _int8[], ord: decimal)`
+ * The constructor enum values are made with: `_enum_(n: _int8[], ord: _int64)`
  * of std#_enum_, the base of every enum (the C++ compiler makes each value an
  * object of std#_enum_ with it).
  */

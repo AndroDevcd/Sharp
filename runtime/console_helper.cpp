@@ -177,43 +177,28 @@ void dbl_printf(int format, double value, int precision) {
             break;
         case 'n': {     // "natural": the fewest digits that read back as the same number
             string str(natural_number(value));
-            auto strObject = create_object(str.size(), type_int8);
-
-            copy_object(&push_stack_object, strObject);
-            assign_string_field(strObject, str);
+            copy_object(&push_stack_object, create_string(str));
             return;
         }
         case 'l': {
             string str(to_string((int64_t)value));
-            auto strObject = create_object(str.size(), type_int8);
-
-            copy_object(&push_stack_object, strObject);
-            assign_string_field(strObject, str);
+            copy_object(&push_stack_object, create_string(str));
             return;
         }
         case 'L': {
             string str(to_string((uint64_t)value));
-            auto strObject = create_object(str.size(), type_int8);
-
-            copy_object(&push_stack_object, strObject);
-            assign_string_field(strObject, str);
+            copy_object(&push_stack_object, create_string(str));
             return;
         }
         default: {
             string str(natural_number(value));
-            auto strObject = create_object(str.size(), type_int8);
-
-            copy_object(&push_stack_object, strObject);
-            assign_string_field(strObject, str);
+            copy_object(&push_stack_object, create_string(str));
             return;
         }
     }
 
     string str(buf);
-    auto strObject = create_object(str.size(), type_int8);
-
-    copy_object(&push_stack_object, strObject);
-    assign_string_field(strObject, str);
+    copy_object(&push_stack_object, create_string(str));
 }
 
 //

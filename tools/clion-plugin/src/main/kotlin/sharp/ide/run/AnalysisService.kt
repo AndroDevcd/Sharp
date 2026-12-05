@@ -257,17 +257,6 @@ class AnalysisService(private val project: Project) : Disposable {
     }
 
     /**
-     * `-testdir <folder>` when the program is a project with a tests folder: its tests are checked with
-     * the program (SharpProjectSettings.testsFolderOfProgram). Left out for an installed Sharp that
-     * does not know the option yet.
-     */
-    private fun testsFolderArguments(installedVersion: String?, translator: PathTranslator?): List<String> {
-        if (installedVersion != null && SharpToolchains.compareVersions(installedVersion, SharpToolchains.FIRST_WITH_PROJECT_TESTS) < 0) return emptyList()
-        val folder = project.service<SharpProjectSettings>().testsFolderOfProgram() ?: return emptyList()
-        return listOf("-testdir", translator?.toWsl(folder) ?: folder)
-    }
-
-    /**
      * `-L <folder>` for every library the program's project names (SharpProjectSettings.libraryFoldersOfProgram):
      * their files are in the list already; this says WHOSE they are, which decides the `main` the program starts at.
      */
@@ -317,8 +306,7 @@ class AnalysisService(private val project: Project) : Disposable {
             script = app.script,
             vm = toolchain?.vm ?: app.vm,
             compiler = toolchain?.compiler ?: app.compiler,
-            extraArguments = CommandTemplate.splitExtraArguments(projectState.extraArguments) + testsFolderArguments(toolchain?.version, translator) +
-                libraryFolderArguments(translator),
+            extraArguments = CommandTemplate.splitExtraArguments(projectState.extraArguments) + libraryFolderArguments(translator),
             timeoutSeconds = app.timeoutSeconds,
             translator = translator,
             direct = toolchain != null,

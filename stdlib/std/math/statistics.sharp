@@ -41,7 +41,7 @@ class statistics {
     static def sum(values: decimal[]): decimal {
         total : decimal = 0;
         lost : decimal = 0;
-        for(i : decimal = 0; i < sizeof(values); i++) {
+        for(i : _int64 = 0; i < sizeof(values); i++) {
             corrected : decimal = values[i] - lost;
             next : decimal = total + corrected;
             lost = (next - total) - corrected;
@@ -54,7 +54,7 @@ class statistics {
     static def minimum(values: decimal[]): decimal {
         require_data(values, "minimum");
         best : decimal = values[0];
-        for(i : decimal = 1; i < sizeof(values); i++) {
+        for(i : _int64 = 1; i < sizeof(values); i++) {
             if(values[i] < best) best = values[i];
         }
         return best;
@@ -64,7 +64,7 @@ class statistics {
     static def maximum(values: decimal[]): decimal {
         require_data(values, "maximum");
         best : decimal = values[0];
-        for(i : decimal = 1; i < sizeof(values); i++) {
+        for(i : _int64 = 1; i < sizeof(values); i++) {
             if(values[i] > best) best = values[i];
         }
         return best;
@@ -90,7 +90,7 @@ class statistics {
     static def geometric_mean(values: decimal[]): decimal {
         require_data(values, "geometric_mean");
         total : decimal = 0;
-        for(i : decimal = 0; i < sizeof(values); i++) {
+        for(i : _int64 = 0; i < sizeof(values); i++) {
             if(values[i] <= 0)
                 throw new illegal_argument_exception("statistics.geometric_mean: all values must be > 0");
             total += log(values[i]);
@@ -105,7 +105,7 @@ class statistics {
     static def harmonic_mean(values: decimal[]): decimal {
         require_data(values, "harmonic_mean");
         total : decimal = 0;
-        for(i : decimal = 0; i < sizeof(values); i++) {
+        for(i : _int64 = 0; i < sizeof(values); i++) {
             if(values[i] <= 0)
                 throw new illegal_argument_exception("statistics.harmonic_mean: all values must be > 0");
             total += 1 / values[i];
@@ -121,24 +121,24 @@ class statistics {
      * An empty array gives an empty array.
      */
     static def sorted(values: decimal[]): decimal[] {
-        n : decimal = sizeof(values);
+        n : _int64 = sizeof(values);
         from := new decimal[n];
         to := new decimal[n];
-        for(i : decimal = 0; i < n; i++) {
+        for(i : _int64 = 0; i < n; i++) {
             from[i] = values[i];
         }
 
-        for(width : decimal = 1; width < n; width = width * 2) {
-            for(start : decimal = 0; start < n; start += 2 * width) {
-                middle : decimal = start + width;
+        for(width : _int64 = 1; width < n; width = width * 2) {
+            for(start : _int64 = 0; start < n; start += 2 * width) {
+                middle : _int64 = start + width;
                 if(middle > n) middle = n;
-                end : decimal = start + 2 * width;
+                end : _int64 = start + 2 * width;
                 if(end > n) end = n;
 
                 // merge from[start .. middle) and from[middle .. end) into to[start .. end)
-                left : decimal = start;
-                right : decimal = middle;
-                for(target : decimal = start; target < end; target++) {
+                left : _int64 = start;
+                right : _int64 = middle;
+                for(target : _int64 = start; target < end; target++) {
                     if(left < middle && (right >= end || from[left] <= from[right])) {
                         to[target] = from[left++];
                     } else {
@@ -161,11 +161,11 @@ class statistics {
     static def median(values: decimal[]): decimal {
         require_data(values, "median");
         ordered := sorted(values);
-        n : decimal = sizeof(ordered);
-        half : decimal = floor(n / 2);
+        n : _int64 = sizeof(ordered);
+        half : _int64 = n / 2;                  // whole division: the lower middle for an even count
 
         if((n % 2) == 1) return ordered[half];
-        return (ordered[half - 1] + ordered[half]) / 2;
+        return (ordered[half - 1] + ordered[half]) / 2;     // values are decimals: the fraction stays
     }
 
     /**
@@ -178,11 +178,11 @@ class statistics {
         ordered := sorted(values);
 
         best : decimal = ordered[0];
-        best_count : decimal = 0;
+        best_count : _int64 = 0;
         run_value : decimal = ordered[0];
-        run_count : decimal = 0;
+        run_count : _int64 = 0;
 
-        for(i : decimal = 0; i < sizeof(ordered); i++) {
+        for(i : _int64 = 0; i < sizeof(ordered); i++) {
             if(ordered[i] == run_value) {
                 run_count++;
             } else {
@@ -202,7 +202,7 @@ class statistics {
     private static def squared_deviations(values: decimal[]): decimal {
         average : decimal = mean(values);
         total : decimal = 0;
-        for(i : decimal = 0; i < sizeof(values); i++) {
+        for(i : _int64 = 0; i < sizeof(values); i++) {
             distance : decimal = values[i] - average;
             total += distance * distance;
         }
@@ -258,7 +258,7 @@ class statistics {
 
         ordered := sorted(values);
         rank : decimal = p / 100 * (sizeof(ordered) - 1);
-        low : decimal = floor(rank);
+        low : _int64 = floor(rank);
         weight : decimal = rank - low;
 
         if(low + 1 >= sizeof(ordered)) return ordered[sizeof(ordered) - 1];
@@ -281,7 +281,7 @@ class statistics {
         mean_x : decimal = mean(xs);
         mean_y : decimal = mean(ys);
         total : decimal = 0;
-        for(i : decimal = 0; i < sizeof(xs); i++) {
+        for(i : _int64 = 0; i < sizeof(xs); i++) {
             total += (xs[i] - mean_x) * (ys[i] - mean_y);
         }
         return total / sizeof(xs);
@@ -309,7 +309,7 @@ class statistics {
         spread_x : decimal = 0;
         spread_y : decimal = 0;
 
-        for(i : decimal = 0; i < sizeof(xs); i++) {
+        for(i : _int64 = 0; i < sizeof(xs); i++) {
             dx : decimal = xs[i] - mean_x;
             dy : decimal = ys[i] - mean_y;
             both += dx * dy;
@@ -340,9 +340,9 @@ class statistics {
      * be passed to the functions above. An empty list gives an empty array.
      */
     static def to_array(values: list<double>): decimal[] {
-        n : decimal = values.size();
+        n : _int64 = values.size();
         result := new decimal[n];
-        for(i : decimal = 0; i < n; i++) {
+        for(i : _int64 = 0; i < n; i++) {
             result[i] = values.at(i).value;
         }
         return result;

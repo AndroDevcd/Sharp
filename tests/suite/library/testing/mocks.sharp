@@ -9,12 +9,10 @@ import ( std.testing, suite.helpers )
  * suite.isolated.testing_mocks (isolated/testing_mocks.sharp). Here they are
  * one test.
  */
-def mocks_tests() {
-    tests("mocks") {
-        test("the mock tests pass, in a process of their own") {
-            ran := run_isolated("testing_mocks");
-            expect(ran.code).named("suite isolated testing_mocks said:\n" + ran.said).should_be(0);
-            expect(ran.said).should_contain("RESULT PASS testing_mocks");
-        };
-    };
+tests "suite.library.testing.mocks" {
+    test "the mock tests pass, in a process of their own" {
+        ran := run_isolated("testing_mocks");
+        expect(ran.code).named("isolated_testing_mocks said:\n" + ran.said).should_be(0);
+        expect(ran.said).should_contain("RESULT PASS isolated_testing_mocks (");
+    }
 }

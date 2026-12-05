@@ -425,16 +425,16 @@ static sni_array array_of(sharp_object *o) {
     result.element_size = 0;
     result.kind = 0;
     if(o == nullptr) return result;
-    result.kind = o->type;
-    result.element_size = element_size(o->type);
-    result.count = o->size;
-    result.data = o->size == 0 ? nullptr : o->data;
+    result.kind = (int32_t) o->element_type();
+    result.element_size = o->element_bytes();
+    result.count = o->length();
+    result.data = o->length() == 0 ? nullptr : o->elements<char>();
     return result;
 }
 
 static sni_array api_array(sni_env *env, sni_ref ref) {
     sharp_object *o = (sharp_object*) ref;
-    if(o != nullptr && o->type > type_var) {
+    if(o != nullptr && !o->holds_numbers()) {
         api_raise(env, "std#illegal_argument_exception", "sni: `array` was given an object that is not an array of numbers");
         return array_of(nullptr);
     }
@@ -458,16 +458,10 @@ static sni_ref api_new_array(sni_env *env, int32_t kind, int64_t count) {
     }
 }
 
-/** The `_int8[]` that holds a Sharp string's bytes (the string itself when it is handed as the array); null when there is none. */
-static sharp_object *bytes_of(sharp_object *text) {
-    if(text == nullptr) return nullptr;
-    if(text->type <= type_var) return text;                     // already the array
-    object *data = resolve_field("data", text);
-    return data == nullptr ? nullptr : data->o;
-}
-
+/** the bytes of a string (a string is its bytes; an _int8[] handed for one is too) */
 static sni_array api_text(sni_env *env, sni_ref ref) {
-    return array_of(bytes_of((sharp_object*) ref));
+    sharp_object *text = (sharp_object*) ref;
+    return array_of(text != nullptr && text->holds_numbers() ? text : nullptr);
 }
 
 static sni_ref api_new_text(sni_env *env, const char *chars, int64_t count) {
@@ -475,16 +469,8 @@ static sni_ref api_new_text(sni_env *env, const char *chars, int64_t count) {
     sharp_thread *thread = thread_of(env);
     in_vm here(thread);
     try {
-        sharp_object *text = create_object(vm.string_class);
-        state_of(thread)->locals.push_back(text);               // (in use before the second allocation can collect)
-        if(count > 0) {
-            object *data = resolve_field("data", text);
-            if(data != nullptr) {
-                sharp_object *bytes = create_object((Int) count, type_int8);
-                memcpy(bytes->data, chars, (size_t) count);
-                copy_object(data, bytes);
-            }
-        }
+        sharp_object *text = create_string(std::string_view(chars, (size_t) count));
+        state_of(thread)->locals.push_back(text);
         return (sni_ref) text;
     } catch(vm_exception &problem) {
         api_raise(env, "std#out_of_memory_exception", "sni: no memory for a new string");

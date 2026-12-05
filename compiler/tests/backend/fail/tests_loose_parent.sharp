@@ -1,0 +1,12 @@
+// expect: E0943
+// options: -tests
+mod loose_parent;
+
+/*
+ * E0943: the group of a file's loose tests (named after the file) is not declared: no group can
+ * name it as its parent.
+ */
+import ( std.testing )
+
+test "a loose test" { expect(true); }
+tests "tests_loose_parent.more" { test "inside" { expect(true); } }

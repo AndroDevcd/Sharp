@@ -38,40 +38,38 @@ class holder<t> {
 /** known while compiling: a dog is an animal */
 def always(d: dog) : bool { return d is animal; }
 
-def blocks_tests() {
-    tests("blocks") {
-        test("`is T` straight in a generic function") {
-            expect(is_a<dog>(new dog()));
-            expect_false(is_a<dog>(new cat()));
-        };
-        test("`is T` in a block of a generic function") {
-            dogs := checker<dog>();
-            expect(dogs(new dog()));
-            expect_false(dogs(new cat()));
-        };
-        test("two calls with different types make two different blocks") {
-            dogs := checker<dog>();
-            cats := checker<cat>();
-            expect(cats(new cat()));
-            expect_false(cats(new dog()));
-            expect(dogs(new dog()));
-        };
-        test("two blocks deep") {
-            inner := deep<cat>()();
-            expect(inner(new cat()));
-            expect_false(inner(new dog()));
-        };
-        test("a variable of type T and `as T` in a block") {
-            say := namer<dog>();
-            expect(say(new dog())).should_be("dog");
-        };
-        test("a block in a generic class") {
-            dogs := new holder<dog>().test();
-            expect(dogs(new dog()));
-            expect_false(dogs(new cat()));
-        };
-        test("a test that is certain while compiling") {
-            expect(always(new dog()));
-        };
-    };
+tests "suite.generics.blocks" {
+    test "`is T` straight in a generic function" {
+        expect(is_a<dog>(new dog()));
+        expect_false(is_a<dog>(new cat()));
+    }
+    test "`is T` in a block of a generic function" {
+        dogs := checker<dog>();
+        expect(dogs(new dog()));
+        expect_false(dogs(new cat()));
+    }
+    test "two calls with different types make two different blocks" {
+        dogs := checker<dog>();
+        cats := checker<cat>();
+        expect(cats(new cat()));
+        expect_false(cats(new dog()));
+        expect(dogs(new dog()));
+    }
+    test "two blocks deep" {
+        inner := deep<cat>()();
+        expect(inner(new cat()));
+        expect_false(inner(new dog()));
+    }
+    test "a variable of type T and `as T` in a block" {
+        say := namer<dog>();
+        expect(say(new dog())).should_be("dog");
+    }
+    test "a block in a generic class" {
+        dogs := new holder<dog>().test();
+        expect(dogs(new dog()));
+        expect_false(dogs(new cat()));
+    }
+    test "a test that is certain while compiling" {
+        expect(always(new dog()));
+    }
 }

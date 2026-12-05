@@ -89,21 +89,21 @@ def generate_enum_value(g: generator, owner: class_layout, value: sharp_enum_val
     text.number = g.layout.strings.number_of(value.name);
     number : _int64 = 0 - 1;
     if(value.constant != null) {
-        number = g.b.temp(SLOT_DEC);
-        fixed : decimal = value.constant!!.integer;
-        if(value.constant!!.kind == CONST_DECIMAL) { fixed = value.constant!!.number; }
-        g.b.decimal_constant(number, fixed, null);
+        number = g.b.temp(SLOT_INT);
+        whole : _int64 = value.constant!!.integer;
+        if(value.constant!!.kind == CONST_DECIMAL) { whole = value.constant!!.number as _int64; }
+        g.b.int_constant(number, whole);
     } else if(value.bound_value != null) {
         worked_out : _int64 = value_of(g, value.bound_value!!);
-        if(g.b.kind_of(worked_out) == SLOT_DEC) { number = worked_out; }
+        if(g.b.kind_of(worked_out) == SLOT_INT) { number = worked_out; }
         else {
-            number = g.b.temp(SLOT_DEC);
-            g.b.convert(number, worked_out, CONVERT_INT_TO_DECIMAL, NARROW_NONE);
+            number = g.b.temp(SLOT_INT);
+            g.b.convert(number, worked_out, CONVERT_DECIMAL_TO_INT, NARROW_NONE);
             g.b.release(worked_out);
         }
     } else {
-        number = g.b.temp(SLOT_DEC);
-        g.b.decimal_constant(number, unused_enum_number(owner.of, value), null);
+        number = g.b.temp(SLOT_INT);
+        g.b.int_constant(number, unused_enum_number(owner.of, value));
     }
     arguments := new number_list();
     arguments.add(made);

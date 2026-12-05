@@ -124,36 +124,41 @@ mutate number {
      *
      * Algorithm: repeated division by the radix; the remainders are the
      * digits from the right.
-     * Throws illegal_argument_exception when radix is outside 2 .. 36, or
-     * the value is too large to hold exactly (above 2^53).
+     * Throws illegal_argument_exception when radix is outside 2 .. 36, or,
+     * for a double or a ulong, the value is too large to hold exactly
+     * (above 2^53); the other whole types are exact over their whole range.
      */
-    def to_string_radix(radix: decimal): string {
-        if(radix < 2 || radix > 36 || radix != (radix as _int64))
+    def to_string_radix(radix: _int64): string {
+        if(radix < 2 || radix > 36)
             throw new illegal_argument_exception("to_string_radix: the radix must be a whole number in 2 .. 36");
+        if(!(T is decimal) && !(T is _uint64)) {
+            whole : _int64 = value;
+            return whole_in_radix(whole, radix);
+        }
 
-        size : decimal = value;
-        negative : decimal = 0;
-        if(size < 0) {
-            size = 0 - size;
+        held : decimal = value;
+        negative : _int64 = 0;
+        if(held < 0) {
+            held = 0 - held;
             negative = 1;
         }
-        if(size > 9007199254740992)
+        if(held > 9007199254740992)
             throw new illegal_argument_exception("to_string_radix: the value is too large");
-        size = size as _int64;          // drop the fraction of a double
+        size : _int64 = held as _int64;     // drop the fraction of a double
 
-        // count the digits first, then fill the text from the right
-        digits : decimal = 1;
-        rest : decimal = size;
+        // count the digits first, then fill the text from the right (whole numbers: / is whole division)
+        digits : _int64 = 1;
+        rest : _int64 = size;
         while(rest >= radix) {
-            rest = (rest / radix) as _int64;
+            rest = rest / radix;
             digits++;
         }
 
         text := new _int8[digits + negative];
         rest = size;
-        for(i : decimal = digits + negative - 1; i >= negative; i--) {
-            high : decimal = (rest / radix) as _int64;
-            digit : decimal = rest - high * radix;
+        for(i : _int64 = digits + negative - 1; i >= negative; i--) {
+            high : _int64 = rest / radix;
+            digit : _int64 = rest - high * radix;
             if(digit < 10) {
                 text[i] = '0' + digit;
             } else {
@@ -161,7 +166,41 @@ mutate number {
             }
             rest = high;
         }
-        if(negative) {
+        if(negative == 1) {
+            text[0] = '-';
+        }
+        return new string(text);
+    }
+
+    /**
+     * A whole number in base `radix`, exact for every _int64: the digits are
+     * taken from the number made negative (-2^63 has no positive twin), where
+     * `%` keeps the sign and `/` cuts toward zero.
+     */
+    private def whole_in_radix(whole: _int64, radix: _int64): string {
+        negative : _int64 = 0;
+        rest : _int64 = whole;
+        if(whole < 0) { negative = 1; }
+        else { rest = 0 - whole; }
+
+        digits : _int64 = 1;
+        counting : _int64 = rest / radix;
+        while(counting != 0) {
+            counting = counting / radix;
+            digits++;
+        }
+
+        text := new _int8[digits + negative];
+        for(i : _int64 = digits + negative - 1; i >= negative; i--) {
+            digit : _int64 = 0 - (rest % radix);
+            if(digit < 10) {
+                text[i] = '0' + digit;
+            } else {
+                text[i] = 'a' + (digit - 10);
+            }
+            rest = rest / radix;
+        }
+        if(negative == 1) {
             text[0] = '-';
         }
         return new string(text);
@@ -187,21 +226,22 @@ mutate number {
      * to at least `width` characters: 7 with width 3 is "007", -7 is "-07",
      * 1234 with width 3 stays "1234".
      */
-    def to_padded_string(width: decimal): string {
+    def to_padded_string(width: _int64): string {
         plain := to_string_radix(10);
-        length : decimal = plain.size();
+        length : _int64 = plain.size();
         if(length >= width) return plain;
 
-        negative : decimal = value < 0;
+        negative : _int64 = 0;
+        if(value < 0) negative = 1;
         text := new _int8[width];
         // the digits go to the right end, zeros fill the gap, a sign stays first
-        for(i : decimal = 0; i < width; i++) {
+        for(i : _int64 = 0; i < width; i++) {
             text[i] = '0';
         }
-        for(i : decimal = negative; i < length; i++) {
+        for(i : _int64 = negative; i < length; i++) {
             text[width - length + i] = plain.at(i).value;
         }
-        if(negative) {
+        if(negative == 1) {
             text[0] = '-';
         }
         return new string(text);
@@ -216,13 +256,13 @@ mutate number {
      * character that is not a digit of that base, and
      * illegal_argument_exception when radix is outside 2 .. 36.
      */
-    static def parse_radix(text: string, radix: decimal): NT {
-        if(radix < 2 || radix > 36 || radix != (radix as _int64))
+    static def parse_radix(text: string, radix: _int64): NT {
+        if(radix < 2 || radix > 36)
             throw new illegal_argument_exception("parse_radix: the radix must be a whole number in 2 .. 36");
 
-        length : decimal = text.size();
-        position : decimal = 0;
-        negative : decimal = 0;
+        length : _int64 = text.size();
+        position : _int64 = 0;
+        negative : bool = false;
 
         if(length > 0 && (text.at(0).value == '-' || text.at(0).value == '+')) {
             negative = text.at(0).value == '-';
@@ -231,10 +271,16 @@ mutate number {
         if(position >= length)
             throw new number_format_exception("not a number: " + text);
 
-        result : decimal = 0;
+        // whole numbers while the value fits in 63 bits (exact, also above 2^53); a longer
+        // number (a double with many digits) goes on in decimal, as before
+        one : _int64 = 1;
+        largest : _int64 = ((one << 62) - 1) + (one << 62);        // 2^63 - 1
+        result : _int64 = 0;
+        large : decimal = 0;
+        overflowed : bool = false;
         while(position < length) {
-            ch : decimal = text.at(position).value;
-            digit : decimal = 99;
+            ch : _int64 = text.at(position).value;
+            digit : _int64 = 99;
             if(ch >= '0' && ch <= '9') {
                 digit = ch - '0';
             } else if(ch >= 'a' && ch <= 'z') {
@@ -245,10 +291,22 @@ mutate number {
 
             if(digit >= radix)
                 throw new number_format_exception("not a number in base " + snprintf('l', radix, 0) + ": " + text);
-            result = result * radix + digit;
+            if(overflowed) {
+                large = large * radix + digit;
+            } else if(result > (largest - digit) / radix) {
+                overflowed = true;
+                large = result;
+                large = large * radix + digit;
+            } else {
+                result = result * radix + digit;
+            }
             position++;
         }
 
+        if(overflowed) {
+            if(negative) return new NT(0 - large);
+            return new NT(large);
+        }
         if(negative) return new NT(0 - result);
         return new NT(result);
     }
@@ -267,8 +325,8 @@ mutate number {
 
     /** true when the text is an optional + or - followed by one or more decimal digits */
     static def is_parsable(text: string): bool {
-        length : decimal = text.size();
-        position : decimal = 0;
+        length : _int64 = text.size();
+        position : _int64 = 0;
 
         if(length > 0 && (text.at(0).value == '-' || text.at(0).value == '+')) {
             position = 1;
@@ -276,7 +334,7 @@ mutate number {
         if(position >= length) return false;
 
         while(position < length) {
-            ch : decimal = text.at(position).value;
+            ch : _int64 = text.at(position).value;
             if(ch < '0' || ch > '9') return false;
             position++;
         }

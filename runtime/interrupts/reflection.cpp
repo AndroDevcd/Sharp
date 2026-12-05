@@ -45,8 +45,8 @@ void op_get_frame_info(Int interrupt) {
     copy_object(methodsField, create_object(info.size(), type_int64));
     copy_object(pcField, create_object(info.size(), type_int64));
     for(KeyPair<Int, Int> &frameInfo : info) {
-        set_integer_at(methodsField->o, iter, frameInfo.key);
-        set_integer_at(pcField->o, iter++, frameInfo.value);
+        methodsField->o->set_whole_at(iter, frameInfo.key);
+        pcField->o->set_whole_at(iter++, frameInfo.value);
     }
 
     copy_object(&push_stack_object, stackState);
@@ -155,7 +155,7 @@ void op_reflect_facts(Int interrupt) {
     }
 
     auto made = create_object((Int)out.size(), type_int64);
-    for(size_t i = 0; i < out.size(); i++) set_integer_at(made, (Int)i, out[i]);
+    for(size_t i = 0; i < out.size(); i++) made->set_whole_at((Int)i, out[i]);
     copy_object(&task->sp->obj, made);
 }
 
@@ -182,9 +182,7 @@ void op_reflect_text(Int interrupt) {
             throw vm_exception(vm.ill_state_except, "reflection: there is no kind of text number " + std::to_string(kind));
     }
 
-    auto made = create_object((Int)text->size(), type_int8);
-    for(size_t i = 0; i < text->size(); i++) set_integer_at(made, (Int)i, (*text)[i]);
-    copy_object(&task->sp->obj, made);
+    copy_object(&task->sp->obj, create_string(*text));
 }
 
 //
@@ -196,10 +194,10 @@ void op_reflect_class_of(Int interrupt) {
     auto o = task->sp->obj.o;
     auto made = create_object(4, type_int64);
 
-    set_integer_at(made, 0, o ? (Int)o->type : -1);
-    set_integer_at(made, 1, o && IS_CLASS(o) ? (Int)CLASS(o->info) : -1);
-    set_integer_at(made, 2, o && o->arrayFlag ? 1 : 0);
-    set_integer_at(made, 3, o ? (Int)o->size : 0);
+    made->set_whole_at(0, o ? (Int)type_of(o) : -1);
+    made->set_whole_at(1, o && o->has_class() ? (Int)o->class_id() : -1);
+    made->set_whole_at(2, o && o->is_array() ? 1 : 0);
+    made->set_whole_at(3, o ? (Int)o->length() : 0);
     copy_object(&task->sp->obj, made);
 }
 
@@ -213,7 +211,7 @@ void op_reflect_find(Int interrupt) {
     sharp_class *found = locate_class(name.c_str());
     auto made = create_object(1, type_int64);
 
-    set_integer_at(made, 0, found ? (Int)found->address : -1);
+    made->set_whole_at(0, found ? (Int)found->address : -1);
     copy_object(&task->sp->obj, made);
 }
 
@@ -229,7 +227,9 @@ void op_reflect_new(Int interrupt) {
     Int count = (Int)(task->sp--)->var.i;
     sharp_class *made = reflected_class((Int)(task->sp)->var.i);
 
-    copy_object(&task->sp->obj, count >= 0 ? create_object(made, count) : create_object(made));
+    // (a string is made by the VM with its text: an "empty object" of std#string is the empty string)
+    if(count < 0 && made == vm.string_class) copy_object(&task->sp->obj, create_string(""));
+    else copy_object(&task->sp->obj, count >= 0 ? create_object(made, count) : create_object(made));
 }
 
 /** a number as an object of the library's number class for its kind (int, long, double ...): what a program can hold as `object` */
@@ -258,18 +258,18 @@ static sharp_object* boxed_number(data_type kind, vm_cell cell) {
 
 /** the number in what a program hands over for a number: an object of a number class (its `value`), or a number array (its first item) */
 static double unboxed_number(sharp_object *value, const string &what) {
-    if(value != nullptr && value->type <= type_var && value->size >= 1) return number_at(value, 0);
-    if(value != nullptr && IS_CLASS(value) && !value->arrayFlag) {
-        sharp_class *sc = vm.classes + CLASS(value->info);
+    if(value != nullptr && value->is_number_array() && value->length() >= 1) return value->decimal_at(0);
+    if(value != nullptr && value->is_instance()) {
+        sharp_class *sc = vm.classes + value->class_id();
         for(Int i = 0; i < sc->instanceFields; i++) {
             if(sc->fields[i].name == "value" && sc->fields[i].type->type <= type_var && !sc->fields[i].isArray) {
-                vm_cell cell = number_slot(value, i);
+                vm_cell cell = value->number_field(i);
                 return sc->fields[i].type->type == type_var ? cell.d : (double)cell.i;
             }
         }
     }
     throw vm_exception(vm.ill_state_except, "reflection: " + what + " takes a number and was given "
-        + (value == nullptr ? string("null") : IS_CLASS(value) ? "a `" + vm.classes[CLASS(value->info)].fullName + "`" : string("an array")));
+        + (value == nullptr ? string("null") : value->has_class() ? "a `" + vm.classes[value->class_id()].fullName + "`" : string("an array")));
 }
 
 /** a number cut to the size of what holds it, as a store from bytecode cuts it */
@@ -304,9 +304,9 @@ static sharp_object* field_holder(sharp_class *sc, Int index, sharp_object *inst
     slot = index;
     if(instance == nullptr)
         throw vm_exception(vm.nullptr_except, "reflection: the field `" + declared.name + "` of null");
-    if(!IS_CLASS(instance) || instance->arrayFlag || !are_classes_related(vm.classes + CLASS(instance->info), sc))
+    if(!instance->is_instance() || !are_classes_related(vm.classes + instance->class_id(), sc))
         throw vm_exception(vm.ill_state_except, "reflection: the field `" + declared.name + "` is one of `" + sc->fullName
-            + "`, and the object is " + (IS_CLASS(instance) && !instance->arrayFlag ? "a `" + vm.classes[CLASS(instance->info)].fullName + "`" : string("not an object of a class")));
+            + "`, and the object is " + (instance->is_instance() ? "a `" + vm.classes[instance->class_id()].fullName + "`" : string("not an object of a class")));
     return instance;
 }
 
@@ -326,9 +326,9 @@ void op_reflect_get(Int interrupt) {
     sharp_object *holder = field_holder(sc, index, instance, slot);
 
     if(declared.type->type <= type_var && !declared.isArray)
-        copy_object(&task->sp->obj, boxed_number(declared.type->type, number_slot(holder, slot)));
+        copy_object(&task->sp->obj, boxed_number(declared.type->type, holder->number_field(slot)));
     else
-        copy_object(&task->sp->obj, holder->node[slot].o);
+        copy_object(&task->sp->obj, holder->object_field(slot));
 }
 
 //
@@ -357,32 +357,32 @@ void op_reflect_put(Int interrupt) {
     string what = "the field `" + sc->fullName + "." + declared.name + "`";
 
     if(declared.type->type <= type_var && !declared.isArray) {
-        number_slot(holder, slot) = sized_number(declared.type->type, unboxed_number(value, what));
+        holder->number_field(slot) = sized_number(declared.type->type, unboxed_number(value, what));
         return;
     }
 
     if(value != nullptr) {
-        bool numbers = value->type <= type_var;
+        bool numbers = value->holds_numbers();         // (a string is read as an _int8[] too)
+        bool object = value->is_instance() || value->is_string();     // (a string is an object of std#string)
         if(declared.isArray) {
             bool wanted = declared.type->type <= type_var;
-            if(numbers != wanted || (!numbers && !value->arrayFlag))
+            if(numbers != wanted || (!numbers && !value->is_array()))
                 throw vm_exception(vm.ill_state_except, "reflection: " + what + " holds an array of "
                     + (wanted ? "numbers" : "objects") + " and was given something else");
         } else if(declared.type->type == type_class) {
-            if(numbers)
+            if(numbers && !object)
                 throw vm_exception(vm.ill_state_except, "reflection: " + what
                     + " holds an object and was given an array of numbers (a text in quotes is one: pass a `string`)");
             // (the values of an enum are objects of std#_enum_, the class the enum is based on)
             sharp_class *wanted = declared.type->sc;
-            bool enumValue = IS_CLASS(value) && !value->arrayFlag && wanted->base != nullptr
-                && wanted->base->fullName == "std#_enum_" && vm.classes + CLASS(value->info) == wanted->base;
-            if(!enumValue && (!IS_CLASS(value) || value->arrayFlag || !are_classes_related(vm.classes + CLASS(value->info), wanted)))
+            bool enumValue = value->is_instance() && wanted->base != nullptr
+                && wanted->base->fullName == "std#_enum_" && vm.classes + value->class_id() == wanted->base;
+            if(!enumValue && (!object || !are_classes_related(vm.classes + value->class_id(), wanted)))
                 throw vm_exception(vm.ill_state_except, "reflection: " + what + " holds a `" + declared.type->sc->fullName + "` and was given "
-                    + (IS_CLASS(value) && !value->arrayFlag ? "a `" + vm.classes[CLASS(value->info)].fullName + "`" : string("an array")));
+                    + (object ? "a `" + vm.classes[value->class_id()].fullName + "`" : string("an array")));
         }
     }
-    holder->node[slot].o = value;
-    write_barrier(holder, value, holder->node + slot);
+    holder->set_object_field(slot, value);
 }
 
 //
@@ -402,10 +402,10 @@ void op_reflect_spread(Int interrupt) {
     auto task = thread_self->task;
     sharp_function *fn = reflected_function((Int)(task->sp--)->var.i);
     sharp_object *arguments = (task->sp--)->obj.o;
-    Int given = arguments ? (Int)arguments->size : 0;
+    Int given = arguments ? (Int)arguments->length() : 0;
     Int before = given - fn->paramSize;         // 1: the object the function is called on comes first
 
-    if(arguments != nullptr && (arguments->type <= type_var || !arguments->arrayFlag))
+    if(arguments != nullptr && !arguments->is_object_array())
         throw vm_exception(vm.ill_state_except, "reflection: the arguments of a call have to be an array of objects");
     if(before < 0 || before > 1)
         throw vm_exception(vm.ill_state_except, "reflection: `" + fn->fullName + "` takes " + std::to_string(fn->paramSize)
@@ -414,7 +414,7 @@ void op_reflect_spread(Int interrupt) {
     grow_stack_for(given + 1)
     stack_overflow_check_for(given + 1)
     for(Int i = 0; i < given; i++) {
-        sharp_object *argument = arguments->node[i].o;
+        sharp_object *argument = arguments->object_at(i);
         function_param *param = i < before ? nullptr : fn->params + (i - before);
 
         task->sp++;

@@ -91,12 +91,12 @@ class char_array : loopable<_int8> {
     override def to_string() := new string(data);
 
     /** The exception for a position outside of the array. */
-    private def bounds_error(what: string, index: decimal): out_of_bounds_exception {
+    private def bounds_error(what: string, index: _int64): out_of_bounds_exception {
         return new out_of_bounds_exception("$what: index ${new int(index)} is outside of a char_array of ${new int(sizeof(data))} characters");
     }
 
     /** The number of characters. */
-    def length(): decimal {
+    def length(): _int64 {
         return sizeof(data);
     }
 
@@ -109,8 +109,8 @@ class char_array : loopable<_int8> {
      * The character at `index` (0 = first) as a native number.
      * Throws out_of_bounds_exception if index is negative or >= length().
      */
-    def at(index: int): decimal {
-        i : decimal = index.value;
+    def at(index: int): _int64 {
+        i : _int64 = index.value;
         if(i < 0 || i >= sizeof(data)) throw bounds_error("at", i);
         return data[i];
     }
@@ -120,7 +120,7 @@ class char_array : loopable<_int8> {
      * Throws out_of_bounds_exception if index is negative or >= length().
      */
     def put(index: int, c: char): char_array {
-        i : decimal = index.value;
+        i : _int64 = index.value;
         if(i < 0 || i >= sizeof(data)) throw bounds_error("put", i);
         data[i] = c.value;
         return self;
@@ -128,9 +128,9 @@ class char_array : loopable<_int8> {
 
     /** Sets every character to `c`. Returns this array. */
     def fill(c: char): char_array {
-        n : decimal = sizeof(data);
-        v : decimal = c.value;
-        for(i : decimal = 0; i < n; i++) {
+        n : _int64 = sizeof(data);
+        v : _int64 = c.value;
+        for(i : _int64 = 0; i < n; i++) {
             data[i] = v;
         }
         return self;
@@ -141,29 +141,29 @@ class char_array : loopable<_int8> {
      * Throws out_of_bounds_exception if either position is outside of the array.
      */
     def swap(a: int, b: int): char_array {
-        n : decimal = sizeof(data);
+        n : _int64 = sizeof(data);
         if(a.value < 0 || a.value >= n) throw bounds_error("swap", a.value);
         if(b.value < 0 || b.value >= n) throw bounds_error("swap", b.value);
-        tmp : decimal = data[a.value];
+        tmp : _int64 = data[a.value];
         data[a.value] = data[b.value];
         data[b.value] = tmp;
         return self;
     }
 
     /** Position of the first character equal to `c`, or -1. */
-    def index_of(c: char): decimal {
-        n : decimal = sizeof(data);
-        v : decimal = c.value;
-        for(i : decimal = 0; i < n; i++) {
+    def index_of(c: char): _int64 {
+        n : _int64 = sizeof(data);
+        v : _int64 = c.value;
+        for(i : _int64 = 0; i < n; i++) {
             if(data[i] == v) return i;
         }
         return -1;
     }
 
     /** Position of the last character equal to `c`, or -1. */
-    def last_index_of(c: char): decimal {
-        v : decimal = c.value;
-        for(i : decimal = sizeof(data) - 1; i >= 0; i--) {
+    def last_index_of(c: char): _int64 {
+        v : _int64 = c.value;
+        for(i : _int64 = sizeof(data) - 1; i >= 0; i--) {
             if(data[i] == v) return i;
         }
         return -1;
@@ -175,11 +175,11 @@ class char_array : loopable<_int8> {
     }
 
     /** How many characters equal `c`. */
-    def count(c: char): decimal {
-        n : decimal = sizeof(data);
-        v : decimal = c.value;
-        total : decimal = 0;
-        for(i : decimal = 0; i < n; i++) {
+    def count(c: char): _int64 {
+        n : _int64 = sizeof(data);
+        v : _int64 = c.value;
+        total : _int64 = 0;
+        for(i : _int64 = 0; i < n; i++) {
             if(data[i] == v) total++;
         }
         return total;
@@ -187,10 +187,10 @@ class char_array : loopable<_int8> {
 
     /** Puts the characters in opposite order, in place. Returns this array. */
     def reverse(): char_array {
-        i : decimal = 0;
-        j : decimal = sizeof(data) - 1;
+        i : _int64 = 0;
+        j : _int64 = sizeof(data) - 1;
         while(i < j) {
-            tmp : decimal = data[i];
+            tmp : _int64 = data[i];
             data[i] = data[j];
             data[j] = tmp;
             i++;
@@ -205,15 +205,15 @@ class char_array : loopable<_int8> {
      * (Shell sort: no recursion and no extra memory.)
      */
     def sort(): char_array {
-        n : decimal = sizeof(data);
-        gap : decimal = 1;
+        n : _int64 = sizeof(data);
+        gap : _int64 = 1;
         while(gap < n / 3) {
             gap = gap * 3 + 1;                  // 1, 4, 13, 40, ...
         }
         while(gap >= 1) {
-            for(i : decimal = gap; i < n; i++) {
-                moving : decimal = data[i];
-                j : decimal = i;
+            for(i : _int64 = gap; i < n; i++) {
+                moving : _int64 = data[i];
+                j : _int64 = i;
                 while(j >= gap && data[j - gap] > moving) {
                     data[j] = data[j - gap];
                     j -= gap;
@@ -227,9 +227,9 @@ class char_array : loopable<_int8> {
 
     /** Makes every small ASCII letter a capital, in place. Returns this array. */
     def to_upper(): char_array {
-        n : decimal = sizeof(data);
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = data[i];
+        n : _int64 = sizeof(data);
+        for(i : _int64 = 0; i < n; i++) {
+            c : _int64 = data[i];
             if(c >= 'a' && c <= 'z') data[i] = c - 32;
         }
         return self;
@@ -237,9 +237,9 @@ class char_array : loopable<_int8> {
 
     /** Makes every capital ASCII letter small, in place. Returns this array. */
     def to_lower(): char_array {
-        n : decimal = sizeof(data);
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = data[i];
+        n : _int64 = sizeof(data);
+        for(i : _int64 = 0; i < n; i++) {
+            c : _int64 = data[i];
             if(c >= 'A' && c <= 'Z') data[i] = c + 32;
         }
         return self;
@@ -257,9 +257,9 @@ class char_array : loopable<_int8> {
      * (start < 0, end > length() or end < start).
      */
     def slice(start: int, end: int): char_array {
-        n : decimal = sizeof(data);
-        from : decimal = start.value;
-        to : decimal = end.value;
+        n : _int64 = sizeof(data);
+        from : _int64 = start.value;
+        to : _int64 = end.value;
         if(from < 0 || to > n || to < from)
             throw new out_of_bounds_exception("slice: range $start..$end is not inside a char_array of ${new int(n)} characters");
 
@@ -273,9 +273,9 @@ class char_array : loopable<_int8> {
 
     /** true if `other` has the same characters in the same order (two empty arrays are equal). */
     def content_equals(other: char_array): bool {
-        n : decimal = sizeof(data);
+        n : _int64 = sizeof(data);
         if(n != sizeof(other.data)) return false;
-        for(i : decimal = 0; i < n; i++) {
+        for(i : _int64 = 0; i < n; i++) {
             if(data[i] != other.data[i]) return false;
         }
         return true;
@@ -283,9 +283,9 @@ class char_array : loopable<_int8> {
 
     /** The characters as an array of `char` objects (length 0 for an empty array). */
     def to_chars(): char[] {
-        n : decimal = sizeof(data);
+        n : _int64 = sizeof(data);
         result := new char[n];
-        for(i : decimal = 0; i < n; i++) {
+        for(i : _int64 = 0; i < n; i++) {
             result[i] = new char(data[i]);
         }
         return result;

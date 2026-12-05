@@ -1,0 +1,129 @@
+mod suite.jit.optimizer_dead_code;
+import ( std.testing )
+
+/**
+ * With -O three passes take out work nothing needs (backend/optimizer):
+ *
+ *   - known-casts: a cast of an object just made, of a class the cast accepts (`return self as NT` of
+ *     every number operator, once inlined), so `a := 7; a += x;` in a loop keeps no object;
+ *   - dead-code, marked per write: a value written into a reused slot that nothing reads goes, even
+ *     where the same slot holds something needed elsewhere;
+ *   - dead-loops: a counting loop (`i < n`, `i++`) that provably ends and does nothing.
+ *
+ * What a program can see must not change. These are the cases that must KEEP their work: a loop whose
+ * counter or sum is read afterwards, whose bound moves, that calls or writes a field, that may raise,
+ * a cast that can fail - and the ones that may lose it still give the same answer.
+ */
+
+class counter_box {
+    hits : _int64 = 0;
+    def hit() { hits++; }
+}
+
+class animal { }
+class dog base animal { }
+
+/** a loop whose sum is thrown away: may go entirely */
+def unused_sum(rounds: _int64) : _int64 {
+    a := 7;
+    for(i : _int64 = 0; i < rounds; i++) {
+        a += i + 3;
+    }
+    return 1;
+}
+
+/** the same sum, read afterwards: must be computed */
+def used_sum(rounds: _int64) : _int64 {
+    a := 7;
+    for(i : _int64 = 0; i < rounds; i++) {
+        a += i + 3;
+    }
+    return a.value;
+}
+
+/** the counter is read after the loop: the loop may not be skipped */
+def counter_after(rounds: _int64) : _int64 {
+    i : _int64 = 0;
+    for(; i < rounds; i++) { }
+    return i;
+}
+
+/** the counter starts above the bound: zero rounds, and the counter keeps its start */
+def counter_after_no_rounds() : _int64 {
+    i : _int64 = 50;
+    for(; i < 10; i++) { }
+    return i;
+}
+
+/** a call in the body: an effect, the loop stays */
+def calls_in_loop(rounds: _int64) : _int64 {
+    box := new counter_box();
+    for(i : _int64 = 0; i < rounds; i++) { box.hit(); }
+    return box.hits;
+}
+
+/** a field written in the body: an effect */
+def field_in_loop(rounds: _int64) : _int64 {
+    box := new counter_box();
+    for(i : _int64 = 0; i < rounds; i++) { box.hits = box.hits + 2; }
+    return box.hits;
+}
+
+/** a division by zero in the body: it raises, the loop must run */
+def raising_loop(rounds: _int64) : _int64 {
+    zero : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        unused : _int64 = 10 / zero;
+    }
+    return 5;
+}
+
+/** the bound changes in the body */
+def moving_bound() : _int64 {
+    n : _int64 = 10;
+    rounds : _int64 = 0;
+    for(i : _int64 = 0; i < n; i++) {
+        n = n - 1;
+        rounds++;
+    }
+    return rounds;
+}
+
+/** a cast that can fail keeps failing */
+def failing_cast(thing: animal) : bool {
+    try {
+        d := thing as dog;
+        return true;
+    } catch(e: class_cast_exception) {
+        return false;
+    }
+}
+
+/** a reused temporary: a dead value and a needed one in turn */
+def reused(rounds: _int64) : _int64 {
+    total : _int64 = 0;
+    waste : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        waste = waste + i * 3;
+        total = total + i;
+    }
+    return total;
+}
+
+tests "suite.jit.optimizer_dead_code" {
+    test "a sum nobody reads" { expect(unused_sum(1000000)).should_be(1); }
+    test "the same sum, read" { expect(used_sum(1000)).should_be(7 + 499500 + 3000); }
+    test "the same sum, no rounds" { expect(used_sum(0)).should_be(7); }
+    test "the counter read after the loop" { expect(counter_after(37)).should_be(37); }
+    test "the counter read after a loop that never runs" { expect(counter_after_no_rounds()).should_be(50); }
+    test "a call in the loop" { expect(calls_in_loop(25)).should_be(25); }
+    test "a field written in the loop" { expect(field_in_loop(10)).should_be(20); }
+    test "a loop that raises still raises" {
+        expect_throws<invalid_operation_exception>() { raising_loop(3); };
+    }
+    test "a loop that would raise but never runs" { expect(raising_loop(0)).should_be(5); }
+    test "a bound that moves" { expect(moving_bound()).should_be(5); }
+    test "a cast that fails still fails" { expect_false(failing_cast(new animal())); }
+    test "a cast that holds" { expect_true(failing_cast(new dog())); }
+    test "a dead value beside a needed one" { expect(reused(100)).should_be(4950); }
+}

@@ -263,7 +263,8 @@ def generate_body(g: generator, function: sharp_function) {
     g.lay_out_frame(function, 1 - g.made.is_static);
     // this call's closure record first: the base call of a constructor may already read a captured parameter
     open_own_record(g, function);
-    if(function.kind == D_CONSTRUCTOR || (function.kind == D_INIT && function.parameters.size() > 0)) {
+    // (a constructor of string makes no object to set up: it returns the string - sharp_function.makes_a_string)
+    if((function.kind == D_CONSTRUCTOR && function.makes_a_string() == 0) || (function.kind == D_INIT && function.parameters.size() > 0)) {
         generate_constructor_prologue(g, function);
     }
     if(function.bound_body != null) {

@@ -1,0 +1,14 @@
+// expect: E0942 E0942
+// options: -tests
+mod missing_parent;
+
+/*
+ * E0942: a dotted name puts a group inside the group named before its last dot, which must be
+ * declared somewhere in the build: a misspelt parent (with the nearest name as help), and one
+ * that is declared nowhere.
+ */
+import ( std.testing )
+
+tests "ui" { test "opens" { expect(true); } }
+tests "iu.login" { test "logs in" { expect(true); } }
+tests "nowhere.near.anything" { test "runs" { expect(true); } }

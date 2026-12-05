@@ -30,6 +30,8 @@ CXX11_INLINE void init_struct(sharp_class *sc) {
     sc->hash = 0;
     sc->instanceNumberSlots = nullptr;
     sc->staticNumberSlots = nullptr;
+    sc->object_bytes = 0;
+    sc->size_class = -1;        // (NOT_A_SIZE_CLASS: worked out when the program is loaded)
 }
 
 /** a field whose slot holds the number itself: a number that is not an array */
@@ -61,11 +63,11 @@ void build_number_slot_maps() {
 }
 
 const bool* number_slots_of(const sharp_object *o) {
-    if(o == nullptr || o->type != type_class || o->arrayFlag)
+    if(o == nullptr || !(o->is_instance() || o->is_statics()))
         return nullptr;
 
-    const sharp_class *sc = vm.classes + CLASS(o->info);
-    return o->staticObject ? sc->staticNumberSlots : sc->instanceNumberSlots;
+    const sharp_class *sc = vm.classes + o->class_id();
+    return o->is_statics() ? sc->staticNumberSlots : sc->instanceNumberSlots;
 }
 
 /**

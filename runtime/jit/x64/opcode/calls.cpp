@@ -70,7 +70,7 @@ emit_result X64Generator::emit_calls() {
                 a.bind(hasException);
             }
             save_stack_registers();
-            save_vm_registers();
+            enter_memory_mode();   // [HOMES-OWN]
             a.mov(rdi, THREAD);
             a.mov(x86::esi, single == ERR_STATE ? JIT_EXCEPTION : JIT_OK);
             call_runtime(reinterpret_cast<void*>(jit_rt_leave));

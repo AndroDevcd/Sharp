@@ -26,9 +26,9 @@ mod std.util;
 class either<L, R> {
     private left_item : L?;
     private right_item : R?;
-    private holds_right : decimal = 0;
+    private holds_right : bool = false;
 
-    private either(left_item: L?, right_item: R?, holds_right: decimal) {
+    private either(left_item: L?, right_item: R?, holds_right: bool) {
         self->left_item = left_item;
         self->right_item = right_item;
         self->holds_right = holds_right;
@@ -41,7 +41,7 @@ class either<L, R> {
     static def left(value: L): either<L, R> {
         if((value as object) == null)
             throw new illegal_argument_exception("either.left: the value is null");
-        return new either<L, R>(value, null, 0);
+        return new either<L, R>(value, null, false);
     }
 
     /**
@@ -51,17 +51,17 @@ class either<L, R> {
     static def right(value: R): either<L, R> {
         if((value as object) == null)
             throw new illegal_argument_exception("either.right: the value is null");
-        return new either<L, R>(null, value, 1);
+        return new either<L, R>(null, value, true);
     }
 
     /** true when the left side is held */
     def is_left(): bool {
-        return holds_right == 0;
+        return !holds_right;
     }
 
     /** true when the right side is held */
     def is_right(): bool {
-        return holds_right != 0;
+        return holds_right;
     }
 
     /**

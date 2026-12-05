@@ -12,11 +12,12 @@ doc/gui_guide.md shows code. This writes that code out as programs, into <folder
 
 Then, with the Sharp being worked on:
 
-    bash test.sh try <folder>/guide_tests.sharp         must end "all N tests passed"
+    bash test.sh try -tests <folder>/guide_tests.sharp  a tests build: must end "RESULT PASS guide (N tests)"
     bash test.sh try <folder>/guide_window.sharp        opens a window: compiling it is the check
 
 A block of the guide is taken when it begins with `class`, `def`, `component` or a /** comment and does not
-start a window; the block that begins `mod main;` and holds `ui_test(` is the tests.
+start a window; the block that begins `mod main;` and holds `set_content(` is the tests - its groups,
+from the first `tests "` on (they are declarations: there is no main).
 """
 import os
 import re
@@ -37,8 +38,8 @@ def main():
         first = block.lstrip().split("\n")[0]
         if "gui.run(" in block:
             window = window or block
-        elif first.startswith("mod main;") and "ui_test(" in block:
-            tests = block[block.index("def main("):]
+        elif first.startswith("mod main;") and "set_content(" in block:
+            tests = block[block.index('tests "'):]
         elif re.match(r"^(class |def |interface |component |/\*\*)", first):
             parts.append(block)
 

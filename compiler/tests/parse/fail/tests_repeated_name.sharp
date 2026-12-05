@@ -1,0 +1,25 @@
+// expect: E0118 E0118 E0118 E0118 E0118
+//
+// One name once in a group; one of each set-up word (E0118). Two groups at the top of files with
+// the same name are a whole-build matter: the backend says so.
+mod tests.fail;
+
+test "loose" { }
+test "loose" { }                                // the file's group holds it twice
+
+tests "basket" {
+    test "adds one" { }
+    test "adds one" { }
+    tests "prices" { }
+    tests "prices" { }
+    before_each { }
+    before_each { }
+    after_all { }
+    after_all { }
+
+    tests "inner" {
+        test "adds one" { }                     // another group: fine
+    }
+}
+
+tests "basket" { }                              // not the parser's to say

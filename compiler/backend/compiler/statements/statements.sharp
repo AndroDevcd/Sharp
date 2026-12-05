@@ -10,7 +10,8 @@ import (
     backend.compiler.statements.loops,
     backend.compiler.statements.jumps,
     backend.compiler.statements.exceptions,
-    backend.compiler.statements.assembly
+    backend.compiler.statements.assembly,
+    backend.compiler.testing
 )
 
 /**
@@ -105,6 +106,10 @@ def analyse_statement(context: analysis_context, node: _int64, into: list<bound_
         into.add(new bound_empty(context.unit, node));
     }
     else if(kind == N_EMPTY_STATEMENT || kind == N_ERROR) { into.add(new bound_empty(context.unit, node)); }
+    // `tests "g" { }`, `test "t" { }`, `before_each { }`: in a build that collects tests, calls of
+    // std.testing (backend/compiler/testing); where they cannot stand the parser has said so already
+    // (frontend/syntax/parser/parse_tests.sharp), so nothing more is said
+    else if(kind == N_TESTS || kind == N_TEST || kind == N_TEST_HOOK) { analyse_test_declaration(context, node, into); }
     else { into.add(report_statement_without_rule(context, node)); }
 
     // a `with` / `apply` somewhere in it: the flow analysis must find its blocks (flow/reachability.sharp)

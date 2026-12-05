@@ -46,7 +46,7 @@ emit_result X64Generator::emit_decimal_math() {
             a.cvttsd2si(rax, xmm0);
             a.cmp(rax, 1);                                  // only 0x8000000000000000 - 1 overflows
             a.jno(done);
-            save_vm_registers();                            // rare: ask the runtime (xmm0 is the argument)
+            enter_memory_mode();                            // [HOMES-OWN] rare: ask the runtime (xmm0 is the argument)
             call_runtime(reinterpret_cast<void*>(jit_rt_decimal_to_integer));
             load_vm_registers();
             a.bind(done);
@@ -70,7 +70,7 @@ emit_result X64Generator::emit_decimal_math() {
         case Opcode::DEXP:       // regs[c] = pow(regs[a], regs[b])
             vm_register_decimal(triple1, xmm0);
             vm_register_decimal(triple2, xmm1);
-            save_vm_registers();
+            enter_memory_mode();   // [HOMES-OWN]
             call_runtime(reinterpret_cast<void*>(jit_rt_power));
             load_vm_registers();
             store_vm_register_decimal(triple3, xmm0);
@@ -87,7 +87,7 @@ emit_result X64Generator::emit_decimal_math() {
                 a.roundsd(xmm0, vm_register_decimal(dual2, xmm0), op == Opcode::DFLOOR ? 9 : 10);
             } else {
                 vm_register_decimal(dual2, xmm0);
-                save_vm_registers();
+                enter_memory_mode();   // [HOMES-OWN]
                 call_runtime(op == Opcode::DFLOOR ? reinterpret_cast<void*>(jit_rt_floor) : reinterpret_cast<void*>(jit_rt_ceil));
                 load_vm_registers();
             }
@@ -102,7 +102,7 @@ emit_result X64Generator::emit_decimal_math() {
         case Opcode::DMATH:     // regs[a] = function c of regs[b] (and regs[EGX])
             vm_register_decimal(triple2, xmm0);
             vm_register_decimal(EGX, xmm1);
-            save_vm_registers();
+            enter_memory_mode();   // [HOMES-OWN]
             // (the function's number travels as a decimal too: call_runtime's own words say why)
             a.mov(rax, bits_of((double)triple3));
             a.movq(x86::xmm2, rax);

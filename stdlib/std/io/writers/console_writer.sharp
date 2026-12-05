@@ -12,7 +12,7 @@ mod std.io;
  * console_writers).
  */
 class console_writer : text_writer {
-    private closed : decimal = 0;
+    private closed : bool = false;
 
     private def check_open() {
         if(closed) {
@@ -29,7 +29,7 @@ class console_writer : text_writer {
     }
 
     /** print one character given as its code. Throws io_exception when closed. */
-    override def write_char(ch: decimal) {
+    override def write_char(ch: _int64) {
         check_open();
         print(io_strings.from_char(ch));
     }
@@ -48,6 +48,6 @@ class console_writer : text_writer {
 
     /** finish with this writer; the console stays open. Closing twice is fine. */
     override def close() {
-        closed = 1;
+        closed = true;
     }
 }

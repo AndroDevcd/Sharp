@@ -17,7 +17,8 @@ import (
  *      top_level_decl   = module_decl | import_decl
  *                       | [ access_types ] ( class_decl | interface_decl | enum_decl
  *                                          | method_decl | variable_decl | alias_decl )
- *                       | mutate_decl | component_decl | obfuscate_decl | ";" ;
+ *                       | mutate_decl | component_decl | obfuscate_decl | ";"
+ *                       | tests_decl | test_decl ;            (parse_tests.sharp)
  *
  * A file is a list of declarations; a class is a name and, between its braces,
  * another list of declarations. As with statements, the first token after the
@@ -62,6 +63,13 @@ def attach_modifiers(p: parse_state, declaration: _int64, modifiers: _int64) {
 def parse_declaration(p: parse_state, parent: _int64, in_class: _int64) {
     if(in_class == 0 && p.at(K_MOD)) { parse_module(p, parent); return; }
     if(in_class == 0 && p.at(K_IMPORT)) { parse_import(p, parent); return; }
+    // tests "basket" { }   test "a new basket is empty" { }   (`test` and `tests` are words only in
+    // front of a string: they stay free as names everywhere else). In a class body the declaration is
+    // read too, so that the check at the end of the file can say where it went wrong (parse_tests.sharp).
+    if(test_declaration_follows(p)) { parse_test_declaration(p, parent); return; }
+    // `before_all { }` out here: never valid Sharp otherwise (a name followed by `{`), so it is read as
+    // set-up and the check says that set-up belongs in a group
+    if(test_hook_word_follows(p)) { parse_test_hook(p, parent); return; }
     if(p.at(P_SEMICOLON) && in_class == 1) { report_semicolon_in_class(p, parent); return; }
     if(p.at(P_SEMICOLON)) { p.advance(); return; }          // a stray `;` at the top of a file is harmless
 
@@ -72,6 +80,19 @@ def parse_declaration(p: parse_state, parent: _int64, in_class: _int64) {
     if(p.at(T_IDENTIFIER) && p.peek(1) == T_STRING && p.current_text() == "extern") { parse_extern_block(p, parent); return; }
 
     modifiers : _int64 = parse_modifiers(p);
+    if(modifiers >= 0 && test_declaration_follows(p)) {
+        // `public test "x" { }`: reported, then read as the declaration it is
+        report_modifiers_on_test(p, modifiers);
+        parse_test_declaration(p, parent);
+        return;
+    }
+    if(modifiers >= 0 && test_hook_word_follows(p)) {
+        // `static after_all { }` here: the modifiers are reported, then the set-up is read and the
+        // check at the end of the file says that set-up belongs in a group (as without modifiers)
+        report_modifiers_on_test(p, modifiers);
+        parse_test_hook(p, parent);
+        return;
+    }
     kind : _int64 = p.kind();
     // `calss point { }`, `dfe f() { }`, `improt (std);`: a keyword with a slip is reported and then read as the keyword
     // (habits/misspelt_keywords.sharp)
@@ -932,6 +953,10 @@ def parse_source(file: string, source: _int8[]) : parse_state {
         parse_declarations(p, root, 0);
     } catch(e: stack_overflow_exception) {
         report_nested_too_deeply(p);
+    }
+    // where each `tests` / `test` / set-up block stands, and how it is named (parse_tests.sharp)
+    if(p.test_declaration_count > 0) {
+        check_test_declarations(p);
     }
     // a habit is reported once the whole of its expression is read (the habits package), so a
     // message can be found after one further right: print them as the text reads

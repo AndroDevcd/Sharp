@@ -10,7 +10,8 @@ import (
     backend.types.type_system,
     backend.types.typed_tree,
     backend.compiler.context,
-    backend.compiler.names
+    backend.compiler.names,
+    backend.compiler.conversions
 )
 
 /**
@@ -22,15 +23,35 @@ import (
  * the closest names that exist, or E0407 when the name is a local declared
  * further down.
  *
+ * Inside the functions of `string`, `data` is the string itself, read as
+ * its characters (`self.data`: characters_of_string below).
+ *
  * @param is_called  1: the name is followed by `(`. It changes only the
  *                   wording of "not found" ("no function, class or variable").
  */
 def analyse_identifier(context: analysis_context, node: _int64, is_called: _int64) : bound_expression {
     name := name_at(context, node);
     found := look_up_name(context, name, node);
+    if(found.kind == FOUND_NOTHING && name == "data" && context.is_static == 0 && context.class_of != null
+       && context.class_of == context.session.known.string_class) {
+        return characters_of_string(context, implied_self(context, node), node);
+    }
     if(found.kind == FOUND_NOTHING) {
         report_unknown_name(context, name, node, is_called);
         return new bound_error(context.unit, node, context.session.types.error_type);
     }
     return expression_for_found(context, found, node, name);
+}
+
+/**
+ * `text.data`: the characters of a string, as an `_int8[]` - the string itself, since a string
+ * is one object whose data are its characters (std/string.sharp). Nothing is copied. Its type is
+ * `_int8[]?`, what the field it once was said, so code that reads it reads on as it did; writing
+ * through it is E0728 (assignment/assignment_targets.sharp).
+ */
+def characters_of_string(context: analysis_context, text: bound_expression, node: _int64) : bound_expression {
+    bytes : resolved_type = context.session.types.int8.array_of().as_nullable();
+    viewed := new bound_conversion(text, accepted(CONV_CHARACTERS, text.type, bytes, 0));
+    viewed.node = node;
+    return viewed;
 }

@@ -48,14 +48,25 @@ class stand_in_ask {
 const MOCK_WORD : string = "mock";
 const SUBJECT_WORD : string = "subject";
 
-/** every place in `units` that asks for a mock or a subject (read from the syntax alone) */
-def find_stand_in_asks(units: list<source_unit>) : list<stand_in_ask> {
+/**
+ * Every place in `units` that asks for a mock or a subject (read from the syntax alone).
+ * `collects_tests`: 1 when the build collects the tests written as declarations (-tests, -ide);
+ * in any other build what is written in them is left out, and so are its asks.
+ * `library_folders`: the folders whose files are a library's. A library's declarations are never
+ * collected (preprocessor/declare.sharp, declare_test), so their asks are left out in every build.
+ */
+def find_stand_in_asks(units: list<source_unit>, collects_tests: _int64,
+                       library_folders: list<string>) : list<stand_in_ask> {
     asks := new list<stand_in_ask>();
     for(u : _int64 = 0; u < units.size(); u++) {
         unit := units.at(u);
         if(unit.parsed == null) { continue; }
         // (most files name neither word: those are not walked)
         if(!unit.text.find("mock") && !unit.text.find("subject")) { continue; }
+        collects_here : _int64 = collects_tests;
+        for(f : _int64 = 0; f < library_folders.size(); f++) {
+            if(is_in_folder(unit.file, library_folders.at(f))) { collects_here = 0; }
+        }
 
         tree : syntax_tree = unit.parsed!!.tree;
         for(node : _int64 = 0; node < tree.count; node++) {
@@ -65,6 +76,11 @@ def find_stand_in_asks(units: list<source_unit>) : list<stand_in_ask> {
             type_node : _int64 = only_type_argument(tree, callee);
             if(type_node < 0) { continue; }
             name : string = node_text(unit, callee);
+            if(name != MOCK_WORD && name != SUBJECT_WORD) { continue; }
+            // a mock in a test written as a declaration (`test "x" { m := mock<a>(); }`): a build that
+            // does not collect this test (not a tests build, or a library's file) leaves the test out,
+            // so it must not write a class for it either
+            if(collects_here == 0 && inside_test_declaration(tree, node)) { continue; }
             if(name == MOCK_WORD) { asks.add(new stand_in_ask(unit, callee, type_node, 0)); }
             else if(name == SUBJECT_WORD) { asks.add(new stand_in_ask(unit, callee, type_node, 1)); }
         }

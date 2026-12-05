@@ -1,0 +1,75 @@
+mod backend.optimizer.passes.values;
+
+import (
+    std.io,
+    backend.types.declarations,
+    backend.finalizer.ir,
+    backend.optimizer.analysis
+)
+
+/**
+ * KNOWN CASTS: a cast whose answer is known is not made
+ *
+ *      new_object  %2, std#int                     new_object  %2, std#int
+ *      ...                                         ...
+ *      set_field   %2.value, %3            ->      set_field   %2.value, %3
+ *      cast        %2 to std#int                   (gone)
+ *
+ * Every operator of a number object ends `return self as NT;` (std/primitives/numbers.sharp):
+ * in `number<T, NT>` that cast is needed, but once inlining has put `a += x` into the function
+ * that made `a` with `a := 7`, the object being cast is the one `new_object` made, of a class the
+ * cast is known to accept. The cast can never fail - the object is new, so not null, and of that
+ * class or one under it - and it does nothing else. Yet a cast MAY raise, so dead code keeps it
+ * wherever it stands, and box elimination counts it as the object escaping: one such cast in a
+ * loop kept `a` a heap object, read and written through its field on every round.
+ *
+ * The rule, for `cast %s to C` (a class, not a number array: `detail` 0): every definition of %s
+ * that reaches the cast is a `new_object` of C or of a class under C. Then the cast is taken out.
+ *
+ * Not for a function with a `try` (reaching definitions do not follow the edges into handlers).
+ *
+ *      C++ comparison: the C++ optimizer has no such pass. HotSpot and LLVM drop a type check
+ *      whose answer the allocation already gives the same way.
+ */
+def eliminate_known_casts(analyses: function_analyses) : _int64 {
+    code := analyses.code;
+    if(code.tries.size() > 0) { return 0; }
+    total : _int64 = code.instructions.size();
+    any : _int64 = 0;
+    for(i : _int64 = 0; i < total && any == 0; i++) {
+        made := code.instructions.at(i);
+        if(made.kind == IR_CAST && made.detail == 0) { any = 1; }
+    }
+    if(any == 0) { return 0; }
+    graph := analyses.graph();
+    removed := new number_list();
+    found := new number_list();
+    for(i : _int64 = 0; i < total; i++) {
+        made := code.instructions.at(i);
+        if(made.kind != IR_CAST || made.detail != 0 || made.first < 0) { continue; }
+        found.count = 0;
+        if(!reaching_definitions(code, graph, i, made.first, found) || found.count == 0) { continue; }
+        known : _int64 = 1;
+        for(f : _int64 = 0; f < found.count && known == 1; f++) {
+            if(found.at(f) < 0) { known = 0; continue; }
+            made_by := code.instructions.at(found.at(f));
+            if(made_by.kind != IR_NEW_OBJECT || made_by.declaration == null || !class_is_under(made_by.declaration!!, made.number)) { known = 0; }
+        }
+        if(known == 1) { removed.add(i); }
+    }
+    if(removed.count == 0) { return 0; }
+    remove_instructions(code, removed);
+    analyses.changed();
+    return removed.count;
+}
+
+/** is `made` the class at `address`, or a class under it (its base, the base of that ...)? */
+def class_is_under(made: sharp_declaration, address: _int64) : bool {
+    if(made.kind != D_CLASS) { return false; }
+    current : sharp_class? = made as sharp_class;
+    for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+        if(current!!.address == address) { return true; }
+        current = current!!.base_class;
+    }
+    return false;
+}

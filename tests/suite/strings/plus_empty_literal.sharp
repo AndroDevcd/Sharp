@@ -15,15 +15,13 @@ import ( std.testing )
 
 def empty_literal(): string { return ""; }
 
-def plus_empty_literal_tests() {
-    tests("plus_empty_literal") {
-        test("string + function returning an empty literal") {
-            t : string = "abc";
-            expect(t + empty_literal()).should_be("abc");
-        };
-        test("string + empty literal") {
-            t : string = "abc";
-            expect(t + "").should_be("abc");        // was "abcnull"
-        };
-    };
+tests "suite.strings.plus_empty_literal" {
+    test "string + function returning an empty literal" {
+        t : string = "abc";
+        expect(t + empty_literal()).should_be("abc");
+    }
+    test "string + empty literal" {
+        t : string = "abc";
+        expect(t + "").should_be("abc");        // was "abcnull"
+    }
 }

@@ -110,6 +110,15 @@ def whole_literal(context: analysis_context, node: _int64, value: _int64) : boun
     return new bound_literal(context.unit, node, type, integer_constant(value), LIT_INTEGER);
 }
 
+/**
+ * A text literal the compiler makes itself (the name and the file of a test written as a
+ * declaration: backend/compiler/testing), typed as a written "text" is - an `_int8[]`, which a
+ * `string` parameter takes like any other.
+ */
+def text_literal(context: analysis_context, node: _int64, value: string) : bound_expression {
+    return new bound_literal(context.unit, node, context.session.types.int8.array_of(), text_constant(value), LIT_TEXT);
+}
+
 /** % & | ^ << >> && ||: always worked out on whole numbers */
 def is_whole_operation(operation: _int64) : _int64 {
     return operation == P_PERCENT || operation == P_AND || operation == P_OR || operation == P_XOR || operation == P_SHL

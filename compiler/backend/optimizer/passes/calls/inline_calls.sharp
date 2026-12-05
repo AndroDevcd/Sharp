@@ -34,6 +34,11 @@ import (
  *  - is not the caller itself, and is not the static part of a class
  *    (static_init<C>: see can_be_inlined).
  *
+ * A function too large for that, or with a loop or a `throw`, may have a HOT
+ * PART: the function with its rare way (the loop, the throw) made a call
+ * (split_functions.sharp). When the hot part keeps to the same rules, it is
+ * copied in instead of the whole body.
+ *
  * It may call other functions itself. Every place a caller inlines bodies
  * SHARES the same extra slots, so the caller's frame grows by the largest
  * body it takes in, not by the sum (a frame's size is recursion depth on this
@@ -53,13 +58,19 @@ import (
  *      C++ comparison: passes/pass_inline_calls.cpp. Its limit is 24 VM
  *      instructions; one IR instruction is two to three VM words (the
  *      bytecode step: 1.7 VM instructions each, measured over the library), so
- *      14 here is about the same size of function.
+ *      14 here is about the same size of function. (32 was tried on 2026-12-03: no
+ *      benchmark faster, bench.b and base64 about 5% slower, executables 7-12% bigger.)
  */
 
 const MAX_INLINED_INSTRUCTIONS : _int64 = 14;
 const MAX_INLINED_SLOTS : _int64 = 24;
 /** a caller that has grown past this many instructions takes in no more */
 const MAX_CALLER_INSTRUCTIONS : _int64 = 3000;
+
+/** what can_be_inlined answers: no, the whole body, or the hot part (split_functions.sharp) */
+const INLINE_NOTHING  : _int64 = 0;
+const INLINE_WHOLE    : _int64 = 1;
+const INLINE_HOT_PART : _int64 = 2;
 
 /** the extra slots of a caller that inlined bodies use, per kind of slot; shared by every place */
 class inline_slots {
@@ -88,7 +99,7 @@ class inline_slots {
  */
 class inline_choices {
     layout : program_layout;
-    known : _int64[];               // per function address: -1 not asked yet, 0 no, 1 yes
+    known : _int64[];               // per function address: -1 not asked yet, else what can_be_inlined answered
 
     inline_choices(layout: program_layout) {
         self->layout = layout;
@@ -98,10 +109,17 @@ class inline_choices {
 
     /** is the function at `address` one whose body may be copied into its callers (the rules in the header)? */
     def is_inlinable(address: _int64) : _int64 {
+        if(address >= sizeof(known)) { return 0; }
         if(known[address] < 0) {
             known[address] = can_be_inlined(layout.functions.at(address));
         }
-        return known[address];
+        return known[address] != INLINE_NOTHING;
+    }
+
+    /** the code to copy in for a call of `callee` (one is_inlinable said yes to): its body, or its hot part */
+    def body_of(callee: function_layout) : ir_function {
+        if(known[callee.address] == INLINE_HOT_PART) { return callee.hot_part!!; }
+        return callee.ir!!;
     }
 
     /** the function at `address` has changed: the answer for it is asked again */
@@ -130,7 +148,7 @@ def inline_calls(caller: function_layout, choices: inline_choices) : _int64 {
             made.add(instruction);
             continue;
         }
-        copy_body(code, made, instruction, callee!!.ir!!, shared);
+        copy_body(code, made, instruction, choices.body_of(callee!!), shared);
         inlined++;
     }
     if(inlined > 0) {
@@ -152,7 +170,11 @@ def callee_to_inline(instruction: ir_instruction, caller: function_layout, choic
     return callee;
 }
 
-/** may this function's body be copied into its callers (the rules in the header, except the caller's own)? */
+/**
+ * May this function's body - or its hot part - be copied into its callers
+ * (the rules in the header, except the caller's own)? INLINE_NOTHING,
+ * INLINE_WHOLE or INLINE_HOT_PART.
+ */
 def can_be_inlined(callee: function_layout) : _int64 {
     // (a lambda that is handed a record can only be called by name once closure elimination has
     // made its `call_value` a `call`, with the record as the last argument: closure_calls.sharp)
@@ -164,10 +186,14 @@ def can_be_inlined(callee: function_layout) : _int64 {
     // a call and its object could not be removed (box_elimination.sharp). Left as a call it runs
     // once per class in the whole run; the flag test in front of it is all a constructor pays.
     // (Measured on the compiler compiling itself, 13.7: 5.5 million `int` objects fewer.)
-    if(callee.made_from == MADE_STATIC_INIT) { return 0; }
-    body : ir_function = callee.ir!!;
-    if(body.slot_count() > MAX_INLINED_SLOTS || body.tries.size() > 0) { return 0; }
-    return is_small_body(body);
+    if(callee.made_from == MADE_STATIC_INIT) { return INLINE_NOTHING; }
+    // A test written as a declaration (`tests@ui`, `test@basket@12`) and the entry that calls them
+    // keep a frame of their own: a failure's place is found from the frames of the user's file, and
+    // std.testing trims a trace there (backend/compiler/testing). Taken into the entry, the place is lost.
+    if(callee.of.is_test_declaration == 1 || callee.of.is_tests_entry == 1) { return INLINE_NOTHING; }
+    if(can_be_taken_in(callee.ir!!) == 1) { return INLINE_WHOLE; }
+    if(callee.hot_part != null && can_be_taken_in(callee.hot_part!!) == 1) { return INLINE_HOT_PART; }
+    return INLINE_NOTHING;
 }
 
 /** a body of at most MAX_INLINED_INSTRUCTIONS that jumps only forwards and has none of the excluded kinds */

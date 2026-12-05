@@ -39,7 +39,7 @@ Int function_value_address(sharp_object *functionValue) {
     if(functionValue == nullptr)
         throw vm_exception(vm.nullptr_except, "attempting to call a function value that is null");
 
-    Int address = number_slot(functionValue, addressSlot).i;
+    Int address = functionValue->whole_field(addressSlot);
     if(address <= 0 || address >= vm.mf.methods) {
         stringstream ss;
         ss << "invalid call to method (@" << address << ") out of range!";
@@ -54,7 +54,7 @@ void call_function_value(Int argumentCount) {
     sharp_object *functionValue = slot->obj.o;
 
     Int address = function_value_address(functionValue);
-    sharp_object *captured = functionValue->node[capturedSlot].o;
+    sharp_object *captured = functionValue->object_field(capturedSlot);
 
     // the arguments close the gap the function value leaves
     for(Int i = 0; i < argumentCount; i++) {

@@ -25,9 +25,9 @@ class stack<T> : loopable<T>, iterable<T> {
     /** the elements, bottom of the stack at index 0 */
     private items : T[]?;
     /** number of elements; the top is items[count - 1] */
-    private count : decimal;
+    private count : _int64;
 
-    private static const default_capacity : decimal = 16;
+    private static const default_capacity : _int64 = 16;
 
     /** Create an empty stack. */
     stack() {
@@ -36,7 +36,7 @@ class stack<T> : loopable<T>, iterable<T> {
     }
 
     /** Number of elements on the stack. O(1). */
-    def size() : decimal {
+    def size() : _int64 {
         return count;
     }
 
@@ -49,7 +49,7 @@ class stack<T> : loopable<T>, iterable<T> {
     def push(element: T) {
         if(count == sizeof(items)) {
             bigger := new T[count * 2];
-            for(i : decimal = 0; i < count; i++)
+            for(i : _int64 = 0; i < count; i++)
                 bigger[i] = items[i];
             items = bigger;
         }
@@ -100,8 +100,8 @@ class stack<T> : loopable<T>, iterable<T> {
      * with `==`). When it occurs more than once the one nearest to the top
      * counts. O(n).
      */
-    def search(element: T) : decimal {
-        for(i : decimal = count - 1; i >= 0; i--) {
+    def search(element: T) : _int64 {
+        for(i : _int64 = count - 1; i >= 0; i--) {
             if(items[i] == element) return count - 1 - i;
         }
         return -1;
@@ -121,7 +121,7 @@ class stack<T> : loopable<T>, iterable<T> {
     /** A new array with the elements from the top down (length 0 when empty). O(n). */
     def to_array() : T[] {
         result := new T[count];
-        for(i : decimal = 0; i < count; i++)
+        for(i : _int64 = 0; i < count; i++)
             result[i] = items[count - 1 - i];
         return result;
     }
@@ -129,7 +129,7 @@ class stack<T> : loopable<T>, iterable<T> {
     /** A new `list` with the elements from the top down. O(n). */
     def to_list() : list<T> {
         result := new list<T>();
-        for(i : decimal = count - 1; i >= 0; i--)
+        for(i : _int64 = count - 1; i >= 0; i--)
             result.add(items[i]);
         return result;
     }

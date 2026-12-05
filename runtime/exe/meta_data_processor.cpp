@@ -34,7 +34,7 @@ void process_meta_data(KeyPair<int, string> &result) {
        case data_file: {
            auto fileData = new file_data();
            next_string(fileData->name);
-           if(vm.mf.fvers >= 6) fileData->whose = next_char();
+           fileData->whose = next_char();
 
            if(vm.mf.debug) {
                string sourceFileData;

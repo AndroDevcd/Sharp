@@ -41,43 +41,41 @@ def through_int8(x: _int8) : decimal { return x; }
 def through_uint8(x: _uint8) : decimal { return x; }
 def through_int16(x: _int16) : decimal { return x; }
 
-def casts_fixes_tests() {
-    tests("casts_fixes") {
-        // ---- 1. casts to the wrong class must raise an exception
-        test("dog as cat") {
-            a_dog : animal = new dog("rex");
-            expect_throws<exception>() { wrong := a_dog as cat; };
-        };
-        test("object holding a dog, as cat") {
-            anything : object = new dog("rex");
-            expect_throws<exception>() { wrong := anything as cat; };
-        };
-        test("object holding an unrelated class, as dog") {
-            anything : object = new unrelated();
-            expect_throws<exception>() { wrong := anything as dog; };
-        };
-        test("object holding a string, as dog") {
-            anything : object = new string("text");
-            expect_throws<exception>() { wrong := anything as dog; };
-        };
+tests "suite.language.casts_fixes" {
+    // ---- 1. casts to the wrong class must raise an exception
+    test "dog as cat" {
+        a_dog : animal = new dog("rex");
+        expect_throws<exception>() { wrong := a_dog as cat; };
+    }
+    test "object holding a dog, as cat" {
+        anything : object = new dog("rex");
+        expect_throws<exception>() { wrong := anything as cat; };
+    }
+    test "object holding an unrelated class, as dog" {
+        anything : object = new unrelated();
+        expect_throws<exception>() { wrong := anything as dog; };
+    }
+    test "object holding a string, as dog" {
+        anything : object = new string("text");
+        expect_throws<exception>() { wrong := anything as dog; };
+    }
 
-        // ---- 2. `is`
-        test("a dog is a dog") {
-            a_dog : animal = new dog("rex");
-            expect_true(a_dog is dog);
-        };
-        test("a dog is an animal") {
-            a_dog : animal = new dog("rex");
-            expect_true(a_dog is animal);
-        };
-        test("a dog is not a cat") {
-            a_dog : animal = new dog("rex");
-            expect_false(a_dog is cat);
-        };
+    // ---- 2. `is`
+    test "a dog is a dog" {
+        a_dog : animal = new dog("rex");
+        expect_true(a_dog is dog);
+    }
+    test "a dog is an animal" {
+        a_dog : animal = new dog("rex");
+        expect_true(a_dog is animal);
+    }
+    test "a dog is not a cat" {
+        a_dog : animal = new dog("rex");
+        expect_false(a_dog is cat);
+    }
 
-        // ---- 3. sized parameters
-        test("200 passed to an _int8 parameter") { expect(through_int8(200)).should_be(0 - 56); };
-        test("300 passed to a _uint8 parameter") { expect(through_uint8(300)).should_be(44); };
-        test("70000 passed to an _int16 parameter") { expect(through_int16(70000)).should_be(4464); };
-    };
+    // ---- 3. sized parameters
+    test "200 passed to an _int8 parameter" { expect(through_int8(200)).should_be(0 - 56); }
+    test "300 passed to a _uint8 parameter" { expect(through_uint8(300)).should_be(44); }
+    test "70000 passed to an _int16 parameter" { expect(through_int16(70000)).should_be(4464); }
 }

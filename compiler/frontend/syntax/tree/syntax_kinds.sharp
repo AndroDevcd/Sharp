@@ -145,6 +145,30 @@ const N_WITH            : _int64 = 134; // with(value) as name { } else { }    c
 const N_SELF_RESULT     : _int64 = 135; // `self` after the `:` of a function (def at(x: int) : self): a child of N_RETURN_TYPE, in place of the type
 const N_ERROR           : _int64 = 129; // where something could not be parsed (an error was reported)
 
+// ---- tests, written as declarations (parse_tests.sharp) ----------------------
+// `tests "basket" { }` and `test "a new basket is empty" { }`. Shaped like a call with a trailing
+// lambda, so whatever reads a call's arguments reads these unchanged; the lambda has no parameters
+// (not even an implied `it`) and is the boundary of `return`, `break` and captures as any lambda is.
+const N_TESTS           : _int64 = 136; // tests "g" { }    token: the name's first string token.
+                                        //   children: N_ARGUMENTS [N_LITERAL | N_STRING_TEMPLATE], N_LAMBDA
+const N_TEST            : _int64 = 137; // test "t" { }     like N_TESTS
+const N_TEST_HOOK       : _int64 = 138; // before_all / before_each / after_each / after_all { }
+                                        //   token: the word. children: N_LAMBDA
+
+/**
+ * Is `node` part of a test written as a declaration (`tests` / `test` / set-up)? A build that does
+ * not run tests leaves those out whole: nothing in them is declared, checked or compiled.
+ */
+def inside_test_declaration(tree: syntax_tree, node: _int64) : _int64 {
+    at : _int64 = tree.parents!![node];
+    while(at >= 0) {
+        kind : _int64 = tree.kinds!![at];
+        if(kind == N_TESTS || kind == N_TEST || kind == N_TEST_HOOK) { return 1; }
+        at = tree.parents!![at];
+    }
+    return 0;
+}
+
 /** the name of a node kind, for tree dumps and messages about the tree itself */
 def node_kind_name(kind: _int64) : string {
     if(kind == N_FILE) { return "file"; }
@@ -258,6 +282,9 @@ def node_kind_name(kind: _int64) : string {
     if(kind == N_GET_COMPONENT) { return "get_component"; }
     if(kind == N_WITH) { return "with"; }
     if(kind == N_SELF_RESULT) { return "self_result"; }
+    if(kind == N_TESTS) { return "tests"; }
+    if(kind == N_TEST) { return "test"; }
+    if(kind == N_TEST_HOOK) { return "test_hook"; }
     if(kind == N_ERROR) { return "error"; }
     return "?";
 }

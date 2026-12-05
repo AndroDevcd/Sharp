@@ -12,7 +12,8 @@
  *   type before a dot; TextLocals finds variables typed since the last compiler run; TypeLookup
  *   lists the members of a type with the type arguments put in.
  *
- *   RANKING (higher first): locals and parameters 100; members of the class itself 90; of a base
+ *   RANKING (higher first): locals and parameters 100; where a class member starts, the functions the
+ *   class owes 96 and may override 94 (OverrideCompletion; `_object_`'s 30); members of the class itself 90; of a base
  *   class 80, one less per step up the chain; of an interface 75; globals of the file's own module
  *   65; globals of imported modules 60; types 55; keywords 40; classes of modules that are NOT
  *   imported 35 (choosing one adds the import); what `std#_object_` gives every class 30.
@@ -39,10 +40,15 @@ import sharp.ide.lexer.CodeTokens
 import sharp.ide.lexer.SharpKeywords
 import sharp.ide.lexer.SharpTokenKinds
 
-enum class CandidateKind { LOCAL, PARAMETER, FIELD, PROPERTY, METHOD, CLASS, INTERFACE, ENUM, ENUM_VALUE, ALIAS, MODULE, KEYWORD, TYPE_WORD, TYPE_PARAMETER }
+enum class CandidateKind { LOCAL, PARAMETER, FIELD, PROPERTY, METHOD, CLASS, INTERFACE, ENUM, ENUM_VALUE, ALIAS, MODULE, KEYWORD, TYPE_WORD, TYPE_PARAMETER, TEST_GROUP }
 
-/** How choosing the item changes the text besides the name. */
-enum class Insertion { NONE, CALL, NEW }
+/**
+ * How choosing the item changes the text besides the name: `()` after a call or a `new`; ` ""` with the
+ * caret between the quotes after `tests` / `test` (NAME_TEXT); ` {  }` with the caret inside after a
+ * set-up word (BLOCK); the whole member `override def f() : r {` + an empty line + `}` for a function the
+ * class can override (OVERRIDE, OverrideCompletion).
+ */
+enum class Insertion { NONE, CALL, NEW, NAME_TEXT, BLOCK, OVERRIDE }
 
 class Candidate(
     val name: String,
@@ -58,6 +64,10 @@ class Candidate(
     val hasParameters: Boolean = false,
     /** The module to add to the file's imports when this item is chosen. */
     val importModule: String? = null,
+    /** For OVERRIDE: the signature the member is written with (`now_ms() : _int64`, type arguments put in). */
+    val writes: String? = null,
+    /** The item's text in the list when it is not just the name (`override def now_ms() : _int64 {...}`). */
+    val shownAs: String? = null,
 )
 
 class CompletionResult(val site: CompletionSite, val candidates: List<Candidate>) {
@@ -75,7 +85,7 @@ object CompletionEngine {
         if (site.kind == SiteKind.NOWHERE) return CompletionResult(site, emptyList())
         if (view == null) {
             // no index yet: only the words of the language
-            return CompletionResult(site, if (site.kind == SiteKind.PLAIN) keywords() else emptyList())
+            return CompletionResult(site, if (site.kind == SiteKind.PLAIN) testWords(text, site) + keywords() else emptyList())
         }
         val place = view.placeAt(caret)
         val scope = view.lookup.scopeFor(view.file, text)
@@ -86,10 +96,39 @@ object CompletionEngine {
             SiteKind.TYPE -> types(view, place, scope, classesOnly = false, text = text)
             SiteKind.TYPE_NEW -> types(view, place, scope, classesOnly = true, text = text)
             SiteKind.TYPE_OR_NAME -> types(view, place, scope, classesOnly = false, text = text) + plainNames(view, site, place, scope, tokens, text, caret)
-            SiteKind.PLAIN -> plainNames(view, site, place, scope, tokens, text, caret)
+            SiteKind.PLAIN -> {
+                // where a member of a class starts: the functions it can override (OverrideCompletion); after
+                // `def ` or `override ` nothing else - a new name is being written there, not a use of one.
+                // Without those words the other plain names stay (a field's name, a keyword), but no function:
+                // a call cannot start a member, and an overridable one would be listed twice - as the
+                // override and as the inherited function
+                val overrideSite = OverrideCompletion.siteAt(tokens, site.prefixStart)
+                val overrides = overrideSite?.let { OverrideCompletion.offered(view, it, place.enclosingClass) } ?: emptyList()
+                if (overrideSite != null && (overrideSite.typedDef || overrideSite.typedOverride)) overrides
+                else {
+                    val plain = plainNames(view, site, place, scope, tokens, text, caret)
+                    overrides + testWords(text, site) + (if (overrideSite != null) plain.filter { it.kind != CandidateKind.METHOD } else plain)
+                }
+            }
             SiteKind.NOWHERE -> emptyList()
         }
         return CompletionResult(site, items)
+    }
+
+    /**
+     * `tests` and `test` where a test declaration may start, and the set-up words directly in a group
+     * (TestCompletion), written with what follows them - `tests "|"`, `before_each { | }`. Any file may
+     * declare tests without an import (compiler/doc/tests.md 7): in one that says nothing of testing yet
+     * they rank below the keywords, in one that does above them.
+     */
+    private fun testWords(text: String, site: CompletionSite): List<Candidate> {
+        val testing = sharp.ide.testing.SharpTestGroups.mayDeclareTests(text) || text.contains("std.testing")
+        val file = sharp.ide.testing.SharpTestTargets.scan(text)
+        return TestCompletion.wordsAt(file, site.prefixStart, site.before).map { word ->
+            val declares = word == "tests" || word == "test"
+            Candidate(word, CandidateKind.KEYWORD, null, if (declares) " \"...\" { }" else " { }", if (testing) 42 else 39,
+                insertion = if (declares) Insertion.NAME_TEXT else Insertion.BLOCK)
+        }
     }
 
     /** A receiver reader for the place at `caret`: scope from the index, locals from the index and the text. */

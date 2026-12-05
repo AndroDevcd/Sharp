@@ -27,15 +27,15 @@ import (
  */
 interface file_system {
     def read(file_path: string) : string?;
-    def write(file_path: string, text: string) : decimal;
+    def write(file_path: string, text: string) : _int64;
     def create(file_path: string);
-    def delete_file(file_path: string) : decimal;
-    def delete_directory(file_path: string) : decimal;
-    def rename(from_path: string, to_path: string) : decimal;
-    def size(file_path: string) : decimal;
+    def delete_file(file_path: string) : _int64;
+    def delete_directory(file_path: string) : _int64;
+    def rename(from_path: string, to_path: string) : _int64;
+    def size(file_path: string) : _int64;
     def absolute(file_path: string) : string;
     def tree_files(dir_path: string) : string[]?;
-    def disk_space(which: decimal) : decimal;
+    def disk_space(which: _int64) : _int64;
     def attributes(file_path: string) : _int64;
     def can_access(file_path: string, access: _int64) : bool;
     def set_permission(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64;
@@ -77,7 +77,7 @@ class disk_hal : file_system {
         return data;
     }
 
-    override def write(file_path: string, text: string) : decimal {
+    override def write(file_path: string, text: string) : _int64 {
         raw_path := file_path.data;
         raw_text := text.data;
         result : _int64 = 0;
@@ -118,7 +118,7 @@ class disk_hal : file_system {
         };
     }
 
-    override def delete_file(file_path: string) : decimal {
+    override def delete_file(file_path: string) : _int64 {
         raw := file_path.data;
         result : _int64 = 0;
 
@@ -131,7 +131,7 @@ class disk_hal : file_system {
         return result;
     }
 
-    override def delete_directory(file_path: string) : decimal {
+    override def delete_directory(file_path: string) : _int64 {
         raw := file_path.data;
         result : _int64 = 0;
 
@@ -144,7 +144,7 @@ class disk_hal : file_system {
         return result;
     }
 
-    override def rename(from_path: string, to_path: string) : decimal {
+    override def rename(from_path: string, to_path: string) : _int64 {
         raw_from := from_path.data;
         raw_to := to_path.data;
         result : _int64 = 0;
@@ -159,7 +159,7 @@ class disk_hal : file_system {
         return result;
     }
 
-    override def size(file_path: string) : decimal {
+    override def size(file_path: string) : _int64 {
         raw := file_path.data;
         result : _int64 = 0;
 
@@ -203,7 +203,7 @@ class disk_hal : file_system {
         return files;
     }
 
-    override def disk_space(which: decimal) : decimal {
+    override def disk_space(which: _int64) : _int64 {
         request : _int64 = which;
         result : _int64 = 0;
 

@@ -25,44 +25,119 @@ import (
  * `else if` would run out of stack on the VM, so the chain is followed in a
  * loop: each `if` of it is analysed in turn and hung on the one before.
  *
+ * IN GENERIC CODE A CONDITION MAY BE DECIDED BEFORE THE PROGRAM RUNS, when it
+ * tests a type parameter (decided_conditions.sharp):
+ *
+ *      class probe<t> {
+ *          def code(item: t) : _int64 {
+ *              if(t is _int64) return item;            // probe<_int64> keeps only this
+ *              else return item.hash_code();           // ... every other instance only this
+ *          }
+ *      }
+ *
+ * A part that cannot run is left out of the instance - not analysed, not
+ * compiled. What is left is what the program would do:
+ *
+ *      the condition is decided            the part it chooses, and no test
+ *      it runs code, but cannot be true    the condition (for its code), then the else part
+ *      it runs code, but cannot be false   the condition, then the then part
+ *      anything else                       an ordinary `if`
+ *
+ * so the flow analysis sees no part that cannot run (a `return` in the else
+ * part alone is the end of every path). Only the parts of the `if` are left
+ * out, never the code after it: what is for the other types goes in its `else`.
+ *
  *      E0411   the condition is not a number or a `bool` object (values.sharp)
  *
  *      C++ comparison: compiler/functions/statements/if_statement.cpp, which
  *      also flattens the chain into "if / else-if / else" flags for its
  *      return-path check; the flow analysis here needs no such special case.
+ *      The decided conditions are new (C++'s `if constexpr`, D's `static if`).
  */
+
+// where the next kept part of the chain goes
+const CHAIN_START   : _int64 = 0;   // it is the whole statement
+const CHAIN_IF      : _int64 = 1;   // the else part of `last`
+const CHAIN_BLOCK   : _int64 = 2;   // the end of `block`
+
 def analyse_if(context: analysis_context, node: _int64) : bound_statement {
     tree : syntax_tree = context.tree;
     counters : analysis_counters = context.session.counters;
-    first := if_without_else(context, node);
-    last := first;
-    else_node : _int64 = else_node_of(context, node);
+    excuse first : bound_statement;         // the statement the whole chain becomes
+    excuse last : bound_if;                 // (CHAIN_IF)
+    excuse block : bound_block;             // (CHAIN_BLOCK)
+    goes : _int64 = CHAIN_START;
+    excuse last_outcome : condition_outcome;
+    last_condition : _int64 = 0 - 1;        // the condition of `last`, for the else part's messages
+    current : _int64 = node;
 
-    while(else_node >= 0 && tree.kinds!![else_node] == N_IF) {
-        // (an `if` declares nothing by itself, so the scope `analyse_part` would
-        // open around it would stay empty; only the counting is repeated here)
-        next := if_without_else(context, else_node);
-        counters.statements++;
-        counters.statements_by_kind[BS_IF]++;
-        last.else_part = next;
-        last = next;
-        else_node = else_node_of(context, else_node);
+    while(current >= 0 && tree.kinds!![current] == N_IF) {
+        if(current != node) {
+            // (an `if` declares nothing by itself, so the scope `analyse_part` would
+            // open around it would stay empty; only the counting is repeated here)
+            counters.statements++;
+            counters.statements_by_kind[BS_IF]++;
+        }
+        condition_node : _int64 = tree.first_child!![current];
+        then_node : _int64 = then_node_of(context, current);
+        outcome := outcome_of(context, condition_node);
+        excuse made : bound_statement;
+        next_goes : _int64 = CHAIN_START;       // where the part after this one goes; CHAIN_START: nothing after it is kept
+
+        if(outcome.always_false() == 1) {
+            current = else_node_of(context, current);
+            continue;
+        }
+        if(outcome.always_true() == 1) {
+            made = analyse_part(context, then_node);
+        } else if(outcome.may_be_true == 0 || outcome.may_be_false == 0) {
+            // the condition runs code but has one answer only: it is run for its code, and the
+            // part it chooses follows it
+            code := new bound_block(context.unit, current);
+            code.statements.add(new bound_expression_statement(context.unit, condition_node,
+                                                               analyse_condition(context, condition_node, 1)));
+            if(outcome.may_be_false == 0) { code.statements.add(analyse_part(context, then_node)); }
+            else { next_goes = CHAIN_BLOCK; }
+            made = code;
+        } else {
+            condition := analyse_condition(context, condition_node, 1);
+            made = new bound_if(context.unit, current, condition, analyse_kept_part(context, then_node, condition_node, outcome));
+            last_outcome = outcome;
+            last_condition = condition_node;
+            next_goes = CHAIN_IF;
+        }
+
+        // hung where the chain goes so far - and then the chain goes on from it
+        if(goes == CHAIN_START) { first = made; }
+        else if(goes == CHAIN_IF) { last.else_part = made; }
+        else { block.statements.add(made); }
+        if(next_goes == CHAIN_START) { return first; }
+        if(next_goes == CHAIN_IF) { last = made as bound_if; }
+        else { block = made as bound_block; }
+        goes = next_goes;
+        current = else_node_of(context, current);
     }
-    if(else_node >= 0) { last.else_part = analyse_part(context, else_node); }
+
+    if(current >= 0) {
+        excuse kept : bound_statement;
+        if(goes == CHAIN_IF) { kept = analyse_kept_part(context, current, last_condition, last_outcome); }
+        else { kept = analyse_part(context, current); }
+        if(goes == CHAIN_START) { return kept; }
+        if(goes == CHAIN_IF) { last.else_part = kept; }
+        else { block.statements.add(kept); }
+    }
+    if(goes == CHAIN_START) { return new bound_empty(context.unit, node); }      // every part was left out
     return first;
 }
 
-/** the condition and the then part of the `if` at `node`; its else part is added by `analyse_if` */
-def if_without_else(context: analysis_context, node: _int64) : bound_if {
-    condition_node : _int64 = context.tree.first_child!![node];
-    then_node : _int64 = context.tree.next_sibling!![condition_node];
-    condition := analyse_condition(context, condition_node, 1);
-    return new bound_if(context.unit, node, condition, analyse_part(context, then_node));
+/** the node of the then part of the `if` at `node` */
+def then_node_of(context: analysis_context, node: _int64) : _int64 {
+    return context.tree.next_sibling!![context.tree.first_child!![node]];
 }
 
 /** the node of the else part of the `if` at `node`; -1 when it has none */
 def else_node_of(context: analysis_context, node: _int64) : _int64 {
-    then_node : _int64 = context.tree.next_sibling!![context.tree.first_child!![node]];
+    then_node : _int64 = then_node_of(context, node);
     if(then_node < 0) { return 0 - 1; }
     return context.tree.next_sibling!![then_node];
 }

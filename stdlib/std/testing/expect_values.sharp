@@ -1,0 +1,122 @@
+mod std.testing;
+
+import ( std.data )
+
+/**
+ * EXPECT, FOR LISTS, ARRAYS AND OBJECTS - compared by what they hold.
+ *
+ *      expect(basket.items()).should_be(names("milk", "bread"));      // two lists, item by item
+ *      expect(found).should_be(new receipt("large", 18, "Dome 7"));    // two objects, field by field
+ *
+ * `==` on two lists or two objects asks whether they are the very same
+ * object, so `expect(a == b)` can only say "false". This check looks inside:
+ * a list or an array item by item, an object field by field (as deep as they
+ * go), and when they differ it shows both and says WHERE:
+ *
+ *      expected ["small","medium","huge"]
+ *      but was  ["small","medium","large"]
+ *      they differ at [2]: expected "huge", but was "large"
+ *
+ *      expected {"size":"large","cost":19,"address":"Dome 7"}
+ *      but was  {"size":"large","cost":18,"address":"Dome 7"}
+ *      they differ at cost: expected 19, but was 18
+ *
+ * How it is done: both sides are turned into the value json.value_of gives
+ * (std.data: a text, a number, true / false, a list, the fields of an object)
+ * and the two are walked together. So it compares what json would write: a
+ * hash map is not looked into (a field that holds one counts as equal).
+ */
+
+/** a list, an array or an object to check: expect(found).should_be(wanted) */
+def expect(value: object?) : value_check {
+    return new value_check(value);
+}
+
+/** what expect(list / array / object) gives back */
+stable class value_check {
+    private value : object?;
+    private about : string = "";
+
+    value_check(actual: object?) {
+        value = actual;
+    }
+
+    /** words of your own, shown in front of a failure: what was being checked */
+    def named(what: string) : value_check {
+        about = what;
+        return self;
+    }
+
+    private def words() : string {
+        if(about.size() > 0) { return about + "\n"; }
+        return "";
+    }
+
+    /** both hold the same: item by item, field by field */
+    def should_be(wanted: object?) {
+        actual := json.value_of(value);
+        expected := json.value_of(wanted);
+        where : string? = first_difference(expected, actual, "");
+        if(where == null) { return; }
+        throw new test_failure(words() + "expected " + expected.to_string()!! + "\nbut was  " + actual.to_string()!!
+                               + "\nthey differ at " + where!!);
+    }
+
+    /** the two differ somewhere */
+    def should_not_be(unwanted: object?) {
+        actual := json.value_of(value);
+        if(first_difference(json.value_of(unwanted), actual, "") != null) { return; }
+        throw new test_failure(words() + "expected anything but " + actual.to_string()!! + "\nbut was  just that");
+    }
+
+    /**
+     * Where two values first differ, in words: "[2]: expected "huge", but was
+     * "large"", "home.city: ...", "[3]: expected nothing there, but was 7".
+     * Null when they hold the same. `at` is the way to the place so far.
+     */
+    private def first_difference(expected: json_value, actual: json_value, at: string) : string? {
+        if(expected.kind() != actual.kind()) {
+            return place(at) + "expected " + expected.to_string()!! + ", but was " + actual.to_string()!!;
+        }
+        if(expected.is_array()) {
+            shared : _int64 = expected.size();
+            if(actual.size() < shared) { shared = actual.size(); }
+            for(i : _int64 = 0; i < shared; i++) {
+                found : string? = first_difference(expected.at(i), actual.at(i), at + "[" + i + "]");
+                if(found != null) { return found; }
+            }
+            if(expected.size() > shared) { return place(at + "[" + shared + "]") + "expected " + expected.at(shared).to_string()!! + ", but there are only " + shared + " items"; }
+            if(actual.size() > shared) { return place(at + "[" + shared + "]") + "expected nothing there (" + shared + " items), but was " + actual.at(shared).to_string()!!; }
+            return null;
+        }
+        if(expected.is_object()) {
+            names : list<string> = expected.keys();
+            for(i : _int64 = 0; i < names.size(); i++) {
+                name : string = names.at(i);
+                inner : string = name;
+                if(at.size() > 0) { inner = at + "." + name; }
+                other : json_value? = actual.find(name);
+                if(other == null) { return place(inner) + "expected " + expected.member(name).to_string()!! + ", but there is no such field"; }
+                found : string? = first_difference(expected.member(name), other!!, inner);
+                if(found != null) { return found; }
+            }
+            extra : list<string> = actual.keys();
+            for(i : _int64 = 0; i < extra.size(); i++) {
+                if(expected.find(extra.at(i)) == null) {
+                    inner : string = extra.at(i);
+                    if(at.size() > 0) { inner = at + "." + inner; }
+                    return place(inner) + "expected no such field, but was " + actual.member(extra.at(i)).to_string()!!;
+                }
+            }
+            return null;
+        }
+        if(expected.to_string()!! == actual.to_string()!!) { return null; }
+        return place(at) + "expected " + expected.to_string()!! + ", but was " + actual.to_string()!!;
+    }
+
+    /** the way to a place, in front of what is said about it ("the top" has none) */
+    private def place(at: string) : string {
+        if(at.size() == 0) { return "the value itself: "; }
+        return at + ": ";
+    }
+}

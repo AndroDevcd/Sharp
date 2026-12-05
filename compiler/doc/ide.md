@@ -472,10 +472,10 @@ goes through what the file says:
   `src` above the file (`src/gui/screens` gives `mod gui.screens;`); with no
   `src` above it, or right in `src`, the line is `mod ;` and the cursor waits
   where the name goes. Folders in the name (`screens/home`) are made.
-  *Unit Test* and *UI Test* write a function named after the file that holds
-  one group with one small test: `expect(1 + 1).should_be(2);` with
-  `std.testing`, a `ui_test` that checks what a text says with
-  `std.guikit.testing`. The tests' `main` calls the function.
+  *Unit Test* and *UI Test* write one group, named after what the file tests,
+  with one small test declaration: `expect(1 + 1).should_be(2);` with
+  `std.testing`, a test that calls `set_content` and checks what a text says
+  with `std.guikit.testing`. No `main` runs them: they are built with `-tests`.
   (`project/NewSharpFile.kt`)
 - *Import module ...* (Alt+Enter, the light bulb, with the caret on a name):
   offered when the file cannot see the name and a module it does not import
@@ -1077,6 +1077,29 @@ list is the definition's number. `type` (type id, -1 unknown), `kind`
 (`single` / `factory`), `replaceable` (its value is std.di's
 `replaceable<t>()`), `file`, `at` (`[from, to, line, column]` of the word),
 `component` (absent for the main component), `name` (absent when none).
+
+**tests** - top level, after `definitions`: every group and every test written as a
+declaration (`tests "ui.login" { }`, `test "logs in" { }`, compiler/doc/tests.md), by its
+FULL name, in the order of the files' paths and then of their places
+(`sharp_program.test_places`, filled by backend/compiler/testing/test_names.sharp):
+
+```json
+"tests": [
+  { "name": "ui",                 "kind": "group",  "file": 7, "at": [91, 95, 3, 7] },
+  { "name": "ui > opens",         "kind": "test",   "file": 7, "at": [120, 127, 4, 10] },
+  { "name": "ui.login.errors",    "kind": "nested", "file": 8, "at": [...] },
+  { "name": "basket",             "kind": "file",   "file": 5, "at": [...] }
+]
+```
+
+`name` is what `-test-only` takes: a group's parents and its own name joined by dots, a
+test's group, ` > ` and its own name. `kind` is `group` (at the top of a file - the only
+kind a dotted name of another file may name as its parent), `nested` (inside a group),
+`file` (the group of a file's loose tests, named after the file; its place is its first
+loose test) or `test`. `at` is the name's string, quotes included. Only a build that
+collects tests has them (`-ide` does); a library's are never collected, and a test whose
+name is made as the program runs (`test "adds $n"`) is not listed. The plugin lists them
+in Go to Symbol; while a name is typed it reads the files themselves (sharp.ide.testing).
 
 Getters, setters and `init { }` blocks are functions to the compiler
 (`D_GETTER`, `D_SETTER`, `D_INIT`) but not declarations here: nothing can name
@@ -2050,7 +2073,7 @@ output, fixtures `completion` and `wiring`) with a thin platform class on top.
 | package | what it does | the platform socket |
 |---|---|---|
 | `usages/` | `Usages`: the target under the caret (a local, or a declaration with its FAMILY: a class and its constructors, a function with the ones it overrides and that override it) and every place it is written, from the table of uses of every file. `PlacesInEditor` moves the places onto the files as they are now (one OffsetMap a file) and counts the ones it cannot move | Find Usages: `usageTargetProvider` (`SharpUsageTarget.findUsages` fills the Find window). The marks on the name under the caret: `highlightUsagesHandlerFactory`. Rename: `renameHandler` (`SharpRenameHandler`: asks the name, changes every file in one command, saves; refuses for a library name, an unresolved name, or a place edited since the run) |
-| `members/` | `ImplementMembers`: the functions without a body (`abstract`, 4.6) of a class's interfaces and bases that it does not write, and the text that writes them in front of its closing `}` | an intention (`SharpImplementMembersIntention`), also hung on the mark of E0341 |
+| `members/` | `ImplementMembers`: the functions without a body (`abstract`, 4.6) of a class's interfaces and bases that it does not write, and the text that writes them in front of its closing `}`; `overridable`: every function the class may write with `override` (what `completion/OverrideCompletion` offers) | an intention (`SharpImplementMembersIntention`), also hung on the mark of E0341 |
 | `annotator/SharpRepairFix` | one Alt+Enter entry per `fixes` entry of a diagnostic (4.4), its place moved onto the current text; does nothing when the text there changed again | `withFix` on the annotation |
 | `hints/` | `InlayModel`: the type behind a `:=` variable (not where the value names it), the parameter name in front of a bare value (calls with two or more parameters) | two `codeInsight.declarativeInlayProvider`s (Types, Parameter names) |
 | `components/` | `ComponentLinks`: the definition a `get` / `inject` / `provide` means (4.7 `requests`), the requests of a definition, the gutter marks of a file | `codeInsight.lineMarkerProvider`; go-to-declaration asks it first |
@@ -2064,6 +2087,27 @@ starts the next at once). A save of text that was already checked starts no
 second run (`savedTextIsChecked`). With a Sharp older than 0.5.15, or a
 compiler started through the script of the settings, the edited files are
 saved instead and the save starts the run.
+
+### 6.11b Tests written as declarations (plugin 0.5.14, 4 Dec 2026)
+
+`tests "group" { }` / `test "name" { }` (compiler/doc/tests.md). Everything
+reads the TEXT, as typed, with the plugin's own lexer - the compiler's
+`tests` list (4.6) only feeds Go to Symbol.
+
+| package / class | what it does | the platform socket |
+|---|---|---|
+| `lexer/SharpBuiltInWords` | `tests` / `test` in front of a text and the four set-up words in front of a `{` are CONTEXT_KEYWORDs (like `extern`) - white space, new lines and comments between them as the compiler's tokens allow; `test(...)` and `tests := ...` stay names | the highlighter |
+| `testing/SharpTestTargets` | one pass over a file: its groups by FULL name (dotted names at the top, nesting, the file's group of loose tests), its tests, the tree, where each block is, the name being typed; the targets: a group, a test, all of the file (on the module's name) | - |
+| `testing/SharpTestGutter` | the green arrows in any file that declares tests and is part of the build it would run; the build is the folder a Run means: `-P <project> -tests`, or a plain folder's files with `-tests` (its `tests` folder included: `SharpProgramFolders.excludedInATestsBuild`, which the run uses too) | `runLineMarkerContributor`, `runConfigurationProducer` |
+| `testing/SharpTestGroups` | every group of the file's build (a project's files, its tests folder included; or a plain folder's, its tests folder included). Asked on every key press, it works nothing out twice: a VFS listener counts changes on disk, a document listener the changes typed per file; the groups of "the other files" of a file are kept until another file changes, the build and its file list until the disk or the settings change | a project service |
+| `testing/TestGroupChecks`, `SharpTestGroupAnnotator` | E0941 (a full name declared twice: link and Alt+Enter to the other), E0942 (a parent declared nowhere: change to the closest name, create `tests "ui" { }` in a new file of the tests folder), E0943, E0944 - the compiler's words, as typed; the compiler's own marks of these codes are not drawn twice (SharpExternalAnnotator) | `annotator` |
+| `testing/SharpTestGroupLineMarker`, `SharpTestGroupNavigation` | a parent's arrow to its groups in other files (and back up); Ctrl+click on a parent part of a dotted name | `codeInsight.lineMarkerProvider`; go-to-declaration asks it first |
+| `completion/TestCompletion`, `SharpTestNameConfidence` | `tests "ui.` lists the groups whose full name starts so, with their files: a group at the top of a file as a parent (`ui.` is written and the list opens again), a group inside a group or a file's loose tests struck out as taken (choosing it writes nothing) - never written in by itself, so the list cannot make a name twice; nothing inside a group (a nested name is one word); `tests` / `test` / the set-up words where a declaration may stand, in any file (below the keywords in a file that says nothing of testing yet); the list opens by itself in that one kind of string | the completion contributor, `completion.confidence` |
+| `structure/StructureOutline.testsOf`, `navigation/SharpTestNavigationItem` | the Structure view's groups and tests by full name; Go to Symbol over the compiler's `tests` list | the structure view, `gotoSymbolContributor` |
+
+New files and a new project's first test are written as declarations (a new
+test file's group is named after what it tests - `basket_tests.sharp` ->
+`tests "basket"` - since the file's name is the group of its loose tests).
 
 ### 6.12 Threading, in one place
 
@@ -2587,7 +2631,7 @@ thin platform classes.
 | `index` | `SharpType`, `DeclarationModel`, `FileBodies`, `RunIndex`, `IndexLoader`, `TypeLookup` | the files of section 4 as objects; `TypeLookup` = members of a type (inherited, type arguments put in, visibility), module scope, class lookup, written type -> `SharpType` |
 | `editor` | `FileView`, `FileViews`, `SymbolAt` | one file as the features see it; the platform side that finds the index, the file's number and the snapshot (adopted from disk when the hash matches); "what is under this offset" |
 | `lexer` | `CodeTokens` | the text as a list of tokens (the highlighter's own lexer), for backwards scans |
-| `completion` | `CompletionSite`, `ReceiverResolver` (+ `ChainParser`), `TextLocals`, `CompletionEngine`, `ImportEdit`, `SharpCompletionContributor`, `SharpTypedHandler`, `CallSite`, `SharpParameterInfoHandler` | what kind of place the caret is in; the type before a dot; variables typed since the last run; the candidates; the platform items, the insert handler and the pop-up after `.`; parameter hints |
+| `completion` | `CompletionSite`, `ReceiverResolver` (+ `ChainParser`), `TextLocals`, `CompletionEngine`, `OverrideCompletion`, `ImportEdit`, `SharpCompletionContributor`, `SharpTypedHandler`, `CallSite`, `SharpParameterInfoHandler` | what kind of place the caret is in; the type before a dot; variables typed since the last run; the candidates; the functions a class can override, written whole; the platform items, the insert handler and the pop-up after `.`; parameter hints |
 | `documentation` | `HoverModel` (+ `HoverHtml`), `SharpDocumentationTargetProvider` | hover / Ctrl+Q |
 | `navigation` | `NavigationTargets`, `TargetPlaces`, `SharpGotoDeclarationHandler`, `SharpSymbolContributors` | go to declaration (library files included), Go to Class (Ctrl+N) and Go to Symbol |
 | `structure` | `StructureOutline`, `SharpStructureViewFactory` | Ctrl+F12 |
@@ -3138,6 +3182,7 @@ When the finished compiler gets a permanent home, change only **Compiler** (and 
 | Component arrows in the gutter; Ctrl+click on `get` / `inject` / `provide` | after a check | to the `single` / `factory` that answers, and back to everything that asks |
 | Reformat Code (Ctrl+Alt+L); Enter | any time, no compiler | the whole file in the plugin's style; a new line starts at the right depth |
 | Completion | while typing; opens by itself after `.` `?.` `!!.` `#` `->` | members of the receiver's type; names, types, module names, keywords; parameter hints after `(` and `,` |
+| Override completion (plugin 0.5.15) | while typing where a member of a class starts, also after `def ` / `override ` | the functions the class can override - owed ones first (no body in an interface or a class above), then `override`s further up, `_object_`'s last - as `override def f() : r {...}` with the declaring type; choosing one writes the member with an empty body, the caret inside; what the class writes already is left out; there a function is not also offered as a plain name to call (a call cannot start a member) |
 | Hover (Ctrl+Q, or the mouse) | any time | kind, signature, type, owner, where declared |
 | Go to declaration (Ctrl+B, Ctrl+click) | any time | the declaration, also in the standard library |
 | Structure (Ctrl+F12), Go to Class (Ctrl+N), Go to Symbol (Ctrl+Alt+Shift+N) | any time | the file's classes and members; classes and functions of the whole program |
@@ -3150,8 +3195,8 @@ When the finished compiler gets a permanent home, change only **Compiler** (and 
 | Links in the run console | when a program ends with an exception | each call of the printout goes to its line |
 | "Run with Sharp Coverage" on a test arrow; the "Sharp Coverage" panel | on demand; needs Sharp 0.5.42 or newer | the tests run with `-coverage`; the panel lists each file with its percent and the lines not run, and the gutter shows green and red bars |
 | `settings.json` of a project | while typing | the setting names are completed and checked |
-| Run on a "Sharp Program" configuration with **Test program** ticked | on demand; needs Sharp 0.5.6 or newer | the program (tests written with `std.testing`) is started with `-ide-tests` and shown in the test view: the groups (`tests(...)`) at one level, passed or failed, their tests inside; double-click a group or a test to go to where it is written; a failed check's line is a link in its output, a failed comparison opens as a diff. Under Debug the console is the plain one |
-| The green arrows in a file of a project's `tests` folder; Run on that folder | on demand; needs Sharp 0.5.7 or newer | a project (a folder with `settings.json`) keeps its tests in `tests/` (another name: `"tests_folder"`), with a `main` of their own. The arrow beside a `test(...)` runs that test, beside a `tests(...)` that group, beside a function the groups written in it, beside the tests' `main` all of them: the project is built with `sharpc -P -tests` and shown in the test view. The check after a save covers the tests folder too. A new project (File > New > Project > Sharp, or "New Sharp Project Here") comes with a first test |
+| Run on a "Sharp Program" configuration with **Test program** ticked | on demand; needs Sharp 0.5.6 or newer | the program (tests written with `std.testing`) is started with `-ide-tests` and shown in the test view: the groups (`tests "..." { }`) at one level, passed or failed, their tests inside; double-click a group or a test to go to where it is written; a failed check's line is a link in its output, a failed comparison opens as a diff. Under Debug the console is the plain one |
+| The green arrows in a file of a project's `tests` folder; Run on that folder | on demand; needs Sharp 0.5.7 or newer | a project (a folder with `settings.json`) keeps its tests in `tests/` (another name: `"tests_folder"`), written as declarations with no `main` (`doc/tests.md`). The arrow beside a `test "..."` runs that test, beside a `tests "..."` that group: the project is built with `sharpc -P -tests` and shown in the test view. The check after a save covers the tests folder too. A new project (File > New > Project > Sharp, or "New Sharp Project Here") comes with a first test |
 | Debug (Shift+F9) on a "Sharp Program" configuration | on demand; needs Sharp 0.5.6 or newer (`bin/sdb`) | builds with `-dbg`, runs under sdb: breakpoints in the gutter, Step Over / Into / Out, Pause, Run to Cursor, threads, calls, variables (opened: fields, elements), Set Value. No watches or evaluate, no conditions: sdb has none (`debugger/doc/sdb.md`, the machine mode) |
 
 Only the files of the program (13.4) are checked; a `.sharp` file outside it gets colours only. Hover,

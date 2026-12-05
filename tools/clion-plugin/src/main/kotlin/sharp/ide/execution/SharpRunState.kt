@@ -193,7 +193,10 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
             cxxCompiler: String = "",
             /** A debug run: the port the IDE listens on for sdb (sharp.ide.debug). Null: a plain run. */
             debugPort: Int? = null,
-            /** Build and run the project's TESTS (`sharpc -P -tests`: its tests folder with the program), not the program. */
+            /**
+             * Build and run the TESTS, not the program: a project's with `sharpc -P -tests` (its tests folder with
+             * the program), a plain folder's with `sharpc -tests <its files>`.
+             */
             tests: Boolean = false,
             /**
              * A coverage run (sharp.ide.coverage): the program is built with `-coverage-build` - every
@@ -225,12 +228,10 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
             if (!Files.isDirectory(Paths.get(folder))) throw ExecutionException("The program folder does not exist: $folder")
 
             val project = SharpProjectFiles.read(folder)
-            if (tests) {
-                if (project == null) throw ExecutionException("The folder is not a Sharp project (it has no settings.json), so it has no tests folder: $folder")
-                if (!project.hasTests()) throw ExecutionException("The project has no tests: there is no folder `${project.testsFolder}` in $folder")
-                if (SharpToolchains.compareVersions(toolchain.version, SharpToolchains.FIRST_WITH_PROJECT_TESTS) < 0) {
-                    throw ExecutionException("A project's tests need Sharp ${SharpToolchains.FIRST_WITH_PROJECT_TESTS} or newer; installed is ${toolchain.version}")
-                }
+            // tests are declarations: they stand in any file - a tests folder is where they belong, not a
+            // must - and a plain folder's files are a tests build too (`sharpc -tests <files>`)
+            if (tests && SharpToolchains.compareVersions(toolchain.version, SharpToolchains.FIRST_WITH_PROJECT_TESTS) < 0) {
+                throw ExecutionException("Tests need Sharp ${SharpToolchains.FIRST_WITH_PROJECT_TESTS} or newer; installed is ${toolchain.version}")
             }
             // which files the build reads: in project mode settings.json decides what is left out and what is added
             val settings = if (project != null) {
@@ -245,7 +246,8 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
                 ProgramSettings(
                     baseDirectory = projectBase,
                     sourceRoots = listOf(folder),
-                    excludedFolders = excludedFolders,
+                    // (a tests build has the folder's tests folder: SharpProgramFolders.excludedInATestsBuild)
+                    excludedFolders = if (tests) SharpProgramFolders.excludedInATestsBuild(excludedFolders) else excludedFolders,
                     libraryPath = libraryPath,
                     installedLibrary = toolchain.library,
                 )
@@ -280,11 +282,12 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
                     listOf(CompileArgument.option("-stdlib"), CompileArgument.path(library)) +
                     (if (tests) listOf(CompileArgument.option("-tests")) else emptyList())
             } else {
-                output = "$folder/build/$folderName"
+                // (file mode: the files listed are a tests build with `-tests`, written beside the program's build)
+                output = "$folder/build/$folderName" + (if (tests) "_tests" else "")
                 compileArguments = listOf(
                     CompileArgument.option("-files"), CompileArgument.path(filesList.toString()),
                     CompileArgument.option("-o"), CompileArgument.path(output),
-                )
+                ) + (if (tests) listOf(CompileArgument.option("-tests")) else emptyList())
             }
 
             // ---- has anything the build depends on changed since the last good one?

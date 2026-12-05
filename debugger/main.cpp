@@ -212,6 +212,12 @@ int main(int argc, const char* argv[]) {
         sdb_error("nothing listens on port " + std::to_string(options.machinePort) + " of this computer: -machine is for an editor that started sdb");
     }
 
+    // sdb runs everything in the interpreter. BEFORE TURNING THE JIT ON HERE: compiled code keeps a
+    // function's busiest locals in CPU registers and writes them to the frame only at certain points,
+    // so the frame is not right after every instruction. Read "FOR A DEBUGGER" in
+    // runtime/jit/x64/x64_generator.cpp (the switch is homes_may_own_slots(); every place it matters
+    // is tagged [HOMES-OWN], and register tracking, which the same switch turns off, [REG-TRACK]) -
+    // and do the same for jit/arm.
     c_options.jit = false;
     prompt_start_with(options);
     sdb_hold_when_loaded();

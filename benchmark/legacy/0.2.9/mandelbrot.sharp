@@ -1,0 +1,61 @@
+mod main;
+
+import std.math;
+
+/**
+ * mandelbrot - the Benchmarks Game, written for Sharp 0.2.9 (2020).  The
+ * Mandelbrot set on [-1.5, 0.5] x [-1, 1] as an n x n black and white
+ * picture, written to the standard output as a portable bitmap (PBM, "P4"):
+ * one bit a point, each row filled up to a whole byte.
+ *
+ *      sharp mandelbrot <n>  > picture.pbm
+ */
+
+def whole(x: var) : string {
+    // 0.2.9 prints numbers with C's %g (six digits) or %.Nf, where N = 0
+    // means six places: so one place is asked for and the ".0" taken off
+    string.fmt('f'); string.set_precision(1);
+    text := string.parse(x);
+    return text.substring(0, text.size() - 2);
+}
+
+def main(args: string[]) {
+    n : var = 200;
+    if(sizeof(args) > 0) { n = int.parse(args[0]); }
+
+    row_bytes : var = floor((n + 7) / 8);
+    row := new _int8[row_bytes];
+
+    print("P4\n" + whole(n) + " " + whole(n) + "\n");
+    for(y : var = 0; y < n; y++) {
+        ci : var = 2.0 * y / n - 1.0;
+        bits : var = 0;
+        at : var = 0;
+        for(x : var = 0; x < n; x++) {
+            cr : var = 2.0 * x / n - 1.5;
+            zr : var = 0;
+            zi : var = 0;
+            tr : var = 0;
+            ti : var = 0;
+            for(i : var = 0; i < 50 && tr + ti <= 4.0; i++) {
+                zi = 2.0 * zr * zi + ci;
+                zr = tr - ti + cr;
+                tr = zr * zr;
+                ti = zi * zi;
+            }
+            bits = bits * 2;
+            if(tr + ti <= 4.0) { bits++; }
+            if(x % 8 == 7) {
+                row[at] = bits;
+                at++;
+                bits = 0;
+            }
+        }
+        if(n % 8 != 0) {
+            // the last byte of the row: the bits that are there, moved to its top
+            for(k : var = n % 8; k < 8; k++) { bits = bits * 2; }
+            row[at] = bits;
+        }
+        print(row);
+    }
+}

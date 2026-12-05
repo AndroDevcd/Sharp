@@ -1,0 +1,21 @@
+// expect: E0941 E0941 E0941
+// options: -tests
+mod group_twice;
+
+/*
+ * E0941: a group's full name is declared once in the whole build (nothing is merged): two groups
+ * at the top of files, a nested group and a top-level dotted one with the same full name, and a
+ * group named like a file's group of loose tests (the file's name).
+ */
+import ( std.testing )
+
+tests "prices" { test "one" { expect(true); } }
+tests "prices" { test "two" { expect(true); } }
+
+tests "shop" {
+    tests "basket" { test "three" { expect(true); } }
+}
+tests "shop.basket" { test "four" { expect(true); } }
+
+test "a loose test: the group tests_group_twice" { expect(true); }
+tests "tests_group_twice" { test "five" { expect(true); } }

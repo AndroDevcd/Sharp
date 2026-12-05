@@ -41,10 +41,10 @@ class calendar {
     static def month_grid(year: decimal, month_number: decimal, week_start: day_of_week): decimal[] {
         first : date = date.of(year, month_number, 1);
         // how many blank cells come before the 1st
-        lead : decimal = week_start.days_until(first.day_of_week());
-        length : decimal = first.length_of_month();
+        lead : _int64 = week_start.days_until(first.day_of_week());
+        length : _int64 = first.length_of_month();
         grid : decimal[] = new decimal[42];
-        for(day : decimal = 1; day <= length; day++) {
+        for(day : _int64 = 1; day <= length; day++) {
             grid[lead + day - 1] = day;
         }
         return grid;
@@ -56,8 +56,8 @@ class calendar {
      */
     static def weeks_in_month(year: decimal, month_number: decimal, week_start: day_of_week): decimal {
         first : date = date.of(year, month_number, 1);
-        cells : decimal = week_start.days_until(first.day_of_week()) + first.length_of_month();
-        return time_math.floor_div(cells + 6, 7);
+        cells : _int64 = week_start.days_until(first.day_of_week()) + first.length_of_month();
+        return (cells + 6) / 7;         // cells > 0: whole division is the floor
     }
 
     /**
@@ -84,14 +84,14 @@ class calendar {
         title := new time_text_writer();
         title.put_text(month.of(month_number).name()).put(' ');
         date.write_year(title, year);
-        padding : decimal = time_math.floor_div(20 - title.size(), 2);
-        for(i : decimal = 0; i < padding; i++) {
+        padding : _int64 = time_math.floor_div(20 - title.size(), 2);
+        for(i : _int64 = 0; i < padding; i++) {
             w.put(' ');
         }
         w.put_text(title.text()).put('\n');
 
         // day names: the first two letters of each short name
-        for(column : decimal = 0; column < 7; column++) {
+        for(column : _int64 = 0; column < 7; column++) {
             if(column > 0) {
                 w.put(' ');
             }
@@ -100,21 +100,21 @@ class calendar {
         }
 
         grid : decimal[] = month_grid(year, month_number, week_start);
-        rows : decimal = weeks_in_month(year, month_number, week_start);
-        for(row : decimal = 0; row < rows; row++) {
+        rows : _int64 = weeks_in_month(year, month_number, week_start);
+        for(row : _int64 = 0; row < rows; row++) {
             w.put('\n');
             // the last column of this row that holds a day, so nothing is printed after it
-            last_used : decimal = 0 - 1;
-            for(column : decimal = 0; column < 7; column++) {
+            last_used : _int64 = 0 - 1;
+            for(column : _int64 = 0; column < 7; column++) {
                 if(grid[row * 7 + column] != 0) {
                     last_used = column;
                 }
             }
-            for(column : decimal = 0; column <= last_used; column++) {
+            for(column : _int64 = 0; column <= last_used; column++) {
                 if(column > 0) {
                     w.put(' ');
                 }
-                day : decimal = grid[row * 7 + column];
+                day : _int64 = grid[row * 7 + column];
                 if(day == 0) {
                     w.put(' ').put(' ');
                 } else {
@@ -201,20 +201,22 @@ class calendar {
      */
     static def easter(year: decimal): date {
         time_math.check_range("year", year, 1583, date.max_year);
-        a : decimal = year % 19;
-        b : decimal = time_math.trunc_div(year, 100);
-        c : decimal = year % 100;
-        d : decimal = time_math.trunc_div(b, 4);
-        e : decimal = b % 4;
-        f : decimal = time_math.trunc_div(b + 8, 25);
-        g : decimal = time_math.trunc_div(b - f + 1, 3);
-        h : decimal = (19 * a + b - d - g + 15) % 30;
-        i : decimal = time_math.trunc_div(c, 4);
-        k : decimal = c % 4;
-        l : decimal = (32 + 2 * e + 2 * i - h - k) % 7;
-        m : decimal = time_math.trunc_div(a + 11 * h + 22 * l, 451);
-        n : decimal = h + l - 7 * m + 114;
-        return date.of(year, time_math.trunc_div(n, 31), (n % 31) + 1);
+        // all whole numbers and all positive: `/` drops the fraction as the algorithm wants
+        y : _int64 = year;
+        a : _int64 = y % 19;
+        b : _int64 = y / 100;
+        c : _int64 = y % 100;
+        d : _int64 = b / 4;
+        e : _int64 = b % 4;
+        f : _int64 = (b + 8) / 25;
+        g : _int64 = (b - f + 1) / 3;
+        h : _int64 = (19 * a + b - d - g + 15) % 30;
+        i : _int64 = c / 4;
+        k : _int64 = c % 4;
+        l : _int64 = (32 + 2 * e + 2 * i - h - k) % 7;
+        m : _int64 = (a + 11 * h + 22 * l) / 451;
+        n : _int64 = h + l - 7 * m + 114;
+        return date.of(year, n / 31, (n % 31) + 1);
     }
 
     /**
@@ -241,17 +243,19 @@ class calendar {
      */
     static def orthodox_easter(year: decimal): date {
         time_math.check_range("year", year, 1583, date.max_year);
-        a : decimal = year % 4;
-        b : decimal = year % 7;
-        c : decimal = year % 19;
-        d : decimal = (19 * c + 15) % 30;
-        e : decimal = (2 * a + 4 * b - d + 34) % 7;
-        n : decimal = d + e + 114;
-        julian_month : decimal = time_math.trunc_div(n, 31);
-        julian_day : decimal = (n % 31) + 1;
+        // all whole numbers and all positive: `/` drops the fraction as the algorithm wants
+        y : _int64 = year;
+        a : _int64 = y % 4;
+        b : _int64 = y % 7;
+        c : _int64 = y % 19;
+        d : _int64 = (19 * c + 15) % 30;
+        e : _int64 = (2 * a + 4 * b - d + 34) % 7;
+        n : _int64 = d + e + 114;
+        julian_month : _int64 = n / 31;
+        julian_day : _int64 = (n % 31) + 1;
         // Easter falls in March or April (Julian), well after the leap day, so the
         // difference between the calendars for this year is simply:
-        shift : decimal = time_math.trunc_div(year, 100) - time_math.trunc_div(year, 400) - 2;
+        shift : _int64 = y / 100 - y / 400 - 2;
         return date.of(year, julian_month, julian_day).plus_days(shift);
     }
 
@@ -279,7 +283,7 @@ class calendar {
 
     /** true when `day` is in `days` */
     private static def contains(days: date[], day: date): bool {
-        for(i : decimal = 0; i < sizeof(days); i++) {
+        for(i : _int64 = 0; i < sizeof(days); i++) {
             if(days[i] == day) {
                 return true;
             }
@@ -299,13 +303,13 @@ class calendar {
      */
     static def plus_business_days(start: date, count: decimal): date {
         time_math.check_whole("business days", count);
-        direction : decimal = 1;
+        direction : _int64 = 1;
         if(count < 0) {
             direction = 0 - 1;
             count = 0 - count;
         }
         result : date = start.plus_weeks(direction * time_math.trunc_div(count, 5));
-        left : decimal = count % 5;
+        left : _int64 = count % 5;
         while(left > 0) {
             result = result.plus_days(direction);
             if(!result.day_of_week().is_weekend()) {
@@ -321,7 +325,7 @@ class calendar {
      */
     static def plus_business_days(start: date, count: decimal, holidays: date[]): date {
         time_math.check_whole("business days", count);
-        direction : decimal = 1;
+        direction : _int64 = 1;
         if(count < 0) {
             direction = 0 - 1;
             count = 0 - count;
@@ -358,9 +362,9 @@ class calendar {
         if(end < start) {
             return 0 - business_days_between(end, start);
         }
-        days : decimal = start.days_until(end);
-        weeks : decimal = time_math.trunc_div(days, 7);
-        count : decimal = weeks * 5;
+        days : _int64 = start.days_until(end);
+        weeks : _int64 = days / 7;          // days >= 0: whole division drops the fraction
+        count : _int64 = weeks * 5;
         day : date = start.plus_weeks(weeks);
         while(day < end) {
             if(!day.day_of_week().is_weekend()) {
@@ -380,15 +384,15 @@ class calendar {
         if(end < start) {
             return 0 - business_days_between(end, start, holidays);
         }
-        count : decimal = business_days_between(start, end);
-        for(i : decimal = 0; i < sizeof(holidays); i++) {
+        count : _int64 = business_days_between(start, end);
+        for(i : _int64 = 0; i < sizeof(holidays); i++) {
             holiday : date = holidays[i];
             if(holiday >= start && holiday < end && !holiday.day_of_week().is_weekend()) {
                 // count each holiday once even when the array lists it twice
-                seen_before : decimal = 0;
-                for(j : decimal = 0; j < i; j++) {
+                seen_before : bool = false;
+                for(j : _int64 = 0; j < i; j++) {
                     if(holidays[j] == holiday) {
-                        seen_before = 1;
+                        seen_before = true;
                     }
                 }
                 if(!seen_before) {

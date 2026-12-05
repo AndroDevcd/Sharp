@@ -15,9 +15,10 @@
 # skips the test and says so - it is not a failure.
 #     sudo apt install g++-aarch64-linux-gnu g++-arm-linux-gnueabihf qemu-user
 #
-# Left out: the groups whose file starts the program once more as a process of its own (qemu runs
-# one program; the child would be an ARM program started without it). They are found in the sources
-# (compiler/tests/suite_program.sh: run_isolated, program_path(), runtime_path()) and named below the
+# Left out: the groups whose file starts a program as a process of its own - an isolated program
+# beside the suite, or the suite once more (qemu runs one program; the child would be an ARM program
+# started without it). They are found in the sources (compiler/tests/suite_program.sh: run_isolated,
+# isolated_program(), program_path(), runtime_path()) and named below the
 # result; every other group runs (-test-only for each).
 #
 # The program must pass: exit code 0 and `all N tests passed`; a run that dies without its summary

@@ -104,6 +104,18 @@ class parse_state {
     // is 1 (see close_generic in parse_types.sharp).
     half_shift : _int64 = 0;
 
+    // How many `tests` / `test` bodies (and set-up blocks) the parser is inside of right now.
+    // `before_each { }` is a declaration only in there; everywhere else it stays an ordinary
+    // call with a block, so a function of one's own with that name keeps working.
+    test_depth : _int64 = 0;
+
+    // The N_TESTS, N_TEST and N_TEST_HOOK nodes of the file, in the order their bodies ended.
+    // Where they stand and how they are named is checked once the whole file is read
+    // (check_test_declarations, parse_tests.sharp); a file without tests keeps this null and
+    // pays nothing for the check.
+    test_declarations : _int32[]? = null;
+    test_declaration_count : _int64 = 0;
+
     parse_state(file: string, source: _int8[], table: token_table) {
         self->file = file;
         self->source = source;
@@ -288,6 +300,19 @@ class parse_state {
     /** a new node at the current token, already the last child of `parent` */
     def child(parent: _int64, kind: _int64) : _int64 {
         return tree.add_child(parent, kind, position);
+    }
+
+    /** note a `tests` / `test` / set-up node for the check at the end of the file */
+    def remember_test_declaration(node: _int64) {
+        if(test_declarations == null) {
+            test_declarations = new _int32[8];
+        } else if(test_declaration_count == sizeof(test_declarations!!)) {
+            bigger := new _int32[test_declaration_count * 2];
+            for(i : _int64 = 0; i < test_declaration_count; i++) { bigger[i] = test_declarations!![i]; }
+            test_declarations = bigger;
+        }
+        test_declarations!![test_declaration_count] = node;
+        test_declaration_count++;
     }
 }
 

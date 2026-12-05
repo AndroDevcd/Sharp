@@ -1,0 +1,14 @@
+// expect: E0108 E0108
+//
+// Inside a group a group's name is one word: its parent is already known (E0108).
+mod tests.fail;
+
+tests "a" {
+    tests "a.b" { }
+
+    tests "inner" {
+        tests "x.y" { }
+    }
+}
+
+tests "fine.at_the_top" { }

@@ -19,7 +19,8 @@ import (
  *                | do_while_statement | throw_statement | break_statement
  *                | continue_statement | lock_statement | trycatch_statement
  *                | when_statement | asm_statement | alias_decl | ";"
- *                | scope_block | expression_statement ;
+ *                | scope_block | expression_statement
+ *                | tests_decl | test_decl | hook_decl ;     (parse_tests.sharp; legal only where it says)
  *
  * (scope_block: `with(value) as name { }`, which is an expression -
  * parse_expressions.sharp - that may stand as a statement.)
@@ -41,6 +42,14 @@ def parse_statement(p: parse_state, parent: _int64) {
     if(p.depth > PARSER_NESTING_LIMIT) { throw new stack_overflow_exception("nested deeper than the parser follows"); }
 
     kind : _int64 = p.kind();
+    // tests "g" { }, test "t" { } and, inside test code, before_each { } and the other set-up words
+    // (parse_tests.sharp). Only where they may stand is decided later, for the whole file at once.
+    if(kind == T_IDENTIFIER || is_modifier(kind)) {
+        if(parse_test_statement(p, parent) == 1) {
+            p.depth--;
+            return;
+        }
+    }
     // `retrun x;`, `fro(i := 0; ...)`: a keyword with a slip is reported and then read as the keyword (habits/misspelt_keywords.sharp)
     if(kind == T_IDENTIFIER && read_misspelt_statement_keyword(p) == 1) { kind = p.kind(); }
 

@@ -1,0 +1,109 @@
+// Tests written as declarations: every form `tests "g" { }`, `test "t" { }` and the four
+// set-up words can take where they may stand - and, at the end, every use of these words as an
+// ordinary name, which must keep its meaning (they are not keywords: frontend/syntax/parser/parse_tests.sharp).
+mod tests.declarations;
+
+import (std.testing)
+
+// ---- groups and tests -------------------------------------------------------
+
+tests "basket" {
+    b : basket;                                 // a group's own lines
+    total := 0;
+
+    before_all { open_window(); }
+    before_each { b = new basket(); }
+    after_each { b.clear(); }
+    after_all { close_window(); }
+
+    test "a new basket is empty" {
+        expect(b.count() == 0);
+    }
+
+    test "1.5 rounds to 2" { expect(round(1.5) == 2); }
+    test "4 > 3" { expect(4 > 3); }
+    test "a > b ? a : b" { }
+    test "costs $$5" { }                        // the name is `costs $5`
+    test "at(\"one\")" { }
+    test "returns early" {
+        if(total > 0) { return; }
+        expect(true);
+    }
+
+    tests "three_things" {                      // nested: one word
+        before_each { b.add(1); b.add(2); b.add(3); }
+        test "the total is their sum" { expect(b.total() == 6); }
+
+        tests "deeper" {
+            test "still a test" { }
+        }
+    }
+
+    tests "2024_rules" { }
+
+    open_screen("a call with a block, as a group line") { };
+
+    // table-driven: a name made from the loop's values
+    for(i : _int64 = 0; i < 3; i++) {
+        test "adds $i" { expect(i + 1 > i); }
+    }
+    foreach(name in names()) {
+        test "${name} after a turn" { }
+        while(more()) {
+            test "pass ${name.size()}" { }
+        }
+    }
+    for(i : _int64 = 0; i < 2; i++) test "no braces $i" { }
+    for(i : _int64 = 0; i < 2; i++) { test "$i" { } }     // only a value: legal
+}
+
+tests "ui.login" {                              // top level: a dotted name
+    test "logs in" { }
+}
+
+tests "a.b.c" { }
+
+tests
+"on_the_next_line"
+{
+}
+
+// the `{` on the next line
+test "loose, the file's group"
+{
+    expect(true);
+}
+
+test "prices are never negative" { }
+test "a body that uses it" { it := 1; expect(it == 1); }
+
+// ---- the words keep their meaning everywhere else ---------------------------
+
+def test(index: int) : int { return index; }
+def tests() : list<string> { return new list<string>(); }
+def before_each(step: ()()) { step(); }
+def f(test: (decimal)(bool)) : bool { return test(1); }
+
+class holder {
+    test : int = 0;
+    tests := new list<string>();
+    def test(x: int) : int = x;
+}
+
+def uses() {
+    test(1);
+    test("x") { };
+    test := 3;
+    tests := new list<int>();
+    test = 1;
+    x : test;
+    b.test(0);
+    options.tests = true;
+    if(test(v)) { }
+    before_each { println("a call of my own function"); }
+    after_all(1);
+    holder.before_all { };
+    extern := 1;
+}
+
+obfuscate -keep { "tests", "test" }

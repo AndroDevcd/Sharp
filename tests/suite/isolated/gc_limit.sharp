@@ -3,9 +3,10 @@ mod suite.isolated.gc_limit;
 import ( std.testing, std.io, std.system, platform )
 
 /**
- * std.system gc at the memory limit. The program starts ITSELF as a child with
- * a small limit (`sharp -mem 64mb suite isolated gc_limit <what>`) and reads what
- * the child printed and how it ended.
+ * std.system gc at the memory limit. The tests start a child - this file built
+ * as a normal program, `isolated_gc_limit_child` - with a small limit
+ * (`sharp -mem 64mb isolated_gc_limit_child <what>`) and read what it printed
+ * and how it ended.
  *
  *      no rescue       in manual mode a program that never collects runs out of memory; one
  *                      that collects by hand does not
@@ -140,6 +141,22 @@ def be_the_child(what: string) {
         }
         make_garbage(400);
         println("too large " + thrown + " times, then made 400 MB in 64");
+    } else if(what == "too_long") {
+        // lengths whose bytes do not fit an address on a 32-bit machine (4 GB + a few bytes: they
+        // once wrapped round to a few bytes there, and the array wrote over its neighbours), and
+        // lengths the header cannot say: refused before anything is made, on every machine
+        neighbour := new _int32[1];
+        neighbour[0] = 11;
+        too_much : _int64 = 0;
+        too_long : _int64 = 0;
+        try { kept_ints := new _int32[1073741825]; kept_ints[6] = 888; } catch(none_left: out_of_memory_exception) { too_much++; }
+        try { kept_longs := new _int64[536870913]; kept_longs[6] = 888; } catch(none_left: out_of_memory_exception) { too_much++; }
+        try { kept_objects := new object[1073741825]; kept_objects[6] = neighbour; } catch(none_left: out_of_memory_exception) { too_much++; }
+        try { kept_grown := resized(new _int32[4], 1073741825); kept_grown[6] = 888; } catch(none_left: out_of_memory_exception) { too_much++; }
+        try { kept_bytes := new _int8[4294967296]; kept_bytes[6] = 1; } catch(too: invalid_operation_exception) { too_long++; }
+        try { kept_grown := resized(new _int8[4], 4294967297); kept_grown[6] = 1; } catch(too: invalid_operation_exception) { too_long++; }
+        make_garbage(100);
+        println("too much " + too_much + " times, too long " + too_long + " times, the neighbour holds " + neighbour[0]);
     } else if(what == "threads") {
         // four threads run out together, in manual mode; the hook collects for all of them
         gc.set_mode(gc_mode.manual);
@@ -163,7 +180,7 @@ def eat(args: object[]) : int {
 
 /** run the child, with a 64 MB limit; what it printed, and after a line of its own how it ended (0 = well) */
 def child_said(what: string) : string {
-    child := subprocess.run(program_path(), { "isolated", "gc_limit", what }, { "-mem", "64mb" }, true);
+    child := subprocess.run(program_folder() + "/isolated_gc_limit_child", { what }, { "-mem", "64mb" }, true);
     said := child.read_all_text();
     ended : _int64 = child.wait();
     child.close();
@@ -171,95 +188,89 @@ def child_said(what: string) : string {
     return said + "\nended badly";
 }
 
-def test_no_rescue() {
-    tests("no_rescue") {
-        test("400 MB of garbage in 64 MB, normal mode: memory enough") {
+/**
+ * The child (`isolated_gc_limit_child <what>`, started with `-mem 64mb`). The
+ * file is built twice (compiler/tests/suite_program.sh): as a normal program,
+ * whose main is this child, and as a tests build, which runs the groups below
+ * and never calls main.
+ */
+def main(args: string[]) {
+    if(sizeof(args) > 0) { be_the_child(args[0]); }
+}
+
+tests "gc_limit" {
+    tests "no_rescue" {
+        test "400 MB of garbage in 64 MB, normal mode: memory enough" {
             fed := child_said("fed");
             expect(fed).should_contain("made 400 MB in 64");
             expect(fed).should_contain("ended well");
-        };
+        }
 
-        test("the same in manual mode, never collecting: out of memory, no rescue") {
+        test "the same in manual mode, never collecting: out of memory, no rescue" {
             starved := child_said("starve");
             expect_false(starved.find("made 400 MB in 64"));
             expect(starved).should_contain("out_of_memory_exception");
             expect(starved).should_contain("managed memory");       // the VM's report of what ran out
             expect(starved).should_contain("ended badly");
-        };
+        }
 
-        test("the same in manual mode, collecting when memory is half full: memory enough") {
+        test "the same in manual mode, collecting when memory is half full: memory enough" {
             watchful := child_said("watchful");
             expect(watchful).should_contain("made 400 MB in 64, every collection its own");
             expect(watchful).should_contain("ended well");
-        };
-    };
-}
+        }
+    }
 
-def test_one_exception() {
-    tests("one_exception") {
+    tests "one_exception" {
         // (one child for the three: it is one run of catching)
-        test("out of memory is caught, its handler can make objects before it collects, it is caught each time memory runs out again, and the program goes on") {
+        test "out of memory is caught, its handler can make objects before it collects, it is caught each time memory runs out again, and the program goes on" {
             caught := child_said("caught");
             expect(caught).named("the handler").should_contain("caught: out of memory, memory full: true");
             expect(caught).named("each time, once it was collected in between").should_contain("caught 3 times, memory full now: false");
             expect(caught).named("the program goes on").should_contain("went on");
             expect(caught).should_contain("ended well");
-        };
+        }
 
-        test("caught again and again and nothing freed: the reserve runs out and the program ends") {
+        test "caught again and again and nothing freed: the reserve runs out and the program ends" {
             stubborn := child_said("stubborn");
             expect(stubborn).should_contain("managed memory");
             expect(stubborn).should_contain("ended badly");
-        };
-    };
-}
+        }
+    }
 
-def test_the_hook() {
-    tests("the_hook") {
-        test("a hook that collects: nothing is thrown, the program never notices") {
+    tests "the_hook" {
+        test "a hook that collects: nothing is thrown, the program never notices" {
             hooked := child_said("hooked");
             expect(hooked).should_contain("made 400 MB in 64, the hook collected");
             expect(hooked).should_contain("ended well");
-        };
+        }
 
         // (one child for both: the second half of its run is the first half without the hook)
-        test("a hook that cannot help runs once and then the exception is thrown; after forget_hooks it is thrown at once") {
+        test "a hook that cannot help runs once and then the exception is thrown; after forget_hooks it is thrown at once" {
             helpless := child_said("helpless");
             expect(helpless).named("with the hook").should_contain("the hook ran 1 time(s), then it was thrown with ");
             expect(helpless).named("forget_hooks").should_contain("without the hook: thrown, the hook did not run");
             expect(helpless).should_contain("ended well");
-        };
+        }
 
-        test("four threads out of memory together: one hook serves them all") {
+        test "four threads out of memory together: one hook serves them all" {
             together := child_said("threads");
             expect(together).should_contain("four threads made 800 MB in 64, the hook collected");
             expect(together).should_contain("ended well");
-        };
-    };
-}
+        }
+    }
 
-def test_too_large() {
-    tests("too_large") {
-        test("an allocation that can never fit throws each time and takes nothing") {
+    tests "too_large" {
+        test "an allocation that can never fit throws each time and takes nothing" {
             large := child_said("large");
             expect(large).should_contain("too large 5 times, then made 400 MB in 64");
             expect(large).should_contain("ended well");
-        };
-    };
-}
+        }
 
-/** `suite isolated gc_limit [<what>]`: the tests, or with <what> the child */
-def gc_limit_program(args: string[]) {
-    if(sizeof(args) > 0) {
-        be_the_child(args[0]);
-        return;
+        test "an array of more than 4 GB or more elements than a header can say is refused before anything is made, on a 32-bit machine too" {
+            too_long := child_said("too_long");
+            expect(too_long).should_contain("too much 4 times, too long 2 times, the neighbour holds 11");
+            expect(too_long).should_contain("ended well");
+        }
     }
-    show_only_failures();
-    tests("gc_limit") {
-        test_no_rescue();
-        test_one_exception();
-        test_the_hook();
-        test_too_large();
-    };
-    finish_tests("gc_limit");
 }

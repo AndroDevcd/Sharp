@@ -53,12 +53,10 @@ def descend(levels: decimal) {
     descend(levels - 1);
 }
 
-def fiber_recursive_suspend_tests() {
-    tests("fiber_recursive_suspend") {
-        test("the fiber continued after sleeping inside a recursive call") {
-            depth_reached = 0;
-            descend(2);
-            expect(depth_reached).should_be(1);
-        };
-    };
+tests "suite.concurrency.fiber_recursive_suspend" {
+    test "the fiber continued after sleeping inside a recursive call" {
+        depth_reached = 0;
+        descend(2);
+        expect(depth_reached).should_be(1);
+    }
 }

@@ -175,10 +175,20 @@ start_compile() {
     running=$((running+1))
     if [ $running -ge ${TEST_JOBS:-4} ]; then wait -n; running=$((running-1)); fi
 }
+# The examples that are tests (every folder of examples/testing, and examples/gui/ui_tests) declare
+# them (`tests "x" { }`) and have no main: they are built with -tests, as files (the compiler writes
+# their entry). mock_checks is ALSO a program: its main checks what the mock words say outside a
+# group, which no tests build can hold, so it is built a second time without -tests.
 for folder in "$REPO"/examples/gui/*/ "$REPO"/examples/testing/*/; do
     kind=$(basename "$(dirname "$folder")")
+    short=$(basename "$folder")
     mapfile -t sources < <(find "$folder" -name "*.sharp" -not -path "*/build/*" | sort)     # (a path may hold a space)
-    [ ${#sources[@]} -gt 0 ] && start_compile "example_${kind}_$(basename "$folder")" "${sources[@]}"
+    [ ${#sources[@]} -gt 0 ] || continue
+    case "$kind/$short" in
+        testing/*|gui/ui_tests) start_compile "example_${kind}_$short" -tests "${sources[@]}" ;;
+        *) start_compile "example_${kind}_$short" "${sources[@]}" ;;
+    esac
+    [ "$kind/$short" = testing/mock_checks ] && start_compile "example_${kind}_${short}_program" "${sources[@]}"
 done
 start_compile "example_cpp_hello" "$REPO/examples/cpp_hello/helloworld.sharp"
 start_compile "benchmark_serialization" "$REPO/benchmark/serialization/serialization.sharp"
@@ -190,7 +200,8 @@ done
 
 # ---- the examples that are tests: run, and the exit code is the check. `failing` shows what
 # failures look like, so it must end with 1; every other one must pass its own tests (0).
-# (They are the folders of examples/testing, and the UI tests in examples/gui/ui_tests.)
+# (They are the folders of examples/testing, and the UI tests in examples/gui/ui_tests - and the
+# program build of mock_checks, whose main must end with 0 too.)
 for name in "${compiled[@]}"; do
     case $name in
         example_testing_failing) wanted=1 ;;

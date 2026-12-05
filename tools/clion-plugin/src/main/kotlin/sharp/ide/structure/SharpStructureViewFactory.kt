@@ -52,8 +52,11 @@ class SharpFileElement(private val file: PsiFile) : PsiTreeElementBase<PsiFile>(
         return try {
             val virtualFile = file.virtualFile ?: return emptyList()
             val text = file.viewProvider.document?.text ?: file.text
-            val view = FileViews.forFile(file.project, virtualFile, text) ?: return emptyList()
-            StructureOutline.of(view).mapNotNull { SharpOutlineElement.of(file, it) }
+            // the tests the file declares come from its text as it is now (no compiler run needed); the rest from the index
+            val tests = StructureOutline.testsOf(text, virtualFile.name)
+            val view = FileViews.forFile(file.project, virtualFile, text)
+            val declared = if (view == null) emptyList() else StructureOutline.of(view)
+            (declared + tests).sortedBy { it.offset }.mapNotNull { SharpOutlineElement.of(file, it) }
         } catch (e: com.intellij.openapi.progress.ProcessCanceledException) {
             throw e
         } catch (_: Throwable) {
@@ -79,6 +82,8 @@ class SharpOutlineElement private constructor(
         "function", "constructor" -> AllIcons.Nodes.Method
         "property" -> AllIcons.Nodes.Property
         "field", "value" -> AllIcons.Nodes.Field
+        "group" -> AllIcons.RunConfigurations.TestState.Run_run
+        "test" -> AllIcons.RunConfigurations.TestState.Run
         else -> AllIcons.Nodes.Type
     }
 

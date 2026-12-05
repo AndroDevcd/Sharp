@@ -20,15 +20,12 @@ void op_abs_path(Int interrupt) {
     auto task = thread_self->task;
     auto *relPath = &task->sp->obj;
 
-    if(relPath->o != NULL && relPath->o->type <= type_var) {
+    if(relPath->o != NULL && relPath->o->holds_numbers()) {
         string path, absolute;
-        populate_string(path, relPath->o);
+        path = read_string_value(relPath->o);
 
         File::resolvePath(path, absolute);
-        auto strObject = create_object(absolute.size(), type_int8);
-
-        copy_object(relPath, strObject);
-        if(strObject) assign_string_field(strObject, absolute);
+        copy_object(relPath, create_string(absolute));
     } else {
         throw vm_exception(vm.nullptr_except, "");
     }
@@ -41,10 +38,7 @@ void op_current_directory(Int interrupt) {
     auto task = thread_self->task;
     string path;
     current_directory(path);
-    auto strObject = create_object(path.size(), type_int8);
-
-    copy_object(&push_stack_object, strObject);
-    assign_string_field(strObject, path);
+    copy_object(&push_stack_object, create_string(path));
 }
 
 //
@@ -55,9 +49,9 @@ void op_current_directory(Int interrupt) {
 void op_file_path_op(Int interrupt) {
     auto task = thread_self->task;
     auto arry = &pop_stack_object;
-    if(arry->o != NULL && arry->o->size > 0 && arry->o->type <= type_var) {
+    if(arry->o != NULL && arry->o->length() > 0 && arry->o->holds_numbers()) {
         string path;
-        populate_string(path, arry->o);
+        path = read_string_value(arry->o);
 
         if(interrupt==OP_FILE_ACCESS)
             registers[EBX].i = check_access(path, (int)registers[EBX].i);
@@ -81,13 +75,7 @@ void op_file_path_op(Int interrupt) {
 
                 Int iter = 0;
                 for(string fileName : files) {
-                    copy_object(arry->o->node + (iter), create_object(vm.string_class));
-                    auto dataField = resolve_field("data", arry->o->node[iter].o);
-                    auto strObject = create_object(fileName.size(), type_int8);
-
-                    copy_object(dataField, strObject);
-                    assign_string_field(strObject, fileName);
-                    iter++;
+                    arry->o->set_object_at(iter++, create_string(fileName));
                 }
             } else {
                 copy_object(arry, (sharp_object*) nullptr);
@@ -107,14 +95,8 @@ void op_file_path_op(Int interrupt) {
             read_file(path, str);
 
             if(str.size() > 0) {
-                copy_object(arry, create_object(vm.string_class));
-                auto dataField = resolve_field("data", arry->o);
-                auto strObject = create_object(str.size(), type_int8);
-
-                copy_object(dataField, strObject);
-                // the bytes of the file in one block (a text is an array of 1-byte characters;
-                // it was one store, with a look at the array's type, for every byte)
-                memcpy(strObject->data, str.data(), str.size());
+                // the bytes of the file, in one block: a string is its text
+                copy_object(arry, create_string(str));
             } else {
                 copy_object(arry, (sharp_object*) nullptr);
             }
@@ -132,19 +114,19 @@ void op_file_two_paths(Int interrupt) {
     auto pathObj = pop_stack_object.o;
     auto newNameObj = pop_stack_object.o;
 
-    if (pathObj != NULL && pathObj->type <= type_var && newNameObj != NULL
-        && newNameObj->type <= type_var) {
+    if (pathObj != NULL && pathObj->holds_numbers() && newNameObj != NULL
+        && newNameObj->holds_numbers()) {
         string path, rename;
 
-        populate_string(path, pathObj);
-        if(interrupt != OP_WRITE_FILE || element_size(newNameObj->type) != 1) populate_string(rename, newNameObj);
+        path = read_string_value(pathObj);
+        if(interrupt != OP_WRITE_FILE || newNameObj->element_bytes() != 1) rename = read_string_value(newNameObj);
 
         if(interrupt==OP_RENAME_FILE)
             registers[EBX].i = rename_file(path, rename);
-        else if(interrupt==OP_WRITE_FILE && element_size(newNameObj->type) == 1) {
+        else if(interrupt==OP_WRITE_FILE && newNameObj->element_bytes() == 1) {
             // the text is an array of bytes: they go to the file as they lie, in one block. (They
             // were copied into a string, from there into a buffer, and written a byte at a time.)
-            registers[EBX].i = File::write(path.c_str(), (const char*) newNameObj->data, (size_t) newNameObj->size);
+            registers[EBX].i = File::write(path.c_str(), newNameObj->elements<char>(), (size_t) newNameObj->length());
         }
         else if(interrupt==OP_WRITE_FILE) {
             File::buffer buf;

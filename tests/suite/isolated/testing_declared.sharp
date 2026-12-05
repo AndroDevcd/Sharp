@@ -1,0 +1,148 @@
+mod suite.isolated.testing_declared;
+
+import ( std.testing, platform )
+
+/**
+ * A whole tests run made the way the compiler makes one from test
+ * declarations (`tests "ui" { }`, `test "..." { }`): test_run.start, groups
+ * opened, run and closed by name, file and line, before_all / after_all,
+ * test_run.finish - called by hand, from a main. It is a CHILD only, a normal
+ * program built beside the suite (`isolated_testing_declared`,
+ * compiler/tests/suite_program.sh): suite.library.testing.declared_runs
+ * starts it (`isolated_testing_declared [arguments]`) and reads what it
+ * printed - its failures are meant, so it cannot run inside the suite.
+ *
+ * Every step it takes prints a line "said: <what>", so the order things ran
+ * in can be read back.
+ */
+
+/** where the groups and tests below say they are written (made up: the run only passes it on) */
+const ui_file : string = "C:/app/tests/ui.sharp";
+const signup_file : string = "C:/app/tests/signup.sharp";
+
+def say(what: string) {
+    println("said: " + what);
+}
+
+ui_set_up : _int64 = 0;     // 1: ui's before_all ran (what the lines of ui.login need)
+
+def main(args: string[]) {
+    if(sizeof(args) > 0 && args[0] == "cut") {
+        cut_lines_program();
+        return;
+    }
+    test_run.start();
+
+    // a group with set-up for its children, a group inside it, and a group from "another file"
+    // that names it as its parent - run inside its level, as the compiler's entry runs one
+    test_run.open("ui", ui_file, 1);
+    test_run.lines {
+        say("ui lines");
+        test_run.add_before_all { ui_set_up = 1; say("ui before_all"); };
+        test_run.add_after_all { say("ui after_all"); };
+        say("ui lines after before_all");
+        test_run.one("a test of ui", ui_file, 5) { say("test 1"); };
+        test_run.group("login", ui_file, 7) {
+            if(ui_set_up == 1) { say("login lines"); }
+            else { say("login lines without set-up"); }
+            test_run.one("logs in", ui_file, 9) { say("test 2"); };
+        };
+    };
+    test_run.open("signup", signup_file, 1);
+    test_run.lines {
+        test_run.one("signs up", signup_file, 2) { say("test 3"); };
+    };
+    test_run.close();
+    test_run.close();
+
+    // a before_all that throws: one failure, the tests under it skipped, after_all still runs
+    test_run.open("broken", ui_file, 20);
+    test_run.lines {
+        test_run.add_before_all { throw new illegal_state_exception("no window"); };
+        test_run.add_after_all { say("broken after_all"); };
+        test_run.one("never runs", ui_file, 23) { say("ran anyway"); };
+        test_run.group("inner", ui_file, 24) {
+            say("broken.inner lines");
+            test_run.one("nor this", ui_file, 25) { say("ran anyway too"); };
+        };
+    };
+    test_run.close();
+
+    // a name made as the program runs, twice in one group: the second test fails
+    test_run.open("names", ui_file, 30);
+    test_run.lines {
+        for(i : _int64 = 0; i < 2; i++) {
+            test_run.one("the same name", ui_file, 32) { say("named " + i); };
+        }
+        test_run.one("another name", ui_file, 34) { say("another name"); };
+    };
+    test_run.close();
+
+    // set-up wanted only by a group inside it: with -test-only naming something else it never runs
+    test_run.open("idle", ui_file, 40);
+    test_run.lines {
+        test_run.add_before_all { say("idle before_all"); };
+        test_run.add_after_all { say("idle after_all"); };
+        test_run.group("inner", ui_file, 43) {
+            test_run.one("idle test", ui_file, 44) { say("idle test"); };
+        };
+    };
+    test_run.close();
+
+    // after_all of a group with no before_all: only when a test under it ran
+    test_run.open("empty", ui_file, 50);
+    test_run.lines {
+        test_run.add_after_all { say("empty after_all"); };
+    };
+    test_run.close();
+
+    // a before_all that calls skip_test (no display on this machine): no failure, its tests are skipped
+    // with its words, after_all still runs
+    test_run.open("headless", ui_file, 60);
+    test_run.lines {
+        test_run.add_before_all { skip_test("no display"); };
+        test_run.add_after_all { say("headless after_all"); };
+        test_run.one("draws", ui_file, 63) { say("drew"); };
+    };
+    test_run.close();
+
+    test_run.finish("declared");
+}
+
+/**
+ * `cut`: groups whose lines are cut short - one throws, one calls skip_test -
+ * each with a group from "another file" opened under it afterwards, as the
+ * compiler's entry opens one. Those must not run. (A run of its own: lines
+ * that throw fail every run, -test-only ones too.)
+ */
+def cut_lines_program() {
+    test_run.start();
+
+    test_run.open("cut", ui_file, 70);
+    test_run.lines {
+        say("cut lines");
+        throw new illegal_state_exception("no config");
+    };
+    test_run.open("attached", signup_file, 10);
+    test_run.lines {
+        say("attached lines");
+        test_run.one("attached test", signup_file, 11) { say("attached test"); };
+    };
+    test_run.close();
+    test_run.close();
+
+    test_run.open("left", ui_file, 80);
+    test_run.lines {
+        say("left lines");
+        skip_test("not today");
+    };
+    test_run.open("attached", signup_file, 20);
+    test_run.lines {
+        say("left.attached lines");
+        test_run.one("attached test", signup_file, 21) { say("left.attached test"); };
+    };
+    test_run.close();
+    test_run.close();
+
+    test_run.finish("declared_cut");
+}

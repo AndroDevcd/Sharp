@@ -36,7 +36,7 @@ import (
  *              the value 20 ms later. In the test suite this was
  *              suite.library.coroutines.core.cancellation reading
  *              child_count() == 0 right after delay(10) - in the whole suite
- *              only, because there the compiled tests()/group() of the four
+ *              only, because there the compiled group functions of the four
  *              group levels around it were the compiled callers.
  *      after:  v is 1
  *
@@ -63,22 +63,20 @@ def switch_runner(body: ()()) {
     body();
 }
 
-def switch_after_resume_tests() {
-    tests("switch_after_resume") {
-        test("a fiber continued once stops at its next delay and reads the value after it") {
-            for(i : decimal = 0; i < 20; i++) {
-                switch_runner({ -> });
-            }
-            switch_seen.value = 0;
-            v : decimal = -1;
-            switch_runner({ -> switch_runner({ -> switch_runner({ -> switch_runner({ -> switch_runner({ ->
-                delay(1);                                           // continued once: rebuilt frames from here on
-                launch({ -> delay(20); switch_seen.value = 1; });
-                delay(100);                                         // switches out again
-                switch_seen.value = switch_seen.value + 10 * switch_get_value();   // read right after the delay
-            }); }); }); }); });
-            v = switch_seen.value;
-            expect(v).named("the value set during the delay, as seen after it (1 + 10 * 1)").should_be(11);
-        };
-    };
+tests "suite.library.coroutines.switch_after_resume" {
+    test "a fiber continued once stops at its next delay and reads the value after it" {
+        for(i : decimal = 0; i < 20; i++) {
+            switch_runner({ -> });
+        }
+        switch_seen.value = 0;
+        v : decimal = -1;
+        switch_runner({ -> switch_runner({ -> switch_runner({ -> switch_runner({ -> switch_runner({ ->
+            delay(1);                                           // continued once: rebuilt frames from here on
+            launch({ -> delay(20); switch_seen.value = 1; });
+            delay(100);                                         // switches out again
+            switch_seen.value = switch_seen.value + 10 * switch_get_value();   // read right after the delay
+        }); }); }); }); });
+        v = switch_seen.value;
+        expect(v).named("the value set during the delay, as seen after it (1 + 10 * 1)").should_be(11);
+    }
 }

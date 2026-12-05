@@ -337,13 +337,64 @@ def report_no_main(analysed: analysed_program, result: generation_result) {
             d.with_label("not one of the four forms of `main` (warning W1015 above)");
             d.with_note("the runtime starts a program by calling `main` in one of these forms: `def main()`, `def main() : int`, `def main(args: string[])`, `def main(args: string[]) : int`");
             d.with_help("give it one of those forms, or compile without making an executable: `-c`");
+            left_out : string = left_out_tests_note(analysed);
+            if(sizeof(left_out.data) > 0) {
+                d.with_note(left_out);
+                d.with_help("build the tests with -tests");
+            }
             result.problems.add(d);
             return;
         }
     }
-    result.plain_errors.add("error[E0975]: this program has no `main` function, and an executable starts there\n"
-        + "  = note: the VM starts every program at platform.srt_init, which sets the program up and then calls `main`\n"
+    text : string = "error[E0975]: this program has no `main` function, and an executable starts there\n"
+        + "  = note: the VM starts every program at platform.srt_init, which sets the program up and then calls `main`\n";
+    left_out : string = left_out_tests_note(analysed);
+    if(sizeof(left_out.data) > 0) {
+        // (files of tests only, built without -tests: the likely mistake, said first)
+        text = text + "  = note: " + left_out + "\n  = help: build them with -tests\n";
+    }
+    result.plain_errors.add(text
         + "  = help: add one:  def main() { }   - or, for files that are not a program (a library), check them without writing an executable:  -c\n");
+}
+
+/**
+ * E0975's note when the build left test declarations out (a build without -tests drops them,
+ * preprocessor/declare.sharp): "" when it left none out.
+ */
+def left_out_tests_note(analysed: analysed_program) : string {
+    count : _int64 = analysed.prog.left_out_test_declarations;
+    if(count == 0) { return left_out_tests_folder_note(analysed.prog); }
+    words : string = "this build left out " + count + " test declaration";
+    if(count > 1) { words = words + "s"; }
+    words = words + " (`" + analysed.prog.left_out_test_example + " { }`";
+    if(count > 1) { words = words + ", ..."; }
+    return words + "): a build that is not a tests build does not run tests";
+}
+
+/**
+ * The same note for a project whose tests folder was left out before anything was parsed (a
+ * program build: project.sharp, apply_tests_folder), so none of its declarations was counted -
+ * the usual case of a library-like project whose tests are all in `tests/`. Only looked at when
+ * the build already ends in E0975: the folder is there and holds a .sharp file. "" otherwise.
+ */
+def left_out_tests_folder_note(prog: sharp_program) : string {
+    if(prog.collects_tests != 0 || sizeof(prog.project_tests_folder.data) == 0) { return ""; }
+    folder := new file(prog.project_tests_folder);
+    try {
+        if(!folder.is_directory()) { return ""; }
+        paths := file_natives.tree_files(folder.absolute_path());
+        // (`paths == null` would call the == operator of string on an array of strings)
+        paths_object : object = paths;
+        if(paths_object == null) { return ""; }
+        foreach(path in paths) {
+            if(path.ends_with(".sharp")) {
+                return "the tests folder (`" + folder.name() + "/`) is left out of a build that is not a tests build";
+            }
+        }
+    } catch(e: throwable) {
+        return "";          // the folder cannot be listed: E0975 without the note
+    }
+    return "";
 }
 
 /**

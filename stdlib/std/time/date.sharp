@@ -35,12 +35,13 @@ class date {
     /** 1970-01-01, epoch day 0 */
     static const epoch : date = new date(1970, 1, 1);
 
-    private y : decimal = 1970;
-    private m : decimal = 1;
-    private d : decimal = 1;
+    // always whole numbers: every way to make a date checks or computes whole values
+    private y : _int64 = 1970;
+    private m : _int64 = 1;
+    private d : _int64 = 1;
 
     /** use date.of(...); the constructor does not validate */
-    private date(year: decimal, month_number: decimal, day: decimal) {
+    private date(year: _int64, month_number: _int64, day: _int64) {
         y = year;
         m = month_number;
         d = day;
@@ -100,19 +101,20 @@ class date {
      */
     static def of_epoch_day(epoch_day: decimal): date {
         time_math.check_whole("epoch day", epoch_day);
-        z : decimal = epoch_day + 719468;
-        era : decimal = time_math.floor_div(z, 146097);
-        doe : decimal = z - era * 146097;
-        yoe : decimal = time_math.trunc_div(doe - time_math.trunc_div(doe, 1460) + time_math.trunc_div(doe, 36524)
-            - time_math.trunc_div(doe, 146096), 365);
-        doy : decimal = doe - (365 * yoe + time_math.trunc_div(yoe, 4) - time_math.trunc_div(yoe, 100));
-        mp : decimal = time_math.trunc_div(5 * doy + 2, 153);
-        day : decimal = doy - time_math.trunc_div(153 * mp + 2, 5) + 1;
-        month_number : decimal = mp + 3;
+        // whole numbers below 2^53; z may be negative, so era takes the floor division, and from doe
+        // on everything is >= 0, where `/` on whole numbers is the division that drops the fraction
+        z : _int64 = epoch_day + 719468;
+        era : _int64 = time_math.floor_div(z, 146097);
+        doe : _int64 = z - era * 146097;
+        yoe : _int64 = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        doy : _int64 = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        mp : _int64 = (5 * doy + 2) / 153;
+        day : _int64 = doy - (153 * mp + 2) / 5 + 1;
+        month_number : _int64 = mp + 3;
         if(mp >= 10) {
             month_number = mp - 9;
         }
-        year : decimal = yoe + era * 400;
+        year : _int64 = yoe + era * 400;
         if(month_number <= 2) {
             year += 1;
         }
@@ -208,7 +210,7 @@ class date {
 
     /** the quarter of the year: 1 (January-March) .. 4 (October-December) */
     def quarter(): decimal {
-        return time_math.trunc_div(m - 1, 3) + 1;
+        return (m - 1) / 3 + 1;         // whole numbers, m - 1 >= 0
     }
 
     /** true when this date's year is a leap year */
@@ -237,7 +239,7 @@ class date {
      *     2021-01-03 -> week 53 (of 2020)      2024-12-30 -> week 1 (of 2025)
      */
     def iso_week(): decimal {
-        week : decimal = time_math.floor_div(day_of_year() - day_of_week().value() + 10, 7);
+        week : _int64 = time_math.floor_div(day_of_year() - day_of_week().value() + 10, 7);
         if(week < 1) {
             return iso_weeks_in_year(y - 1);
         }
@@ -249,7 +251,7 @@ class date {
 
     /** the year the ISO week of this date belongs to (see `iso_week`): the year, or one before/after it */
     def iso_week_year(): decimal {
-        week : decimal = time_math.floor_div(day_of_year() - day_of_week().value() + 10, 7);
+        week : _int64 = time_math.floor_div(day_of_year() - day_of_week().value() + 10, 7);
         if(week < 1) {
             return y - 1;
         }
@@ -264,7 +266,7 @@ class date {
      * Wednesday in a leap year; otherwise 52.
      */
     static def iso_weeks_in_year(year: decimal): decimal {
-        first : decimal = new date(year, 1, 1).day_of_week().value();
+        first : _int64 = new date(year, 1, 1).day_of_week().value();
         if(first == 4 || (first == 3 && is_leap_year(year))) {
             return 53;
         }
@@ -291,18 +293,20 @@ class date {
      * 0000-03-01 to 1970-01-01)
      */
     def to_epoch_day(): decimal {
-        yy : decimal = y;
+        // yy may be negative, so era takes the floor division; yoe and mp are >= 0, where `/` on
+        // whole numbers drops the fraction as the algorithm wants
+        yy : _int64 = y;
         if(m <= 2) {
             yy -= 1;
         }
-        era : decimal = time_math.floor_div(yy, 400);
-        yoe : decimal = yy - era * 400;
-        mp : decimal = m - 3;
+        era : _int64 = time_math.floor_div(yy, 400);
+        yoe : _int64 = yy - era * 400;
+        mp : _int64 = m - 3;
         if(m <= 2) {
             mp = m + 9;
         }
-        doy : decimal = time_math.trunc_div(153 * mp + 2, 5) + d - 1;
-        doe : decimal = yoe * 365 + time_math.trunc_div(yoe, 4) - time_math.trunc_div(yoe, 100) + doy;
+        doy : _int64 = (153 * mp + 2) / 5 + d - 1;
+        doe : _int64 = yoe * 365 + yoe / 4 - yoe / 100 + doy;
         return era * 146097 + doe - 719468;
     }
 
@@ -341,9 +345,9 @@ class date {
         }
         time_math.check_whole("months", months);
         // count months from year 0 so one division gives the new year and month
-        total : decimal = y * 12 + (m - 1) + months;
-        new_year : decimal = time_math.floor_div(total, 12);
-        new_month : decimal = time_math.floor_mod(total, 12) + 1;
+        total : _int64 = y * 12 + (m - 1) + months;
+        new_year : _int64 = time_math.floor_div(total, 12);
+        new_month : _int64 = time_math.floor_mod(total, 12) + 1;
         return clamped(new_year, new_month, d);
     }
 
@@ -451,7 +455,7 @@ class date {
 
     /** the first date AFTER this one that falls on `target` (never this date itself) */
     def next(target: day_of_week): date {
-        ahead : decimal = day_of_week().days_until(target);
+        ahead : _int64 = day_of_week().days_until(target);
         if(ahead == 0) {
             ahead = 7;
         }
@@ -465,7 +469,7 @@ class date {
 
     /** the last date BEFORE this one that falls on `target` (never this date itself) */
     def previous(target: day_of_week): date {
-        back : decimal = target.days_until(day_of_week());
+        back : _int64 = target.days_until(day_of_week());
         if(back == 0) {
             back = 7;
         }
@@ -527,7 +531,7 @@ class date {
     def operator-(amount: period): date { return minus(amount); }
 
     /** a hash that is the same for equal dates */
-    override def hash(): int {
+    override def hash_code() : _int64 {
         return y * 372 + m * 31 + d;
     }
 
@@ -581,24 +585,24 @@ class date {
 
     /** reads `YYYY-MM-DD` at the cursor of `r` and leaves the cursor after it (shared with date_time) */
     static def read_from(r: time_text_reader): date {
-        sign : decimal = 1;
-        signed : decimal = 0;
+        sign : _int64 = 1;
+        signed : bool = false;
         if(r.accept('-')) {
             sign = 0 - 1;
-            signed = 1;
+            signed = true;
         } else if(r.accept('+')) {
-            signed = 1;
+            signed = true;
         }
-        year : decimal = 0;
+        year : _int64 = 0;
         if(signed) {
             year = r.read_digits(4, 6);
         } else {
             year = r.read_digits(4, 4);
         }
         r.expect('-');
-        month_number : decimal = r.read_digits(2, 2);
+        month_number : _int64 = r.read_digits(2, 2);
         r.expect('-');
-        day : decimal = r.read_digits(2, 2);
+        day : _int64 = r.read_digits(2, 2);
         return of(sign * year, month_number, day);
     }
 }

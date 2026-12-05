@@ -19,7 +19,17 @@ import ( std.math )
 *     ages.remove("ann");
 *     foreach(entry in ages.entries()) println(entry.key + " is " + entry.value);
 *
-* How it works: an array of buckets; `key.hash()` picks the bucket and the
+* The value may be a plain number, which the map stores as it is - the
+* quickest way to count:
+*
+*     counts := new hash_map<string, _int64>();
+*     counts.update(word, 0) { old -> old + 1 };     // one lookup: 1 the first time, then 2, 3 ...
+*     counts.at_or_default("the", 0);               // the count, or 0
+*
+* A key that is not there has no entry; a map whose values may be null says
+* so in its type: `hash_map<string, part?>`.
+*
+* How it works: an array of buckets; `key.hash_code()` picks the bucket and the
 * entries of one bucket form a chain that is searched with `==`. When the
 * map holds more than `threshold` (0.75) entries per bucket the bucket array
 * grows and every entry is moved to its new bucket.
@@ -31,9 +41,15 @@ import ( std.math )
 * buckets is a power of two - which it is unless a map is made with another
 * number - and with `%` otherwise. Both ways give the same bucket.
 *
-* Keys: the key type must give equal keys the same hash() - int, string and
-* the other std value types do.
+* Keys: the key type must give equal keys the same hash_code() - int, string and
+* the other std value types do. A key may also be a plain number, which the map
+* stores as it is - no object is made for it going in, coming out or looking up:
 *
+*     children := new hash_map<_int64, node>();
+*     children.put(digit, made);
+*     children.at(digit);
+*
+
 * The order in which keys(), values() and entries() list the entries is the
 * order of the buckets: it looks random and changes when the map grows. Use
 * std.collections#linked_hash_map for insertion order or
@@ -41,13 +57,19 @@ import ( std.math )
 *
 * Not thread safe; hash_table is the same map with a lock around every call.
 */
-class hash_map<k base _object_, v base _object_> {
-    /** the buckets: data[i] is the first entry of the chain of bucket i, or null */
-    private data: entry<k, v?>[];
+class hash_map<k, v> {
+    /**
+     * the buckets: data[i] is the first entry of the chain of bucket i, or null.
+     * A map made with hash_map() has none until its first entry (the first add_entry makes
+     * them): a tree with a map per node has most of its maps in leaves that never hold an
+     * entry, and an empty map then costs no array. Every reader looks at `count` (or at
+     * `data == null`) first - hence `excuse`.
+     */
+    private excuse data: entry<k, v>[];
     /** the map grows when it holds more than threshold * (number of buckets) entries */
     private threshold := 0.75;
-    /** the number of entries at which the next growth happens */
-    private max_size : _int64 = 12;
+    /** the number of entries at which the next growth happens (0 while there are no buckets: the first entry makes them) */
+    private max_size : _int64 = 0;
     /** the number of entries */
     private count : _int64;
     /** (number of buckets) - 1 when that number is a power of two: `hash & mask` is then the bucket; -1 otherwise */
@@ -62,14 +84,12 @@ class hash_map<k base _object_, v base _object_> {
     public hash_map(capacity: int) {
         buckets : _int64 = capacity.value;
         if(buckets < 1) { buckets = 1; }
-        data = new entry<k,v?>[buckets];
+        data = new entry<k,v>[buckets];
         table_made();
     }
 
-    /** Create an empty map with 16 buckets (it grows when needed). */
+    /** Create an empty map; its 16 buckets are made with the first entry (it grows when needed). */
     public hash_map() {
-        data = new entry<k,v?>[default_capacity];
-        table_made();
     }
 
     /** After `data` was given a new array: when the map grows next, and how a bucket is found. */
@@ -90,14 +110,31 @@ class hash_map<k base _object_, v base _object_> {
             throw new illegal_argument_exception("hash_map: the threshold has to be above 0: " + threshold);
         }
         self->threshold = threshold;
-        table_made();
+        if(data != null) table_made();
+    }
+
+    /**
+     * The hash of a key: its hash_code() - or, for a key that is a plain number, the number
+     * itself (a decimal cut to a whole number, as its class `double` hashes it). Decided when
+     * the map is compiled for its key type: a map of numbers makes no object to hash.
+     */
+    private def code_of(key: k) : _int64 {
+        if(k is object) {
+            return key.hash_code();
+        } else if(k is decimal) {
+            code : _int32 = key;
+            return code;
+        } else {
+            return key;
+        }
     }
 
     /**
      * The bucket of a hash: the hash modulo the number of buckets, without
      * its sign. For a hash that is not negative and a number of buckets that
      * is a power of two that is `code & mask` - the same number, without a
-     * division.
+     * division. (find_entry, add_entry and remove work out that common case
+     * themselves, without the call: a lookup is the map's busiest path.)
      */
     private def bucket_of(code: _int64) : _int64 {
         if(mask >= 0 && code >= 0) { return code & mask; }
@@ -108,23 +145,23 @@ class hash_map<k base _object_, v base _object_> {
         return index;
     }
 
-    /** true when the two keys are equal (compared with `==`). */
-    private def same_key(a: k, b: k) : bool {
-        if(a == b) return true;
-        return false;
-    }
-
     /** Remove every entry; the map goes back to its first number of buckets (16). O(1). */
     def clear() {
-        data = new entry<k,v?>[default_capacity];
+        data = new entry<k,v>[default_capacity];
         table_made();
         count = 0;
     }
 
-    /** Double the number of buckets and move every entry to its new bucket. O(n). */
+    /** Double the number of buckets and move every entry to its new bucket - or make the first 16. O(n). */
     private def resize() {
+        if(data == null) {
+            data = new entry<k,v>[default_capacity];
+            table_made();
+            return;
+        }
+
         old_data := data;
-        data = new entry<k,v?>[sizeof(old_data) * 2];
+        data = new entry<k,v>[sizeof(old_data) * 2];
         table_made();
 
         for(i : _int64 = 0; i < sizeof(old_data); i++) {
@@ -139,16 +176,18 @@ class hash_map<k base _object_, v base _object_> {
         }
     }
 
-    /** The entry that holds `key`, or null when the map does not have the key. */
-    private def find_entry(key: k) : entry<k, v?> {
-        return find_entry(key, key.hash().value);
-    }
-
-    /** ... for a caller that has the key's hash already. Equal keys have equal hashes, so an entry with another hash is another key. */
-    private def find_entry(key: k, code: _int64) : entry<k, v?> {
-        item := data[bucket_of(code)];
+    /**
+     * The entry that holds `key`, or null when the map does not have the key; `code` is
+     * code_of(key). Equal keys have equal hashes, so an entry with another hash is
+     * another key, and `==` is only asked when the hashes agree.
+     */
+    private def find_entry(key: k, code: _int64) : entry<k, v> {
+        excuse item : entry<k, v>;                      // null: not found (the end of the chain, or no entries - and maybe no buckets - at all)
+        if(count == 0) return item;
+        if(mask >= 0 && code >= 0) item = data[code & mask];
+        else item = data[bucket_of(code)];
         while(item != null) {
-            if(item.code == code && same_key(item.key, key)) return item;
+            if(item.code == code && item.key == key) return item;
             item = item.next;
         }
         return item;
@@ -156,17 +195,19 @@ class hash_map<k base _object_, v base _object_> {
 
     /**
      * The value stored for a key, or null when the map does not have the
-     * key (or when null was stored for it - see contains_key). O(1) on average.
+     * key (in a map whose values may be null, also when null was stored for
+     * it - see contains_key). O(1) on average. A number comes back in an
+     * object here; at_or_default gives it as it is.
      */
     public def at(key: k) : v? {
-        item := find_entry(key);
+        item := find_entry(key, code_of(key));
         if(item == null) return null;
         return item.value;
     }
 
     /** true when the map has the key (also when the value stored for it is null). O(1) on average. */
     public def contains_key(key: k) : bool {
-        return find_entry(key) != null;
+        return find_entry(key, code_of(key)) != null;
     }
 
     /** The number of entries. O(1). */
@@ -181,21 +222,22 @@ class hash_map<k base _object_, v base _object_> {
 
     /** true when a key has `wanted` as its value (compared with `==`). O(n). */
     public def contains_value(wanted: v) : bool {
+        if(count == 0) return false;
         for(i : _int64 = 0; i < sizeof(data); i++) {
             item := data[i];
             while(item != null) {
-                if(item.value != null && item.value!! == wanted) return true;
+                if(item.value == wanted) return true;
                 item = item.next;
             }
         }
         return false;
     }
 
-    /** The value stored for a key, or `fallback` when the map does not have the key (or holds null for it). */
+    /** The value stored for a key, or `fallback` when the map does not have the key. O(1) on average. */
     public def at_or_default(key: k, fallback: v) : v {
-        found := at(key);
-        if(found == null) return fallback;
-        return found!!;
+        item := find_entry(key, code_of(key));
+        if(item == null) return fallback;
+        return item.value;
     }
 
     /**
@@ -204,23 +246,49 @@ class hash_map<k base _object_, v base _object_> {
      *
      * @return true when the key is new, false when an existing value was replaced
      */
-    public def put(key: k, value: v?) : bool {
-        code : _int64 = key.hash().value;
+    public def put(key: k, value: v) : bool {
+        code : _int64 = code_of(key);
         item := find_entry(key, code);
         if(item != null) {
             item.value = value;
             return false;
         }
+        add_entry(key, value, code);
+        return true;
+    }
 
+    /**
+     * Change the value of a key with one lookup: the block gets the value
+     * the key has - or `start` when the map does not have the key - and what
+     * it gives is stored. Returns the value stored. O(1) on average.
+     *
+     *     counts.update(word, 0) { old -> old + 1 };
+     *
+     * The block must not change the map.
+     */
+    public def update(key: k, start: v, change: (v)(v)) : v {
+        code : _int64 = code_of(key);
+        item := find_entry(key, code);
+        if(item != null) {
+            item.value = change(item.value);
+            return item.value;
+        }
+        made : v = change(start);
+        add_entry(key, made, code);
+        return made;
+    }
+
+    /** A new entry for a key the map does not have, `code` its hash: the map grows first when it is full. */
+    private def add_entry(key: k, value: v, code: _int64) {
         if(count >= max_size) resize();
 
-        index : _int64 = bucket_of(code);
-        added := new entry<k,v?>(key, value);
+        index : _int64 = code & mask;
+        if(mask < 0 || code < 0) index = bucket_of(code);
+        added := new entry<k,v>(key, value);
         added.code = code;
         added.next = data[index];
         data[index] = added;
         count++;
-        return true;
     }
 
     /**
@@ -228,15 +296,22 @@ class hash_map<k base _object_, v base _object_> {
      *
      * @return true when the value was stored, false when the key was there (nothing changes)
      */
-    public def put_if_absent(key: k, value: v?) : bool {
-        if(find_entry(key) != null) return false;
-        return put(key, value);
+    public def put_if_absent(key: k, value: v) : bool {
+        code : _int64 = code_of(key);
+        if(find_entry(key, code) != null) return false;
+        add_entry(key, value, code);
+        return true;
     }
 
     /** Store every entry of another map in this one (a key both have gets the other map's value). */
     public def put_all(other: hash_map<k, v>) {
-        foreach(entry in other.entries()) {
-            put(entry.key, entry.value);
+        if(other.count == 0) return;
+        for(i : _int64 = 0; i < sizeof(other.data); i++) {
+            item := other.data[i];
+            while(item != null) {
+                put(item.key, item.value);
+                item = item.next;
+            }
         }
     }
 
@@ -246,12 +321,14 @@ class hash_map<k base _object_, v base _object_> {
      * @return true when the key was removed, false when the map did not have it
      */
     public def remove(key: k) : bool {
-        code : _int64 = key.hash().value;
-        index : _int64 = bucket_of(code);
-        previous : entry<k,v?>? = null;
+        if(count == 0) return false;
+        code : _int64 = code_of(key);
+        index : _int64 = code & mask;
+        if(mask < 0 || code < 0) index = bucket_of(code);
+        previous : entry<k,v>? = null;
         item := data[index];
         while(item != null) {
-            if(item.code == code && same_key(item.key, key)) {
+            if(item.code == code && item.key == key) {
                 if(previous == null) data[index] = item.next;
                 else previous!!.next = item.next;
                 count--;
@@ -265,14 +342,16 @@ class hash_map<k base _object_, v base _object_> {
 
     /** Remove a key and return the value it had: null when the map did not have the key. O(1) on average. */
     public def take(key: k) : v? {
-        found := at(key);
+        item := find_entry(key, code_of(key));
+        if(item == null) return null;
         remove(key);
-        return found;
+        return item.value;
     }
 
     /** A new list with every key, in bucket order (see the class comment). O(n). */
     public def keys() : list<k> {
         result := new list<k>();
+        if(count == 0) return result;
         for(i : _int64 = 0; i < sizeof(data); i++) {
             item := data[i];
             while(item != null) {
@@ -283,16 +362,14 @@ class hash_map<k base _object_, v base _object_> {
         return result;
     }
 
-    /**
-     * A new list with every value that is not null, in the same order as
-     * keys() (when no null values were stored the two lists line up). O(n).
-     */
+    /** A new list with every value, in the same order as keys(). O(n). */
     public def values() : list<v> {
         result := new list<v>();
+        if(count == 0) return result;
         for(i : _int64 = 0; i < sizeof(data); i++) {
             item := data[i];
             while(item != null) {
-                if(item.value != null) result.add(item.value!!);
+                result.add(item.value);
                 item = item.next;
             }
         }
@@ -300,18 +377,18 @@ class hash_map<k base _object_, v base _object_> {
     }
 
     /**
-     * A new list with a map_entry (`key`, `value`) per entry whose value is
-     * not null. The entries are copies; changing them does not change the
-     * map. O(n).
+     * A new list with a map_entry (`key`, `value`) per entry. The entries
+     * are copies; changing them does not change the map. O(n).
      *
      *     foreach(e in ages.entries()) println(e.key + " = " + e.value);
      */
     public def entries() : list<map_entry<k, v> > {
         result := new list<map_entry<k, v> >();
+        if(count == 0) return result;
         for(i : _int64 = 0; i < sizeof(data); i++) {
             item := data[i];
             while(item != null) {
-                if(item.value != null) result.add(new map_entry<k, v>(item.key, item.value!!));
+                result.add(new map_entry<k, v>(item.key, item.value));
                 item = item.next;
             }
         }
@@ -321,20 +398,20 @@ class hash_map<k base _object_, v base _object_> {
     /** One link of a bucket chain: a key, its value, and the next entry of the same bucket. */
     class entry<k, v> {
         protected key: k;
-        protected value: v?;
+        protected value: v;
         // (null at the end of a chain - the map's own code tests for it; written without the `?`
         //  like the bucket array and every `item` that walks a chain, hence `excuse`)
-        protected excuse next: entry<k, v?>;
-        /** key.hash(), kept so growing the table does not hash again and a search compares numbers first */
+        protected excuse next: entry<k, v>;
+        /** the key's hash (code_of), kept so growing the table does not hash again and a search compares numbers first */
         protected code : _int64 = 0;
 
-        public entry(key: k, value: v?) {
+        public entry(key: k, value: v) {
             self->key = key;
             self->value = value;
         }
 
         public def to_string() : string {
-            return "key " + key + " value " + value?.to_string();
+            return "key " + key;     // (not the value: it may be a function, which has no text)
         }
     }
 }

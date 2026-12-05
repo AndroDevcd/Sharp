@@ -54,6 +54,11 @@ class AnnotatorInput(
     /** The text the compiler saw; null when unknown (nothing can be marked). */
     val snapshotText: String?,
     val currentText: String,
+    /**
+     * Where the group-name check as you type (sharp.ide.testing.SharpTestGroupAnnotator) marks the text
+     * now: the compiler's marks of the same mistakes (E0941 - E0944) are not drawn there a second time.
+     */
+    val ownMarks: List<IntRange> = emptyList(),
 )
 
 /** One finished mark. */
@@ -96,7 +101,8 @@ class SharpExternalAnnotator : ExternalAnnotator<AnnotatorInput, AnnotatorResult
         }
         val document = file.viewProvider.document
         val current = document?.text ?: file.text
-        return AnnotatorInput(compilerPath, run, snapshot?.text, current)
+        val own = try { sharp.ide.testing.SharpTestGroupAnnotator.markedRanges(file) } catch (e: com.intellij.openapi.progress.ProcessCanceledException) { throw e } catch (_: Throwable) { emptyList() }
+        return AnnotatorInput(compilerPath, run, snapshot?.text, current, own)
     }
 
     override fun doAnnotate(input: AnnotatorInput?): AnnotatorResult? {
@@ -128,6 +134,9 @@ class SharpExternalAnnotator : ExternalAnnotator<AnnotatorInput, AnnotatorResult
             for (diagnostic in input.run.forFile(input.compilerPath)) {
                 val moved = map.mapRange(diagnostic.place.from, diagnostic.place.to) ?: continue
                 val range = widen(moved.start, moved.end, input.currentText.length) ?: continue
+                // (already marked, as it was typed, by the group-name check: one mark, not two)
+                if (diagnostic.code in sharp.ide.testing.TestGroupChecks.CODES &&
+                    input.ownMarks.any { it.first < range.second && range.first <= it.last }) continue
                 marks.add(
                     MarkedRange(
                         start = range.first,

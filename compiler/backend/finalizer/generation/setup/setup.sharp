@@ -113,6 +113,11 @@ def field_start_value(g: generator, field: sharp_field) : _int64 {
         constructor := field.default_constructor!!;
         if(constructor.owner == null || constructor.address < 0) { g.stop("a start object", field.unit, field.node); }
         made : _int64 = g.b.temp(SLOT_REF);
+        if(constructor.makes_a_string() == 1) {
+            // `name : string;` starts as the empty string, which string() returns (no object is made first)
+            g.b.call(made, constructor, new number_list(), CALL_HOW_DIRECT);
+            return made;
+        }
         g.b.new_object(made, constructor.owner!!);
         arguments := new number_list();
         arguments.add(made);

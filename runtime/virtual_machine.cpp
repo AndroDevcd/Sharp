@@ -351,7 +351,7 @@ void main_vm_loop(sharp_function *frame)
                 branch
             SIZEOF:
                 TC(TC_RT(single_arg) = tk_int;)
-                regs[single_arg].i= ( task->ptr!=NULL && task->ptr->o != NULL) ? task->ptr->o->size : 0;
+                regs[single_arg].i= ( task->ptr!=NULL && task->ptr->o != NULL) ? task->ptr->o->length() : 0;
                 branch
             PUT:
                 cout << regs[single_arg].i;
@@ -372,12 +372,12 @@ void main_vm_loop(sharp_function *frame)
             CHECKLEN:
                 TC(TC_REG_INT(single_arg))
                 require_object_with_value(
-                        if(regs[single_arg].i < task->ptr->o->size && regs[single_arg].i >= 0) {
+                        if(regs[single_arg].i < task->ptr->o->length() && regs[single_arg].i >= 0) {
                             branch
                         }
                         else {
                             stringstream ss;
-                            ss << "Access to Object at: " << regs[single_arg].i << " size is " << task->ptr->o->size;
+                            ss << "Access to Object at: " << regs[single_arg].i << " size is " << task->ptr->o->length();
                             throw vm_exception(vm.bounds_except, ss.str());
                         }
                 )
@@ -412,7 +412,7 @@ void main_vm_loop(sharp_function *frame)
             MOVN:
                 require_object_with_value(
                         #ifdef SAFE_EXECUTION
-                        if(task->ptr->o->type <= type_var) {
+                        if(task->ptr->o->holds_numbers()) {
                             vm_exception err(vm.ill_state_except, "movn on number");
                             enable_exception_flag(thread, true);
                             goto catch_exception;
@@ -420,7 +420,7 @@ void main_vm_loop(sharp_function *frame)
                         #endif
 
                         task->ptrOwner = task->ptr->o;      // for the write barrier of POPOBJ
-                        task->ptr = task->ptrOwner->node + raw_arg2;
+                        task->ptr = task->ptrOwner->slot_address(raw_arg2);
                 )
                 branch_for(2)
             SLEEP:
@@ -459,7 +459,7 @@ void main_vm_loop(sharp_function *frame)
                 TC(TC_REG_INT(single_arg))
                 require_object_with_value(
                     #ifdef SAFE_EXECUTION
-                     if(task->ptr->o->type <= type_var) {
+                     if(task->ptr->o->holds_numbers()) {
                          vm_exception err(vm.ill_state_except, "movn on number");
                          enable_exception_flag(thread, true);
                          goto catch_exception;
@@ -467,7 +467,7 @@ void main_vm_loop(sharp_function *frame)
                     #endif
 
                     task->ptrOwner = task->ptr->o;
-                    task->ptr = task->ptrOwner->node + (Int)regs[single_arg].i;
+                    task->ptr = task->ptrOwner->slot_address((Int)regs[single_arg].i);
                 )
                 branch
             NEWOBJARRAY:
@@ -555,20 +555,12 @@ void main_vm_loop(sharp_function *frame)
                 stack_overflow_check
                 data = single_arg;
                 if(data < 0) {
-                    // the shared object of a text the compiler proved is only read (memory/sharp_object.cpp)
+                    // the shared string of a text the compiler proved is only read (memory/sharp_object.cpp)
                     store_object(&push_stack_object, shared_text(data));
                     check_state(1)
                 }
-                store_object(
-                    &push_stack_object,
-                    create_object(
-                       vm.strings[data].size(),
-                        type_int8
-                    )
-                );
-
-                if(vm.strings[data].size() > 0)
-                    assign_string_field(task->sp->obj.o, vm.strings[data]);
+                // a new string - one object, the text behind its header (also for "": never null)
+                store_object(&push_stack_object, create_string(vm.strings[data]));
                 check_state(1)
             ADDL:
                 TC(TC_REG_INT(dual_arg1) TC_SLOT_INT(task->fp + dual_arg2))
@@ -929,13 +921,13 @@ void main_vm_loop(sharp_function *frame)
             GETF:   // regs[a] = ptr->o.<number field b>
                 require_object_with_value(
                     TC(TC_RT(dual_arg1) = TC_FIELD_KIND(dual_arg2);)
-                    regs[dual_arg1] = number_slot(task->ptr->o, dual_arg2);
+                    regs[dual_arg1] = task->ptr->o->number_field(dual_arg2);
                 )
                 branch
             PUTF:   // ptr->o.<number field b> = regs[a]
                 require_object_with_value(
                     TC(TC_NEED(TC_RT(dual_arg1), TC_FIELD_KIND(dual_arg2), "register", dual_arg1))
-                    number_slot(task->ptr->o, dual_arg2) = regs[dual_arg1];
+                    task->ptr->o->number_field(dual_arg2) = regs[dual_arg1];
                 )
                 branch
             // ---- typed number array elements -----------------------------------
@@ -948,67 +940,67 @@ void main_vm_loop(sharp_function *frame)
             ALOAD8:   // regs[a] = array[regs[b]]
                 TC(TC_REG_INT(dual_arg2) TC_RT(dual_arg1) = TC_PTR_KIND();)
                 require_numeric_object_with_value(
-                    regs[dual_arg1].i = ((int8_t*)task->ptr->o->data)[regs[dual_arg2].i];
+                    regs[dual_arg1].i = task->ptr->o->element<int8_t>(regs[dual_arg2].i);
                 )
                 branch
             ALOADU8:   // regs[a] = array[regs[b]]
                 TC(TC_REG_INT(dual_arg2) TC_RT(dual_arg1) = TC_PTR_KIND();)
                 require_numeric_object_with_value(
-                    regs[dual_arg1].i = ((uint8_t*)task->ptr->o->data)[regs[dual_arg2].i];
+                    regs[dual_arg1].i = task->ptr->o->element<uint8_t>(regs[dual_arg2].i);
                 )
                 branch
             ALOAD16:   // regs[a] = array[regs[b]]
                 TC(TC_REG_INT(dual_arg2) TC_RT(dual_arg1) = TC_PTR_KIND();)
                 require_numeric_object_with_value(
-                    regs[dual_arg1].i = ((int16_t*)task->ptr->o->data)[regs[dual_arg2].i];
+                    regs[dual_arg1].i = task->ptr->o->element<int16_t>(regs[dual_arg2].i);
                 )
                 branch
             ALOADU16:   // regs[a] = array[regs[b]]
                 TC(TC_REG_INT(dual_arg2) TC_RT(dual_arg1) = TC_PTR_KIND();)
                 require_numeric_object_with_value(
-                    regs[dual_arg1].i = ((uint16_t*)task->ptr->o->data)[regs[dual_arg2].i];
+                    regs[dual_arg1].i = task->ptr->o->element<uint16_t>(regs[dual_arg2].i);
                 )
                 branch
             ALOAD32:   // regs[a] = array[regs[b]]
                 TC(TC_REG_INT(dual_arg2) TC_RT(dual_arg1) = TC_PTR_KIND();)
                 require_numeric_object_with_value(
-                    regs[dual_arg1].i = ((int32_t*)task->ptr->o->data)[regs[dual_arg2].i];
+                    regs[dual_arg1].i = task->ptr->o->element<int32_t>(regs[dual_arg2].i);
                 )
                 branch
             ALOADU32:   // regs[a] = array[regs[b]]
                 TC(TC_REG_INT(dual_arg2) TC_RT(dual_arg1) = TC_PTR_KIND();)
                 require_numeric_object_with_value(
-                    regs[dual_arg1].i = ((uint32_t*)task->ptr->o->data)[regs[dual_arg2].i];
+                    regs[dual_arg1].i = task->ptr->o->element<uint32_t>(regs[dual_arg2].i);
                 )
                 branch
             ALOAD64:   // regs[a] = array[regs[b]]
                 TC(TC_REG_INT(dual_arg2) TC_RT(dual_arg1) = TC_PTR_KIND();)
                 require_numeric_object_with_value(
-                    regs[dual_arg1].i = ((int64_t*)task->ptr->o->data)[regs[dual_arg2].i];
+                    regs[dual_arg1].i = task->ptr->o->element<int64_t>(regs[dual_arg2].i);
                 )
                 branch
             ASTORE8:   // array[regs[a]] = regs[b]
                 TC(TC_REG_INT(dual_arg1) TC_NEED(TC_RT(dual_arg2), TC_PTR_KIND(), "register", dual_arg2))
                 require_numeric_object_with_value(
-                    ((int8_t*)task->ptr->o->data)[regs[dual_arg1].i] = (int8_t)regs[dual_arg2].i;
+                    task->ptr->o->element<int8_t>(regs[dual_arg1].i) = (int8_t)regs[dual_arg2].i;
                 )
                 branch
             ASTORE16:   // array[regs[a]] = regs[b]
                 TC(TC_REG_INT(dual_arg1) TC_NEED(TC_RT(dual_arg2), TC_PTR_KIND(), "register", dual_arg2))
                 require_numeric_object_with_value(
-                    ((int16_t*)task->ptr->o->data)[regs[dual_arg1].i] = (int16_t)regs[dual_arg2].i;
+                    task->ptr->o->element<int16_t>(regs[dual_arg1].i) = (int16_t)regs[dual_arg2].i;
                 )
                 branch
             ASTORE32:   // array[regs[a]] = regs[b]
                 TC(TC_REG_INT(dual_arg1) TC_NEED(TC_RT(dual_arg2), TC_PTR_KIND(), "register", dual_arg2))
                 require_numeric_object_with_value(
-                    ((int32_t*)task->ptr->o->data)[regs[dual_arg1].i] = (int32_t)regs[dual_arg2].i;
+                    task->ptr->o->element<int32_t>(regs[dual_arg1].i) = (int32_t)regs[dual_arg2].i;
                 )
                 branch
             ASTORE64:   // array[regs[a]] = regs[b]
                 TC(TC_REG_INT(dual_arg1) TC_NEED(TC_RT(dual_arg2), TC_PTR_KIND(), "register", dual_arg2))
                 require_numeric_object_with_value(
-                    ((int64_t*)task->ptr->o->data)[regs[dual_arg1].i] = (int64_t)regs[dual_arg2].i;
+                    task->ptr->o->element<int64_t>(regs[dual_arg1].i) = (int64_t)regs[dual_arg2].i;
                 )
                 branch
             // ---- THE SLOT FORMS (runtime/opcode/opcode.h, 0xa4 .. 0xf0), first group ---
@@ -1089,79 +1081,79 @@ void main_vm_loop(sharp_function *frame)
             ALOAD8_S:
                 slot_element(triple_arg2, triple_arg3, require_numeric_object_with_value,
                     TC(TC_ST(task->fp + triple_arg1) = TC_PTR_KIND();)
-                    SLOT(triple_arg1).i = ((int8_t*)task->ptr->o->data)[data];)
+                    SLOT(triple_arg1).i = task->ptr->o->element<int8_t>(data);)
                 branch
             ALOADU8_S:
                 slot_element(triple_arg2, triple_arg3, require_numeric_object_with_value,
                     TC(TC_ST(task->fp + triple_arg1) = TC_PTR_KIND();)
-                    SLOT(triple_arg1).i = ((uint8_t*)task->ptr->o->data)[data];)
+                    SLOT(triple_arg1).i = task->ptr->o->element<uint8_t>(data);)
                 branch
             ALOAD16_S:
                 slot_element(triple_arg2, triple_arg3, require_numeric_object_with_value,
                     TC(TC_ST(task->fp + triple_arg1) = TC_PTR_KIND();)
-                    SLOT(triple_arg1).i = ((int16_t*)task->ptr->o->data)[data];)
+                    SLOT(triple_arg1).i = task->ptr->o->element<int16_t>(data);)
                 branch
             ALOADU16_S:
                 slot_element(triple_arg2, triple_arg3, require_numeric_object_with_value,
                     TC(TC_ST(task->fp + triple_arg1) = TC_PTR_KIND();)
-                    SLOT(triple_arg1).i = ((uint16_t*)task->ptr->o->data)[data];)
+                    SLOT(triple_arg1).i = task->ptr->o->element<uint16_t>(data);)
                 branch
             ALOAD32_S:
                 slot_element(triple_arg2, triple_arg3, require_numeric_object_with_value,
                     TC(TC_ST(task->fp + triple_arg1) = TC_PTR_KIND();)
-                    SLOT(triple_arg1).i = ((int32_t*)task->ptr->o->data)[data];)
+                    SLOT(triple_arg1).i = task->ptr->o->element<int32_t>(data);)
                 branch
             ALOADU32_S:
                 slot_element(triple_arg2, triple_arg3, require_numeric_object_with_value,
                     TC(TC_ST(task->fp + triple_arg1) = TC_PTR_KIND();)
-                    SLOT(triple_arg1).i = ((uint32_t*)task->ptr->o->data)[data];)
+                    SLOT(triple_arg1).i = task->ptr->o->element<uint32_t>(data);)
                 branch
             ALOAD64_S:
                 slot_element(triple_arg2, triple_arg3, require_numeric_object_with_value,
                     TC(TC_ST(task->fp + triple_arg1) = TC_PTR_KIND();)
-                    SLOT(triple_arg1).i = ((int64_t*)task->ptr->o->data)[data];)
+                    SLOT(triple_arg1).i = task->ptr->o->element<int64_t>(data);)
                 branch
             ASTORE8_S:
                 slot_element(triple_arg1, triple_arg2, require_numeric_object_with_value,
-                    ((int8_t*)task->ptr->o->data)[data] = (int8_t)SLOT(triple_arg3).i;)
+                    task->ptr->o->element<int8_t>(data) = (int8_t)SLOT(triple_arg3).i;)
                 branch
             ASTORE16_S:
                 slot_element(triple_arg1, triple_arg2, require_numeric_object_with_value,
-                    ((int16_t*)task->ptr->o->data)[data] = (int16_t)SLOT(triple_arg3).i;)
+                    task->ptr->o->element<int16_t>(data) = (int16_t)SLOT(triple_arg3).i;)
                 branch
             ASTORE32_S:
                 slot_element(triple_arg1, triple_arg2, require_numeric_object_with_value,
-                    ((int32_t*)task->ptr->o->data)[data] = (int32_t)SLOT(triple_arg3).i;)
+                    task->ptr->o->element<int32_t>(data) = (int32_t)SLOT(triple_arg3).i;)
                 branch
             ASTORE64_S:
                 slot_element(triple_arg1, triple_arg2, require_numeric_object_with_value,
-                    ((int64_t*)task->ptr->o->data)[data] = (int64_t)SLOT(triple_arg3).i;)
+                    task->ptr->o->element<int64_t>(data) = (int64_t)SLOT(triple_arg3).i;)
                 branch
             GETF_S:     // fp[a] = (the object in fp[b]).<number field c>
                 task->ptr = &(task->fp + triple_arg2)->obj;
                 require_object_with_value(
                     TC(TC_ST(task->fp + triple_arg1) = TC_FIELD_KIND(triple_arg3);)
-                    SLOT(triple_arg1) = number_slot(task->ptr->o, triple_arg3);
+                    SLOT(triple_arg1) = task->ptr->o->number_field(triple_arg3);
                 )
                 branch
             PUTF_S:     // (the object in fp[a]).<number field b> = fp[c]
                 task->ptr = &(task->fp + triple_arg1)->obj;
                 require_object_with_value(
-                    number_slot(task->ptr->o, triple_arg2) = SLOT(triple_arg3);
+                    task->ptr->o->number_field(triple_arg2) = SLOT(triple_arg3);
                 )
                 branch
             SIZEOF_S:   // fp[a] = the length of the object in fp[b], 0 for null
                 TC(TC_ST(task->fp + triple_arg1) = tk_int;)
-                SLOT(triple_arg1).i = (task->fp + triple_arg2)->obj.o != NULL ? (task->fp + triple_arg2)->obj.o->size : 0;
+                SLOT(triple_arg1).i = (task->fp + triple_arg2)->obj.o != NULL ? (task->fp + triple_arg2)->obj.o->length() : 0;
                 branch
             AGETOBJ_S:  // fp[a].obj = (the array of references in fp[b])[fp[c]]
                 slot_element(triple_arg2, triple_arg3, require_object_with_value,
-                    store_object(&(task->fp + triple_arg1)->obj, &task->ptr->o->node[data]);)
+                    store_object(&(task->fp + triple_arg1)->obj, task->ptr->o->slot_at(data));)
                 branch
             GETOBJ_S:   // fp[a].obj = (the object in fp[b]).<reference field c>
                 task->ptr = &(task->fp + triple_arg2)->obj;
                 require_object_with_value(
-                    store_object(&(task->fp + triple_arg1)->obj, &task->ptr->o->node[triple_arg3]);
+                    store_object(&(task->fp + triple_arg1)->obj, task->ptr->o->field_slot(triple_arg3));
                 )
                 branch
             // ---- the slot forms, second group (0xce .. 0xdf): jumps on a slot, null tests,
@@ -1240,7 +1232,7 @@ void main_vm_loop(sharp_function *frame)
                         sharp_object *owner = task->ptr->o;
                         sharp_object *stored = (task->fp + triple_arg3)->obj.o;
                         task->ptrOwner = owner;
-                        task->ptr = &owner->node[triple_arg2];
+                        task->ptr = owner->field_slot(triple_arg2);
                         task->ptr->o = stored;
                         write_barrier(owner, stored, task->ptr);    // memory/sharp_object.h
                     }
@@ -1346,7 +1338,7 @@ bool catch_exception() {
     auto thread = thread_self;
     auto task = thread->task;
     Int pc = current_pc;
-    sharp_class *handlingClass = vm.classes + CLASS(task->exceptionObject.o->info);
+    sharp_class *handlingClass = vm.classes + task->exceptionObject.o->class_id();
 
     // The thread is being stopped (an out of memory with nothing left to handle it in): nothing
     // catches this. A handler found here would take the exception away and be stopped one
@@ -1441,8 +1433,8 @@ void invoke_delegate(Int address, Int argSize, bool staticCall) {
         auto classObject = (task->sp - argSize)->obj.o;
         sharp_class *referenceClass = nullptr;
 
-        if(classObject && classObject->type == type_class)
-            referenceClass = vm.classes + CLASS(classObject->info);
+        if(classObject && classObject->has_class())
+            referenceClass = vm.classes + classObject->class_id();
         else if(classObject == nullptr)
             throw vm_exception(vm.nullptr_except, "attempting to invoke a function call on null object");
         else
@@ -1551,8 +1543,8 @@ void prepare_method(Int address) {
         auto instance = task->fp->obj.o;
 
         if(instance) {
-            if(instance->type == type_class) {
-                auto instanceClass = &vm.classes[CLASS(instance->info)];
+            if(instance->has_class()) {
+                auto instanceClass = &vm.classes[instance->class_id()];
                 if(!are_classes_related(instanceClass, function->owner)) {
                     stringstream ss;
                     ss << "invalid call to method " << function->fullName << ": current instance (" << instanceClass->fullName << ") does not match function class (" << function->owner->fullName << ")";

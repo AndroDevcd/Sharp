@@ -54,6 +54,12 @@ def analyse_new_array(context: analysis_context, node: _int64) : bound_expressio
 
     array_type : resolved_type = error_type;
     if(element.kind != RT_ERROR) { array_type = element.array_of(); }
+    // `new t[n]` in generic code made with `t` = `shape?`: an array whose items may be null - the
+    // type a written `t[]` has there too (add_marks in resolve_written_type.sharp), so the two fit.
+    // (A number that may be null is left as it was: the items of a number array are numbers.)
+    if(element.is_nullable == 1 && element.kind != RT_INTEGER && element.kind != RT_DECIMAL && element.kind != RT_ERROR) {
+        array_type = element.with_marks(1, 0, 1);
+    }
     made := new bound_new_array(context.unit, node, element, array_type);
 
     if(rest >= 0 && tree.kinds!![rest] == N_ARRAY_LITERAL) {

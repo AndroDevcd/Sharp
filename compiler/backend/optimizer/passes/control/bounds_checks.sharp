@@ -33,17 +33,18 @@ import (
  *   - `i` IS NEVER NEGATIVE: outside the loop it is only given constants
  *     that are 0 or more, inside it is only ever increased by a constant
  *     (`i++`, `i += 2`);
- *   - BETWEEN THE TEST AND THE ELEMENT, `i` AND `a` DO NOT CHANGE: the
- *     element instruction is reached from the "test passed" side of the
- *     header without passing a write of `i` or of `a` (found by walking the
- *     flow graph from there).
+ *   - BETWEEN THE TEST AND THE ELEMENT, `i` AND `a` DO NOT CHANGE: on EVERY
+ *     path from the "test passed" side of the header to the element
+ *     instruction, inside the loop, there is no write of `i` or of `a`
+ *     (mark_elements: an all-paths data flow over the loop's blocks).
  *
  * Then 0 <= i < length(a) where the element is used. That also says the
  * array is not null: a null array has length 0, and no `i` that is 0 or
  * more is below 0.
  *
- *   - NOTHING THAT MAY CHANGE ANYTHING RUNS IN BETWEEN: `realloc` makes the
- *     same array shorter, so a call of a function that is not known to
+ *   - NOTHING THAT MAY CHANGE ANYTHING RUNS IN BETWEEN: `realloc` made the
+ *     same array shorter (it is gone: an array keeps its length now, which
+ *     would let this rule be loosened), so a call of a function that is not known to
  *     change nothing (or a function value, a lock, `asm`) between the test
  *     and the element keeps the check; and where the length was taken
  *     before the loop, such an instruction anywhere in the loop, or between
@@ -122,7 +123,7 @@ def eliminate_bounds_checks(analyses: function_analyses) : _int64 {
                 if(written == array) { fits = 0; }
                 if(written == index && !(made.kind == IR_INT_IMMEDIATE && made.number == ARITH_ADD
                                          && made.first == index && made.detail >= 1)) { fits = 0; }
-                // (the length was taken before the loop: a `realloc` somewhere in the loop would make it an old one)
+                // (the length was taken before the loop: a call that may change anything in the loop - `realloc`, when it was there - could make it an old one)
                 if(length_outside == 1 && memory_written_by(made) == WRITES_ANYTHING) { fits = 0; }
             }
         }
@@ -147,27 +148,74 @@ def eliminate_bounds_checks(analyses: function_analyses) : _int64 {
         }
         if(fits == 0) { continue; }
 
-        found = found + mark_elements(code, graph, graph.falls_to[header], header, array, index);
+        found = found + mark_elements(code, graph, forest, l, header, array, index);
     }
     // (no instruction moved and none reads or writes another slot: every analysis stands)
     return found;
 }
 
 /**
- * From the start of block `from` (where the test has just passed), every
- * element instruction `a[i]` that is reached before `i` or `a` is written,
- * before anything runs that may change anything, and without going through
- * the header again is marked `in_range`.
+ * Every element instruction `a[i]` of loop `l` that is reached ON EVERY PATH from the header's passed test
+ * without `i` or `a` being written, without anything that may change anything (a call of that kind: `realloc`
+ * made the same array shorter, before it was removed), and without going through the header again, is marked `in_range`.
+ *
+ * EVERY path, not some path. A block is proved when ALL the ways into it carry the proof (an "all paths"
+ * forward data flow, the dragon book 9.2's available expressions): the header's test-passed edge carries it;
+ * an edge from outside the loop, or from a block that wrote `i` or `a` or called something that may change
+ * anything, does not; the header is never passed through. Starting from "everything proved" and going round
+ * until nothing changes gives the largest answer that holds on every path - so a block an inner loop comes
+ * back to after `i++` ends unproved. Then, in a proved block, the element instructions BEFORE its first such
+ * write or call are marked.
+ *
+ * (Until 2026-12-03 this was a walk that marked whatever SOME write-free path reached. Three shapes got a
+ * wrong proof - a join after `if(...) { i++; }`, an inner loop's `while(a[i] == ' ') { i++; }`, and code after
+ * a `break` out of the loop, which the failed test also reaches with i == sizeof(a) - and a store into an
+ * array of objects, which then goes without any check in the VM, wrote past the end of the array.)
  */
-def mark_elements(code: ir_function, graph: flow_graph, from: _int64, header: _int64, array: _int64, index: _int64) : _int64 {
-    seen := new _int64[graph.blocks + 1];
-    waiting := new number_list();
-    seen[header] = 1;
-    seen[from] = 1;
-    waiting.add(from);
+def mark_elements(code: ir_function, graph: flow_graph, forest: loop_forest, l: _int64, header: _int64, array: _int64,
+                  index: _int64) : _int64 {
+    from : _int64 = graph.falls_to[header];         // where the passed test goes
+    if(from < 0 || from == header || !forest.has(l, from)) { return 0; }
+    blocks : _int64 = graph.blocks;
+    in_loop := new _int64[blocks + 1];
+    for(m : _int64 = forest.first_member.at(l); m < forest.first_member.at(l + 1); m++) { in_loop[forest.members.at(m)] = 1; }
+    // per block: does it write `i` or `a`, or call something that may change anything?
+    kills := new _int64[blocks + 1];
+    for(b : _int64 = 0; b < blocks; b++) {
+        if(in_loop[b] == 0) { continue; }
+        for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
+            if(ends_the_proof(code.instructions.at(i), array, index)) { kills[b] = 1; }
+        }
+    }
+    // the largest "proved on entry" that holds on every path: start at 1, lower until nothing changes
+    proved := new _int64[blocks + 1];
+    for(b : _int64 = 0; b < blocks; b++) {
+        if(in_loop[b] == 1 && b != header) { proved[b] = 1; }
+    }
+    changed : bool = true;
+    while(changed) {
+        changed = false;
+        for(b : _int64 = 0; b < blocks; b++) {
+            if(proved[b] == 0) { continue; }
+            entry : _int64 = 1;
+            for(k : _int64 = graph.first_predecessor[b]; k < graph.first_predecessor[b + 1] && entry == 1; k++) {
+                p : _int64 = graph.predecessors[k];
+                if(p == header) {
+                    // (only the test-passed edge carries the proof: the header's jump leaves the loop)
+                    if(b != from || graph.jumps_to[header] == b) { entry = 0; }
+                } else if(in_loop[p] == 0 || proved[p] == 0 || kills[p] == 1) {
+                    entry = 0;
+                }
+            }
+            if(entry == 0) {
+                proved[b] = 0;
+                changed = true;
+            }
+        }
+    }
     marked : _int64 = 0;
-    while(waiting.count > 0) {
-        b : _int64 = waiting.pop_last();
+    for(b : _int64 = 0; b < blocks; b++) {
+        if(proved[b] == 0) { continue; }
         stopped : _int64 = 0;
         for(i : _int64 = graph.starts[b]; i < graph.ends[b] && stopped == 0; i++) {
             made := code.instructions.at(i);
@@ -176,16 +224,15 @@ def mark_elements(code: ir_function, graph: flow_graph, from: _int64, header: _i
                 made.in_range = 1;
                 marked++;
             }
-            written : _int64 = slot_written(made);
-            if(written == index || written == array) { stopped = 1; }
-            // (what follows a call that may change anything may meet a shorter array)
-            if(memory_written_by(made) == WRITES_ANYTHING) { stopped = 1; }
-        }
-        if(stopped == 1) { continue; }
-        for(k : _int64 = 0; k < 2; k++) {
-            next : _int64 = graph.successor(b, k);
-            if(next >= 0 && seen[next] == 0) { seen[next] = 1; waiting.add(next); }
+            if(ends_the_proof(made, array, index)) { stopped = 1; }
         }
     }
     return marked;
+}
+
+/** does `made` write the index or the array slot, or call something that may change anything (a shorter array)? */
+def ends_the_proof(made: ir_instruction, array: _int64, index: _int64) : bool {
+    written : _int64 = slot_written(made);
+    if(written == index || written == array) { return true; }
+    return memory_written_by(made) == WRITES_ANYTHING;
 }

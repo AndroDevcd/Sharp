@@ -60,7 +60,7 @@ class class_info {
     private static_list : list<field_info>?;
     private own_list : list<function_info>?;
     private function_list : list<function_info>?;
-    private opened : decimal;
+    private opened : bool = false;
     private open_one : class_info?;
 
     class_info(id: _int64) {
@@ -86,7 +86,7 @@ class class_info {
         if(opened) { return self; }
         if(open_one == null) {
             made := new class_info(id);
-            made.opened = 1;
+            made.opened = true;
             open_one = made;
         }
         return open_one!!;
@@ -94,7 +94,7 @@ class class_info {
 
     /** true for a class_info that open() gave */
     def is_open() : bool {
-        return opened != 0;
+        return opened;
     }
 
     // ------------------------------------------------------------------ where it stands
@@ -214,8 +214,11 @@ class class_info {
             for(i : _int64 = (every.size() - 1); i >= 0; i--) {
                 next := every.at(i);
                 if(next.is_constructor || next.is_setup) { continue; }
-                replaced : decimal = 0;
-                for(j : _int64 = 0; j < found.size(); j++) { if(found.at(j).same_shape(next)) { replaced = 1; break; } }
+                // (with -O the optimizer adds functions made from the program's own - `move$rare`,
+                // `scale$value` - which run their code; a name the program writes has no `$`)
+                if(next.name.find("$$")) { continue; }
+                replaced : bool = false;
+                for(j : _int64 = 0; j < found.size(); j++) { if(found.at(j).same_shape(next)) { replaced = true; break; } }
                 if(!replaced) { found.add(next); }
             }
             function_list = found;

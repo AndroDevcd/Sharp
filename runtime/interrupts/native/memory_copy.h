@@ -10,5 +10,6 @@
 void copy();
 void memcopy();
 void invert();
+void resized();
 
 #endif //SHARP_MEMORY_H

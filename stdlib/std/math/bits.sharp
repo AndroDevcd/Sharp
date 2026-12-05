@@ -20,12 +20,14 @@ mod std.math;
  * Every function throws illegal_argument_exception for a negative number,
  * a fraction, or a value above its range.
  *
- * The functions use division and multiplication by powers of two instead of
- * the shift operators, which keeps them exact over the whole range.
+ * After the range check every function works on the number as a 64-bit
+ * whole number (_int64) with the shift and bit operators, which is exact
+ * over the whole range.
  */
 class bits {
     private static const WORD : decimal = 4294967296;             // 2^32
     private static const LIMIT : decimal = 9007199254740992;      // 2^53
+    private static const LOW_32 : _int64 = 4294967295;            // 2^32 - 1: the bits of a 32-bit word
 
     private static def require_whole(n: decimal, function_name: string) {
         if(n < 0 || n > LIMIT || floor(n) != n)
@@ -42,24 +44,31 @@ class bits {
             throw new illegal_argument_exception("bits." + function_name + ": the bit position must be in 0 .. 52");
     }
 
-    /** 2 raised to a whole power 0 .. 1023, exact (repeated doubling) */
-    private static def two_to(exponent: decimal): decimal {
-        result : decimal = 1;
-        for(i : decimal = 0; i < exponent; i++) {
-            result = result * 2;
+    /** 2 raised to a whole power 0 .. 62 */
+    private static def two_to(exponent: _int64): _int64 {
+        one : _int64 = 1;
+        return one << exponent;
+    }
+
+    /** the number of bits needed to write v (v >= 0) */
+    private static def length_of(v: _int64): _int64 {
+        remaining : _int64 = v;
+        length : _int64 = 0;
+        while(remaining > 0) {
+            remaining = remaining >> 1;
+            length++;
         }
-        return result;
+        return length;
     }
 
     /** how many bits of n are 1 (the "population count"): count_ones(13) == 3 because 13 is 1101 */
     static def count_ones(n: decimal): decimal {
         require_whole(n, "count_ones");
-        remaining : decimal = n;
-        count : decimal = 0;
-        while(remaining > 0) {
-            half : decimal = floor(remaining / 2);
-            count += remaining - half * 2;
-            remaining = half;
+        remaining : _int64 = n;
+        count : _int64 = 0;
+        while(remaining != 0) {
+            remaining = remaining & (remaining - 1);    // clears the lowest 1 bit
+            count++;
         }
         return count;
     }
@@ -71,13 +80,7 @@ class bits {
      */
     static def bit_length(n: decimal): decimal {
         require_whole(n, "bit_length");
-        remaining : decimal = n;
-        length : decimal = 0;
-        while(remaining > 0) {
-            remaining = floor(remaining / 2);
-            length++;
-        }
-        return length;
+        return length_of(n);
     }
 
     /**
@@ -87,7 +90,7 @@ class bits {
     static def highest_one_bit(n: decimal): decimal {
         require_whole(n, "highest_one_bit");
         if(n == 0) return 0;
-        return two_to(bit_length(n) - 1);
+        return two_to(length_of(n) - 1);
     }
 
     /**
@@ -96,19 +99,8 @@ class bits {
      */
     static def lowest_one_bit(n: decimal): decimal {
         require_whole(n, "lowest_one_bit");
-        if(n == 0) return 0;
-
-        remaining : decimal = n;
-        bit : decimal = 1;
-        while(true) {
-            half : decimal = floor(remaining / 2);
-            if(remaining - half * 2 == 1) {
-                return bit;
-            }
-            remaining = half;
-            bit = bit * 2;
-        }
-        return bit;
+        v : _int64 = n;
+        return v & (0 - v);         // two's complement: only the lowest 1 bit is set in both (0 for 0)
     }
 
     /**
@@ -120,14 +112,10 @@ class bits {
         require_whole(n, "trailing_zeros");
         if(n == 0) return 32;
 
-        remaining : decimal = n;
-        count : decimal = 0;
-        while(true) {
-            half : decimal = floor(remaining / 2);
-            if(remaining - half * 2 == 1) {
-                return count;
-            }
-            remaining = half;
+        remaining : _int64 = n;
+        count : _int64 = 0;
+        while((remaining & 1) == 0) {
+            remaining = remaining >> 1;
             count++;
         }
         return count;
@@ -140,13 +128,14 @@ class bits {
      */
     static def leading_zeros(n: decimal): decimal {
         require_word(n, "leading_zeros");
-        return 32 - bit_length(n);
+        return 32 - length_of(n);
     }
 
     /** true when n is 1, 2, 4, 8 ... (exactly one bit is set); false for 0 */
     static def is_power_of_two(n: decimal): bool {
         if(n < 1 || n > LIMIT || floor(n) != n) return false;
-        return highest_one_bit(n) == n;
+        v : _int64 = n;
+        return (v & (v - 1)) == 0;
     }
 
     /**
@@ -155,9 +144,10 @@ class bits {
      */
     static def next_power_of_two(n: decimal): decimal {
         require_whole(n, "next_power_of_two");
-        result : decimal = 1;
-        while(result < n) {
-            result = result * 2;
+        v : _int64 = n;
+        result : _int64 = 1;
+        while(result < v) {
+            result = result << 1;
         }
         return result;
     }
@@ -166,26 +156,33 @@ class bits {
     static def test_bit(n: decimal, position: decimal): bool {
         require_whole(n, "test_bit");
         require_position(position, "test_bit");
-        shifted : decimal = floor(n / two_to(position));
-        return shifted - floor(shifted / 2) * 2 == 1;
+        v : _int64 = n;
+        at : _int64 = position;
+        return ((v >> at) & 1) == 1;
     }
 
     /** n with the bit at `position` set to 1: set_bit(4, 0) == 5 */
     static def set_bit(n: decimal, position: decimal): decimal {
-        if(test_bit(n, position)) return n;
-        return n + two_to(position);
+        require_whole(n, "set_bit");
+        require_position(position, "set_bit");
+        v : _int64 = n;
+        return v | two_to(position);
     }
 
     /** n with the bit at `position` set to 0: clear_bit(5, 0) == 4 */
     static def clear_bit(n: decimal, position: decimal): decimal {
-        if(!test_bit(n, position)) return n;
-        return n - two_to(position);
+        require_whole(n, "clear_bit");
+        require_position(position, "clear_bit");
+        v : _int64 = n;
+        return v - (v & two_to(position));
     }
 
     /** n with the bit at `position` flipped: toggle_bit(5, 1) == 7, toggle_bit(7, 1) == 5 */
     static def toggle_bit(n: decimal, position: decimal): decimal {
-        if(test_bit(n, position)) return n - two_to(position);
-        return n + two_to(position);
+        require_whole(n, "toggle_bit");
+        require_position(position, "toggle_bit");
+        v : _int64 = n;
+        return v ^ two_to(position);
     }
 
     /**
@@ -194,21 +191,21 @@ class bits {
      * rotate_left(2147483648, 1) == 1. Any distance is allowed (it is taken
      * modulo 32; a negative distance rotates right).
      *
-     * Algorithm: split n at bit (32 - distance) into a high and a low part
-     * and swap them: low * 2^distance + high.
+     * Algorithm: the low bits move up by `distance`, the high bits that fall
+     * out at the top come in at the bottom: (n << d | n >> (32 - d)) within
+     * 32 bits.
      */
     static def rotate_left(n: decimal, distance: decimal): decimal {
         require_word(n, "rotate_left");
         if(floor(distance) != distance)
             throw new illegal_argument_exception("bits.rotate_left: the distance must be a whole number");
 
-        shift : decimal = distance - floor(distance / 32) * 32;      // 0 .. 31
+        // taken modulo 32 while still a decimal, so any distance works (also beyond 2^63)
+        shift : _int64 = distance - floor(distance / 32) * 32;      // 0 .. 31
         if(shift == 0) return n;
 
-        split : decimal = two_to(32 - shift);
-        high : decimal = floor(n / split);
-        low : decimal = n - high * split;
-        return low * two_to(shift) + high;
+        v : _int64 = n;
+        return ((v << shift) | (v >> (32 - shift))) & LOW_32;
     }
 
     /**
@@ -229,12 +226,11 @@ class bits {
      */
     static def reverse(n: decimal): decimal {
         require_word(n, "reverse");
-        remaining : decimal = n;
-        result : decimal = 0;
-        for(i : decimal = 0; i < 32; i++) {
-            half : decimal = floor(remaining / 2);
-            result = result * 2 + (remaining - half * 2);
-            remaining = half;
+        remaining : _int64 = n;
+        result : _int64 = 0;
+        for(i : _int64 = 0; i < 32; i++) {
+            result = (result << 1) | (remaining & 1);
+            remaining = remaining >> 1;
         }
         return result;
     }
@@ -242,7 +238,8 @@ class bits {
     /** every bit of the 32-bit word n flipped (bitwise NOT): invert(0) == 4294967295 */
     static def invert(n: decimal): decimal {
         require_word(n, "invert");
-        return 4294967295 - n;
+        v : _int64 = n;
+        return v ^ LOW_32;
     }
 
     /**
@@ -251,15 +248,14 @@ class bits {
      */
     static def to_binary_string(n: decimal): string {
         require_whole(n, "to_binary_string");
-        length : decimal = bit_length(n);
+        remaining : _int64 = n;
+        length : _int64 = length_of(remaining);
         if(length == 0) return "0";
 
         text := new _int8[length];
-        remaining : decimal = n;
-        for(i : decimal = length - 1; i >= 0; i--) {
-            half : decimal = floor(remaining / 2);
-            text[i] = '0' + (remaining - half * 2);
-            remaining = half;
+        for(i : _int64 = length - 1; i >= 0; i--) {
+            text[i] = '0' + (remaining & 1);
+            remaining = remaining >> 1;
         }
         return new string(text);
     }
@@ -270,16 +266,16 @@ class bits {
      * other than 0 and 1, or has more than 53 digits.
      */
     static def parse_binary(text: string): decimal {
-        length : decimal = text.size();
+        length : _int64 = text.size();
         if(length == 0 || length > 53)
             throw new number_format_exception("bits.parse_binary: expected 1 to 53 binary digits");
 
-        result : decimal = 0;
-        for(i : decimal = 0; i < length; i++) {
-            digit : decimal = text.at(i).value - '0';
+        result : _int64 = 0;
+        for(i : _int64 = 0; i < length; i++) {
+            digit : _int64 = text.at(i).value - '0';
             if(digit != 0 && digit != 1)
                 throw new number_format_exception("bits.parse_binary: not a binary number: " + text);
-            result = result * 2 + digit;
+            result = (result << 1) | digit;
         }
         return result;
     }

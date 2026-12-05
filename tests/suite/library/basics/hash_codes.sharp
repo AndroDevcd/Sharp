@@ -1,0 +1,178 @@
+mod suite.library.basics.hash_codes;
+
+import ( std.testing, std.collections, std.math, std.time, std.util )
+
+/**
+ * hash_code(): the one hash of the library, a plain number.
+ *
+ * The numbers of the library's own classes are written out below: they are
+ * the numbers these classes have always given (as `hash().value`, before
+ * hash_code() took its place), and they must stay so - a map lists its
+ * entries in the order their hashes give.
+ *
+ * And a class of your own as a key: one that writes hash_code(), and one
+ * that writes nothing (it gets 1 for every object from _object_, and still
+ * works - every key lands in one bucket, and `==` finds it).
+ */
+
+/** a key that writes its own hash_code() and `==` */
+class plate {
+    number : _int64;
+    plate(number: _int64) { self->number = number; }
+    override def hash_code() : _int64 { return number % 10; }
+    def operator==(other: plate) : bool { return number == other.number; }
+}
+
+/** a key that writes neither: compared as the same object */
+class token {
+    name : string;
+    token(name: string) { self->name = name; }
+}
+
+tests "suite.library.basics.hash_codes" {
+    tests "numbers" {
+        test "text" {
+            expect("hello".hash_code()).should_be(14222002);
+            expect("".hash_code()).should_be(0);
+            expect("abc".hash_code()).should_be(2946);
+            expect("the quick brown fox jumps over the lazy dog".hash_code()).should_be(0 - 872591776);
+            expect("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz".hash_code()).should_be(0 - 512133513);
+        }
+        test "string_builder: the same numbers as its text" {
+            expect(new string_builder("hello").hash_code()).should_be(14222002);
+            expect(new string_builder("Hello World").hash_code()).should_be(733852607);
+            expect(new string_builder("the quick brown fox jumps over the lazy dog").hash_code()).should_be(0 - 872591776);
+            expect(new string_builder("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz").hash_code()).should_be(0 - 512133513);
+            expect(new string_builder("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~").hash_code()).should_be(0 - 534174777);
+        }
+        test "whole numbers: the value, cut to 32 bits" {
+            i : int = 0 - 77;                    expect(i.hash_code()).should_be(0 - 77);
+            l : long = 9000000000123;            expect(l.hash_code()).should_be(2043515003);
+            l2 : long = 0 - 9000000000123;       expect(l2.hash_code()).should_be(0 - 2043515003);
+            u : ulong = 18000000000000000000;    expect(u.hash_code()).should_be(0 - 1);
+            ui : uint = 4000000000;              expect(ui.hash_code()).should_be(0 - 294967296);
+            s : short = 0 - 5;                   expect(s.hash_code()).should_be(0 - 5);
+            us : ushort = 65000;                 expect(us.hash_code()).should_be(65000);
+            c : char = 'x';                      expect(c.hash_code()).should_be(120);
+            uc : uchar = 250;                    expect(uc.hash_code()).should_be(250);
+            b : byte = 200;                      expect(b.hash_code()).should_be(200);
+        }
+        test "double: the whole part, cut to 32 bits" {
+            d : double = 3.99;                   expect(d.hash_code()).should_be(3);
+            d2 : double = 0 - 3.99;              expect(d2.hash_code()).should_be(0 - 3);
+            d3 : double = 5000000000.5;          expect(d3.hash_code()).should_be(705032704);
+        }
+        test "boolean" {
+            yes : boolean = true;                expect(yes.hash_code()).should_be(1);
+            no : boolean = false;                expect(no.hash_code()).should_be(0);
+        }
+        test "synced_list: from its elements" {
+            names := new synced_list<string>();
+            names.add("ann"); names.add("bob"); names.add("cy");
+            expect(names.hash_code()).should_be(17061);
+            big := new synced_list<long>();
+            big.add(new long(2147483000)); big.add(new long(0 - 2147483000));
+            big.add(new long(2147483647)); big.add(new long(1999999999));
+            expect(big.hash_code()).named("sums past 32 bits").should_be(147483624);
+        }
+        test "geometry and vectors" {
+            expect(new circle(1.5, 2, 3).hash_code()).should_be(1506);
+            expect(new circle(0 - 4, 5, 0.5).hash_code()).should_be(0 - 3688);
+            expect(new rect(1, 2, 30, 40).hash_code()).should_be(32683);
+            expect(new rect(0.5, 0 - 2, 3.25, 4).hash_code()).should_be(13078);
+            expect(new vector2(3, 4).hash_code()).should_be(97);
+            expect(new vector2(0 - 1.5, 2.25).hash_code()).should_be(0 - 44);
+            expect(new vector3(1, 2, 3).hash_code()).should_be(1026);
+            expect(new vector3(0.5, 0 - 7, 1000000).hash_code()).should_be(1000263);
+        }
+        test "big_integer, complex, fraction" {
+            expect(new big_integer("123456789012345678901234567890").hash_code()).should_be(428408359);
+            expect(new big_integer("-42").hash_code()).should_be(600);
+            expect(new complex(3, 4).hash_code()).should_be(97);
+            expect(new complex(0 - 1.5, 0.25).hash_code()).should_be(0 - 46);
+            expect(new fraction(2, 4).hash_code()).should_be(33);
+            expect(new fraction(0 - 7, 3).hash_code()).should_be(0 - 214);
+        }
+        test "dates and times" {
+            expect(date.of(2024, 2, 29).hash_code()).should_be(753019);
+            expect(date.of(1970, 1, 1).hash_code()).should_be(732872);
+            expect(date_time.of(2024, 2, 29, 13, 45, 30, 500000000).hash_code()).should_be(524879019);
+            expect(date_time.of(9999, 12, 31, 23, 59, 59, 999999999).hash_code()).should_be(1117999329);
+            expect(date_time.of(0 - 5000, 1, 1, 0, 0, 0, 1).hash_code()).should_be(0 - 57659007);
+            expect(time_of_day.of(13, 45, 30, 250000000).hash_code()).should_be(251535430);
+            expect(time_of_day.of(23, 59, 59, 999999999).hash_code()).should_be(1002678368);
+            expect(duration.of_seconds(90, 250000000).hash_code()).should_be(250002790);
+            expect(duration.of_days(0 - 3).hash_code()).should_be(0 - 8035200);
+            expect(instant.of_epoch_second(1709211600).hash_code()).should_be(1445952072);
+            expect(instant.of_epoch_second(1, 1).hash_code()).should_be(32);
+            expect(period.of(1, 2, 3).hash_code()).should_be(1026);
+            expect(period.of(0 - 1, 0, 0 - 2).hash_code()).should_be(0 - 963);
+            expect(zone_offset.of_hours_minutes(5, 30).hash_code()).should_be(19800);
+            expect(zone_offset.of_hours(0 - 8).hash_code()).should_be(0 - 28800);
+        }
+        test "offset_date_time: the hash of its moment" {
+            moment := offset_date_time.of(date_time.of(2024, 2, 29, 15, 0), zone_offset.of_hours(2));
+            expect(moment.hash_code()).should_be(1445952072);
+        }
+        test "bit_flags, data_size, uuid, version" {
+            expect(new bit_flags(1234567).hash_code()).should_be(1234567);
+            expect(data_size.of_kilobytes(1.5).hash_code()).should_be(1536);
+            expect(data_size.of_terabytes(3).hash_code()).should_be(1536);
+            expect(uuid.parse("123e4567-e89b-12d3-a456-426614174000").hash_code()).should_be(1022934953);
+            expect(new version(1, 2, 3).hash_code()).should_be(1026);
+            expect(version.parse("1.2.3-beta.1+meta").hash_code()).should_be(800709598);
+        }
+    }
+
+    tests "own_keys" {
+        test "a class that writes hash_code(): hash_map" {
+            plates := new hash_map<plate, string>();
+            plates.put(new plate(14), "a");
+            plates.put(new plate(24), "b");
+            plates.put(new plate(14), "c");
+            expect(plates.size()).should_be(2);
+            expect(plates.at_or_default(new plate(14), "")).should_be("c");
+            expect(new plate(1234).hash_code()).should_be(4);
+        }
+        test "... dictionary" {
+            plates := new dictionary<plate, string>();
+            plates[new plate(14)] = "a";
+            plates[new plate(24)] = "b";
+            expect(plates[new plate(24)]).should_be("b");
+            expect_true(plates.contains_key(new plate(14)));
+        }
+        test "... hash_set" {
+            seen := new hash_set<plate>();
+            expect_true(seen.add(new plate(3)));
+            expect_false(seen.add(new plate(3)));
+            expect_true(seen.add(new plate(13)));
+            expect(seen.size()).should_be(2);
+        }
+        test "... linked_hash_map" {
+            plates := new linked_hash_map<plate, _int64>();
+            plates.update(new plate(5), 0) { old -> old + 1 };
+            plates.update(new plate(5), 0) { old -> old + 1 };
+            expect(plates.at_or_default(new plate(5), 0)).should_be(2);
+        }
+        test "... hash_table" {
+            plates := new hash_table<plate, string>();
+            plates.put(new plate(8), "x");
+            expect(plates.at_or_default(new plate(8), "")).should_be("x");
+            expect_false(plates.contains_key(new plate(18)));
+        }
+        test "a class that writes nothing: hash_code() is 1, and the object itself is the key" {
+            a := new token("a");
+            b := new token("b");
+            expect(a.hash_code()).should_be(1);
+            tokens := new hash_map<token, _int64>();
+            tokens.put(a, 1);
+            tokens.put(b, 2);
+            expect(tokens.at_or_default(a, 0)).should_be(1);
+            expect(tokens.at_or_default(b, 0)).should_be(2);
+            expect(tokens.at_or_default(new token("a"), 0)).named("another object with the same name").should_be(0);
+            kept := new hash_set<token>();
+            kept.add(a); kept.add(a); kept.add(b);
+            expect(kept.size()).should_be(2);
+        }
+    }
+}

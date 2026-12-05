@@ -7,12 +7,10 @@ import ( std.testing, suite.helpers )
  * program, so they run in a process of their own: suite.isolated.signals
  * (isolated/signals.sharp). Here they are one test.
  */
-def signals_tests() {
-    tests("signals") {
-        test("the signal tests pass, in a process of their own") {
-            ran := run_isolated("signals");
-            expect(ran.code).named("suite isolated signals said:\n" + ran.said).should_be(0);
-            expect(ran.said).should_contain("RESULT PASS signals");
-        };
-    };
+tests "suite.library.system.signals" {
+    test "the signal tests pass, in a process of their own" {
+        ran := run_isolated("signals");
+        expect(ran.code).named("isolated_signals said:\n" + ran.said).should_be(0);
+        expect(ran.said).should_contain("RESULT PASS isolated_signals (");
+    }
 }

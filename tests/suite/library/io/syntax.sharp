@@ -31,14 +31,12 @@ def maybe_text(): string? {
     return new string("y");
 }
 
-def syntax_tests() {
-    tests("syntax") {
-        test("char literal ';' before ;") { expect(semicolon()).should_be(59); };
-        test("char literal ')' before )") { expect(code_of(')')).should_be(41); };
-        test("!! before )") {
-            maybe := maybe_text();
-            expect("x" + maybe!!).should_be("xy");
-        };
-        test("method on a literal") { expect("abc".size()).should_be(3); };
-    };
+tests "suite.library.io.syntax" {
+    test "char literal ';' before ;" { expect(semicolon()).should_be(59); }
+    test "char literal ')' before )" { expect(code_of(')')).should_be(41); }
+    test "!! before )" {
+        maybe := maybe_text();
+        expect("x" + maybe!!).should_be("xy");
+    }
+    test "method on a literal" { expect("abc".size()).should_be(3); }
 }

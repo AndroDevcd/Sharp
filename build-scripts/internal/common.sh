@@ -132,3 +132,73 @@ fetch_release() {
     mv "$REPO/releases/$name.part" "$REPO/releases/$name"
     echo "$REPO/releases/$name"
 }
+
+# THE PIN: build-scripts/seed.txt names the one published compiler that builds these sources - a
+# release (releases/sharp-<version>.zip) or a snapshot (snapshots/sharp-snapshot-<version>.zip) -
+# and the sha256 of its zip. internal/bootstrap.sh builds the compiler up from it; the file is
+# written by  build.sh snapshot <version>  and by release.sh, never by hand. (README.md, "The chain")
+PIN_FILE="$REPO/build-scripts/seed.txt"
+# read_pin: sets PIN_KIND (release | snapshot), PIN_VERSION, PIN_SHA and PIN_ZIP (where its zip belongs)
+read_pin() {
+    [ -f "$PIN_FILE" ] || { echo "no pin: $PIN_FILE is missing"; return 1; }
+    PIN_KIND=$(tr -d '\r' < "$PIN_FILE" | awk '$1 == "kind" {print $2}')
+    PIN_VERSION=$(tr -d '\r' < "$PIN_FILE" | awk '$1 == "version" {print $2}')
+    PIN_SHA=$(tr -d '\r' < "$PIN_FILE" | awk '$1 == "sha256" {print $2}')
+    PIN_ZIP=$(zip_of "$PIN_KIND" "$PIN_VERSION") && [ -n "$PIN_VERSION" ] && [ -n "$PIN_SHA" ] \
+        || { echo "$PIN_FILE does not name a kind (release or snapshot), a version and a sha256"; return 1; }
+}
+# zip_of <release|snapshot> <version>: where that zip belongs in the repository's folder
+zip_of() {
+    case $1 in
+        release)  echo "$REPO/releases/sharp-$2.zip" ;;
+        snapshot) echo "$REPO/snapshots/sharp-snapshot-$2.zip" ;;
+        *) return 1 ;;
+    esac
+}
+# write_pin <release|snapshot> <version>: point the pin at that zip, which must be there
+write_pin() {
+    local zip; zip=$(zip_of "$1" "$2") && [ -f "$zip" ] || { echo "the pin was NOT moved: no zip for $1 $2"; return 1; }
+    {
+        echo "# THE PIN: the published compiler that builds these sources (build-scripts/README.md, \"The chain\")."
+        echo "# Written by  build.sh snapshot <version>  and by release.sh - not by hand."
+        echo "kind     $1"
+        echo "version  $2"
+        echo "sha256   $(sha256sum "$zip" | cut -d' ' -f1)"
+    } > "$PIN_FILE"
+    echo "the pin now names $1 $2   (build-scripts/seed.txt - part of what you commit)"
+}
+# fetch_pin: download the pin's zip from the project's GitHub Releases page to where it belongs.
+# A release is published under the tag v<version>, a snapshot as a pre-release under snapshot-<version>.
+fetch_pin() {
+    local tag="v$PIN_VERSION"; [ "$PIN_KIND" = snapshot ] && tag="snapshot-$PIN_VERSION"
+    local url="https://github.com/AndroDevcd/Sharp/releases/download/$tag/$(basename "$PIN_ZIP")"
+    mkdir -p "$(dirname "$PIN_ZIP")"
+    echo "$(basename "$PIN_ZIP") is not on this machine: downloading $url ..." >&2
+    if command -v curl > /dev/null 2>&1; then curl -fsSL -o "$PIN_ZIP.part" "$url"
+    elif command -v wget > /dev/null 2>&1; then wget -q -O "$PIN_ZIP.part" "$url"
+    else echo "neither curl nor wget is here to download it" >&2; return 1; fi
+    if [ $? != 0 ] || [ ! -s "$PIN_ZIP.part" ]; then
+        rm -f "$PIN_ZIP.part"
+        echo "it could not be downloaded (not published, or no network). Put $(basename "$PIN_ZIP") into $(dirname "$PIN_ZIP")/ by hand." >&2
+        return 1
+    fi
+    mv "$PIN_ZIP.part" "$PIN_ZIP"
+}
+# unpack_toolchain <zip> <name>: a release or snapshot unpacked, ready to run, in
+# build/toolchains/<name>/ (linux/sharp, windows/sharp.exe, shared/compiler, shared/lib). Prints the
+# folder. Nothing there is precious: it is unpacked again when the zip is another one.
+unpack_toolchain() {
+    local zip=$1 folder="$REPO/build/toolchains/$2" sha
+    sha=$(sha256sum "$zip" | cut -d' ' -f1)
+    if [ "$(cat "$folder/.unpacked-from" 2>/dev/null)" != "$sha" ]; then
+        rm -rf "$folder" "$folder.unpacking"; mkdir -p "$folder.unpacking"
+        if command -v unzip > /dev/null 2>&1; then unzip -q "$zip" -d "$folder.unpacking"
+        else python3 -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$zip" "$folder.unpacking"; fi
+        [ $? = 0 ] || { echo "could not unpack $zip" >&2; return 1; }
+        # the zip holds one folder, sharp-<version>/: its contents are the toolchain
+        mv "$folder.unpacking"/*/ "$folder" && rm -rf "$folder.unpacking" || { echo "could not unpack $zip" >&2; return 1; }
+        chmod +x "$folder"/linux/* 2>/dev/null
+        echo "$sha" > "$folder/.unpacked-from"
+    fi
+    echo "$folder"
+}

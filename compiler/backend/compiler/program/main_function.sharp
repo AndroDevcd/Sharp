@@ -28,10 +28,13 @@ import (
  *      E0931   no `main` in the program's own files, and one in a library
  *      W1015   a global `main` that is not one of the forms: it will not be run
  *
- * A TESTS BUILD (`-tests`, `-testdir`: compiler/project.sharp) is the
- * program's files and its tests together, and both have a `main`. There the
- * entry point is the `main` in the TESTS folder (`sharp_program.tests_folder`);
- * a `main` anywhere else is an ordinary function, which a test may call.
+ * A TESTS BUILD (`-tests`: compiler/project.sharp, compiler/doc/tests.md)
+ * starts at the entry the compiler wrote for the test declarations
+ * (`tests "g" { }`), and calls no `main` at all (start_at_tests_entry). A
+ * tests build with no declaration is E0933 (main.sharp), whatever `main`s it
+ * has. A `main` in the project's TESTS folder (`sharp_program.tests_folder`,
+ * kept by -tests and -ide) is never an entry point, in any build: it is an
+ * ordinary function, with W1046.
  *
  * A LIBRARY'S `main` IS NEVER THE ENTRY POINT. A program built with another
  * program as a library (-L, "extern_lib": the way to test it from a project
@@ -67,9 +70,15 @@ import (
  */
 def find_main_function(session: analysis_session, analysed: analysed_program) {
     prog : sharp_program = session.prog;
-    // where the program starts: its own files - in a tests build, the tests folder
-    starts_in : _int64 = SIDE_PROGRAM;
-    if(sizeof(prog.tests_folder.data) > 0) { starts_in = SIDE_TESTS; }
+    // a `main` in the tests folder runs nothing, in any build (W1046)
+    report_mains_in_tests_folder(session);
+    // a tests build starts at the entry the compiler wrote (backend/compiler/testing)
+    if(prog.tests_entry_function != null) {
+        start_at_tests_entry(session, analysed);
+        return;
+    }
+    // where the program starts: its own files (a tests build without declarations is E0933, after
+    // the analysis - which looks at the program as a build of it would)
     of_a_library : sharp_function? = null;
 
     for(i : _int64 = 0; i < prog.module_list.size(); i++) {
@@ -79,10 +88,9 @@ def find_main_function(session: analysis_session, analysed: analysed_program) {
             if(function.name != "main" || function.owner != null || function.extends != null) { continue; }
             // `def main() { }` written twice is "declared twice" (E0331): that is the one mistake
             if(function.declared_twice == 1) { continue; }
-            // a `main` anywhere else - the program's own in a tests build, a library's in any build -
-            // is an ordinary function there
+            // a `main` anywhere else - in the tests folder, or a library's - is an ordinary function there
             side : _int64 = prog.side_of(function.unit.file);
-            if(side != starts_in) {
+            if(side != SIDE_PROGRAM) {
                 if(side == SIDE_LIBRARY && of_a_library == null && main_form_of(session, function) != MAIN_NONE) { of_a_library = function; }
                 continue;
             }
@@ -91,8 +99,49 @@ def find_main_function(session: analysis_session, analysed: analysed_program) {
     }
     if(analysed.main_function != null) {
         prog.main_function = analysed.main_function;
-    } else if(of_a_library != null && starts_in == SIDE_PROGRAM) {
+    } else if(of_a_library != null) {
         report_main_of_a_library(session, of_a_library!!);
+    }
+}
+
+/**
+ * A TESTS BUILD (`tests "g" { }`: compiler/doc/tests.md) starts at `test_run@entry`, which the
+ * compiler wrote, and no `main` is called: the program's own is an ordinary function there, about
+ * which nothing is said - every program has one, and a test may call it.
+ */
+def start_at_tests_entry(session: analysis_session, analysed: analysed_program) {
+    prog : sharp_program = session.prog;
+    analysed.main_function = prog.tests_entry_function;
+    analysed.main_form = MAIN_NO_ARGS;
+    prog.main_function = prog.tests_entry_function;
+}
+
+/**
+ * W1046: a global `main` in the project's tests folder, in a build that keeps the folder (-tests,
+ * and -ide, which shows what a tests build will say). It was written to run tests, and nothing
+ * calls it: a tests build starts at the entry the compiler writes, and a build of the program
+ * leaves the folder out. Its set-up belongs in a group's `before_all { }`. A warning, never an
+ * error: the function is an ordinary one, which a test may still call.
+ */
+def report_mains_in_tests_folder(session: analysis_session) {
+    prog : sharp_program = session.prog;
+    if(sizeof(prog.tests_folder.data) == 0) { return; }
+    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+        functions := prog.module_list.at(i).functions;
+        for(j : _int64 = 0; j < functions.size(); j++) {
+            function := functions.at(j);
+            if(function.name != "main" || function.owner != null || function.extends != null) { continue; }
+            if(prog.side_of(function.unit.file) != SIDE_TESTS) { continue; }
+            context := declaration_context(session, function);
+            if(context == null) { continue; }
+            d := error_at_names("W1046", "this `main` is not called: a tests build starts at the entry the compiler writes",
+                                function.unit, function.node);
+            d.with_label("not called in a tests build");
+            d.with_note("a tests build runs every `tests` group and `test` of the build, in a fixed order, from an entry point of its own; "
+                        + "a `main` is an ordinary function there");
+            d.with_help("delete this `main`; put what it sets up in a group's `before_all { }`");
+            report(context!!, d);
+        }
     }
 }
 

@@ -57,8 +57,8 @@ stable class sprite_batch {
     private def put(frame: _int64, x: decimal, y: decimal, w: decimal, h: decimal, flipped: bool) {
         if(count == room) {
             room = room * 2;
-            realloc(sources, room * 4);
-            realloc(places, room * 4);
+            sources = resized(sources, room * 4);
+            places = resized(places, room * 4);
         }
         at : _int64 = count * 4;
         sources[at] = sheet.frame_x(frame);

@@ -7,9 +7,10 @@
 #   1. builds sdb (build-scripts/internal/build_sdb.sh, from the work folder's copy of the sources)
 #   2. builds the small programs of tests/programs - with -dbg, and `values` twice more:
 #      without -dbg (values_plain) and with -obf (values_obf)
-#   3. builds tests/sdb_tests.sharp and runs it with `sharp`: the tests are a Sharp program
-#      that starts sdb on those programs and reads what it says
-#   4. runs `sdb -coverage` on tests/programs/coverage and reads the report
+#   3. builds tests/sdb_tests.sharp (a tests build: -tests) and runs it with `sharp`: the tests are
+#      a Sharp program that starts sdb on those programs and reads what it says
+#   4. runs `sdb -coverage` on tests/programs/coverage (tests builds) and reads the report; then
+#      starts sdb on a tests build (its first stop is the compiler's entry, test_run@entry)
 #   5. runs `sdb -profile` on tests/programs/profile and reads the report
 #
 # Its last line is  sdb tests: PASS  or  sdb tests: FAIL.
@@ -38,10 +39,11 @@ for name in notebook values lambdas workers two_threads locks long_run fiber_val
 compile twins.dbg "$P/twins/twins.sharp" "$P/twins/shop/notes.sharp" "$P/twins/school/notes.sharp" -dbg
 compile values_plain "$P/values.sharp"
 compile values_obf "$P/values.sharp" -dbg -obf
+compile till_mixed.dbg "$P/coverage/till_mixed.sharp" -tests -dbg     # a program and its tests in one file
 
 # ---- 3. the tests
-compile sdb_tests "$HERE/sdb_tests.sharp"
-"$VM" "$OUT/sdb_tests" "$SDB" "$OUT" 2>&1 | tee "$OUT/result.txt" | tail -40
+compile sdb_tests "$HERE/sdb_tests.sharp" -tests
+"$VM" "$OUT/sdb_tests" "$SDB" "$OUT" -only-failures 2>&1 | tee "$OUT/result.txt" | tail -40
 grep -q "RESULT PASS" "$OUT/result.txt" || { echo "sdb tests: FAIL   (everything it printed: $OUT/result.txt)"; exit 1; }
 
 # ---- 4. coverage: `sdb -coverage` on programs/coverage (till.sharp says which of its lines the tests run)
@@ -50,8 +52,9 @@ wrong() { echo "coverage: $1"; echo "sdb tests: FAIL   (the coverage run printed
 has()   { grep -qF -- "$2" "$1" || wrong "expected in $(basename "$1"): $2"; }
 lacks() { grep -qF -- "$2" "$1" && wrong "must not be in $(basename "$1"): $2"; true; }
 
-# built for coverage: the two functions nothing calls are in the program, and count as not run
-compile till_cov "$C/till.sharp" "$C/till_tests.sharp" -coverage-build
+# built for coverage: the two functions nothing calls are in the program, and count as not run. The
+# tests' own helper class (till_tests.sharp) is not the program's: not forced in, and not listed
+compile till_cov "$C/till.sharp" "$C/till_tests.sharp" -tests -coverage-build
 (cd "$C" && "$SDB" -coverage -coverage-out "$OUT/cov" "$OUT/till_cov") > "$OUT/coverage.txt" 2>&1 || wrong "the run failed"
 has "$OUT/coverage.txt" "all 2 tests passed"
 has "$OUT/coverage.txt" "coverage: 56.2% of lines (9 of 16) in 1 file"
@@ -78,15 +81,16 @@ has "$OUT/coverage_min.txt" "coverage: 56.2% is under the minimum of 80%"
 (cd "$C" && "$SDB" -coverage -coverage-out "$OUT/cov" -coverage-min 50 "$OUT/till_cov") > "$OUT/coverage_min.txt" 2>&1 || wrong "over the minimum of 50 the run must not fail"
 lacks "$OUT/coverage_min.txt" "under the minimum"
 
-# an ordinary build: the functions nothing calls are not in it, and the run says the number may be too high
-compile till_plain "$C/till.sharp" "$C/till_tests.sharp"
+# a tests build without -coverage-build: the functions nothing calls are not in it, and the run says the
+# number may be too high
+compile till_plain "$C/till.sharp" "$C/till_tests.sharp" -tests
 (cd "$C" && "$SDB" -coverage -coverage-out "$OUT/cov_plain" "$OUT/till_plain") > "$OUT/coverage_plain.txt" 2>&1 || wrong "the run of the ordinary build failed"
 has "$OUT/coverage_plain.txt" "coverage: 75% of lines (9 of 12) in 1 file"
 has "$OUT/coverage_plain.txt" "built without -coverage"
 
 # a folder the program is built with (-L, "extern_lib") is the programmer's own code: it counts, the
 # standard library does not. Named from the root on - with ../ when it lies beside the root
-compile till_beside "$C/till.sharp" "$C/till_tests.sharp" -coverage-build -L "$C/beside"
+compile till_beside "$C/till.sharp" "$C/till_tests.sharp" -tests -coverage-build -L "$C/beside"
 (cd "$C" && "$SDB" -coverage -coverage-out "$OUT/cov_beside" "$OUT/till_beside") > "$OUT/coverage_beside.txt" 2>&1 || wrong "the run with a folder beside the program failed"
 has "$OUT/coverage_beside.txt" "coverage: 47.3% of lines (9 of 19) in 2 files"
 has "$OUT/cov_beside/lcov.info" "SF:beside/rates.sharp"
@@ -102,7 +106,35 @@ has "$OUT/cov_beside/rates.txt" "LF:3"
 (cd "$C" && "$SDB" -coverage -coverage-out "$OUT/cov_beside" -coverage-root "$C/beside" "$OUT/till_beside") > "$OUT/coverage_beside.txt" 2>&1
 has "$OUT/cov_beside/lcov.info" "SF:../till.sharp"
 has "$OUT/cov_beside/lcov.info" "SF:rates.sharp"
+# in a file that holds a program AND its tests, only the program's lines count
+compile till_mixed "$C/till_mixed.sharp" -tests -coverage-build
+(cd "$C" && "$SDB" -coverage -coverage-out "$OUT/cov_mixed" "$OUT/till_mixed") > "$OUT/coverage_mixed.txt" 2>&1 || wrong "the run of a file that holds a program and its tests failed"
+has "$OUT/coverage_mixed.txt" "all 2 tests passed"
+has "$OUT/cov_mixed/lcov.info" "SF:till_mixed.sharp"
+has "$OUT/cov_mixed/lcov.info" "DA:11,2"          # with_tax ran twice, from the tests
+has "$OUT/cov_mixed/lcov.info" "DA:15,0"          # never_called: a program line that never ran
+has "$OUT/cov_mixed/lcov.info" "DA:18,0"          # main: not called in a tests build
+[ -z "$(awk -F'[:,]' '/^DA:/ && $2 >= 20' "$OUT/cov_mixed/lcov.info")" ] || wrong "lcov.info of a file with a program and its tests lists lines of the tests"
+# two such files, one using the other (file mode): calc.sharp is the program's although every file that uses
+# it imports std.testing too - app.sharp holds the program's main
+compile two_mixed "$C/two_mixed/app.sharp" "$C/two_mixed/calc.sharp" -tests -coverage-build
+(cd "$C/two_mixed" && "$SDB" -coverage -coverage-out "$OUT/cov_two_mixed" "$OUT/two_mixed") > "$OUT/coverage_two_mixed.txt" 2>&1 || wrong "the run of two files with a program and its tests failed"
+has "$OUT/coverage_two_mixed.txt" "all 2 tests passed"
+has "$OUT/coverage_two_mixed.txt" "in 2 files"
+has "$OUT/cov_two_mixed/lcov.info" "SF:calc.sharp"
+has "$OUT/cov_two_mixed/lcov.info" "SF:app.sharp"
+has "$OUT/cov_two_mixed/lcov.info" "DA:11,2"     # twice ran twice, from the tests
+has "$OUT/cov_two_mixed/lcov.info" "DA:15,0"     # never_called: a program line that never ran
+[ -z "$(awk -F'[:,]' '/^SF:calc/ { on = 1 } /^SF:app/ { on = 0 } on && /^DA:/ && $2 >= 18' "$OUT/cov_two_mixed/lcov.info")" ] || wrong "lcov.info lists lines of calc.sharp's tests"
 echo "coverage: ok"
+
+# ---- 4b. a tests build starts at the entry the compiler writes: sdb's first stop is
+#      there (not "no function main was found"), and not at a `main` that is in the build but not called
+compile two_mixed.dbg "$C/two_mixed/app.sharp" "$C/two_mixed/calc.sharp" -tests -dbg
+printf 'quit\n' | "$SDB" "$OUT/two_mixed.dbg" > "$OUT/tests_entry.txt" 2>&1
+grep -q "test_run@entry" "$OUT/tests_entry.txt" && ! grep -q "no function .main. was found" "$OUT/tests_entry.txt" \
+    || { echo "sdb on a tests build did not stop first at test_run@entry:"; head -8 "$OUT/tests_entry.txt"; echo "sdb tests: FAIL"; exit 1; }
+echo "tests entry: ok"
 
 # ---- 5. where the time goes: `sdb -profile` on programs/profile (bakery.sharp says how often each function is called)
 B="$P/profile"

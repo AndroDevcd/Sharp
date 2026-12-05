@@ -15,29 +15,29 @@ mod std.collections;
  *         println(entry.key + " " + entry.value);       // tom 32, ann 27
  *
  * How it works: an array of buckets, each bucket a chain of nodes whose
- * keys hash to that slot (`key.hash()` picks the bucket, `==` finds the key
+ * keys hash to that slot (`key.hash_code()` picks the bucket, `==` finds the key
  * inside it). Every node is additionally part of one long doubly linked
  * chain that runs through all pairs in insertion order. When the map holds
  * more than 0.75 pairs per bucket the bucket array is doubled.
  *
- * Keys: the key type must give equal keys the same hash() - int, string and
- * the other std value types do. For your own classes override hash() (and
+ * Keys: the key type must give equal keys the same hash_code() - int, string and
+ * the other std value types do. For your own classes override hash_code() (and
  * `operator==` if two different objects should count as the same key).
  *
- * Limitation: key and value types have to be object types; native types
- * such as `decimal` cannot be used.
+ * The key and the value may be plain numbers (`linked_hash_map<_int64, string>`,
+ * `linked_hash_map<string, _int64>`), stored as they are.
  */
-class linked_hash_map<K base _object_, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
+class linked_hash_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
     /** the hash table: buckets[i] is the first node of bucket i, or null */
     private buckets : linked_hash_node<K, V>[]?;
     /** number of key/value pairs */
-    private count : decimal;
+    private count : _int64;
     /** the pair that was added first, null when the map is empty */
     private oldest : linked_hash_node<K, V>?;
     /** the pair that was added last, null when the map is empty */
     private newest : linked_hash_node<K, V>?;
 
-    private static const default_capacity : decimal = 16;
+    private static const default_capacity : _int64 = 16;
 
     /** Create an empty map. */
     linked_hash_map() {
@@ -46,7 +46,7 @@ class linked_hash_map<K base _object_, V> : loopable<map_entry<K, V> >, iterable
     }
 
     /** Number of key/value pairs. O(1). */
-    def size() : decimal {
+    def size() : _int64 {
         return count;
     }
 
@@ -63,17 +63,22 @@ class linked_hash_map<K base _object_, V> : loopable<map_entry<K, V> >, iterable
      * @return true when the key is new, false when an existing value was replaced
      */
     def put(key: K, value: V) : bool {
-        hash_code : decimal = hash_of(key);
+        hash_code : _int64 = hash_of(key);
         node := find_node(key, hash_code);
         if(node != null) {
             node!!.value = value;
             return false;
         }
+        add_node(key, value, hash_code);
+        return true;
+    }
 
+    /** A new pair at the end of the order, for a key the map does not have (`hash_code` from hash_of); the table grows first when it is full. */
+    private def add_node(key: K, value: V, hash_code: _int64) {
         if(count + 1 > sizeof(buckets) * 0.75) grow();
 
         added := new linked_hash_node<K, V>(key, value, hash_code);
-        index : decimal = hash_code % sizeof(buckets);
+        index : _int64 = hash_code % sizeof(buckets);
         added.chain = buckets[index];
         buckets[index] = added;
 
@@ -86,7 +91,26 @@ class linked_hash_map<K base _object_, V> : loopable<map_entry<K, V> >, iterable
         }
         newest = added;
         count++;
-        return true;
+    }
+
+    /**
+     * Change the value of a key with one lookup: the block gets the value
+     * the key has - or `start` when the map does not have the key - and what
+     * it gives is stored (a new key goes to the end of the order). Returns
+     * the value stored. The block must not change the map. O(1) on average.
+     *
+     *     counts.update(word, 0) { old -> old + 1 };
+     */
+    def update(key: K, start: V, change: (V)(V)) : V {
+        hash_code : _int64 = hash_of(key);
+        node := find_node(key, hash_code);
+        if(node != null) {
+            node!!.value = change(node!!.value);
+            return node!!.value;
+        }
+        made : V = change(start);
+        add_node(key, made, hash_code);
+        return made;
     }
 
     /**
@@ -214,7 +238,7 @@ class linked_hash_map<K base _object_, V> : loopable<map_entry<K, V> >, iterable
     /** A new array with all keys in insertion order (length 0 when empty). O(n). */
     def key_array() : K[] {
         result := new K[count];
-        i : decimal = 0;
+        i : _int64 = 0;
         node := oldest;
         while(node != null) {
             current := node!!;
@@ -255,7 +279,7 @@ class linked_hash_map<K base _object_, V> : loopable<map_entry<K, V> >, iterable
     override def get_elements() : map_entry<K, V>[]? {
         if(count == 0) return null;
         result := new map_entry<K, V>[count];
-        i : decimal = 0;
+        i : _int64 = 0;
         node := oldest;
         while(node != null) {
             current := node!!;
@@ -278,15 +302,29 @@ class linked_hash_map<K base _object_, V> : loopable<map_entry<K, V> >, iterable
         return new array_iterator<K>(key_array());
     }
 
-    /** key.hash() made non-negative and whole, so `% sizeof(buckets)` is a valid index. */
-    private def hash_of(key: K) : decimal {
-        code : decimal = key.hash().value;
+    /**
+     * The key's hash made non-negative and whole, so `% sizeof(buckets)` is a valid index: its
+     * hash_code() - or, for a key that is a plain number, the number itself (a decimal cut to a
+     * whole number, as its class `double` hashes it), with no object made to hash it.
+     */
+    private def hash_of(key: K) : _int64 {
+        code : _int64 = 0;
+        if(K is object) {
+            code = key.hash_code();
+        } else if(K is decimal) {
+            whole : _int32 = key;
+            code = whole;
+        } else {
+            code = key;
+        }
+        // the remainder first: `0 - code` of the smallest _int64 would still be negative
+        code = code % 2147483647;
         if(code < 0) code = 0 - code;
-        return code % 2147483647;
+        return code;
     }
 
     /** The node that holds `key`, or null. The stored hash is compared first because that is much cheaper than `==`. */
-    private def find_node(key: K, hash_code: decimal) : linked_hash_node<K, V>? {
+    private def find_node(key: K, hash_code: _int64) : linked_hash_node<K, V>? {
         node : linked_hash_node<K, V>? = buckets[hash_code % sizeof(buckets)];
         while(node != null) {
             current := node!!;
@@ -300,16 +338,16 @@ class linked_hash_map<K base _object_, V> : loopable<map_entry<K, V> >, iterable
 
     /** Take the node for `key` out of its bucket and out of the order chain; returns it, or null when there is none. */
     private def unlink(key: K) : linked_hash_node<K, V>? {
-        hash_code : decimal = hash_of(key);
-        index : decimal = hash_code % sizeof(buckets);
+        hash_code : _int64 = hash_of(key);
+        index : _int64 = hash_code % sizeof(buckets);
 
         previous : linked_hash_node<K, V>? = null;
         node : linked_hash_node<K, V>? = buckets[index];
         while(node != null) {
             current := node!!;
-            found : decimal = 0;
+            found : bool = false;
             if(current.hash_code == hash_code) {
-                if(current.key == key) found = 1;
+                if(current.key == key) found = true;
             }
 
             if(found) {
@@ -341,7 +379,7 @@ class linked_hash_map<K base _object_, V> : loopable<map_entry<K, V> >, iterable
         node := oldest;
         while(node != null) {
             current := node!!;
-            index : decimal = current.hash_code % sizeof(bigger);
+            index : _int64 = current.hash_code % sizeof(bigger);
             current.chain = bigger[index];
             bigger[index] = current;
             node = current.after;

@@ -67,10 +67,10 @@ class file_natives {
      * absolute second part): this is for a directory and a name read from it.
      */
     static def join(dir: string, name: string) : string {
-        sep : decimal = path.separator();
+        sep : _int64 = path.separator();
         buf := new char_buffer(sizeof(dir.data) + sizeof(name.data) + 1);
         buf.append(dir);
-        n : decimal = sizeof(dir.data);
+        n : _int64 = sizeof(dir.data);
         if(n > 0 && dir.data[n - 1] != sep && dir.data[n - 1] != '/') {
             buf.append_char(sep);
         }
@@ -93,7 +93,7 @@ class file_natives {
      * empty file. Returns 0 when the file was written and something else
      * when it could not be (e.g. its directory does not exist).
      */
-    static def write(file_path: string, text: string) : decimal {
+    static def write(file_path: string, text: string) : _int64 {
         return system().write(file_path, text);
     }
 
@@ -109,12 +109,12 @@ class file_natives {
      * Delete a file (or, on unix, an empty directory or a link). Returns 0
      * when it was removed.
      */
-    static def delete_file(file_path: string) : decimal {
+    static def delete_file(file_path: string) : _int64 {
         return system().delete_file(file_path);
     }
 
     /** delete an empty directory. Returns 0 when it was removed. */
-    static def delete_directory(file_path: string) : decimal {
+    static def delete_directory(file_path: string) : _int64 {
         return system().delete_directory(file_path);
     }
 
@@ -123,12 +123,12 @@ class file_natives {
      * Returns 0 when it worked; it fails across disks, when the source does
      * not exist, or when the directory of the destination does not exist.
      */
-    static def rename(from_path: string, to_path: string) : decimal {
+    static def rename(from_path: string, to_path: string) : _int64 {
         return system().rename(from_path, to_path);
     }
 
     /** the size of the file in bytes, or -1 when it does not exist (for a directory the number means nothing) */
-    static def size(file_path: string) : decimal {
+    static def size(file_path: string) : _int64 {
         return system().size(file_path);
     }
 
@@ -162,7 +162,7 @@ class file_natives {
      * the disk, 1 the bytes that are not in use, 2 the bytes this program
      * may use. -1 when the operating system does not tell.
      */
-    static def disk_space(which: decimal) : decimal {
+    static def disk_space(which: _int64) : _int64 {
         return system().disk_space(which);
     }
 

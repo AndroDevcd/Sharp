@@ -19,6 +19,8 @@ import (
  *
  *      calls.sharp                 this front door
  *      inline_calls.sharp          a call of a small function becomes a copy of its body
+ *      split_functions.sharp       a function whose loop or throw is on a rare way: the rest is copied into
+ *                                  its callers, the rare way stays a call (of a function of its own)
  *      box_elimination.sharp       an object no reference to leaves the function becomes plain slots
  *      devirtualization.sharp      a call the object's class decides becomes a call of the one function that
  *                                  can run (one body in the whole program, or the object's class is known)
@@ -27,8 +29,7 @@ import (
  *      closure_calls.sharp         a function value made here and called here is called by name (and then
  *                                  inlined, and its object and record removed)
  *      escape_analysis.sharp       which arguments of each function do not escape it
- *      string_concatenation.sharp  `a + b + c`: each `+` after the first appends to the temporary string in
- *                                  place (a twin of `string.operator+`) instead of copying it again
+ *      shared_literals.sharp       a text literal that is only read is the one string the VM keeps for it
  *      native_returns.sharp        a function that returns a freshly made number object gets a twin that
  *                                  returns the number, for the callers that only take the number out again
  *

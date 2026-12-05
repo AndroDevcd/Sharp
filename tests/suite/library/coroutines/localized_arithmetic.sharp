@@ -27,25 +27,23 @@ def add_through_local(n: decimal) {
     through_local = current;
 }
 
-def localized_arithmetic_tests() {
-    tests("localized_arithmetic") {
-        test("through a local variable") {
-            through_local = 0;
-            add_through_local(4);
-            expect(through_local).should_be(4);
-        };
+tests "suite.library.coroutines.localized_arithmetic" {
+    test "through a local variable" {
+        through_local = 0;
+        add_through_local(4);
+        expect(through_local).should_be(4);
+    }
 
-        test("direct") {
-            direct = 0;
-            add_direct(4);
-            expect(direct).should_be(4);
-        };
+    test "direct" {
+        direct = 0;
+        add_direct(4);
+        expect(direct).should_be(4);
+    }
 
-        test("through a local variable, again") {
-            through_local = 0;
-            add_through_local(4);
-            add_through_local(8);
-            expect(through_local).should_be(12);
-        };
-    };
+    test "through a local variable, again" {
+        through_local = 0;
+        add_through_local(4);
+        add_through_local(8);
+        expect(through_local).should_be(12);
+    }
 }

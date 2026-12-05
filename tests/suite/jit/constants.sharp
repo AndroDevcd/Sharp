@@ -86,21 +86,19 @@ def nulls(turns: _int64) : _int64 {
     return hits;
 }
 
-def constants_tests() {
-    tests("constants") {
-        test("not a number, 10 turns") { expect(not_a_number(10)).should_be(40); };
-        test("not a number, 50000 turns") { expect(not_a_number(50000)).should_be(200000); };
+tests "suite.jit.constants" {
+    test "not a number, 10 turns" { expect(not_a_number(10)).should_be(40); }
+    test "not a number, 50000 turns" { expect(not_a_number(50000)).should_be(200000); }
 
-        // per 8 turns: (3 + 10 + 100 + 4000 + 10000 + 700000) twice, and 5000000
-        test("constants, 8 turns") { expect(against_constants(8)).should_be(6428226); };
-        test("constants, 80000 turns") { expect(against_constants(80000)).should_be(64282260000); };
+    // per 8 turns: (3 + 10 + 100 + 4000 + 10000 + 700000) twice, and 5000000
+    test "constants, 8 turns" { expect(against_constants(8)).should_be(6428226); }
+    test "constants, 80000 turns" { expect(against_constants(80000)).should_be(64282260000); }
 
-        // per 4 turns: 512 + 32 - 12 + 0 + 0 + 0
-        test("bits, 4 turns") { expect(bits(4)).should_be(532); };
-        test("bits, 40000 turns") { expect(bits(40000)).should_be(5320000); };
+    // per 4 turns: 512 + 32 - 12 + 0 + 0 + 0
+    test "bits, 4 turns" { expect(bits(4)).should_be(532); }
+    test "bits, 40000 turns" { expect(bits(40000)).should_be(5320000); }
 
-        test("nulls, 2 turns") { expect(nulls(2)).should_be(16); };
-        test("nulls, 60000 turns") { expect(nulls(60000)).should_be(480000); };
+    test "nulls, 2 turns" { expect(nulls(2)).should_be(16); }
+    test "nulls, 60000 turns" { expect(nulls(60000)).should_be(480000); }
 
-    };
 }

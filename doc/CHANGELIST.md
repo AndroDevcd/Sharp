@@ -21,7 +21,312 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
-    Since 0.6.0. Nothing yet.
+    Since 0.6.10.
+
+##### Version 0.6.10 (December 4, 2026)
+    Everything since 0.6.0.
+
+    # The standard library
+        * `hash_map`, `hash_table` and `dictionary` can hold plain numbers as values
+          (`hash_map<string, _int64>`, `decimal`, `bool`), stored as they are. A map of texts to
+          numbers counts about three times as fast as before, and every map lookup makes one
+          object fewer
+        * New on the maps: `update(key, start) { old -> new }` changes a key's value with one
+          lookup: `counts.update(word, 0) { old -> old + 1 };`
+        * Hashing has one name: `hash_code()`, which gives a plain number. Every class of the
+          library gives the same numbers as before, so maps and sets list their entries in the
+          same order
+        * A new, empty `hash_map` takes almost no memory: its table is made when the first entry
+          goes in. A program that keeps a map in every node of a tree, most of them never used,
+          runs about a quarter faster and needs less memory. Looking a key up also makes fewer
+          calls inside the map
+        * A map or set can have plain numbers as keys: `hash_map<_int64, node>`,
+          `hash_set<_int64>`, and the same for `hash_table`, `dictionary` and `linked_hash_map`. The
+          number is stored as it is - no object is made for it - so a tree of maps keyed by digits
+          runs about a fifth faster than with `hash_map<int, node>`
+        * Whole numbers inside the library are whole numbers (`_int64`) instead of `decimal`:
+          counters, positions, sizes, indexes and character codes in text building, readers and
+          writers, binary data, collections, csv, json, hashing, big numbers, matrices and bits.
+          Every result is the same as before (the same hashes, the same random sequences), only
+          faster; `big_integer` keeps 9 digits in each part instead of 7
+        * `long` is exact over its whole range when written in another base or read back
+          (`to_hex_string()`, `to_string_radix()`, `parse_radix()`, `parse_or()`): past 2^53 they
+          used to round, and the smallest and largest `long` were "too large"
+        * `bit_set` keeps 64 bits in each word instead of 30
+        * `string_builder.find("text")` compiles with a text literal (it used to say two versions
+          of `find` fit equally well)
+        * `std.reflect`: `functions()` of a class no longer lists the functions the optimizer
+          adds with `-O` (`move$rare`, `scale$value`)
+        * `std.testing`: two tests with the same name in one group are no longer both counted: the
+          second one fails ("a second test called `<name>` in `<group>`: each test needs a name of
+          its own") and does not run - names made as the program runs (in a loop) included
+        * `realloc` is gone: an array keeps the length it was made with. `resized(array, length)`
+          gives a NEW array of that length with the elements copied over (as many as fit; the rest
+          0, 0.0 or null), and the old one is left as it was: `items = resized(items, 64);`. An
+          array of a class comes back as `object[]` (`resized(items, 64) as T[]`). The library's
+          lists, texts, string builders, regular expressions and guikit buffers grow this way
+        * A `string` never changes once it is made. Every function that gives other text gives a
+          NEW string and leaves the one it was called on as it was: `s += "x"` gives `s` a new
+          string (another name for the old one keeps the old text), `s.with_char_at(0, 'X')` is
+          the string with one character replaced. `to_string()` of a string is the string itself.
+          Text built piece by piece belongs in a `string_builder`, which makes the string once, at
+          the end. `read_line()` builds its line that way
+        * `std.testing`: a test program started with `-only-failures` prints only the tests that
+          fail, and the summary
+        * `std.testing` runs the tests written as declarations (below, under The compiler): groups
+          that are opened, run and closed by their file and line, and set-up that runs once for a
+          group (`before_all`, `after_all`)
+        * `std.testing`: a word used where it does not work says so in the words of the
+          declarations: "`mock<...>()` only works inside a `tests "..." { }` group", "`provide<...>()
+          { ... }` only works inside a `test "..." { }`", and a group's name that is not one word is
+          answered with `tests "a_view_model"`
+        * The documentation of `std.testing`, `std.guikit.testing`, the mocks and the stand-ins shows
+          tests written as declarations (`tests "x" { test "y" { } }`, built with `-tests`), and a
+          UI test that is watched is told to call `watch_ui_tests()` in a group's `before_all`
+        * `std.testing`: `test_run.at_end_of_test { ... }` runs a step when the running test ends,
+          passed, failed or skipped - after its `after_each`, before its result is said, the last
+          one given first; a step that fails fails the test. `test_run.test_name()` and
+          `test_run.failure_so_far()` tell it which test it is and what went wrong
+        * `std.guikit.testing`: the screen `set_content` puts up belongs to the test: when the test
+          ends, passed or failed, the screen is closed and every timer stopped, and a watched
+          test's window is titled with the test's name
+
+    # The language
+        * A list, or any generic class, of a type that may be null (`list<part?>`) now compiles
+        * Generic code can ask what its type parameter is: `if(t is _int64) { ... } else { ... }` is
+          decided when the program is compiled, and each use of the class or function keeps only the
+          part its type takes - so a part may do what only that type can (`item * 2` for a number,
+          `item.sound()` for an animal) and costs no test when the program runs. It works with `&&`,
+          `||`, `!`, `else if` and in `when`, and `t is _int64` is also a plain true or false. When a
+          condition also depends on the running program (`if(ready() && t is _int64)`), it still runs;
+          a part that then has to be kept for a type it does not compile for is an error that says why
+        * `a += b` on an object whose class has no `operator+=` for `b`, but an `operator+`, is
+          `a = a + b` (as in Kotlin) - how a string, which never changes, is added to
+        * `text.data` is the string itself, read as the `_int8[]` of its characters: nothing is
+          copied. Writing a character through it (`name.data[0] = 'B'`) is the error E0728: a
+          string never changes, and the same text may be held in many places
+        * A constructor of `string` returns the string it makes (`string(str: _int8[]?) { return
+          ...; }`): a string is made by the VM in one go, so there is no `self` to fill in.
+          `new string(x)` is written as before
+
+    # The compiler
+        * With `-O`, a number made with `:=` (`total := 0`, `sum := 0.5`) and changed in a loop
+          (`total += x`) is a plain number in the compiled code, not an object: about four times as
+          fast in such a loop. A value that nothing reads is no longer computed even where it shares
+          a place with one that is read, and a counting loop that does nothing - and provably ends -
+          is not run at all
+        * Fixed (in 0.5.14 and 0.6.0, with `-O`): a store into an array of objects after a loop
+          over it - after a search loop that found nothing, after the index moved on one branch, in
+          an inner loop that moves the index - could write past the end of the array without an
+          exception. It raises `out_of_bounds_exception` again, as without `-O`
+        * With `-O`, a function whose loop or `throw` is only on a rare path - a list that grows
+          when it is full, a tape that grows when the position passes its end, a check that throws
+          on a bad argument - is split: the common path is copied into each caller like a small
+          function, and only the rare path is still a call. A call that takes the common path costs
+          nothing; one that takes the rare path costs the one call it always did. The Brainfuck
+          benchmark runs mandel.b in 21.5 s instead of 52.5 s. `-nfunction-splitting` turns it off
+        * Tests can be written as declarations - `tests "basket" { }`, `test "a new basket is
+          empty" { }`, and `before_each { }` / `after_each` / `before_all` / `after_all` in a group -
+          in any file, with no `main`. `sharpc -P app -tests` (or
+          `sharpc -tests a.sharp b.sharp -o t` for files without a project) runs every one of them
+          in a fixed order: the files by their paths, a group's own block, then the groups of other
+          files that name it as their parent (`tests "ui.login"`), with the parent's set-up around
+          them. Any other build leaves them out, so a program file may hold its tests beside its
+          `main`. The compiler says at once when a declaration stands where it cannot (in a
+          function, in an `if`, a test in a test), when a group's name is not one word, when a
+          test's name is empty or has a space at an end, when a name is given twice - in one group,
+          or for two groups anywhere in the build - when a parent group is declared nowhere, and
+          when a `;` follows the `}`. Tests in a project's `src/` run with a warning that they
+          belong in `tests/`; a `main` in the tests folder is not called, with a warning. A program
+          built without `-tests` that has only tests and no `main` - or whose tests are all in its
+          tests folder - is told to build them with `-tests`. The editor's check
+          (`-ide`) reads them too, with the tests folder. `test`, `tests` and the set-up words are
+          not reserved: functions and variables with those names keep working. sdb, the debugger,
+          opens a tests build at the start of the tests. A library's tests are never built into a
+          program's tests, the mocks they ask for included. With `-test-only`, a group in another file that names a parent runs its own
+          lines after the parent's `before_all` also when something else was named, so they can read
+          what it set up; the last line of a run whose `-test-only` name fit nothing says so apart
+          from the count of failed tests
+        * A coverage report (`-coverage`) leaves out every line of test code - the tests, and the
+          helpers of a test file - also in a file that holds the program and its tests together,
+          where only the program's lines are counted, and in such a file that only other such files
+          use
+        * A coverage report counts a file that imports std.testing and holds a `main` as the
+          program's, with or without tests beside the `main`
+        * `sharpc --new-project` makes its first test as a declaration, `tests "hello_world" { }`
+          in `tests/main_tests.sharp`, with no `main`; `sharpc --h` says that `-tests` builds the
+          declared tests of a project or of the files named
+        * A text literal used as a `string` IS that string: no array is copied into a new one
+          (it was three objects for every literal). With `-O` a literal that is only read is the
+          one shared string of its text, as before; the pass that appended in place to the
+          temporaries of `a + b + c` is gone with the strings that could grow
+
+    # The virtual machine
+        * Programs are written in file version 7: each function says whether it is test code, which
+          a coverage report leaves out. The VM reads version 7 only
+        * The compiled machine code keeps a function's busiest local numbers in the processor's
+          registers and writes them to memory only when something else may look at them (a call, an
+          exception, the thread being switched). Programs run about 13% faster on average, number
+          loops up to a third faster
+        * The compiled machine code remembers, within a run of instructions with no call or jump
+          into it, which object, field array and checked array element it already has in a
+          register, and does not load or check them again: `a[i] = a[i] + 1` checks `a` and `i`
+          once. The Brainfuck benchmark (bench.b) runs about 15% faster, nbody about 24%.
+          `SHARP_X64_REG_TRACK=0` turns it off; `SHARP_X64_REG_TRACK=check` checks every remembered
+          value against memory as it is used
+        * A stack trace names a function the optimizer made from one of the program's own (the
+          rare path of a split function, the twins of native returns) by the program's name for it:
+          `tape.move()`, not `tape.move$rare()`. Its file and lines were already the function's
+        * Inside the VM, C++ reads and writes objects only through named functions of the object
+          (`length()`, `object_field(i)`, `whole_at(i)`, `element<T>(i)`, `text()`, `is_old()` ...),
+          so that the coming smaller object layout changes in one place. They cost nothing - a test
+          reads their machine code back and finds only the loads and stores a field read by hand
+          has. A VM built with `-DSHARP_CHECKED` (the kind-check VM includes it) checks each of them:
+          the kind of object, the index, and that a number slot is not read as a reference. Programs
+          behave as before
+        * A new heap. Every object is one block of a 64 KB page that holds blocks of one size (39
+          sizes, 16 bytes to 8 KB; a larger object gets a region of its own), its data right behind
+          its header - a large array no longer has a separate block for its elements. The header is
+          half as big, 16 bytes instead of 32, and holds no pointer to the data: the fields or
+          elements always start right after it, so compiled code and the VM reach a field or an
+          element with one memory read instead of two. An object of two fields takes 32 bytes, an
+          empty one 16 (48 and 32 before). Each thread allocates from
+          its own pages without a lock, a few KB of a page at a time; the collector marks what it
+          reaches in a bitmap of the page and frees page by page from the bitmaps, without reading a
+          dead object; empty pages are reused by any size, and those beyond 16 MB of written memory
+          are given back to the system after the collection, while the program runs on - not
+          inside the pause. A large object of up to about 63 KB (a list's array of a few thousand
+          elements) takes an empty page, so growing lists and texts reuse memory with no call to
+          the system; larger ones get a region of their own, kept (up to 64 MB of them) for the
+          next one when they die. A thread that ends gives its pages to the others
+        * A string is ONE object: its 16-byte header and its UTF-8 bytes right behind it. "hi" takes
+          one 24-byte block (it was a string object, an array for its characters and their two
+          headers: 72 bytes, 108 before the new heap). Every reader of an `_int8[]` - the array
+          instructions, `sizeof`, every native function that takes text - reads a string as one,
+          so nothing is copied to read it. A string keeps the hash of its text in its header once
+          worked out: a map of texts asks for it on every call. Joining two strings, adding a
+          number to one, a substring and the end of a `string_builder` make the new string with
+          one copy of each part
+        * `std.export` writes a string as text (format 3): smaller, and read back as one object
+        * `std.system gc`: memory in use counts the blocks handed to the threads that allocate - a
+          few KB at a time - so it is the memory really taken (it used to count an object's own
+          bytes, not the block it was in). `SHARP_GC=log` lines say how many pages, empty pages and
+          large objects there are
+        * An array longer than 4294967295 elements (`new _int8[5000000000]`, `resized(a, ...)`) is
+          refused with `invalid_operation_exception` instead of being made with a wrong length; on
+          a 32-bit machine one of 4 GB or more (`new _int32[1073741825]`) is an
+          `out_of_memory_exception` the program can catch - it used to be made a few bytes long, and
+          writing to it overwrote the objects next to it. Two texts too long to join are refused
+          the same way, and `resized` refuses anything that is not an array
+        * A page whose memory went back to the system is taken as empty of old bytes only where
+          the system promises that (Linux, Windows) and the call succeeded; anywhere else it is
+          cleared before an object is made in it
+        * A program with threads could, rarely, crash after its last line had run ("corrupted
+          double-linked list" or a double free): a thread still ending while the process exited
+          handed its last notes to the collector after the collector's lists were already gone
+
+    # Tools
+        * The language's own test suite (tests/suite, about 11,400 tests) is written as test
+          declarations and built as a tests build: each folder's `entry.sharp` declares the folder's
+          group, and a file's group names it as its parent, so a new file needs no list to be added
+          to. The tests that need a process of their own (tests/suite/isolated) are programs of
+          their own, built beside the suite with the same compiler and options - a file whose tests
+          start a child is built twice, as those tests and as the child. `bash test.sh suite` builds
+          it the way every other test script does
+        * The examples (examples/testing, examples/gui/ui_tests), sdb's own tests, GETTING_STARTED,
+          the README, the GUI guide and the site show and use tests written as declarations, built
+          with `-tests`. `examples/testing/mock_checks` is also built as a program: its `main`
+          checks that the mock words are refused outside a group. sdb's tests stop at a breakpoint
+          on a program line and on a test line of a file that holds both, and at a loose test by
+          the name of its function (`break test@till_mixed@24`)
+        * The editor's files (`-ide`) list every group and test written as a declaration by its
+          full name, with its file and place (`tests` in declarations.json)
+        * Building Sharp from its sources no longer depends on a compiler that exists on one
+          machine only. `build-scripts/seed.txt` pins the published compiler that builds the
+          sources - a release, or a snapshot - with the checksum of its zip; a machine without a
+          compiler builds its first one up from that, and a new test (20) proves on every test run
+          that the pinned compiler still builds the sources, in three generations of which the
+          last two are the same bytes
+        * Snapshots: `bash build-scripts/build.sh snapshot <version>` keeps the state between two
+          releases as `snapshots/sharp-snapshot-<version>.zip` - the VM for Linux and Windows, the
+          compiler, the library and the installers, in about a minute - and moves the pin to it.
+          It refuses when the pinned compiler cannot build the sources, and never replaces a zip.
+          `build.sh toolchains` unpacks every release and snapshot on the machine into
+          `build/toolchains/`, ready to run. Snapshots are unsupported (snapshots/README.md)
+        * Backwards compatibility is tested from this release on: 46 programs as they were written
+          for 0.6.10 (tests/compatibility/0.6.10) must compile with every later compiler and
+          library and print the same (test 21). Source programs only: a program compiled by an
+          older release is compiled again
+        * A release moves the pin to itself (`release.sh`), so the sources of a release are always
+          built by that release
+
+    # CLion plugin (0.5.15)
+        * Tests written as declarations: `tests "group" { }`, `test "name" { }` and the set-up words
+          (`before_each { }` ...) are coloured as words of the language; a green arrow stands beside
+          every group and test of any file of the program that declares them, and on the module's
+          name for all the tests of the file. A group runs by its full name (`ui.login`); a file's
+          loose tests by the file's name. A plain folder (no settings.json) runs its tests too
+        * Help with group names: typing `tests "ui.` lists every group of the program whose name
+          starts so, each with its file - a group to put the new one inside (`ui.` is written),
+          and the names inside groups struck out as taken; a name that is already taken, or a parent that is declared
+          nowhere, is marked as it is typed (Alt+Enter: go to the other one, change to the closest
+          name, or create `tests "ui" { }` in a new file of the tests folder); Ctrl+click on `ui` in
+          `"ui.login"` goes to the group `ui`; a group has an arrow to its groups in other files
+        * The Structure view lists a file's groups and tests by their full names, and Go to Symbol
+          finds every group and test of the program
+        * Completion offers `tests` and `test` where a declaration may stand (in any file, no import
+          needed), and the set-up words inside a group; new test files and a new project's first
+          test are written as declarations, a new test file's group named after what it tests
+          (`basket_tests.sharp`: `tests "basket"`)
+        * Override completion, as in Android Studio: in a class body, the first letters of a
+          function the class can override list it (`override def now_ms() : _int64 {...}`, the
+          interface or class that declares it on the right) - what it owes first (no body in an
+          interface or in a class above it), then what it may write again; choosing one writes the
+          whole member with an empty body and the caret inside. Works after `def ` and `override `
+          too, keeping what is typed; what the class already writes is not offered. Where a member
+          starts, such a function is listed once, as the override (not also as a function to call)
+        * New > Sharp File > UI Test writes a `test "..." { }` that calls `set_content`
+
+    # Not compatible with 0.6.0
+        * A class used as a map key or set element writes `override def hash_code() : _int64`.
+          `override def hash() : int` and calls of `.hash()` no longer compile; the compiler's
+          message says what to write instead
+        * A map that stores null says so in its type: `hash_map<string, part?>`. `put(key, null)`
+          on a `hash_map<string, part>` no longer compiles. Such a map now lists its null values
+          in `values()` and `entries()`
+        * Library functions that give a size, a count, a position, an index or a character code
+          give `_int64` instead of `decimal`, and those that take one take `_int64`: `size()` of
+          every collection, `index_of`, `char_array.length()`, `csv_row.at`, `json_value.at`,
+          `matrix.rows`, `byte_buffer` and the binary readers' whole numbers,
+          `text_reader.read_char()` and `text_writer.write_char()` (a class of your own that
+          implements them changes the same way), `version.major`, `uuid.to_bytes()`,
+          `seeded_random.next_int()`, `permutation()` and more. An enum value's `ordinal` is an
+          `_int64`. Code that stores such a result in a `decimal` still compiles; an array result
+          (`permutation()`, `to_bytes()`) is now an `_int64[]`. A fraction passed where a whole
+          number is taken is cut off instead of throwing (`json_value.at(1.5)` reads item 1)
+        * `collection_functions.ordered_by_number` / `ordered_by_text` take `backwards: bool`
+        * `int.max_value` and the other whole-number limits are whole numbers, so
+          `int.max_value / 2` is 1073741823 (it was 1073741823.5)
+        * The call form of tests (`tests(...)`, `test(...)`, `before_each(...)`, `after_each(...)`,
+          `finish_tests()`, `show_only_failures()`) and `sharpc -testdir` are removed
+        * `ui_test(...)` is removed: a UI test is a `test "..." { }` that calls `set_content`
+        * `string.append(...)`, `string.replace(position, character)` and `operator=` of string
+          are removed: a string never changes. `s.append(x);` is `s += x;` - which no longer
+          changes the string that other names for it hold - or a `string_builder`;
+          `s.replace(i, c)` is `s = s.with_char_at(i, c)`. `s += x` copies all of `s` each time, so
+          a loop that builds a long text with `+=` slows down with the square of its length (20,000
+          characters one at a time: about 40 ms instead of 1.4); such a loop belongs in a
+          `string_builder`
+        * `-nstring-concatenation` is no longer an optimization name
+        * `std.export` reads format 3 only: bytes written by 0.6.0 are refused - serialize again
+        * The compiler of 0.6.0 cannot build these sources (they use the new strings): building
+          from the sources starts from this release
+
+    runtime version: 4.0.22r19
+    compiler version: 0.6.10
+    debugger (sdb) version: 0.3.3
+
+    Backwards compatibility support tested Version: (n/a - tested from this release on: tests/compatibility)
 
 ##### Version 0.6.0 (December 2, 2026)
     Everything since 0.5.14.

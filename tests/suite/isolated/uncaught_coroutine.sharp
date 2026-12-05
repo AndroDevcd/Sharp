@@ -8,8 +8,8 @@ import ( std.io, std.io.coroutines, std.testing, std.system, platform )
  * as one piece, and BEFORE a join() on the coroutine goes on: a program that
  * ends right after the join has not lost it.
  *
- * The program starts ITSELF as a child that fails in a coroutine, joins it
- * and prints a line, and reads everything the child printed.
+ * The tests start a child (this file built as a normal program) that fails in
+ * a coroutine, joins it and prints a line, and read everything it printed.
  */
 
 class till {
@@ -57,7 +57,7 @@ def be_the_child(what: string) {
 
 /** everything the child prints, its line ends as "\n" */
 def all_of(what: string) : string {
-    running := subprocess.run(program_path(), { "isolated", "uncaught_coroutine", "child", what }, true);
+    running := subprocess.run(program_folder() + "/isolated_uncaught_coroutine_child", { what }, true);
     said := running.read_all_text();
     running.wait();
     running.close();
@@ -102,53 +102,54 @@ def reports_are_whole(text: string) : bool {
     return true;
 }
 
-/** `suite isolated uncaught_coroutine [child <what>]`: the tests, or the child */
-def uncaught_coroutine_program(args: string[]) {
-    if(sizeof(args) > 1 && args[0] == "child") {
-        be_the_child(args[1]);
-        return;
+/**
+ * The child (`isolated_uncaught_coroutine_child <what>`). The file is built
+ * twice (compiler/tests/suite_program.sh): as a normal program, whose main is
+ * this child, and as a tests build, which runs the group below and never
+ * calls main.
+ */
+def main(args: string[]) {
+    if(sizeof(args) > 0) { be_the_child(args[0]); }
+}
+
+tests "uncaught_coroutine" {
+    test "the headline, the class and what it said, all before the join goes on" {
+        expect(without_calls(all_of("said"))).should_be(
+            "Unhandled exception in a coroutine (most recent call last):\n\nillegal_state_exception: the till is closed\nafter the join\n");
     }
-    show_only_failures();
-    tests("uncaught_coroutine") {
-        test("the headline, the class and what it said, all before the join goes on") {
+    test "the calls: the last one is where it was thrown" {
+        said := all_of("said");
+        calls := new list<string>();
+        foreach(line in io_strings.split_lines(said)) {
+            if(line.size() > 0 && line.at(0).value == 9) { calls.add(line); }
+        }
+        expect_true(calls.size() >= 2);
+        expect(calls.last()).should_contain("uncaught_coroutine.sharp\", line 17, in suite.isolated.uncaught_coroutine#till.sell()");
+        expect(calls.at(calls.size() - 2)).should_contain("uncaught_coroutine.sharp\", line 29, in ");
+    }
+    test "an exception that says nothing: its class alone" {
+        expect(without_calls(all_of("says_nothing"))).should_be(
+            "Unhandled exception in a coroutine (most recent call last):\n\nnullptr_exception\nafter the join\n");
+    }
+    test "ten times over: never late, never lost" {
+        for(i : _int64 = 0; i < 10; i++) {
             expect(without_calls(all_of("said"))).should_be(
                 "Unhandled exception in a coroutine (most recent call last):\n\nillegal_state_exception: the till is closed\nafter the join\n");
-        };
-        test("the calls: the last one is where it was thrown") {
-            said := all_of("said");
-            calls := new list<string>();
-            foreach(line in io_strings.split_lines(said)) {
-                if(line.size() > 0 && line.at(0).value == 9) { calls.add(line); }
-            }
-            expect_true(calls.size() >= 2);
-            expect(calls.last()).should_contain("uncaught_coroutine.sharp\", line 17, in suite.isolated.uncaught_coroutine#till.sell()");
-            expect(calls.at(calls.size() - 2)).should_contain("uncaught_coroutine.sharp\", line 29, in ");
-        };
-        test("an exception that says nothing: its class alone") {
-            expect(without_calls(all_of("says_nothing"))).should_be(
-                "Unhandled exception in a coroutine (most recent call last):\n\nnullptr_exception\nafter the join\n");
-        };
-        test("ten times over: never late, never lost") {
-            for(i : _int64 = 0; i < 10; i++) {
-                expect(without_calls(all_of("said"))).should_be(
-                    "Unhandled exception in a coroutine (most recent call last):\n\nillegal_state_exception: the till is closed\nafter the join\n");
-            }
-        };
-        test("under a supervisor") {
-            expect(without_calls(all_of("supervisor"))).should_be(
-                "Unhandled exception in a coroutine (most recent call last):\n\nillegal_state_exception: the till is closed\nafter the join\nafter the scope\n");
-        };
-        test("with a handler nothing is printed") {
-            expect(all_of("handler")).should_be("after the join\n");
-        };
-        test("six at once beside a printing thread: each report in one piece") {
-            said := all_of("several");
-            expect(lines_that_are(said, "Unhandled exception in a coroutine (most recent call last):")).should_be(6);
-            expect(lines_that_are(said, "illegal_state_exception: the till is closed")).should_be(6);
-            expect(lines_that_are(said, "a line of the program")).should_be(200);
-            expect_true(reports_are_whole(said));
-            expect_true(said.ends_with("after the join\n"));
-        };
-    };
-    finish_tests("uncaught_coroutine");
+        }
+    }
+    test "under a supervisor" {
+        expect(without_calls(all_of("supervisor"))).should_be(
+            "Unhandled exception in a coroutine (most recent call last):\n\nillegal_state_exception: the till is closed\nafter the join\nafter the scope\n");
+    }
+    test "with a handler nothing is printed" {
+        expect(all_of("handler")).should_be("after the join\n");
+    }
+    test "six at once beside a printing thread: each report in one piece" {
+        said := all_of("several");
+        expect(lines_that_are(said, "Unhandled exception in a coroutine (most recent call last):")).should_be(6);
+        expect(lines_that_are(said, "illegal_state_exception: the till is closed")).should_be(6);
+        expect(lines_that_are(said, "a line of the program")).should_be(200);
+        expect_true(reports_are_whole(said));
+        expect_true(said.ends_with("after the join\n"));
+    }
 }

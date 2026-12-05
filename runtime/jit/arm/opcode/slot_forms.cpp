@@ -26,7 +26,7 @@ void ArmGenerator::slot_element_or_throw(Int array, Int index, PReg to) {
     slot_object_or_throw(array, to);
     int outside = request_slow_path(slow_bounds, pc);       // (it reads the index from V1)
     m.v_load(V1, FP, slot_number(index));
-    m.p_load_32(PB, to, (int32_t) offsetof(sharp_object, size));
+    m.p_load_32(PB, to, OBJECT_COUNT_OFFSET);
     m.v_jump_if_not_below(V1, PB, outside);                 // (a negative index is a huge one)
 }
 
@@ -90,7 +90,7 @@ emit_result ArmGenerator::emit_slot_forms() {
                       : op == Opcode::ALOAD32_S || op == Opcode::ALOADU32_S ? 4 : 8;
             bool is_signed = op == Opcode::ALOAD8_S || op == Opcode::ALOAD16_S || op == Opcode::ALOAD32_S;
             slot_element_or_throw(triple2, triple3, PA);
-            m.p_load(PA, PA, (int32_t) offsetof(sharp_object, data));
+            m.p_add(PA, PA, OBJECT_DATA_OFFSET);            // where the elements start: right behind the header
             m.v_to_pointer(PB, V1);
             m.item_load(V0, PA, PB, bytes, is_signed);
             m.v_store(V0, FP, slot_number(triple1));
@@ -99,7 +99,7 @@ emit_result ArmGenerator::emit_slot_forms() {
         case Opcode::ASTORE8_S: case Opcode::ASTORE16_S: case Opcode::ASTORE32_S: case Opcode::ASTORE64_S: {
             int bytes = op == Opcode::ASTORE8_S ? 1 : op == Opcode::ASTORE16_S ? 2 : op == Opcode::ASTORE32_S ? 4 : 8;
             slot_element_or_throw(triple1, triple2, PA);
-            m.p_load(PA, PA, (int32_t) offsetof(sharp_object, data));
+            m.p_add(PA, PA, OBJECT_DATA_OFFSET);
             m.v_to_pointer(PB, V1);
             m.v_load(V0, FP, slot_number(triple3));
             m.item_store(V0, PA, PB, bytes);
@@ -109,22 +109,20 @@ emit_result ArmGenerator::emit_slot_forms() {
         // ---- number fields
         case Opcode::GETF_S:    // fp[a] = (fp[b].obj).<field c>
             slot_object_or_throw(triple2, PA);
-            m.p_load(PA, PA, (int32_t) offsetof(sharp_object, node));
-            m.v_load(V0, PA, (int32_t) (triple3 * 8));
+            m.v_load(V0, PA, (int32_t) (OBJECT_DATA_OFFSET + triple3 * 8));     // the field: right behind the header
             m.v_store(V0, FP, slot_number(triple1));
             return emitted;
         case Opcode::PUTF_S:    // (fp[a].obj).<field b> = fp[c]
             slot_object_or_throw(triple1, PA);
-            m.p_load(PA, PA, (int32_t) offsetof(sharp_object, node));
             m.v_load(V0, FP, slot_number(triple3));
-            m.v_store(V0, PA, (int32_t) (triple2 * 8));
+            m.v_store(V0, PA, (int32_t) (OBJECT_DATA_OFFSET + triple2 * 8));
             return emitted;
         case Opcode::SIZEOF_S: {    // fp[a] = the length of fp[b].obj, 0 for null
             int done = m.label();
             m.v_constant(V0, 0);
             m.p_load(PA, FP, slot_object(triple2));
             m.p_jump_if_zero(PA, done);
-            m.p_load_32(PB, PA, (int32_t) offsetof(sharp_object, size));
+            m.p_load_32(PB, PA, OBJECT_COUNT_OFFSET);
             m.v_from_pointer(V0, PB);
             m.bind(done);
             m.v_store(V0, FP, slot_number(triple1));
@@ -135,16 +133,14 @@ emit_result ArmGenerator::emit_slot_forms() {
         // of the collector: no write barrier, as PUSHL and POPL have none)
         case Opcode::AGETOBJ_S:
             slot_element_or_throw(triple2, triple3, PA);
-            m.p_load(PA, PA, (int32_t) offsetof(sharp_object, node));
             m.v_to_pointer(PB, V1);
             m.p_add_scaled(PA, PA, PB, 3);
-            m.p_load(PA, PA, 0);
+            m.p_load(PA, PA, OBJECT_DATA_OFFSET);                  // element i: right behind the header
             m.p_store_object(PA, FP, slot_object(triple1));
             return emitted;
         case Opcode::GETOBJ_S:
             slot_object_or_throw(triple2, PA);
-            m.p_load(PA, PA, (int32_t) offsetof(sharp_object, node));
-            m.p_load(PA, PA, (int32_t) (triple3 * 8));
+            m.p_load(PA, PA, (int32_t) (OBJECT_DATA_OFFSET + triple3 * 8));
             m.p_store_object(PA, FP, slot_object(triple1));
             return emitted;
 
@@ -198,21 +194,19 @@ emit_result ArmGenerator::emit_slot_forms() {
         case Opcode::PUTOBJ_S: {    // (fp[a].obj).<reference field b> = fp[c].obj: movl, movn and popobj together
             slot_object_or_throw(triple1, PA);                              // PA = the owner
             m.p_store(PA, TASK, (int32_t) offsetof(fiber, ptrOwner));
-            m.p_load(PB, PA, (int32_t) offsetof(sharp_object, node));
-            m.p_add(PTR, PB, (int32_t) (triple2 * 8));
+            m.p_add(PTR, PA, (int32_t) (OBJECT_DATA_OFFSET + triple2 * 8));     // the field
             m.p_load(PA, FP, slot_object(triple3));                         // PA = the value
             m.p_store_object(PA, PTR, 0);
             // the write barrier, as POPOBJ (opcode/objects.cpp)
             int done = m.label();
             int remember = request_slow_path(slow_barrier, pc, done);
             m.p_jump_if_zero(PA, done);
-            m.p_load_32(PB, PA, (int32_t) offsetof(sharp_object, info));
-            m.p_jump_if_bits(PB, 0x30000000, true, done);       // the value is not young
+            m.p_load_32(PB, PA, OBJECT_COLLECTOR_OFFSET);
+            m.p_jump_if_bits(PB, OBJECT_GENERATION_BITS, true, done);       // the value is not young
             m.p_load(PA, TASK, (int32_t) offsetof(fiber, ptrOwner));
-            m.p_load_32(PB, PA, (int32_t) offsetof(sharp_object, info));
-            m.p_jump_if_bits(PB, 0x30000000, false, done);      // the owner is young
-            m.p_load_8(PB, PA, (int32_t) offsetof(sharp_object, remembered));
-            m.p_jump_if_zero(PB, remember);
+            m.p_load_32(PB, PA, OBJECT_COLLECTOR_OFFSET);
+            m.p_jump_if_bits(PB, OBJECT_GENERATION_BITS, false, done);      // the owner is young
+            m.p_jump_if_bits(PB, OBJECT_REMEMBERED_BIT, false, remember);   // not remembered yet (the same word)
             m.bind(done);
             return emitted;
         }

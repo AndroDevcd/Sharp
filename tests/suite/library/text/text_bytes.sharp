@@ -9,7 +9,7 @@ import ( std.testing, std.io )
  * edges: no characters, the very end, bytes above 127.
  */
 
-/** string.hash() as the library worked it out itself, a character at a time */
+/** string.hash_code() as the library worked it out itself, a character at a time */
 def hash_by_hand(text: string) : _int64 {
     characters : _int8[]? = text.data;
     hash_value : _int64 = 0;
@@ -37,179 +37,178 @@ def joined_pieces(parts: list<string>) : string {
     return "[" + io_strings.join(parts, "|") + "] " + parts.size();
 }
 
-def text_bytes_tests() {
-    tests("text_bytes") {
-        test("hash: the numbers are the ones they always were") {
-            expect(new string("").hash().value).named("no characters").should_be(0);
-            expect("a".hash().value).should_be(hash_by_hand("a"));
-            expect("hello world".hash().value).should_be(hash_by_hand("hello world"));
-            expect("The Quick Brown Fox 0123456789 !@#".hash().value).should_be(hash_by_hand("The Quick Brown Fox 0123456789 !@#"));
-            for(length : _int64 = 1; length < 400; length = length + 7) {
-                text := mixed_text(length, length * 31 + 7);
-                expect(text.hash().value).named("" + length + " mixed bytes").should_be(hash_by_hand(text));
-            }
-        };
+tests "suite.library.text.text_bytes" {
+    test "hash: the numbers are the ones they always were" {
+        expect(new string("").hash_code()).named("no characters").should_be(0);
+        expect("a".hash_code()).should_be(hash_by_hand("a"));
+        expect("hello world".hash_code()).should_be(hash_by_hand("hello world"));
+        expect("The Quick Brown Fox 0123456789 !@#".hash_code()).should_be(hash_by_hand("The Quick Brown Fox 0123456789 !@#"));
+        for(length : _int64 = 1; length < 400; length = length + 7) {
+            text := mixed_text(length, length * 31 + 7);
+            expect(text.hash_code()).named("" + length + " mixed bytes").should_be(hash_by_hand(text));
+        }
+    }
 
-        test("==") {
-            empty : string = "";
-            nothing : string? = null;
-            expect_true(empty == "");
-            expect_true(empty == nothing);
-            expect_true("abc" == "abc");
-            expect_false("abc" == "abd");
-            expect_false("abc" == "ab");
-            expect_false("abc" == "abcd");
-            expect_false("abc" == "");
-            expect_true("abc" != "abd");
-            long_a := mixed_text(5000, 3);
-            long_b := mixed_text(5000, 3);
-            expect_true(long_a == long_b);
-            long_b.replace(4999, 'x');
-            long_a.replace(4999, 'y');
-            expect_false(long_a == long_b);
-            expect_true(io_strings.equals(mixed_text(300, 9), mixed_text(300, 9)));
-            expect_false(io_strings.equals("abc", "abC"));
-            expect_true(io_strings.equals(empty, ""));
-        };
+    test "==" {
+        empty : string = "";
+        nothing : string? = null;
+        expect_true(empty == "");
+        expect_true(empty == nothing);
+        expect_true("abc" == "abc");
+        expect_false("abc" == "abd");
+        expect_false("abc" == "ab");
+        expect_false("abc" == "abcd");
+        expect_false("abc" == "");
+        expect_true("abc" != "abd");
+        long_a := mixed_text(5000, 3);
+        long_b := mixed_text(5000, 3);
+        expect_true(long_a == long_b);
+        long_b = long_b.with_char_at(4999, 'x');
+        long_a = long_a.with_char_at(4999, 'y');
+        expect_false(long_a == long_b);
+        expect_true(io_strings.equals(mixed_text(300, 9), mixed_text(300, 9)));
+        expect_false(io_strings.equals("abc", "abC"));
+        expect_true(io_strings.equals(empty, ""));
+    }
 
-        test("index_of") {
-            text : string = "alpha,beta,gamma";
-            expect(io_strings.index_of(text, 'a')).should_be(0);
-            expect(io_strings.index_of(text, ',')).should_be(5);
-            expect(io_strings.index_of(text, ',', 6)).should_be(10);
-            expect(io_strings.index_of(text, ',', 11)).should_be(0 - 1);
-            expect(io_strings.index_of(text, 'a', 15)).named("the last character").should_be(15);
-            expect(io_strings.index_of(text, 'a', 16)).named("from the end").should_be(0 - 1);
-            expect(io_strings.index_of(text, 'a', 900)).named("from beyond the end").should_be(0 - 1);
-            expect(io_strings.index_of(text, 'a', 0 - 5)).named("from before the start").should_be(0);
-            expect(io_strings.index_of(text, 'z')).should_be(0 - 1);
-            expect(io_strings.index_of("", 'a')).should_be(0 - 1);
-            expect(io_strings.index_of(text, 300)).named("a number that is no character").should_be(0 - 1);
-            expect(io_strings.last_index_of(text, ',')).should_be(10);
-            expect(io_strings.last_index_of(text, 'z')).should_be(0 - 1);
+    test "index_of" {
+        text : string = "alpha,beta,gamma";
+        expect(io_strings.index_of(text, 'a')).should_be(0);
+        expect(io_strings.index_of(text, ',')).should_be(5);
+        expect(io_strings.index_of(text, ',', 6)).should_be(10);
+        expect(io_strings.index_of(text, ',', 11)).should_be(0 - 1);
+        expect(io_strings.index_of(text, 'a', 15)).named("the last character").should_be(15);
+        expect(io_strings.index_of(text, 'a', 16)).named("from the end").should_be(0 - 1);
+        expect(io_strings.index_of(text, 'a', 900)).named("from beyond the end").should_be(0 - 1);
+        expect(io_strings.index_of(text, 'a', 0 - 5)).named("from before the start").should_be(0);
+        expect(io_strings.index_of(text, 'z')).should_be(0 - 1);
+        expect(io_strings.index_of("", 'a')).should_be(0 - 1);
+        expect(io_strings.index_of(text, 300)).named("a number that is no character").should_be(0 - 1);
+        expect(io_strings.last_index_of(text, ',')).should_be(10);
+        expect(io_strings.last_index_of(text, 'z')).should_be(0 - 1);
 
-            high := new _int8[3];
-            high[0] = 'a'; high[1] = 0 - 61; high[2] = 'b';
-            expect(io_strings.index_of(new string(high, 0, 3), 0 - 61)).named("a byte above 127").should_be(1);
-        };
+        high := new _int8[3];
+        high[0] = 'a'; high[1] = 0 - 61; high[2] = 'b';
+        expect(io_strings.index_of(new string(high, 0, 3), 0 - 61)).named("a byte above 127").should_be(1);
+    }
 
-        test("index_of_text, contains, find") {
-            text : string = "one two three two one";
-            expect(io_strings.index_of_text(text, "two", 0)).should_be(4);
-            expect(io_strings.index_of_text(text, "two", 5)).should_be(14);
-            expect(io_strings.index_of_text(text, "two", 15)).should_be(0 - 1);
-            expect(io_strings.index_of_text(text, "one", 1)).named("at the very end").should_be(18);
-            expect(io_strings.index_of_text(text, "one two three two one", 0)).named("the whole text").should_be(0);
-            expect(io_strings.index_of_text(text, "one two three two one!", 0)).named("longer than the text").should_be(0 - 1);
-            expect(io_strings.index_of_text(text, "", 7)).named("nothing is found where the search starts").should_be(7);
-            expect(io_strings.index_of_text(text, "", 21)).should_be(21);
-            expect(io_strings.index_of_text(text, "", 22)).should_be(0 - 1);
-            expect(io_strings.index_of_text("aaab", "aab", 0)).named("a start that looks right twice").should_be(1);
-            expect(io_strings.index_of_text("", "a", 0)).should_be(0 - 1);
-            expect_true(io_strings.contains(text, "three"));
-            expect_false(io_strings.contains(text, "four"));
-            expect_true(text.find("two one"));
-            expect_false(text.find("two  one"));
-            expect_true(text.find(""));
-        };
+    test "index_of_text, contains, find" {
+        text : string = "one two three two one";
+        expect(io_strings.index_of_text(text, "two", 0)).should_be(4);
+        expect(io_strings.index_of_text(text, "two", 5)).should_be(14);
+        expect(io_strings.index_of_text(text, "two", 15)).should_be(0 - 1);
+        expect(io_strings.index_of_text(text, "one", 1)).named("at the very end").should_be(18);
+        expect(io_strings.index_of_text(text, "one two three two one", 0)).named("the whole text").should_be(0);
+        expect(io_strings.index_of_text(text, "one two three two one!", 0)).named("longer than the text").should_be(0 - 1);
+        expect(io_strings.index_of_text(text, "", 7)).named("nothing is found where the search starts").should_be(7);
+        expect(io_strings.index_of_text(text, "", 21)).should_be(21);
+        expect(io_strings.index_of_text(text, "", 22)).should_be(0 - 1);
+        expect(io_strings.index_of_text("aaab", "aab", 0)).named("a start that looks right twice").should_be(1);
+        expect(io_strings.index_of_text("", "a", 0)).should_be(0 - 1);
+        expect_true(io_strings.contains(text, "three"));
+        expect_false(io_strings.contains(text, "four"));
+        expect_true(text.find("two one"));
+        expect_false(text.find("two  one"));
+        expect_true(text.find(""));
+    }
 
-        test("starts_with, ends_with") {
-            text : string = "notes.txt";
-            expect_true(text.starts_with("notes"));
-            expect_true(text.starts_with(""));
-            expect_true(text.starts_with("notes.txt"));
-            expect_false(text.starts_with("notes.txt.bak"));
-            expect_false(text.starts_with("Notes"));
-            expect_true(text.ends_with(".txt"));
-            expect_true(text.ends_with("notes.txt"));
-            expect_false(text.ends_with(".tx"));
-            expect_false(text.ends_with("my notes.txt"));
-            expect_true(io_strings.starts_with(text, "no"));
-            expect_true(io_strings.ends_with(text, "xt"));
-            expect_false(io_strings.ends_with(text, "xT"));
-        };
+    test "starts_with, ends_with" {
+        text : string = "notes.txt";
+        expect_true(text.starts_with("notes"));
+        expect_true(text.starts_with(""));
+        expect_true(text.starts_with("notes.txt"));
+        expect_false(text.starts_with("notes.txt.bak"));
+        expect_false(text.starts_with("Notes"));
+        expect_true(text.ends_with(".txt"));
+        expect_true(text.ends_with("notes.txt"));
+        expect_false(text.ends_with(".tx"));
+        expect_false(text.ends_with("my notes.txt"));
+        expect_true(io_strings.starts_with(text, "no"));
+        expect_true(io_strings.ends_with(text, "xt"));
+        expect_false(io_strings.ends_with(text, "xT"));
+    }
 
-        test("to_upper, to_lower") {
-            expect(io_strings.to_upper("Hello, World 123 [a-z]")).should_be("HELLO, WORLD 123 [A-Z]");
-            expect(io_strings.to_lower("Hello, World 123 [A-Z]")).should_be("hello, world 123 [a-z]");
-            expect("MiXed @ `{".to_lower()).named("the characters next to the letters stay").should_be("mixed @ `{");
-            expect(io_strings.to_upper("@`{[")).should_be("@`{[");
-            expect(io_strings.to_upper("").size()).should_be(0);
-            expect(new string("").to_lower().size()).should_be(0);
-            original : string = "Keep Me";
-            io_strings.to_upper(original);
-            expect(original).named("the text itself is not changed").should_be("Keep Me");
-        };
+    test "to_upper, to_lower" {
+        expect(io_strings.to_upper("Hello, World 123 [a-z]")).should_be("HELLO, WORLD 123 [A-Z]");
+        expect(io_strings.to_lower("Hello, World 123 [A-Z]")).should_be("hello, world 123 [a-z]");
+        expect("MiXed @ `{".to_lower()).named("the characters next to the letters stay").should_be("mixed @ `{");
+        expect(io_strings.to_upper("@`{[")).should_be("@`{[");
+        expect(io_strings.to_upper("").size()).should_be(0);
+        expect(new string("").to_lower().size()).should_be(0);
+        original : string = "Keep Me";
+        io_strings.to_upper(original);
+        expect(original).named("the text itself is not changed").should_be("Keep Me");
+    }
 
-        test("split") {
-            expect(joined_pieces(io_strings.split("a,b,c", ','))).should_be("[a|b|c] 3");
-            expect(joined_pieces(io_strings.split("a,,b", ','))).named("an empty piece is kept").should_be("[a||b] 3");
-            expect(joined_pieces(io_strings.split(",a,", ','))).should_be("[|a|] 3");
-            expect(joined_pieces(io_strings.split("", ','))).named("no characters: one empty piece").should_be("[] 1");
-            expect(joined_pieces(io_strings.split("abc", ','))).should_be("[abc] 1");
-            expect(joined_pieces(io_strings.split(",", ','))).should_be("[|] 2");
-            pieces := io_strings.split("x;y", ';');
-            pieces.add("z");
-            expect(joined_pieces(pieces)).named("the list can grow").should_be("[x|y|z] 3");
-        };
+    test "split" {
+        expect(joined_pieces(io_strings.split("a,b,c", ','))).should_be("[a|b|c] 3");
+        expect(joined_pieces(io_strings.split("a,,b", ','))).named("an empty piece is kept").should_be("[a||b] 3");
+        expect(joined_pieces(io_strings.split(",a,", ','))).should_be("[|a|] 3");
+        expect(joined_pieces(io_strings.split("", ','))).named("no characters: one empty piece").should_be("[] 1");
+        expect(joined_pieces(io_strings.split("abc", ','))).should_be("[abc] 1");
+        expect(joined_pieces(io_strings.split(",", ','))).should_be("[|] 2");
+        pieces := io_strings.split("x;y", ';');
+        pieces.add("z");
+        expect(joined_pieces(pieces)).named("the list can grow").should_be("[x|y|z] 3");
+    }
 
-        test("split_lines") {
-            expect(joined_pieces(io_strings.split_lines("a\nb\n"))).should_be("[a|b] 2");
-            expect(joined_pieces(io_strings.split_lines("a\nb"))).should_be("[a|b] 2");
-            expect(joined_pieces(io_strings.split_lines("a\r\nb\rc\n"))).should_be("[a|b|c] 3");
-            expect(joined_pieces(io_strings.split_lines("a\n\nb"))).named("an empty line").should_be("[a||b] 3");
-            expect(joined_pieces(io_strings.split_lines("\n"))).should_be("[] 1");
-            expect(joined_pieces(io_strings.split_lines("\r\n\r\n"))).should_be("[|] 2");
-            expect(joined_pieces(io_strings.split_lines("a\r"))).should_be("[a] 1");
-            expect(io_strings.split_lines("").size()).named("no characters: no lines").should_be(0);
-            none := io_strings.split_lines("");
-            none.add("first");
-            expect(joined_pieces(none)).should_be("[first] 1");
-        };
+    test "split_lines" {
+        expect(joined_pieces(io_strings.split_lines("a\nb\n"))).should_be("[a|b] 2");
+        expect(joined_pieces(io_strings.split_lines("a\nb"))).should_be("[a|b] 2");
+        expect(joined_pieces(io_strings.split_lines("a\r\nb\rc\n"))).should_be("[a|b|c] 3");
+        expect(joined_pieces(io_strings.split_lines("a\n\nb"))).named("an empty line").should_be("[a||b] 3");
+        expect(joined_pieces(io_strings.split_lines("\n"))).should_be("[] 1");
+        expect(joined_pieces(io_strings.split_lines("\r\n\r\n"))).should_be("[|] 2");
+        expect(joined_pieces(io_strings.split_lines("a\r"))).should_be("[a] 1");
+        expect(io_strings.split_lines("").size()).named("no characters: no lines").should_be(0);
+        none := io_strings.split_lines("");
+        none.add("first");
+        expect(joined_pieces(none)).should_be("[first] 1");
+    }
 
-        test("many lines: every one comes back") {
-            text := new string_builder();
-            for(i : _int64 = 0; i < 20000; i++) { text.append("line ").append("" + i).append("\n"); }
-            lines := io_strings.split_lines(text.build());
-            expect(lines.size()).should_be(20000);
-            expect(lines.at(0)).should_be("line 0");
-            expect(lines.at(12345)).should_be("line 12345");
-            expect(lines.at(19999)).should_be("line 19999");
-        };
+    test "many lines: every one comes back" {
+        text := new string_builder();
+        for(i : _int64 = 0; i < 20000; i++) { text.append("line ").append("" + i).append("\n"); }
+        lines := io_strings.split_lines(text.build());
+        expect(lines.size()).should_be(20000);
+        expect(lines.at(0)).should_be("line 0");
+        expect(lines.at(12345)).should_be("line 12345");
+        expect(lines.at(19999)).should_be("line 19999");
+    }
 
-        test("trim, replace, compare still give what they gave") {
-            expect(io_strings.trim("  \t text here \r\n")).should_be("text here");
-            expect(io_strings.trim("   ").size()).should_be(0);
-            expect(io_strings.replace_char("a-b-c", '-', '+')).should_be("a+b+c");
-            expect(io_strings.replace_text("one two one", "one", "1")).should_be("1 two 1");
-            expect(io_strings.compare("abc", "abd")).should_be(0 - 1);
-            expect(io_strings.compare("abc", "ab")).should_be(1);
-            expect(io_strings.compare("abc", "abc")).should_be(0);
-            expect_true(io_strings.equals_ignore_case("Hello", "hELLO"));
-            expect_true(io_strings.is_int("-42"));
-            expect_false(io_strings.is_int("4 2"));
-            expect_true(io_strings.is_number("2.5E-3"));
-            expect_false(io_strings.is_number("1e"));
-            expect(io_strings.slice("word12345", 1, 5)).should_be("ord1");
-            expect(io_strings.slice("word", 2, 99)).should_be("rd");
-        };
+    test "trim, replace, compare still give what they gave" {
+        expect(io_strings.trim("  \t text here \r\n")).should_be("text here");
+        expect(io_strings.trim("   ").size()).should_be(0);
+        expect(io_strings.replace_char("a-b-c", '-', '+')).should_be("a+b+c");
+        expect(io_strings.replace_text("one two one", "one", "1")).should_be("1 two 1");
+        expect(io_strings.compare("abc", "abd")).should_be(0 - 1);
+        expect(io_strings.compare("abc", "ab")).should_be(1);
+        expect(io_strings.compare("abc", "abc")).should_be(0);
+        expect_true(io_strings.equals_ignore_case("Hello", "hELLO"));
+        expect_true(io_strings.is_int("-42"));
+        expect_false(io_strings.is_int("4 2"));
+        expect_true(io_strings.is_number("2.5E-3"));
+        expect_false(io_strings.is_number("1e"));
+        expect(io_strings.slice("word12345", 1, 5)).should_be("ord1");
+        expect(io_strings.slice("word", 2, 99)).should_be("rd");
+    }
 
-        test("a list that grows again and again gives its memory back") {
-            // (every growth of an array of objects was counted wrong: a few hundred lists of this
-            //  size ended in out_of_memory_exception with next to nothing alive)
-            word : string = "word";
-            total : _int64 = 0;
-            for(round : _int64 = 0; round < 200; round++) {
-                made := new list<string>();
-                for(i : _int64 = 0; i < 60000; i++) { made.add(word); }
-                total = total + made.size();
-            }
-            expect(total).should_be(12000000);
+    test "a list that grows again and again gives its memory back" {
+        // (every growth of an array of objects was counted wrong: a few hundred lists of this
+        //  size ended in out_of_memory_exception with next to nothing alive)
+        word : string = "word";
+        total : _int64 = 0;
+        for(round : _int64 = 0; round < 200; round++) {
+            made := new list<string>();
+            for(i : _int64 = 0; i < 60000; i++) { made.add(word); }
+            total = total + made.size();
+        }
+        expect(total).should_be(12000000);
 
-            // one large array made longer a thousand times: 7 GB went missing in the count this way
-            large := new string[1000000];
-            for(round : _int64 = 1; round <= 1000; round++) { realloc(large, 1000000 + round); }
-            expect(sizeof(large)).should_be(1001000);
-        };
-    };
+        // one large array made longer again and again (each time a new one, the old one garbage):
+        // 7 GB went missing in the count when this grew the array in place
+        large := new string[1000000];
+        for(round : _int64 = 1; round <= 200; round++) { large = resized(large, 1000000 + round) as string[]; }
+        expect(sizeof(large)).should_be(1000200);
+    }
 }

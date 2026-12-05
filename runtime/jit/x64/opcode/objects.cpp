@@ -32,18 +32,16 @@ emit_result X64Generator::emit_objects() {
         case Opcode::MOVG:      // ptr = vm.staticHeap + a
             a.mov(PTR, (uint64_t)(vm.staticHeap + single));
             return emitted;
-        case Opcode::MOVN:      // ptr = ptr->o->node + b
+        case Opcode::MOVN:      // ptr = ptr->o->slot_address(b)
             load_object_or_throw();
             a.mov(fiber_field(offsetof(fiber, ptrOwner)), rax);
-            a.mov(rax, x86::qword_ptr(rax, offsetof(sharp_object, node)));
-            a.lea(PTR, x86::qword_ptr(rax, (int32_t)(raw * 8)));
+            a.lea(PTR, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + raw * 8)));     // slot b: right behind the header
             return emitted;
-        case Opcode::MOVND:     // ptr = ptr->o->node + regs[a]
+        case Opcode::MOVND:     // ptr = ptr->o->slot_address(regs[a])
             load_object_or_throw();
             a.mov(fiber_field(offsetof(fiber, ptrOwner)), rax);
-            a.mov(rax, x86::qword_ptr(rax, offsetof(sharp_object, node)));
             load_vm_register(rcx, single);
-            a.lea(PTR, x86::qword_ptr(rax, rcx, 3));
+            a.lea(PTR, x86::qword_ptr(rax, rcx, 3, OBJECT_DATA_OFFSET));
             return emitted;
         case Opcode::POPOBJ_2:  // ptr = &pop_stack_object
             a.lea(PTR, stack_object());
@@ -92,15 +90,15 @@ emit_result X64Generator::emit_objects() {
             Label remember = request_slow_path(slow_barrier, pc, done);
             a.test(rax, rax);
             a.jz(done);
-            a.test(x86::dword_ptr(rax, offsetof(sharp_object, info)), 0x30000000);
+            a.test(x86::dword_ptr(rax, OBJECT_COLLECTOR_OFFSET), OBJECT_GENERATION_BITS);
             a.jnz(done);                                // the value is not young
             a.mov(rcx, fiber_field(offsetof(fiber, ptrOwner)));
             a.test(rcx, rcx);
             a.jz(done);
-            a.test(x86::dword_ptr(rcx, offsetof(sharp_object, info)), 0x30000000);
+            a.test(x86::dword_ptr(rcx, OBJECT_COLLECTOR_OFFSET), OBJECT_GENERATION_BITS);
             a.jz(done);                                 // the owner is young
-            a.cmp(x86::byte_ptr(rcx, offsetof(sharp_object, remembered)), 0);
-            a.je(remember);
+            a.test(x86::dword_ptr(rcx, OBJECT_COLLECTOR_OFFSET), OBJECT_REMEMBERED_BIT);
+            a.jz(remember);                             // not remembered yet
             a.bind(done);
             return emitted;
         }
@@ -135,7 +133,7 @@ emit_result X64Generator::emit_objects() {
             a.mov(rcx, x86::qword_ptr(PTR));
             a.test(rcx, rcx);
             a.jz(done);
-            a.mov(x86::eax, x86::dword_ptr(rcx, offsetof(sharp_object, size)));
+            a.mov(x86::eax, x86::dword_ptr(rcx, OBJECT_COUNT_OFFSET));
             a.bind(done);
             store_vm_register(single, rax);
             return emitted;
@@ -143,7 +141,7 @@ emit_result X64Generator::emit_objects() {
         case Opcode::CHECKLEN:  // 0 <= regs[a] < size, or a bounds exception
             load_object_or_throw();
             load_vm_register(rcx, single);
-            a.mov(x86::edx, x86::dword_ptr(rax, offsetof(sharp_object, size)));
+            a.mov(x86::edx, x86::dword_ptr(rax, OBJECT_COUNT_OFFSET));
             a.cmp(rcx, rdx);                    // unsigned: a negative index is a huge one
             a.jae(request_slow_path(slow_bounds, pc));
             return emitted;

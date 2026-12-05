@@ -22,7 +22,7 @@
 // REGISTERS"): with `i` in r8 and `total` in xmm2,
 //
 //      dadd_s total, total, x      addsd xmm2, [fp + x*16]
-//                                  movsd [fp + total*16], xmm2     ; memory is kept right, always
+//                                  ; (memory is written when the homes are written back)
 //
 // Every operand is taken through slot_in_register / slot_operand / store_slot and their decimal
 // twins, which know about the homes.
@@ -118,7 +118,7 @@ void X64Generator::slot_object_or_throw(Int slot) {
 void X64Generator::slot_element_or_throw(Int array, Int index) {
     slot_object_or_throw(array);
     a.emit(x86::Inst::kIdMov, rcx, slot_operand(index));
-    a.mov(x86::edx, x86::dword_ptr(rax, offsetof(sharp_object, size)));
+    a.mov(x86::edx, x86::dword_ptr(rax, OBJECT_COUNT_OFFSET));
     a.cmp(rcx, rdx);                    // unsigned: a negative index is a huge one
     a.jae(request_slow_path(slow_bounds, pc));
     slowPaths.back().objectSlot = array;
@@ -181,7 +181,7 @@ emit_result X64Generator::emit_slot_forms() {
                 x86::Xmm from = slot_in_decimal_register(triple2, xmm0);
                 if(from.id() != xmm0.id()) a.movaps(xmm0, from);
                 a.xorps(xmm1, xmm1);
-                save_vm_registers();
+                enter_memory_mode();   // [HOMES-OWN]
                 a.mov(rax, bits_of((double)triple3));
                 a.movq(x86::xmm2, rax);
                 call_runtime(reinterpret_cast<void*>(jit_rt_math));
@@ -206,7 +206,7 @@ emit_result X64Generator::emit_slot_forms() {
             a.cvttsd2si(rax, xmm0);
             a.cmp(rax, 1);                          // only 0x8000000000000000 - 1 overflows: the CPU's "cannot convert"
             a.jno(done);
-            save_vm_registers();
+            enter_memory_mode();   // [HOMES-OWN]
             call_runtime(reinterpret_cast<void*>(jit_rt_decimal_to_integer));
             load_vm_registers();
             a.bind(done);
@@ -230,8 +230,9 @@ emit_result X64Generator::emit_slot_forms() {
         case Opcode::ALOAD8_S: case Opcode::ALOADU8_S: case Opcode::ALOAD16_S: case Opcode::ALOADU16_S:
         case Opcode::ALOAD32_S: case Opcode::ALOADU32_S: case Opcode::ALOAD64_S:
         {
+            if(tracking != 0) { tracked_element_read(); return emitted; }      // [REG-TRACK] tracked_slot_forms.cpp
             slot_element_or_throw(triple2, triple3);
-            a.mov(rdx, x86::qword_ptr(rax, offsetof(sharp_object, data)));
+            a.lea(rdx, x86::qword_ptr(rax, OBJECT_DATA_OFFSET));    // the elements: right behind the header
             if(op == Opcode::ALOAD64_S && decimal_home(triple1) >= 0) {
                 // an element of a decimal array, straight into the slot's decimal home
                 x86::Xmm home = decimal_home_register(decimal_home(triple1));
@@ -253,8 +254,9 @@ emit_result X64Generator::emit_slot_forms() {
             return emitted;
         }
         case Opcode::ASTORE8_S: case Opcode::ASTORE16_S: case Opcode::ASTORE32_S: case Opcode::ASTORE64_S:
+            if(tracking != 0) { tracked_element_write(); return emitted; }     // [REG-TRACK]
             slot_element_or_throw(triple1, triple2);
-            a.mov(rdx, x86::qword_ptr(rax, offsetof(sharp_object, data)));
+            a.lea(rdx, x86::qword_ptr(rax, OBJECT_DATA_OFFSET));    // the elements: right behind the header
             if(op == Opcode::ASTORE64_S && decimal_home(triple3) >= 0) {
                 // a decimal that is at home in a register: from there, straight into the array
                 a.movsd(x86::qword_ptr(rdx, rcx, 3), decimal_home_register(decimal_home(triple3)));
@@ -273,25 +275,24 @@ emit_result X64Generator::emit_slot_forms() {
 
         // ---- number fields
         case Opcode::GETF_S:    // fp[a] = (fp[b].obj).<field c>
+            if(tracking != 0) { tracked_field_read(); return emitted; }        // [REG-TRACK]
             slot_object_or_throw(triple2);
-            a.mov(rcx, x86::qword_ptr(rax, offsetof(sharp_object, node)));
             if(decimal_home(triple1) >= 0) {        // a decimal field, straight into the slot's decimal home
                 x86::Xmm home = decimal_home_register(decimal_home(triple1));
-                a.movsd(home, x86::qword_ptr(rcx, (int32_t)(triple3 * 8)));
+                a.movsd(home, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + triple3 * 8)));
                 store_slot_decimal(triple1, home);
                 return emitted;
             }
             {
                 x86::Gp result = whole_result_register(triple1);
-                a.mov(result, x86::qword_ptr(rcx, (int32_t)(triple3 * 8)));
+                a.mov(result, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + triple3 * 8)));
                 store_slot(triple1, result);
             }
             return emitted;
         case Opcode::PUTF_S:    // (fp[a].obj).<field b> = fp[c]
+            if(tracking != 0) { tracked_field_write(); return emitted; }       // [REG-TRACK]
             slot_object_or_throw(triple1);
-            a.mov(rcx, x86::qword_ptr(rax, offsetof(sharp_object, node)));
-            a.mov(rdx, local_number(triple3));
-            a.mov(x86::qword_ptr(rcx, (int32_t)(triple2 * 8)), rdx);
+            a.mov(x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + triple2 * 8)), slot_in_register(triple3, rdx));   // [HOMES-OWN] from the home: memory may be behind
             return emitted;
         case Opcode::SIZEOF_S: {    // fp[a] = the length of fp[b].obj, 0 for null
             Label done = a.newLabel();
@@ -299,7 +300,7 @@ emit_result X64Generator::emit_slot_forms() {
             a.xor_(x86::eax, x86::eax);
             a.test(rcx, rcx);
             a.jz(done);
-            a.mov(x86::eax, x86::dword_ptr(rcx, offsetof(sharp_object, size)));
+            a.mov(x86::eax, x86::dword_ptr(rcx, OBJECT_COUNT_OFFSET));
             a.bind(done);
             store_slot(triple1, rax);
             return emitted;
@@ -308,15 +309,15 @@ emit_result X64Generator::emit_slot_forms() {
         // ---- references out of an array and out of an object, into a slot (a stack slot is a root
         // of the collector: storing into it needs no write barrier, as PUSHL and POPL do not)
         case Opcode::AGETOBJ_S:
+            if(tracking != 0) { tracked_element_read(); return emitted; }      // [REG-TRACK]
             slot_element_or_throw(triple2, triple3);
-            a.mov(rdx, x86::qword_ptr(rax, offsetof(sharp_object, node)));
-            a.mov(rax, x86::qword_ptr(rdx, rcx, 3));
+            a.mov(rax, x86::qword_ptr(rax, rcx, 3, OBJECT_DATA_OFFSET));
             a.mov(local_object(triple1), rax);
             return emitted;
         case Opcode::GETOBJ_S:
+            if(tracking != 0) { tracked_reference_field_read(); return emitted; }   // [REG-TRACK]
             slot_object_or_throw(triple2);
-            a.mov(rcx, x86::qword_ptr(rax, offsetof(sharp_object, node)));
-            a.mov(rdx, x86::qword_ptr(rcx, (int32_t)(triple3 * 8)));
+            a.mov(rdx, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + triple3 * 8)));
             a.mov(local_object(triple1), rdx);
             return emitted;
 
@@ -324,8 +325,10 @@ emit_result X64Generator::emit_slot_forms() {
         // ---- jump on a slot: if(fp[a] != 0) / if(fp[a] == 0) goto <second word>
         case Opcode::JNZ_S: case Opcode::JZ_S: {
             if(!before_conditional_jump(raw)) return cannot_compile;
-            int home = whole_home(single);
-            if(home >= 0) a.test(whole_home_register(home), whole_home_register(home));
+            if(whole_home(single) >= 0 || decimal_home(single) >= 0) {
+                x86::Gp value = slot_in_register(single, rax);   // [HOMES-OWN] (a decimal home too: memory may be behind)
+                a.test(value, value);
+            }
             else a.cmp(local_number(single), 0);
             if(op == Opcode::JNZ_S) a.jne(labels[raw]); else a.je(labels[raw]);
             return emitted;
@@ -349,20 +352,41 @@ emit_result X64Generator::emit_slot_forms() {
             store_slot(triple1, rax);
             return emitted;
 
-        // ---- fp[a] = fp[b] cut to a narrower whole number (read from memory, which is always right:
-        // the low bytes come first on this processor)
-        case Opcode::MOV8_S:   a.movsx(rax, x86::byte_ptr(FP, (int32_t)(triple2 * 16)));  store_slot(triple1, rax); return emitted;
-        case Opcode::MOV16_S:  a.movsx(rax, x86::word_ptr(FP, (int32_t)(triple2 * 16)));  store_slot(triple1, rax); return emitted;
-        case Opcode::MOV32_S:  a.movsxd(rax, x86::dword_ptr(FP, (int32_t)(triple2 * 16))); store_slot(triple1, rax); return emitted;
-        case Opcode::MOVU8_S:  a.movzx(x86::eax, x86::byte_ptr(FP, (int32_t)(triple2 * 16))); store_slot(triple1, rax); return emitted;
-        case Opcode::MOVU16_S: a.movzx(x86::eax, x86::word_ptr(FP, (int32_t)(triple2 * 16))); store_slot(triple1, rax); return emitted;
-        case Opcode::MOVU32_S: a.mov(x86::eax, x86::dword_ptr(FP, (int32_t)(triple2 * 16)));  store_slot(triple1, rax); return emitted;
+        // ---- [HOMES-OWN] fp[a] = fp[b] cut to a narrower whole number: from the slot's home when it has one,
+        // else from memory (the low bytes come first on this processor)
+        case Opcode::MOV8_S: case Opcode::MOV16_S: case Opcode::MOV32_S:
+        case Opcode::MOVU8_S: case Opcode::MOVU16_S: case Opcode::MOVU32_S: {
+            if(whole_home(triple2) >= 0 || decimal_home(triple2) >= 0) {
+                x86::Gp from = slot_in_register(triple2, rax);
+                switch(op) {
+                    case Opcode::MOV8_S:   a.movsx(rax, from.r8()); break;
+                    case Opcode::MOV16_S:  a.movsx(rax, from.r16()); break;
+                    case Opcode::MOV32_S:  a.movsxd(rax, from.r32()); break;
+                    case Opcode::MOVU8_S:  a.movzx(x86::eax, from.r8()); break;
+                    case Opcode::MOVU16_S: a.movzx(x86::eax, from.r16()); break;
+                    default:               a.mov(x86::eax, from.r32()); break;
+                }
+            } else {
+                const int32_t at = (int32_t)(triple2 * 16);
+                switch(op) {
+                    case Opcode::MOV8_S:   a.movsx(rax, x86::byte_ptr(FP, at)); break;
+                    case Opcode::MOV16_S:  a.movsx(rax, x86::word_ptr(FP, at)); break;
+                    case Opcode::MOV32_S:  a.movsxd(rax, x86::dword_ptr(FP, at)); break;
+                    case Opcode::MOVU8_S:  a.movzx(x86::eax, x86::byte_ptr(FP, at)); break;
+                    case Opcode::MOVU16_S: a.movzx(x86::eax, x86::word_ptr(FP, at)); break;
+                    default:               a.mov(x86::eax, x86::dword_ptr(FP, at)); break;
+                }
+            }
+            store_slot(triple1, rax);
+            return emitted;
+        }
 
         // ---- what a function hands back: into fp[0], where its caller finds it
         case Opcode::RETURNVAL_S:
             store_slot(0, slot_in_register(single, rax));
             return emitted;
         case Opcode::RETURNOBJ_S:
+            if(tracking != 0) { tracked_object_copy(0, single); return emitted; }        // [REG-TRACK]
             a.mov(rax, local_object(single));
             a.mov(local_object(0), rax);
             return emitted;
@@ -374,7 +398,7 @@ emit_result X64Generator::emit_slot_forms() {
                 x86::Gp at = whole_home_register(home);
                 if(op == Opcode::IADD_S) a.add(at, Imm(raw)); else if(op == Opcode::ISUB_S) a.sub(at, Imm(raw));
                 else a.imul(at, at, Imm(raw));
-                a.mov(local_number(triple1), at);
+                write_through(triple1, at);   // [HOMES-OWN]
                 return emitted;
             }
             if(op == Opcode::IMUL_S) a.emit(x86::Inst::kIdImul, rax, slot_operand(triple2), Imm(raw));
@@ -392,8 +416,7 @@ emit_result X64Generator::emit_slot_forms() {
         case Opcode::PUTOBJ_S: {
             slot_object_or_throw(triple1);                                  // rax = the owner
             a.mov(fiber_field(offsetof(fiber, ptrOwner)), rax);
-            a.mov(rcx, x86::qword_ptr(rax, offsetof(sharp_object, node)));
-            a.lea(PTR, x86::qword_ptr(rcx, (int32_t)(triple2 * 8)));
+            a.lea(PTR, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + triple2 * 8)));     // the field
             a.mov(rdx, local_object(triple3));
             a.mov(x86::qword_ptr(PTR), rdx);
             // write_barrier(owner, value): only a YOUNG value stored into an OLD object that is not
@@ -402,16 +425,17 @@ emit_result X64Generator::emit_slot_forms() {
             Label remember = request_slow_path(slow_barrier, pc, done);
             a.test(rdx, rdx);
             a.jz(done);
-            a.test(x86::dword_ptr(rdx, offsetof(sharp_object, info)), 0x30000000);
+            a.test(x86::dword_ptr(rdx, OBJECT_COLLECTOR_OFFSET), OBJECT_GENERATION_BITS);
             a.jnz(done);                                // the value is not young
-            a.test(x86::dword_ptr(rax, offsetof(sharp_object, info)), 0x30000000);
+            a.test(x86::dword_ptr(rax, OBJECT_COLLECTOR_OFFSET), OBJECT_GENERATION_BITS);
             a.jz(done);                                 // the owner is young
-            a.cmp(x86::byte_ptr(rax, offsetof(sharp_object, remembered)), 0);
-            a.je(remember);
+            a.test(x86::dword_ptr(rax, OBJECT_COLLECTOR_OFFSET), OBJECT_REMEMBERED_BIT);
+            a.jz(remember);                             // not remembered yet
             a.bind(done);
             return emitted;
         }
         case Opcode::MOVOBJ_S:      // fp[a].obj = fp[b].obj
+            if(tracking != 0) { tracked_object_copy(triple1, triple2); return emitted; }   // [REG-TRACK]
             a.mov(rax, local_object(triple2));
             a.mov(local_object(triple1), rax);
             return emitted;
@@ -425,7 +449,7 @@ emit_result X64Generator::emit_slot_forms() {
             int home = whole_home(triple1);
             if(home >= 0 && triple1 == triple2) {
                 a.emit(inst, whole_home_register(home), constant);
-                a.mov(local_number(triple1), whole_home_register(home));
+                write_through(triple1, whole_home_register(home));   // [HOMES-OWN]
                 return emitted;
             }
             a.emit(x86::Inst::kIdMov, rax, slot_operand(triple2));

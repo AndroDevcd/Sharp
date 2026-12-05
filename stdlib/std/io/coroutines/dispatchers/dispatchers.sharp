@@ -32,7 +32,7 @@ class dispatchers {
     private static pool : pool_dispatcher?;
     private static loose : unconfined_dispatcher?;
     private static timer_thread : thread_dispatcher?;
-    private static wanted_parallelism : decimal = 0;
+    private static wanted_parallelism : _int64 = 0;
     private static io_pool : pool_dispatcher?;
 
     /**
@@ -61,7 +61,7 @@ class dispatchers {
      * first coroutine is started on the pool, afterwards it has no effect.
      * @return true when the value was taken
      */
-    static def set_parallelism(threads: decimal) : bool {
+    static def set_parallelism(threads: _int64) : bool {
         if(threads < 1) {
             return false;
         }
@@ -161,7 +161,7 @@ class dispatchers {
             // created outside the lock (starting a thread takes a while); if two
             // fibers race here the thread that lost is closed again
             created := new thread_dispatcher("coroutine-timers");
-            surplus : decimal = 0;
+            surplus : _int64 = 0;
             lock(guard) {
                 if(timer_thread == null) {
                     timer_thread = created;

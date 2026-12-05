@@ -52,6 +52,18 @@ stable class num {
         return whole(value + 0.5);
     }
 
+    /** whole(value) as a plain whole number, for an index or a count: which cell a point is over (3.7 -> 3, -3.2 -> -4) */
+    static def whole_int(value: decimal) : _int64 {
+        cut : _int64 = value;               // drops the part after the point: toward 0
+        if(cut > value) { cut = cut - 1; }  // a negative number was cut upward: step back down
+        return cut;
+    }
+
+    /** nearest(value) as a plain whole number */
+    static def nearest_int(value: decimal) : _int64 {
+        return whole_int(value + 0.5);
+    }
+
     /** is this room limited at all? (see UNBOUNDED) */
     static def is_bounded(room: decimal) : _int64 {
         if(room < UNBOUNDED / 2) { return 1; }

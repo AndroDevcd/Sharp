@@ -32,304 +32,302 @@ def listen_once(args: object[]) : int {
     return 0;
 }
 
-def sockets_tests() {
-    tests("sockets") {
-        // ---------------------------------------------------------------- connections
-        tests("tcp") {
-            net : mock_network_hal;
-            radio : mock_tcp_server;
-            before_each {
-                net = test_network();
-                radio = net.tcp("192.168.4.1", 9000);
-                radio.on_connect { it.respond.text("READY\n"); };
-                radio.on_line { it.respond.text("OK " + it.request.text() + "\n"); };
-            };
+tests "suite.library.testing.sockets" {
+    // ---------------------------------------------------------------- connections
+    tests "tcp" {
+        net : mock_network_hal;
+        radio : mock_tcp_server;
+        before_each {
+            net = test_network();
+            radio = net.tcp("192.168.4.1", 9000);
+            radio.on_connect { it.respond.text("READY\n"); };
+            radio.on_line { it.respond.text("OK " + it.request.text() + "\n"); };
+        }
 
-            test("the program's own code talks to the pretend server") {
-                expect(ask_radio("ARM")).should_be("READY/OK ARM");
+        test "the program's own code talks to the pretend server" {
+            expect(ask_radio("ARM")).should_be("READY/OK ARM");
+        }
+        test "what the program sent: the bytes, the text, the lines" {
+            ask_radio("ARM");
+            expect(radio.received_text()).should_be("ARM\r\n");
+            expect(sizeof(radio.received())).should_be(5);
+            expect(radio.received_lines().size()).should_be(1);
+            expect(radio.received_lines().at(0)).should_be("ARM");
+        }
+        test "a line sent in two writes is one line" {
+            link := tcp_socket.connect("192.168.4.1", 9000);
+            link.read_line();
+            link.write_text("DIS");
+            link.write_text("ARM\nNEXT\n");
+            expect(link.read_line()!!).should_be("OK DISARM");
+            expect(link.read_line()!!).should_be("OK NEXT");
+        }
+        test "on_data: each write, as its bytes" {
+            sizes := new list<string>();
+            radio.on_data { sizes.add("" + it.request.size()); };
+            link := tcp_socket.connect("192.168.4.1", 9000);
+            link.write_text("abc");
+            link.write_text("de");
+            expect(sizes.size()).should_be(2);
+            expect(sizes.at(0)).should_be("3");
+            expect(sizes.at(1)).should_be("2");
+        }
+        test "bytes back, read exactly" {
+            radio.on_line {
+                raw := new _int8[3];
+                raw[0] = 1; raw[1] = 2; raw[2] = 3;
+                it.respond.bytes(raw);
             };
-            test("what the program sent: the bytes, the text, the lines") {
-                ask_radio("ARM");
-                expect(radio.received_text()).should_be("ARM\r\n");
-                expect(sizeof(radio.received())).should_be(5);
-                expect(radio.received_lines().size()).should_be(1);
-                expect(radio.received_lines().at(0)).should_be("ARM");
-            };
-            test("a line sent in two writes is one line") {
-                link := tcp_socket.connect("192.168.4.1", 9000);
-                link.read_line();
-                link.write_text("DIS");
-                link.write_text("ARM\nNEXT\n");
-                expect(link.read_line()!!).should_be("OK DISARM");
-                expect(link.read_line()!!).should_be("OK NEXT");
-            };
-            test("on_data: each write, as its bytes") {
-                sizes := new list<string>();
-                radio.on_data { sizes.add("" + it.request.size()); };
-                link := tcp_socket.connect("192.168.4.1", 9000);
-                link.write_text("abc");
-                link.write_text("de");
-                expect(sizes.size()).should_be(2);
-                expect(sizes.at(0)).should_be("3");
-                expect(sizes.at(1)).should_be("2");
-            };
-            test("bytes back, read exactly") {
-                radio.on_line {
-                    raw := new _int8[3];
-                    raw[0] = 1; raw[1] = 2; raw[2] = 3;
-                    it.respond.bytes(raw);
-                };
-                link := tcp_socket.connect("192.168.4.1", 9000);
-                link.read_line();
-                link.write_text("GET\n");
-                got := link.read_exactly(3);
-                expect(got[0] + got[1] + got[2]).should_be(6);
-            };
-            test("the server speaks unasked") {
-                link := tcp_socket.connect("192.168.4.1", 9000);
-                link.read_line();
-                radio.respond.text("LOW BATTERY\n");
-                expect(link.read_line()!!).should_be("LOW BATTERY");
-                expect(radio.connections()).should_be(1);
-                link.close();
-                expect(radio.connections()).should_be(0);
-            };
-            test("unasked with nobody connected says so") {
-                expect(problem_in() { radio.respond.text("x"); }).should_contain("no connection open");
-            };
-            test("close: the program reads what was said, then closed") {
-                radio.on_line { it.respond.text("BYE\n"); it.respond.close(); };
-                link := tcp_socket.connect("192.168.4.1", 9000);
-                link.read_line();
-                link.write_text("QUIT\n");
-                expect(link.read_all_text()).should_be("BYE\n");
-                expect(link.read_line() == null);
-            };
-            test("drop: the next read throws") {
-                radio.on_line { it.respond.drop(); };
-                link := tcp_socket.connect("192.168.4.1", 9000);
-                link.read_line();
-                link.write_text("X\n");
-                expect_throws<socket_exception>() { link.read(1); };
-                expect_throws<socket_exception>() { link.write_text("again\n"); };
-            };
-            test("a read that nothing comes for: the socket's timeout") {
-                link := tcp_socket.connect("192.168.4.1", 9000);
-                link.read_line();
-                link.set_timeout(30);
-                expect_throws<socket_timeout>() { link.read(1); };
-            };
-            test("a reading thread gets what the test's server says later") {
-                link := tcp_socket.connect("192.168.4.1", 9000);
-                link.read_line();
-                heard := new list<string>();
-                listener := new thread("listener", listen_once);
-                listener.start(new object[] { link, heard });
-                radio.respond.text("TELEMETRY 7\n");
-                listener.join();
-                expect(heard.at(0)).should_be("TELEMETRY 7");
-            };
-            test("refuse: nothing listens there") {
-                radio.refuse();
-                expect(problem_in() { tcp_socket.connect("192.168.4.1", 9000); }).should_contain("refused");
-            };
-            test("offline: no connection") {
-                net.offline();
-                expect_throws<socket_exception>() { tcp_socket.connect("192.168.4.1", 9000); };
-            };
-            test("an address the test said nothing about fails, with the line to write") {
-                said := problem_in() { tcp_socket.connect("10.0.0.9", 23); };
-                expect(said).should_contain("net.tcp(\"10.0.0.9\", 23)");
-            };
-            test("tls_socket: the same pretend server, nothing encrypted") {
-                bank := net.tcp("bank.example", 443);
-                bank.on_line { it.respond.text("secret " + it.request.text() + "\n"); };
-                safe := tls_socket.connect("bank.example", 443);
-                safe.write_text("balance\n");
-                expect(safe.read_text(64)).should_be("secret balance\n");
-                safe.close();
-                expect(bank.received_text()).should_be("balance\n");
-            };
-            test("this machine's own address goes out for real") {
-                mine := new tcp_server(0, true);
-                link := tcp_socket.connect("127.0.0.1", mine.port());
-                guest := mine.accept();
-                guest.write_text("real\n");
-                expect(link.read_line()!!).should_be("real");
-                expect(link.system_handle() >= 0);
-                link.close();
-                guest.close();
-                mine.close();
-            };
-        };
+            link := tcp_socket.connect("192.168.4.1", 9000);
+            link.read_line();
+            link.write_text("GET\n");
+            got := link.read_exactly(3);
+            expect(got[0] + got[1] + got[2]).should_be(6);
+        }
+        test "the server speaks unasked" {
+            link := tcp_socket.connect("192.168.4.1", 9000);
+            link.read_line();
+            radio.respond.text("LOW BATTERY\n");
+            expect(link.read_line()!!).should_be("LOW BATTERY");
+            expect(radio.connections()).should_be(1);
+            link.close();
+            expect(radio.connections()).should_be(0);
+        }
+        test "unasked with nobody connected says so" {
+            expect(problem_in() { radio.respond.text("x"); }).should_contain("no connection open");
+        }
+        test "close: the program reads what was said, then closed" {
+            radio.on_line { it.respond.text("BYE\n"); it.respond.close(); };
+            link := tcp_socket.connect("192.168.4.1", 9000);
+            link.read_line();
+            link.write_text("QUIT\n");
+            expect(link.read_all_text()).should_be("BYE\n");
+            expect(link.read_line() == null);
+        }
+        test "drop: the next read throws" {
+            radio.on_line { it.respond.drop(); };
+            link := tcp_socket.connect("192.168.4.1", 9000);
+            link.read_line();
+            link.write_text("X\n");
+            expect_throws<socket_exception>() { link.read(1); };
+            expect_throws<socket_exception>() { link.write_text("again\n"); };
+        }
+        test "a read that nothing comes for: the socket's timeout" {
+            link := tcp_socket.connect("192.168.4.1", 9000);
+            link.read_line();
+            link.set_timeout(30);
+            expect_throws<socket_timeout>() { link.read(1); };
+        }
+        test "a reading thread gets what the test's server says later" {
+            link := tcp_socket.connect("192.168.4.1", 9000);
+            link.read_line();
+            heard := new list<string>();
+            listener := new thread("listener", listen_once);
+            listener.start(new object[] { link, heard });
+            radio.respond.text("TELEMETRY 7\n");
+            listener.join();
+            expect(heard.at(0)).should_be("TELEMETRY 7");
+        }
+        test "refuse: nothing listens there" {
+            radio.refuse();
+            expect(problem_in() { tcp_socket.connect("192.168.4.1", 9000); }).should_contain("refused");
+        }
+        test "offline: no connection" {
+            net.offline();
+            expect_throws<socket_exception>() { tcp_socket.connect("192.168.4.1", 9000); };
+        }
+        test "an address the test said nothing about fails, with the line to write" {
+            said := problem_in() { tcp_socket.connect("10.0.0.9", 23); };
+            expect(said).should_contain("net.tcp(\"10.0.0.9\", 23)");
+        }
+        test "tls_socket: the same pretend server, nothing encrypted" {
+            bank := net.tcp("bank.example", 443);
+            bank.on_line { it.respond.text("secret " + it.request.text() + "\n"); };
+            safe := tls_socket.connect("bank.example", 443);
+            safe.write_text("balance\n");
+            expect(safe.read_text(64)).should_be("secret balance\n");
+            safe.close();
+            expect(bank.received_text()).should_be("balance\n");
+        }
+        test "this machine's own address goes out for real" {
+            mine := new tcp_server(0, true);
+            link := tcp_socket.connect("127.0.0.1", mine.port());
+            guest := mine.accept();
+            guest.write_text("real\n");
+            expect(link.read_line()!!).should_be("real");
+            expect(link.system_handle() >= 0);
+            link.close();
+            guest.close();
+            mine.close();
+        }
+    }
 
-        // ---------------------------------------------------------------- datagrams
-        tests("udp") {
-            net : mock_network_hal;
-            beacon : mock_udp_server;
-            before_each {
-                net = test_network();
-                beacon = net.udp("192.168.1.20", 9000);
-                beacon.on_datagram { it.respond.text("pong to " + it.request.text()); };
-            };
+    // ---------------------------------------------------------------- datagrams
+    tests "udp" {
+        net : mock_network_hal;
+        beacon : mock_udp_server;
+        before_each {
+            net = test_network();
+            beacon = net.udp("192.168.1.20", 9000);
+            beacon.on_datagram { it.respond.text("pong to " + it.request.text()); };
+        }
 
-            test("a datagram is answered, from the server's address") {
-                mouth := udp_socket.open();
-                mouth.send_text("192.168.1.20", 9000, "ping");
-                answer := mouth.receive();
-                expect(answer.text()).should_be("pong to ping");
-                expect(answer.host).should_be("192.168.1.20");
-                expect(answer.port).should_be(9000);
-            };
-            test("what the program sent, and from which port") {
-                ear := udp_socket.bind(9001);
-                ear.send_text("192.168.1.20", 9000, "one");
-                ear.send_text("192.168.1.20", 9000, "two");
-                expect(beacon.received().size()).should_be(2);
-                expect(beacon.received().at(1).text()).should_be("two");
-                expect(beacon.received().at(0).port).should_be(9001);
-            };
-            test("a datagram to the program's socket, unasked") {
-                ear := udp_socket.bind(9001);
-                beacon.to(9001).text("who is there?");
-                got := ear.receive();
-                expect(got.text()).should_be("who is there?");
-                expect(got.host).should_be("192.168.1.20");
-            };
-            test("to a port no socket of the program has says so") {
-                expect(problem_in() { beacon.to(9555).text("x"); }).should_contain("no socket of the program has port 9555");
-            };
-            test("no datagram: the socket's timeout") {
-                ear := udp_socket.bind(9001);
-                expect_throws<socket_timeout>() { ear.set_timeout(30).receive(); };
-            };
-            test("two sockets of the program talk in memory") {
-                ear := udp_socket.bind(9001, true);
-                mouth := udp_socket.open();
-                mouth.send_text("127.0.0.1", 9001, "hello");
-                got := ear.receive();
-                expect(got.text()).should_be("hello");
-                expect(got.port).should_be(mouth.port());
-            };
-            test("a port is taken once; free again after close") {
-                ear := udp_socket.bind(9001);
-                expect_throws<socket_exception>() { udp_socket.bind(9001); };
-                ear.close();
-                udp_socket.bind(9001).close();
-            };
-            test("a broadcast address is an address like another") {
-                everyone := net.udp("255.255.255.255", 9100);
-                mouth := udp_socket.open().allow_broadcast();
-                mouth.send_text("255.255.255.255", 9100, "anyone?");
-                expect(everyone.received().at(0).text()).should_be("anyone?");
-            };
-            test("offline: not sent") {
-                net.offline();
-                mouth := udp_socket.open();
-                expect_throws<socket_exception>() { mouth.send_text("192.168.1.20", 9000, "ping"); };
-            };
-            test("an address the test said nothing about fails, with the line to write") {
-                mouth := udp_socket.open();
-                expect(problem_in() { mouth.send_text("10.0.0.9", 53, "x"); }).should_contain("net.udp(\"10.0.0.9\", 53)");
-            };
-        };
+        test "a datagram is answered, from the server's address" {
+            mouth := udp_socket.open();
+            mouth.send_text("192.168.1.20", 9000, "ping");
+            answer := mouth.receive();
+            expect(answer.text()).should_be("pong to ping");
+            expect(answer.host).should_be("192.168.1.20");
+            expect(answer.port).should_be(9000);
+        }
+        test "what the program sent, and from which port" {
+            ear := udp_socket.bind(9001);
+            ear.send_text("192.168.1.20", 9000, "one");
+            ear.send_text("192.168.1.20", 9000, "two");
+            expect(beacon.received().size()).should_be(2);
+            expect(beacon.received().at(1).text()).should_be("two");
+            expect(beacon.received().at(0).port).should_be(9001);
+        }
+        test "a datagram to the program's socket, unasked" {
+            ear := udp_socket.bind(9001);
+            beacon.to(9001).text("who is there?");
+            got := ear.receive();
+            expect(got.text()).should_be("who is there?");
+            expect(got.host).should_be("192.168.1.20");
+        }
+        test "to a port no socket of the program has says so" {
+            expect(problem_in() { beacon.to(9555).text("x"); }).should_contain("no socket of the program has port 9555");
+        }
+        test "no datagram: the socket's timeout" {
+            ear := udp_socket.bind(9001);
+            expect_throws<socket_timeout>() { ear.set_timeout(30).receive(); };
+        }
+        test "two sockets of the program talk in memory" {
+            ear := udp_socket.bind(9001, true);
+            mouth := udp_socket.open();
+            mouth.send_text("127.0.0.1", 9001, "hello");
+            got := ear.receive();
+            expect(got.text()).should_be("hello");
+            expect(got.port).should_be(mouth.port());
+        }
+        test "a port is taken once; free again after close" {
+            ear := udp_socket.bind(9001);
+            expect_throws<socket_exception>() { udp_socket.bind(9001); };
+            ear.close();
+            udp_socket.bind(9001).close();
+        }
+        test "a broadcast address is an address like another" {
+            everyone := net.udp("255.255.255.255", 9100);
+            mouth := udp_socket.open().allow_broadcast();
+            mouth.send_text("255.255.255.255", 9100, "anyone?");
+            expect(everyone.received().at(0).text()).should_be("anyone?");
+        }
+        test "offline: not sent" {
+            net.offline();
+            mouth := udp_socket.open();
+            expect_throws<socket_exception>() { mouth.send_text("192.168.1.20", 9000, "ping"); };
+        }
+        test "an address the test said nothing about fails, with the line to write" {
+            mouth := udp_socket.open();
+            expect(problem_in() { mouth.send_text("10.0.0.9", 53, "x"); }).should_contain("net.udp(\"10.0.0.9\", 53)");
+        }
+    }
 
-        // ---------------------------------------------------------------- web sockets
-        tests("web") {
-            net : mock_network_hal;
-            live : mock_web_socket_server;
-            before_each {
-                net = test_network();
-                live = net.server("wss://chat.example").socket("/room/{id}");
-                live.on_connect { it.respond.text("welcome to room " + it.request.path("id")); };
-                live.on_message { it.respond.text("you said: " + it.request.text()); };
-            };
+    // ---------------------------------------------------------------- web sockets
+    tests "web" {
+        net : mock_network_hal;
+        live : mock_web_socket_server;
+        before_each {
+            net = test_network();
+            live = net.server("wss://chat.example").socket("/room/{id}");
+            live.on_connect { it.respond.text("welcome to room " + it.request.path("id")); };
+            live.on_message { it.respond.text("you said: " + it.request.text()); };
+        }
 
-            test("the program's web_socket opens, and is welcomed") {
-                chat := web_socket.connect("wss://chat.example/room/7");
-                expect(chat.is_open());
-                expect(chat.receive_text()!!).should_be("welcome to room 7");
-                chat.close();
-            };
-            test("a message and its answer") {
-                chat := web_socket.connect("wss://chat.example/room/7");
-                chat.receive();
-                chat.send("hello");
-                expect(chat.receive_text()!!).should_be("you said: hello");
-            };
-            test("what the program sent: text and bytes") {
-                chat := web_socket.connect("wss://chat.example/room/7");
-                chat.send("one");
-                raw := new _int8[2];
-                raw[0] = 7; raw[1] = 9;
-                chat.send_bytes(raw);
-                expect(live.received().size()).should_be(2);
-                expect(live.received().at(0).text()).should_be("one");
-                expect(live.received().at(1).is_text() == false);
-                expect(live.received().at(1).bytes()[1]).should_be(9);
-            };
-            test("a message of 70000 characters, whole, both ways") {
-                big := new char_buffer();
-                for(i : _int64 = 0; i < 70000; i++) { big.append_char('a' + (i % 26)); }
-                chat := web_socket.connect("wss://chat.example/room/7");
-                chat.receive();
-                chat.send(big.build());
-                expect(live.received().at(0).size()).should_be(70000);
-                expect(sizeof(chat.receive_text()!!.data)).should_be(70010);
-            };
-            test("the opening request: its query and a header") {
-                seen := new list<string>();
-                live.on_connect { seen.add(it.request.query("token")!! + "/" + it.request.header("X-App")!!); };
-                web_socket.connect("wss://chat.example/room/7?token=abc") { it.header("X-App", "suite"); };
-                expect(seen.at(0)).should_be("abc/suite");
-            };
-            test("the server speaks unasked, to every web socket open") {
-                first := web_socket.connect("wss://chat.example/room/1");
-                second := web_socket.connect("wss://chat.example/room/2");
-                first.receive();
-                second.receive();
-                live.respond.text("news");
-                expect(first.receive_text()!!).should_be("news");
-                expect(second.receive_text()!!).should_be("news");
-                expect(live.connections()).should_be(2);
-            };
-            test("a ping is answered out of sight") {
-                chat := web_socket.connect("wss://chat.example/room/7");
-                chat.receive();
-                chat.ping();
-                chat.send("still here");
-                expect(chat.receive_text()!!).should_be("you said: still here");
-            };
-            test("close from the server: the program's receive says closed") {
-                live.on_message { it.respond.close(); };
-                chat := web_socket.connect("wss://chat.example/room/7");
-                chat.receive();
-                chat.send("bye");
-                expect(chat.receive() == null);
-                expect(chat.close_code).should_be(1000);
-            };
-            test("the program closes: the server has one less") {
-                chat := web_socket.connect("wss://chat.example/room/7");
-                expect(live.connections()).should_be(1);
-                chat.close();
-                expect(live.connections()).should_be(0);
-            };
-            test("ws:// on another server and port") {
-                plain := net.server("ws://192.168.4.1:8080").socket("/telemetry");
-                plain.on_connect { it.respond.text("alt 120"); };
-                feed := web_socket.connect("ws://192.168.4.1:8080/telemetry");
-                expect(feed.receive_text()!!).should_be("alt 120");
-            };
-            test("a path with no socket route fails, with the line to write") {
-                expect(problem_in() { web_socket.connect("wss://chat.example/lobby"); }).should_contain("hub.socket(\"/lobby\")");
-            };
-            test("HTTP routes and a web socket on one pretend server") {
-                hub := net.server("https://chat.example");
-                hub.GET("/rooms") { it.respond.text("1, 2, 7"); };
-                expect(http.GET("https://chat.example/rooms").text()).should_be("1, 2, 7");
-                chat := web_socket.connect("wss://chat.example/room/2");
-                expect(chat.receive_text()!!).should_be("welcome to room 2");
-            };
-        };
-    };
+        test "the program's web_socket opens, and is welcomed" {
+            chat := web_socket.connect("wss://chat.example/room/7");
+            expect(chat.is_open());
+            expect(chat.receive_text()!!).should_be("welcome to room 7");
+            chat.close();
+        }
+        test "a message and its answer" {
+            chat := web_socket.connect("wss://chat.example/room/7");
+            chat.receive();
+            chat.send("hello");
+            expect(chat.receive_text()!!).should_be("you said: hello");
+        }
+        test "what the program sent: text and bytes" {
+            chat := web_socket.connect("wss://chat.example/room/7");
+            chat.send("one");
+            raw := new _int8[2];
+            raw[0] = 7; raw[1] = 9;
+            chat.send_bytes(raw);
+            expect(live.received().size()).should_be(2);
+            expect(live.received().at(0).text()).should_be("one");
+            expect(live.received().at(1).is_text() == false);
+            expect(live.received().at(1).bytes()[1]).should_be(9);
+        }
+        test "a message of 70000 characters, whole, both ways" {
+            big := new char_buffer();
+            for(i : _int64 = 0; i < 70000; i++) { big.append_char('a' + (i % 26)); }
+            chat := web_socket.connect("wss://chat.example/room/7");
+            chat.receive();
+            chat.send(big.build());
+            expect(live.received().at(0).size()).should_be(70000);
+            expect(sizeof(chat.receive_text()!!.data)).should_be(70010);
+        }
+        test "the opening request: its query and a header" {
+            seen := new list<string>();
+            live.on_connect { seen.add(it.request.query("token")!! + "/" + it.request.header("X-App")!!); };
+            web_socket.connect("wss://chat.example/room/7?token=abc") { it.header("X-App", "suite"); };
+            expect(seen.at(0)).should_be("abc/suite");
+        }
+        test "the server speaks unasked, to every web socket open" {
+            first := web_socket.connect("wss://chat.example/room/1");
+            second := web_socket.connect("wss://chat.example/room/2");
+            first.receive();
+            second.receive();
+            live.respond.text("news");
+            expect(first.receive_text()!!).should_be("news");
+            expect(second.receive_text()!!).should_be("news");
+            expect(live.connections()).should_be(2);
+        }
+        test "a ping is answered out of sight" {
+            chat := web_socket.connect("wss://chat.example/room/7");
+            chat.receive();
+            chat.ping();
+            chat.send("still here");
+            expect(chat.receive_text()!!).should_be("you said: still here");
+        }
+        test "close from the server: the program's receive says closed" {
+            live.on_message { it.respond.close(); };
+            chat := web_socket.connect("wss://chat.example/room/7");
+            chat.receive();
+            chat.send("bye");
+            expect(chat.receive() == null);
+            expect(chat.close_code).should_be(1000);
+        }
+        test "the program closes: the server has one less" {
+            chat := web_socket.connect("wss://chat.example/room/7");
+            expect(live.connections()).should_be(1);
+            chat.close();
+            expect(live.connections()).should_be(0);
+        }
+        test "ws:// on another server and port" {
+            plain := net.server("ws://192.168.4.1:8080").socket("/telemetry");
+            plain.on_connect { it.respond.text("alt 120"); };
+            feed := web_socket.connect("ws://192.168.4.1:8080/telemetry");
+            expect(feed.receive_text()!!).should_be("alt 120");
+        }
+        test "a path with no socket route fails, with the line to write" {
+            expect(problem_in() { web_socket.connect("wss://chat.example/lobby"); }).should_contain("hub.socket(\"/lobby\")");
+        }
+        test "HTTP routes and a web socket on one pretend server" {
+            hub := net.server("https://chat.example");
+            hub.GET("/rooms") { it.respond.text("1, 2, 7"); };
+            expect(http.GET("https://chat.example/rooms").text()).should_be("1, 2, 7");
+            chat := web_socket.connect("wss://chat.example/room/2");
+            expect(chat.receive_text()!!).should_be("welcome to room 2");
+        }
+    }
 }

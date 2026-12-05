@@ -188,11 +188,59 @@ def is_in_folder(file_path: string, folder: string) : _int64 {
     return next == '/' || next == '\\';
 }
 
+// what a test_place is (sharp_program.test_places)
+const TEST_PLACE_GROUP  : _int64 = 0;   // tests "ui" { } / tests "ui.login" { } at the top of a file
+const TEST_PLACE_NESTED : _int64 = 1;   // tests "login" { } inside another group
+const TEST_PLACE_FILE   : _int64 = 2;   // the group of a file's loose tests, named after the file (at its first loose test)
+const TEST_PLACE_TEST   : _int64 = 3;   // a test with a written name; its full name is "<group> > <name>"
+
+/** one group or test of a build that collects tests, by its full name (an editor lists them: -ide) */
+class test_place {
+    full : string;
+    kind : _int64;              // TEST_PLACE_...
+    unit : source_unit;
+    node : _int64;              // the declaration (its token is the name's first string token)
+
+    test_place(full: string, kind: _int64, unit: source_unit, node: _int64) {
+        self->full = full;
+        self->kind = kind;
+        self->unit = unit;
+        self->node = node;
+    }
+}
+
 /** THE WHOLE PROGRAM: every module and every file */
 class sharp_program {
-    // the folder whose `main` is where the program starts (a tests build: -tests, -testdir);
-    // "" for an ordinary build, where the one global `main` is
+    // the project's tests folder when the build keeps it (-tests, -ide); "" for any other build. A
+    // `main` in it is never where the program starts (W1046), and its files are test code
     tests_folder : string = "";
+
+    // ---- tests written as declarations (backend/compiler/testing, doc/tests.md)
+    // 1: the build collects `tests "g" { }` / `test "t" { }` declarations (-tests, or -ide): they
+    // become functions and are analysed. 0: they are left out, as if they were not written.
+    collects_tests : _int64 = 0;
+    // 1: a tests build (-tests): the compiler writes the entry point that runs them
+    runs_tests : _int64 = 0;
+    // the project's tests folder, absolute, whether or not this build is one of tests ("" for
+    // files named on the command line): a declaration outside it is W1047, a `main` in it W1046
+    project_tests_folder : string = "";
+    // what the tests' last line names: RESULT PASS <name> (the output's name without `_tests`)
+    tests_run_name : string = "tests";
+    // the functions made for the declarations at the top of files, in the order of their files'
+    // paths and then their places (test_names.sharp sorts them: two builds give the same bytes)
+    test_declarations := new list<sharp_function>();
+    // every group and test of the build by its full name, in the order of test_declarations and
+    // then of their places (backend/compiler/testing/test_names.sharp): what -ide writes as
+    // `tests` in declarations.json, so an editor knows the groups of the whole program
+    test_places := new list<test_place>();
+    // the entry point of a tests build (`test_run@entry`); null in every other build
+    tests_entry_function : sharp_function?;
+    // 1: std.testing has every function the declarations become calls of (E0934 otherwise): they are lowered
+    tests_library_ready : _int64 = 0;
+    // a build that does not collect tests: how many declarations of the program's own files it
+    // left out, and the first one's name - said with E0975 when the program then has no `main`
+    left_out_test_declarations : _int64 = 0;
+    left_out_test_example : string = "";
 
     // the folders of the libraries the program is built with (-L, "extern_lib", the standard
     // library): a `main` in one of them belongs to that library and is never where THIS program
@@ -217,7 +265,7 @@ class sharp_program {
      * WHOSE CODE IS THIS FILE? What decides which `main` the program starts at, and which of two
      * `main`s a call means:
      *
-     *      SIDE_TESTS      in the tests folder of a tests build
+     *      SIDE_TESTS      in the tests folder, in a build that keeps it (-tests, -ide)
      *      SIDE_PROGRAM    the program's own files
      *      SIDE_LIBRARY    in a library folder
      */

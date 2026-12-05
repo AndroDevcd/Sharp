@@ -14,15 +14,15 @@ mod std.collections;
 class linked_list_iterator<T> : iterator<T> {
     /** the node whose element next() returns, null when finished */
     private current : linked_node<T>?;
-    /** 1 = walk head -> tail, 0 = walk tail -> head */
-    private forward : decimal;
+    /** true = walk head -> tail, false = walk tail -> head */
+    private forward : bool;
 
     /**
      * @param start   the node to begin with (the head for a forward walk,
      *                the tail for a backward walk), null for an empty list
-     * @param forward 1 to follow the `next` links, 0 to follow `prev`
+     * @param forward true to follow the `next` links, false to follow `prev`
      */
-    linked_list_iterator(start: linked_node<T>?, forward: decimal) {
+    linked_list_iterator(start: linked_node<T>?, forward: bool) {
         current = start;
         self->forward = forward;
     }

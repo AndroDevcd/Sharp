@@ -6,9 +6,10 @@ import ( std.testing, std.io, std.system, platform )
  * std.system signals: a hook is run when the program is asked to stop,
  * instead of the program being stopped.
  *
- * The program starts ITSELF as a child (`sharp suite isolated signals <what>`),
- * waits for the child to say it is ready, sends it a signal with `kill`, and
- * reads what the child's hook printed and how the child ended.
+ * A test starts a child - this file built as a normal program
+ * (`isolated_signals_child <what>`) - waits for it to say it is ready, sends
+ * it a signal with `kill`, and reads what the child's hook printed and how
+ * the child ended.
  *
  *      child interrupt     hooks Ctrl+C: the hook prints and ends the child with 7
  *      child terminate     hooks "please end": prints, and the child runs on to its own end
@@ -50,7 +51,7 @@ def be_the_child(what: string) {
 
 /** start the child, wait for "ready", send it `signal` `times` times */
 def child_sent(what: string, signal: string, times: _int64) : subprocess {
-    child := subprocess.run(program_path(), { "isolated", "signals", what }, true);
+    child := subprocess.run(program_folder() + "/isolated_signals_child", { what }, true);
     while(true) {
         line := child.read_line();
         if(line == null || line!! == "ready") { break; }
@@ -64,63 +65,63 @@ def child_sent(what: string, signal: string, times: _int64) : subprocess {
     return child;
 }
 
-/** `suite isolated signals [<what>]`: the tests, or with <what> the child */
-def signals_program(args: string[]) {
-    if(sizeof(args) > 0) {
-        be_the_child(args[0]);
-        return;
+/**
+ * The child (`isolated_signals_child <what>`). The file is built twice
+ * (compiler/tests/suite_program.sh): as a normal program, whose main is this
+ * child, and as a tests build, which runs the group below and never calls main.
+ */
+def main(args: string[]) {
+    if(sizeof(args) > 0) { be_the_child(args[0]); }
+}
+
+tests "signals" {
+    child : subprocess?;           // the child of the test: stopped and let go of after it, whatever happened
+    before_each {
+        if(build.is_windows()) { skip_test("left out on Windows: no `kill` to send a signal with"); }
     }
-    show_only_failures();
-    tests("signals") {
-        child : subprocess?;           // the child of the test: stopped and let go of after it, whatever happened
-        before_each {
-            if(build.is_windows()) { skip_test("left out on Windows: no `kill` to send a signal with"); }
+    after_each {
+        if(child != null) {
+            child!!.kill();
+            child!!.close();
         }
-        after_each {
-            if(child != null) {
-                child!!.kill();
-                child!!.close();
-            }
-            child = null;
-        }
+        child = null;
+    }
 
-        test("the hooks run, in the order they were added") {
-            hooked := child_sent("interrupt", "INT", 1);
-            child = hooked;
-            said := hooked.read_all_text();
-            expect(said).should_contain("first hook");
-            expect(said).should_contain("second hook");
-        };
-        test("the program ends the way its hook says, not the way the signal would") {
-            hooked := child_sent("interrupt", "INT", 1);
-            child = hooked;
-            hooked.read_all_text();
-            expect(hooked.wait()).should_be(7);
-        };
+    test "the hooks run, in the order they were added" {
+        hooked := child_sent("interrupt", "INT", 1);
+        child = hooked;
+        said := hooked.read_all_text();
+        expect(said).should_contain("first hook");
+        expect(said).should_contain("second hook");
+    }
+    test "the program ends the way its hook says, not the way the signal would" {
+        hooked := child_sent("interrupt", "INT", 1);
+        child = hooked;
+        hooked.read_all_text();
+        expect(hooked.wait()).should_be(7);
+    }
 
-        test("a hook that returns lets the program run on, to its own end") {
-            asked := child_sent("terminate", "TERM", 1);
-            child = asked;
-            heard := asked.read_all_text();
-            expect(heard).should_contain("asked to end");
-            expect(heard).should_contain("still running");
-            expect(asked.wait()).should_be(0);
-        };
+    test "a hook that returns lets the program run on, to its own end" {
+        asked := child_sent("terminate", "TERM", 1);
+        child = asked;
+        heard := asked.read_all_text();
+        expect(heard).should_contain("asked to end");
+        expect(heard).should_contain("still running");
+        expect(asked.wait()).should_be(0);
+    }
 
-        test("without a hook the signal ends the program, as always") {
-            plain := child_sent("plain", "INT", 1);
-            child = plain;
-            plain.read_all_text();
-            expect(plain.wait() != 0);
-        };
+    test "without a hook the signal ends the program, as always" {
+        plain := child_sent("plain", "INT", 1);
+        child = plain;
+        plain.read_all_text();
+        expect(plain.wait() != 0);
+    }
 
-        test("a hook that never comes back does not make the program unstoppable") {
-            stuck := child_sent("stubborn", "INT", 5);
-            child = stuck;
-            stuck_said := stuck.read_all_text();
-            expect(stuck_said).should_contain("not coming back");
-            expect(stuck.wait() != 0);
-        };
-    };
-    finish_tests("signals");
+    test "a hook that never comes back does not make the program unstoppable" {
+        stuck := child_sent("stubborn", "INT", 5);
+        child = stuck;
+        stuck_said := stuck.read_all_text();
+        expect(stuck_said).should_contain("not coming back");
+        expect(stuck.wait() != 0);
+    }
 }

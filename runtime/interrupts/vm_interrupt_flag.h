@@ -40,7 +40,6 @@ enum interrupt_flag
     OP_ABS_PATH     = 0x20,
     OP_MEM_COPY     = 0x21,
     OP_INVERT     = 0x22,
-    OP_REALLOC     = 0x23,
     OP_FILE_ACCESS     = 0x24,
     OP_FILE_ATTRS     = 0x25,
     OP_FILE_UPDATE_TM     = 0x26,
@@ -119,6 +118,9 @@ enum interrupt_flag
     OP_TEXT_HASH = 0x73,             // pop: a text; ebx: the number string.hash() gives
     OP_TEXT_CASE = 0x74,             // top: a text, replaced by a copy (a string); ecx: 1 a-z become A-Z, 0 A-Z become a-z
     OP_ATOMIC_REFERENCE = 0x6c,      // pop: the objects of the operation, then the cell (an array of one object); ebx: the operation; push / ebx: the answer
+    OP_RESIZED = 0x75,               // pop: a length, an array; push: a new array of that length, the old elements copied (native/memory_copy.cpp)
+    OP_TEXT_OF = 0x76,               // pop: a text; ebx: from, ecx: up to; push: a new string of those characters (text_bytes.cpp)
+    OP_TEXT_JOINED = 0x77,           // pop: the second text, the first; push: a new string of the two, one after the other
 };
 
 #endif //SHARP_VM_INTERRUPT_FLAG_H

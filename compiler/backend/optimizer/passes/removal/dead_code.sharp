@@ -20,15 +20,28 @@ import (
  *
  *  1. every instruction with an effect (a store into a field, a call, a jump,
  *     a return, anything that may raise: `has_effect`) is needed;
- *  2. every slot a needed instruction reads is needed;
- *  3. every instruction that writes a needed slot is needed - and so are the
- *     slots IT reads; repeat until nothing new is needed.
+ *  2. for every slot a needed instruction reads, the WRITES of that slot that
+ *     can reach the read (reaching definitions) are needed;
+ *  3. ... and so are the writes that reach what THEY read; repeat until
+ *     nothing new is needed.
  *
  * What is left unmarked computes only values that lead to nothing needed and
- * is removed. Slots are taken as a whole here (one mark per slot, not per
- * write), which is coarse but cannot be wrong: a slot is needed as soon as
- * one needed instruction anywhere reads it. A call whose result is not
- * needed stays, but no longer takes the result.
+ * is removed. A call whose result is not needed stays, but no longer takes
+ * the result.
+ *
+ * PER WRITE, NOT PER SLOT. Slots are reused - the generator's temporaries, the
+ * inliner's extra slots, copy coalescing - so one slot carries a loop's test
+ * at one place and a dead sum at another:
+ *
+ *      int_compare lt %2, %1, %2;  jump_unless %2, L2      (needed: the loop's test)
+ *      int_immediate add %2, %1, 3                         (feeds only `a`, which nothing reads)
+ *
+ * Marked per slot, the test made every write of %2 needed, and `a` with it.
+ * Marked per write, only the writes that reach the test's read are. The
+ * reaching definitions are worked out once, the textbook way (a forward data
+ * flow of bit sets over the blocks: the dragon book, 9.2.4). A function with a
+ * `try` keeps the per-slot marking (remove_dead_code_by_slot): its graph has
+ * no edges into the handlers, which a handler's reads would need.
  *
  * A LOOP IS NEVER REMOVED HERE. The C++ pass also removes whole loops whose
  * results are unused (with the control dependences of post-dominators), and
@@ -36,10 +49,157 @@ import (
  * spin forever on its locals simply ends, and a delay loop loses its delay.
  * Here a loop's jumps are effects, so its test is always needed and the loop
  * stays: an optimized program does what its source says (doc/codegen.md 13.6).
+ * A loop that is SHOWN to end and to do nothing is taken out by its own pass
+ * (passes/control/dead_loops.sharp), which asks exactly that.
  *
  *      C++ comparison: passes/pass_dead_code.cpp.
  */
 def remove_dead_code(analyses: function_analyses) : _int64 {
+    if(analyses.code.tries.size() > 0) { return remove_dead_code_by_slot(analyses); }
+    return remove_dead_code_by_write(analyses);
+}
+
+/**
+ * The marking per write (see above). `reach` holds, per block, the set of writes (numbered 0 .. D-1
+ * in the order of the instructions) that reach the block's start; a read with no write of its slot
+ * before it in its block is reached by the writes of that slot in its block's set.
+ */
+def remove_dead_code_by_write(analyses: function_analyses) : _int64 {
+    code := analyses.code;
+    count : _int64 = code.instructions.size();
+    graph := analyses.graph();
+    blocks : _int64 = graph.blocks;
+    slots : _int64 = code.slot_count();
+    // ---- the writes, numbered; per slot, its writes (first_of[s] .. first_of[s + 1] in `of_slot`)
+    write_number := new _int64[count + 1];
+    write_at := new number_list();
+    first_of := new _int64[slots + 2];
+    for(i : _int64 = 0; i < count; i++) {
+        written : _int64 = slot_written(code.instructions.at(i));
+        if(written >= 0 && written < slots) {
+            write_number[i] = write_at.count;
+            write_at.add(i);
+            first_of[written + 1] = first_of[written + 1] + 1;
+        } else {
+            write_number[i] = 0 - 1;
+        }
+    }
+    total : _int64 = write_at.count;
+    for(s : _int64 = 0; s < slots; s++) { first_of[s + 1] = first_of[s + 1] + first_of[s]; }
+    of_slot := new _int64[total + 1];
+    filled := new _int64[slots + 1];
+    for(d : _int64 = 0; d < total; d++) {
+        written : _int64 = slot_written(code.instructions.at(write_at.at(d)));
+        of_slot[first_of[written] + filled[written]] = d;
+        filled[written] = filled[written] + 1;
+    }
+    // ---- per block: the writes it makes that leave it (gen), the writes it ends (kill)
+    words : _int64 = total / 64 + 1;
+    gen := new _int64[blocks * words + 1];
+    kill := new _int64[blocks * words + 1];
+    reach := new _int64[blocks * words + 1];       // in
+    leave := new _int64[blocks * words + 1];       // out
+    one : _int64 = 1;
+    all : _int64 = 0 - 1;               // (every bit: x ^ all is x with every bit turned over)
+    for(b : _int64 = 0; b < blocks; b++) {
+        row : _int64 = b * words;
+        for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
+            d : _int64 = write_number[i];
+            if(d < 0) { continue; }
+            written : _int64 = slot_written(code.instructions.at(i));
+            for(k : _int64 = first_of[written]; k < first_of[written + 1]; k++) {
+                other : _int64 = of_slot[k];
+                kill[row + other / 64] = kill[row + other / 64] | (one << (other % 64));
+                gen[row + other / 64] = gen[row + other / 64] & ((one << (other % 64)) ^ all);
+            }
+            gen[row + d / 64] = gen[row + d / 64] | (one << (d % 64));
+        }
+        for(w : _int64 = 0; w < words; w++) { leave[row + w] = gen[row + w]; }
+    }
+    changed : bool = true;
+    while(changed) {
+        changed = false;
+        for(b : _int64 = 0; b < blocks; b++) {
+            row : _int64 = b * words;
+            for(w : _int64 = 0; w < words; w++) {
+                into : _int64 = 0;
+                for(p : _int64 = graph.first_predecessor[b]; p < graph.first_predecessor[b + 1]; p++) {
+                    into = into | leave[graph.predecessors[p] * words + w];
+                }
+                reach[row + w] = into;
+                out : _int64 = gen[row + w] | (into & (kill[row + w] ^ all));
+                if(out != leave[row + w]) {
+                    leave[row + w] = out;
+                    changed = true;
+                }
+            }
+        }
+    }
+    // ---- mark backwards from what the program does
+    needed := new _int64[count + 1];
+    result_used := new _int64[count + 1];
+    work := new number_list();
+    for(i : _int64 = 0; i < count; i++) {
+        if(has_effect(code.instructions.at(i))) {
+            needed[i] = 1;
+            work.add(i);
+        }
+    }
+    while(work.count > 0) {
+        i : _int64 = work.pop_last();
+        made := code.instructions.at(i);
+        b : _int64 = graph.block_of[i];
+        k : _int64 = 0;
+        read : _int64 = slot_read(made, 0);
+        while(read >= 0) {
+            if(read < slots) {
+                // the nearest write before it in its block, else every write of the slot reaching the block
+                found : _int64 = 0 - 1;
+                for(j : _int64 = i - 1; j >= graph.starts[b] && found < 0; j--) {
+                    if(slot_written(code.instructions.at(j)) == read) { found = j; }
+                }
+                if(found >= 0) {
+                    mark_write(found, needed, result_used, work);
+                } else {
+                    row : _int64 = b * words;
+                    for(q : _int64 = first_of[read]; q < first_of[read + 1]; q++) {
+                        d : _int64 = of_slot[q];
+                        if((reach[row + d / 64] & (one << (d % 64))) != 0) { mark_write(write_at.at(d), needed, result_used, work); }
+                    }
+                }
+            }
+            k++;
+            read = slot_read(made, k);
+        }
+    }
+    removed := new number_list();
+    changes : _int64 = 0;
+    for(i : _int64 = 0; i < count; i++) {
+        made := code.instructions.at(i);
+        written : _int64 = slot_written(made);
+        if(needed[i] == 0) {
+            removed.add(i);
+            changes++;
+        } else if((made.kind == IR_CALL || made.kind == IR_CALL_VALUE) && written >= 0 && result_used[i] == 0) {
+            made.target = 0 - 1;
+            changes++;
+        }
+    }
+    remove_instructions(code, removed);
+    if(changes > 0) { analyses.changed(); }
+    return changes;
+}
+
+/** the write at `i` reaches a needed read: it is needed, and what it reads is looked at next */
+def mark_write(i: _int64, needed: _int64[], result_used: _int64[], work: number_list) {
+    result_used[i] = 1;
+    if(needed[i] == 1) { return; }
+    needed[i] = 1;
+    work.add(i);
+}
+
+/** the marking per slot: for a function with a `try` (see above) */
+def remove_dead_code_by_slot(analyses: function_analyses) : _int64 {
     code := analyses.code;
     count : _int64 = code.instructions.size();
     needed_slots := new slot_set(code.slot_count());

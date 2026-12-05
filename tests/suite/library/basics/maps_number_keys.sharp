@@ -1,0 +1,132 @@
+mod suite.library.basics.maps_number_keys;
+
+import ( std.testing, std.collections )
+
+/**
+ * The maps and sets take a plain number as the key (and a set as the element),
+ * stored as it is: hash_map<_int64, string>, hash_table, dictionary,
+ * linked_hash_map, hash_set<_int64>. No object is made for the key going in,
+ * coming out or looking up - the map's own code is compiled for the key type
+ * (`if(k is object) ... else ...` in hash_map.code_of).
+ */
+
+tests "suite.library.basics.maps_number_keys" {
+    tests "hash_map" {
+        test "put and at, past the first 16 buckets" {
+            m := new hash_map<_int64, string>();
+            for(i : _int64 = 0; i < 100; i++) { m.put(i * 1000003, "v" + i); }
+            expect(m.size()).should_be(100);
+            expect(m.at(99 * 1000003)!!).should_be("v99");
+            expect(m.at(0)!!).named("key 0").should_be("v0");
+            expect_true(m.at(7) == null);
+        }
+        test "negative keys" {
+            m := new hash_map<_int64, string>();
+            for(i : _int64 = 0 - 20; i < 20; i++) { m.put(i, "n" + i); }
+            expect(m.at(0 - 20)!!).should_be("n-20");
+            expect(m.at(0 - 1)!!).should_be("n-1");
+            expect(m.size()).should_be(40);
+        }
+        test "put replaces, and says whether the key was new" {
+            m := new hash_map<_int64, string>();
+            expect_true(m.put(5, "five"));
+            expect_false(m.put(5, "FIVE"));
+            expect(m.at(5)!!).should_be("FIVE");
+        }
+        test "remove, take and contains_key" {
+            m := new hash_map<_int64, string>();
+            m.put(1, "a");
+            m.put(2, "b");
+            expect_true(m.contains_key(1));
+            expect_true(m.remove(1));
+            expect_false(m.contains_key(1));
+            expect_false(m.remove(1));
+            expect(m.take(2)!!).should_be("b");
+            expect(m.size()).should_be(0);
+        }
+        test "keys come back as numbers" {
+            m := new hash_map<_int64, string>();
+            for(i : _int64 = 1; i <= 10; i++) { m.put(i * i, "s"); }
+            keys := m.keys();
+            total : _int64 = 0;
+            for(i : _int64 = 0; i < keys.size(); i++) { total += keys.at(i); }
+            expect(total).should_be(385);
+        }
+        test "number keys and number values: counting" {
+            counts := new hash_map<_int64, _int64>();
+            for(i : _int64 = 0; i < 30; i++) { counts.update(i % 3, 0) { old -> old + 1 }; }
+            expect(counts.at_or_default(0, 0)).should_be(10);
+            expect(counts.at_or_default(2, 0)).should_be(10);
+            expect(counts.at_or_default(7, 0)).should_be(0);
+        }
+        test "other number types: _int32, _uint8, decimal" {
+            small := new hash_map<_int32, string>();
+            small.put(70000, "big for an _int16");
+            expect(small.at(70000)!!).should_be("big for an _int16");
+            bytes := new hash_map<_uint8, string>();
+            bytes.put(200, "two hundred");
+            expect(bytes.at(200)!!).should_be("two hundred");
+            halves := new hash_map<decimal, string>();
+            halves.put(1.5, "one and a half");
+            halves.put(1.25, "one and a quarter");
+            expect(halves.at(1.5)!!).should_be("one and a half");
+            expect(halves.at(1.25)!!).should_be("one and a quarter");
+            expect_true(halves.at(1.75) == null);
+        }
+        test "put_all between number-key maps" {
+            a := new hash_map<_int64, string>();
+            b := new hash_map<_int64, string>();
+            a.put(1, "a1");
+            b.put(1, "b1");
+            b.put(2, "b2");
+            a.put_all(b);
+            expect(a.at(1)!!).should_be("b1");
+            expect(a.at(2)!!).should_be("b2");
+        }
+    }
+    tests "other_maps" {
+        test "hash_table" {
+            t := new hash_table<_int64, string>();
+            t.put(3, "three");
+            expect(t.at(3)!!).should_be("three");
+            expect_false(t.contains_key(4));
+        }
+        test "dictionary" {
+            d := new dictionary<_int64, string>();
+            for(i : _int64 = 0; i < 40; i++) { d.put(i * 7, "d" + i); }
+            expect(d.size()).should_be(40);
+            expect(d.at(21)!!).should_be("d3");
+            expect_false(d.contains_key(22));
+        }
+        test "linked_hash_map keeps the order the keys came in" {
+            linked := new linked_hash_map<_int64, string>();
+            linked.put(30, "c");
+            linked.put(10, "a");
+            linked.put(20, "b");
+            order := linked.keys();
+            expect(order.at(0)).should_be(30);
+            expect(order.at(1)).should_be(10);
+            expect(order.at(2)).should_be(20);
+            expect(linked.at(20)!!).should_be("b");
+        }
+    }
+    tests "hash_set" {
+        test "add, contains, size" {
+            s := new hash_set<_int64>();
+            for(i : _int64 = 0; i < 10; i++) { s.add(i); }
+            s.add(3);
+            expect(s.size()).should_be(10);
+            expect_true(s.contains(3));
+            expect_false(s.contains(30));
+        }
+        test "union, intersect, subtract" {
+            a := new hash_set<_int64>();
+            b := new hash_set<_int64>();
+            for(i : _int64 = 0; i < 10; i++) { a.add(i); }
+            for(i : _int64 = 5; i < 15; i++) { b.add(i); }
+            expect(a.union(b).size()).should_be(15);
+            expect(a.intersect(b).size()).should_be(5);
+            expect(a.subtract(b).size()).should_be(5);
+        }
+    }
+}

@@ -57,7 +57,7 @@ class function_info {
     owner_id : _int64;
 
     // what the protection goes by (not the public fields above, which a program can change)
-    private guarded : decimal;
+    private guarded : bool = false;
     private hidden_as : string = "private";
 
     function_info(id: _int64) {
@@ -84,7 +84,7 @@ class function_info {
     def open() : function_info {
         if(!guarded) { return self; }
         made := new function_info(id);
-        made.guarded = 0;
+        made.guarded = false;
         return made;
     }
 

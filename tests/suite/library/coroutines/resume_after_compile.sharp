@@ -74,31 +74,29 @@ def middle(n: decimal) : decimal {
     return 2;
 }
 
-def resume_after_compile_tests() {
-    tests("resume_after_compile") {
-        test("coroutines waiting in a function that is compiled meanwhile go on correctly") {
-            waited.value = 0;
-            quick.value = 0;
-            jobs := new list<job>();
-            lock(guard) {
-                for(i : decimal = 0; i < 5; i++) {
-                    jobs.add(launch_on(dispatchers.default_pool(), { -> middle(0); }));
-                }
-
-                // let every coroutine reach the lock and wait for it
-                delay(200);
-
-                for(i : decimal = 0; i < 20; i++) {
-                    middle(1);
-                }
+tests "suite.library.coroutines.resume_after_compile" {
+    test "coroutines waiting in a function that is compiled meanwhile go on correctly" {
+        waited.value = 0;
+        quick.value = 0;
+        jobs := new list<job>();
+        lock(guard) {
+            for(i : decimal = 0; i < 5; i++) {
+                jobs.add(launch_on(dispatchers.default_pool(), { -> middle(0); }));
             }
 
-            foreach(j in jobs) {
-                j.join();
-            }
+            // let every coroutine reach the lock and wait for it
+            delay(200);
 
-            expect(waited.value).named("every coroutine got the lock").should_be(5);
-            expect(quick.value).named("main called middle twenty times").should_be(20);
-        };
-    };
+            for(i : decimal = 0; i < 20; i++) {
+                middle(1);
+            }
+        }
+
+        foreach(j in jobs) {
+            j.join();
+        }
+
+        expect(waited.value).named("every coroutine got the lock").should_be(5);
+        expect(quick.value).named("main called middle twenty times").should_be(20);
+    }
 }

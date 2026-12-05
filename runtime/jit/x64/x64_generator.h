@@ -174,6 +174,7 @@ public:
 
     // ---- results, read by X64Compiler ----
     std::vector<asmjit::Label> labels;  // machine code of each instruction, by pc
+    std::vector<asmjit::Label> tableEntries;    // the jump table's entry for each pc: its label, or a rebuild stub [REG-TRACK]
     std::vector<bool> starts;           // is this word the start of an instruction?
     asmjit::Label decline;              // "this pc is not an instruction" exit
     asmjit::Label directEntry;          // where compiled code calls this function
@@ -246,6 +247,50 @@ private:
     void slot_object_or_throw(Int slot);                // ptr on the slot, rax = its object
     void slot_element_or_throw(Int array, Int index);   // ... and rcx = the index, inside the array
 
+    // ---- WHAT THE SCRATCH REGISTERS HOLD (register_tracking.cpp, tag [REG-TRACK]) ----
+    // Inside a straight run of instructions, the next instruction can use what the last one left in
+    // rax, rcx and rdx instead of loading it and checking it again. -1 means "nothing known".
+    struct register_facts {
+        Int objectInRax = -1;           // rax holds the object of this slot
+        bool raxObjectNotNull = false;  //     ... and it was checked: not null
+        Int fieldsInRcx = -1;           // rcx holds where the fields of this slot's object start: the object + 16 (not null)
+        Int indexInRcx = -1;            // rcx holds the number of this slot (an index)
+        Int objectInRdx = -1;           // rdx holds the object of this slot (maybe null)
+        Int elementsInRdx = -1;         // rdx holds where the elements of this slot's array start: the array + 16 (not null)
+        Int checkedArray = -1;          // this array, at the index in rcx, was checked: the index is inside it
+
+        bool knows_anything() const {
+            return objectInRax >= 0 || fieldsInRcx >= 0 || indexInRcx >= 0 || objectInRdx >= 0 || elementsInRdx >= 0;
+        }
+    };
+    register_facts known;                       // what is known right now
+    int tracking = 0;                           // 0 off, 1 on, 2 on and checked (SHARP_X64_REG_TRACK=check)
+    std::vector<bool> enteredFromElsewhere;     // per pc: can be reached other than from the instruction before
+    std::vector<register_facts> knownAtStart;   // per pc: what is known when its instruction starts
+    asmjit::Label factWasWrong;                // ud2 - only reached if a fact turns out wrong
+
+    void decide_tracking();
+    void find_entry_points();
+    void forget_everything();
+    void slot_object_changed(Int slot);
+    void slot_number_changed(Int slot);
+    void after_instruction();
+    void emit_rebuild_stubs();
+    asmjit::x86::Gp object_of_slot(Int slot, bool mustNotBeNull);
+    asmjit::x86::Gp fields_of_slot(Int slot);
+    void element_ready(Int array, Int index);
+    // the slot forms of objects and arrays, written to use and keep what is known (opcode/tracked_slot_forms.cpp)
+    void tracked_field_read();              // getf_s
+    void tracked_field_write();             // putf_s
+    void tracked_reference_field_read();    // getobj_s
+    void tracked_element_read();            // aload*_s, agetobj_s
+    void tracked_element_write();           // astore*_s
+    void tracked_object_copy(Int to, Int from);   // movobj_s, returnobj_s
+    void verify_object(const asmjit::x86::Gp &reg, Int slot);
+    void verify_fields(Int slot);
+    void verify_elements(Int array, bool alsoTheIndex);
+    void verify_index(Int slot);
+
     // ---- VM registers (x64_generator.cpp) ----
     bool has_cpu_register(Int vmRegister);
     asmjit::x86::Gp cpu_register_of(Int vmRegister);                               // its CPU register (has_home only)
@@ -257,7 +302,8 @@ private:
     void store_vm_register_constant(Int vmRegister, uint64_t bits);                 // regs[n] = bits
     asmjit::x86::Xmm vm_register_decimal(Int vmRegister, const asmjit::x86::Xmm &scratch);  // the decimal, in scratch
     void store_vm_register_decimal(Int vmRegister, const asmjit::x86::Xmm &from);   // regs[n].d = from
-    void save_vm_registers();                                                       // register mode -> memory mode
+    void save_vm_registers();                                                       // the homes of the VM registers -> the array
+    void enter_memory_mode();                                                       // register mode -> memory mode: the slot homes AND the VM registers
     void load_vm_registers();                                                     // memory mode -> register mode (and the slot homes)
     void load_vm_registers_only();                                                // ... when the frame is no longer ours (leaving)
 
@@ -271,8 +317,16 @@ private:
     int decimal_home(Int slot);
     asmjit::x86::Gp whole_home_register(int home);
     asmjit::x86::Xmm decimal_home_register(int home);
+    // [HOMES-OWN] true: a write goes to the home only, and the homes are written back at the points
+    // x64_generator.cpp lists. false (homes_may_own_slots(): SHARP_X64_WRITE_THROUGH=1, and what a
+    // debugger needs): every write goes to memory too, the old way. Read "FOR A DEBUGGER" there.
+    bool homesOwnSlots = true;
+    static bool homes_may_own_slots();
     void load_slot_homes();                 // every home = its slot (after C++ ran, or with a new fp)
     void sync_slot_home(Int slot);          // one home = its slot (after a write that went to memory only)
+    void flush_slot_homes();                // every slot = its home (before anything else reads the frame)
+    void flush_slot_home(Int slot);         // one slot = its home (before an instruction reads or changes the slot in memory)
+    void write_through(Int slot, const asmjit::x86::Gp &home);    // after a change made in the home: memory too, the old way only
     asmjit::x86::Gp slot_in_register(Int slot, const asmjit::x86::Gp &scratch);            // to READ: its home, or loaded into scratch
     asmjit::Operand slot_operand(Int slot);                                                // its whole-number home, or memory
     asmjit::x86::Xmm slot_in_decimal_register(Int slot, const asmjit::x86::Xmm &scratch);

@@ -116,10 +116,10 @@ stable class mesh {
     private def put(x: decimal, y: decimal, z: decimal, nx: decimal, ny: decimal, nz: decimal, u: decimal, v: decimal) : _int64 {
         if(corner_count == corner_room) {
             corner_room = corner_room * 2;
-            realloc(points, corner_room * 3);
-            realloc(normals, corner_room * 3);
-            realloc(uvs, corner_room * 2);
-            realloc(tints, corner_room);
+            points = resized(points, corner_room * 3);
+            normals = resized(normals, corner_room * 3);
+            uvs = resized(uvs, corner_room * 2);
+            tints = resized(tints, corner_room);
         }
         at : _int64 = corner_count * 3;
         points[at] = x;
@@ -153,7 +153,7 @@ stable class mesh {
     def triangle(a: _int64, b: _int64, c: _int64) {
         if(face_count == face_room) {
             face_room = face_room * 2;
-            realloc(faces, face_room * 3);
+            faces = resized(faces, face_room * 3);
         }
         at : _int64 = face_count * 3;
         faces[at] = a;

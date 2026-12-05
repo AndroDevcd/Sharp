@@ -10,7 +10,8 @@ import (
  * Class to be used as the baseline of throwing errors
  */
 class throwable {
-    private message : _int8[]?;
+    // (the VM writes it too, for the exceptions it throws: a string - runtime error/vm_exception.cpp)
+    private message : string?;
 
     stack_trace : string?;
       get {
@@ -30,15 +31,16 @@ class throwable {
     }
 
     public throwable(message : string?) {
-        self->message = message?.data;
+        self->message = message;
     }
 
+    /** what the exception says ("" when it says nothing) */
     def get_message() : string {
-        return message;
+        if((message as object) == null) { return ""; }
+        return message!!;
     }
 
-    override def to_string() : string?
-         = new string(message);
+    override def to_string() : string? = get_message();
 }
 
 /**

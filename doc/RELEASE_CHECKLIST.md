@@ -28,7 +28,9 @@ on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current devel
    (the suite on the Windows VM, sdb, the plugin's tests). ARM under qemu.
 2. A release run (`release.sh install`), from Git Bash.
 3. Merge `develop` into `master`; rebuild the site from `master` (the library pages, the guides).
-4. Commit and push.
+4. Commit and push - with `build-scripts/seed.txt`, which the release run moved to the release.
+4a. `tests/compatibility/<version>/`: a folder for the release - the newest folder's programs as
+   they are now, plus programs for what the release added (tests/compatibility/README.md).
 
 **Clean-up left**
 
@@ -53,6 +55,8 @@ on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current devel
 1. Publish on GitHub Releases, with the zip that `release.sh` makes in `releases/`. Tag it
    `v<version>`, attach the zip, and do NOT tick "pre-release": the site's download button follows
    the newest full release by itself.
+1a. A snapshot that `build-scripts/seed.txt` names: publish its zip (`snapshots/`) as a
+   PRE-release under the tag `snapshot-<version>`, so that another machine can build from it.
 2. Play-test Sharpcraft and Abyss by hand.
 3. Decide whether Escape always lets a kept mouse go, in the library itself.
 4. Test on a real Raspberry Pi: the installer, the GUI, sdb.

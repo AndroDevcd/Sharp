@@ -1,0 +1,52 @@
+mod suite.isolated.testing_end_steps;
+
+import ( std.testing, std.io.coroutines )
+
+/**
+ * std.testing: test_run.at_end_of_test for tests that do not pass - a test
+ * that fails, a test whose step fails, a test that fails and whose step
+ * fails too, a test whose coroutine dies, a test that is skipped. Their failures are meant, so they
+ * cannot run inside the suite: this is a tests build of its own
+ * (`isolated_testing_end_steps`), started by
+ * suite.library.testing.end_steps, which reads what it printed. Every step
+ * prints a line "said: <what>".
+ *
+ * Meant: 4 failed, 0 passed, 1 skipped.
+ */
+
+def say(what: string) {
+    println("said: " + what);
+}
+
+tests "testing_end_steps" {
+    test "a test that fails: its step runs, and hears the failure" {
+        test_run.at_end_of_test { say("the step of a failed test heard: " + test_run.failure_so_far()); };
+        fail_test("this test fails on purpose");
+    }
+
+    test "a test that passes, failed by its step" {
+        test_run.at_end_of_test { fail_test("the step's own failure"); };
+    }
+
+    test "a test that fails, and a step of it fails too" {
+        test_run.at_end_of_test { say("the step given first still ran"); };
+        test_run.at_end_of_test { throw new illegal_state_exception("the step broke"); };
+        fail_test("the first failure");
+    }
+
+    test "a test whose coroutine dies: its step hears that" {
+        test_run.at_end_of_test {
+            if(test_run.failure_so_far().find("a coroutine this test started ended with an exception that nobody caught")) {
+                say("the step heard of the coroutine that died");
+            }
+        };
+        launch { -> throw new illegal_state_exception("the coroutine broke"); }.join();
+    }
+
+    test "a test that is skipped: its step runs" {
+        test_run.at_end_of_test {
+            if(test_run.failure_so_far() == "") { say("the step of a skipped test heard nothing wrong"); }
+        };
+        skip_test("skipped on purpose");
+    }
+}

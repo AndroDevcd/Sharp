@@ -1,0 +1,87 @@
+// expect: E0405 W1039 E0405
+mod app;
+
+// `if(t is ...)` on a type parameter: the parts that are left out of an instance are not checked
+// there, the parts that are kept are checked as usual (statements/branches/if_statement.sharp)
+
+class keyed<t> {
+    item : t;
+
+    keyed(item: t) {
+        self->item = item;
+    }
+
+    def code() : _int64 {
+        if(t is _int64) {
+            return item.hash_code();        // E0405: kept in keyed<_int64>, where `item` is a plain number
+        } else {
+            return 0;
+        }
+    }
+
+    def label() : string {
+        if(t is string) {
+            return item + "!";              // left out of keyed<_int64>: no message, though it could not compile there
+        } else {
+            return "";
+        }
+    }
+}
+
+// Nothing uses this class: it is checked once with "not known" for `t`, which fits every type -
+// so its number parts give no message, and a mistake that is not about the type is still found
+class unused<t> {
+    item : t;
+
+    unused(item: t) {
+        self->item = item;
+    }
+
+    def code() : _int64 {
+        if(t is _int64) return item * 2;
+        else return item.hash_code();
+    }
+
+    def broken() : _int64 {
+        if(t is decimal) {
+            return no_such_function();      // W1039: a mistake in generic code nothing uses yet
+        } else {
+            return 0;
+        }
+    }
+}
+
+// A condition that still depends on the running program keeps both parts: for _int32, `ready()`
+// decides, so the else part is compiled - and a plain number has no hash_code (E0405, with a note
+// that says why the part is there). For _int64 the condition is true whatever ready() gives, so
+// the else part is left out and gives no message.
+class depends<t> {
+    item : t;
+
+    depends(item: t) {
+        self->item = item;
+    }
+
+    def ready() : bool {
+        return true;
+    }
+
+    def code() : _int64 {
+        if(ready() || t is _int64) {
+            return 1;
+        } else {
+            return item.hash_code();        // E0405 for depends<_int32>
+        }
+    }
+}
+
+def main(args: string[]) {
+    numbers := new keyed<_int64>(1);
+    numbers.code();
+    numbers.label();
+    words := new keyed<string>("a");
+    words.code();
+    words.label();
+    new depends<_int64>(1).code();
+    new depends<_int32>(1).code();
+}

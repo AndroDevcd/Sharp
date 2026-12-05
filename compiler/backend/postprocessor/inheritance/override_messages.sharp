@@ -190,6 +190,11 @@ def report_overrides_nothing(declared: sharp_class, function: sharp_function, in
     } else {
         d.with_label("no base class or interface of `" + declared.name + "` declares a function `" + function.name + "` without a body");
 
+        // the library's `hash() : int` became `hash_code() : _int64`
+        if(function.name == "hash") {
+            d.with_help("the hash of an object is `hash_code`, a plain number; write:  override def hash_code() : _int64");
+        }
+
         // 2. a name that is close
         suggest_names(d, closest_names(function.name, names, 3));
 

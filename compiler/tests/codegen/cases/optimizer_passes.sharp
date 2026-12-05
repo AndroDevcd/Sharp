@@ -12,7 +12,7 @@ mod main;
 // elements: 1010 1018
 // through if: 2542552 2543070
 // tests: 10142 142 112
-// nothing there: 11 10
+// nothing there: 1 0
 // count: 6
 // shrinking: 4 10
 // never runs: 1
@@ -198,7 +198,7 @@ def tests(n: node?, other: node?) : _int64 {
     return sum * 10 + steps;
 }
 
-/** an array without elements IS null on this VM: `new T[0]` and `""` must not be taken for "never null" */
+/** an array without elements IS null on this VM: `new T[0]` must not be taken for "never null" (a string is always an object: `"".data` is not null) */
 def nothing_there(n: _int64) : _int64 {
     seen : _int64 = 0;
     made := new _int64[n];

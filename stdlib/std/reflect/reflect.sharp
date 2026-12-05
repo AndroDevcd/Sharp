@@ -194,7 +194,7 @@ class reflect_names {
         depth : _int64 = 0;
         start : _int64 = 0;
         for(i : _int64 = 0; i <= sizeof(text.data); i++) {
-            at_end : decimal = i == sizeof(text.data);
+            at_end : bool = i == sizeof(text.data);
             if(!at_end && text.data!![i] == '<') { depth++; }
             if(!at_end && text.data!![i] == '>') { depth--; }
             if(at_end || (text.data!![i] == ',' && depth == 0)) {
@@ -210,7 +210,7 @@ class reflect_names {
         made := new string_builder();
         start : _int64 = 0;         // where the name being read began
         for(i : _int64 = 0; i <= sizeof(full_name.data); i++) {
-            at_end : decimal = i == sizeof(full_name.data);
+            at_end : bool = i == sizeof(full_name.data);
             ch : _int64 = at_end ? 0 : full_name.data!![i];
             if(ch == '#') { start = i + 1; continue; }
             if(at_end || ch == '<' || ch == '>' || ch == ',' || ch == ' ') {

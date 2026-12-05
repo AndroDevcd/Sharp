@@ -1,0 +1,138 @@
+mod std.io.coroutines;
+
+import (
+    std,
+    std.di,
+    std.io,
+    std.io.fiber
+)
+
+/**
+ * test_delays - a coroutine's delay() on a test's clock.
+ *
+ * In a test that put a time of its own in place (`time := test_time();`,
+ * std.testing), delay(ms) does not wait in real time. It waits until the test
+ * has MOVED its time that far:
+ *
+ *      test "the oven takes forty minutes" {
+ *          time := test_time();
+ *          baking := launch { -> oven.bake(); };      // bake() calls delay(40 * 60000)
+ *
+ *          wait_for_delays(1);                         // the coroutine has reached its delay (std.testing)
+ *          time.advance_minutes(40);                   // ... and now it is over, at once
+ *          baking.join();
+ *      }
+ *
+ * so a test of code that waits runs in no time, and the same way every time.
+ *
+ * WHAT A DELAY DOES HERE. In a coroutine it notes the time it wants (the
+ * clock's time now, plus ms) and sleeps. Every time the test moves the clock
+ * (advance_..., set_millis), the delays whose time has come are woken. Two
+ * that are woken by one move then run side by side: to have one finish before
+ * the other, move the clock in two steps and join the first between them.
+ *
+ * OUTSIDE A COROUTINE - the test's own lines, or code the test calls
+ * directly - nobody else could move the clock while the delay waits. Such a
+ * delay moves the clock forward by its own length and returns at once.
+ *
+ * A DELAY NOBODY ENDS. The time only moves when the test moves it. A delay
+ * that is still waiting after ten seconds of REAL time is taken for forgotten:
+ * it throws illegal_state_exception, which says how far the clock has to be
+ * moved - better than a test that hangs. When a test ends, the delays still
+ * waiting are let go.
+ *
+ * ONLY delay(). A thread's sleep, with_timeout and timers still wait in real
+ * time. Outside a test nothing here is reached: delay() looks at one field.
+ *
+ * LOCKING DISCIPLINE: `guard` protects `waiting`, and is the lock of every
+ * waiter made here (waiter.resume is called under it, unpark() after it).
+ */
+class test_delays : time_watcher {
+
+    /** how long a delay waits for the test to move its clock, in real milliseconds, before it gives up */
+    static const PATIENCE : _int64 = 10000;
+
+    private static guard : object = new _object_();
+    private static waiting : list<test_delay> = new list<test_delay>();
+    private static watcher : test_delays = new test_delays();
+
+    /** the clock of the test that is running, when it put one in place; else null */
+    static def clock() : mock_time_hal? {
+        if(mock_time_hal.latest == null) { return null; }       // no test ever made one: the one read a program pays
+        source : time_source = get<time_source>();
+        if(source is mock_time_hal) { return source as mock_time_hal; }
+        return null;
+    }
+
+    /** how many delays are waiting for the test to move its clock */
+    static def count() : _int64 {
+        total : _int64 = 0;
+        lock(guard) {
+            total = waiting.size();
+        }
+        return total;
+    }
+
+    /**
+     * delay(ms) on a test's clock: sleep until the clock has been moved `ms`
+     * further. Gives the waiter's final state (waiter.RESUMED, or
+     * waiter.CANCELLED for the caller to throw).
+     */
+    static def wait(clock: mock_time_hal, ms: decimal) : _int64 {
+        w := new waiter(guard);
+        mine := new test_delay(w, clock.nanos() + (ms * 1000000) as _int64, ms);
+        lock(guard) {
+            waiting.add(mine);
+        }
+        clock.watcher = watcher;
+
+        state : _int64 = await_waiter(w, PATIENCE);
+        lock(guard) {
+            waiting.remove(mine);
+        }
+        if(state == 3) {        // waiter.TIMED_OUT: ten real seconds, and the clock was never moved far enough
+            left : decimal = (mine.wanted - clock.nanos()) / 1000000;
+            throw new illegal_state_exception("delay(" + ms + ") waits on the test's clock (test_time()), and the clock was not moved far enough: "
+                + "it is still " + left + " ms short. Move it with time.advance_millis(...) once the code has reached its delay (wait_for_delays(1))");
+        }
+        return state;
+    }
+
+    /** the test moved its clock: wake the delays whose time has come, the earliest first */
+    override def time_moved(now_nanos: _int64) {
+        while(true) {
+            next : test_delay? = null;
+            claimed : bool = false;
+            lock(guard) {
+                for(i : _int64 = 0; i < waiting.size(); i++) {
+                    one := waiting.at(i);
+                    if(one.wanted <= now_nanos && (next == null || one.wanted < next!!.wanted)) { next = one; }
+                }
+                if(next != null) {
+                    waiting.remove(next!!);
+                    claimed = next!!.sleeper.resume(1);     // waiter.RESUMED
+                }
+            }
+            if(next == null) { return; }
+            if(claimed) { next!!.sleeper.unpark(); }
+        }
+    }
+
+    /** a test ended: the delays that still wait are let go (they return as if their time had come) */
+    static def let_go() {
+        watcher.time_moved(9223372036854775807);
+    }
+}
+
+/** one delay that waits on a test's clock */
+class test_delay {
+    sleeper : waiter;
+    wanted : _int64;        // the clock's time, in nanoseconds, at which it ends
+    asked : decimal;        // the milliseconds delay() was called with
+
+    test_delay(sleeper: waiter, wanted: _int64, asked: decimal) {
+        self->sleeper = sleeper;
+        self->wanted = wanted;
+        self->asked = asked;
+    }
+}

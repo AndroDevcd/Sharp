@@ -17,12 +17,17 @@ import com.intellij.psi.tree.IElementType
  *                    the program named subject (`new subject<int>()`) stay
  *                    plain names - exactly where the compiler reads them so.
  *
- *   testing words    the vocabulary of std.testing: `tests("...") { }`,
- *                    `expect(x)`, `given { }`, `verify { }`, `provide<t>() { }`,
- *                    `mocked<t>(subject)` ...
+ *   testing words    the vocabulary of std.testing: `expect(x)`, `given { }`,
+ *                    `verify { }`, `provide<t>() { }`, `mocked<t>(subject)` ...
  *                    They count when they are CALLED - followed by `(`, `<` or
- *                    `{` - and are not a member (`x.test(...)`) and not being
- *                    declared (`def test(...)`).
+ *                    `{` - and are not a member (`x.verify(...)`) and not being
+ *                    declared (`def verify(...)`).
+ *
+ *   test declarations  `tests "basket" { }`, `test "is empty" { }`: words of the
+ *                    language only directly in front of a text (compiler/doc/tests.md),
+ *                    like `extern`; the four set-up words `before_all`, `before_each`,
+ *                    `after_each`, `after_all` directly in front of a `{`. So
+ *                    `test(index)`, `tests := ...`, `options.tests` stay plain names.
  *
  *   C types          the names std.c gives C's types: `c_int`, `c_float`, `c_size` ...
  *                    They count wherever they are not a member (`x.c_int`).
@@ -41,7 +46,7 @@ object SharpBuiltInWords {
     private val builtInCalls = setOf("mock", "subject")
 
     private val testingWords = setOf(
-        "tests", "test", "before_each", "after_each", "finish_tests", "fail_test",
+        "fail_test",
         "expect", "expect_true", "expect_false", "expect_same", "expect_null", "expect_not_null", "expect_throws",
         "given", "verify", "verify_nothing_else", "verify_order", "provide", "any_text", "any_number",
         "replaceable", "mocked",
@@ -53,8 +58,45 @@ object SharpBuiltInWords {
         "c_long", "c_ulong", "c_size", "c_ssize", "c_float", "c_double",
     )
 
+    /** `tests "group" { }` and `test "name" { }`: declarations, in front of a text */
+    private val declarationWords = setOf("tests", "test")
+
+    /** the set-up of a group: declarations in front of a `{` */
+    val hookWords: Set<String> = setOf("before_all", "before_each", "after_each", "after_all")
+
     /** every word of the groups (for tests, and for the colour settings page) */
-    val all: Set<String> get() = builtInCalls + testingWords + cTypes + setOf("pointer", "extern", "c_bytes")
+    val all: Set<String> get() = builtInCalls + testingWords + cTypes + declarationWords + hookWords + setOf("pointer", "extern", "c_bytes")
+
+    /** `tests "x"`, `test "x"`, `before_each {`: the word of a test declaration where it is one; else null */
+    private fun declarationWordAt(word: String, buffer: CharSequence, start: Int, end: Int, bufferEnd: Int): IElementType? {
+        var before = start - 1
+        while (before >= 0 && (buffer[before] == ' ' || buffer[before] == '\t')) before--
+        if (before >= 0 && buffer[before] == '.') return null
+        // (the compiler reads tokens: the name, or the `{` of a set-up block, may stand on the next line or after a comment)
+        val after = skipSpaceAndComments(buffer, end, bufferEnd)
+        if (word in declarationWords) return if (after < bufferEnd && buffer[after] == '"') SharpTokenKinds.CONTEXT_KEYWORD else null
+        return if (after < bufferEnd && buffer[after] == '{') SharpTokenKinds.CONTEXT_KEYWORD else null
+    }
+
+    /** The first position at or after `from` that is not white space or a comment (`// ...`, `/* ... */`). */
+    fun skipSpaceAndComments(buffer: CharSequence, from: Int, bufferEnd: Int): Int {
+        var at = from
+        while (at < bufferEnd) {
+            val c = buffer[at]
+            if (c.isWhitespace()) {
+                at++
+            } else if (c == '/' && at + 1 < bufferEnd && buffer[at + 1] == '/') {
+                while (at < bufferEnd && buffer[at] != '\n') at++
+            } else if (c == '/' && at + 1 < bufferEnd && buffer[at + 1] == '*') {
+                at += 2
+                while (at < bufferEnd && !(buffer[at] == '*' && at + 1 < bufferEnd && buffer[at + 1] == '/')) at++
+                at = minOf(bufferEnd, at + 2)
+            } else {
+                break
+            }
+        }
+        return at
+    }
 
     /** `extern`, `pointer` and the C types, where they mean what std.c means by them; else null */
     private fun cWordAt(word: String, buffer: CharSequence, start: Int, end: Int, bufferEnd: Int): IElementType? {
@@ -113,6 +155,7 @@ object SharpBuiltInWords {
     fun kindAt(buffer: CharSequence, start: Int, end: Int, bufferEnd: Int): IElementType? {
         val word = buffer.subSequence(start, end).toString()
         cWordAt(word, buffer, start, end, bufferEnd)?.let { return it }
+        if (word in declarationWords || word in hookWords) return declarationWordAt(word, buffer, start, end, bufferEnd)
         val isCall = word in builtInCalls
         if (!isCall && word !in testingWords) return null
 

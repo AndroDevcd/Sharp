@@ -80,9 +80,24 @@ bool is_library_function(sharp_function *function) {
     return false;
 }
 
+/**
+ * The entry point the compiler writes for a tests build (compiler/doc/tests.md).
+ * Its name cannot be written in Sharp, so no function of the program has it.
+ */
+#define TESTS_ENTRY "std.testing#" GLOBAL_CLASS "test_run@entry"
+
 std::vector<sharp_function*> main_functions() {
     std::vector<sharp_function*> found;
     const string ending = "#" GLOBAL_CLASS "main";
+
+    // a tests build starts at the entry the compiler wrote, and calls no `main`: one a test calls
+    // (the program's own, or one in the tests folder) is an ordinary function there, not the start
+    for(Int i = 0; i < vm.mf.methods; i++) {
+        if(written_name(&vm.methods[i]) == TESTS_ENTRY) {
+            found.push_back(&vm.methods[i]);
+            return found;
+        }
+    }
 
     for(Int i = 0; i < vm.mf.methods; i++) {
         string full = written_name(&vm.methods[i]);

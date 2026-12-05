@@ -1,0 +1,594 @@
+mod main;
+
+import std.io;
+
+/**
+ * JSON - the "json" test of github.com/kostya/benchmarks, written for Sharp
+ * 0.2.9 (2020).
+ *
+ *      sharp json [file]           (default test.json; the file is made by generate_json.sharp)
+ *
+ * Parses a large JSON document into a tree and prints the average of the x,
+ * y and z members of every entry of "coordinates".
+ *
+ * 0.2.9 has no JSON in its library, so the parser is here: a plain
+ * recursive descent parser that builds a tree the way today's json_parser
+ * and json_value do (a value is an object with its kind, number, text, and
+ * arrays of elements / member names and values), checks the same syntax,
+ * and reads numbers the same way (exact digits and a power of ten up to 22
+ * worked out directly, everything else through the runtime's strtod). Not
+ * here: today's sharing of repeated member names and its hash index for
+ * objects with more than 12 members (the entries have 5).
+ *
+ * The averages are printed with 0.2.9's own number printing (print(var),
+ * 16 significant digits); today's version prints the shortest text that
+ * reads back as the same number.
+ *
+ * There is no && or || in this file: 0.2.9's -O optimizer gets them wrong
+ * in places (`if(k == 4 || k == 5)` is false for k = 4, `a() || b()` is
+ * false when a() is true), so the tests are nested ifs and between().
+ *
+ * Measured: parsing and the calculation. Not measured: the self test and
+ * reading the file. The last line is `time: <seconds>`.
+ */
+
+/** true when low <= c <= high */
+def between(c: var, low: var, high: var) : var {
+    if(c < low) { return false; }
+    if(c > high) { return false; }
+    return true;
+}
+
+class json_value {
+    /* the six kinds */
+    static const kind_null := 0;
+    static const kind_bool := 1;
+    static const kind_number := 2;
+    static const kind_string := 3;
+    static const kind_array := 4;
+    static const kind_object := 5;
+
+    value_kind : var = 0;
+    /** the number of a number, and 1 / 0 for a boolean */
+    number : var = 0;
+    /** the text of a string */
+    text : string;
+    /** the elements of an array, or the member values of an object: items[0 .. count - 1] */
+    items : json_value[];
+    /** the member names of an object: names[0 .. count - 1] */
+    names : string[];
+    count : var = 0;
+
+    json_value(kind: var) {
+        value_kind = kind;
+    }
+
+    def is_array() : var {
+        return value_kind == kind_array;
+    }
+
+    private def make_room() {
+        if(items == null) {
+            items = new json_value[6];
+            if(value_kind == kind_object) { names = new string[6]; }
+        } else if(count >= sizeof(items)) {
+            more := new json_value[count * 2];
+            for(i : var = 0; i < count; i++) { more[i] = items[i]; }
+            items = more;
+            if(value_kind == kind_object) {
+                more_names := new string[count * 2];
+                for(i : var = 0; i < count; i++) { more_names[i] = names[i]; }
+                names = more_names;
+            }
+        }
+    }
+
+    def add(value: json_value) {
+        make_room();
+        items[count] = value;
+        count++;
+    }
+
+    private def index_of_name(name: string) : var {
+        for(i : var = 0; i < count; i++) {
+            if(names[i] == name) { return i; }
+        }
+        return 0 - 1;
+    }
+
+    /** set the member `name`; a name that is there already gets the new value */
+    def put(name: string, value: json_value) {
+        position : var = index_of_name(name);
+        if(position < 0) {
+            make_room();
+            position = count;
+            names[position] = name;
+            count++;
+        }
+        items[position] = value;
+    }
+
+    def member(name: string) : json_value {
+        if(value_kind != kind_object) { throw new error("expected a JSON object"); }
+        position : var = index_of_name(name);
+        if(position < 0) { throw new error("no member " + name); }
+        return items[position];
+    }
+
+    def size() : var {
+        if(value_kind == kind_array) { return count; }
+        if(value_kind == kind_object) { return count; }
+        throw new error("expected a JSON array or object");
+    }
+
+    def at(index: var) : json_value {
+        if(value_kind != kind_array) { throw new error("expected a JSON array"); }
+        if(index < 0) { throw new error("index out of range"); }
+        if(index >= count) { throw new error("index out of range"); }
+        return items[index];
+    }
+
+    def as_number() : var {
+        if(value_kind != kind_number) { throw new error("expected a JSON number"); }
+        return number;
+    }
+}
+
+class json_parser {
+    chars : _int8[];
+    count : var = 0;
+    pos : var = 0;
+
+    word_true : string = "true";
+    word_false : string = "false";
+    word_null : string = "null";
+
+    def parse_text(text: string) : json_value {
+        chars = text.get_data();
+        count = sizeof(chars);
+        pos = 0;
+        result := read_value();
+        skip_space();
+        if(pos < count) { fail("expected the end of the text"); }
+        chars = null;
+        return result;
+    }
+
+    private def fail(what: string) {
+        throw new error(what);
+    }
+
+    /** true when the character at the current place is `ch` (false at the end of the text) */
+    private def at_char(ch: var) : var {
+        if(pos < count) {
+            if(chars[pos] == ch) { return true; }
+        }
+        return false;
+    }
+
+    /** true when the character at the current place is a digit (false at the end of the text) */
+    private def at_digit() : var {
+        if(pos < count) {
+            c : var = chars[pos];
+            if(c >= '0') {
+                if(c <= '9') { return true; }
+            }
+        }
+        return false;
+    }
+
+    private def skip_space() {
+        while(pos < count) {
+            ch : var = chars[pos];
+            if(ch == ' ') { pos++; }
+            else if(ch == '\n') { pos++; }
+            else if(ch == '\r') { pos++; }
+            else if(ch == '\t') { pos++; }
+            else { return; }
+        }
+    }
+
+    /** the value that starts at the current place (white space in front is skipped) */
+    private def read_value() : json_value {
+        skip_space();
+        if(pos >= count) { fail("expected a value but the text ends"); }
+        ch : var = chars[pos];
+
+        if(ch == '{') {
+            pos++;
+            container := new json_value(json_value.kind_object);
+            skip_space();
+            if(at_char('}')) {
+                pos++;
+                return container;
+            }
+            while(true) {
+                skip_space();
+                name := read_member_name();
+                container.put(name, read_value());
+                skip_space();
+                if(pos >= count) { fail("expected ',' or '}' but the text ends"); }
+                if(chars[pos] == '}') {
+                    pos++;
+                    return container;
+                }
+                if(chars[pos] != ',') { fail("expected ',' or '}'"); }
+                pos++;
+            }
+        }
+        if(ch == '[') {
+            pos++;
+            container := new json_value(json_value.kind_array);
+            skip_space();
+            if(at_char(']')) {
+                pos++;
+                return container;
+            }
+            while(true) {
+                container.add(read_value());
+                skip_space();
+                if(pos >= count) { fail("expected ',' or ']' but the text ends"); }
+                if(chars[pos] == ']') {
+                    pos++;
+                    return container;
+                }
+                if(chars[pos] != ',') { fail("expected ',' or ']'"); }
+                pos++;
+            }
+        }
+        if(ch == '"') {
+            value := new json_value(json_value.kind_string);
+            value.text = read_string();
+            return value;
+        }
+        number_start : var = ch == '-';
+        if(between(ch, '0', '9')) { number_start = true; }
+        if(number_start) {
+            value := new json_value(json_value.kind_number);
+            value.number = read_number();
+            return value;
+        }
+        if(ch == 't') {
+            read_word(word_true);
+            value := new json_value(json_value.kind_bool);
+            value.number = 1;
+            return value;
+        }
+        if(ch == 'f') {
+            read_word(word_false);
+            return new json_value(json_value.kind_bool);
+        }
+        if(ch == 'n') {
+            read_word(word_null);
+            return new json_value(json_value.kind_null);
+        }
+        fail("expected a value");
+        return null;
+    }
+
+    /** read `"name" :` at the current place and return the name */
+    private def read_member_name() : string {
+        if(pos >= count) { fail("expected a member name but the text ends"); }
+        if(chars[pos] != '"') { fail("expected a member name in double quotes"); }
+        name := read_string();
+        skip_space();
+        if(pos >= count) { fail("expected ':' but the text ends"); }
+        if(chars[pos] != ':') { fail("expected ':' after the member name"); }
+        pos++;
+        return name;
+    }
+
+    /** read the literal `word` (true, false, null) at the current place */
+    private def read_word(word: string) {
+        letters := word.get_data();
+        n : var = sizeof(letters);
+        for(i : var = 0; i < n; i++) {
+            if(pos + i >= count) { fail("expected a value"); }
+            if(chars[pos + i] != letters[i]) { fail("expected a value"); }
+        }
+        // "nullx" or "true1" are not values
+        if(pos + n < count) {
+            next : var = chars[pos + n];
+            if(between(next, '0', '9')) { fail("expected a value"); }
+            if(between(next, 'a', 'z')) { fail("expected a value"); }
+            if(between(next, 'A', 'Z')) { fail("expected a value"); }
+        }
+        pos += n;
+    }
+
+    /** read a number at the current place, checking the form JSON prescribes */
+    private def read_number() : var {
+        start : var = pos;
+        negative : var = false;
+        if(chars[pos] == '-') {
+            negative = true;
+            pos++;
+        }
+
+        /* the digits as a whole number, as long as they fit; how many of them are behind the point */
+        digits : var = 0;
+        fits : var = true;
+        behind_point : var = 0;
+
+        // the whole part: a single 0, or digits that do not start with 0
+        if(!at_digit()) { fail("expected a digit after '-'"); }
+        if(chars[pos] == '0') {
+            pos++;
+            if(at_digit()) { fail("a number cannot have a leading zero"); }
+        } else {
+            while(at_digit()) {
+                if(digits < 900719925474099) {
+                    digits = digits * 10 + (chars[pos] - '0');
+                } else {
+                    fits = false;
+                }
+                pos++;
+            }
+        }
+
+        // the fraction
+        if(at_char('.')) {
+            pos++;
+            if(!at_digit()) { fail("expected a digit after the decimal point"); }
+            while(at_digit()) {
+                if(digits < 900719925474099) {
+                    digits = digits * 10 + (chars[pos] - '0');
+                    behind_point++;
+                } else {
+                    fits = false;
+                }
+                pos++;
+            }
+        }
+
+        // the exponent
+        exponent : var = 0;
+        has_exponent : var = at_char('e');
+        if(at_char('E')) { has_exponent = true; }
+        if(has_exponent) {
+            pos++;
+            exponent_negative : var = false;
+            has_sign : var = at_char('+');
+            if(at_char('-')) { has_sign = true; }
+            if(has_sign) {
+                exponent_negative = chars[pos] == '-';
+                pos++;
+            }
+            if(!at_digit()) { fail("expected a digit in the exponent"); }
+            while(at_digit()) {
+                if(exponent < 1000) {
+                    exponent = exponent * 10 + (chars[pos] - '0');
+                }
+                pos++;
+            }
+            if(exponent_negative) {
+                exponent = 0 - exponent;
+            }
+        }
+
+        // exact digits and a power of ten up to 22: one multiplication or
+        // division gives the correctly rounded number; the rest (and -0) go to strtod
+        power : var = exponent - behind_point;
+        direct : var = false;
+        if(fits) {
+            if(between(power, 0 - 22, 22)) { direct = true; }
+        }
+        if(digits == 0) {
+            if(negative) { direct = false; }
+        }
+        if(direct) {
+            result : var = digits;
+            scale : var = 1;
+            steps : var = power;
+            if(steps < 0) {
+                steps = 0 - steps;
+            }
+            for(i : var = 0; i < steps; i++) {
+                scale = scale * 10;
+            }
+            if(power < 0) {
+                result = result / scale;
+            } else {
+                result = result * scale;
+            }
+            if(negative) {
+                result = 0 - result;
+            }
+            return result;
+        }
+
+        return strtod(new string(chars, start, pos));
+    }
+
+    /** read a string in double quotes at the current place and return its content with the escapes resolved */
+    private def read_string() : string {
+        pos++; // the opening quote
+
+        // most strings have no escapes: find the end first and copy in one piece
+        scan : var = pos;
+        scanning : var = scan < count;
+        while(scanning) {
+            c : var = chars[scan];
+            if(c == '"') { scanning = false; }
+            else if(c == 92) { scanning = false; }
+            else if(c >= 0) {
+                if(c < 32) { scanning = false; }
+            }
+            if(scanning) {
+                scan++;
+                scanning = scan < count;
+            }
+        }
+        closed : var = false;
+        if(scan < count) {
+            if(chars[scan] == '"') { closed = true; }
+        }
+        if(closed) {
+            first : var = pos;
+            pos = scan + 1;
+            if(scan > first) {
+                return new string(chars, first, scan);
+            }
+            return "";
+        }
+
+        // (no `continue` here: in 0.2.9 it skips the loop's own step)
+        buf := new string_builder();
+        done : var = false;
+        while(!done) {
+            if(pos >= count) { fail("a string is never closed"); }
+            ch : var = chars[pos];
+            control : var = between(ch, 0, 31);
+            if(ch == '"') {
+                pos++;
+                done = true;
+            } else if(control) {
+                fail("a control character must be written as an escape inside a string");
+            } else if(ch != 92) {
+                buf.append(ch);
+                pos++;
+            } else {
+                if(pos + 1 >= count) { fail("the text ends in the middle of an escape"); }
+                escape : var = chars[pos + 1];
+                if(escape == '"') { buf.append('"'); pos += 2; }
+                else if(escape == 92) { buf.append(92); pos += 2; }
+                else if(escape == '/') { buf.append('/'); pos += 2; }
+                else if(escape == 'b') { buf.append(8); pos += 2; }
+                else if(escape == 'f') { buf.append(12); pos += 2; }
+                else if(escape == 'n') { buf.append(10); pos += 2; }
+                else if(escape == 'r') { buf.append(13); pos += 2; }
+                else if(escape == 't') { buf.append(9); pos += 2; }
+                else if(escape == 'u') {
+                    code : var = read_hex4(pos + 2);
+                    low_half : var = between(code, 56320, 57343);
+                    high_half : var = between(code, 55296, 56319);
+                    if(low_half) { fail("a low surrogate escape without the high surrogate in front of it"); }
+                    if(high_half) {
+                        // the first half of a pair: the second half has to follow
+                        if(pos + 7 >= count) { fail("a high surrogate escape must be followed by a low surrogate escape"); }
+                        if(chars[pos + 6] != 92) { fail("a high surrogate escape must be followed by a low surrogate escape"); }
+                        if(chars[pos + 7] != 'u') { fail("a high surrogate escape must be followed by a low surrogate escape"); }
+                        low : var = read_hex4(pos + 8);
+                        if(!between(low, 56320, 57343)) { fail("a high surrogate escape must be followed by a low surrogate escape"); }
+                        code = 65536 + (code - 55296) * 1024 + (low - 56320);
+                        pos += 12;
+                    } else {
+                        pos += 6;
+                    }
+                    append_utf8(buf, code);
+                } else {
+                    fail("unknown escape");
+                }
+            }
+        }
+        return buf.to_string();
+    }
+
+    /** the value of the four hexadecimal digits at index `at` */
+    private def read_hex4(at: var) : var {
+        if(at + 4 > count) { fail("expected four hexadecimal digits after \\u but the text ends"); }
+        code : var = 0;
+        for(i : var = 0; i < 4; i++) {
+            c : var = chars[at + i];
+            digit : var = 0 - 1;
+            if(between(c, '0', '9')) { digit = c - '0'; }
+            else if(between(c, 'a', 'f')) { digit = c - 'a' + 10; }
+            else if(between(c, 'A', 'F')) { digit = c - 'A' + 10; }
+            if(digit < 0) { fail("expected a hexadecimal digit after \\u"); }
+            code = code * 16 + digit;
+        }
+        return code;
+    }
+
+    /** append the character with the given Unicode number as UTF-8 bytes (with * and %, not bit operators) */
+    private def append_utf8(buf: string_builder, code: var) {
+        if(code < 128) {
+            buf.append(code);
+        } else if(code < 2048) {
+            buf.append(192 + (code - code % 64) / 64);
+            buf.append(128 + code % 64);
+        } else if(code < 65536) {
+            buf.append(224 + (code - code % 4096) / 4096);
+            buf.append(128 + ((code - code % 64) / 64) % 64);
+            buf.append(128 + code % 64);
+        } else {
+            buf.append(240 + (code - code % 262144) / 262144);
+            buf.append(128 + ((code - code % 4096) / 4096) % 64);
+            buf.append(128 + ((code - code % 64) / 64) % 64);
+            buf.append(128 + code % 64);
+        }
+    }
+}
+
+class coordinate {
+    x : var;
+    y : var;
+    z : var;
+
+    coordinate(a: var, b: var, c: var) {
+        x = a;
+        y = b;
+        z = c;
+    }
+}
+
+def calc(text: string) : coordinate {
+    root := new json_parser().parse_text(text);
+    coordinates := root.member("coordinates");
+
+    count : var = coordinates.size();
+    x : var = 0;
+    y : var = 0;
+    z : var = 0;
+
+    for(i : var = 0; i < count; i++) {
+        entry := coordinates.at(i);
+        x += entry.member("x").as_number();
+        y += entry.member("y").as_number();
+        z += entry.member("z").as_number();
+    }
+
+    return new coordinate(x / count, y / count, z / count);
+}
+
+def verify() {
+    first := calc("{\"coordinates\":[{\"x\":2.0,\"y\":0.5,\"z\":0.25}]}");
+    second := calc("{\"coordinates\":[{\"y\":0.5,\"x\":2.0,\"z\":0.25}]}");
+
+    wrong : var = false;
+    if(first.x != 2) { wrong = true; }
+    if(first.y != 0.5) { wrong = true; }
+    if(first.z != 0.25) { wrong = true; }
+    if(second.x != 2) { wrong = true; }
+    if(second.y != 0.5) { wrong = true; }
+    if(second.z != 0.25) { wrong = true; }
+    if(wrong) {
+        println("self test failed");
+        exit();
+    }
+}
+
+def fixed3(x: var) : string {
+    string.fmt('f'); string.set_precision(3);
+    return string.parse(x);
+}
+
+def main(args: string[]) {
+    verify();
+    path : string = "test.json";
+    if(sizeof(args) > 0) { path = args[0]; }
+    text := new file(path).read_all_text();
+
+    start : var = nano_time();
+    result := calc(text);
+    seconds : var = (nano_time() - start) / 1000000000;
+
+    print("Coordinate {x: ");
+    print(result.x);
+    print(", y: ");
+    print(result.y);
+    print(", z: ");
+    print(result.z);
+    println("}");
+    println("time: " + fixed3(seconds));
+}

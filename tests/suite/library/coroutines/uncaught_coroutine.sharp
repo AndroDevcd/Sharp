@@ -8,12 +8,10 @@ import ( std.testing, suite.helpers )
  * a process of their own: suite.isolated.uncaught_coroutine
  * (isolated/uncaught_coroutine.sharp). Here they are one test.
  */
-def uncaught_coroutine_tests() {
-    tests("uncaught_coroutine") {
-        test("the tests of the printed report pass, in a process of their own") {
-            ran := run_isolated("uncaught_coroutine");
-            expect(ran.code).named("suite isolated uncaught_coroutine said:\n" + ran.said).should_be(0);
-            expect(ran.said).should_contain("RESULT PASS uncaught_coroutine");
-        };
-    };
+tests "suite.library.coroutines.uncaught_coroutine" {
+    test "the tests of the printed report pass, in a process of their own" {
+        ran := run_isolated("uncaught_coroutine");
+        expect(ran.code).named("isolated_uncaught_coroutine said:\n" + ran.said).should_be(0);
+        expect(ran.said).should_contain("RESULT PASS isolated_uncaught_coroutine (");
+    }
 }

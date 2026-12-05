@@ -175,6 +175,11 @@ compiler/
                                     bodies is `components` on the time: line                        (stage 9)
       obfuscation/                  `obfuscate` blocks: the option (E0950) and every listed name looked
                                     up - a module, class, field or function (E0951, W1016)         (stage 9)
+      testing/                      tests written as declarations (`tests "g" { }`, compiler/doc/tests.md),
+                                    in a build that collects them: the order and the group tree, the
+                                    checks across files (E0934, E0941 - E0944, W1047), each declaration
+                                    lowered into calls of std.testing#test_run, and the entry point of a
+                                    tests build, `test_run@entry` (test_declarations, test_names, tests_entry)
       program/                      the whole-program checks, a pass of its own (`program checks` on the
                                     time: line): `main` (E0930, W1015), the platform's start-up functions
                                     (E0961), the modules and classes the VM itself needs (E0962), fields
@@ -2279,14 +2284,14 @@ the assignment means:
 
 | target | `=` | compound (`+= -= *= /= %= &= \|= ^=`; there is no `**=`, `<<=`, `>>=`) |
 |---|---|---|
-| local, parameter | value converts to its type | numbers: as the binary operator, result converted back to the target's type; a class: its `operator+=` function (`E0712` when it has none) |
+| local, parameter | value converts to its type | numbers: as the binary operator, result converted back to the target's type; a class: its `operator+=` function - or, when it has none that takes the value but an `operator+` that does, `a = a + b` (Kotlin's rule: how a `string`, which never changes, is added to); `E0712` when it has neither |
 | field | the same | the same |
 | array element | the same | the same |
 | property with a setter (7.17) | the setter is called with the converted value | getter, operator, setter |
 | property with a getter only | the value is stored in the field directly - `g.value = 50;` works from anywhere (`properties_getter_only_assignment.sharp` in the suite) | getter, operator, store. (The C++ code generator stops with a fatal error on this form; the meaning follows from the two rows above.) |
 | object index `o[i]` | `o.put(i, value)`, or `operator=` on what `operator[]` returns (7.8.3) | `operator+=` on what `operator[]` returns |
 | a class-typed target and a value that only fits through the class | 7.5.4: `operator=`, or construct when the target may be null / is an array element | |
-| an OBJECT that an expression gave back, whose class has an `operator=` that takes the value: `title() = "x";` | that `operator=` is called on the object (a `string` changes its contents - checked by running it with the C++ compiler) | its `operator+=`, as for any object |
+| an OBJECT that an expression gave back, whose class has an `operator=` that takes the value: `title() = "x";` | that `operator=` is called on the object (`string` has none: a string never changes) | its `operator+=`, as for any object |
 | anything else: a call, a literal, `self`, a type, an enum value, the name of a function, `a + b`, a `?.` chain **[D58]**, `(a ?: b)` **[D59]** | `E0711` "cannot be assigned to" | `E0711` |
 
 Only something WRITTEN as a place is one - a name, `a.b`, `a[i]`, `module#name`,
@@ -2689,10 +2694,10 @@ D42). Numbering **[D15]**:
   (they compare equal).
 
 Each value is an OBJECT, built when the program starts by
-`std#_enum_(name: _int8[], ordinal: decimal)` (`well_known.enum_constructor`)
+`std#_enum_(name: _int8[], ordinal: _int64)` (`well_known.enum_constructor`)
 and stored in a static field of the enum's type; the initialisation is part of
 the enum's `static_initializers` (4.2). Its number is read as
-`color.blue.ordinal` (a `decimal` property with a private setter) and its
+`color.blue.ordinal` (an `_int64` property with a private setter) and its
 name as `.name`; it does not convert to a number implicitly
 (`i : _int64 = color.red;` is `E0410`, help: `.ordinal`).
 
@@ -2961,7 +2966,7 @@ def main(args: string[]) : int      def main(args: string[])
 def main() : int                    def main()
 ```
 
-Only the program's OWN files are looked at (in a tests build: the tests folder): a `main` that
+Only the program's OWN files are looked at (never the tests folder: a `main` there is W1046, below): a `main` that
 came with a library (-L, "extern_lib") is an ordinary function, also when it is the same function
 of the same module as the program's - both stay, and a call means the one on the caller's side.
 None of its own and one in a library: `E0931`.
@@ -2981,6 +2986,15 @@ is `analysed_program.main_function` with its form (`main_form`:
 the code generator which of the platform's four function values (`main`,
 `main2`, `main3`, `main4` of `platform.kernel#platform`) to fill in. Built by
 stage 10: `backend/compiler/program/main_function.sharp`.
+
+**A tests build** (`-tests`; its tests are declarations, `tests "g" { }`, `test "t" { }`:
+compiler/doc/tests.md) starts at `test_run@entry`, which the body stages wrote
+(`backend/compiler/testing`), and calls no `main`: the program's own is an ordinary function there
+and nothing is said about it. A global `main` in the project's tests folder is never an entry point,
+in any build that keeps the folder (`-tests`, `-ide`): it gets `W1046` ("is not called"), and two of
+them are not `E0930`. A tests build with no declaration is `E0933`, whatever `main`s it has. A build that
+is not a tests build leaves the declarations out; when it then has no `main`, code generation's
+`E0975` says how many it left out (or, in a project, that the tests folder was left out) and to build them with `-tests`.
 
 ### 7.24 Modifiers (`parse_access_flags` in `ast_parser.cpp`) - stage 5
 
@@ -3597,6 +3611,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0724` | `?:` fallback does not fit [EF] |
 | `E0725` | `x?.member` where the result would be a plain number [EF] |
 | `E0727` | a field (or a global) whose type cannot be null is not given its value for certain - where it is declared, in an `init { }` block, or on every path through every constructor - or is read before that (0.5.47; it was the warning `W1032`). Definite assignment over the typed tree: compiler/program/definite_fields.sharp, required_values.sharp. Left alone: `t?`, plain numbers, `string` and the number classes (they start as objects), `object`, `excuse`, `inject`, properties, `localized` |
+| `E0728` | a character of a string is written (`name.data[0] = 'B'`): a string never changes once it is made - `data` is the string itself, read as its characters (assignment/assignment_targets.sharp; the string of one object, VM 4.0.22) |
 | `E0730` | (not used in this build: base to derived is the warning `W1017`. Kept for the day it becomes an error) |
 | `E0800` | a lambda parameter without a type and nothing to take it from [LI] |
 | `E0801` | a lambda has another number of parameters than expected [LI] |
@@ -3625,6 +3640,12 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0926` | `asm`: a number wider than 32 bits, the widest operand of any instruction (`movi ebx, 5000000000`; the C++ compiler cuts it to its low 32 bits without a word). The limit is the signed range, so `0xFFFFFFFF` is refused too. For `movi` the help gives the line to write: the number in a local, read with `loadl <register>, [big]` (not `movi <register>, [big]`, which is the local's place in the frame) [SF] [completeness fixes] |
 | `E0930` | two `main` functions [WP] |
 | `E0931` | the program has no `main` in its own files, and a library it is built with has one: a library's `main` is never the entry point (`sharp_program.side_of`) [WP] |
+| `E0933` | a tests build (`-tests`) with nothing to run: no test declaration (a `main` runs no tests); said without a place (main.sharp, `report_no_tests`) [tests] |
+| `E0934` | the tests need std.testing, which is not in the build; or its `test_run` has not got every function the declarations become, with their parameters: said once, at the first declaration, and nothing is lowered (`backend/compiler/testing/test_names.sharp`) [tests] |
+| `E0941` | two groups with one full name: two at the top of files, a nested one and a dotted one, or one named like a file's group of loose tests - nothing is merged [tests] |
+| `E0942` | a dotted group name whose parent is declared nowhere (help: the nearest group's name) [tests] |
+| `E0943` | a dotted group name whose parent is a file's group of loose tests, which is not declared [tests] |
+| `E0944` | a dotted group name whose parent is declared only inside another group: a parent that other files add to stands at the top of a file [tests] |
 | `E0940` | an enum value that is not a numeric constant [LI] |
 | `E0950` | `obfuscate`: unknown option [LI] |
 | `E0951` | `obfuscate`: a name that is no module, class, field or function; a function without its parameters, or with parameters no overload has [LI] |
@@ -3683,6 +3704,8 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `W1043` | a whole number the compiler knows stored in a narrower whole-number type that cannot hold it (`b : _int8 = 200;`): it is cut (7.5.2) [LR] |
 | `W1044` | `x / 0` with a constant whole-number zero: the result is infinity or not a number; `1.0 / 0.0` (a decimal zero) is how infinity is written on purpose and is quiet (7.8.1) [LR] |
 | `W1045` | an assignment written as the whole condition of `if` / `while` / `for` / `do` (`if(x = 5)`); parentheses of its own silence it (7.12.1) [LR] |
+| `W1046` | a global `main` in the project's tests folder, in a build that keeps the folder (`-tests`, `-ide`): it is not called (a tests build starts at `test_run@entry`, 7.23), and is never an entry point; kind `main` [tests] |
+| `W1047` | test declarations in a file of the project outside its tests folder: they run, but belong there - once per file; files named on the command line have no tests folder and get none [tests] |
 
 ### 9.3 How diagnostics are written
 
@@ -5331,7 +5354,7 @@ none of which changes what is reported:
 
 1. **Names are looked up in a `name_table`, not in the library's
    `hash_map<string, ...>`** (`types/declarations/name_table.sharp`). The
-   library works out `string.hash()` with decimal arithmetic and an `int`
+   library worked out a text's hash (`string.hash()` then) with decimal arithmetic and an `int`
    object per character and compares keys with `string.operator==`: 6.5
    microseconds per question on the VM (measured with 20,000 lookups of
    200 names); the table, which keeps a plain-number hash (djb2) of each name
@@ -5884,7 +5907,7 @@ to the next stage; the editor's are the IDE stream's.
 | `f := tool.promise;` with `static def promise();` | accepted; the C++-built program dies at the call (SIGSEGV, checked) | `E0510`, as for a static call of it (lambdas/function_references.sharp) |
 | a misspelt base class: `class oops base exeption` | `E0301` plus `E0509` at `-> base(...)`, `E0612` / `E0613` at every throw and catch, `E0351` at every bound | `E0301` alone: a class whose bases are uncertain (`sharp_class.inherits_uncertainly()`) is not judged as a `throwable`, against a bound, or by its base's constructors |
 | a misspelt import: `import ( std.utils )` | `E0303` plus one `E0301` per use of every type the import was meant to bring | `E0303` alone: a type name that is not found, but is declared in a module the file does not import, is quiet when one of the modules the misspelt import most likely meant - the ones its `E0303` offers as "did you mean" - declares it (`sharp_file.meant_imports`, `brought_by_a_misspelt_import`). The same holds for a VALUE name (`range.of(1, 2)`, `sqrt(2.0)`: `E0400` held back in names/not_found.sharp). A name no such module declares is still reported [the verifier narrowed the rule from "any module the file does not import" and added the value names] |
-| `new hash_map<string, (decimal)(decimal)>()` (a type argument a bound refuses) | `E0351`, then `E0405` inside the library's `entry<...>`, which the refused instance had made | `E0351` alone: an instance made while resolving a refused instance is marked `inside_refused_instance` and its bodies are not analysed (generics/resolve_written_type.sharp) |
+| `new hash_map<(decimal)(decimal), string>()` (a type argument a bound refuses) | `E0351`, then `E0405` inside the library's `entry<...>`, which the refused instance had made | `E0351` alone: an instance made while resolving a refused instance is marked `inside_refused_instance` and its bodies are not analysed (generics/resolve_written_type.sharp) |
 | a function that returns values but declares no result type | `E0606`, then `E0406` at every caller (5 - 10 messages) | `E0606` alone (with its help `def total(...) : _int64`); a call of such a function is quiet (conversions/conversion_messages.sharp, looked up in the callee's tree once) |
 | `def point.twice()` clashing with `point.twice()` | `E0331`, then `E0421` / `E0400` from the body analysed as a module function | `E0331` alone: the refused function leaves the module's names and its body is not analysed until it is renamed (members/extension_functions.sharp `refuse_extension`) |
 | `def box<X>.f() : X` - an extension function with its own name for the class's `T` | `E0301` for every `X`, `E0400` for every field in the body, `E0402` at every call | accepted: `X` is box's `T` (names/renamed_type_parameters.sharp, the last lookup rule of a type name) [verifier] |
@@ -6132,7 +6155,7 @@ were made quiet by 10.10.
 By the verifying pass: `E0501` / `E0506` with ONE candidate and the wrong
 number of arguments ("give a value for `b` as well"; "`add` takes 2: remove
 `3`" - `add_count_fix`); `E0351` for a function type as a type argument
-(`hash_map<string, (decimal)(decimal)>`: the class to keep the function in,
+(`hash_map<(decimal)(decimal), string>`: the class to keep the function in,
 `class action { run : (decimal)(decimal); action(f: (decimal)(decimal)) {
 run = f; } }`, and `action` as the type argument).
 
@@ -6438,7 +6461,7 @@ fields and nothing else? - answered for every class:
 | `bound_call` | `function`, `on` (null: static), `arguments` (already converted to the parameter types), `dispatch` (`CALL_STATIC`, `CALL_DIRECT`, `CALL_VIRTUAL` - through the method table; narrow it with `overridden_by` if you like -, `CALL_BASE` - the base's own body, `CALL_CONSTRUCTOR`), `written_as` (an operator, a getter, a setter, `o[i]`, `put`, `operator=`, a foreach's `get_elements`: for debug information only - the call is a call) | yes |
 | `bound_value_call` | `callee` (a function value), `arguments` | yes |
 | `bound_new` | `class_of`, `constructor`, `arguments` | yes |
-| `bound_conversion`, `bound_cast` | `operand`, `how.kind` (`CONV_IDENTITY`, `CONV_NUMERIC`, `CONV_NULL`, `CONV_TO_NULLABLE`, `CONV_UPCAST`, `CONV_TO_OBJECT`, `CONV_DOWNCAST` with `how.checked == 1`: test at run time, `CONV_UNBOX` with `how.field` the `value` field of the number class, `CONV_CONSTRUCT` (a number into an `int`, a text into a `string` ...) with `how.function` the constructor or `init(x)` and `how.inner` what to do to the value first, `CONV_RESULT_IGNORED`), `how.from`, `how.to` | yes |
+| `bound_conversion`, `bound_cast` | `operand`, `how.kind` (`CONV_IDENTITY`, `CONV_NUMERIC`, `CONV_NULL`, `CONV_TO_NULLABLE`, `CONV_UPCAST`, `CONV_TO_OBJECT`, `CONV_DOWNCAST` with `how.checked == 1`: test at run time, `CONV_UNBOX` with `how.field` the `value` field of the number class, `CONV_CONSTRUCT` (a number into an `int`, a text into a `string` ...) with `how.function` the constructor or `init(x)` and `how.inner` what to do to the value first, `CONV_RESULT_IGNORED`, `CONV_CHARACTERS` - `text.data`, a string read as its characters: no code), `how.from`, `how.to` | yes |
 | `bound_is` | `operand`, `tested` | yes |
 | `bound_not_null` | `operand`: nothing to emit - the value is passed on as it is. The C++ compiler emits no test for `!!` (probed: `y := x!!;` with a null `x` raises nothing); the `nullptr_exception` comes later, from whatever USES the value (codegen.md 6.5, Q2) | yes |
 | `bound_safe_navigation`, `bound_receiver` | `receiver` is evaluated once; when it is null the WHOLE chain gives null (`type` is nullable); `rest` is the chain, in which `bound_receiver` stands for the receiver's value | yes |

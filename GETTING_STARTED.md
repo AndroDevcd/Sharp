@@ -7,11 +7,14 @@ From nothing to a running program, a passing test and a window.
 3. [A program with a class](#3-a-program-with-a-class)
 4. [A tour of the language](#4-a-tour-of-the-language)
 5. [Dictionaries, with and apply](#5-dictionaries-with-and-apply)
-6. [Your first test](#6-your-first-test)
-7. [Your first window](#7-your-first-window)
-8. [Your first 3D scene](#8-your-first-3d-scene)
-9. [Calling a C library](#9-calling-a-c-library)
-10. [Where to go next](#10-where-to-go-next)
+6. [Null, fields and const](#6-null-fields-and-const)
+7. [Your first test](#7-your-first-test)
+8. [Mocks and stand-ins](#8-mocks-and-stand-ins)
+9. [Coverage and the profiler](#9-coverage-and-the-profiler)
+10. [Your first window](#10-your-first-window)
+11. [Your first 3D scene](#11-your-first-3d-scene)
+12. [Calling a C library](#12-calling-a-c-library)
+13. [Where to go next](#13-where-to-go-next)
 
 ## 1. Install
 
@@ -39,6 +42,9 @@ bash build-scripts/linux/install_from_source.sh
 The installer needs no administrator rights. It copies Sharp into your user folder
 (Windows: `%LOCALAPPDATA%\Sharp`, Linux: `~/.sharp`), adds it to your PATH, and then
 compiles and runs a small program to show that everything works.
+
+It installs three commands: `sharpc` (the compiler), `sharp` (runs a program) and `sdb` (the
+debugger). The zip also holds the CLion plugin, in `clion-plugin`.
 
 **Open a NEW terminal afterwards** - a terminal that was already open does not see the new
 PATH. (A terminal inside an IDE sees it once the IDE itself is restarted.)
@@ -76,6 +82,7 @@ There are two commands:
 | `sharpc file.sharp -o name` | the compiler: writes the program `name`. The standard library is always included. Add `-O` to make the program faster; `sharpc --h` lists the options. |
 | `sharp name` | runs a compiled program |
 | `sharpc file.sharp -o name -run` | compiles, then runs the program when the compile succeeded |
+| `sharpc file.sharp -o name -run -args "eggs jam"` | the same, and gives the program its arguments |
 | `sharpc file.sharp -o name -watch` | keeps running: builds again every time you save the file, until Ctrl+C. Its own lines start with `[watch]`. |
 
 Every file starts with `mod <name>;` (the module it belongs to), and a program starts at `main`.
@@ -221,7 +228,7 @@ What that used:
 | `class circle : shape` | a class that implements an interface (`class dog base animal` inherits) |
 | `override def` | the class's own version of a function the interface declares |
 | `def largest<T>(...)` | generic functions, next to generic classes like `list<T>` |
-| `shape?`, `x?.y`, `x ?: y`, `x!!` | types that may be null, and the three ways to handle one |
+| `shape?`, `x?.y`, `x ?: y`, `x!!` | types that may be null, and the three ways to handle one. `x!!` throws when `x` is null. |
 | `when(value) { ... }` | a multi-way branch, with no fall through |
 | `f(a) { it.area() }` | a trailing block; `{ a, b -> ... }` names its parameters |
 | `(T)(decimal)` | the type of a function that takes a `T` and gives a `decimal` |
@@ -301,9 +308,110 @@ Both blocks are part of the function they are written in: a `return` inside one 
 function, and `break` and `continue` act on the loop around it. `apply` also takes an `else`
 block, for a value that may be null.
 
-## 6. Your first test
+## 6. Null, fields and const
 
-Tests are an ordinary program that uses `std.testing`:
+```javascript
+mod app;
+
+class player {
+    name : string;
+    const lives : _int64 = 3;
+    private points : _int64 = 0;
+    best : _int64? = null;                          // a number that may be null
+    team : list<string> = new list<string>();       // cannot be null, so it is given a value
+    friend : player? = null;                        // may be missing
+    excuse coach : player;                          // set later
+
+    player(name: string) { self->name = name; }
+
+    def score(more: _int64) : self { points += more; return self; }
+
+    def finish() : self {
+        if(points > (best ?: 0)) { best = points; }
+        points = 0;
+        return self;
+    }
+}
+
+def main() {
+    ada := new player("ada");
+    println("best so far: " + (ada.best ?: 0));
+
+    ada.score(40).score(2).finish();
+    println("best now: " + ada.best!!);
+
+    with(ada.best) as n {
+        println("one more would be " + (n + 1));
+    } else {
+        println("no game yet");
+    }
+
+    println("friend: " + (ada.friend?.name ?: "nobody"));
+    try {
+        println(ada.friend!!.name);
+    } catch(nobody: nullptr_exception) {
+        println("!! on null throws");
+    }
+}
+```
+
+```
+best so far: 0
+best now: 42
+one more would be 43
+friend: nobody
+!! on null throws
+```
+
+What that used:
+
+| | |
+|---|---|
+| `best : _int64? = null` | a number that may be null. The same for `decimal?`, `bool?` and the other number types. |
+| `best ?: 0`, `best!!`, `with(best) as n { }` | it is used like any value that may be null. Inside the `with` block, `n` is the plain number. |
+| `x!!` | throws `nullptr_exception` when `x` is null |
+| `team : list<string> = ...` | a field that cannot be null must be given a value: where it is declared, in an `init { }` block, or in every constructor |
+| `friend : player? = null` | a field that may be missing |
+| `excuse coach : player` | a field that is set later. The compiler does not ask for its value. |
+| `def score(...) : self` | the function returns the object it was called on, so calls chain: `ada.score(40).score(2)` |
+| `const lives` | keeps its value: giving it a new one is an error |
+| `private points` | only the class itself can use it. `protected` also lets the classes based on it. |
+
+The compiler holds you to these. This program is refused:
+
+```javascript
+mod app;
+
+class engine { }
+
+class car {
+    const wheels : _int64 = 4;
+    private key : string = "secret";
+    motor : engine;
+
+    private def unlock() { }
+}
+
+def main() {
+    c := new car();
+    c.wheels = 6;
+    c.unlock();
+    println(c.key);
+}
+```
+
+```
+error[E0727]: the field `motor` of `car` is not given a value
+error[E0714]: `wheels` is `const`: it cannot be given a new value
+error[E0700]: the function `unlock()` is private to `car`
+error[E0700]: `key` is private to `car`
+```
+
+Each error also shows the line and says how to fix it.
+
+## 7. Your first test
+
+Tests are declared: groups of tests, written with `std.testing`. There is no `main`:
 
 ```javascript
 mod app;
@@ -314,35 +422,399 @@ import (
 
 def add(a: decimal, b: decimal) : decimal { return a + b; }
 
-def main() {
-    tests("adding") {
-        test("two and two is four") {
-            expect(add(2, 2)).should_be(4);
-        };
-        test("adding zero changes nothing") {
-            expect(add(7, 0)).should_be(7);
-        };
-    };
-
-    finish_tests();
+tests "adding" {
+    test "two and two is four" {
+        expect(add(2, 2) == 4);
+    }
+    test "adding zero changes nothing" {
+        note("seven and zero", add(7, 0));
+        expect(add(7, 0)).should_be(7);
+    }
 }
+
+tests "dividing" {
+    test "two whole numbers give a whole number" {
+        expect(7 / 2 == 3);
+    }
+}
+```
+
+```
+sharpc -tests add_tests.sharp -o add_tests
+sharp add_tests
 ```
 
 ```
 adding
   ok    two and two is four
   ok    adding zero changes nothing
+          - seven and zero: 7
+
+dividing
+  ok    two whole numbers give a whole number
+
+all 3 tests passed
+RESULT PASS add (3 tests)
+```
+
+| | |
+|---|---|
+| `tests "adding" { ... }` | a group of tests. Its name is one word. |
+| `test "..." { ... }` | one test |
+| `expect(a == b);` | a check. `expect(value).should_be(...)` is another way to write one. |
+| `expect_throws<e>() { ... }` | the block must throw an exception of class `e` |
+| `note("words", value)` | a line under the test |
+| `before_each { ... }` | in a group: runs before each of its tests (`after_each`, `before_all`, `after_all` too) |
+
+`-tests` builds the tests: the compiler writes the start of the program. It runs every test,
+prints the summary, and ends with exit code 0 only when every test passed. A build without
+`-tests` leaves the tests out.
+
+A check that fails shows both sides:
+
+```
+  FAIL  the basket has three items
+        expected left == right
+        left:   2
+        right:  3
+```
+
+`-test-only` runs one group:
+
+```
+sharp add_tests -test-only dividing
+```
+
+```
+dividing
+  ok    two whole numbers give a whole number
+
+only a part of the tests was run (-test-only)
+all 1 tests passed
+```
+
+A group inside a group is named with dots: `-test-only shop.basket`. The end of the name is
+enough: `-test-only basket`.
+
+In a project the tests live in the `tests` folder. `sharpc -p -tests -run` builds and runs them
+with the program's code.
+
+## 8. Mocks and stand-ins
+
+A mock stands in for an interface or a class. The compiler writes it.
+
+```javascript
+mod app;
+
+import ( std.testing )
+
+class printer {
+    printer() { println("warming up the printer"); }
+
+    def print(page: string) : bool {
+        println("printing $page");
+        return true;
+    }
+}
+
+def report(out: printer) : string {
+    if(out.print("sales")) { return "printed"; }
+    return "out of paper";
+}
+
+tests "report" {
+    test "the page is printed" {
+        out := mock<printer>();
+        given { out.print("sales"); }.returns(true);
+
+        expect(report(out)).should_be("printed");
+    }
+
+    test "the printer is out of paper" {
+        out := mock<printer>();             // print(...) answers false until told otherwise
+
+        expect(report(out)).should_be("out of paper");
+        verify { out.print("sales"); }.once();
+    }
+}
+```
+
+```
+report
+  ok    the page is printed
+  ok    the printer is out of paper
 
 all 2 tests passed
 ```
 
-The program's exit code is 0 only when every test passed. `expect(a == b);` is a check too, and a
-failure shows both sides. Mocks (`mock<t>()`, for an interface or a class), the class under test
-with everything it injects mocked (`subject<t>()`), stand-ins for the disk, the clock and the
-network, and code coverage (`sharpc -P <project> -tests -coverage`) are shown in the [README](README.md) and in
-[`examples/testing`](examples/testing).
+- `given { ... }.returns(value)` says what a call answers.
+- `verify { ... }.once()` checks that the call was made. There is also `.never()` and `.times(n)`.
+- A mocked class is made without its constructor, and none of its code runs. Nothing was printed
+  above.
 
-## 7. Your first window
+#### The class under test
+
+A class can ask for the objects it needs with `inject`. A `component` says how they are made.
+`subject<checkout>()` makes the class under test with a mock in every field it injects:
+
+```javascript
+mod app;
+
+import ( std.testing, std.di )
+
+class payment_gateway {
+    def charge(amount: _int64) : bool { return true; }     // talks to the bank
+}
+
+class mailer {
+    def receipt(to: string, amount: _int64) { }             // sends a mail
+}
+
+class checkout {
+    inject gateway : payment_gateway;
+    inject mail : mailer;
+
+    def sell(to: string, amount: _int64) : bool {
+        if(!gateway.charge(amount)) { return false; }
+        mail.receipt(to, amount);
+        return true;
+    }
+}
+
+component app {
+    factory { new payment_gateway() }
+    factory { new mailer() }
+}
+
+tests "checkout" {
+    test "a sale that is paid sends a receipt" {
+        desk := subject<checkout>();                    // gateway and mail are mocks
+        given { desk.gateway.charge(30); }.returns(true);
+
+        expect_true(desk.sell("ada", 30));
+        verify { desk.mail.receipt("ada", 30); }.once();
+    }
+
+    test "a payment that fails sends nothing" {
+        desk := subject<checkout>();                    // charge(...) answers false until told otherwise
+
+        expect_false(desk.sell("ada", 30));
+        verify { desk.mail.receipt("ada", 30); }.never();
+    }
+}
+```
+
+```
+checkout
+  ok    a sale that is paid sends a receipt
+  ok    a payment that fails sends nothing
+
+all 2 tests passed
+```
+
+#### The disk, the clock and the rest
+
+One line in a test takes over a part of the system until the test ends. The program's code does
+not change.
+
+```javascript
+mod app;
+
+import ( std.testing, std.io, std.time )
+
+// the program: it reads the clock and writes a file
+def write_diary(words: string) {
+    new file("diary.txt").append_line("${date_time.now().year()}: $words");
+}
+
+tests "diary" {
+    test "a line starts with the year" {
+        files := test_files();                  // every file lives in memory
+        test_time(1764547200000);               // the time stands still: 1 December 2025
+
+        write_diary("first snow");
+
+        expect(files.text("diary.txt")).should_be("2025: first snow\n");
+    }
+
+    test "a full disk" {
+        files := test_files();
+        files.fail_writes();
+
+        expect_throws<io_exception>() { write_diary("lost"); };
+    }
+}
+```
+
+```
+diary
+  ok    a line starts with the year
+  ok    a full disk
+
+all 2 tests passed
+```
+
+| In a test | What it takes over |
+|---|---|
+| `test_files()` | Every file lives in memory. `files.fail_writes()` is a full disk. |
+| `test_time()` | The time stands still until the test moves it: `time.advance_minutes(5)`. |
+| `test_random()` | The numbers are the test's: `test_random({ 2, 3, 4 })`. |
+| `test_environment()` | Only the variables the test sets. |
+| `test_programs()` | A command answers what the test says. Nothing is started. |
+| `test_network()` | The test plays the server. Nothing leaves the program. |
+
+The [README](README.md) shows the network one, and [`examples/testing`](examples/testing) has
+longer programs.
+
+## 9. Coverage and the profiler
+
+Coverage says which lines the tests ran. Two files, `till.sharp` and `till_tests.sharp`:
+
+```javascript
+mod shop;
+
+class till {
+    total : _int64 = 0;
+    items : _int64 = 0;
+
+    def add(price: _int64) {
+        if(price < 0) {
+            throw new exception("a price cannot be negative");
+        }
+        total += price;
+        items++;
+    }
+
+    def discounted(percent: _int64) : _int64 {
+        if(percent <= 0) {
+            return total;
+        }
+        if(percent >= 100) {
+            return 0;
+        }
+        return total - (total * percent) / 100;
+    }
+
+    def receipt() : string {
+        return "items: $items, total: $total";
+    }
+}
+```
+
+```javascript
+mod shop_tests;
+
+import ( std.testing, shop )
+
+tests "till" {
+    test "prices add up" {
+        t := new till();
+        t.add(4);
+        t.add(6);
+        expect(t.total == 10);
+    }
+
+    test "a discount comes off" {
+        t := new till();
+        t.add(200);
+        expect(t.discounted(10) == 180);
+    }
+}
+```
+
+```
+sharpc -tests till.sharp till_tests.sharp -o till_tests -coverage
+```
+
+```
+till
+  ok    prices add up
+  ok    a discount comes off
+
+all 2 tests passed
+
+coverage: 69.2% of lines (9 of 13) in 1 file
+    till.sharp   69.2%   9 of 13    not run: 9, 17, 20, 26
+report: coverage/index.html   (for other tools: lcov.info, cobertura.xml)
+```
+
+- Your own files are counted. The standard library and the tests are not.
+- `coverage/index.html` shows each file with the lines that ran in green and the rest in red.
+- `-coverage-min 80%` makes the run fail under that percentage.
+- In a project: `sharpc -p -tests -coverage`.
+
+The profiler says where the time went:
+
+```javascript
+mod bakery;
+
+import ( std.io.coroutines )
+
+def knead(turns: _int64) : _int64 {
+    sum : _int64 = 0;
+    for(i : _int64 = 0; i < turns; i++) {
+        sum += i;
+    }
+    return sum;
+}
+
+def label(loaf: _int64) : string {
+    return "loaf " + loaf;
+}
+
+def bake(loaves: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < loaves; i++) {
+        total += knead(250);
+        total += label(i).size();
+    }
+    return total;
+}
+
+def rest(millis: _int64) {
+    delay(millis);
+}
+
+def main() {
+    total : _int64 = 0;
+    for(day : _int64 = 0; day < 3; day++) {
+        total += bake(100);
+    }
+
+    run_blocking {
+        rest(30);
+    };
+
+    println("baked $total");
+}
+```
+
+```
+sharpc bakery.sharp -o bakery -profile
+```
+
+```
+baked 9339570
+
+profile: ran 2.11 ms, waited 30.10 ms (the run lasted 45.48 ms); 1,025,414 instructions, 4,338 calls
+      own time           with calls     waiting         calls     instructions   function
+       1.38 ms  65.2%       1.38 ms        0 ns           300          978,300   bakery#knead
+      81.63 us   3.8%      82.16 us        0 ns             1               18   std.reflect#reflect.static_init<reflect>
+      75.21 us   3.5%      77.88 us        0 ns             1               16   std#list<std.di#replacement>.list
+      ...
+report: profile/index.html   (for other tools: callgrind.out, stacks.folded)
+```
+
+- Every function that ran is listed, the library's too: its calls, its own time, its time with
+  what it calls, the time it waited, and how many instructions it ran.
+- `profile/index.html` has the functions to sort and search, the call tree, a flame graph and
+  the busiest lines.
+- `-args "orders.json 100"` gives the program its arguments.
+
+Both run on `sdb`, the debugger, so they are slower than a plain run.
+[The sdb guide](debugger/doc/sdb.md) has all of it.
+
+## 10. Your first window
 
 ```javascript
 mod app;
@@ -384,7 +856,7 @@ The GUI draws through SDL2:
 - **Windows** - nothing to install: SDL2 is inside the `sharpgui.dll` that came with Sharp.
 - **Raspberry Pi / Debian / Ubuntu** - `sudo apt install libsdl2-dev`
 
-## 8. Your first 3D scene
+## 11. Your first 3D scene
 
 A scene is a widget, written the way a screen is: the block says what is in it.
 
@@ -434,7 +906,7 @@ from these; `stdlib/std/guikit/words3d.sharp` lists the words of a scene, and
 
 Scenes are drawn with OpenGL, which every PC has; on a Raspberry Pi it is OpenGL ES 2.
 
-## 9. Calling a C library
+## 12. Calling a C library
 
 A Sharp program can call the functions of any C library directly. List them in an `extern`
 block, each without a body and under its C name:
@@ -482,13 +954,14 @@ sorted by C: 3 7 19 42
 
 [`compiler/doc/extern.md`](compiler/doc/extern.md) has all of it.
 
-## 10. Where to go next
+## 13. Where to go next
 
 - The [README](README.md) shows what sets Sharp apart: dependency injection in the
   language, mocks the compiler writes, tests without the outside world, code coverage,
-  the GUI toolkit, coroutines and the debugger.
+  the profiler, the GUI toolkit, coroutines and the debugger.
 - [The GUI guide](doc/gui_guide.md) goes through screens, layout, widgets, view models and
-  UI tests; [the sdb guide](debugger/doc/sdb.md) covers the debugger and code coverage.
+  UI tests; [the sdb guide](debugger/doc/sdb.md) covers the debugger, code coverage and the
+  profiler.
 - [The change list](doc/CHANGELIST.md) says what changed in each version.
 - [`examples`](examples) has sample programs; [`examples/gui`](examples/gui) goes from a
   to-do list to a full task manager, and to a 3D game.

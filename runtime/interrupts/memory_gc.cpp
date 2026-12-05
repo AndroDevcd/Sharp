@@ -2,7 +2,7 @@
 // System interrupts for the garbage collector and for raw memory.
 //
 // Moved verbatim from the old switch in virtual_machine.cpp: the OP_GC_* family,
-// the memory counters, and the block operations (copy, invert, realloc,
+// the memory counters, and the block operations (copy, invert, resized,
 // serialize). See interrupt_internal.h for what a handler is.
 //
 
@@ -60,7 +60,6 @@ void op_memory_limit(Int interrupt) {
 
 // memory(): how many managed bytes are in use now, into CMT.
 void op_memory(Int interrupt) {
-    if(thread_self != nullptr) count_uncounted_bytes(thread_self);
     registers[CMT].i = gc.managedBytes;
 }
 
@@ -80,20 +79,9 @@ void op_invert(Int interrupt) {
     invert();
 }
 
-//
-// realloc(array, length): grow or shrink an array to `length` elements. The
-// length is popped; the array is read from the top of the stack in place.
-//
-void op_realloc(Int interrupt) {
-    auto task = thread_self->task;
-
-    size_t len = pop_stack_number.i;
-    auto array = task->sp->obj.o;
-
-    if(array != NULL) {
-        realloc_object(array, len);
-    } else
-        throw vm_exception(vm.nullptr_except, "");
+// resized(array, length): a new array of `length`, the old elements copied (helper does the work).
+void op_resized(Int interrupt) {
+    resized();
 }
 
 // copy(...): shallow-copy an object (helper does the work).

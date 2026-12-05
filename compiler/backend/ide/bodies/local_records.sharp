@@ -54,6 +54,12 @@ def body_range_of(entry: function_entry, file: ide_file) : text_range {
     open_token : _int64 = 0 - 1;
     if(function.is_lambda == 1) {
         open_token = tree.tokens!![function.node];              // an N_LAMBDA is at its `{`
+    } else if(function.is_test_declaration == 1) {
+        // `tests "ui" { ... }` at the top of a file: its node is the N_TESTS / N_TEST, at the name;
+        // the text is that of its body, the N_LAMBDA under it, which is at its `{` (its N_BLOCK is
+        // made after the `{`, at the first token inside: parse_test_body)
+        body_lambda : _int64 = tree.child_of_kind(function.node, N_LAMBDA);
+        if(body_lambda >= 0) { open_token = tree.tokens!![body_lambda]; }
     } else if(function.body >= 0) {
         open_token = tree.tokens!![function.body];              // an N_BLOCK is at its `{`
     } else if(function.expression < 0) {

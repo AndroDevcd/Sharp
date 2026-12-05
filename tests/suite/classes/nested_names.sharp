@@ -5,12 +5,10 @@ class holder {
     class part { static count : decimal = 7; }
     state : inner = inner.off;
 }
-def nested_names_tests() {
-    tests("nested_names") {
-        test("static field of an inner class") { expect(holder.part.count).should_be(7); };
-        test("inner enum as a type and value") {
-            x : holder.inner = holder.inner.on;
-            expect_true((x == holder.inner.on));
-        };
-    };
+tests "suite.classes.nested_names" {
+    test "static field of an inner class" { expect(holder.part.count).should_be(7); }
+    test "inner enum as a type and value" {
+        x : holder.inner = holder.inner.on;
+        expect_true((x == holder.inner.on));
+    }
 }

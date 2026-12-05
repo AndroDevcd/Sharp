@@ -1,0 +1,179 @@
+mod suite.library.testing.values_and_delays;
+
+import ( std.testing, std.io.coroutines, platform.kernel )
+
+/**
+ * std.testing -
+ *   expect(list / array / object).should_be(...): compared by what they hold, and a failure says where they differ;
+ *   a long text that differs says from which character on;
+ *   a coroutine that dies while a test runs is kept for that test (which fails), not printed;
+ *   delay(ms) in a test with a time of its own (test_time()) waits on that time, not in real time.
+ */
+
+class ticket {
+    size : string = "";
+    cost : _int64 = 0;
+    seats : list<string> = new list<string>();
+
+    ticket(size: string, cost: _int64, first_seat: string) {
+        self->size = size;
+        self->cost = cost;
+        seats.add(first_seat);
+    }
+}
+
+def three(a: string, b: string, c: string) : list<string> {
+    made := new list<string>();
+    made.add(a);
+    made.add(b);
+    made.add(c);
+    return made;
+}
+
+/** what the block's failed check says; "" when no check fails */
+def said_by(check: ()()) : string {
+    try { check(); } catch(failed: test_failure) { return failed.get_message() ?: ""; }
+    return "";
+}
+
+tests "suite.library.testing.values_and_delays" {
+    tests "values" {
+        test "two lists that hold the same" {
+            expect(three("a", "b", "c")).should_be(three("a", "b", "c"));
+            expect(three("a", "b", "c")).should_not_be(three("a", "b", "d"));
+        }
+        test "a list with one other item says which" {
+            said := said_by() { expect(three("small", "medium", "large")).should_be(three("small", "medium", "huge")); };
+            expect(said).should_be("expected [\"small\",\"medium\",\"huge\"]\nbut was  [\"small\",\"medium\",\"large\"]\n"
+                                   + "they differ at [2]: expected \"huge\", but was \"large\"");
+        }
+        test "a shorter and a longer list" {
+            two := new list<string>();
+            two.add("a");
+            two.add("b");
+            expect(said_by() { expect(two).should_be(three("a", "b", "c")); }).should_contain("they differ at [2]: expected \"c\", but there are only 2 items");
+            expect(said_by() { expect(three("a", "b", "c")).should_be(two); }).should_contain("they differ at [2]: expected nothing there (2 items), but was \"c\"");
+        }
+        test "two number arrays" {
+            expect(new _int64[] { 1, 2, 3 }).should_be(new _int64[] { 1, 2, 3 });
+            expect(said_by() { expect(new _int64[] { 1, 2, 3 }).should_be(new _int64[] { 1, 5, 3 }); }).should_contain("they differ at [1]: expected 5, but was 2");
+        }
+        test "two objects, field by field, as deep as they go" {
+            expect(new ticket("large", 18, "A1")).should_be(new ticket("large", 18, "A1"));
+            expect(said_by() { expect(new ticket("large", 18, "A1")).should_be(new ticket("large", 19, "A1")); })
+                .should_contain("they differ at cost: expected 19, but was 18");
+            expect(said_by() { expect(new ticket("large", 18, "A1")).should_be(new ticket("large", 18, "B7")); })
+                .should_contain("they differ at seats[0]: expected \"B7\", but was \"A1\"");
+        }
+        test "an object against null" {
+            expect(said_by() { expect(new ticket("large", 18, "A1")).should_be(null); }).should_contain("they differ at the value itself: expected null");
+        }
+        test "words of your own come first" {
+            expect(said_by() { expect(three("a", "b", "c")).named("the seats").should_be(three("a", "b", "x")); }).should_start_with("the seats\nexpected ");
+        }
+        test "should_not_be fails for two that hold the same" {
+            expect(said_by() { expect(three("a", "b", "c")).should_not_be(three("a", "b", "c")); }).should_start_with("expected anything but [\"a\",\"b\",\"c\"]");
+        }
+        test "a text in quotes is still a text to check" {
+            expect("as it is").should_be("as it is");
+            expect("as it is").should_contain("it");
+        }
+    }
+
+    tests "long_texts" {
+        test "a long text says from which character on it differs" {
+            said := said_by() {
+                expect("large pizza with mushrooms, olives, onions and extra cheese to Dome 7, second door")
+                    .should_be("large pizza with mushrooms, olives, onions and extra cheese to Dome 7, second floor");
+            };
+            expect(said).should_contain("they differ from character 79 on: expected \"floor\", but was \"door\"");
+        }
+        test "a short text is shown as before" {
+            expect(said_by() { expect("door").should_be("floor"); }).should_be("expected \"floor\"\nbut was  \"door\"");
+        }
+        test "one is the start of the other" {
+            said := said_by() {
+                expect("a text that is long enough to be pointed into, and then stops")
+                    .should_be("a text that is long enough to be pointed into, and then stops short");
+            };
+            expect(said).should_contain("they differ from character 62 on: expected \" short\", but was \"\"");
+        }
+    }
+
+    tests "coroutines" {
+        test "a coroutine that dies is kept, not printed" {
+            coroutine_exceptions.hold();
+            launch { -> throw new illegal_state_exception("the oven is on fire"); }.join();
+            died := coroutine_exceptions.release();
+            expect(died.size()).should_be(1);
+            expect(died.at(0).get_message()).should_be("the oven is on fire");
+        }
+        test "nothing is kept once it was released" {
+            coroutine_exceptions.hold();
+            coroutine_exceptions.release();
+            expect(coroutine_exceptions.release().size()).should_be(0);
+        }
+    }
+
+    tests "delays" {
+        test "a delay in a coroutine ends when the test moves its clock" {
+            time := test_time();
+            done := new _int64[1];
+            waiting := launch { ->
+                delay(40 * 60000);          // forty minutes
+                done[0] = 1;
+            };
+            wait_for_delays(1);
+            expect(done[0]).named("before the clock is moved").should_be(0);
+            time.advance_minutes(39);
+            expect(test_delays.count()).named("a minute short: still waiting").should_be(1);
+            time.advance_minutes(1);
+            waiting.join();
+            expect(done[0]).should_be(1);
+            expect(test_delays.count()).should_be(0);
+        }
+        test "two delays, the clock moved in two steps" {
+            time := test_time();
+            order := new list<string>();
+            slow := launch { -> delay(300); order.add("slow"); };
+            fast := launch { -> delay(100); order.add("fast"); };
+            wait_for_delays(2);
+            time.advance_millis(100);
+            fast.join();
+            time.advance_millis(200);
+            slow.join();
+            expect(order.size()).should_be(2);
+            expect(order.at(0)).should_be("fast");
+        }
+        test "a delay in the test's own lines moves the clock itself" {
+            time := test_time();
+            before : decimal = time.millis();
+            delay(5000);
+            expect(time.millis() - before).should_be(5000);
+        }
+        test "a delay that is cancelled ends with the cancellation" {
+            test_time();
+            waiting := launch { -> delay(60000); };
+            wait_for_delays(1);
+            waiting.cancel_and_join();
+            expect_true(waiting.is_cancelled());
+            expect(test_delays.count()).should_be(0);
+        }
+        test "without a test clock a delay waits in real time" {
+            started := new stopwatch_start();
+            delay(20);
+            expect_true(started.passed() >= 15);
+        }
+        test "wait_for_delays says when nothing got there" {
+            test_time();
+            expect(test_delays.count()).should_be(0);
+        }
+    }
+}
+
+/** real milliseconds since it was made (the runtime's clock, whatever the test's time says) */
+class stopwatch_start {
+    began : _int64 = 0;
+    stopwatch_start() { began = vm.time_in_nanoseconds().value; }
+    def passed() : _int64 { return (vm.time_in_nanoseconds().value - began) / 1000000; }
+}

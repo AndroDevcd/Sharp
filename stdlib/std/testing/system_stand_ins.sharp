@@ -4,6 +4,8 @@ import (
     std,
     std.di,
     std.io,
+    std.io.fiber,
+    std.io.coroutines,
     std.net,
     std.system
 )
@@ -36,7 +38,7 @@ import (
 
 local def only_in_a_test(written: string) {
     if(!test_run.in_a_test()) {
-        throw new illegal_state_exception("`" + written + "` only works inside a `test(\"...\") { ... }` (or its before_each): a stand-in lasts for one test");
+        throw new illegal_state_exception("`" + written + "` only works inside a `test \"...\" { }` (or its before_each): a stand-in lasts for one test");
     }
 }
 
@@ -45,14 +47,14 @@ local def only_in_a_test(written: string) {
  * memory: nothing is read from the disk, nothing is written to it, nothing is
  * left behind. What comes back is those files, to look at and to break:
  *
- *      test("a line has the tag in it") {
+ *      test "a line has the tag in it" {
  *          files := test_files();
  *
  *          log := new logger("logs");              // the program's own code, unchanged
  *          log.event("radio", "link up");
  *
  *          expect(files.text("logs/today.log")).should_contain("[radio] link up");
- *      };
+ *      }
  *
  *      files.fail_writes();                        // a full disk: does the code survive it?
  *      files.put("settings.json", "{ }");          // a file that is already there
@@ -73,7 +75,15 @@ def test_files() : mock_disk_hal {
  *      utc_mills()                                 // 1764547509123; date_time.now() agrees
  *      time.advance_seconds(60);
  *
- * It is the time that is SHOWN: a sleep or a delay still waits in real time.
+ * A coroutine's delay(ms) waits on this time too: it ends when the test has
+ * moved the time that far, not after that long in real time.
+ *
+ *      baking := launch { -> oven.bake(); };       // bake() calls delay(40 * 60000)
+ *      wait_for_delays(1);                         // the coroutine has reached its delay
+ *      time.advance_minutes(40);                   // ... which is over now, at once
+ *      baking.join();
+ *
+ * A thread's sleep, a timeout and a timer still wait in real time.
  */
 def test_time() : mock_time_hal {
     only_in_a_test("test_time()");
@@ -85,6 +95,22 @@ def test_time() : mock_time_hal {
 /** ... starting at `millis` milliseconds after 1970-01-01T00:00:00Z */
 def test_time(millis: decimal) : mock_time_hal {
     return test_time().set_millis(millis);
+}
+
+/**
+ * Wait until `count` coroutines have reached a delay(...) and wait on the
+ * test's clock (test_time()): the moment to move the clock. Moving it before
+ * the code got to its delay would leave that delay waiting for a later move.
+ * The test fails when they have not got there within five seconds.
+ */
+def wait_for_delays(count: _int64) {
+    only_in_a_test("wait_for_delays(...)");
+    for(tries : _int64 = 0; tries < 5000; tries++) {
+        if(test_delays.count() >= count) { return; }
+        waiter.sleep_raw(1);
+    }
+    throw new test_failure("expected " + count + " delay(s) to be waiting on the test's clock\nbut there were " + test_delays.count()
+                           + " after five seconds");
 }
 
 /**

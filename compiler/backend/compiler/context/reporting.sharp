@@ -101,6 +101,13 @@ def report(context: analysis_context, d: diagnostic) : _int64 {
             add_first_use(d, instance);
         }
     }
+    // in a part a type-parameter test did not leave out, because its condition still depends on the running program
+    if(sizeof(context.undecided_condition.data) > 0 && d.code.at(0) == 'E') {
+        d.with_note("this part is compiled here because `" + shortened(context.undecided_condition, 60)
+                    + "` is not decided while compiling: it still depends on what happens when the program runs");
+        d.with_help("to leave the part out for this type, test the type on its own and the rest inside it: "
+                    + "`if(t is ...) { if(...) { ... } }`");
+    }
     session.problems.add(d);
     return 1;
 }

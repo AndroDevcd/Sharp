@@ -1,0 +1,15 @@
+// expect: E0944
+// options: -tests
+mod nested_parent;
+
+/*
+ * E0944: a parent that other groups attach to must stand at the top of a file. `a.b` is declared
+ * only inside `a`: a group inside a group opens and closes inside its parent's block, so a group
+ * of another place could never run inside it.
+ */
+import ( std.testing )
+
+tests "a" {
+    tests "b" { test "inner" { expect(true); } }
+}
+tests "a.b.c" { test "attached" { expect(true); } }

@@ -123,7 +123,7 @@ class mock_disk_hal : file_system {
         return contents.at(at);
     }
 
-    override def write(file_path: string, text: string) : decimal {
+    override def write(file_path: string, text: string) : _int64 {
         name : string = key(file_path);
         if(writes_fail || folders.contains(name) || !folders.contains(parent_of(name))) { return 1; }
         store(name, text);
@@ -136,7 +136,7 @@ class mock_disk_hal : file_system {
         store(name, "");
     }
 
-    override def delete_file(file_path: string) : decimal {
+    override def delete_file(file_path: string) : _int64 {
         if(writes_fail) { return 1; }
         at : _int64 = place_of(key(file_path));
         if(at < 0) { return 1; }
@@ -146,14 +146,14 @@ class mock_disk_hal : file_system {
         return 0;
     }
 
-    override def delete_directory(file_path: string) : decimal {
+    override def delete_directory(file_path: string) : _int64 {
         name : string = key(file_path);
         if(writes_fail || name == "/" || !folders.contains(name) || holds_something(name)) { return 1; }
         folders.remove(name);
         return 0;
     }
 
-    override def rename(from_path: string, to_path: string) : decimal {
+    override def rename(from_path: string, to_path: string) : _int64 {
         from : string = key(from_path);
         to : string = key(to_path);
         if(writes_fail || !folders.contains(parent_of(to))) { return 1; }
@@ -178,7 +178,7 @@ class mock_disk_hal : file_system {
         return 0;
     }
 
-    override def size(file_path: string) : decimal {
+    override def size(file_path: string) : _int64 {
         at : _int64 = place_of(key(file_path));
         if(at < 0) { return 0 - 1; }
         return contents.at(at).size();
@@ -202,7 +202,7 @@ class mock_disk_hal : file_system {
         return found.to_array();
     }
 
-    override def disk_space(which: decimal) : decimal {
+    override def disk_space(which: _int64) : _int64 {
         return 1024 * 1024 * 1024;
     }
 

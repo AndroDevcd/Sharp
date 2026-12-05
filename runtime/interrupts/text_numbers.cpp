@@ -12,11 +12,11 @@
 // to take three objects and two copies: the digits as an array of their own
 // (whole_text), a second array for the text and the digits together, and the
 // string around that. Here the digits are written straight behind a copy of
-// the text: one array, made once. Reading a number back was a loop of the
+// the text: one string, made once. Reading a number back was a loop of the
 // library over the characters, counting in decimals; here it is a loop of the
 // processor over bytes, counting in whole numbers (exact up to 18 digits).
 //
-// A text is an array of 1-byte characters (the `data` of a string).
+// A text is a string, or an _int8[] (a string is read as the _int8[] of its bytes).
 //
 // See interrupt_internal.h for what a handler is.
 //
@@ -25,20 +25,15 @@
 
 std::string natural_number(double value);      // console_helper.cpp: the fewest digits that read back the same
 
-/** a new array of characters: those of `left` (null: none), then `count` more */
+/** a new string: the characters of `left` (null: none), then `count` more */
 static sharp_object* text_followed_by(sharp_object *left, const char *more, size_t count) {
-    size_t before = 0;
+    std::string_view before;
     if(left != nullptr) {
-        if(left->type > type_var || element_size(left->type) != 1)
+        if(!left->holds_bytes())
             throw vm_exception(vm.ill_state_except, "a number is put behind a text: an array of characters");
-        before = left->size;
+        before = left->text();
     }
-
-    auto made = create_object((Int)(before + count), type_int8);
-    char *into = (char*) made->data;
-    if(before > 0) memcpy(into, left->data, before);
-    if(count > 0) memcpy(into + before, more, count);
-    return made;
+    return create_string(before, std::string_view(more, count));
 }
 
 //
@@ -88,9 +83,9 @@ void op_parse_whole(Int interrupt) {
     auto task = thread_self->task;
     sharp_object *text = pop_stack_object.o;
     registers[ECX].i = 0;
-    if(text == nullptr || text->type > type_var || element_size(text->type) != 1) return;
+    if(text == nullptr || !text->holds_bytes()) return;
 
-    const char *at = (const char*) text->data, *end = at + text->size;
+    const char *at = text->elements<char>(), *end = at + text->length();
     bool negative = false;
     if(at < end && (*at == '-' || *at == '+')) { negative = *at == '-'; at++; }
     if(at == end) return;

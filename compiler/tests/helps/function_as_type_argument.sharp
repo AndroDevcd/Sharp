@@ -6,9 +6,16 @@
 mod tests.helps;
 import (std, std.io);
 
+// a class whose type argument must be an object (the maps no longer refuse a function key with
+// E0351: they take plain numbers too, so the error comes from inside them instead)
+class keeper<T base _object_> {
+    items : list<T> = new list<T>();
+    def size() : _int64 { return items.size(); }
+}
+
 def twice(x: decimal) : decimal { return x * 2; }
 
 def main() {
-    actions := new hash_map<string, (decimal)(decimal)>();
+    actions := new keeper<(decimal)(decimal)>();
     println(actions.size());
 }

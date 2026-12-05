@@ -24,11 +24,11 @@ import (
  * asks an option, and -analysis-stats still counts what was found.
  *
  *      general  W1002 W1008 W1010 W1016 W1018 W1019 W1020 W1023 W1025 W1030
- *               W1034 W1035 W1036 W1037 W1038 W1044 W1045
+ *               W1034 W1035 W1036 W1037 W1038 W1044 W1045 W1047
  *      access   W1005 W1007 W1009 W1012 W1040          (-waccess)
  *      ambig    W1011 W1041 W1042                      (-wambig)
  *      decl     W1001                                  (-wdecl)
- *      main     W1015                                  (-wmain)
+ *      main     W1015 W1046                            (-wmain)
  *      cast     W1003 W1004 W1017 W1043                (-wcast)
  *      init     W1024 W1031                            (-winit)
  *      null     W1006 W1027 W1028                      (-wnull)
@@ -74,7 +74,7 @@ def warning_kind_of(code: string) : _int64 {
     if(code == "W1005" || code == "W1007" || code == "W1009" || code == "W1012" || code == "W1040") { return WARN_ACCESS; }
     if(code == "W1011" || code == "W1041" || code == "W1042") { return WARN_AMBIG; }
     if(code == "W1001") { return WARN_DECL; }
-    if(code == "W1015") { return WARN_MAIN; }
+    if(code == "W1015" || code == "W1046") { return WARN_MAIN; }
     if(code == "W1003" || code == "W1004" || code == "W1017" || code == "W1043") { return WARN_CAST; }
     if(code == "W1024" || code == "W1031" || code == "W1032") { return WARN_INIT; }
     if(code == "W1006" || code == "W1027" || code == "W1028") { return WARN_NULL; }

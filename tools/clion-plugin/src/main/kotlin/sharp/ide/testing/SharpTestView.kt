@@ -1,8 +1,8 @@
 /*
  * A TEST PROGRAM'S RUN, SHOWN AS A TREE OF TESTS
  *
- * A Sharp test program is an ordinary program that uses std.testing: groups (`tests("a basket") { ... }`)
- * with tests in them (`test("a new basket is empty") { ... }`). Run plainly it prints lines for a
+ * A Sharp test program is a tests build (`sharpc -tests`) of the declared groups (`tests "a basket" { ... }`)
+ * with tests in them (`test "a new basket is empty" { ... }`). Run plainly it prints lines for a
  * person. Started with the argument `-ide-tests` it reports for a program instead - one line as each
  * group and each test starts and ends, in the form the platform's test view reads:
  *

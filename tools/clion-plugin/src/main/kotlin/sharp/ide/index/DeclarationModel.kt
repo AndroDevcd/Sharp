@@ -162,6 +162,21 @@ class DefinitionInfo(
     val name: String?,
 )
 
+/**
+ * A group or test written as a declaration (`tests "ui.login" { }`, `test "logs in" { }`), by its full
+ * name - `ui.login`, `ui.login > logs in` - from declarations.json `tests` (doc/ide.md 4.6).
+ */
+class TestPlaceInfo(
+    val name: String,
+    /** `group` (at the top of a file), `nested`, `file` (a file's loose tests) or `test`. */
+    val kind: String,
+    val file: Int,
+    /** The name's text, quotes included. */
+    val at: NamePlace,
+) {
+    val isTest: Boolean get() = kind == "test"
+}
+
 /** A module and everything declared at its top level (nested classes are inside their classes). */
 class ModuleInfo(val name: String, val files: List<Int>) {
     val classes = ArrayList<ClassInfo>()

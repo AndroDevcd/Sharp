@@ -92,8 +92,11 @@ void X64Generator::direct_call(Int address) {
     a.cmp(x86::rsp, x86::qword_ptr(THREAD, offsetof(sharp_thread, nativeStackFloor)));
     a.jb(slowCall);
 
+    // our numbers into our frame while fp is still ours: the callee takes over the home registers
+    flush_slot_homes();   // [HOMES-OWN]
+
     // ---- record how to get back
-    a.mov(rax, SP);                                     // (for us: see "the short way back" below)
+    a.mov(rax, SP);                                    // (for us: see "the short way back" below)
     a.sub(rax, FP);
     a.mov(machine_frame_slot(FRAME_FP_BELOW_SP), rax);
     a.inc(fiber_field(offsetof(fiber, calls)));
@@ -153,12 +156,13 @@ void X64Generator::direct_call(Int address) {
     a.mov(fiber_field(offsetof(fiber, rom)), rax);
     a.mov(rax, (uint64_t)(code + pc + 1));
     a.mov(fiber_field(offsetof(fiber, pc)), rax);
+    load_slot_homes();                                  // [HOMES-OWN] the callee had its own slots in those registers: ours
+                                                        // first, before anything could write them back
 
     a.cmp(thread_signal(), 0);                                 // check_state after a call
     a.jne(resumeFromRegisters);
 
-    a.bind(afterCall);                                  // the slow way joins here
-    load_slot_homes();                                  // the callee had its own slots in those registers
+    a.bind(afterCall);                                  // the slow way joins here (its homes loaded already)
 }
 
 /**
@@ -170,7 +174,7 @@ void X64Generator::direct_call(Int address) {
  * exactly as direct_call calls: the same steps, with the callee's numbers read from its record
  * instead of written into the code, because the callee is only known when the code runs.
  *
- *      class = receiver->info & CLASS_MASK
+ *      class = receiver's class_id(): the first word of its header & OBJECT_CLASS_ID_MASK
  *      for each entry of the cache: if(entry.class == class) { callee = vm.methods + entry.function; goto call; }
  *      -> the slow way (it looks the function up, puts it into the cache, calls it)
  */
@@ -184,8 +188,8 @@ void X64Generator::virtual_call(Int argumentCount) {
     a.mov(rax, stack_object(-argumentCount));           // the receiver
     a.test(rax, rax);
     a.jz(slowCall);                                     // null: the runtime raises
-    a.mov(x86::ecx, x86::dword_ptr(rax, offsetof(sharp_object, info)));
-    a.and_(x86::ecx, CLASS_MASK);
+    a.mov(x86::ecx, x86::dword_ptr(rax, OBJECT_CLASS_OFFSET));
+    a.and_(x86::ecx, OBJECT_CLASS_ID_MASK);
     a.mov(rax, (uint64_t)cache);
     for(int i = 0; i < VIRTUAL_CALL_CACHE_ENTRIES; i++) {
         a.mov(rdx, x86::qword_ptr(rax, i * 8));
@@ -221,9 +225,8 @@ void X64Generator::function_value_call(Int argumentCount) {
     a.mov(rax, x86::qword_ptr(SP, valueSlot + 8));
     a.test(rax, rax);
     a.jz(raise);                                        // null
-    a.mov(rcx, x86::qword_ptr(rax, offsetof(sharp_object, node)));
-    a.mov(rax, x86::qword_ptr(rcx, (int32_t)(function_value_address_slot() * 8)));
-    a.mov(rcx, x86::qword_ptr(rcx, (int32_t)(function_value_captured_slot() * 8)));
+    a.mov(rcx, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + function_value_captured_slot() * 8)));
+    a.mov(rax, x86::qword_ptr(rax, (int32_t)(OBJECT_DATA_OFFSET + function_value_address_slot() * 8)));
     a.test(rax, rax);
     a.jle(raise);                                       // no function has address 0 or less ...
     a.cmp(rax, (int32_t)vm.mf.methods);
@@ -276,6 +279,8 @@ void X64Generator::call_function_in_rax(Int instructionWords, const Label &slowC
     a.jae(slowCall);
     a.cmp(x86::rsp, x86::qword_ptr(THREAD, offsetof(sharp_thread, nativeStackFloor)));
     a.jb(slowCall);
+
+    flush_slot_homes();                                 // [HOMES-OWN] (as in direct_call: while fp is ours)
 
     // ---- record how to get back (prepare_method's frame)
     a.mov(rdx, SP);
@@ -338,12 +343,12 @@ void X64Generator::call_function_in_rax(Int instructionWords, const Label &slowC
     a.mov(fiber_field(offsetof(fiber, rom)), rax);
     a.mov(rax, (uint64_t)(code + pc + instructionWords));
     a.mov(fiber_field(offsetof(fiber, pc)), rax);
+    load_slot_homes();                                  // [HOMES-OWN] (as in direct_call: before the signal check)
 
     a.cmp(thread_signal(), 0);                                 // check_state after a call
     a.jne(resumeFromRegisters);
 
     a.bind(afterCall);
-    load_slot_homes();
 }
 
 /**
@@ -363,6 +368,9 @@ void X64Generator::call_function_in_rax(Int instructionWords, const Label &slowC
 void X64Generator::direct_return() {
     Label lastFrame = a.newLabel();
     Label theLongWay = a.newLabel();
+
+    // the caller reads the result from slot 0 in memory; nothing else of this frame is read again
+    flush_slot_home(0);   // [HOMES-OWN]
 
     // Entered by a direct call (sections/entry.cpp)? Then only the frame comes off the VM's call
     // stack; the caller restores the rest itself ("the short way back" in direct_call).
@@ -413,7 +421,7 @@ void X64Generator::direct_return() {
     // the fiber's first function returns: return_method() marks the fiber finished
     a.bind(lastFrame);
     save_stack_registers();
-    save_vm_registers();
+    enter_memory_mode();   // [HOMES-OWN]
     a.mov(rdi, THREAD);
     a.mov(x86::esi, JIT_OK);
     call_runtime(reinterpret_cast<void*>(jit_rt_leave));

@@ -7,14 +7,14 @@ mod std.collections;
  * here?" in O(1) on average, however many elements it holds.
  *
  *     seen := new hash_set<string>();
- *     seen.add("a");          // 1: added
- *     seen.add("a");          // 0: was already there
- *     seen.contains("a");     // 1
+ *     seen.add("a");          // true: added
+ *     seen.add("a");          // false: was already there
+ *     seen.contains("a");     // true
  *     seen.size();            // 1
  *
- * Elements are found through `hash()` and compared with `==`, so the element
+ * Elements are found through `hash_code()` and compared with `==`, so the element
  * type must give equal elements the same hash - int, string and the other
- * std value types do. For your own classes override hash().
+ * std value types do. For your own classes override hash_code().
  *
  * Looping over the set (foreach, iterator, to_array, to_list) visits the
  * elements in the order they were first added. That order is a guarantee:
@@ -24,10 +24,10 @@ mod std.collections;
  * Besides the single element operations there are the classic set
  * operations: union, intersect, subtract, contains_all.
  *
- * Limitation: the element type has to be an object type; native types such
- * as `decimal` cannot be used as T.
+ * An element may also be a plain number (`hash_set<_int64>`), stored as it is:
+ * no object is made for it.
  */
-class hash_set<T base _object_> : loopable<T>, iterable<T> {
+class hash_set<T> : loopable<T>, iterable<T> {
     /** the elements are the keys of this map (each key maps to itself) */
     private members : linked_hash_map<T, T>;
 
@@ -37,7 +37,7 @@ class hash_set<T base _object_> : loopable<T>, iterable<T> {
     }
 
     /** Number of elements. O(1). */
-    def size() : decimal {
+    def size() : _int64 {
         return members.size();
     }
 
@@ -60,11 +60,11 @@ class hash_set<T base _object_> : loopable<T>, iterable<T> {
      *
      * @return how many elements were actually added
      */
-    def add_all(elements: list<T>) : decimal {
-        added : decimal = 0;
-        n : decimal = elements.size();
-        for(i : decimal = 0; i < n; i++)
-            added += add(elements.at(i));
+    def add_all(elements: list<T>) : _int64 {
+        added : _int64 = 0;
+        n : _int64 = elements.size();
+        for(i : _int64 = 0; i < n; i++)
+            if(add(elements.at(i))) added++;
         return added;
     }
 
@@ -73,10 +73,10 @@ class hash_set<T base _object_> : loopable<T>, iterable<T> {
      *
      * @return how many elements were actually added
      */
-    def add_all(elements: T[]) : decimal {
-        added : decimal = 0;
-        for(i : decimal = 0; i < sizeof(elements); i++)
-            added += add(elements[i]);
+    def add_all(elements: T[]) : _int64 {
+        added : _int64 = 0;
+        for(i : _int64 = 0; i < sizeof(elements); i++)
+            if(add(elements[i])) added++;
         return added;
     }
 
@@ -102,7 +102,7 @@ class hash_set<T base _object_> : loopable<T>, iterable<T> {
     /** true when every element of `other` is also in this set (other is a subset of this one). O(n) in the size of `other`. */
     def contains_all(other: hash_set<T>) : bool {
         items := other.to_array();
-        for(i : decimal = 0; i < sizeof(items); i++) {
+        for(i : _int64 = 0; i < sizeof(items); i++) {
             if(!members.contains_key(items[i])) return false;
         }
         return true;
@@ -126,7 +126,7 @@ class hash_set<T base _object_> : loopable<T>, iterable<T> {
     def intersect(other: hash_set<T>) : hash_set<T> {
         result := new hash_set<T>();
         items := to_array();
-        for(i : decimal = 0; i < sizeof(items); i++) {
+        for(i : _int64 = 0; i < sizeof(items); i++) {
             if(other.contains(items[i])) result.add(items[i]);
         }
         return result;
@@ -139,7 +139,7 @@ class hash_set<T base _object_> : loopable<T>, iterable<T> {
     def subtract(other: hash_set<T>) : hash_set<T> {
         result := new hash_set<T>();
         items := to_array();
-        for(i : decimal = 0; i < sizeof(items); i++) {
+        for(i : _int64 = 0; i < sizeof(items); i++) {
             if(!other.contains(items[i])) result.add(items[i]);
         }
         return result;

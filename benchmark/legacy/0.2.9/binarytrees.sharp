@@ -1,0 +1,52 @@
+mod main;
+
+/**
+ * binary-trees - the Benchmarks Game, written for Sharp 0.2.9 (2020).  Makes and throws away a great many
+ * complete binary trees, one node an object: a test of the garbage collector.
+ *
+ *      sharp binarytrees <depth>
+ */
+
+class node {
+    left : node;
+    right : node;
+}
+
+def make(depth: var) : node {
+    n := new node();
+    if(depth > 0) {
+        n.left = make(depth - 1);
+        n.right = make(depth - 1);
+    }
+    return n;
+}
+
+/** how many nodes the tree has */
+def check(n: node) : var {
+    if(n.left == null) { return 1; }
+    return 1 + check(n.left) + check(n.right);
+}
+
+def main(args: string[]) {
+    n : var = 10;
+    if(sizeof(args) > 0) { n = int.parse(args[0]); }
+
+    min_depth : var = 4;
+    max_depth : var = n > min_depth + 2 ? n : min_depth + 2;
+    stretch_depth : var = max_depth + 1;
+
+    println("stretch tree of depth " + stretch_depth + "\t check: " + check(make(stretch_depth)));
+
+    long_lived := make(max_depth);
+
+    for(depth : var = min_depth; depth <= max_depth; depth += 2) {
+        iterations : var = 1 << (max_depth - depth + min_depth);
+        total : var = 0;
+        for(i : var = 0; i < iterations; i++) {
+            total += check(make(depth));
+        }
+        println("" + iterations + "\t trees of depth " + depth + "\t check: " + total);
+    }
+
+    println("long lived tree of depth " + max_depth + "\t check: " + check(long_lived));
+}

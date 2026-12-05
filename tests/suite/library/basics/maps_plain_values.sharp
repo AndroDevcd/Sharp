@@ -1,0 +1,160 @@
+mod suite.library.basics.maps_plain_values;
+
+import ( std.testing, std.collections )
+
+/**
+ * The maps store the value itself:
+ *
+ *   - a plain number as the value: hash_map<string, _int64>, decimal, bool;
+ *     the same for dictionary, hash_table and linked_hash_map
+ *   - update(key, start) { old -> new }: one lookup to change what is there
+ *   - a map that stores null says so in its type: hash_map<string, part?>
+ */
+
+class part {
+    name : string;
+    part(name: string) { self->name = name; }
+}
+
+tests "suite.library.basics.maps_plain_values" {
+    tests "hash_map" {
+        test "a plain number as the value" {
+            counts := new hash_map<string, _int64>();
+            counts.put("a", 5);
+            expect(counts.at_or_default("a", 0)).should_be(5);
+            expect(counts.at_or_default("b", 7)).named("a missing key gives the fallback").should_be(7);
+            expect_true(counts.at("b") == null);
+            expect(counts.at("a") ?: 0).named("at() gives the number too").should_be(5);
+        }
+        test "update counts with one call" {
+            counts := new hash_map<string, _int64>();
+            expect(counts.update("the", 0) { old -> old + 1 }).named("the first time").should_be(1);
+            counts.update("the", 0) { old -> old + 1 };
+            counts.update("a", 0) { old -> old + 1 };
+            expect(counts.at_or_default("the", 0)).should_be(2);
+            expect(counts.at_or_default("a", 0)).should_be(1);
+            expect(counts.size()).should_be(2);
+        }
+        test "update a missing key: the block gets start" {
+            totals := new hash_map<string, _int64>();
+            expect(totals.update("x", 10) { old -> old * 3 }).should_be(30);
+        }
+        test "update with object values" {
+            counts := new hash_map<string, int>();
+            counts.update("x", 10) { old -> old + 5 };
+            counts.update("x", 10) { old -> old + 5 };
+            expect(counts.at("x")!!.value).should_be(20);
+            words := new hash_map<string, string>();
+            words.update("k", "a") { old -> old + "b" };
+            expect(words.update("k", "a") { old -> old + "b" }).should_be("abb");
+        }
+        test "decimal and bool values" {
+            weights := new hash_map<string, decimal>();
+            weights.update("pi", 3.0) { old -> old + 0.25 };
+            expect(weights.at_or_default("pi", 0)).should_be(3.25);
+            flags := new hash_map<string, bool>();
+            flags.put("on", true);
+            expect_true(flags.at_or_default("on", false));
+            expect_false(flags.at_or_default("off", false));
+        }
+        test "values, entries, contains_value, take, put_all with plain numbers" {
+            counts := new hash_map<string, _int64>();
+            counts.put("a", 1);
+            counts.put("b", 2);
+            expect(counts.values().size()).should_be(2);
+            expect(counts.entries().size()).should_be(2);
+            expect_true(counts.contains_value(2));
+            expect_false(counts.contains_value(3));
+            expect(counts.take("a") ?: 0).named("take gives the value").should_be(1);
+            expect_true(counts.take("a") == null);
+            more := new hash_map<string, _int64>();
+            more.put("z", 9);
+            more.put_all(counts);
+            expect(more.size()).should_be(2);
+            expect(more.at_or_default("b", 0)).should_be(2);
+        }
+        test "put_if_absent leaves a key that is there" {
+            counts := new hash_map<string, _int64>();
+            expect_true(counts.put_if_absent("a", 1));
+            expect_false(counts.put_if_absent("a", 2));
+            expect(counts.at_or_default("a", 0)).should_be(1);
+        }
+        test "many keys: the map grows and keeps every count" {
+            counts := new hash_map<string, _int64>();
+            for(i : _int64 = 0; i < 3000; i++) { counts.update("key" + (i % 1000), 0) { old -> old + 1 }; }
+            expect(counts.size()).should_be(1000);
+            expect(counts.at_or_default("key999", 0)).should_be(3);
+        }
+    }
+
+    tests "null_values" {
+        test "a map of `part?` stores null, and tells null from a missing key" {
+            parts := new hash_map<string, part?>();
+            parts.put("none", null);
+            parts.put("one", new part("one"));
+            expect(parts.size()).should_be(2);
+            expect_true(parts.contains_key("none"));
+            expect_false(parts.contains_key("missing"));
+            expect_null(parts.at("none"));
+            expect_null(parts.at("missing"));
+            expect(parts.at("one")!!.name).should_be("one");
+            expect_true(parts.contains_value(null));
+        }
+        test "its loops see the null value too" {
+            parts := new hash_map<string, part?>();
+            parts.put("none", null);
+            parts.put("one", new part("one"));
+            expect(parts.values().size()).named("values").should_be(2);
+            nulls : _int64 = 0;
+            foreach(e in parts.entries()) { if(e.value == null) { nulls++; } }
+            expect(nulls).named("entries with null").should_be(1);
+        }
+        test "a list of `part?`" {
+            items := new list<part?>();
+            items.add(null);
+            items.add(new part("b"));
+            expect(items.size()).should_be(2);
+            expect_null(items.at(0));
+            expect(sizeof(items.to_array())).should_be(2);
+        }
+    }
+
+    tests "other_maps" {
+        test "dictionary: plain numbers and update" {
+            counts := { as <string, _int64> : };
+            counts.update("a", 0) { old -> old + 1 };
+            counts.update("a", 0) { old -> old + 1 };
+            counts.update("b", 10) { old -> old + 1 };
+            expect(counts["a"]).should_be(2);
+            expect(counts.at_or_default("b", 0)).should_be(11);
+            expect(counts.keys().at(1)).named("a new key goes to the end").should_be("b");
+        }
+        test "dictionary literal: update on its int values" {
+            ages := { "ann" : 31, "bob" : 45 };
+            ages.update("ann", 0) { old -> old + 1 };
+            expect(ages["ann"].value).should_be(32);
+        }
+        test "dictionary of `part?` stores null" {
+            parts := { as <string, part?> : };
+            parts.put("none", null);
+            expect_true(parts.contains_key("none"));
+            expect_null(parts.at("none"));
+        }
+        test "hash_table: plain numbers and update" {
+            hits := new hash_table<string, _int64>();
+            hits.update("home", 0) { old -> old + 3 };
+            hits.update("home", 0) { old -> old + 3 };
+            expect(hits.at_or_default("home", 0)).should_be(6);
+        }
+        test "linked_hash_map: update keeps the order of first use" {
+            counts := new linked_hash_map<string, _int64>();
+            counts.update("z", 1) { old -> old * 2 };
+            counts.update("y", 1) { old -> old * 2 };
+            counts.update("z", 1) { old -> old * 2 };
+            expect(counts.first_key()).should_be("z");
+            expect(counts.at_or_default("z", 0)).should_be(4);
+            expect(counts.at_or_default("y", 0)).should_be(2);
+            expect_true(counts.contains_value(4));
+        }
+    }
+}

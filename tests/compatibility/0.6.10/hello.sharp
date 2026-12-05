@@ -1,0 +1,56 @@
+mod main;
+
+// output:
+// hello, world
+// 42
+// 42
+
+/*
+ * The first program the bootstrap compiler runs (doc/codegen.md 13.1): a
+ * main that prints a text and a number through the library's println.
+ *
+ * println(n) and show(n) (tests/codegen/print.sharp) both print 42.
+ * (Until Sharp 0.6.0 println of a number printed the decimal's raw bits,
+ * 4631107791820423168 for 42.0, and this file expected that. Numbers are
+ * printed the short way now - 42, 2.5 - by the VM itself.)
+ */
+def main() {
+    println("hello, world");
+    n : _int64 = 6 * 7;
+    println(n);
+    show(n);
+}
+
+// ---- the printing these programs use (compiler/tests/codegen/print.sharp, as it was)
+
+/*
+ * THE PRINTING OF THE CODE GENERATION TESTS
+ *
+ * Every test in cases/ is compiled with this file. It prints with `asm`
+ * blocks, which code generation lowers first, so a test of one construct
+ * does not depend on the library's printing working too. (cases/hello.sharp
+ * is the one test that prints through the library: println.)
+ *
+ *      show(42)            42 and a line end
+ *      show_decimal(2.5)   the decimal as the VM prints it, and a line end
+ */
+
+/** a whole number, then a line end */
+def show(n: _int64) {
+    asm {
+        loadl ebx, [n]
+        put ebx
+        movi ebx, 10
+        putc ebx
+    }
+}
+
+/** a decimal, then a line end */
+def show_decimal(d: decimal) {
+    asm {
+        loadl ebx, [d]
+        dput ebx
+        movi ebx, 10
+        putc ebx
+    }
+}

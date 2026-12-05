@@ -17,12 +17,12 @@ void ignore_static_resolve(bool ignore) {
 }
 
 bool is_static_class(sharp_object *object) {
-    return object != NULL && object->staticObject;
+    return object != NULL && object->is_statics();
 }
 
 object* resolve_field(string name, sharp_object* o) {
-    if(o && IS_CLASS(o)) {
-        sharp_class *representedClass = &vm.classes[CLASS(o->info)];
+    if(o && o->has_class()) {
+        sharp_class *representedClass = &vm.classes[o->class_id()];
         bool isStatic = is_static_class(o);
 
         for(Int i = 0; i < representedClass->totalFieldCount; i++) {
@@ -33,7 +33,7 @@ object* resolve_field(string name, sharp_object* o) {
                     // the number. Callers that want it use number_field().
                     if(field.type->type <= type_var && !field.isArray)
                         throw vm_exception("field `" + name + "` is a number: use number_field()");
-                    return &o->node[field.address];
+                    return o->field_slot(field.address);
                 }
                 else {
                     return nullptr;
@@ -53,7 +53,7 @@ object* instantiate_class_field_array(string& name, sharp_object *o, sharp_class
         return field;
     }
 
-    string className = vm.classes[CLASS(o->info)].fullName;
+    string className = vm.classes[o->class_id()].fullName;
     throw vm_exception("could not find field `" + name + "` in class `" + className + "`");
 }
 
@@ -64,7 +64,7 @@ object* instantiate_class_field(string& name, sharp_object *o, sharp_class *sc) 
         return field;
     }
 
-    string className = vm.classes[CLASS(o->info)].fullName;
+    string className = vm.classes[o->class_id()].fullName;
     throw vm_exception("could not find field `" + name + "` in class `" + className + "`");
 }
 
@@ -109,37 +109,25 @@ sharp_class* locate_class_hashed(uint32_t hash) {
 }
 
 void assign_numeric_field(sharp_object* o, uInt index, double value) {
-    set_number_at(o, index, value);     // as an integer or a decimal, by what the field holds
+    o->set_decimal_at(index, value);     // as an integer or a decimal, by what the array holds
 }
 
 void assign_object_field(sharp_object* o, uInt index, sharp_object* value) {
-    copy_object(o->node + index, value);
+    copy_object(o->slots() + index, value);
 }
 
-
-void assign_string_class_field(sharp_object* o, string &value) {
-    auto field = resolve_field("data", o);
-    if(field) {
-        if(!value.empty()) {
-            copy_object(field, create_object(value.size(), type_int8));
-            assign_string_field(field->o, value);
-        } else {
-            copy_object(field, (sharp_object*)nullptr);
-        }
-    }
-}
 
 object* assign_instance_to_class_field(string &name, sharp_object* o, sharp_object *instance) {
     auto field = resolve_field(name, o);
     if(field) {
         if(field->o != nullptr) {
-            if(!IS_CLASS(field->o)) {
+            if(!field->o->has_class()) {
                 throw vm_exception("reflect: assigning class instance to non-class field: " + name);
-            } else if(CLASS(field->o->info) == CLASS(instance->info)) {
+            } else if(field->o->class_id() == instance->class_id()) {
                 copy_object(field, instance);
                 return field;
             } else {
-                auto sc = vm.classes + CLASS(instance->info);
+                auto sc = vm.classes + instance->class_id();
                 throw vm_exception("reflect: assigning incorrect class `" + sc->fullName + "` to field: " + name);
             }
         } else {
@@ -153,8 +141,8 @@ object* assign_instance_to_class_field(string &name, sharp_object* o, sharp_obje
 
 /** the field `name` of the class of `o`, static or instance to match the object */
 static sharp_field* find_field(const string &name, sharp_object *o) {
-    if(o && IS_CLASS(o)) {
-        sharp_class *representedClass = &vm.classes[CLASS(o->info)];
+    if(o && o->has_class()) {
+        sharp_class *representedClass = &vm.classes[o->class_id()];
         bool isStatic = is_static_class(o);
 
         for(Int i = 0; i < representedClass->totalFieldCount; i++) {
@@ -177,16 +165,15 @@ static sharp_field* find_number_field(const string &name, sharp_object *o) {
 
 double number_field(sharp_object *instance, const string &name) {
     sharp_field *field = find_number_field(name, instance);
-    vm_cell cell = number_slot(instance, field->address);
-    return field->type->type == type_var ? cell.d : (double)cell.i;
+    return field->type->type == type_var ? instance->decimal_field(field->address) : (double)instance->whole_field(field->address);
 }
 
 void set_number_field(sharp_object *instance, const string &name, double value) {
     sharp_field *field = find_number_field(name, instance);
     if(field->type->type == type_var)
-        number_slot(instance, field->address).d = value;
+        instance->set_decimal_field(field->address, value);
     else
-        number_slot(instance, field->address).i = decimal_to_integer(value);
+        instance->set_whole_field(field->address, decimal_to_integer(value));
 }
 
 /** set the `value` field of a number object (int, long, double ... - std/primitives/numbers.sharp) */
@@ -199,28 +186,14 @@ void assign_object_class_field(sharp_object* o, string &name, sharp_object* valu
     if(field) copy_object(field, value);
 }
 
-void assign_string_field(sharp_object* o, string &value) {
-    if(o != nullptr) {
-        if (o->size == value.size()) {
-            for (Int i = 0; i < value.size(); i++) {
-                set_integer_at(o, i, value[i]);
-            }
-        } else {
-            throw vm_exception("string.size != field's size");
-        }
-    } else {
-        throw vm_exception("string field is null!");
-    }
-}
-
 double read_numeric_value(sharp_object *o, Int index) {
     if(o) {
-        if(o->type <= type_var) {
-            if(index < o->size)
-                return number_at(o, index);
+        if(o->holds_numbers()) {
+            if(index < o->length())
+                return o->decimal_at(index);
             else {
                 stringstream ss;
-                ss << "access to field at index: " << index << " with size of: " << o->size;
+                ss << "access to field at index: " << index << " with size of: " << o->length();
                 throw vm_exception(vm.bounds_except, ss.str());
             }
         } else {
@@ -233,13 +206,13 @@ double read_numeric_value(sharp_object *o, Int index) {
     return 0;
 }
 
+/** the text of a string or an _int8[] (of another number array: each element as one byte); "" for null */
 string read_string_value(sharp_object *o) {
     string s;
-    if(o != NULL) {
-        if (o->type <= type_var) {
-            for(Int i = 0; i < o->size; i++) {
-                s += (char)integer_at(o, i);
-            }
+    if(o != NULL && o->holds_numbers()) {
+        if(o->holds_bytes()) return string(o->text());
+        for(Int i = 0; i < o->length(); i++) {
+            s += (char)o->whole_at(i);
         }
     }
     return s;

@@ -121,6 +121,15 @@ What the parser reads today that the lists above do not have. The files named ar
 - The built-in generic calls `mock<t>()`, `subject<t>()`, `mocked<t>()`, `provide<t>() { }`, and
   `replaceable<t>() { }` inside `single { }` / `factory { }`.
 - `goto` has an error of its own: it is not part of the language.
+- Tests as declarations (`parse_tests.sharp`): `tests "group" { }` and `test "name" { }` at the top
+  of a file and in a group, `test "name $i" { }` in a loop of a group, and `before_all`,
+  `before_each`, `after_each`, `after_all { }` directly in a group. No `;` after the `}`. None of the
+  words is a keyword: `test` / `tests` start a declaration only in front of a string, the set-up
+  words only in front of `{` inside test code (and at the top of a file or in a class, where that is
+  an error), so `def test(i: int)`, `tests := ...`, `options.tests` and a call `before_each { }` of a
+  function of one's own keep their meaning. Where they stand and how they are named is checked once
+  the file is read: E0104 - E0109, E0117 - E0119, E0122. A build that does not run tests leaves them
+  out.
 - Habits (`habits/`): forms of other languages are reported with the Sharp form and then read
   as it, so one mistake gives one error: `for(x in xs)`, `a and b`, `===`, `&&=`, `(string) o`,
   `extends` / `implements`, a keyword spelt wrong.

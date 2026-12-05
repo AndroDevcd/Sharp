@@ -48,10 +48,16 @@ bool X64Compiler::compileFunction(sharp_function* function, jit_compiled_functio
 
     const uint8_t *base = reinterpret_cast<const uint8_t*>(entry);
     void *declineAddress = (void*)(base + holder.labelOffsetFromBase(generator.declineFromRegisters));
+    // (an instruction that relies on what the registers hold is entered through its rebuild stub:
+    //  register_tracking.cpp - otherwise the entry is the instruction's own code)
     for(Int pc = 0; pc < generator.count; pc++) {
         output->jumpTable[pc] = generator.starts[pc]
-                ? (void*)(base + holder.labelOffsetFromBase(generator.labels[pc]))
+                ? (void*)(base + holder.labelOffsetFromBase(generator.tableEntries[pc]))
                 : declineAddress;
+    }
+    std::vector<size_t> codeAt((size_t)generator.count, 0);
+    for(Int pc = 0; pc < generator.count; pc++) {
+        if(generator.starts[pc]) codeAt[(size_t)pc] = holder.labelOffsetFromBase(generator.labels[pc]);
     }
 
     output->jumpTableSize = (size_t)generator.count;
@@ -60,7 +66,7 @@ bool X64Compiler::compileFunction(sharp_function* function, jit_compiled_functio
     output->codeSize = holder.codeSize();
     output->originalFunction = function;
     output->isCompiled = true;
-    dump_machine_code(function, base, holder.codeSize(), output);
+    dump_machine_code(function, base, holder.codeSize(), codeAt);
     return true;
 }
 
@@ -73,7 +79,7 @@ bool X64Compiler::compileFunction(sharp_function* function, jit_compiled_functio
  * (the function's name, and for every bytecode instruction where its machine code begins).
  * Read the code with  objdump -D -b binary -m i386:x86-64 jit_<n>.bin
  */
-void X64Compiler::dump_machine_code(sharp_function *function, const uint8_t *base, size_t size, jit_compiled_function *output) {
+void X64Compiler::dump_machine_code(sharp_function *function, const uint8_t *base, size_t size, const std::vector<size_t> &codeAt) {
     static const char *wanted = getenv("SHARP_JIT_DUMP");
     if(wanted == nullptr || function->fullName.find(wanted) == string::npos) return;
     static int number = 0;
@@ -82,11 +88,11 @@ void X64Compiler::dump_machine_code(sharp_function *function, const uint8_t *bas
         fwrite(base, 1, size, code);
         fclose(code);
     }
+    // (where each instruction's own code begins - not its jump table entry, which may be a rebuild stub)
     if(FILE *map = fopen((stem + ".txt").c_str(), "w")) {
         fprintf(map, "%s   (%zu bytes)\n", function->fullName.c_str(), size);
-        for(size_t pc = 0; pc < output->jumpTableSize; pc++) {
-            const uint8_t *at = reinterpret_cast<const uint8_t*>(output->jumpTable[pc]);
-            if(at >= base && at < base + size) fprintf(map, "pc %zu at 0x%zx\n", pc, (size_t)(at - base));
+        for(size_t pc = 0; pc < codeAt.size(); pc++) {
+            if(codeAt[pc] != 0 || pc == 0) fprintf(map, "pc %zu at 0x%zx\n", pc, codeAt[pc]);
         }
         fclose(map);
     }

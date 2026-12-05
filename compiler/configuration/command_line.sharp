@@ -220,10 +220,6 @@ def read_command_line(args: string[]) {
             options.tests_only.add(value_after(args, i, "the group, or \"group > test\", to run"));
             i++;
         }
-        else if(arg == "-testdir"){
-            set_tests_directory(value_after(args, i, "the folder that holds the tests"));
-            i++;
-        }
         else if(arg == "-wlib"){
             options.library_warnings = true;  // also the warnings located in the standard library
         }
@@ -549,10 +545,9 @@ def help() {
     println(              "    -ignore <file>    include a file to ignore"                                  );
     println(              "    -p                enable project mode compilation (the current folder)"      );
     println(              "    -P <path>         enable project mode compilation on a specific path"        );
-    println(              "    -tests            build the project's tests (its `tests` folder) with the program;" );
-    println(              "                      the tests' main is where it starts: build/outputs/<name>_tests" );
+    println(              "    -tests            build the tests (`tests \"x\" { }`) with the program - a project's, or the" );
+    println(              "                      files named; the compiler writes the entry: build/outputs/<name>_tests" );
     println(              "    -test-only <name> with -tests -run: run only this group, or \"group > test\" (may be repeated)" );
-    println(              "    -testdir <dir>    the folder whose main is where the program starts (an editor's check)" );
     println(              "    --new-project <name> create a new sharp project"                             );
     println(              "    --clean           flush the build cache and compile the project fresh"       );
     println(              "    -cache <folder>   folder for the build cache (default: <project>/build/cache)" );

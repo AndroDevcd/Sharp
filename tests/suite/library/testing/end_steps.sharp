@@ -1,0 +1,200 @@
+mod suite.library.testing.end_steps;
+
+import ( std.io, std.testing, suite.helpers )
+
+/**
+ * std.testing: test_run.at_end_of_test - a step that runs when the running
+ * test ends - with test_run.test_name() and test_run.failure_so_far().
+ *
+ * What a step did can only be seen once its test has ended: the test after
+ * it checks, which is why the tests of each pair stand side by side and in
+ * this order. What a step does for a test that FAILS (or is skipped, or
+ * whose step fails) cannot happen inside the suite without failing it: that
+ * is the child suite.isolated.testing_end_steps, run in a process of its own
+ * and read by the last test here.
+ */
+
+steps : string = "";            // what the steps and the blocks around them wrote, in order
+ran_once : _int64 = 0;          // how many times the step of "a step runs once" ran
+heard_failure : string = "?";   // what failure_so_far() said to a step of a test that passed
+heard_name : string = "";       // what test_name() said to a step
+refused : string = "";          // what at_end_of_test said in a group's lines
+outside_name : string = "?";    // what test_name() said there
+outside_failure : string = "?"; // ... and failure_so_far()
+
+def step(what: string) {
+    steps = steps + "[" + what + "]";
+}
+
+/**
+ * A thread a test started that gives steps for the test's end, one after
+ * another, until one is refused - so that it is still giving them while the
+ * test ends, and after.
+ */
+class late_giver {
+    test_name : string = "";        // the test that started the thread
+    given : list<late_step> = new list<late_step>();    // every step that was taken (the thread's own list)
+    refused : string = "";          // what at_end_of_test said when it took no more
+    worker : thread? = null;
+}
+
+/** one step the thread gave, and where it ran */
+class late_step {
+    in_the_test : bool = false;     // the thread's test was running before it was given and still after: it is that test's
+    ran_in : string = "";           // the test at whose end it ran ("" while it has not)
+}
+
+giver : late_giver = new late_giver();
+
+def give_until_refused(args: object[]) : int {
+    from := args[0] as late_giver;
+    // it stops at the first refusal: from then until the next test starts, every step is refused
+    for(i : _int64 = 0; i < 100000; i++) {
+        before : string = test_run.test_name();
+        // (once the test is over a step it took would be the next test's: the thread stops there too)
+        if(before != from.test_name) { return 0; }
+        given := new late_step();
+        try {
+            test_run.at_end_of_test { given.ran_in = test_run.test_name(); };
+        } catch(e: illegal_state_exception) {
+            from.refused = e.get_message();
+            return 0;
+        }
+        // a thread may be held up anywhere: only a step given while its test was certainly running
+        // (before AND after) must run at that test's end. One given as the next test began is that test's.
+        given.in_the_test = test_run.test_name() == from.test_name;
+        from.given.add(given);
+        // the next one only once this one has run: in between the test's list of steps is empty, and the
+        // test closes it - the step after that comes just too late, the case this is about
+        while(given.ran_in == "" && test_run.test_name() == from.test_name) { }
+    }
+    return 0;
+}
+
+tests "suite.library.testing.end_steps" {
+    // outside a test there is no test for a step to end with: refused, here among the group's lines
+    try {
+        test_run.at_end_of_test { step("never"); };
+    } catch(e: illegal_state_exception) {
+        refused = e.get_message();
+    }
+    outside_name = test_run.test_name();
+    outside_failure = test_run.failure_so_far();
+
+    test "outside a test it is refused, and says so" {
+        expect(refused).should_contain("only works inside a `test \"...\" { }`");
+        expect(steps).should_be("");
+    }
+
+    tests "order" {
+        after_each { step("after_each"); }
+
+        test "the steps of a test run after its after_each, the last one given first" {
+            steps = "";
+            test_run.at_end_of_test { step("first given"); };
+            test_run.at_end_of_test { step("second given"); };
+            step("the test");
+        }
+
+        test "... which the test after it reads" {
+            expect(steps).should_be("[the test][after_each][second given][first given]");
+        }
+    }
+
+    test "a step runs once" {
+        ran_once = 0;
+        test_run.at_end_of_test { ran_once = ran_once + 1; };
+    }
+
+    test "... and is then forgotten: the next test does not run it" {
+        expect(ran_once).should_be(1);
+    }
+
+    test "and not in the test after that either" {
+        expect(ran_once).should_be(1);
+    }
+
+    test "a step may give another step, which runs too" {
+        steps = "";
+        test_run.at_end_of_test {
+            step("outer");
+            test_run.at_end_of_test { step("given at the end"); };
+        };
+    }
+
+    test "... after the one that gave it" {
+        expect(steps).should_be("[outer][given at the end]");
+    }
+
+    test "a step is told the test's name, and that nothing went wrong" {
+        heard_failure = "?";
+        heard_name = "";
+        expect(test_run.test_name()).should_be("a step is told the test's name, and that nothing went wrong");
+        expect(test_run.failure_so_far()).should_be("");
+        test_run.at_end_of_test {
+            heard_failure = test_run.failure_so_far();
+            heard_name = test_run.test_name();
+        };
+    }
+
+    test "... which the test after it reads" {
+        expect(heard_failure).should_be("");
+        expect(heard_name).should_be("a step is told the test's name, and that nothing went wrong");
+    }
+
+    test "a thread of the test gives steps while the test ends: once they have run, it is refused" {
+        giver = new late_giver();
+        giver.test_name = test_run.test_name();
+        args := new object[1];
+        args[0] = giver;
+        giver.worker = new thread("late giver", give_until_refused);
+        giver.worker!!.start(args);
+        // the test ends while the thread is giving steps
+        for(waited : _int64 = 0; giver.given.size() == 0 && waited < 500; waited++) { thread.sleep(2); }
+    }
+
+    test "... and none of its steps reached the test after it" {
+        giver.worker!!.join();
+        expect(giver.given.size()).named("steps the thread gave that were taken").should_be_above(0);
+        for(i : _int64 = 0; i < giver.given.size(); i++) {
+            one : late_step = giver.given.at(i);
+            if(one.in_the_test) {
+                expect(one.ran_in).named("where step " + (i + 1) + " of " + giver.given.size() + " ran").should_be(giver.test_name);
+            }
+        }
+        // (it is refused as the steps close - unless the thread was held up until its test was over, and stopped by itself)
+        if(giver.refused != "" && !giver.refused.find("came after the steps of the test had all run")
+                && !giver.refused.find("only works inside")) {
+            fail_test("refused, but not as a step too late: " + giver.refused);
+        }
+    }
+
+    test "outside a test there is no name and no failure" {
+        expect(outside_name).should_be("");
+        expect(outside_failure).should_be("");
+    }
+
+    test "a test that fails, is skipped, or whose step fails: run in a process of its own" {
+        ran := run_isolated("testing_end_steps");
+        said : string = ran.said;
+        expect(ran.code).named("isolated_testing_end_steps said:\n" + said).should_be(1);
+        expect(said).should_contain("RESULT FAIL isolated_testing_end_steps (4 of 4 tests failed)");
+        expect(said).should_contain("4 failed, 0 passed (4 tests), 1 skipped");
+
+        // a failed test: its step ran, and was told the failure
+        expect(said).should_contain("said: the step of a failed test heard: this test fails on purpose");
+        // a test that passed, failed by its step
+        expect(said).should_contain("the test itself passed, but a step at its end failed:");
+        expect(said).should_contain("the step's own failure");
+        // a failed test whose step fails too: both are said, the test's own first, and the other step still ran
+        expect(said).should_contain("the first failure");
+        expect(said).should_contain("and then a step at the end of the test failed too:");
+        expect(said).should_contain("illegal_state_exception: the step broke");
+        expect(said).should_contain("said: the step given first still ran");
+        // a coroutine the test started died: the step was told before the test's result was said
+        expect(said).should_contain("said: the step heard of the coroutine that died");
+        expect(said).should_contain("illegal_state_exception: the coroutine broke");
+        // a skipped test: its step ran, and was told of no failure
+        expect(said).should_contain("said: the step of a skipped test heard nothing wrong");
+    }
+}

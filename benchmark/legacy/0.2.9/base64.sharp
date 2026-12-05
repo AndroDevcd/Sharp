@@ -1,0 +1,256 @@
+mod main;
+
+import std.io;
+
+/**
+ * Base64 - the "base64" test of github.com/kostya/benchmarks, written for
+ * Sharp 0.2.9 (2020).
+ *
+ *      sharp base64 [string size] [tries]         (default 131072 and 8192)
+ *
+ * Encodes a string of `a`s and decodes the result again, `tries` times each,
+ * into newly allocated buffers. 0.2.9 has no base64 in its library, so the
+ * encoder and decoder are here: the same loops as today's std.data base64
+ * class (encode_with and decode_bytes), checks included.
+ *
+ * Measured: the two loops. Not measured: the self test and building the
+ * strings. The last line is `time: <seconds>`.
+ */
+
+standard_alphabet : string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/** the bytes of `data` (one per character) in standard Base64 with '=' padding */
+def encode(data: string) : string {
+    return encode_with(data.get_data(), standard_alphabet, 1);
+}
+
+/** `bytes` in standard Base64 with '=' padding */
+def encode_bytes(bytes: _int8[]) : string {
+    return encode_with(bytes, standard_alphabet, 1);
+}
+
+def encode_with(bytes: _int8[], alphabet: string, pad: var) : string {
+    n : var = sizeof(bytes);
+    if(n == 0) {
+        return "";
+    }
+    letters := alphabet.get_data();
+    source := bytes;
+
+    // four characters for every three bytes, rounded up: never too small
+    // (numbers are not whole in 0.2.9 division: the remainder is taken off first)
+    capacity : var = (n + 2 - (n + 2) % 3) / 3 * 4 + 4;
+    out := new _int8[capacity];
+    count : var = 0;
+
+    // three bytes (24 bits) become four characters (6 bits each)
+    i : var = 0;
+    b0 : var = 0;
+    b1 : var = 0;
+    b2 : var = 0;
+    while(i + 2 < n) {
+        b0 = source[i] & 0xff;
+        b1 = source[i + 1] & 0xff;
+        b2 = source[i + 2] & 0xff;
+        out[count] = letters[b0 >> 2];
+        out[count + 1] = letters[((b0 & 3) << 4) | (b1 >> 4)];
+        out[count + 2] = letters[((b1 & 15) << 2) | (b2 >> 6)];
+        out[count + 3] = letters[b2 & 63];
+        count += 4;
+        i += 3;
+    }
+
+    // one or two bytes are left over
+    if(n - i == 1) {
+        b0 = source[i] & 0xff;
+        out[count++] = letters[b0 >> 2];
+        out[count++] = letters[(b0 & 3) << 4];
+        if(pad) {
+            out[count++] = '=';
+            out[count++] = '=';
+        }
+    } else if(n - i == 2) {
+        b0 = source[i] & 0xff;
+        b1 = source[i + 1] & 0xff;
+        out[count++] = letters[b0 >> 2];
+        out[count++] = letters[((b0 & 3) << 4) | (b1 >> 4)];
+        out[count++] = letters[(b1 & 15) << 2];
+        if(pad) {
+            out[count++] = '=';
+        }
+    }
+    return new string(out, 0, count);
+}
+
+/** the 6-bit value of a Base64 character of either alphabet, or -1 when it is not one */
+def value_of(ch: var) : var {
+    if(ch >= 'A' && ch <= 'Z') return ch - 'A';
+    if(ch >= 'a' && ch <= 'z') return ch - 'a' + 26;
+    if(ch >= '0' && ch <= '9') return ch - '0' + 52;
+    if(ch == '+' || ch == '-') return 62;
+    if(ch == '/' || ch == '_') return 63;
+    return 0 - 1;
+}
+
+/** the bytes that `text` encodes, as a string with one character per byte */
+def decode(text: string) : string {
+    bytes := decode_bytes(text);
+    if(bytes == null) {
+        return "";
+    }
+    return new string(bytes);
+}
+
+/** the bytes that `text` encodes as an array; null when it encodes no bytes at all */
+def decode_bytes(text: string) : _int8[] {
+    n : var = text.size();
+    if(n == 0) {
+        return null;
+    }
+    chars := text.get_data();
+
+    // what each of the 256 possible characters stands for:
+    //      0..63   its 6-bit value (both alphabets)
+    //      -1      not a Base64 character
+    //      -2      white space: skipped
+    //      -3      '=' padding
+    table := new _int8[256];
+    for(c : var = 0; c < 256; c++) {
+        table[c] = value_of(c);
+    }
+    table[' '] = 0 - 2;
+    table['\t'] = 0 - 2;
+    table['\n'] = 0 - 2;
+    table['\r'] = 0 - 2;
+    table['='] = 0 - 3;
+
+    // three bytes for every four characters: never too small
+    out := new _int8[(n >> 2) * 3 + 4];
+    count : var = 0;
+
+    bits : var = 0;      // the bits collected so far
+    have : var = 0;      // how many 6-bit groups are in `bits` (0..3)
+    padding : var = 0;   // '=' characters seen
+    value : var = 0;
+    // (an if/else instead of today's `continue`: in 0.2.9 `continue` in a
+    //  for loop skips the i++ and the loop never ends)
+    for(i : var = 0; i < n; i++) {
+        value = table[chars[i] & 0xff];
+        if(value < 0) {
+            if(value == 0 - 3) {
+                padding++;
+            } else if(value != 0 - 2) {
+                throw new error("base64: illegal character");
+            }
+        } else {
+            if(padding > 0) {
+                throw new error("base64: data after the padding");
+            }
+
+            bits = bits * 64 + value;
+            have++;
+            if(have == 4) {
+                out[count] = (bits >> 16) & 0xff;
+                out[count + 1] = (bits >> 8) & 0xff;
+                out[count + 2] = bits & 0xff;
+                count += 3;
+                bits = 0;
+                have = 0;
+            }
+        }
+    }
+
+    // the last group may be short: 2 characters give 1 byte, 3 give 2
+    if(have == 1) {
+        throw new error("base64: the text is cut off");
+    }
+    if(have == 2) {
+        if((bits & 15) != 0) {
+            throw new error("base64: the last character has bits set that belong to no byte");
+        }
+        out[count++] = (bits >> 4) & 0xff;
+    } else if(have == 3) {
+        if((bits & 3) != 0) {
+            throw new error("base64: the last character has bits set that belong to no byte");
+        }
+        out[count++] = (bits >> 10) & 0xff;
+        out[count++] = (bits >> 2) & 0xff;
+    }
+    // (written out because 0.2.9's -O optimizer gets `p && q != r` wrong when p is false)
+    if(padding > 2 || (padding > 0 && have == 0)) {
+        throw new error("base64: wrong padding");
+    }
+    if(padding > 0) {
+        if(have + padding != 4) {
+            throw new error("base64: wrong padding");
+        }
+    }
+    if(count == 0) {
+        return null;
+    }
+    result := new _int8[count];
+    memcopy(out, result, 0, 0, count);
+    return result;
+}
+
+def whole(x: var) : string {
+    // 0.2.9 prints numbers with C's %g (six digits) or %.Nf, where N = 0
+    // means six places: so one place is asked for and the ".0" taken off
+    string.fmt('f'); string.set_precision(1);
+    text := string.parse(x);
+    return text.substring(0, text.size() - 2);
+}
+
+def fixed3(x: var) : string {
+    string.fmt('f'); string.set_precision(3);
+    return string.parse(x);
+}
+
+def verify() {
+    if(encode("hello") != "aGVsbG8=" || encode("world") != "d29ybGQ=") {
+        println("self test failed: encode");
+        exit();
+    }
+    if(decode("aGVsbG8=") != "hello" || decode("d29ybGQ=") != "world") {
+        println("self test failed: decode");
+        exit();
+    }
+}
+
+def main(args: string[]) {
+    str_size : var = 131072;
+    tries : var = 8192;
+    if(sizeof(args) > 0) { str_size = int.parse(args[0]); }
+    if(sizeof(args) > 1) { tries = int.parse(args[1]); }
+
+    verify();
+
+    str1 := new _int8[str_size];
+    for(i : var = 0; i < str_size; i++) {
+        str1[i] = 'a';
+    }
+    str2 := encode_bytes(str1);
+    str3 := decode_bytes(str2);
+
+    start : var = nano_time();
+
+    s_encoded : var = 0;
+    for(i : var = 0; i < tries; i++) {
+        s_encoded += encode_bytes(str1).size();
+    }
+    encode_seconds : var = (nano_time() - start) / 1000000000;
+
+    middle : var = nano_time();
+    s_decoded : var = 0;
+    for(i : var = 0; i < tries; i++) {
+        s_decoded += sizeof(decode_bytes(str2));
+    }
+    decode_seconds : var = (nano_time() - middle) / 1000000000;
+    seconds : var = (nano_time() - start) / 1000000000;
+
+    println("encode aaaa... to " + str2.substring(0, 3) + "...: " + whole(s_encoded)
+            + ", " + fixed3(encode_seconds));
+    println("decode " + str2.substring(0, 3) + "... to aaaa...: " + whole(s_decoded)
+            + ", " + fixed3(decode_seconds));
+    println("time: " + fixed3(seconds));
+}

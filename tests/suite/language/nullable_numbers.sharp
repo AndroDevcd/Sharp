@@ -42,365 +42,363 @@ order_seen : string = "";
 def noted_maybe(name: string, value: _int64) : _int64? { order_seen = order_seen + name; return value; }
 def noted_plain(name: string, value: _int64) : _int64 { order_seen = order_seen + name; return value; }
 
-def nullable_numbers_tests() {
-    tests("nullable_numbers") {
-        tests("values") {
-            test("a number given to it is there; null is not") {
-                there : _int64? = 5;
-                none : _int64? = null;
-                expect(there != null);
-                expect(none == null);
-                expect_false(there == null);
-                expect_false(none != null);
-            };
-            test("!! gives the number") {
-                there : _int64? = 5;
-                expect(there!!).should_be(5);
-                expect(there!! + 1).should_be(6);
-            };
-            test("!! on null throws") {
-                none : _int64? = null;
-                threw : bool = false;
-                try { number : _int64 = none!!; note("never", number); } catch(nothing: throwable) { threw = true; }
-                expect(threw);
-            };
-            test("?: gives the number, or the fallback") {
-                there : _int64? = 5;
-                none : _int64? = null;
-                expect(there ?: 7).should_be(5);
-                expect(none ?: 7).should_be(7);
-                expect((none ?: 7) + 1).should_be(8);
-            };
-            test("?: with a fallback that may be null too stays one that may be null") {
-                none : _int64? = null;
-                other : _int64? = 9;
-                both : _int64? = none ?: other;
-                expect(both!!).should_be(9);
-            };
-            test("a decimal that may be null") {
-                ratio : decimal? = 2.5;
-                none : decimal? = null;
-                expect(ratio!!).should_be(2.5);
-                expect(none ?: 0.25).should_be(0.25);
-                expect(half(9)).should_be(4.5);
-                expect(half(null)).should_be(0);
-            };
-            test("a bool that may be null") {
-                yes : bool? = true;
-                no : bool? = false;
-                none : bool? = null;
-                expect(yes!!);
-                expect_false(no!!);
-                expect(none == null);
-                expect(none ?: true);
-                expect_false(no ?: true);
-            };
-            test("the small and the unsigned number types") {
-                tiny : _int8? = 0 - 7;
-                wide : _uint32? = 4000000000;
-                big : _int64? = 9007199254740993;
-                expect(tiny!!).should_be(0 - 7);
-                expect(wide!!).should_be(4000000000);
-                expect(big!! == 9007199254740993);
-            };
-            test("a whole number is turned into the type it is given to") {
-                ratio : decimal? = 3;
-                expect(ratio!!).should_be(3);
-                count : _int64? = 2.9;
-                expect(count!!).should_be(2);
-            };
-        };
+tests "suite.language.nullable_numbers" {
+    tests "values" {
+        test "a number given to it is there; null is not" {
+            there : _int64? = 5;
+            none : _int64? = null;
+            expect(there != null);
+            expect(none == null);
+            expect_false(there == null);
+            expect_false(none != null);
+        }
+        test "!! gives the number" {
+            there : _int64? = 5;
+            expect(there!!).should_be(5);
+            expect(there!! + 1).should_be(6);
+        }
+        test "!! on null throws" {
+            none : _int64? = null;
+            threw : bool = false;
+            try { number : _int64 = none!!; note("never", number); } catch(nothing: throwable) { threw = true; }
+            expect(threw);
+        }
+        test "?: gives the number, or the fallback" {
+            there : _int64? = 5;
+            none : _int64? = null;
+            expect(there ?: 7).should_be(5);
+            expect(none ?: 7).should_be(7);
+            expect((none ?: 7) + 1).should_be(8);
+        }
+        test "?: with a fallback that may be null too stays one that may be null" {
+            none : _int64? = null;
+            other : _int64? = 9;
+            both : _int64? = none ?: other;
+            expect(both!!).should_be(9);
+        }
+        test "a decimal that may be null" {
+            ratio : decimal? = 2.5;
+            none : decimal? = null;
+            expect(ratio!!).should_be(2.5);
+            expect(none ?: 0.25).should_be(0.25);
+            expect(half(9)).should_be(4.5);
+            expect(half(null)).should_be(0);
+        }
+        test "a bool that may be null" {
+            yes : bool? = true;
+            no : bool? = false;
+            none : bool? = null;
+            expect(yes!!);
+            expect_false(no!!);
+            expect(none == null);
+            expect(none ?: true);
+            expect_false(no ?: true);
+        }
+        test "the small and the unsigned number types" {
+            tiny : _int8? = 0 - 7;
+            wide : _uint32? = 4000000000;
+            big : _int64? = 9007199254740993;
+            expect(tiny!!).should_be(0 - 7);
+            expect(wide!!).should_be(4000000000);
+            expect(big!! == 9007199254740993);
+        }
+        test "a whole number is turned into the type it is given to" {
+            ratio : decimal? = 3;
+            expect(ratio!!).should_be(3);
+            count : _int64? = 2.9;
+            expect(count!!).should_be(2);
+        }
+    }
 
-        tests("equality") {
-            test("with a number: the same value; null is equal to no number") {
-                there : _int64? = 5;
-                none : _int64? = null;
-                expect(there == 5);
-                expect_false(there == 6);
-                expect(there != 6);
-                expect_false(none == 5);
-                expect(none != 5);
-                expect(5 == there);
-                expect(6 != there);
-            };
-            test("two that may be null: both null, or the same number - never which object carries it") {
-                first : _int64? = 1000;
-                second : _int64? = 1000;
-                third : _int64? = 1001;
-                none : _int64? = null;
-                nothing : _int64? = null;
-                expect(first == second);
-                expect_false(first != second);
-                expect(first != third);
-                expect(none == nothing);
-                expect(first != none);
-                expect_false(none == first);
-            };
-            test("decimals and bools") {
-                ratio : decimal? = 0.5;
-                same : decimal? = 0.5;
-                yes : bool? = true;
-                expect(ratio == same);
-                expect(ratio == 0.5);
-                expect(ratio != 0.75);
-                expect(yes == true);
-                expect(yes != false);
-            };
-        };
+    tests "equality" {
+        test "with a number: the same value; null is equal to no number" {
+            there : _int64? = 5;
+            none : _int64? = null;
+            expect(there == 5);
+            expect_false(there == 6);
+            expect(there != 6);
+            expect_false(none == 5);
+            expect(none != 5);
+            expect(5 == there);
+            expect(6 != there);
+        }
+        test "two that may be null: both null, or the same number - never which object carries it" {
+            first : _int64? = 1000;
+            second : _int64? = 1000;
+            third : _int64? = 1001;
+            none : _int64? = null;
+            nothing : _int64? = null;
+            expect(first == second);
+            expect_false(first != second);
+            expect(first != third);
+            expect(none == nothing);
+            expect(first != none);
+            expect_false(none == first);
+        }
+        test "decimals and bools" {
+            ratio : decimal? = 0.5;
+            same : decimal? = 0.5;
+            yes : bool? = true;
+            expect(ratio == same);
+            expect(ratio == 0.5);
+            expect(ratio != 0.75);
+            expect(yes == true);
+            expect(yes != false);
+        }
+    }
 
-        tests("held") {
-            test("a copy is a value of its own: changing one does not change the other") {
-                first : _int64? = 5;
-                second : _int64? = first;
-                first = 9;
-                expect(second!!).should_be(5);
-                expect(first!!).should_be(9);
+    tests "held" {
+        test "a copy is a value of its own: changing one does not change the other" {
+            first : _int64? = 5;
+            second : _int64? = first;
+            first = 9;
+            expect(second!!).should_be(5);
+            expect(first!!).should_be(9);
+        }
+        test "fields start null, hold a number, and go back to null" {
+            seen := new reading();
+            expect(seen.count == null && seen.ratio == null && seen.on == null && seen.small == null);
+            seen.count = 12;
+            seen.ratio = 2.5;
+            seen.on = true;
+            seen.small = 3;
+            expect(seen.count!!).should_be(12);
+            expect(seen.ratio!!).should_be(2.5);
+            expect(seen.on!!);
+            expect(seen.small!!).should_be(3);
+            seen.count = null;
+            expect(seen.count == null);
+        }
+        test "a static field" {
+            reading.last = null;
+            expect(reading.last == null);
+            reading.last = 77;
+            expect(reading.last ?: 0).should_be(77);
+            reading.last = null;
+        }
+        test "a result and a parameter" {
+            expect(maybe(true)!!).should_be(41);
+            expect(maybe(false) == null);
+            expect(or_minus_one(maybe(true))).should_be(41);
+            expect(or_minus_one(maybe(false))).should_be(0 - 1);
+            expect(or_minus_one(3)).should_be(3);
+            expect(or_minus_one(null)).should_be(0 - 1);
+        }
+        test "a variable a block takes with it" {
+            total : _int64? = null;
+            add := { amount: _int64 -> total = (total ?: 0) + amount; };
+            add(4);
+            add(6);
+            expect(total!!).should_be(10);
+        }
+        test "a block gives one back" {
+            first_even := { from: _int64 -> (_int64?)
+                if(from % 2 == 0) { return from; }
+                return null;
             };
-            test("fields start null, hold a number, and go back to null") {
-                seen := new reading();
-                expect(seen.count == null && seen.ratio == null && seen.on == null && seen.small == null);
-                seen.count = 12;
-                seen.ratio = 2.5;
-                seen.on = true;
-                seen.small = 3;
-                expect(seen.count!!).should_be(12);
-                expect(seen.ratio!!).should_be(2.5);
-                expect(seen.on!!);
-                expect(seen.small!!).should_be(3);
-                seen.count = null;
-                expect(seen.count == null);
-            };
-            test("a static field") {
-                reading.last = null;
-                expect(reading.last == null);
-                reading.last = 77;
-                expect(reading.last ?: 0).should_be(77);
-                reading.last = null;
-            };
-            test("a result and a parameter") {
-                expect(maybe(true)!!).should_be(41);
-                expect(maybe(false) == null);
-                expect(or_minus_one(maybe(true))).should_be(41);
-                expect(or_minus_one(maybe(false))).should_be(0 - 1);
-                expect(or_minus_one(3)).should_be(3);
-                expect(or_minus_one(null)).should_be(0 - 1);
-            };
-            test("a variable a block takes with it") {
-                total : _int64? = null;
-                add := { amount: _int64 -> total = (total ?: 0) + amount; };
-                add(4);
-                add(6);
-                expect(total!!).should_be(10);
-            };
-            test("a block gives one back") {
-                first_even := { from: _int64 -> (_int64?)
-                    if(from % 2 == 0) { return from; }
-                    return null;
-                };
-                expect(first_even(4) == 4);
-                expect(first_even(5) == null);
-            };
-        };
+            expect(first_even(4) == 4);
+            expect(first_even(5) == null);
+        }
+    }
 
-        tests("generic") {
-            test("a class written with T? takes a plain number") {
-                place := new slot<_int64>();
-                expect(place.take() == null);
-                place.put(8);
-                expect(place.take()!!).should_be(8);
-                expect(place.take() == null);
-                ratios := new slot<decimal>();
-                ratios.put(0.5);
-                expect(ratios.take() ?: 0).should_be(0.5);
-                flags := new slot<bool>();
-                flags.put(true);
-                expect(flags.take()!!);
-            };
-            test("list<_int64>: the plain list, and what gives null when there is nothing") {
-                numbers := new list<_int64>();
-                expect(numbers.first_or_null() == null);
-                expect(numbers.last_or_null() == null);
-                numbers.add(3);
-                numbers.add(8);
-                numbers.add(5);
-                expect(numbers.size()).should_be(3);
-                expect(numbers.at(1)).should_be(8);
-                expect(numbers.first_or_null()!!).should_be(3);
-                expect(numbers.last_or_null() ?: 0).should_be(5);
-                expect(numbers.find { it > 4 }!!).should_be(8);
-                expect(numbers.find { it > 100 } == null);
-                expect(numbers.at_or_null(9) == null);
-                expect(numbers.at_or_null(2) == 5);
-                expect(numbers.max_by_or_null { it }!!).should_be(8);
-                expect(numbers.contains(5));
-                numbers.remove(8);
-                expect(numbers.size()).should_be(2);
-            };
-            test("list<decimal> and list<bool>") {
-                ratios := new list<decimal>();
-                ratios.add(0.5);
-                ratios.add(1.5);
-                expect(ratios.first_or_null()!!).should_be(0.5);
-                expect(ratios.at(1)).should_be(1.5);
-                flags := new list<bool>();
-                flags.add(true);
-                flags.add(false);
-                expect(flags.at(0));
-                expect_false(flags.last_or_null()!!);
-            };
-            test("what a list of plain numbers does with blocks") {
-                numbers := new list<_int64>();
-                numbers.add(1);
-                numbers.add(2);
-                numbers.add(3);
-                numbers.add(4);
-                even := numbers.filter { it % 2 == 0 };
-                expect(even.size()).should_be(2);
-                doubled := numbers.map<_int64>() { it * 2 };
-                expect(doubled.at(3)).should_be(8);
-                total : _int64 = 0;
-                foreach(number in numbers) { total = total + number; }
-                expect(total).should_be(10);
-            };
-        };
+    tests "generic" {
+        test "a class written with T? takes a plain number" {
+            place := new slot<_int64>();
+            expect(place.take() == null);
+            place.put(8);
+            expect(place.take()!!).should_be(8);
+            expect(place.take() == null);
+            ratios := new slot<decimal>();
+            ratios.put(0.5);
+            expect(ratios.take() ?: 0).should_be(0.5);
+            flags := new slot<bool>();
+            flags.put(true);
+            expect(flags.take()!!);
+        }
+        test "list<_int64>: the plain list, and what gives null when there is nothing" {
+            numbers := new list<_int64>();
+            expect(numbers.first_or_null() == null);
+            expect(numbers.last_or_null() == null);
+            numbers.add(3);
+            numbers.add(8);
+            numbers.add(5);
+            expect(numbers.size()).should_be(3);
+            expect(numbers.at(1)).should_be(8);
+            expect(numbers.first_or_null()!!).should_be(3);
+            expect(numbers.last_or_null() ?: 0).should_be(5);
+            expect(numbers.find { it > 4 }!!).should_be(8);
+            expect(numbers.find { it > 100 } == null);
+            expect(numbers.at_or_null(9) == null);
+            expect(numbers.at_or_null(2) == 5);
+            expect(numbers.max_by_or_null { it }!!).should_be(8);
+            expect(numbers.contains(5));
+            numbers.remove(8);
+            expect(numbers.size()).should_be(2);
+        }
+        test "list<decimal> and list<bool>" {
+            ratios := new list<decimal>();
+            ratios.add(0.5);
+            ratios.add(1.5);
+            expect(ratios.first_or_null()!!).should_be(0.5);
+            expect(ratios.at(1)).should_be(1.5);
+            flags := new list<bool>();
+            flags.add(true);
+            flags.add(false);
+            expect(flags.at(0));
+            expect_false(flags.last_or_null()!!);
+        }
+        test "what a list of plain numbers does with blocks" {
+            numbers := new list<_int64>();
+            numbers.add(1);
+            numbers.add(2);
+            numbers.add(3);
+            numbers.add(4);
+            even := numbers.filter { it % 2 == 0 };
+            expect(even.size()).should_be(2);
+            doubled := numbers.map<_int64>() { it * 2 };
+            expect(doubled.at(3)).should_be(8);
+            total : _int64 = 0;
+            foreach(number in numbers) { total = total + number; }
+            expect(total).should_be(10);
+        }
+    }
 
-        tests("casts") {
-            // (not about numbers: `as t?` used to throw for null. It is here because an atomic_ref<shape?>
-            // holding null was how it was found.)
-            test("null cast to a type that may be null is null") {
-                nothing : object? = null;
-                seen : reading? = nothing as reading?;
-                expect(seen == null);
-                word : string? = nothing as string?;
-                expect(word == null);
-            };
-            test("an object cast to a type that may be null is still tested") {
-                held : object? = new reading();
-                expect((held as reading?) != null);
-                threw : bool = false;
-                try { wrong := held as string?; note("never", wrong == null); } catch(not_one: throwable) { threw = true; }
-                expect(threw);
-            };
-            test("null cast to a type that cannot be null still throws") {
-                nothing : object? = null;
-                threw : bool = false;
-                try { seen := nothing as reading; note("never", seen.count == null); } catch(none: throwable) { threw = true; }
-                expect(threw);
-            };
-        };
+    tests "casts" {
+        // (not about numbers: `as t?` used to throw for null. It is here because an atomic_ref<shape?>
+        // holding null was how it was found.)
+        test "null cast to a type that may be null is null" {
+            nothing : object? = null;
+            seen : reading? = nothing as reading?;
+            expect(seen == null);
+            word : string? = nothing as string?;
+            expect(word == null);
+        }
+        test "an object cast to a type that may be null is still tested" {
+            held : object? = new reading();
+            expect((held as reading?) != null);
+            threw : bool = false;
+            try { wrong := held as string?; note("never", wrong == null); } catch(not_one: throwable) { threw = true; }
+            expect(threw);
+        }
+        test "null cast to a type that cannot be null still throws" {
+            nothing : object? = null;
+            threw : bool = false;
+            try { seen := nothing as reading; note("never", seen.count == null); } catch(none: throwable) { threw = true; }
+            expect(threw);
+        }
+    }
 
-        // (once an internal error of the compiler, E0970: the name was given what carries the number)
-        tests("with") {
-            test("the name is the number itself, inside the block") {
-                seen : _int64 = 0;
-                with(maybe(true)) as n { seen = n + 1; }
-                expect(seen).should_be(42);
-            };
-            test("null: the else block runs, the block does not") {
-                ran : string = "";
-                with(maybe(false)) as n { ran = "block " + n; } else { ran = "else"; }
-                expect(ran).should_be("else");
-                with(maybe(true)) as n { ran = "block " + n; } else { ran = "else"; }
-                expect(ran).should_be("block 41");
-            };
-            test("a decimal and a bool that may be null") {
-                ratio : decimal? = 2.5;
-                on : bool? = false;
-                half_of : decimal = 0;
-                said : string = "";
-                with(ratio) as r { half_of = r / 2; }
-                with(on) as flag { if(flag) { said = "on"; } else { said = "off"; } } else { said = "none"; }
-                expect(half_of).should_be(1.25);
-                expect(said).should_be("off");
-            };
-            test("the value of the with is still the number that may be null") {
-                kept := with(maybe(true)) as n { note("inside", n); };
-                none := with(maybe(false)) as n { note("never", n); };
-                expect_true(kept == 41);
-                expect_true(none == null);
-            };
-            test("a lambda in the block keeps the number") {
-                add : (_int64)(_int64)? = null;
-                with(maybe(true)) as n { add = { more: _int64 -> (_int64) return n + more; }; }
-                expect(add!!(1)).should_be(42);
-            };
-            test("what a list's find gives") {
-                numbers := new list<_int64>();
-                numbers.add(3);
-                numbers.add(8);
-                found : _int64 = 0;
-                with(numbers.find { it > 4 }) as n { found = n; } else { found = 0 - 1; }
-                expect(found).should_be(8);
-                with(numbers.find { it > 40 }) as n { found = n; } else { found = 0 - 1; }
-                expect(found).should_be(0 - 1);
-            };
-        };
+    // (once an internal error of the compiler, E0970: the name was given what carries the number)
+    tests "with" {
+        test "the name is the number itself, inside the block" {
+            seen : _int64 = 0;
+            with(maybe(true)) as n { seen = n + 1; }
+            expect(seen).should_be(42);
+        }
+        test "null: the else block runs, the block does not" {
+            ran : string = "";
+            with(maybe(false)) as n { ran = "block " + n; } else { ran = "else"; }
+            expect(ran).should_be("else");
+            with(maybe(true)) as n { ran = "block " + n; } else { ran = "else"; }
+            expect(ran).should_be("block 41");
+        }
+        test "a decimal and a bool that may be null" {
+            ratio : decimal? = 2.5;
+            on : bool? = false;
+            half_of : decimal = 0;
+            said : string = "";
+            with(ratio) as r { half_of = r / 2; }
+            with(on) as flag { if(flag) { said = "on"; } else { said = "off"; } } else { said = "none"; }
+            expect(half_of).should_be(1.25);
+            expect(said).should_be("off");
+        }
+        test "the value of the with is still the number that may be null" {
+            kept := with(maybe(true)) as n { note("inside", n); };
+            none := with(maybe(false)) as n { note("never", n); };
+            expect_true(kept == 41);
+            expect_true(none == null);
+        }
+        test "a lambda in the block keeps the number" {
+            add : (_int64)(_int64)? = null;
+            with(maybe(true)) as n { add = { more: _int64 -> (_int64) return n + more; }; }
+            expect(add!!(1)).should_be(42);
+        }
+        test "what a list's find gives" {
+            numbers := new list<_int64>();
+            numbers.add(3);
+            numbers.add(8);
+            found : _int64 = 0;
+            with(numbers.find { it > 4 }) as n { found = n; } else { found = 0 - 1; }
+            expect(found).should_be(8);
+            with(numbers.find { it > 40 }) as n { found = n; } else { found = 0 - 1; }
+            expect(found).should_be(0 - 1);
+        }
+    }
 
-        // (once: the plain side was first cut down to the type of the one that may be null, so 3 == 3.5 was true)
-        tests("compared_with_plain") {
-            test("with a decimal: as the two plain numbers compare") {
-                three : _int64? = 3;
-                half : decimal = 3.5;
-                expect_false(three == 3.5);
-                expect_true(three != 3.5);
-                expect_false(3.5 == three);
-                expect_false(three == half);
-                expect_true(three == 3.0);
-                ratio : decimal? = 2.5;
-                two : _int64 = 2;
-                expect_false(ratio == 2);
-                expect_false(ratio == two);
-                expect_true(ratio != two);
-                expect_true(ratio == 2.5);
-            };
-            test("the plain side is not cut down to a smaller type first") {
-                tiny : _int8? = 0 - 1;
-                expect_false(tiny == 255);
-                expect_true(tiny == 0 - 1);
-                byte : _uint8? = 255;
-                expect_false(byte == 0 - 1);
-                expect_true(byte == 255);
-                narrow : _int32? = 3;
-                expect_false(narrow == 4294967299);
-                expect_true(narrow != 4294967299);
-            };
-            test("whole numbers past 2^53 stay exact") {
-                big : _int64? = 9007199254740993;
-                near : _int64 = 9007199254740992;
-                expect_false(big == near);
-                expect_true(big != near);
-                expect_true(big == 9007199254740993);
-            };
-            test("null is equal to no number") {
-                none : _int64? = null;
-                nothing : decimal? = null;
-                expect_false(none == 0);
-                expect_true(none != 0);
-                expect_false(0 == none);
-                expect_false(nothing == 0.0);
-                expect_true(1.5 != nothing);
-            };
-            test("each side is worked out once, in the order written") {
-                order_seen = "";
-                expect_true(noted_maybe("a", 3) == noted_plain("b", 3));
-                expect_true(noted_plain("c", 3) == noted_maybe("d", 3));
-                expect_true(noted_maybe("e", 3) != noted_plain("f", 4));
-                expect(order_seen).should_be("abcdef");
-            };
-        };
+    // (once: the plain side was first cut down to the type of the one that may be null, so 3 == 3.5 was true)
+    tests "compared_with_plain" {
+        test "with a decimal: as the two plain numbers compare" {
+            three : _int64? = 3;
+            half : decimal = 3.5;
+            expect_false(three == 3.5);
+            expect_true(three != 3.5);
+            expect_false(3.5 == three);
+            expect_false(three == half);
+            expect_true(three == 3.0);
+            ratio : decimal? = 2.5;
+            two : _int64 = 2;
+            expect_false(ratio == 2);
+            expect_false(ratio == two);
+            expect_true(ratio != two);
+            expect_true(ratio == 2.5);
+        }
+        test "the plain side is not cut down to a smaller type first" {
+            tiny : _int8? = 0 - 1;
+            expect_false(tiny == 255);
+            expect_true(tiny == 0 - 1);
+            byte : _uint8? = 255;
+            expect_false(byte == 0 - 1);
+            expect_true(byte == 255);
+            narrow : _int32? = 3;
+            expect_false(narrow == 4294967299);
+            expect_true(narrow != 4294967299);
+        }
+        test "whole numbers past 2^53 stay exact" {
+            big : _int64? = 9007199254740993;
+            near : _int64 = 9007199254740992;
+            expect_false(big == near);
+            expect_true(big != near);
+            expect_true(big == 9007199254740993);
+        }
+        test "null is equal to no number" {
+            none : _int64? = null;
+            nothing : decimal? = null;
+            expect_false(none == 0);
+            expect_true(none != 0);
+            expect_false(0 == none);
+            expect_false(nothing == 0.0);
+            expect_true(1.5 != nothing);
+        }
+        test "each side is worked out once, in the order written" {
+            order_seen = "";
+            expect_true(noted_maybe("a", 3) == noted_plain("b", 3));
+            expect_true(noted_plain("c", 3) == noted_maybe("d", 3));
+            expect_true(noted_maybe("e", 3) != noted_plain("f", 4));
+            expect(order_seen).should_be("abcdef");
+        }
+    }
 
-        tests("text") {
-            test("in a text: the number, or null") {
-                there : _int64? = 5;
-                none : _int64? = null;
-                ratio : decimal? = 2.5;
-                yes : bool? = true;
-                expect("" + there).should_be("5");
-                expect("" + none).should_be("null");
-                expect("" + ratio).should_be("2.5");
-                expect("" + yes).should_be("true");
-                expect("count: " + there + ", none: " + none).should_be("count: 5, none: null");
-            };
-        };
-    };
+    tests "text" {
+        test "in a text: the number, or null" {
+            there : _int64? = 5;
+            none : _int64? = null;
+            ratio : decimal? = 2.5;
+            yes : bool? = true;
+            expect("" + there).should_be("5");
+            expect("" + none).should_be("null");
+            expect("" + ratio).should_be("2.5");
+            expect("" + yes).should_be("true");
+            expect("count: " + there + ", none: " + none).should_be("count: 5, none: null");
+        }
+    }
 }

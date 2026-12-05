@@ -161,7 +161,7 @@ class console_line_end {
 
 def read_line() : string {
     ch : char;
-    message : string = "";
+    message := new string_builder();
 
     // (the Enter key gives `\r` alone, so the line ends there; input that has "\r\n" line ends
     //  gives its `\n` as the first character of the next read, which is left out here)
@@ -179,12 +179,12 @@ def read_line() : string {
     }
 
     flush();
-    return message;
+    return message.build();
 }
 
 def read_passwd() : string {
     ch : char;
-    message : string = "";
+    message := new string_builder();
 
     ch = read_raw_char();
     while((ch != 13) && (ch != 10) && (ch != 0 - 1)) { // \r\n, or the input has ended
@@ -193,7 +193,7 @@ def read_passwd() : string {
     }
 
     flush();
-    return message;
+    return message.build();
 }
 
 def read_char() : char {

@@ -26,7 +26,6 @@ object* instantiate_class_field_array(string &name, sharp_object *o, sharp_class
 // Member assignment
 void assign_numeric_field(sharp_object* o, uInt index, double value);
 void assign_object_field(sharp_object* o, uInt index, sharp_object* value);
-void assign_string_field(sharp_object* o, string &value);
 bool is_static_class(object*);
 
 // Number fields of a class instance (the number is in the object's slot, see
@@ -40,7 +39,6 @@ double read_numeric_value(sharp_object *o, Int index);
 string read_string_value(sharp_object *o);
 
 // Complex member Assignment
-void assign_string_class_field(sharp_object* o, string &value);
 void assign_numeric_class_field(sharp_object* o, double value);
 void assign_object_class_field(sharp_object* o, string &name, sharp_object* value);
 object* assign_instance_to_class_field(string &name, sharp_object* o, sharp_object *instance);

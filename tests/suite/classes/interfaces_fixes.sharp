@@ -46,23 +46,21 @@ def name_through_class(r: rectangle): string {
     return r.name();
 }
 
-def interfaces_fixes_tests() {
-    tests("interfaces_fixes") {
-        // ---- these always worked
-        test("called on the object's own type") { expect(new labelled_rectangle().name()).should_be("label"); };
-        test("called through the interface") {
-            as_interface : named = new labelled_rectangle();
-            expect(as_interface.name()).should_be("label");
-        };
-        test("passed as the interface") { expect(name_through_interface(new labelled_rectangle())).should_be("label"); };
+tests "suite.classes.interfaces_fixes" {
+    // ---- these always worked
+    test "called on the object's own type" { expect(new labelled_rectangle().name()).should_be("label"); }
+    test "called through the interface" {
+        as_interface : named = new labelled_rectangle();
+        expect(as_interface.name()).should_be("label");
+    }
+    test "passed as the interface" { expect(name_through_interface(new labelled_rectangle())).should_be("label"); }
 
-        // ---- these gave "rectangle" before the fix
-        test("called through the class in between") {
-            as_rectangle : rectangle = new labelled_rectangle();
-            expect(as_rectangle.name()).should_be("label");
-        };
-        test("passed as the class in between") { expect(name_through_class(new labelled_rectangle())).should_be("label"); };
-        test("called from an inherited method") { expect(new labelled_rectangle().describe()).should_be("a label"); };
+    // ---- these gave "rectangle" before the fix
+    test "called through the class in between" {
+        as_rectangle : rectangle = new labelled_rectangle();
+        expect(as_rectangle.name()).should_be("label");
+    }
+    test "passed as the class in between" { expect(name_through_class(new labelled_rectangle())).should_be("label"); }
+    test "called from an inherited method" { expect(new labelled_rectangle().describe()).should_be("a label"); }
 
-    };
 }

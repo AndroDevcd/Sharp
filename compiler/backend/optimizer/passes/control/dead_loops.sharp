@@ -1,0 +1,138 @@
+mod backend.optimizer.passes.control;
+
+import (
+    std.io,
+    backend.finalizer.ir,
+    backend.optimizer.analysis
+)
+
+/**
+ * DEAD LOOPS: a counting loop that does nothing is not run
+ *
+ *      for(i : _int64 = 0; i < 1000000; i++) { a += i + 3; }      `a` read by nothing after it
+ *
+ * Dead code (passes/removal/dead_code.sharp) takes the sum out - nothing reads `a` - but never a
+ * loop: a loop's jumps are effects there, because a loop in general may not END, and removing one
+ * that spins forever would change what the program does (or a delay loop would lose its delay).
+ * What is left is a million rounds of `i++` and a test.
+ *
+ * Here a loop is taken out when it provably ends and provably does nothing - the conditions of
+ * LLVM's LoopDeletion (lib/Transforms/Scalar/LoopDeletion.cpp: no side effects, a computable trip
+ * count, values used after the loop invariant), in the one shape where all of them are plain to see:
+ *
+ *      H:  (constants)                         the header: only constants, and the test right
+ *          int_compare lt %t, %i, %n           before the jump that leaves -
+ *          jump_unless %t, OUT                 `i < n`, nothing else
+ *          ...                                 the body: blocks right behind the header, each
+ *          int_immediate add %i, %i, 1         entered only from the one before it, nothing in
+ *          jump H                              them with an effect (has_effect: no call, no field or
+ *      OUT:                                    element written, nothing that may raise, no jump but
+ *                                              the last), and %i changed by exactly this +1, once
+ *
+ *  - IT ENDS. %i grows by 1 a round and %n does not change in the loop (only the header's own
+ *    constant may write it), so `i < n` fails after n - i rounds: i reaches n before it could pass
+ *    the largest number and wrap round (with a step of 2 or more it could jump past it - not taken).
+ *  - IT DOES NOTHING. No instruction in it has an effect, and no slot it writes - %i included - is
+ *    read after it (not live where OUT begins).
+ *
+ * Then the jump that leaves becomes a jump that always leaves: `jump OUT`. The test and the body
+ * are left behind it unreachable, and the passes after (dead code, unreachable code) take them away.
+ *
+ * Run after the loop formulas (passes/control/loop_closed_form.sharp: a body that sums up has
+ * become its formula, which writes slots read after the loop - those loops stay, with their
+ * formula) and before rotation, which moves the test to the bottom. Not for a function with a `try`.
+ *
+ *      C++ comparison: the C++ pass_dead_code removes whole loops whose results are unused,
+ *      assuming every loop ends; this pass removes only the ones that are shown to.
+ */
+def remove_dead_loops(analyses: function_analyses) : _int64 {
+    code := analyses.code;
+    if(code.tries.size() > 0) { return 0; }
+    done : _int64 = 0;
+    for(round : _int64 = 0; round < 16; round++) {
+        if(!remove_one_dead_loop(analyses)) { return done; }
+        done++;
+    }
+    return done;
+}
+
+/** one loop that fits is made to leave at once: 1 when one was */
+def remove_one_dead_loop(analyses: function_analyses) : bool {
+    code := analyses.code;
+    graph := analyses.graph();
+    forest := find_loops(graph);
+    if(forest.valid == 0) { return false; }
+    for(l : _int64 = 0; l < forest.count; l++) {
+        leave_at : _int64 = dead_loop_exit(analyses, code, graph, forest, l);
+        if(leave_at < 0) { continue; }
+        leave := code.instructions.at(leave_at);
+        leave.kind = IR_JUMP;
+        leave.first = 0 - 1;
+        analyses.changed();
+        return true;
+    }
+    return false;
+}
+
+/** the index of the `jump_unless` that leaves loop `l` when the loop is dead (the header says when), else -1 */
+def dead_loop_exit(analyses: function_analyses, code: ir_function, graph: flow_graph, forest: loop_forest, l: _int64) : _int64 {
+    header : _int64 = forest.headers.at(l);
+    // ---- the shape (as passes/control/loop_closed_form.sharp asks for it)
+    if(forest.first_block(l) != header || forest.size(l) < 2) { return 0 - 1; }
+    last_block : _int64 = forest.last_block(l);
+    if(forest.size(l) != last_block - header + 1) { return 0 - 1; }
+    if(graph.ends[header] - graph.starts[header] < 2) { return 0 - 1; }
+    leave_at : _int64 = graph.ends[header] - 1;
+    leave := code.instructions.at(leave_at);
+    if(leave.kind != IR_JUMP_UNLESS || graph.jumps_to[header] < 0 || forest.has(l, graph.jumps_to[header])) { return 0 - 1; }
+    if(graph.falls_to[header] != header + 1) { return 0 - 1; }
+    test := code.instructions.at(leave_at - 1);
+    if(test.kind != IR_INT_COMPARE || test.number != CMP_LT || test.target != leave.first) { return 0 - 1; }
+    counter : _int64 = test.first;
+    bound : _int64 = test.second;
+    if(counter < 0 || bound < 0 || counter == bound || counter == test.target) { return 0 - 1; }
+    if(code.slot_kinds.at(counter) != SLOT_INT || code.slot_kinds.at(bound) != SLOT_INT) { return 0 - 1; }
+    bound_from_header : bool = false;
+    for(i : _int64 = graph.starts[header]; i < leave_at - 1; i++) {
+        at := code.instructions.at(i);
+        if(at.kind == IR_LABEL || at.kind == IR_LINE || at.kind == IR_NOP) { continue; }
+        if(at.kind != IR_INT_CONSTANT || at.target == counter || at.target < 0) { return 0 - 1; }
+        if(at.target == bound) { bound_from_header = true; }
+    }
+    // (`int_compare lt %2, %1, %2`: the test's answer goes into the bound's own slot - fine when the
+    //  header puts the constant back there every round, which is what is compared then)
+    if(bound == test.target && !bound_from_header) { return 0 - 1; }
+    body_from : _int64 = graph.starts[header + 1];
+    body_to : _int64 = graph.ends[last_block];
+    for(b : _int64 = header + 1; b <= last_block; b++) {
+        if(graph.first_predecessor[b + 1] - graph.first_predecessor[b] != 1) { return 0 - 1; }
+    }
+    back := code.instructions.at(body_to - 1);
+    if(back.kind != IR_JUMP || graph.jumps_to[last_block] != header) { return 0 - 1; }
+
+    // ---- the body: no effect, the counter +1 exactly once, the bound untouched
+    steps : _int64 = 0;
+    for(i : _int64 = body_from; i < body_to - 1; i++) {
+        made := code.instructions.at(i);
+        if(made.kind == IR_LABEL || made.kind == IR_LINE || made.kind == IR_NOP) { continue; }
+        if(has_effect(made)) { return 0 - 1; }
+        written : _int64 = slot_written(made);
+        if(written == bound) { return 0 - 1; }
+        if(written == counter) {
+            if(made.kind != IR_INT_IMMEDIATE || made.number != ARITH_ADD || made.first != counter || made.detail != 1) { return 0 - 1; }
+            steps++;
+        }
+    }
+    if(steps != 1) { return 0 - 1; }
+
+    // ---- nothing it writes is read after it
+    live := analyses.live();
+    after := new slot_set(live.slots);
+    live.load_out(graph.jumps_to[header], after);
+    step_back_over_block(live, graph.jumps_to[header], after);
+    for(i : _int64 = graph.starts[header]; i < body_to; i++) {
+        written : _int64 = slot_written(code.instructions.at(i));
+        if(written >= 0 && (written >= live.slots || after.has(written))) { return 0 - 1; }
+    }
+    return leave_at;
+}

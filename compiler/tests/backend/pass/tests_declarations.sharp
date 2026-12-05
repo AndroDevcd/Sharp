@@ -1,0 +1,74 @@
+// options: -tests
+mod basket_checks;
+
+/*
+ * Tests written as declarations, in a tests build (-tests): every form becomes a call of
+ * std.testing's test_run (backend/compiler/testing). Groups at the top of the file, a group that
+ * names another as its parent, groups inside groups, the four set-up blocks, a test made in a loop
+ * with a computed name, loose tests (the file's own group), a group's variables shared with its
+ * tests, a mock in a test, and a type that only the tests use (its import is needed only here).
+ */
+import ( std.testing, std.util )
+
+class basket {
+    items := new list<_int64>();
+    def add(n: _int64) { items.add(n); }
+    def count() : _int64 { return items.size(); }
+    def total() : _int64 {
+        sum : _int64 = 0;
+        foreach(n in items) { sum += n; }
+        return sum;
+    }
+}
+
+interface price_list { def price_of(name: string) : _int64; }
+
+def main() { println("the program"); }
+
+tests "basket" {
+    b : basket;
+    before_all { note("once"); }
+    before_each { b = new basket(); }
+    after_each { b = new basket(); }
+    after_all { note("done"); }
+
+    test "a new basket is empty" {
+        expect(b.count() == 0);
+    }
+
+    tests "three_things" {
+        before_each { b.add(1); b.add(2); b.add(3); }
+        test "the total is their sum" { expect(b.total() == 6); }
+        test "returns early" {
+            if(b.count() == 3) { return; }
+            fail_test("not reached");
+        }
+    }
+
+    amounts := new list<_int64>();
+    amounts.add(5); amounts.add(7);
+    foreach(n in amounts) {
+        test "adds $n" {
+            b.add(n);
+            expect(b.total() == n);
+        }
+    }
+    for(i : _int64 = 0; i < 2; i++) {
+        test "counts ${i + 1}" { expect(b.count() == 0); }
+    }
+}
+
+tests "basket.with_prices" {
+    test "a mock answers" {
+        prices := mock<price_list>();
+        given { prices.price_of("milk"); }.returns(3);
+        expect(prices.price_of("milk") == 3);
+    }
+    test "a size is data" {
+        size := data_size.of_kilobytes(1);
+        expect(size.bytes() == 1024);
+    }
+}
+
+test "a loose test" { expect(1 + 1 == 2); }
+test "another loose test, with $$ in its name" { expect(true); }

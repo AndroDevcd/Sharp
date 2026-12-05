@@ -54,29 +54,60 @@ class NewSharpFileTest : BasePlatformTestCase() {
         assertTrue(SharpNewFiles.classText("app", "home-screen").text.contains("class home_screen {\n    home_screen() {"))
     }
 
-    fun testAUnitTestIsAFunctionNamedAfterTheFileWithOneSmallTest() {
+    fun testAUnitTestIsAGroupNamedAfterWhatItTestsWithOneSmallTest() {
         val made = SharpNewFiles.unitTestText("shop", "basket-tests")
         assertEquals(
             "mod shop;\n\nimport (\n    std.testing\n)\n\n" +
-                "def basket_tests() {\n    tests(\"basket_tests\") {\n        test(\"one and one is two\") {\n" +
-                "            expect(1 + 1).should_be(2);\n        };\n    };\n}\n",
+                "tests \"basket\" {\n    test \"one and one is two\" {\n" +
+                "        expect(1 + 1).should_be(2);\n    }\n}\n",
             made.text)
         assertTrue(made.text.substring(made.cursor).startsWith("expect(1 + 1)"))
         assertEquals(4, SharpNewFiles.unitTestText("", "basket_tests").cursor)
+        // a name that is no group's name is made one: what the compiler's E0107 help would write
+        assertTrue(SharpNewFiles.unitTestText("shop", "2024 rules").text.contains("tests \"2024_rules_tests\" {"))
+    }
+
+    /** The file's name is the group of its loose tests: a loose test added below the template's group is no second "basket_tests". */
+    fun testALooseTestAddedToTheTemplateMakesNoNameTwice() {
+        for (name in listOf("basket_tests", "basket_test", "basket", "login_screen_tests")) {
+            for (made in listOf(SharpNewFiles.unitTestText("shop", name), SharpNewFiles.uiTestText("shop", name))) {
+                val text = made.text + "\ntest \"a loose one\" { }\n"
+                val scanned = sharp.ide.testing.SharpTestTargets.scan(text, "$name.sharp")
+                val problems = sharp.ide.testing.TestGroupChecks.problems(scanned, "/p/$name.sharp", emptyList())
+                assertEquals("$name: ${problems.map { it.message }}", emptyList<String>(), problems.map { it.message })
+            }
+        }
+        assertEquals("basket", SharpNewFiles.groupNameFor("basket_tests"))
+        assertEquals("basket", SharpNewFiles.groupNameFor("basket-test"))
+        assertEquals("basket_tests", SharpNewFiles.groupNameFor("basket"))
+        assertEquals("tests_tests", SharpNewFiles.groupNameFor("tests"))
     }
 
     fun testAUiTestImportsTheUiTestingAndChecksWhatAScreenSays() {
         val made = SharpNewFiles.uiTestText("shop", "login_screen_tests")
-        assertTrue(made.text.startsWith("mod shop;\n\nimport (\n    std.testing,\n    std.guikit.*,\n    std.guikit.testing\n)\n\ndef login_screen_tests() {\n"))
-        assertTrue(made.text.contains("    tests(\"login_screen_tests\") {\n        ui_test(\"the screen says hello\") {\n"))
-        assertTrue(made.text.contains("            on_tag(\"greeting\").should_say(\"Hello\");\n"))
+        assertTrue(made.text.startsWith("mod shop;\n\nimport (\n    std.testing,\n    std.guikit.*,\n    std.guikit.testing\n)\n\ntests \"login_screen\" {\n"))
+        // a UI test is an ordinary test declaration that calls set_content
+        assertTrue(made.text.contains("tests \"login_screen\" {\n    test \"the screen says hello\" {\n        set_content {\n"))
+        assertTrue(made.text.contains("        on_tag(\"greeting\").should_say(\"Hello\");\n    }\n}\n"))
         assertTrue(made.text.substring(made.cursor).startsWith("set_content {"))
+        // and the editor's test arrows find it as a test of the group
+        val scanned = sharp.ide.testing.SharpTestTargets.scan(made.text, "login_screen_tests.sharp")
+        assertEquals(listOf("login_screen" to "the screen says hello"), scanned.tests.map { it.group to it.name })
     }
 
     fun testATestFileIsMade() {
         val made = create("shop/src/checks", "basket_tests", SharpNewFiles.UNIT_TEST)
-        assertTrue(made.text.startsWith("mod checks;\n\nimport (\n    std.testing\n)\n\ndef basket_tests() {"))
-        assertTrue(create("shop/src/checks", "home_tests", SharpNewFiles.UI_TEST).text.contains("ui_test("))
+        assertTrue(made.text.startsWith("mod checks;\n\nimport (\n    std.testing\n)\n\ntests \"basket\" {"))
+        assertTrue(create("shop/src/checks", "home_tests", SharpNewFiles.UI_TEST).text.contains("    test \"the screen says hello\" {\n        set_content {"))
+    }
+
+    fun testANewProjectsFirstTestIsADeclaration() {
+        val text = SharpProjectFiles.newTestsText()
+        assertTrue(text, text.contains("tests \"hello_world\" {\n    test \"the program greets\" {\n"))
+        assertFalse("no main runs it", text.contains("def main"))
+        // and the arrows find it
+        assertEquals(listOf("hello_world", "hello_world > the program greets"),
+            sharp.ide.testing.SharpTestTargets.of(text, "main_tests.sharp").filter { it.kind != sharp.ide.testing.TestTargetKind.FILE }.map { it.filters.single() })
     }
 
     fun testTheTypedName() {

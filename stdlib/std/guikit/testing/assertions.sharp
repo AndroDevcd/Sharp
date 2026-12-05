@@ -7,7 +7,7 @@ import (
 )
 
 /**
- * CHECKING A WIDGET IN A UI TEST (ui_test.sharp has the overview)
+ * CHECKING A WIDGET IN A UI TEST (test_screen.sharp has the overview)
  *
  *      should_exist()          there is such a widget on the screen
  *      should_not_exist()      there is none
@@ -194,7 +194,7 @@ def needs_a_window(word: string) : ui_host {
     h := test_screen.running(word);
     if(h.win.is_pretend()) {
         throw new illegal_state_exception("`" + word + "` looks at what is painted on the screen, and a UI test that is not watched "
-                + "paints nothing. Start the tests with the argument -watch, or call watch_ui_tests() before them: "
+                + "paints nothing. Start the tests with the argument -watch, or call watch_ui_tests() in a group's before_all: "
                 + "they then run in a real window, and this word works.");
     }
     return h;

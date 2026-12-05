@@ -1,0 +1,231 @@
+mod suite.jit.optimizer_split_functions;
+import ( std.testing, std.io, std.reflect )
+
+/**
+ * With -O function splitting (backend/optimizer/passes/calls/split_functions.sharp) copies the common part of
+ * a function into its callers and leaves its rare way - a loop, a throw - a call of a function of its own (a
+ * "rare part", `name$rare`). Whichever way a call takes, the answer must be the whole function's; an exception
+ * raised on the rare way must name the function and its line, not the rare part; reflection must not list the
+ * rare parts. The same tests run without -O, where nothing is split.
+ */
+
+/** bf's tape: `move` grows the cells on its rare way (a loop) */
+class tape {
+    cells : _int64[];
+    pos : _int64 = 0;
+
+    tape() { cells = new _int64[2]; }
+
+    def move(x: _int64) {
+        pos += x;
+        while(pos >= sizeof(cells)) {
+            bigger := new _int64[sizeof(cells) * 2];
+            for(i : _int64 = 0; i < sizeof(cells); i++) { bigger[i] = cells[i]; }
+            cells = bigger;
+        }
+    }
+
+    def put(value: _int64) { cells[pos] = value; }
+    def cell() : _int64 { return cells[pos]; }
+}
+
+/** a getter that throws on its rare way */
+class checked_list {
+    data : _int64[];
+
+    checked_list(count: _int64) {
+        data = new _int64[count];
+        for(i : _int64 = 0; i < count; i++) { data[i] = i * 10; }
+    }
+
+    def at(i: _int64) : _int64 {
+        if(i < 0 || i >= sizeof(data)) {
+            throw new out_of_bounds_exception("no element " + i);
+        }
+        return data[i];
+    }
+}
+
+/** two rare ways, both throws (two rare parts) */
+def pick(a: _int64[], i: _int64) : _int64 {
+    if(i < 0) { throw new illegal_argument_exception("below 0"); }
+    if(i >= sizeof(a)) { throw new illegal_argument_exception("past the end"); }
+    return a[i];
+}
+
+/** a value from each way: at once on the common way, from a loop on the rare one */
+def round_up(n: _int64, step: _int64) : _int64 {
+    if(n % step == 0) { return n; }
+    r : _int64 = n;
+    while(r % step != 0) { r++; }
+    return r;
+}
+
+/** a parameter changed before the rare way begins: the rare part must get the changed value */
+def scaled_count(x: _int64, limit: _int64) : _int64 {
+    x = x * 3;
+    if(x < limit) { return x; }
+    count : _int64 = 0;
+    while(x >= limit) {
+        x = x - limit;
+        count++;
+    }
+    return count * 1000 + x;
+}
+
+/** recursion through the rare way */
+def depth_sum(n: _int64) : _int64 {
+    if(n <= 0) { return 0; }
+    total : _int64 = 0;
+    for(k : _int64 = 0; k < 2; k++) { total = total + depth_sum(n - 1) + 1; }
+    return total;
+}
+
+/** the rare way needs a value that is not a parameter (`half`): left whole */
+def halves(n: _int64) : _int64 {
+    half : _int64 = n / 2;
+    if(half < 3) { return half; }
+    steps : _int64 = 0;
+    while(half > 1) {
+        half = half / 2;
+        steps++;
+    }
+    return 100 + steps;
+}
+
+/** a lock on the common way: left whole */
+def locked_move(t: tape, x: _int64) : _int64 {
+    lock(t) { t.pos = t.pos + 0; }
+    if(x > 1000) { throw new illegal_argument_exception("too far"); }
+    t.move(x);
+    return t.pos;
+}
+
+/** called through the object's class: the whole function runs (the hot part is only for direct calls) */
+interface stepper {
+    def step(x: _int64) : _int64;
+}
+
+class mover : stepper {
+    moved : _int64 = 0;
+
+    override def step(x: _int64) : _int64 {
+        moved = moved + x;
+        while(moved > 100) { moved = moved - 100; }
+        return moved;
+    }
+}
+
+class double_mover : stepper {
+    moved : _int64 = 0;
+
+    override def step(x: _int64) : _int64 {
+        moved = moved + 2 * x;
+        while(moved > 100) { moved = moved - 100; }
+        return moved;
+    }
+}
+
+def step_through(m: stepper, x: _int64) : _int64 { return m.step(x); }
+
+def trace_of(i: _int64) : string {
+    list := new checked_list(3);
+    try {
+        list.at(i);
+    } catch(e: out_of_bounds_exception) {
+        return e.stack_trace ?: "";
+    }
+    return "";
+}
+
+/** the message of what `at` throws (its own, not the VM's for a bad index - which would mean the check was skipped) */
+def message_of_at(count: _int64, i: _int64) : string {
+    list := new checked_list(count);
+    try {
+        list.at(i);
+    } catch(e: out_of_bounds_exception) {
+        return e.get_message();
+    }
+    return "";
+}
+
+def message_of_pick(a: _int64[], i: _int64) : string {
+    try {
+        pick(a, i);
+    } catch(e: illegal_argument_exception) {
+        return e.get_message();
+    }
+    return "";
+}
+
+tests "suite.jit.optimizer_split_functions" {
+    test "a tape that grows on the rare way keeps its cells" {
+        t := new tape();
+        for(k : _int64 = 0; k < 100; k++) {
+            t.move(1);
+            t.put(k);
+        }
+        total : _int64 = 0;
+        for(k : _int64 = 0; k < 100; k++) {
+            total = total + t.cell();
+            t.move(0 - 1);
+        }
+        expect("" + t.pos + " " + sizeof(t.cells) + " " + total).should_be("0 128 4950");
+    }
+    test "a jump far past the end grows the tape in one call" {
+        t := new tape();
+        t.move(1000);
+        t.put(7);
+        expect("" + t.pos + " " + sizeof(t.cells) + " " + t.cell()).should_be("1000 1024 7");
+    }
+    test "the common way of a getter that can throw" {
+        list := new checked_list(5);
+        expect(list.at(0) + list.at(4)).should_be(40);
+    }
+    test "the rare way throws the function's exception" {
+        expect(message_of_at(5, 5) + "|" + message_of_at(5, 0 - 1)).should_be("no element 5|no element -1");
+    }
+    test "its stack trace names the function and the line of the throw, not the rare part" {
+        trace : string = trace_of(9);
+        expect_true(trace.find("optimizer_split_functions.sharp\", line 43, in suite.jit.optimizer_split_functions#checked_list.at()"));
+        expect_false(trace.find("$$rare"));
+    }
+    test "two rare ways, each its own message" {
+        a := new _int64[3];
+        a[2] = 8;
+        expect(pick(a, 2)).should_be(8);
+        expect(message_of_pick(a, 0 - 1) + "|" + message_of_pick(a, 3)).should_be("below 0|past the end");
+    }
+    test "a value from either way" {
+        expect("" + round_up(12, 4) + " " + round_up(13, 4) + " " + round_up(0, 7) + " " + round_up(1, 7)).should_be("12 16 0 7");
+    }
+    test "a parameter changed before the rare way" {
+        expect("" + scaled_count(2, 10) + " " + scaled_count(4, 10) + " " + scaled_count(10, 10)).should_be("6 1002 3000");
+    }
+    test "recursion through the rare way" {
+        expect("" + depth_sum(0) + " " + depth_sum(1) + " " + depth_sum(10)).should_be("0 2 2046");
+    }
+    test "a rare way that needs a local" {
+        expect("" + halves(4) + " " + halves(64)).should_be("2 105");
+    }
+    test "a lock on the common way" {
+        t := new tape();
+        expect(locked_move(t, 5)).should_be(5);
+        expect_throws<illegal_argument_exception>() { locked_move(t, 5000); };
+    }
+    test "a call through the object's class runs the right whole function" {
+        m := new mover();
+        d := new double_mover();
+        expect("" + step_through(m, 70) + " " + step_through(m, 70) + " " + step_through(d, 70) + " " + m.step(5))
+            .should_be("70 40 40 45");
+    }
+    test "reflection lists the functions the program wrote, and no rare part" {
+        names := new string_builder();
+        all := reflect.of<tape>().functions();
+        for(i : _int64 = 0; i < all.size(); i++) {
+            if(all.at(i).name.find("$$")) { names.append(all.at(i).name).append(" "); }
+        }
+        expect(names.build()).should_be("");
+        expect_true(reflect.of<tape>().function("move") != null);
+    }
+}

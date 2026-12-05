@@ -334,7 +334,7 @@ which lines of the program's own files ran.
 ```
 sharpc -P shop -tests -coverage                       build the tests for coverage, run them, report
 sharpc -P shop -tests -coverage -coverage-min 80%     ... and fail when less than 80% ran (80 works too)
-sharpc till.sharp till_tests.sharp -o t -coverage     the same for single files
+sharpc -tests till.sharp till_tests.sharp -o t -coverage     the same for files named
 ```
 
 `sharpc -coverage` is the command a person types. It does two things, which also work alone (a
@@ -357,13 +357,15 @@ report: build/coverage/index.html   (for other tools: lcov.info, cobertura.xml)
 ```
 
 - **What counts.** Lines of the program's own source files that have code. The compiler writes into
-  the executable whose each file is: the standard library, tests (the tests folder of a project, or
-  any file that imports `std.testing`) and the classes the compiler writes for `mock<t>()` /
-  `subject<t>()` are left out. A folder the project adds with `"extern_lib"` or `-L` is the
+  the executable whose each file is, and which function is test code: the standard library, tests (a
+  test declaration, and every function of a test file - the tests folder of a project, or a file that
+  imports `std.testing` and holds no part of the program: compiler/doc/tests.md, section 8) and the
+  classes the compiler writes for `mock<t>()` / `subject<t>()` are left out. A folder the project adds with `"extern_lib"` or `-L` is the
   programmer's own code - a `common` folder two programs share - and counts; the report names it
   `../common/radio.sharp`. A comment or a `}` has no code: it is neither run nor missed.
-- **Where it starts.** At the `main` of what is run: with `-tests`, the tests' `main`. What the
-  tests make run is what ran. The program's own `main` is then never run and shows as missed.
+- **Where it starts.** At the start of what is run: with `-tests`, the entry the compiler writes
+  for the tests (`test_run@entry`). What the tests make run is what ran. The program's own `main`
+  is then never run and shows as missed.
 - **Why the build matters.** The compiler leaves out functions nothing reaches. A function no test
   calls would not be in the program at all, and the percentage would be too high. `-coverage` (and
   `-coverage-build`) keep every function of the program's own files. A coverage run of an ordinary

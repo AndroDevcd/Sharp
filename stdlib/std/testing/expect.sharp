@@ -47,6 +47,11 @@ def expect(value: string) : text_check {
     return new text_check(value);
 }
 
+/** ... written in quotes: expect("a-b".replace('-', ' ')) is the one above; expect("as it is") is this one */
+def expect(value: _int8[]) : text_check {
+    return new text_check(new string(value));
+}
+
 /**
  * The condition must hold: expect(basket.is_empty()); expect(a == b);
  * Checked at once - there is no should_... after it. A comparison of two
@@ -273,7 +278,22 @@ stable class text_check {
     }
 
     def should_be(wanted: string) {
-        if(value != wanted) { miss("\"" + wanted + "\""); }
+        if(value == wanted) { return; }
+        // two long texts that differ in one place: say where, so nobody has to compare them by eye
+        if(value.size() < 40 && wanted.size() < 40) { miss("\"" + wanted + "\""); }
+        at : _int64 = 0;
+        while(at < value.size() && at < wanted.size() && value.at(at).value == wanted.at(at).value) { at++; }
+        words : string = "";
+        if(about.size() > 0) { words = about + "\n"; }
+        throw new test_failure(words + "expected \"" + wanted + "\"\nbut was  \"" + value + "\"\nthey differ from character "
+                               + (at + 1) + " on: expected \"" + piece_from(wanted, at) + "\", but was \"" + piece_from(value, at) + "\"");
+    }
+
+    /** up to 20 characters of `text` from `at` on (three dots after it when there is more) */
+    private def piece_from(text: string, at: _int64) : string {
+        end : _int64 = at + 20;
+        if(end >= text.size()) { return text.substring(at, text.size()); }
+        return text.substring(at, end) + "...";
     }
 
     def should_not_be(unwanted: string) {
