@@ -550,12 +550,12 @@ The prompt runs on a thread of its own.
 
 ## Building and testing sdb
 
-| | Linux / WSL | Windows (Git Bash) |
+| | Linux / WSL | Windows |
 |---|---|---|
-| Build | `bash build-scripts/linux/build_sdb.sh` | `bash build-scripts/windows/build_sdb.sh` |
-| Test | `bash test.sh debugger` (it runs `debugger/tests/run.sh`) | `bash build-scripts/windows/sdb_tests.sh` |
+| Build | `python3 build-scripts/build.py sdb` | `python build-scripts\build.py sdb` |
+| Test | `python3 test.py debugger` (it runs `debugger/tests/run.sh`) | `bash debugger/tests/run_windows.sh` (Git Bash) |
 
-A release builds sdb for both systems and installs it beside `sharp` (`build-scripts/release.sh`).
+A release builds sdb for both systems and installs it beside `sharp` (`build-scripts/release.py`).
 
 The machine mode is tested from the CLion plugin: `SdbClientWithRealSdbTest` holds a whole session
 with the Windows `sdb.exe`. On Linux it has no automated test yet.

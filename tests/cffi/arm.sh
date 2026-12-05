@@ -8,7 +8,7 @@
 # Needs:  sudo apt install qemu-user g++-arm-linux-gnueabihf g++-aarch64-linux-gnu
 #
 # For each: the engine test (tests/cffi/engine_test.sh), then the VM is built for that processor
-# (build-scripts/linux/build_vm.sh with the cross compiler - with the ARM machine-code compiler, runtime/jit/arm;
+# (build-scripts/build.py vm with the cross compiler - with the ARM machine-code compiler, runtime/jit/arm;
 # SHARP_NO_JIT=1 leaves it out) and tests/cffi/run.sh runs every Sharp-side test
 # with it. The compiler that compiles the tests is a Sharp program too: it runs on the ARM VM.
 # The last line is ARM: PASS or ARM: FAIL.
@@ -26,7 +26,7 @@ for bits in ${1:-32 64}; do
     grep -E "ENGINE|FAIL|error" "$WORK/$bits/engine.txt"
     [ "$(grep -c "ENGINE: PASS" "$WORK/$bits/engine.txt")" = 2 ] || bad=1
     echo "=== ARM$bits: the VM"
-    CXX=$triple-g++ OUT="$WORK/$bits/vm" SOURCES="$SOURCES" ${SHARP_NO_JIT:+SHARP_NO_JIT=1} bash "$ROOT/build-scripts/linux/build_vm.sh" -Wno-psabi 2>&1 | grep -E "FAILED|error|building|compiled|built" | cut -c1-200
+    CXX=$triple-g++ OUT="$WORK/$bits/vm" SOURCES="$SOURCES" ${SHARP_NO_JIT:+SHARP_NO_JIT=1} python3 "$ROOT/build-scripts/build.py" vm -Wno-psabi 2>&1 | grep -E "FAILED|error|building|compiled|built" | cut -c1-200
     [ -f "$WORK/$bits/vm/sharp" ] || { echo "ARM$bits: the VM did not build"; bad=1; continue; }
     # `sharp` for the tests: the ARM VM under qemu
     printf '#!/bin/bash\nexec %s -L /usr/%s "%s" "$@"\n' "$qemu" "$triple" "$WORK/$bits/vm/sharp" > "$WORK/$bits/sharp"

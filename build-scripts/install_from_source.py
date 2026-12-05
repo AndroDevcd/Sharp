@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""
+Builds Sharp on THIS machine and installs it for the current user - for a machine the release has
+no ready-made VM for (a Raspberry Pi, any ARM or 32-bit Linux).
+
+    python3 build-scripts/install_from_source.py            (more words: flags for the C++ compiler)
+
+What it does:
+  1. builds the VM here                       (-> build/linux-vm/sharp)
+  2. takes the compiler and the standard library from the release of the version the sources say
+     (releases/sharp-<version>.zip), or the newest release when that one is not there (they are
+     Sharp programs and Sharp files: the same on every machine - only the VM is built).
+     releases/ is not in the repository: after a fresh clone the newest release's zip is
+     downloaded into it from the project's GitHub Releases page first (and it says so)
+  3. builds sdb, the debugger, here as well (the release's is for 64-bit x86)
+  4. installs into ~/.sharp exactly as the release's own installer does, with the VM from step 1,
+     and proves it by compiling and running the hello example
+  5. builds the GUI's native library here too (the release's is for 64-bit x86) and puts it beside
+     the VM - when SDL2 is installed (sudo apt install libsdl2-dev); without it everything but
+     GUI programs works, and it says so
+
+Afterwards, in a NEW terminal:   sharpc main.sharp -o app    then    sharp app
+
+Needs: g++ (C++17), and python3 - which runs this. What is missing is said before anything is built.
+"""
+import os
+import shutil
+import sys
+import zipfile
+
+from steps import chain, gui_library, places, vm
+from steps.shell import fail, has, need_tools, newest, run, say
+
+
+def main(compiler_flags):
+    # ---- before anything is built (the VM takes a while): the tools, and the release
+    need_tools((os.environ.get("CXX") or "g++", "sudo apt install g++   (C++17: g++ 8 or newer)"))
+    # the release of the version in the sources - not simply the highest number: an abandoned higher
+    # number (0.7.0, when the sources went back to the 0.4 line) must not win over the current one
+    release = chain.zip_of("release", places.language_version())
+    if not release.exists():
+        # ... else the newest one here; and when there is none at all (a fresh clone), it is downloaded
+        release = newest(places.RELEASES.glob("sharp-*.zip")) or chain.fetch_newest_release()
+
+    built_vm = vm.build_vm(flags=compiler_flags)
+    if not built_vm:
+        return 1
+    unpacked = places.REPO / "build" / "install-from-source"
+    shutil.rmtree(unpacked, ignore_errors=True)
+    with zipfile.ZipFile(release) as archive:
+        archive.extractall(unpacked)
+    folder = next(unpacked.glob("sharp-*"), None)
+    if folder is None:
+        fail("could not unpack %s" % release)
+    say("compiler and library: from %s" % release)
+
+    # the release's VM, GUI library and debugger are for 64-bit x86: what is built here takes their place
+    shutil.copy(built_vm, folder / "linux" / "sharp")
+    (folder / "linux" / "sharpgui.so").unlink(missing_ok=True)
+    (folder / "linux" / "sdb").unlink(missing_ok=True)
+    say("")
+    built_sdb = vm.build_sdb(flags=compiler_flags)      # (the VM's sources once more, with the debugger compiled in)
+    if built_sdb:
+        shutil.copy(built_sdb, folder / "linux" / "sdb")
+    else:
+        say("NOTE: sdb, the debugger, did not build (above) - everything but debugging works")
+    for program in (folder / "linux").iterdir():
+        program.chmod(0o755)
+    if run(["bash", folder / "linux" / "unix-install.sh"]) != 0:
+        return 1
+
+    # ---- the GUI: its native library, built on this machine for the Sharp just installed
+    say("")
+    if not has("sdl2-config"):
+        say("NOTE: no GUI: SDL2 is not installed. For GUI programs:  sudo apt install libsdl2-dev",
+            "      then:  python3 build-scripts/build.py gui installed")
+    elif not gui_library.build_for_linux(installed=True):
+        say("NOTE: the GUI library did not build (above) - everything but GUI programs works")
+    return 0
+
+
+if __name__ == "__main__":
+    if places.ON_WINDOWS:
+        fail("install_from_source.py is for Linux. On Windows:  python build-scripts\\build.py install")
+    sys.exit(main(sys.argv[1:]))

@@ -16,17 +16,17 @@ on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current devel
 - The site was rebuilt from `master` (its "source" links), with the logo, dark mode and phone width.
 - `tests/suite/known_bugs/README.md` was checked on 2026-11-25; fixed bugs left it.
 - `GETTING_STARTED.md` has `-watch`, `with ... as`, `apply` and the division rule.
-- A fresh checkout gets its first compiler by itself: `build.sh` downloads the newest release's zip.
+- A fresh checkout gets its first compiler by itself: `build.py` builds it up from the pinned release's zip, downloading it.
 
 ## To do with Claude
 
 **The release itself**
 
 0. `doc/CHANGELIST.md`: rename "Current development" to the version being released, with its version lines, and
-   put a new, empty "Current development" above it. `release.sh` stops without it; nothing is published before it.
-1. The full tests on Linux (`bash test.sh full`) on the state to be released, and the Windows half
-   (the suite on the Windows VM, sdb, the plugin's tests). ARM under qemu.
-2. A release run (`release.sh install`), from Git Bash.
+   put a new, empty "Current development" above it. `release.py` stops without it; nothing is published before it.
+1. The full tests (`python test.py full`, on Windows: the Linux half runs inside WSL, then the Windows
+   half - the suite on the Windows VM, sdb, the plugin's tests). ARM under qemu.
+2. A release run (`python build-scripts\release.py install`), on Windows.
 3. Merge `develop` into `master`; rebuild the site from `master` (the library pages, the guides).
 4. Commit and push - with `build-scripts/seed.txt`, which the release run moved to the release.
 4a. `tests/compatibility/<version>/`: a folder for the release - the newest folder's programs as
@@ -52,11 +52,11 @@ on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current devel
 
 ## Only Braxton can do
 
-1. Publish on GitHub Releases, with the zip that `release.sh` makes in `releases/`. Tag it
+1. Publish on GitHub Releases, with the zip that `release.py` makes in `releases/`. Tag it
    `v<version>`, attach the zip, and do NOT tick "pre-release": the site's download button follows
    the newest full release by itself.
-1a. A snapshot that `build-scripts/seed.txt` names: publish its zip (`snapshots/`) as a
-   PRE-release under the tag `snapshot-<version>`, so that another machine can build from it.
+1a. Snapshots (`snapshots/`) are not published: back up the zip that `build-scripts/seed.txt` names
+   somewhere else, since the sources can only be rebuilt from it until the next release.
 2. Play-test Sharpcraft and Abyss by hand.
 3. Decide whether Escape always lets a kept mouse go, in the library itself.
 4. Test on a real Raspberry Pi: the installer, the GUI, sdb.

@@ -18,7 +18,7 @@ Sharp-written one now.
 To try something by hand, with what is in the repository now:
 
 ```
-bash test.sh try my_program.sharp
+python3 test.py try my_program.sharp
 ```
 
 ## By design (not bugs)

@@ -20,8 +20,8 @@ does the same. Where it is an accident of how that compiler grew, the bootstrap
 does the textbook thing and section 10 records the difference.
 
 **Read this first (1 Dec 2026).** The C++ compiler is no longer in the tree (`lib/grammar` and the
-`.cpp` names of it below are in `legacy/sharpc++.zip`), `gates.sh` / `bootc.sh` are `test.sh` and
-`build-scripts/build.sh` now, and the suite is one project (`tests/suite/main.sharp`). The stage
+`.cpp` names of it below are in `legacy/sharpc++.zip`), `gates.sh` / `bootc.sh` are `test.py` and
+`build-scripts/build.py` now, and the suite is one project (`tests/suite/main.sharp`). The stage
 records of section 13 are history. A few lines below were corrected on this date; the rest was
 not gone through. What this document does not say yet (the sources are right):
 

@@ -12,7 +12,7 @@ A RUNNING LIST. The first section below, "Current development", is written as th
 change to the language, the compiler, the virtual machine, the standard library or the tools gets
 its line there on the day it is made. On release day that section is renamed to the version being
 released (`##### Version 0.6.1 (<date>)`, with the version lines at its end) and a new, empty
-"Current development" is put above it. `build-scripts/release.sh` refuses to build a release whose
+"Current development" is put above it. `build-scripts/release.py` refuses to build a release whose
 version has no section here, or while "Current development" still holds lines.
 
 ONLY RELEASED VERSIONS are named here. A line under "Current development" carries no version
@@ -21,6 +21,17 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Tools
+        * The scripts that build, test and release Sharp are Python instead of bash:
+          `python3 build-scripts/build.py`, `python build-scripts\release.py` and `test.py` at the top
+          of the repository take the place of `build.sh`, `release.sh` and `test.sh`, with the same
+          words (`build.py install`, `build.py snapshot 0.7.1`, `test.py vm full`). They are made of
+          one file for each kind of work, in `build-scripts/steps/`. On Windows they start from any
+          terminal (Git Bash is no longer needed to build) and run the Linux half inside WSL
+        * One test command: the numbered tests are words of `test.py` too (`test.py numbers`,
+          `test.py only 8 9`, `test.py short`)
+        * A Raspberry Pi builds and installs with `python3 build-scripts/install_from_source.py`
+        * What a release's zip carries is unchanged: its installers are bash and cmd, and need no Python
 
 ##### Version 0.6.10 (December 4, 2026)
     # The standard library

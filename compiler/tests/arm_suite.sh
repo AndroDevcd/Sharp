@@ -1,14 +1,16 @@
 #!/bin/bash
 # THE ARM JIT, WITHOUT AN ARM MACHINE: the VM is built for ARM (64 and 32 bit), and the suite's program -
 # compiled on this machine by test 8 - is run on it under qemu, with its JIT.
-# A PART OF build-scripts/test.sh (test 17; needs test 8).   (Linux / WSL)
+# Test 17 of test.py (needs test 8).   (Linux / WSL)
 #
-#     internal/arm_suite.sh                 both, the program compiled with -O
-#     internal/arm_suite.sh 64              one of them
-#     internal/arm_suite.sh 32 suite.jit suite.library.math        only these groups
+#     bash compiler/tests/arm_suite.sh                 both, the program compiled with -O
+#     bash compiler/tests/arm_suite.sh 64              one of them
+#     bash compiler/tests/arm_suite.sh 32 suite.jit suite.library.math        only these groups
 #
 #     WAY=plain     the program compiled without -O      (default O)
 #     VM_OPTIONS=-nojit    options for the VM
+#     SOURCES=<the copy of the repository the VM is built from>   (default ~/sharp_work/src: what the last build copied)
+#     SUITE=<the suite's project folder, where its program runs>  (default ~/sharp_work/suite)
 #
 # What is needed, and what happens without it: the cross compilers (aarch64-linux-gnu-g++,
 # arm-linux-gnueabihf-g++) and qemu-user (qemu-aarch64, qemu-arm). A machine that has not got them
@@ -23,21 +25,22 @@
 #
 # The program must pass: exit code 0 and `all N tests passed`; a run that dies without its summary
 # is run again one top-level group at a time, which names the group. A run is killed after 3600 s.
-source "$(dirname "$0")/common.sh"
-source "$REPO/compiler/tests/suite_program.sh"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+WORK=${SHARP_WORK:-$HOME/sharp_work}
+SOURCES=${SOURCES:-$WORK/src}
+SUITE=${SUITE:-$WORK/suite}
+source "$HERE/suite_program.sh"
 WAY=${WAY:-O}
 PROGRAM=$WORK/out/suite_runner/$WAY/suite
 
 which=""
 case "$1" in 64|32) which=$1; shift ;; esac
 wanted="$*"
-[ -f "$PROGRAM" ] || fail "ARM: no compiled suite at $PROGRAM - run test 8 first (bash build-scripts/test.sh only 8 17)"
-
-copy_sources || exit 1          # (the VM is compiled from the copy on Linux's own disk: common.sh)
+[ -f "$PROGRAM" ] || { echo "ARM: no compiled suite at $PROGRAM - run test 8 first (python3 test.py only 8 17)"; exit 1; }
 # the groups to run: the ones named, else everything but the groups that start the program again
 if [ -n "$wanted" ]; then pick=$wanted; left_out=""
 else
-    pick=$(suite_without_self_starters "$WORK/suite" 2> "$WORK/out/arm_left_out.txt")
+    pick=$(suite_without_self_starters "$SUITE" 2> "$WORK/out/arm_left_out.txt")
     left_out=$(sed 's/^left out: //' "$WORK/out/arm_left_out.txt" | tr '\n' ' ')
 fi
 ok=1
@@ -48,11 +51,11 @@ for bits in ${which:-64 32}; do
         continue
     fi
     vm_folder=$WORK/arm$bits-vm
-    CXX=$triple-g++ OUT="$vm_folder" SOURCES="$WORK/src" bash "$REPO/build-scripts/linux/build_vm.sh" -Wno-psabi > "$WORK/out/arm$bits-build.txt" 2>&1
+    CXX=$triple-g++ OUT="$vm_folder" SOURCES="$SOURCES" python3 "$HERE/../../build-scripts/build.py" vm -Wno-psabi > "$WORK/out/arm$bits-build.txt" 2>&1
     if [ ! -x "$vm_folder/sharp" ]; then tail -15 "$WORK/out/arm$bits-build.txt"; echo "ARM$bits: the VM does not build"; ok=0; continue; fi
 
     out=$WORK/out/arm_suite/$bits-$WAY; rm -rf "$out"; mkdir -p "$out"
-    SUITE_PICK="$pick" suite_way "ARM$bits ($WAY, under $qemu)" "$WORK/suite" "$out/run.txt" 3600 \
+    SUITE_PICK="$pick" suite_way "ARM$bits ($WAY, under $qemu)" "$SUITE" "$out/run.txt" 3600 \
         $qemu -L /usr/$triple "$vm_folder/sharp" $VM_OPTIONS "$PROGRAM" || ok=0
     echo "   (what it printed: $out)"
 done

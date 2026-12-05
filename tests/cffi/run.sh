@@ -2,7 +2,7 @@
 # Calls to C, tested from Sharp: builds the test C library and runs every program of tests/cffi
 # against it.   (Linux / WSL and Git Bash)
 #
-#     bash tests/cffi/run.sh                  the VM and the compiler of the last build (build-scripts/build.sh)
+#     bash tests/cffi/run.sh                  the VM and the compiler of the last build (build-scripts/build.py)
 #     VM=<sharp> COMPILER=<sharpc> bash tests/cffi/run.sh
 #
 # The engine itself is tested without the VM by tests/cffi/engine_test.sh. The last line is
@@ -10,7 +10,7 @@
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 LIBRARY="$ROOT/stdlib"
 if [ -n "$WINDIR" ]; then
-    source "$ROOT/build-scripts/windows/mingw.sh"
+    source "$ROOT/tests/cffi/mingw.sh"
     VM=${VM:-$ROOT/cmake-build-windows-vm/sharp.exe}
     COMPILER=${COMPILER:-$(ls "$LOCALAPPDATA"/Sharp/compiler/sharpc-v* 2>/dev/null | grep -v debug | sort -V | tail -1)}
     WORK=${WORK:-$ROOT/build/cffi-test}

@@ -41,7 +41,7 @@
 #   C. STAGE 2 AS THE COMPILER: the same results
 #      8. the suite (one project), built by stage 1 and by stage 2: the same executable, byte for
 #         byte, and the same output of the compiler - once plain and once with -O. (Test 8 of
-#         build-scripts/test.sh runs what stage 1 builds and judges its results; identical bytes
+#         test.py runs what stage 1 builds and judges its results; identical bytes
 #         behave identically, so that judgement holds for stage 2's.) Every compiler builds it in
 #         the same folder, a copy of the suite's (OUT/suite_project), one after the other.
 #   D. THE OPTIMIZED COMPILER AS THE COMPILER. The compiler built by itself with -O is the one a

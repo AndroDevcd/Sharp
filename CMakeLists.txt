@@ -32,7 +32,7 @@ set(CMAKE_CXX_FLAGS_RELEASE   "${REDZONE_FLAG} -pthread ${STDLIB_FLAG} -O3 -Ofas
 #set(CMAKE_RUNTIME_CXX_FLAGS_DEBUG  "-std=c++17 -g ${STDLIB_FLAG} -DASMJIT_STATIC ${PLATFORM_FLAGS} ${CMAKE_C_FLAGS_DEBUG}")
 #set(CMAKE_RUNTIME_CXX_FLAGS_RELEASE   "-std=c++17 ${REDZONE_FLAG} -Werror ${STDLIB_FLAG} -DASMJIT_STATIC ${PLATFORM_FLAGS} -O3 -g ${CMAKE_C_FLAGS_RELEASE}")
 
-# The VM. (The compiler is a Sharp program, in compiler/: build-scripts/build.sh builds both.)
+# The VM. (The compiler is a Sharp program, in compiler/: build-scripts/build.py builds both.)
 add_definitions(-DDEBUGGING)
 
 file(GLOB runtime_SRC

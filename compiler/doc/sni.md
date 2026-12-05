@@ -272,7 +272,7 @@ run, and the build fails.
 | `native "name" { }` in the parser | `compiler/frontend/syntax/parser/parse_declarations.sharp`, `parse_native_block` |
 | libraries, C++ names, signatures | `compiler/backend/finalizer/sni/native_libraries.sharp` |
 | the generated files | `compiler/backend/finalizer/sni/native_files.sharp` |
-| the copy of sni.h the compiler writes | `compiler/backend/finalizer/sni/sni_header.sharp` (made by `build-scripts/internal/embed_sni_header.py`) |
+| the copy of sni.h the compiler writes | `compiler/backend/finalizer/sni/sni_header.sharp` (made by `build-scripts/embed_sni_header.py`) |
 | building a project's C++ | `compiler/native_build.sharp`; the settings: `compiler/configuration/settings_processor.sharp`, `read_native_setting` |
 | `program_folder()` | `stdlib/platform/dl.sharp`; VM interrupt `0x53` |
 | tests | `compiler/tests/sni.sh`, `compiler/tests/sni/` |

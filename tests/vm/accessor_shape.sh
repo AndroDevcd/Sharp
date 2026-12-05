@@ -1,7 +1,7 @@
 #!/bin/bash
-# THE ACCESSORS COST WHAT A FIELD READ BY HAND COSTS.   A PART OF test.sh (test 19, the `vm` part).
+# THE ACCESSORS COST WHAT A FIELD READ BY HAND COSTS.   Test 19 of test.py (the `vm` part).
 #
-#     bash build-scripts/internal/accessor_shape.sh
+#     bash tests/vm/accessor_shape.sh
 #
 # C++ reads an object only through the named accessors of runtime/memory/sharp_object.h
 # (o->length(), o->object_field(i), o->element<int8_t>(i) ...). They are there so the layout can

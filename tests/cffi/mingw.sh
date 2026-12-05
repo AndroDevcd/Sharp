@@ -1,5 +1,6 @@
 #!/bin/bash
-# Finds the MinGW g++ for the Windows builds.   A PART OF build_vm.sh and build_gui_library.sh: they `source` it.
+# Finds the MinGW g++ for the tests of this folder on Windows: run.sh and engine_test.sh `source` it.
+# (The build finds the same compiler the same way: build-scripts/steps/mingw.py.)
 #
 #   MINGW       the folder with g++.exe. Given by you, or found here: the MinGW that ships with CLion,
 #               in a Toolbox install or in the newest CLion under Program Files.

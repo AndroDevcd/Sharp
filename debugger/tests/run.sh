@@ -3,8 +3,8 @@
 #
 #     bash debugger/tests/run.sh
 #
-# It needs the VM and the compiler that build-scripts/build.sh makes, then
-#   1. builds sdb (build-scripts/internal/build_sdb.sh, from the work folder's copy of the sources)
+# It needs the VM and the compiler that build-scripts/build.py makes, then
+#   1. builds sdb (build-scripts/build.py sdb, from the work folder's copy of the sources)
 #   2. builds the small programs of tests/programs - with -dbg, and `values` twice more:
 #      without -dbg (values_plain) and with -obf (values_obf)
 #   3. builds tests/sdb_tests.sharp (a tests build: -tests) and runs it with `sharp`: the tests are
@@ -15,14 +15,19 @@
 #
 # Its last line is  sdb tests: PASS  or  sdb tests: FAIL.
 #     SDB=<an sdb that is already built>      skips step 1
-source "$(cd "$(dirname "$0")/../.." && pwd)/build-scripts/internal/common.sh"
-[ -x "$VM" ] && [ -f "$COMPILER" ] || fail "no VM or compiler yet: run  bash build-scripts/build.sh  first"
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+WORK=${SHARP_WORK:-$HOME/sharp_work}
+VM=${SHARP:-$WORK/sharp_dev/sharp}
+COMPILER=${COMPILER:-$WORK/out/boot/sharpc_boot}
+STDLIB=${LIBRARY:-$WORK/stdlib}
+fail() { echo "$*"; exit 1; }
+[ -x "$VM" ] && [ -f "$COMPILER" ] || fail "no VM or compiler yet: run  python3 build-scripts/build.py  first"
 HERE="$REPO/debugger/tests"
 OUT="$WORK/out/sdb_tests"; rm -rf "$OUT"; mkdir -p "$OUT"
 
 # ---- 1. sdb
 if [ -z "$SDB" ]; then
-    bash "$REPO/build-scripts/internal/build_sdb.sh" > "$OUT/build.txt" 2>&1 || { tail -20 "$OUT/build.txt"; fail "sdb did not build"; }
+    python3 "$REPO/build-scripts/build.py" sdb > "$OUT/build.txt" 2>&1 || { tail -20 "$OUT/build.txt"; fail "sdb did not build"; }
     SDB="$WORK/sdb_dev/sdb"
 fi
 [ -x "$SDB" ] || fail "no sdb at $SDB"

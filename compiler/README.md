@@ -21,7 +21,7 @@ what no longer holds.)
 
 ## Building it
 
-`bash build-scripts/build.sh` is the command (`build-scripts/README.md`). What it does for
+`python3 build-scripts/build.py` is the command (`build-scripts/README.md`). What it does for
 the compiler:
 
 A compiler written in its own language needs a compiler to start from. That is **the seed**:
@@ -45,7 +45,7 @@ A compiler built by itself must write the same file as the compiler that
 built it. `tests/selfhost.sh` checks exactly that (the compiler compiling the
 sources again gives the same file, byte for byte), and that the self-built compiler
 gives the same messages and the same executables for the library,
-the tests and the whole suite. `bash test.sh compiler full` runs it.
+the tests and the whole suite. `python3 test.py compiler full` runs it.
 
 ## Running it
 
@@ -141,7 +141,7 @@ The same sources are built into two kinds of compiler (`configuration/build_kind
   `-lexstats`, `-parsestats`, `-analysis-stats`, `-magic`. The standard
   compiler refuses those and says to use the debug one.
 
-The compiler built from the repository (`build-scripts/build.sh`) is the debug one; a release makes the two
+The compiler built from the repository (`build-scripts/build.py`) is the debug one; a release makes the two
 standard ones by setting `debug_compiler` to false in a copy of the sources.
 
 ### Projects
@@ -179,7 +179,7 @@ build cache, `build/cache`).
 
 ## Testing it
 
-`bash test.sh compiler` (from the top of the repository) runs them; `bash test.sh compiler full`
+`python3 test.py compiler` (from the top of the repository) runs them; `python3 test.py compiler full`
 runs all of them. Each script prints one line per failure and a summary.
 
 | script | what it checks |

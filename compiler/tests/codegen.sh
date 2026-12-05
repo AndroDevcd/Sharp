@@ -349,7 +349,7 @@ fi
 #   calls the entry the compiler wrote - and run with the JIT and with -nojit. It must RUN and pass both ways:
 #   a compile that writes no file, a file the VM cannot run, a crash or a failed test fails the
 #   step (suite_program.sh judges; a run that dies without its summary is run again one top-level
-#   group at a time). build-scripts/test.sh's test 8 runs it four ways; this is code generation's
+#   group at a time). test.py's test 8 runs it four ways; this is code generation's
 #   own look at it. (Until 26 November the suite was 219 programs, each built and run here.)
 SUITE=${SUITE:-${SHARP_WORK:-$HOME/sharp_work}/suite}
 if [ -f "$SUITE/settings.json" ]; then

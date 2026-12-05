@@ -13,7 +13,7 @@ everything comes out of `tools/site/build_site.py`, run on the branch being work
 | the generator | `tools/site/build_site.py` (its top says what it makes) |
 | pages written by hand | `tools/site/pages/*.html` (home, gui, projects, install, debugger, performance) |
 | pages made from documents | `GETTING_STARTED.md` (the guide), `debugger/doc/sdb.md`, `doc/gui_guide.md`; `doc/benchmarks.html` and the logos `doc/logo-light.png`, `doc/logo-dark.png` are copied in |
-| the check of the GUI guide's code | `python3 tools/site/check_gui_guide.py <folder>` writes it out; `bash test.sh try -tests <folder>/guide_tests.sharp` runs its tests, `bash test.sh try <folder>/guide_window.sharp` compiles its window |
+| the check of the GUI guide's code | `python3 tools/site/check_gui_guide.py <folder>` writes it out; `python3 test.py try -tests <folder>/guide_tests.sharp` runs its tests, `python3 test.py try <folder>/guide_window.sharp` compiles its window |
 | the look, the scripts, the screenshots | `tools/site/site.css`, `site.js`, `shots/` |
 | the library's pages | generated from `stdlib/std` - never edited |
 | the built site | `build/site`, a git worktree of `gh-pages` |

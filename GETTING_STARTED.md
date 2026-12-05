@@ -36,7 +36,7 @@ bash linux/unix-install.sh
 ```
 git clone https://github.com/AndroDevcd/Sharp.git
 cd Sharp
-bash build-scripts/linux/install_from_source.sh
+python3 build-scripts/install_from_source.py
 ```
 
 The installer needs no administrator rights. It copies Sharp into your user folder

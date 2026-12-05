@@ -20,8 +20,8 @@ down here (section 5, "Deliberate differences", and marked **[differs]** where
 the rule is stated).
 
 **Read this first (1 Dec 2026).** The C++ compiler is no longer in the tree (`lib/grammar` and every
-`.cpp` name below are in `legacy/sharpc++.zip`), and `gates.sh` / `bootc.sh` are `test.sh` and
-`build-scripts/build.sh` now. The language has moved since most of this was written. A few lines
+`.cpp` name below are in `legacy/sharpc++.zip`), and `gates.sh` / `bootc.sh` are `test.py` and
+`build-scripts/build.py` now. The language has moved since most of this was written. A few lines
 below were corrected where they said the opposite, but the rule text of section 7 was NOT gone
 through rule by rule. What it does not say yet (the sources and `doc/CHANGELIST.md` are right):
 

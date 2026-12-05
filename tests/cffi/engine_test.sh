@@ -9,7 +9,7 @@
 #
 # It is built twice, -O0 and -O2: a call that only works at one of them is a bug in how it is made.
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-if [ -z "$CXX" ] && [ -f "$ROOT/build-scripts/windows/mingw.sh" ] && [ -n "$WINDIR" ]; then source "$ROOT/build-scripts/windows/mingw.sh"; fi
+if [ -z "$CXX" ] && [ -n "$WINDIR" ]; then source "$ROOT/tests/cffi/mingw.sh"; fi
 CXX=${CXX:-g++}; CC=${CC:-gcc}
 OUT=${OUT:-$ROOT/build/cffi-test}
 mkdir -p "$OUT"

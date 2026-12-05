@@ -48,7 +48,7 @@ On a Raspberry Pi or any other Linux system, build the VM on the machine itself:
 ```
 git clone https://github.com/AndroDevcd/Sharp.git
 cd Sharp
-bash build-scripts/linux/install_from_source.sh
+python3 build-scripts/install_from_source.py
 ```
 
 The installer doesn't need administrator rights. Once it finishes, open a new terminal so that `sharp` and `sharpc` are on your `PATH`.
@@ -524,11 +524,11 @@ Sharp builds on Linux or WSL. Install the prerequisites, then run the build and 
 
 ```
 sudo apt install g++ rsync python3 libsdl2-dev
-bash build-scripts/build.sh
-bash test.sh
+python3 build-scripts/build.py
+python3 test.py
 ```
 
-`bash test.sh help` lists what can be tested: everything or one part (`compiler`, `library`, `vm`,
+`python3 test.py help` lists what can be tested: everything or one part (`compiler`, `library`, `vm`,
 `debugger`, `tools`, `programs`), quick or `full`.
 
 The compiler is written in Sharp and is built by its own last good build. See [Building Sharp](build-scripts/README.md) for the full guide, including how to make a release.
@@ -543,10 +543,10 @@ The compiler is written in Sharp and is built by its own last good build. See [B
 | Standard library | Sharp | [`stdlib`](stdlib) |
 | GUI native layer | C++ | [`stdlib/std/guikit/platform/native`](stdlib/std/guikit/platform/native) |
 | CLion / IntelliJ plugin | Kotlin | [`tools/clion-plugin`](tools/clion-plugin) |
-| Tests | Sharp, shell | [`tests`](tests), run by [`test.sh`](test.sh) |
+| Tests | Sharp, shell | [`tests`](tests), run by [`test.py`](test.py) |
 | Examples | Sharp | [`examples`](examples) |
 | Benchmarks | many | [`benchmark`](benchmark) |
-| Build scripts | shell | [`build-scripts`](build-scripts) |
+| Build scripts | Python | [`build-scripts`](build-scripts) |
 
 ## License
 

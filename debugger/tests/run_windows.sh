@@ -1,13 +1,13 @@
 #!/bin/bash
 # The tests of sdb, the Sharp debugger, on WINDOWS.   (Git Bash)
 #
-#     bash build-scripts/windows/sdb_tests.sh
+#     bash debugger/tests/run_windows.sh
 #
-# test.sh runs them in WSL, on Linux (its test 16: debugger/tests/run.sh). This is the same
+# test.py runs them in WSL, on Linux (its test 16: debugger/tests/run.sh). This is the same
 # check for the Windows sdb: the small programs of debugger/tests/programs are built, then
 # debugger/tests/sdb_tests.sharp - a tests build (-tests) - starts sdb.exe on them and reads what it says.
 #
-# It needs  sdb.exe  (windows/build_sdb.sh), the Windows VM (windows/build_vm.sh) and a compiler:
+# It needs  sdb.exe  (python build-scripts/build.py sdb), the Windows VM (build.py vm) and a compiler:
 #     COMPILER=<file>   the compiler to build the programs with      (default: the installed one)
 #                       After a change to what the compiler writes for the debugger, that is the one
 #                       just built in WSL:  COMPILER=<a copy of ~/sharp_work/out/boot/sharpc_boot>
@@ -20,8 +20,8 @@ INSTALLED="$LOCALAPPDATA/Sharp"
 COMPILER=${COMPILER:-$(ls "$INSTALLED"/compiler/sharpc-v* 2>/dev/null | grep -v debug | sort -V | tail -1)}
 LIBRARY="$ROOT/stdlib"
 OUT=${OUT:-$ROOT/build/windows-sdb-tests}
-[ -f "$VM" ] || { echo "no VM at $VM: run  bash build-scripts/windows/build_vm.sh  first"; exit 1; }
-[ -f "$SDB" ] || { echo "no sdb at $SDB: run  bash build-scripts/windows/build_sdb.sh  first"; exit 1; }
+[ -f "$VM" ] || { echo "no VM at $VM: run  python build-scripts/build.py vm  first"; exit 1; }
+[ -f "$SDB" ] || { echo "no sdb at $SDB: run  python build-scripts/build.py sdb  first"; exit 1; }
 [ -f "$COMPILER" ] || { echo "no compiler: install a release, or give one with COMPILER=<file>"; exit 1; }
 rm -rf "$OUT"; mkdir -p "$OUT"
 echo "sdb: $("$SDB" -V), the programs compiled by $(basename "$COMPILER")"

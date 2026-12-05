@@ -19,12 +19,12 @@
 # Four configurations: `plain` (the JIT), `plain-nojit`, and the same two with the program built
 # with -O (the optimizer, doc/codegen.md 13.6: `O`, `O-nojit`). CONFIGURATIONS="plain O" runs only
 # those. The program is built once without -O and once with it, and kept: OUT/plain/suite and
-# OUT/O/suite (build-scripts/test.sh's kind checks, collector stress and ARM test run those).
+# OUT/O/suite (test.py's kind checks, collector stress and ARM test run those).
 # What each configuration printed: OUT/<configuration>/run.txt.
 #
 # ONE RUN AT A TIME: several tests work in fixed folders of their own under /tmp
 # (/tmp/sharp_suite_io_json, /tmp/sharp_suite_std_files ...), and two runs of the program at once
-# delete each other's files. For the same reason no other test that RUNS the suite (test.sh: 7, 9,
+# delete each other's files. For the same reason no other test that RUNS the suite (test.py: 7, 9,
 # 10, 17, 18) may run beside this one.
 #
 # A RUN THAT DIES WITHOUT ITS SUMMARY - a VM crash loses everything after it - is run again once

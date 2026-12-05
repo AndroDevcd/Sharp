@@ -19,10 +19,10 @@ What they are for:
 How they get here:
 
 ```
-bash build-scripts/build.sh snapshot 0.7.1      # -> snapshots/sharp-snapshot-0.7.1.zip, and the pin moves to it
-bash build-scripts/build.sh toolchains          # every release and snapshot unpacked into build/toolchains/
+python3 build-scripts/build.py snapshot 0.7.1      # -> snapshots/sharp-snapshot-0.7.1.zip, and the pin moves to it
+python3 build-scripts/build.py toolchains          # every release and snapshot unpacked into build/toolchains/
 ```
 
 The zips are not in the repository (like `releases/`, this folder is ignored but for this file).
-A snapshot that the pin names is published as a pre-release on GitHub, under the tag
-`snapshot-<version>`, so that a machine without it can download it.
+Snapshots are not published anywhere. Keep a backup of the one the pin names: until the next
+release, a machine can only rebuild the compiler from that zip.

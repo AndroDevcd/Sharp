@@ -1,7 +1,7 @@
 # Backwards compatibility
 
 Programs as they were written for a **release**, one folder per release. Every later compiler and
-library must still compile each of them and get the same output (`bash test.sh`, test 21:
+library must still compile each of them and get the same output (`python3 test.py`, test 21:
 `compiler/tests/compatibility.sh`).
 
 ```

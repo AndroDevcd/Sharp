@@ -29,7 +29,7 @@
 #   RESULTS     where results.json, results.md and chart.html go       (default: the folder `results` here)
 #   UPDATE      1: only the languages named are run again; every other language keeps the rows it
 #               has in results.json (they must be of the same SIZE):  UPDATE=1 run.sh sharp sharp_O
-#   SHARP       the Sharp runtime              (default: the one build-scripts/build.sh made,
+#   SHARP       the Sharp runtime              (default: the one build-scripts/build.py made,
 #   SHARPC      the Sharp compiler              ~/sharp_work; else `sharp` and `sharpc` on the PATH)
 #   LIB         a library folder, given as LIB_FLAG says (default -L: one more library; -stdlib: the standard library)
 #   SHARPC_FLAGS  compiler options for every Sharp build              (default -j 1)

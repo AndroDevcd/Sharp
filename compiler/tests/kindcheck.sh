@@ -18,7 +18,7 @@
 #   1. THE RUNTIME IS UP TO DATE. When a source file of the runtime is newer than the kind-check
 #      runtime (or there is none yet), it is built again - an incremental build, a few files
 #      after a small change - with
-#           SOURCES=$SOURCES OUT=<folder of $TC> bash build-scripts/linux/build_vm.sh -O3 -DSHARP_TYPE_CHECK
+#           SOURCES=$SOURCES OUT=<folder of $TC> python3 build-scripts/build.py vm -O3 -DSHARP_TYPE_CHECK
 #      A check on a runtime older than runtime would be a check of something else.
 #   2. THE CHECKER IS AWAKE. tests/kindcheck_probe.sharp, a program that adds a decimal as a
 #      whole number in an asm block, is built by the bootstrap and run: it MUST give a report.
@@ -47,13 +47,13 @@ newer_sources() {
     find "$SOURCES/runtime" -type f \( -name '*.cpp' -o -name '*.h' \) -newer "$TC" 2>/dev/null | head -3
 }
 if [ -n "$(newer_sources)" ]; then
-    # never build into a folder that holds a runtime of another kind (build_vm.sh keeps the
+    # never build into a folder that holds a runtime of another kind (the build keeps the
     # flags of a folder's last build in flags.txt)
     if [ -f "$(dirname "$TC")/flags.txt" ] && ! grep -q "SHARP_TYPE_CHECK" "$(dirname "$TC")/flags.txt"; then
         echo "kind check: $TC is older than the runtime's sources and was not built with -DSHARP_TYPE_CHECK; not rebuilding it"; exit 1
     fi
     echo "kind check: the kind-check runtime is older than the runtime's sources ($(newer_sources | head -1 | sed "s|$SOURCES/||") ...); building it again"
-    SOURCES="$SOURCES" OUT="$(dirname "$TC")" bash "$HERE/../../build-scripts/linux/build_vm.sh" -O3 -DSHARP_TYPE_CHECK 2>&1 | tail -3
+    SOURCES="$SOURCES" OUT="$(dirname "$TC")" python3 "$HERE/../../build-scripts/build.py" vm -O3 -DSHARP_TYPE_CHECK 2>&1 | tail -3
     if [ -n "$(newer_sources)" ]; then echo "kind check: the kind-check runtime could not be built from $SOURCES"; exit 1; fi
 fi
 
@@ -69,7 +69,7 @@ if ! timeout -s KILL 60 prlimit --core=0 "$TC" -nojit "$PROBE" 2>&1 | grep -a -q
 fi
 
 # ---- 3: the program
-[ -f "$FOLDER/suite" ] || { echo "kind check: no program at $FOLDER/suite - run test 8 first (bash build-scripts/test.sh only 8 9)"; exit 1; }
+[ -f "$FOLDER/suite" ] || { echo "kind check: no program at $FOLDER/suite - run test 8 first (python3 test.py only 8 9)"; exit 1; }
 rm -f "$FOLDER"/kindcheck*.txt
 verdict=$(suite_way "kind check, $(basename "$FOLDER")" "$SUITE" "$FOLDER/kindcheck.txt" 3600 prlimit --core=0 "$TC" -nojit "$FOLDER/suite"); passed=$?
 # (the reports of every run: the whole one, and the runs of single groups after a crash)
