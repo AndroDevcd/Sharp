@@ -21,11 +21,8 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
-    Since 0.6.10.
 
 ##### Version 0.6.10 (December 4, 2026)
-    Everything since 0.6.0.
-
     # The standard library
         * `hash_map`, `hash_table` and `dictionary` can hold plain numbers as values
           (`hash_map<string, _int64>`, `decimal`, `bool`), stored as they are. A map of texts to
@@ -329,8 +326,6 @@ not know the language: what can be done now, or what behaves differently.
     Backwards compatibility support tested Version: (n/a - tested from this release on: tests/compatibility)
 
 ##### Version 0.6.0 (December 2, 2026)
-    Everything since 0.5.14.
-
     # The language
         * A number can now be a value that may be null: `count : _int64? = null;`. The same for
           `decimal?`, `bool?` and the other number types. Use it like any value that may be
