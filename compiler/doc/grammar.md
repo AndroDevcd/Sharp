@@ -413,6 +413,25 @@ obfuscate_element = string_literal | utype [ utype_arg_list_opt ] ;
 - A string element of `obfuscate` names a module (`obfuscate -keep { "std", "std.io" }`); a `utype` names a class, field or, with a parameter list, a function.
 - No component, inject or `get<>` use exists in `tests/suite/cases` or `stdlib`; only `obfuscate` does (`platform/dependencies.sharp`).
 
+### 2.5.1 Annotations
+
+```ebnf
+annotation_decl   = "annotation" identifier [ "(" [ annotation_param { "," annotation_param } ] ")" ]
+                    [ "on" annotation_place { "," annotation_place } ] [ ";" ] ;
+annotation_param  = identifier ":" utype [ "=" expression ] ;
+annotation_place  = "class" | "field" | "function" ;
+annotations       = annotation_use { annotation_use } ;
+annotation_use    = "@" type_name [ "(" [ annotation_values ] ")" ] ;
+annotation_values = expression { "," expression } | named_value { "," named_value } ;
+named_value       = identifier ":" expression ;
+```
+
+- `annotations` stand in front of a class, interface, enum, function or variable declaration, before its modifiers. In the tree they are the FIRST child of that declaration (`N_ANNOTATIONS`).
+- `annotation` is a word only in front of an identifier where a declaration starts, `on` only after the declaration's name or `)`. Both stay names everywhere else. `@` inside an expression keeps its meaning (`base@type`).
+- The parser accepts any identifier after `on` and either form of values; a wrong place word and mixed values are reported with the declarations (compiler/doc/annotations.md).
+- Parser errors: `E0123` annotations in front of something that takes none, `E0124` an `annotation` declared inside a class or a function, `E0125` modifiers in front of `annotation`.
+- Written by the self-hosted parser only (`frontend/syntax/parser/parse_annotations.sharp`); the C++ parser has no such rule.
+
 ### 2.6 Types
 
 ```ebnf

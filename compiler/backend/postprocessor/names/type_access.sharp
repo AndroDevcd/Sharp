@@ -7,7 +7,8 @@ import (
     frontend.diagnostics,
     backend.types.declarations,
     backend.types.program,
-    backend.types.type_system
+    backend.types.type_system,
+    backend.annotations
 )
 
 /**
@@ -49,8 +50,30 @@ import (
  *      from `resolve_class` and friends.
  */
 
+/**
+ * W1050 when the type `found`, named at `part`, is marked `@deprecated` - unless the name stands in
+ * code that is deprecated too, or in the class itself (backend/annotations/deprecation.sharp).
+ */
+def warn_deprecated_type(prog: sharp_program, file: sharp_file, part: _int64, found: sharp_declaration, problems: list<diagnostic>) {
+    text := deprecation_text(prog, found);
+    if(text == null) { return; }
+    if(deprecation_is_quiet_in(prog, found, class_written_around(prog, file, part)) == 1) { return; }
+    // ... or in a function that is deprecated itself
+    tree : syntax_tree = file.unit.parsed!!.tree;
+    for(up : _int64 = tree.parents!![part]; up >= 0; up = tree.parents!![up]) {
+        if(tree.kinds!![up] != N_FUNCTION) { continue; }
+        list : _int64 = tree.child_of_kind(up, N_ANNOTATIONS);
+        if(list < 0) { continue; }
+        for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+            if(library_mark_at(prog, file, use) == MARK_DEPRECATED) { return; }
+        }
+    }
+    problems.add(finish_deprecation_warning(error_at_node("W1050", text!!, file.unit, part), found));
+}
+
 /** report E0700 / E0701 / E0702 when the type `found`, named at `part`, may not be named there */
 def check_type_access(prog: sharp_program, file: sharp_file, part: _int64, found: sharp_declaration, problems: list<diagnostic>) {
+    warn_deprecated_type(prog, file, part, found, problems);
     flags : _int64 = found.flags;
     if((flags & (FLAG_PRIVATE | FLAG_PROTECTED | FLAG_LOCAL)) == 0) { return; }       // nearly every type: public
     what := declaration_kind_name(found.kind);

@@ -133,9 +133,16 @@ class reflect {
         }
     }
 
-    /** the class a token names: std.reflect#type_token<app#user> -> app#user */
+    /**
+     * The class a token names: std.reflect#type_token<app#user> -> app#user. Asked through the
+     * token's one field, which has the type t: its class is a number the VM knows, so this works
+     * the same when the names in the executable were replaced (an obfuscated build). The name is
+     * only read for the message about a t that is no class.
+     */
     private static def of_token(token: object) : class_info {
         said := reflect_vm.class_of(token);
+        held := reflect_vm.facts(2, said[1], 0);
+        if(held[1] == type_info.CLASS && held[3] == 0 && held[2] >= 0) { return by_number(held[2]); }
         name : string = reflect_vm.text(1, said[1], 0);
         inner : string = reflect_names.inside(name);
         id : _int64 = reflect_vm.find(inner);
@@ -164,9 +171,14 @@ class reflect_keeper {
     reflect_keeper() { }
 }
 
-/** an object whose class carries a type in its name; how reflect.of<t>() finds t without an object of it */
+/**
+ * An object whose class carries a type: how reflect.of<t>() finds t without an object of it. The
+ * field is never read - it is there for its TYPE, which the VM answers with the class's number
+ * (of_token) - and it is given a value so that it stays in the executable.
+ */
 class type_token<t> {
-    type_token() { }
+    held : t?;
+    type_token() { held = null; }
 }
 
 /** what reflection refuses: a field given a wrong value, a function called with wrong arguments, a class that is not there */

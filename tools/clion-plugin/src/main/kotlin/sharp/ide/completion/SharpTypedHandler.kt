@@ -28,6 +28,14 @@ class SharpTypedHandler : TypedHandlerDelegate() {
         if (file.language != SharpLanguage) return Result.CONTINUE
         val opensList = when (charTyped) {
             '.', '#' -> true
+            // `@` in front of a declaration: the annotations of the program (AnnotationCompletion)
+            '@' -> true
+            // `@route(`: the names of its values
+            '(' -> {
+                val offset = editor.caretModel.offset
+                val before = editor.document.charsSequence.subSequence(maxOf(0, offset - 80), offset).toString()
+                Regex("@[A-Za-z0-9_.#]+$").containsMatchIn(before)
+            }
             // `tests "`: the groups of the program (TestCompletion; the `.` inside the name opens it again)
             '"' -> {
                 val offset = editor.caretModel.offset

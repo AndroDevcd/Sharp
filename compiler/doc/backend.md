@@ -3650,8 +3650,18 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0950` | `obfuscate`: unknown option [LI] |
 | `E0951` | `obfuscate`: a name that is no module, class, field or function; a function without its parameters, or with parameters no overload has [LI] |
 | `E0960` | (not used: a field nothing gives a value is the warning `W1032`, D82. The number is kept) |
-| `E0961` | `static_init` or `tls_init` of `platform.kernel#platform` has code in it [WP] |
+| `E0961` | `static_init`, `tls_init` or `annotation_init` of `platform.kernel#platform` has code in it [WP] |
 | `E0962` | the program has a `main`, and a module or class the VM needs is not part of it (D89) [WP]. When the whole standard library is missing (no module `std`), it is reported right after the declarations are collected, ALONE, and the compile stops: every name of the library would otherwise be one more error (`println`, `string`, imports of `std.io`) [completeness fixes] |
+| `E0980` | `@name`: the name is a class, an interface or an enum, not an annotation (doc/annotations.md) [annotations] |
+| `E0981` | an annotation in front of a kind of declaration its `on` does not list [annotations] |
+| `E0982` | the same annotation twice in front of one declaration [annotations] |
+| `E0983` | the values of an annotation written by position and by name [annotations] |
+| `E0984` | a value named that the annotation does not have, or named twice [annotations] |
+| `E0985` | more values written than the annotation has [annotations] |
+| `E0986` | a value without a default is not written [annotations] |
+| `E0987` | a value of an annotation, or a default, that is not a constant [annotations] |
+| `E0988` | an `annotation` declaration: a word after `on` that is no place or is repeated, a value declared twice, a value whose type is not text, a plain number, `bool` or an enum [annotations] |
+| `E0989` | an annotation in front of a variable of a module; a class written by hand below `std.reflect#annotation` or below an annotation [annotations] |
 | `E0990` | internal: the analysis met a node kind it has no rule for (8.C). Never expected; it means a stage is incomplete [EF, SF] |
 | `E0103` | (parser) the code nests deeper than the parser follows: more than 256 statements and expressions open inside one another (`PARSER_NESTING_LIMIT`, frontend/syntax/tree/parse_state.sharp; counted in `parse_statement` and `parse_expression`), or - with the VM's default stack - deeper than the stack holds (about 120 parentheses in the compiler the C++ compiler built, fewer in the compiler built by itself: doc/codegen.md 11.8). Reported at the token reached, the rest of the file is not read; when it was the stack, a note says how to start the compiler with more (`sharp -istack 1mb`) |
 | `E0992` | a body nests deeper than the analysis follows: more than 150 statements inside one another (`ANALYSIS_NESTING_LIMIT`, backend/compiler/context/reporting.sharp; counted in `analyse_statement`), or deeper than a pass over it can follow on the VM's stack (with the default stack: about 110 `if` blocks one inside the other, or 100 calls inside each other's arguments). A limit of the compiler, reported at the function, never a crash; when it was the stack, a note says how to start the compiler with more |
@@ -3705,6 +3715,9 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `W1044` | `x / 0` with a constant whole-number zero: the result is infinity or not a number; `1.0 / 0.0` (a decimal zero) is how infinity is written on purpose and is quiet (7.8.1) [LR] |
 | `W1045` | an assignment written as the whole condition of `if` / `while` / `for` / `do` (`if(x = 5)`); parentheses of its own silence it (7.12.1) [LR] |
 | `W1046` | a global `main` in the project's tests folder, in a build that keeps the folder (`-tests`, `-ide`): it is not called (a tests build starts at `test_run@entry`, 7.23), and is never an entry point; kind `main` [tests] |
+| `W1048` | `on class, field, function` in an `annotation` declaration: every place there is, the same as no `on` [annotations] |
+| `W1049` | a function with an annotation is not in the executable (nothing calls it), so its annotation is not either. Found after the layout: printed with code generation, not with the analysis, and not in the editor's files (`backend/finalizer/annotations_left_out.sharp`) [annotations] |
+| `W1050` | a use of a class, a field or a function marked `@deprecated` (`std#deprecated`); quiet inside what is deprecated itself (`backend/annotations/deprecation.sharp`) [annotations] |
 | `W1047` | test declarations in a file of the project outside its tests folder: they run, but belong there - once per file; files named on the command line have no tests folder and get none [tests] |
 
 ### 9.3 How diagnostics are written

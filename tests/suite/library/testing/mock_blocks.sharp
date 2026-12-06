@@ -1,0 +1,149 @@
+mod suite.library.testing.mock_blocks;
+
+import ( std.testing )
+
+/**
+ * std.testing mocks answered by a block: given { }.does { } runs code when the
+ * call is made, given { }.returns_integer { } (and _decimal, _text, _bool, _object) works the answer out at the call; `it`
+ * is the call, and its arguments are read by place - a place the call does not
+ * have, or an argument read as what it is not, fails the test.
+ */
+
+interface pins {
+    def start() : _int64;
+    def set_output(pin: _int64);
+    def write(pin: _int64, high: _int64);
+    def read(pin: _int64) : _int64;
+    def label(pin: _int64, name: string, scale: decimal, on: bool) : string;
+    def ratio(pin: _int64) : decimal;
+    def is_high(pin: _int64) : bool;
+    def owner(pin: _int64) : object?;
+    def reset();
+}
+
+/** what a block that fails says ("nothing failed" when it does not) */
+def failure_of(action: ()()) : string {
+    try { action(); } catch(failed: test_failure) { return failed.get_message(); }
+    return "nothing failed";
+}
+
+tests "suite.library.testing.mock_blocks" {
+    tests "does" {
+        test "the block runs when the call is made, with its arguments" {
+            board := mock<pins>();
+            levels := new _int64[40];
+            given { board.write(any_number(), any_number()); }.does { levels[it.integer_at(0)] = it.integer_at(1); };
+            board.write(7, 1);
+            board.write(9, 1);
+            board.write(9, 0);
+            expect_true(levels[7] == 1 && levels[9] == 0 && levels[8] == 0);
+        }
+        test "not before the call, and once per call" {
+            board := mock<pins>();
+            runs := new _int64[1];
+            given { board.reset(); }.does { runs[0] = runs[0] + 1; };
+            expect(runs[0]).should_be(0);
+            board.reset(); board.reset(); board.reset();
+            expect(runs[0]).should_be(3);
+        }
+        test "only for the call it was given for" {
+            board := mock<pins>();
+            seen := new _int64[1];
+            given { board.write(7, 1); }.does { seen[0] = seen[0] + 1; };
+            board.write(7, 0);
+            board.write(8, 1);
+            board.write(7, 1);
+            expect(seen[0]).should_be(1);
+        }
+        test "verify counts the call as before" {
+            board := mock<pins>();
+            modes := new _int64[40];
+            given { board.set_output(any_number()); }.does { modes[it.integer_at(0)] = 1; };
+            board.set_output(7);
+            verify { board.set_output(7); }.once();
+            verify { board.set_output(8); }.never();
+            expect(modes[7]).should_be(1);
+        }
+        test "the given written last wins" {
+            board := mock<pins>();
+            said := new _int64[1];
+            given { board.reset(); }.does { said[0] = 1; };
+            given { board.reset(); }.does { said[0] = 2; };
+            board.reset();
+            expect(said[0]).should_be(2);
+        }
+    }
+
+    tests "returns_with_a_block" {
+        test "pins that give back what was written to them" {
+            board := mock<pins>();
+            levels := new _int64[40];
+            given { board.write(any_number(), any_number()); }.does { levels[it.integer_at(0)] = it.integer_at(1); };
+            given { board.read(any_number()); }.returns_integer { return levels[it.integer_at(0)]; };
+            expect(board.read(4)).should_be(0);
+            board.write(4, 1);
+            expect_true(board.read(4) == 1 && board.read(5) == 0);
+            board.write(4, 0);
+            expect(board.read(4)).should_be(0);
+        }
+        test "a text worked out from every kind of argument" {
+            board := mock<pins>();
+            given { board.label(any_number(), any_text(), any_number(), true); }
+                .returns_text { return it.text_at(1) + "#" + it.integer_at(0) + " x" + it.decimal_at(2) + " " + it.bool_at(3); };
+            expect(board.label(7, "led", 1.5, true)).should_be("led#7 x1.5 true");
+        }
+        test "a decimal, true or false, an object" {
+            board := mock<pins>();
+            given { board.ratio(any_number()); }.returns_decimal { return it.integer_at(0) / 4.0; };
+            given { board.is_high(any_number()); }.returns_bool { return it.integer_at(0) > 5; };
+            given { board.owner(any_number()); }.returns_object { return it.object_at(0); };
+            expect_true(board.ratio(6) == 1.5 && board.is_high(6) && !board.is_high(5));
+            expect_true((board.owner(12) as long).value == 12);
+        }
+        test "a fixed value still works beside it" {
+            board := mock<pins>();
+            given { board.read(any_number()); }.returns_integer { return it.integer_at(0) * 2; };
+            given { board.read(3); }.returns(99);
+            expect_true(board.read(3) == 99 && board.read(4) == 8);
+        }
+        test "a whole number is a decimal too; count says how many there are" {
+            board := mock<pins>();
+            given { board.ratio(any_number()); }.returns_decimal { return it.decimal_at(0) + it.count(); };
+            expect(board.ratio(2)).should_be(3.0);
+        }
+    }
+
+    tests "protections" {
+        test "a place the call does not have" {
+            board := mock<pins>();
+            given { board.write(any_number(), any_number()); }.does { it.integer_at(5); };
+            expect(failure_of { board.write(7, 1); })
+                .should_be("`integer_at(5)`: the call `write(7, 1)` has 2 arguments (0 to 1), so there is no argument 5");
+        }
+        test "a negative place, and a call without arguments" {
+            board := mock<pins>();
+            given { board.reset(); }.does { it.object_at(0); };
+            given { board.set_output(any_number()); }.does { it.integer_at(0 - 1); };
+            expect(failure_of { board.reset(); }).should_be("`object_at(0)`: the call `reset()` has no arguments, so there is no argument 0");
+            expect(failure_of { board.set_output(3); })
+                .should_be("`integer_at(-1)`: the call `set_output(3)` has one argument (0), so there is no argument -1");
+        }
+        test "a text read as a whole number" {
+            board := mock<pins>();
+            given { board.label(any_number(), any_text(), any_number(), true); }.returns_text { return "" + it.integer_at(1); };
+            expect(failure_of { board.label(7, "led", 1.5, true); })
+                .should_be("`integer_at(1)`: argument 1 of the call `label(7, \"led\", 1.5, true)` is a text, not a whole number\nread it with text_at(1)");
+        }
+        test "a whole number read as a text, a decimal as a whole number, a text as true or false" {
+            board := mock<pins>();
+            given { board.label(1, any_text(), any_number(), true); }.returns_text { return it.text_at(0); };
+            given { board.label(2, any_text(), any_number(), true); }.returns_text { return "" + it.integer_at(2); };
+            given { board.label(3, any_text(), any_number(), true); }.returns_text { return "" + it.bool_at(1); };
+            given { board.label(4, any_text(), any_number(), true); }.returns_text { return "" + it.decimal_at(3); };
+            expect(failure_of { board.label(1, "a", 0.5, true); }).should_contain("argument 0 of the call `label(1, \"a\", 0.5, true)` is a whole number, not a text\nread it with integer_at(0)");
+            expect(failure_of { board.label(2, "a", 0.5, true); }).should_contain("argument 2 of the call `label(2, \"a\", 0.5, true)` is a decimal, not a whole number\nread it with decimal_at(2)");
+            expect(failure_of { board.label(3, "a", 0.5, true); }).should_contain("argument 1 of the call `label(3, \"a\", 0.5, true)` is a text, not true or false\nread it with text_at(1)");
+            expect(failure_of { board.label(4, "a", 0.5, true); }).should_contain("argument 3 of the call `label(4, \"a\", 0.5, true)` is true or false, not a decimal\nread it with bool_at(3)");
+        }
+    }
+}

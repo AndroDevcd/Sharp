@@ -39,6 +39,9 @@ class source_unit {
     // 1: the compiler wrote this unit itself (the classes of `mock<t>()` and `subject<t>()`): nobody's
     // source file, so a coverage report leaves it out (backend/finalizer/output/sections.sharp, write_meta)
     written_by_compiler : _int64 = 0;
+    // on a unit the compiler wrote for the `annotation` declarations of a file: that file. The classes
+    // in it are the annotations' classes (backend/annotations/annotation_classes.sharp)
+    annotations_of : source_unit?;
 
     source_unit(file: string) {
         self->file = file;

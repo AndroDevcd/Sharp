@@ -1,0 +1,76 @@
+mod backend.annotations;
+
+import (
+    std.io,
+    frontend.syntax.tree,
+    frontend.diagnostics,
+    backend.types.declarations,
+    backend.types.program
+)
+
+/**
+ * W1050: A USE OF SOMETHING MARKED `@deprecated`
+ *
+ *      @deprecated("use full_name()")
+ *      def display_name() : string { return name; }
+ *
+ *      println(someone.display_name());        warning[W1050]: `user.display_name` is deprecated: use full_name()
+ *
+ * `std#deprecated` in front of a class, a field or a function: every place
+ * that names it gets the warning, with the reason when one is written. The
+ * program compiles and runs as before - the annotation says "this will go,
+ * here is what to use instead" to whoever still uses it.
+ *
+ * Where the uses are seen: a call or a function value and a field, in the
+ * body stages (the access checks every such name passes: compiler/names/
+ * access_rules.sharp, expressions/calls/bind_call.sharp); a class named as a
+ * type - `new old()`, a field's type, a base class - in the type-names stage
+ * (postprocessor/names/type_access.sharp). Each hands what it found to
+ * `deprecation_warning` below, which says whether there is something to
+ * report and with what words.
+ *
+ * QUIET inside what is deprecated itself - the code of a deprecated function,
+ * of a deprecated class, of the class a deprecated member belongs to: that
+ * code is going away with it, or is the code that has to keep it working.
+ * `@suppress("W1050")` silences a place that has to use it a while longer.
+ */
+
+/**
+ * The message for naming `declared` at a place, or null when it is not
+ * deprecated. The caller gives it its place (`from` / `to` are not set here)
+ * and decides whether the place is one of the quiet ones.
+ */
+def deprecation_text(prog: sharp_program, declared: sharp_declaration) : string? {
+    if(has_library_mark(prog, declared, MARK_DEPRECATED) == 0) { return null; }
+    written : sharp_declaration = as_written(declared);
+    text : string = "`" + written.qualified_name() + "` is deprecated";
+    reason : string = library_annotation_text(prog, declared, MARK_DEPRECATED);
+    if(reason != "") { text = text + ": " + reason; }
+    return text;
+}
+
+/**
+ * Is code of the class `around` (null: code of no class) one of the quiet
+ * places for a use of `declared`?
+ */
+def deprecation_is_quiet_in(prog: sharp_program, declared: sharp_declaration, around: sharp_class?) : _int64 {
+    if(around == null) { return 0; }
+    written : sharp_declaration = as_written(declared);
+    current : sharp_class? = around!!.written;
+    for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+        if(current!! == written) { return 1; }                                 // the deprecated class itself
+        if(written.owner != null && written.owner!!.written == current!!) { return 1; }     // the class the member belongs to
+        if(has_library_mark(prog, current!!, MARK_DEPRECATED) == 1) { return 1; }    // code that is deprecated too
+        current = current!!.owner;
+    }
+    return 0;
+}
+
+/** the labels every deprecation warning has */
+def finish_deprecation_warning(d: diagnostic, declared: sharp_declaration) : diagnostic {
+    written : sharp_declaration = as_written(declared);
+    d.as_warning();
+    d.with_label("marked `@deprecated`");
+    d.with_related_place(place_of_node(written.unit, written.node, "`" + written.name + "` is declared here"));
+    return d;
+}

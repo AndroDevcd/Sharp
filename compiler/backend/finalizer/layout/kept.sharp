@@ -5,7 +5,8 @@ import (
     frontend.syntax.tree,
     backend.types.declarations,
     backend.types.program,
-    backend.types.type_system
+    backend.types.type_system,
+    backend.annotations
 )
 
 /**
@@ -88,6 +89,8 @@ import (
  *      user_main_method and static_init_method.
  */
 class kept_walk {
+    annotation_init : sharp_function?;          // platform.annotation_init, and what the annotation objects it will make use
+    annotation_needs : list<sharp_declaration>?;
     late : late_analysis?;                      // makes ready what analysis left for later (analysed_program.sharp); null: nothing was
     waiting : list<sharp_declaration>;
     functions : list<sharp_function>;
@@ -219,6 +222,9 @@ class kept_walk {
     def follow(declared: sharp_declaration) {
         if(late != null) { late!!.settle(declared); }
         keep_all(declared.uses);
+        // platform.annotation_init is filled in by the generator with the objects of the program's
+        // annotations: what those objects use is what it uses
+        if(annotation_init != null && declared == annotation_init!!) { keep_all(annotation_needs); }
         keep(declared.owner);
 
         kind : _int64 = declared.kind;
@@ -435,16 +441,53 @@ def holds_main(file: sharp_file) : _int64 {
     return 0;
 }
 
+/**
+ * `@keep` (std#keep: backend/annotations/library_annotations.sharp) in front of a class, a field
+ * or a function: it is a root, like `main`. A class is kept whole - its fields, its functions,
+ * its constructors; a field or a function with the class it is in.
+ */
+def keep_marked(walk: kept_walk, analysed: analysed_program) {
+    prog : sharp_program = analysed.prog;
+    for(i : _int64 = 0; i < analysed.classes.size(); i++) {
+        made := analysed.classes.at(i);
+        if(made.is_open()) { continue; }
+        whole : _int64 = has_library_mark(prog, made, MARK_KEEP);
+        if(whole == 1) { walk.keep_whole_object(made); }
+        for(j : _int64 = 0; j < made.functions.size(); j++) {
+            function := made.functions.at(j);
+            if(function.is_synthesized == 1) { continue; }
+            if(whole == 1 || has_library_mark(prog, function, MARK_KEEP) == 1) { walk.keep(made); walk.keep(function); }
+        }
+        for(j : _int64 = 0; j < made.constructors.size(); j++) {
+            if(whole == 1 && made.constructors.at(j).is_synthesized == 0) { walk.keep(made.constructors.at(j)); }
+        }
+        for(j : _int64 = 0; j < made.fields.size(); j++) {
+            if(whole == 0 && has_library_mark(prog, made.fields.at(j), MARK_KEEP) == 1) { walk.keep(made); walk.keep(made.fields.at(j)); }
+        }
+    }
+    for(i : _int64 = 0; i < analysed.modules.size(); i++) {
+        functions := analysed.modules.at(i).functions;
+        for(j : _int64 = 0; j < functions.size(); j++) {
+            if(has_library_mark(prog, functions.at(j), MARK_KEEP) == 1) { walk.keep(functions.at(j)); }
+        }
+    }
+}
+
 /** Walk the program from its roots. `eager` keeps everything analysis has (1), or everything of the program's own files (2). */
 def walk_kept(analysed: analysed_program, eager: _int64) : kept_walk {
     walk := new kept_walk();
     walk.late = analysed.late;
+    walk.annotation_init = analysed.annotation_init;
+    walk.annotation_needs = analysed.annotation_needs;
     walk.keep(analysed.startup_function);
     walk.keep(analysed.main_function);
     if(analysed.platform_class != null) {
         walk.keep(platform_function(analysed.platform_class!!, "static_init"));
         walk.keep(platform_function(analysed.platform_class!!, "tls_init"));
+        // (its uses are the objects of the program's annotations: compiler/program/usage/usage.sharp)
+        walk.keep(platform_function(analysed.platform_class!!, "annotation_init"));
     }
+    keep_marked(walk, analysed);
     if(eager == KEEP_THE_PROGRAMS_OWN) {
         for(i : _int64 = 0; i < analysed.functions.size(); i++) {
             if(is_the_programs_own(analysed, analysed.functions.at(i)) == 1) { walk.keep(analysed.functions.at(i)); }

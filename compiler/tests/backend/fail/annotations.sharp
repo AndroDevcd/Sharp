@@ -1,0 +1,60 @@
+// expect: E0988 E0988 W1048 E0988 E0988 E0987 E0410 E0989 E0989 E0989 E0980 E0981 E0982 E0983 E0985 E0984 E0984 E0986 E0987 E0410
+mod app;
+
+enum level { low, high }
+class point { x : decimal; }
+
+annotation ignore on field
+annotation json(name: string = "", optional: bool = false)
+annotation table(name: string) on class
+annotation route(path: string, method: string = "GET") on function
+
+annotation wrong_place on feild                             // E0988: no place (did you mean `field`)
+annotation twice_placed on class, class                     // E0988: listed twice
+annotation everywhere on class, field, function             // W1048: says nothing
+annotation same_value(a: string, a: string)                 // E0988: declared twice
+annotation holds_object(p: point)                           // E0988: not a type an annotation holds
+annotation worked_out(n: _int64 = sizeof(new _int8[3]))     // E0987: the default is not a constant
+annotation wrong_default(n: _int64 = "three")               // E0410: the default does not fit
+
+class by_hand base std.reflect#annotation { }               // E0989: only a declaration extends it
+class below base ignore { }                                 // E0989: an annotation is not extended
+
+@ignore
+total : _int64 = 0;                                         // E0989: a variable of a module
+
+def count() : _int64 { return 3; }
+
+class user {
+    @point                                                  // E0980: a class, not an annotation
+    a : _int64 = 0;
+
+    @table("t")                                             // E0981: does not go on a field
+    b : _int64 = 0;
+
+    @ignore @ignore                                         // E0982: twice
+    c : _int64 = 0;
+
+    @json("n", optional: true)                              // E0983: by position and by name
+    d : _int64 = 0;
+
+    @json("n", true, 3)                                     // E0985: one too many
+    e : _int64 = 0;
+
+    @json(nmae: "n")                                        // E0984: no such value (did you mean `name`)
+    f : _int64 = 0;
+
+    @json(name: "n", name: "m")                             // E0984: written twice
+    g : _int64 = 0;
+
+    @route                                                  // E0986: `path` has no default
+    def h() { }
+
+    @route("/a" + count())                                  // E0987: not a constant
+    def i() { }
+
+    @json(optional: "yes")                                  // E0410: does not fit
+    j : _int64 = 0;
+}
+
+def main() { }

@@ -121,6 +121,8 @@ enum interrupt_flag
     OP_RESIZED = 0x75,               // pop: a length, an array; push: a new array of that length, the old elements copied (native/memory_copy.cpp)
     OP_TEXT_OF = 0x76,               // pop: a text; ebx: from, ecx: up to; push: a new string of those characters (text_bytes.cpp)
     OP_TEXT_JOINED = 0x77,           // pop: the second text, the first; push: a new string of the two, one after the other
+    OP_REFLECT_NOTES = 0x78,         // pop: b, a; top: the kind, replaced by the annotation list of that class / field / function (annotations.cpp)
+    OP_REFLECT_NOTE = 0x79,          // pop: a list (or null), b, a, the kind: the annotation list of that class / field / function from now on
 };
 
 #endif //SHARP_VM_INTERRUPT_FLAG_H

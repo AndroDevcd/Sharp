@@ -1,0 +1,58 @@
+mod main;
+
+// output:
+// 2
+// 1
+// 4
+// 5
+// 9
+// 1
+// 1
+// 6
+// 1
+// 3
+
+/*
+ * Texts written side by side are joined by the compiler (backend/compiler/
+ * expressions/arithmetic/arithmetic.sharp, joined_texts): "a" + "b" is the
+ * one text "ab" in the executable, and in a chain the literals on either
+ * side of a value are joined first - `"a" + "b" + n + "c" + "d"` is
+ * `"ab" + n + "cd"`. Nothing a program prints may change by it.
+ *
+ * The first line below only compiles BECAUSE of it: a text literal is an
+ * `_int8[]`, and "a" + "b" was a `string` while the program did the joining.
+ */
+def same(text: string, wanted: string) : _int64 {
+    if(text == wanted) { return 1; }
+    return 0;
+}
+
+def around(n: string) : string {
+    return "a" + "b" + n + "c" + "d";
+}
+
+def counted(n: _int64) : string {
+    // a number between the texts is joined as a number, one after the other: "n12", never "n3"
+    return "n" + n + 1 + 2 + "x" + "y";
+}
+
+def main() {
+    letters : _int8[] = "a" + "b";
+    show(sizeof(letters));                                              // 2
+    show(same("a" + "b", "ab"));                                        // 1
+
+    three : _int8[] = "ab" + "c" + "d";
+    show(sizeof(three));                                                // 4: three literals in a row
+
+    show(sizeof(around("-").data));                                     // 5: "ab-cd"
+    show(sizeof(around("12345").data));                                 // 9
+    show(same(around("-"), "ab-cd"));                                   // 1
+    show(same(around(""), "abcd"));                                     // 1
+
+    show(sizeof(counted(7).data));                                      // 6: "n712xy"
+    show(same(counted(7), "n712xy"));                                   // 1
+
+    // the empty text, and a join that starts with a value
+    name := "x";
+    show(sizeof((name + "" + "y" + "" + "z").data));                    // 3: "xyz"
+}

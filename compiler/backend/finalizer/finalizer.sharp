@@ -98,6 +98,7 @@ class generation_request {
 /** what code generation did: the messages, and the numbers for the summary and the `time:` line */
 class generation_result {
     problems : list<diagnostic>;
+    warnings : list<diagnostic>;        // what only this stage can say and is no error (W1049: annotations_left_out.sharp)
     plain_errors : list<string>;        // messages without a place in the source (E0975, E0970 ...)
     written : _int64 = 0;               // 1: the file was written
     functions : _int64 = 0;
@@ -117,6 +118,7 @@ class generation_result {
 
     generation_result() {
         problems = new list<diagnostic>();
+        warnings = new list<diagnostic>();
         plain_errors = new list<string>();
     }
 
@@ -156,6 +158,7 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
     }
     result.functions = layout.functions.size();
     result.classes = layout.classes.size();
+    warn_annotated_functions_left_out(analysed, result.warnings);
     if(layout.entry == null) {
         result.plain_errors.add("error[E0970]: internal error: the function the VM starts at was not laid out\n");
         return result;

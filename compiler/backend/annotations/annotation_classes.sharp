@@ -1,0 +1,192 @@
+mod backend.annotations;
+
+import (
+    std.io,
+    frontend.lexer,
+    frontend.syntax.tree,
+    frontend.syntax.parser
+)
+
+/**
+ * THE CLASS BEHIND EVERY `annotation` DECLARATION
+ *
+ *      annotation json(name: string = "", optional: bool = false) on field
+ *
+ *      is, to the rest of the compiler and to the running program:
+ *
+ *      class json base std.reflect#annotation {
+ *          const name : string;
+ *          const optional : bool;
+ *          public json(name : string, optional : bool) -> base(2) {
+ *              self->name = name;
+ *              self->optional = optional;
+ *          }
+ *      }
+ *
+ * An annotation is an object: `@json("n")` in front of a field makes one when
+ * the program starts, `new json("n", false)` makes one by hand, and reading it
+ * back (`field.get<json>()`) gives the object with its values as fields. So
+ * the declaration needs a class, and the compiler writes that class out as
+ * Sharp text - the way it writes the classes of `mock<t>()`
+ * (backend/stand_ins) - one unit per source file that declares annotations,
+ * in the same module and with the same imports (the type of a value may be an
+ * enum the file imports).
+ *
+ * This needs nothing but the syntax tree, so it runs right after parsing:
+ * every later stage sees ordinary classes. The unit is marked
+ * (`source_unit.annotations_of`, the file it was written for), which is how a
+ * class is known to be an annotation and how its declaration is found again
+ * for the defaults, the places and the messages (backend/compiler/annotations).
+ *
+ * What the class does NOT carry: the defaults (Sharp has no default values for
+ * parameters - the compiler fills them in where `@json` is written, and
+ * `new json(...)` takes every value) and the names of the values.
+ *
+ * `-> base(2)`: where the annotation may go, as std.reflect#annotation keeps
+ * it - 1 a class, 2 a field, 4 a function, added up; 0 when the declaration
+ * has no `on` (everywhere).
+ */
+const ANNOTATION_ON_CLASS    : _int64 = 1;
+const ANNOTATION_ON_FIELD    : _int64 = 2;
+const ANNOTATION_ON_FUNCTION : _int64 = 4;
+const ANNOTATION_ON_ALL      : _int64 = 7;
+
+/** the class every annotation extends, as the written text names it */
+const ANNOTATION_BASE : string = "std.reflect#annotation";
+
+/**
+ * The units with the classes of every annotation the units declare (to be
+ * added to them). A file with syntax errors is left alone: nothing is
+ * compiled then.
+ */
+def write_annotation_classes(units: list<source_unit>) : list<source_unit> {
+    written := new list<source_unit>();
+    for(u : _int64 = 0; u < units.size(); u++) {
+        unit := units.at(u);
+        if(unit.parsed == null || !unit.is_good()) { continue; }
+        // (most files declare none: those are not walked)
+        if(!unit.text.find("annotation")) { continue; }
+        text := annotation_classes_text(unit);
+        if(text == "") { continue; }
+
+        made := new source_unit("annotations written for " + unit.file);
+        made.text = text;
+        characters : _int8[]? = text.data;
+        if(characters == null) { characters = new _int8[0]; }
+        made.parsed = parse_source(made.file, characters!!);
+        made.written_by_compiler = 1;
+        made.annotations_of = unit;
+        written.add(made);
+    }
+    return written;
+}
+
+/** the text of the unit for one file: "" when the file declares no annotation */
+def annotation_classes_text(unit: source_unit) : string {
+    p : parse_state = unit.parsed!!;
+    tree : syntax_tree = p.tree;
+    text := new string_builder("");
+    classes : _int64 = 0;
+
+    // `mod` and the imports first, as the file has them; then one class per declaration
+    for(pass : _int64 = 0; pass < 2; pass++) {
+        for(node : _int64 = tree.first_child!![0]; node >= 0; node = tree.next_sibling!![node]) {
+            kind : _int64 = tree.kinds!![node];
+            if(pass == 0 && kind == N_MODULE) {
+                text.append(text_until(p, tree.tokens!![node], P_SEMICOLON) + "\n");
+            } else if(pass == 0 && kind == N_IMPORT) {
+                text.append(text_until(p, tree.tokens!![node], P_RPAREN) + "\n");
+            } else if(pass == 1 && kind == N_ANNOTATION_DECL) {
+                write_annotation_class(p, node, text);
+                classes++;
+            }
+        }
+    }
+    if(classes == 0) { return ""; }
+    return text.build();
+}
+
+/** the source from token `from` up to and with the first token of `closing` kind */
+def text_until(p: parse_state, from: _int64, closing: _int64) : string {
+    last : _int64 = from;
+    while(last < p.count - 1 && p.kinds[last] != closing) { last++; }
+    return new string(p.source, p.start_of(from), p.end_of(last));
+}
+
+/** the class of one declaration */
+def write_annotation_class(p: parse_state, declaration: _int64, text: string_builder) {
+    tree : syntax_tree = p.tree;
+    name : string = token_text(p.source, p.table, tree.tokens!![declaration]);
+
+    fields := new string_builder("");
+    parameters := new string_builder("");
+    stores := new string_builder("");
+    count : _int64 = 0;
+    names : string = "|";
+    list : _int64 = tree.child_of_kind(declaration, N_PARAMETERS);
+    if(list >= 0) {
+        for(parameter : _int64 = tree.first_child!![list]; parameter >= 0; parameter = tree.next_sibling!![parameter]) {
+            type : _int64 = tree.first_child!![parameter];
+            if(type < 0) { continue; }                      // (not read to the end: the file has a syntax error)
+            value : string = token_text(p.source, p.table, tree.tokens!![parameter]);
+            // (a value declared twice is reported with the declarations: the class gets the first)
+            if(names.find("|" + value + "|")) { continue; }
+            names = names + value + "|";
+            written_type : string = annotation_type_text(p, tree.tokens!![type]);
+            fields.append("    const " + value + " : " + written_type + ";\n");
+            if(count > 0) { parameters.append(", "); }
+            count++;
+            parameters.append(value + " : " + written_type);
+            stores.append(" self->" + value + " = " + value + ";");
+        }
+    }
+
+    text.append("/** written by the compiler for `annotation " + name + "` (compiler backend/annotations/annotation_classes.sharp) */\n");
+    text.append("class " + name + " base " + ANNOTATION_BASE + " {\n");
+    text.append(fields.build());
+    text.append("    public " + name + "(" + parameters.build() + ") -> base(" + annotation_places_of(p, declaration) + ") {"
+                + stores.build() + " }\n");
+    text.append("}\n");
+}
+
+/**
+ * The type of a value as it is written: from its first token to the `=` of
+ * the default, the `,` before the next value or the `)` of the list.
+ */
+def annotation_type_text(p: parse_state, from: _int64) : string {
+    depth : _int64 = 0;
+    last : _int64 = from;
+    for(at : _int64 = from; at < p.count; at++) {
+        kind : _int64 = p.kinds[at];
+        if(depth == 0 && (kind == P_ASSIGN || kind == P_COMMA || kind == P_RPAREN)) { break; }
+        if(kind == P_LPAREN || kind == P_LESS || kind == P_LBRACKET) { depth++; }
+        if(kind == P_RPAREN || kind == P_GREATER || kind == P_RBRACKET) { depth--; }
+        if(kind == P_SHR) { depth -= 2; }
+        last = at;
+    }
+    return new string(p.source, p.start_of(from), p.end_of(last));
+}
+
+/**
+ * Where the declaration says the annotation goes, as the number its class
+ * hands to its base: the places after `on` added up, 0 without `on`. A word
+ * that is no place adds nothing here (it is reported with the declarations).
+ */
+def annotation_places_of(p: parse_state, declaration: _int64) : _int64 {
+    tree : syntax_tree = p.tree;
+    places : _int64 = tree.child_of_kind(declaration, N_ANNOTATION_PLACES);
+    if(places < 0) { return 0; }
+    found : _int64 = 0;
+    for(place : _int64 = tree.first_child!![places]; place >= 0; place = tree.next_sibling!![place]) {
+        found = found | annotation_place_named(token_text(p.source, p.table, tree.tokens!![place]));
+    }
+    return found;
+}
+
+/** the number of a place word; 0 for any other word */
+def annotation_place_named(word: string) : _int64 {
+    if(word == "class") { return ANNOTATION_ON_CLASS; }
+    if(word == "field") { return ANNOTATION_ON_FIELD; }
+    if(word == "function") { return ANNOTATION_ON_FUNCTION; }
+    return 0;
+}

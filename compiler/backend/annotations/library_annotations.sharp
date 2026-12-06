@@ -1,0 +1,147 @@
+mod backend.annotations;
+
+import (
+    std.io,
+    frontend.lexer,
+    frontend.syntax.tree,
+    backend.types.declarations,
+    backend.types.program,
+    backend.postprocessor.names
+)
+
+/**
+ * THE ANNOTATIONS THE COMPILER ITSELF ACTS ON
+ *
+ *      @deprecated("use full_name()")      every use of it is a warning (W1050)
+ *      def display_name() : string
+ *
+ *      @suppress("W1036")                  that warning is not given inside it
+ *      def load(name: string) { }
+ *
+ *      @keep                               it stays in the executable although nothing uses it
+ *      def all_users() : string
+ *
+ * They are ordinary annotations, declared in the standard library (module
+ * `std`: stdlib/std/annotations.sharp) and readable at run time like any
+ * other. The compiler knows them by module and name, the way it knows the
+ * class every enum extends; an annotation of the same name in another module
+ * is only an annotation.
+ *
+ * They are found from the syntax tree alone - the name after `@`, looked up
+ * as a type name - because they are asked for early (a type name being
+ * deprecated, while the type names are still being resolved) and late (what
+ * to keep, when the executable is laid out), and for every declaration: one
+ * without annotations costs a look at its children. The answer is
+ * remembered on the declaration (`library_marks`).
+ */
+const MARK_DEPRECATED : _int64 = 1;
+const MARK_KEEP       : _int64 = 2;
+const MARK_SUPPRESS   : _int64 = 4;
+
+/** the mark of a library annotation by its name; 0 for any other name */
+def mark_named(name: string) : _int64 {
+    if(name == "deprecated") { return MARK_DEPRECATED; }
+    if(name == "keep") { return MARK_KEEP; }
+    if(name == "suppress") { return MARK_SUPPRESS; }
+    return 0;
+}
+
+/** which of the compiler-known annotations stand in front of a declaration (MARK_... added up) */
+def library_marks_of(prog: sharp_program, declared: sharp_declaration) : _int64 {
+    written : sharp_declaration = as_written(declared);
+    if(written.library_marks >= 0) { return written.library_marks; }
+    written.library_marks = 0;
+    list : _int64 = annotations_node_of(written);
+    if(list < 0) { return 0; }
+    file := prog.file_of(written.unit);
+    if(file == null) { return 0; }
+    tree : syntax_tree = written.unit.parsed!!.tree;
+    for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+        mark : _int64 = library_mark_at(prog, file!!, use);
+        written.library_marks = written.library_marks | mark;
+    }
+    return written.library_marks;
+}
+
+/** is one of them there? */
+def has_library_mark(prog: sharp_program, declared: sharp_declaration, mark: _int64) : _int64 {
+    return (library_marks_of(prog, declared) & mark) != 0;
+}
+
+/**
+ * The N_ANNOTATIONS in front of a declaration as it is written; -1 when it
+ * has none, and for a declaration the compiler made itself (which borrows the
+ * tree node of something written: the node must be of the kind of the
+ * declaration and carry its name).
+ */
+def annotations_node_of(written: sharp_declaration) : _int64 {
+    if(written.unit.parsed == null || written.node < 0) { return 0 - 1; }
+    tree : syntax_tree = written.unit.parsed!!.tree;
+    if(written.node >= tree.count) { return 0 - 1; }
+    node_kind : _int64 = tree.kinds!![written.node];
+    kind : _int64 = written.kind;
+    fits : _int64 = 0;
+    if((kind == D_CLASS || kind == D_INTERFACE || kind == D_ENUM) && (node_kind == N_CLASS || node_kind == N_INTERFACE || node_kind == N_ENUM)) { fits = 1; }
+    if(kind == D_FIELD && node_kind == N_VARIABLE) { fits = 1; }
+    if(kind == D_FUNCTION && node_kind == N_FUNCTION) { fits = 1; }
+    if(fits == 0 || node_text(written.unit, written.node) != written.name) { return 0 - 1; }
+
+    holder : _int64 = written.node;
+    // `a : int = 1, b = 2;`: the names after the first hang under the first, which has the annotations
+    if(node_kind == N_VARIABLE && tree.parents!![holder] >= 0 && tree.kinds!![tree.parents!![holder]] == N_VARIABLE) {
+        holder = tree.parents!![holder];
+    }
+    return tree.child_of_kind(holder, N_ANNOTATIONS);
+}
+
+/** the mark of one `@name(...)` (an N_ANNOTATION): 0 when it is not one of the library three */
+def library_mark_at(prog: sharp_program, file: sharp_file, use: _int64) : _int64 {
+    tree : syntax_tree = file.unit.parsed!!.tree;
+    if(tree.kinds!![use] != N_ANNOTATION) { return 0; }
+    name_node : _int64 = tree.child_of_kind(use, N_TYPE_NAME);
+    if(name_node < 0) { return 0; }
+    // (the last part of the name is the name of the annotation: most are not one of the three, and are not looked up)
+    last : _int64 = tree.last_child!![name_node];
+    if(last < 0) { return 0; }
+    mark : _int64 = mark_named(node_text(file.unit, last));
+    if(mark == 0) { return 0; }
+    found := resolve_type_name(prog, file, name_node, null, 1, null);
+    if(found == null || found!!.kind != D_CLASS || found!!.owner != null) { return 0; }
+    if(found!!.unit.annotations_of == null || found!!.module.name != "std") { return 0; }
+    return mark;
+}
+
+/**
+ * The text written as the first value of the library annotation `mark` in
+ * front of a declaration - the reason of `@deprecated("...")`, the codes of
+ * `@suppress("...")` - without its quotes; "" when none is written.
+ */
+def library_annotation_text(prog: sharp_program, declared: sharp_declaration, mark: _int64) : string {
+    written : sharp_declaration = as_written(declared);
+    list : _int64 = annotations_node_of(written);
+    file := prog.file_of(written.unit);
+    if(list < 0 || file == null) { return ""; }
+    tree : syntax_tree = written.unit.parsed!!.tree;
+    for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+        if(library_mark_at(prog, file!!, use) != mark) { continue; }
+        return first_text_of(written.unit, use);
+    }
+    return "";
+}
+
+/** the first value of an `@name("text")`, when it is text in quotes: what stands between the quotes */
+def first_text_of(unit: source_unit, use: _int64) : string {
+    p : parse_state = unit.parsed!!;
+    tree : syntax_tree = p.tree;
+    arguments : _int64 = tree.child_of_kind(use, N_ARGUMENTS);
+    if(arguments < 0) { return ""; }
+    value : _int64 = tree.first_child!![arguments];
+    if(value >= 0 && tree.kinds!![value] == N_ANNOTATION_VALUE) { value = tree.first_child!![value]; }
+    if(value < 0 || tree.kinds!![value] != N_LITERAL) { return ""; }
+    token : _int64 = tree.tokens!![value];
+    if(p.kinds[token] != T_STRING) { return ""; }
+    from : _int64 = p.start_of(token) + 1;
+    to : _int64 = p.end_of(token) - 1;
+    if(to <= from) { return ""; }
+    return new string(p.source, from, to);
+}

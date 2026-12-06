@@ -162,6 +162,10 @@ static const interrupt_row interrupt_rows[] = {
     { OP_REFLECT_SPREAD,        "reflect_spread",       op_reflect_spread },
     { OP_REFLECT_BOX,           "reflect_box",          op_reflect_box },
 
+    // ---- annotations.cpp
+    { OP_REFLECT_NOTES,         "reflect_notes",        op_reflect_notes },
+    { OP_REFLECT_NOTE,          "reflect_note",         op_reflect_note },
+
     // ---- atomics.cpp
     { OP_ATOMIC_NUMBER,         "atomic_number",        op_atomic_number },
     { OP_ATOMIC_REFERENCE,      "atomic_reference",     op_atomic_reference },

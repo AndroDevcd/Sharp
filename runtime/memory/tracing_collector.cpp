@@ -14,6 +14,7 @@
 
 #include "tracing_collector.h"
 #include "../sni/sni_runtime.h"
+#include "../interrupts/annotations.h"
 #include "garbage_collector.h"
 #include "heap.h"
 #include "../virtual_machine.h"
@@ -822,6 +823,9 @@ static void mark_roots() {
         mark(vm.staticHeap[i].o);
 
     mark(vm.memoryExcept.o);
+
+    // the annotation lists of classes, fields and functions (interrupts/annotations.cpp)
+    annotations_mark(mark);
 
     // permanent objects, and objects held by native libraries
     {

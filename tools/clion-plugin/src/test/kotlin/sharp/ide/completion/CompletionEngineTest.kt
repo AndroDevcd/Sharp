@@ -153,6 +153,27 @@ class CompletionEngineTest {
         assertTrue("the result of a method: string", names(method).containsAll(listOf("shout", "size")))
     }
 
+    // ---------------------------------------------------------------- 3b: a call that ends in a block
+
+    @Test
+    fun aCallThatEndsInABlockIsALinkOfTheChain() {
+        val ofList = listOf("size", "add", "filter")
+        val ofString = listOf("shout", "size")
+        // the block in place of the parentheses, and after them
+        for (code in listOf("names.filter { it.size() > 1 }.", "names.filter() { it.size() > 1 }.", "x := names.filter { name -> name.size() > 1 }.")) {
+            assertTrue("`$code` offers the members of list<string>: ${names(stale(code))}", names(stale(code)).containsAll(ofList))
+        }
+        // the chain goes on behind it, with the type arguments put in: the first of a list<string> is a string
+        for (code in listOf("names.filter { it.size() > 1 }.first().", "names.filter { it.size() > 1 }.sorted_by_text { it }.first().")) {
+            assertTrue("`$code` offers the members of string: ${names(stale(code))}", names(stale(code)).containsAll(ofString))
+        }
+        // a block over several lines, with braces of its own inside
+        val long = "names.filter {\n        if(it.size() > 1) { return true; }\n        return false;\n    }."
+        assertTrue(names(stale(long)).containsAll(ofList))
+        // the `}` of a statement is not a call: nothing, not something wrong
+        assertTrue(names(stale("if(count > 0) { }.")).isEmpty())
+    }
+
     // ---------------------------------------------------------------- 3a: a chain that begins in parentheses
 
     @Test

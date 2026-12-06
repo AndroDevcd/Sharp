@@ -90,6 +90,10 @@ class sharp_file {
     // instances of a generic class looks each name up once
     // (backend/compiler/context/body_types.sharp). Null until the first one.
     body_types : sharp_type[]??;
+    // by the tree node of a class, a field or a function: the annotations written in front of it
+    // (annotation_use.sharp, annotations_of); null in a file without any
+    annotations : annotation_uses[]??;
+    suppressed : list<suppressed_span>?;    // the `@suppress` of the file; null: not looked for yet (compiler/program/warning_options.sharp)
     node_names : string[]??;
     remembered_globals : name_table<remembered_name>?;    // what a plain name means in the modules this file sees                // the text of identifier nodes, remembered the same way
 
@@ -304,6 +308,9 @@ class sharp_program {
     pending_functions := new list<sharp_function>();    // instances of generic functions, for the body stages
     generic_functions := new list<sharp_function>();    // every generic function as written (the blueprints)
     components := new list<sharp_component>();          // every component of the program
+    annotation_declarations := new list<annotation_declaration>();  // every `annotation` declared (backend/compiler/annotations)
+    annotation_uses_made := new list<annotation_use>();             // every `@name(...)` that stands for an object, in the order met
+    annotation_put : sharp_function?;                               // std.reflect#annotation_lists.put: what the start-up code calls for each
     obfuscation_rules := new list<obfuscation_rule>();  // every name listed in an `obfuscate` block, resolved (backend/compiler/obfuscation)
     instance_extensions := new list<sharp_function>();  // def box<string>.f(): for ONE instance; attached once it exists (extension_functions.sharp)
     problems := new list<diagnostic>();                 // where work done on demand (a generic instance met late) reports; main.sharp makes it the build's list

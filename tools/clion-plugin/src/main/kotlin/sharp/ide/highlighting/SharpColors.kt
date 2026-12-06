@@ -33,6 +33,8 @@ object SharpColors {
     @JvmField val C_TYPE = createTextAttributesKey("SHARP_C_TYPE", BUILT_IN_TYPE)
     @JvmField val CONTEXT_KEYWORD = createTextAttributesKey("SHARP_CONTEXT_KEYWORD", KEYWORD_DECLARATION)
 
+    @JvmField val ANNOTATION = createTextAttributesKey("SHARP_ANNOTATION", DefaultLanguageHighlighterColors.METADATA)
+
     @JvmField val IDENTIFIER = createTextAttributesKey("SHARP_IDENTIFIER", DefaultLanguageHighlighterColors.IDENTIFIER)
     @JvmField val NUMBER = createTextAttributesKey("SHARP_NUMBER", DefaultLanguageHighlighterColors.NUMBER)
     @JvmField val CHARACTER = createTextAttributesKey("SHARP_CHARACTER", DefaultLanguageHighlighterColors.STRING)

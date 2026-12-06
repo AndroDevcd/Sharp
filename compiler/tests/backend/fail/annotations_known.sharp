@@ -1,0 +1,50 @@
+// expect: W1050 E0989 W1050 W1050 W1050 W1050 W1050 W1050
+mod app;
+
+import ( std.io )
+
+annotation deprecated_here(reason: string = "")             // the same word in another module: only an annotation
+
+@deprecated("use new_shape")
+class old_shape { sides : _int64 = 3; }
+
+class new_shape base old_shape { }                          // W1050: a base class
+
+class user {
+    name : string = "ann";
+
+    @deprecated
+    old_field : _int64 = 1;
+
+    @deprecated("use full_name()")
+    def display_name() : string { return name + old_field; }       // quiet: the class its members are in
+
+    def full_name() : string { return display_name(); }             // quiet too
+
+    @deprecated_here("not the library's")
+    def still_fine() : string { return name; }
+}
+
+@deprecated
+def old_helper() : _int64 { return new old_shape().sides; }        // quiet: deprecated itself
+
+@suppress("W1050")
+def allowed() : _int64 { return old_helper() + new user().old_field; }     // silenced
+
+@suppress("W1050")
+class allowed_class {
+    held : old_shape? = null;                                       // silenced: inside the class
+    def take() : _int64 { return old_helper(); }
+}
+
+@suppress("W1036")
+field_of_a_module : _int64 = 0;                                     // E0989: a variable of a module takes no annotation
+
+def main() {
+    someone := new user();
+    println(someone.display_name());                                // W1050, with the reason
+    println("" + someone.old_field);                                // W1050
+    shape : old_shape = new old_shape();                            // W1050 twice: the type, and `new`
+    reference := old_helper;                                        // W1050: a function value
+    println("" + old_helper() + allowed() + someone.still_fine());  // W1050
+}

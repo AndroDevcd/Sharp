@@ -67,6 +67,8 @@ def generate_executable(analysed: analysed_program, files: list<string>, written
     request.inspected_file = options.inspected_file;
 
     result := generate_program(analysed, request);
+    // (the warnings of this stage go through the same switches as every other: -w, -werror, -wlib)
+    print_diagnostics(apply_warning_settings(result.warnings, warning_settings_from_options(), analysed.prog));
     print_diagnostics(result.problems);
     foreach(text in result.plain_errors) { print(text); }
     if(options.show_timings) {

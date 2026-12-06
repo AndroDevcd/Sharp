@@ -173,17 +173,23 @@ def declaration_index(run):
 
     def add_class(record):
         file_index = record["file"]
+        if record["kind"] == "annotation":
+            # an `annotation` declaration: its name and the names of its values, nothing of a class (doc/annotations.md)
+            table[(file_index, record["node"])] = (record["name"], "annotation", record["at"])
+            for value in record["params"]:
+                table[(file_index, value["node"])] = (value["name"], "annotation value", value["at"])
+            return
         table[(file_index, record["node"])] = (record["name"], "class", record["at"])
         add_parameters(file_index, record)
         for value in record.get("values", []):
             add_member(file_index, value, "enum value")
-        for field in record["fields"]:
+        for field in record.get("fields", []):
             add_member(file_index, field, "field")
-        for function in record["functions"] + record["constructors"]:
+        for function in record.get("functions", []) + record.get("constructors", []):
             add_member(file_index, function, "operator" if function["operator"] else "function")
-        for synonym in record["aliases"]:
+        for synonym in record.get("aliases", []):
             add_member(file_index, synonym, "alias")
-        for nested in record["classes"]:
+        for nested in record.get("classes", []):
             add_class(nested)
 
     for module in run.declarations["modules"]:
@@ -204,7 +210,7 @@ def class_records(run):
 
     def walk(record):
         found.append(record)
-        for nested in record["classes"]:
+        for nested in record.get("classes", []):
             walk(nested)
 
     for module in run.declarations["modules"]:
@@ -255,6 +261,8 @@ def check_declaration_places(case, run, sources):
               "%s `%s` of file %d: line/column %s, expected %s" % (kind, name, file_index, at[2:], text.line_and_column(at[0])))
 
     for record in class_records(run):
+        if record["kind"] == "annotation":         # (a declaration without a body: doc/annotations.md)
+            continue
         text = text_of(record["file"])
         check(case, "body" in record, "class `%s` has no body range" % record["id"])
         if text is None or "body" not in record:
@@ -273,9 +281,9 @@ def alias_names(run):
     names = set()
 
     def walk(record):
-        for synonym in record["aliases"]:
+        for synonym in record.get("aliases", []):
             names.add(synonym["name"])
-        for nested in record["classes"]:
+        for nested in record.get("classes", []):
             walk(nested)
 
     for module in run.declarations["modules"]:
@@ -835,6 +843,56 @@ def case_components(run, output_text, sources):
     check(case, all("requests" not in body or body["requests"] for body in run.bodies.values()), "an empty `requests` list was written")
 
 
+def case_annotations(run, output_text, sources):
+    """an `annotation` declaration is a record of its own kind at the declaration; every `@name` is a use of it"""
+    case = "annotations"
+    common(case, run, output_text, sources)
+    check(case, run.ide["level"] == "full" and run.ide["errors"] == 0, "level %s, %d error(s)" % (run.ide["level"], run.ide["errors"]))
+    units = editor_text(sources[0])
+    index = run.file_index(sources[0])
+    lines = units.decode("utf-16-le").split("\n")
+
+    # ---- the declarations: kind `annotation`, in the file that declares them, at their names
+    module = [m for m in run.declarations["modules"] if m["name"] == "notes"][0]
+    found = {c["name"]: c for c in module["classes"] if c["kind"] == "annotation"}
+    check(case, sorted(found) == ["ignore", "json", "route"], "the annotations of the module are %s" % sorted(found))
+    for name, record in found.items():
+        at = record["at"]
+        check(case, record["file"] == index, "`%s` is said to be in file %s, not in the sample (%d)" % (name, record["file"], index))
+        check(case, cut(units, at[0], at[1]) == name, "the place of `%s` reads `%s`" % (name, cut(units, at[0], at[1])))
+        check(case, lines[at[2] - 1].startswith("annotation " + name), "`%s` is said to be on line %d" % (name, at[2]))
+        check(case, record["id"] == "notes#" + name, "the id of `%s` is %s" % (name, record["id"]))
+        for key in ("fields", "functions", "constructors", "body"):
+            check(case, key not in record, "the record of `%s` has `%s`: the class behind it must not show" % (name, key))
+    # (the class the compiler wrote for each one is nowhere: every class-like record of the module is in a real file)
+    check(case, all(c["file"] < len(run.ide["files"]) for c in module["classes"]), "a record names a file that is not in the manifest")
+
+    told = {name: (record["places"], [(p["name"], type_entry(run, p["type"])["text"], p.get("default"), cut(units, p["at"][0], p["at"][1]))
+                                      for p in record["params"]]) for name, record in found.items()}
+    wanted = {
+        "ignore": (2, []),
+        "json": (0, [("name", "string", '""', "name"), ("optional", "bool", "false", "optional")]),
+        "route": (5, [("path", "string", None, "path"), ("method", "string", '"GET"', "method"), ("at", "level", "level.low", "at")]),
+    }
+    check(case, told == wanted, "the annotations are %s" % told)
+
+    # ---- the uses: the name after every `@` points at the declaration (kind 1), and nowhere else
+    targets = {(record["file"], record["node"]): name for name, record in found.items()}
+    uses = []
+    for start, end, kind, file, node, type_id in run.bodies[index]["uses"]:
+        if (file, node) in targets:
+            line = lines[line_and_column(units, start)[0] - 1].strip()
+            uses.append((cut(units, start, end), kind, targets[(file, node)], line))
+    expected = [
+        ("route", 1, "route", '@route("/users")'),
+        ("json", 1, "json", '@json("user_name")'),
+        ("json", 1, "json", "@json(optional: true) @ignore"),
+        ("ignore", 1, "ignore", "@json(optional: true) @ignore"),
+        ("route", 1, "route", '@notes#route("/find", "POST", level.high)'),
+    ]
+    check(case, sorted(uses) == sorted(expected), "the uses of the annotations are %s" % uses)
+
+
 def fnv1a(data):
     """the fingerprint of the manifest: FNV-1a, 32 bits, eight lowercase hex digits (doc/ide.md 4.3)"""
     value = 0x811C9DC5
@@ -886,6 +944,8 @@ def main():
         case_bare(run, output_text, sources)
     elif case == "components":
         case_components(run, output_text, sources)
+    elif case == "annotations":
+        case_annotations(run, output_text, sources)
     elif case.startswith("unsaved_"):
         case_unsaved(case, run, output_text, sources)
     elif case.startswith("suite_"):

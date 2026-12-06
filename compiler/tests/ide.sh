@@ -176,6 +176,11 @@ same_output_without_ide "no -ide (bare)" bare "$SAMPLES/call_without_parentheses
 compile components "$SAMPLES/components.sharp"
 verify components components "$SAMPLES/components.sharp"
 
+# ---- annotations: a declaration is a record at the declaration (not the class the compiler wrote for it), and
+# the name after every `@` is a use of it
+compile annotations "$SAMPLES/annotations.sharp"
+verify annotations annotations "$SAMPLES/annotations.sharp"
+
 # ---- unsaved.txt: the editor's text that is not saved yet. The bytes of a program file are read from the file the
 # list names; the path, and everything else, stays the program file's. Three ways: wrong on the disk and right in
 # the editor; the opposite; and a list whose second file is gone (the real file is read). Each list also has a line

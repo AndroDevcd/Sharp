@@ -26,6 +26,8 @@ import (
     backend.compiler.program,
     backend.preprocessor,
     backend.stand_ins,
+    backend.annotations,
+    backend.compiler.annotations,
     std.io.coroutines,
     backend.types.declarations,
     backend.types.program,
@@ -251,6 +253,17 @@ def exec_runtime(files: list<string>) : int {
         progress("parsed " + units.size() + " file(s), no errors");
     }
 
+    // ---- annotations: every `annotation` declaration is a class, written out by the compiler from
+    //      the syntax tree alone and added as units of their own (backend/annotations)
+    foreach(annotation_unit in write_annotation_classes(units)) {
+        if(!annotation_unit.is_good()) {
+            print_within_limit(annotation_unit.parsed!!.errors, options.max_errors as _int64);
+            println("" + (annotation_unit.problem_count() as _int64) + " error(s)");
+            return 1;
+        }
+        units.add(annotation_unit);
+    }
+
     // ---- mock<T>() and subject<T>(...): built-ins that need a class written for them, FROM the
     //      program's declarations. So a program that asks for one is declared a first time here,
     //      without those classes; they are written out and join the program as units of their own
@@ -388,6 +401,9 @@ def exec_runtime(files: list<string>) : int {
     if(bodies != null) {
         check_components(bodies!!);
         check_obfuscate_blocks(bodies!!);
+        // ... and the annotations: what each is, and the object every `@name(...)` stands for
+        // (backend/compiler/annotations)
+        check_annotations(bodies!!);
     }
     components_ms : decimal = now_ms() - stage_started;
 

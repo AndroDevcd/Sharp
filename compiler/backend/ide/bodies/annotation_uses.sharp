@@ -1,0 +1,47 @@
+mod backend.ide.bodies;
+
+import (
+    std.io,
+    frontend.syntax.tree,
+    backend.ide.files,
+    backend.ide.types,
+    backend.types.declarations,
+    backend.types.program
+)
+
+/**
+ * USES OF AN ANNOTATION (kind 1, like every type name)
+ *
+ *      @route("/users")            `route` is a use of the declaration  annotation route(...)
+ *      def all() { }
+ *
+ * The name after `@` is a type name to the compiler, and what it names is a
+ * class the compiler wrote (backend/annotations). The editor is sent to the
+ * `annotation` DECLARATION instead: its file and node, as declarations.json
+ * has them (declarations/annotation_records.sharp). So hover on `@route`
+ * shows the annotation and go-to-definition lands on its declaration.
+ *
+ * The uses come from `sharp_file.annotations` (backend/compiler/annotations):
+ * every `@name` that named an annotation, also when its values were wrong. A
+ * name that is no annotation has no use here.
+ */
+def add_annotation_uses(prog: sharp_program, job: bodies_job, bodies: file_bodies) {
+    declared := prog.file_of(bodies.file.unit);
+    if(declared == null || declared!!.annotations == null) { return; }
+    tree : syntax_tree = bodies.file.unit.parsed!!.tree;
+    slots : annotation_uses[]? = declared!!.annotations!!;
+    for(i : _int64 = 0; i < sizeof(slots); i++) {
+        found := slots!![i];
+        if(found == null) { continue; }
+        for(j : _int64 = 0; j < found!!.uses.size(); j++) {
+            use := found!!.uses.at(j);
+            // (`a, b : int` has the same annotations on both names: one use, at the first)
+            if(use.target_node != i) { continue; }
+            name_node : _int64 = tree.child_of_kind(use.node, N_TYPE_NAME);
+            if(name_node < 0) { continue; }
+            token : _int64 = type_name_token(tree, name_node);
+            if(token < 0) { continue; }
+            add_use(bodies, token, 1, job.files.index_of(use.declaration.unit), use.declaration.node, 0 - 1);
+        }
+    }
+}

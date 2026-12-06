@@ -61,6 +61,32 @@ def attach_modifiers(p: parse_state, declaration: _int64, modifiers: _int64) {
  *                  exist only there, `mod` and `import` only outside
  */
 def parse_declaration(p: parse_state, parent: _int64, in_class: _int64) {
+    // @json("name") @ignore   in front of a class, a field or a function (parse_annotations.sharp):
+    // read first, then hung on the declaration that follows
+    if(p.at(P_AT)) {
+        annotations : _int64 = parse_annotations(p);
+        before : _int64 = p.tree.last_child!![parent];
+        parse_plain_declaration(p, parent, in_class);
+        made : _int64 = p.tree.last_child!![parent];
+        if(made != before && made >= 0 && takes_annotations(p.tree.kinds!![made]) == 1) {
+            p.tree.prepend(made, annotations);
+        } else {
+            report_misplaced_annotations(p, annotations, "");
+        }
+        return;
+    }
+    parse_plain_declaration(p, parent, in_class);
+}
+
+/** a declaration, after the annotations in front of it (when it has any) */
+def parse_plain_declaration(p: parse_state, parent: _int64, in_class: _int64) {
+    // annotation json(name: string = "") on field   (`annotation` is a word only in front of a name
+    // where a declaration starts). In a class it is read too, and reported.
+    if(annotation_declaration_follows(p) == 1) {
+        if(in_class == 1) { report_annotation_declared_inside(p, "a class"); }
+        parse_annotation_declaration(p, parent);
+        return;
+    }
     if(in_class == 0 && p.at(K_MOD)) { parse_module(p, parent); return; }
     if(in_class == 0 && p.at(K_IMPORT)) { parse_import(p, parent); return; }
     // tests "basket" { }   test "a new basket is empty" { }   (`test` and `tests` are words only in
@@ -91,6 +117,11 @@ def parse_declaration(p: parse_state, parent: _int64, in_class: _int64) {
         // check at the end of the file says that set-up belongs in a group (as without modifiers)
         report_modifiers_on_test(p, modifiers);
         parse_test_hook(p, parent);
+        return;
+    }
+    if(modifiers >= 0 && annotation_declaration_follows(p) == 1) {
+        report_modifiers_on_annotation(p, modifiers);
+        parse_annotation_declaration(p, parent);
         return;
     }
     kind : _int64 = p.kind();

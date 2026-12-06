@@ -112,11 +112,17 @@ class AliasInfo(
     override val flags: String get() = ""
 }
 
+/**
+ * One value of an `annotation` declaration (`path: string`, `method: string = "GET"`): its name, its
+ * type and, when it has one, the default as it is written (doc/ide.md 4.6).
+ */
+class AnnotationValueInfo(val name: String, val type: SharpType?, val default: String?)
+
 class ClassInfo(
     /** `module#outer.inner`: the id types use. */
     val id: String,
     override val name: String,
-    /** `class`, `interface` or `enum`. */
+    /** `class`, `interface`, `enum` or `annotation` (an `annotation` declaration: its place is the declaration's). */
     val kind: String,
     override val flags: String,
     override val file: Int,
@@ -138,9 +144,42 @@ class ClassInfo(
     val nested = ArrayList<ClassInfo>()
     val aliases = ArrayList<AliasInfo>()
 
+    /** An `annotation` declaration: its values in order; empty for every other kind. */
+    val annotationValues = ArrayList<AnnotationValueInfo>()
+    /** Where an annotation may go: 1 a class, 2 a field, 4 a function, added up; 0 everywhere. */
+    var annotationPlaces: Int = 0
+
+    val isAnnotation: Boolean get() = kind == "annotation"
+
+    /** May the annotation stand in front of that kind of declaration ([ON_CLASS], [ON_FIELD], [ON_FUNCTION])? */
+    fun goesOn(place: Int): Boolean = annotationPlaces == 0 || (annotationPlaces and place) != 0
+
+    /** `annotation route(path: string, method: string = "GET") on function`: the declaration as it reads. */
+    fun annotationText(): String {
+        val sb = StringBuilder("annotation ").append(name)
+        if (annotationValues.isNotEmpty()) {
+            sb.append('(')
+            sb.append(annotationValues.joinToString(", ") { it.name + ": " + (it.type?.text ?: "?") + (it.default?.let { d -> " = $d" } ?: "") })
+            sb.append(')')
+        }
+        if (annotationPlaces != 0) {
+            val places = ArrayList<String>()
+            if (annotationPlaces and ON_CLASS != 0) places.add("class")
+            if (annotationPlaces and ON_FIELD != 0) places.add("field")
+            if (annotationPlaces and ON_FUNCTION != 0) places.add("function")
+            sb.append(" on ").append(places.joinToString(", "))
+        }
+        return sb.toString()
+    }
+
     val isEnum: Boolean get() = kind == "enum"
     val isInterface: Boolean get() = kind == "interface"
 }
+
+/** The places of an annotation's `on`, as the compiler counts them. */
+const val ON_CLASS = 1
+const val ON_FIELD = 2
+const val ON_FUNCTION = 4
 
 /**
  * One `single { }` or `factory { }` of a component (doc/ide.md 4.6): what `get<t>()` and `inject` are

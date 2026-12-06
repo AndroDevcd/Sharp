@@ -10,6 +10,7 @@ import (
     backend.types.type_system,
     backend.types.typed_tree,
     backend.postprocessor.inheritance,
+    backend.annotations,
     backend.compiler.context
 )
 
@@ -45,10 +46,29 @@ import (
  */
 
 /**
+ * W1050 when `declared` is marked `@deprecated` and the code of `context` is not itself part of
+ * what is deprecated (backend/annotations/deprecation.sharp).
+ */
+def warn_deprecated_use(context: analysis_context, declared: sharp_declaration, node: _int64) {
+    prog : sharp_program = context.prog;
+    text := deprecation_text(prog, declared);
+    if(text == null) { return; }
+    if(deprecation_is_quiet_in(prog, declared, context.class_of) == 1) { return; }
+    inside : sharp_function? = context.function;
+    for(depth : _int64 = 0; inside != null && depth < 64; depth++) {
+        if(has_library_mark(prog, inside!!, MARK_DEPRECATED) == 1) { return; }
+        inside = inside!!.enclosing;
+    }
+    if(context.field != null && has_library_mark(prog, context.field!!, MARK_DEPRECATED) == 1) { return; }
+    report(context, finish_deprecation_warning(problem_at(context, "W1050", text!!, node), declared));
+}
+
+/**
  * May the code of `context` use `declared`? Reports E0700 / E0701 / E0702
  * at `node` when not. Returns 1 when it may.
  */
 def check_access(context: analysis_context, declared: sharp_declaration, node: _int64) : _int64 {
+    warn_deprecated_use(context, declared, node);
     flags : _int64 = declared.flags;
     if((flags & (FLAG_PRIVATE | FLAG_PROTECTED | FLAG_LOCAL)) == 0) { return 1; }
 

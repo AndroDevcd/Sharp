@@ -31,6 +31,9 @@ the library that were just built:
          three generations, the last two the same bytes        steps/chain.py
      21  backwards compatibility: the programs frozen at each release (tests/compatibility)
          still compile and print the same                      compiler/tests/compatibility.sh
+     22  annotation stress: a generated program of 5000 classes with annotations on every class,
+         field and function - each read back as written; compile time, start-up time and memory
+         printed beside the same program without annotations   tests/stress/annotations/run.sh
 
 SIDE BY SIDE: the tests run at the same time, and inside each test many compiles and programs do.
     TEST_JOBS=<n>     compiles and programs at once inside a test    (default: one per core, less
@@ -71,7 +74,7 @@ W = places.WORK
 LOGS = places.REPO / "build" / "test"           # what test.py keeps of a run (the Windows side reads it too)
 
 SHORT = [1, 2, 4, 5, 12, 14, 15, 16, 20, 21]    # after any ordinary change, and what a release runs
-ALL = list(range(1, 22))
+ALL = list(range(1, 23))
 
 
 def numbered_tests_list():
@@ -80,7 +83,7 @@ def numbered_tests_list():
     first = next(index for index, line in enumerate(lines) if line.lstrip().startswith("1  "))
     last = next(index for index, line in enumerate(lines) if line.startswith("SIDE BY SIDE"))
     return "\n".join(lines[first:last]).rstrip()
-ONE_AFTER_THE_OTHER = [7, 8, 9, 10, 17, 18]     # they run the suite's program, or use what 8 built
+ONE_AFTER_THE_OTHER = [7, 8, 9, 10, 17, 18, 22]     # they run the suite's program, or use what 8 built; 22 measures time
 ALL_WAYS = "plain plain-nojit O O-nojit"
 
 
@@ -217,6 +220,9 @@ def _tests():
         20: (["the chain (the pinned compiler builds these sources: build-scripts/seed.txt, steps/chain.py)"], _the_chain),
         21: (["backwards compatibility (the programs frozen at each release still compile and print the same)"],
              _script(T / "compatibility.sh", show=40)),
+        22: (["annotation stress (5000 generated classes, every annotation read back; compile, start-up and memory",
+              "   beside the same program without annotations)"],
+             _script(places.REPO / "tests" / "stress" / "annotations" / "run.sh", show=12)),
     }
 
 
@@ -304,7 +310,7 @@ class Part:
 PARTS = {
     "compiler": Part([4, 5, 20], [4, 5, 6, 7, 13, 20]),
     "library":  Part([2], [2, 3, 8]),
-    "vm":       Part([8, 15, 19], [8, 9, 10, 15, 17, 18, 19], windows="the suite on the Windows VM"),
+    "vm":       Part([8, 15, 19], [8, 9, 10, 15, 17, 18, 19, 22], windows="the suite on the Windows VM"),
     "debugger": Part([16], [16], windows="sdb on Windows"),
     "tools":    Part([12, 14], [12, 14], windows="the CLion plugin's tests"),
     "programs": Part([11, 21], [11, 21]),

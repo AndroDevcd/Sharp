@@ -51,6 +51,16 @@ class reflect_vm {
         raw_put(class_id, place, target, value);
     }
 
+    /** the annotations of a class (kind 1), a field (2: its class and place) or a function (4); null when it has none */
+    static def notes(kind: _int64, a: _int64, b: _int64) : object[]? {
+        return raw_notes(kind, a, b) as object[];
+    }
+
+    /** the annotations of that class, field or function from now on (null: none) */
+    static def note(kind: _int64, a: _int64, b: _int64, list: object[]?) {
+        raw_note(kind, a, b, list);
+    }
+
     /**
      * Call a function. `arguments` has one item per parameter and, before them,
      * the object the function is called on when it is a function of an object.
@@ -152,6 +162,30 @@ local def raw_get(class_id: _int64, place: _int64, target: object?) : object? {
     }
 
     return null;
+}
+
+local def raw_notes(kind: _int64, a: _int64, b: _int64) : object? {
+    asm {
+        ipushl [kind]
+        ipushl [a]
+        ipushl [b]
+        int 0x78
+        popObj2
+        returnObj
+        ret 0
+    }
+
+    return null;
+}
+
+local def raw_note(kind: _int64, a: _int64, b: _int64, list: object?) {
+    asm {
+        ipushl [kind]
+        ipushl [a]
+        ipushl [b]
+        pushl [list]
+        int 0x79
+    };
 }
 
 local def raw_put(class_id: _int64, place: _int64, target: object?, value: object?) {

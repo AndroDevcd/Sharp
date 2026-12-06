@@ -24,6 +24,8 @@
 #                           wrongly (its bugs, and the deliberate differences of codegen.md section
 #                           10). The output block was worked out by hand from the rule of the
 #                           language, and each file says which rule; JIT and -nojit must print it.
+#                           `// says: <text>` and `// never: <text>` lines: what the compiler must
+#                           print, and must not print, when it builds the program.
 #
 #   codegen/refused/*.sharp a program analysis accepts and code generation must refuse (a name
 #                           the VM needs that an `obfuscate` block renames ...): the codes of the
@@ -152,6 +154,13 @@ for file in "$HERE"/codegen/own/*.sharp; do
     with_jit=$(run_program "$OUT/own_$base")
     without_jit=$(run_program -nojit "$OUT/own_$base")
     problems=()
+    # what the compiler must say, and must not say, when it builds the program (a warning of code generation)
+    while IFS= read -r said; do
+        echo "$out" | grep -qF -- "$said" || problems+=("the compiler did not say: $said")
+    done < <(sed -n 's|^// says: *||p' "$file")
+    while IFS= read -r unsaid; do
+        echo "$out" | grep -qF -- "$unsaid" && problems+=("the compiler said: $unsaid")
+    done < <(sed -n 's|^// never: *||p' "$file")
     [ "$with_jit" == "$expected" ] || problems+=("with the JIT it printed:" "$(echo "$with_jit" | head -24 | tr '
 ' '|')")
     [ "$without_jit" == "$expected" ] || problems+=("with -nojit it printed:" "$(echo "$without_jit" | head -24 | tr '

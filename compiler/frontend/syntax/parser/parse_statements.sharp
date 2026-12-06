@@ -41,6 +41,16 @@ def parse_statement(p: parse_state, parent: _int64) {
     p.depth++;
     if(p.depth > PARSER_NESTING_LIMIT) { throw new stack_overflow_exception("nested deeper than the parser follows"); }
 
+    // `@note x := 1;`, `annotation note` in a function: reported, read, and left out of the tree (parse_annotations.sharp)
+    if(p.at(P_AT) && p.peek(1) == T_IDENTIFIER) {
+        report_misplaced_annotations(p, parse_annotations(p), ", not on a local variable or a statement");
+    }
+    if(annotation_declaration_follows(p) == 1) {
+        report_annotation_declared_inside(p, "a function");
+        parse_annotation_declaration(p, p.node(N_ERROR));
+        p.depth--;
+        return;
+    }
     kind : _int64 = p.kind();
     // tests "g" { }, test "t" { } and, inside test code, before_each { } and the other set-up words
     // (parse_tests.sharp). Only where they may stand is decided later, for the whole file at once.

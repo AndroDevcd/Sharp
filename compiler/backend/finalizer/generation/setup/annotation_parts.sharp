@@ -1,0 +1,104 @@
+mod backend.finalizer.generation.setup;
+
+import (
+    std.io,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.typed_tree,
+    backend.finalizer.ir,
+    backend.finalizer.layout,
+    backend.finalizer.generation
+)
+
+/**
+ * THE ANNOTATIONS OF A PROGRAM, PUT ON WHEN IT STARTS
+ *
+ *      @table("users")                             platform.annotation_init():
+ *      class user {                                    annotation_lists.put(1, <user>, 0, new table("users"));
+ *          @json("user_name") name : string = "";      annotation_lists.put(2, <user>, <place of name>, new json("user_name", false));
+ *          @route("/users") def all() { }              annotation_lists.put(4, <user.all>, 0, new route("/users", "GET"));
+ *      }
+ *
+ * platform.annotation_init() is EMPTY in the library, like static_init and
+ * tls_init; srt_init calls it after them, before `main`. The generator
+ * writes its body here: for every class, field and function that is in the
+ * executable, one call per annotation written in front of it - the object
+ * (analysis made it a typed `new`, backend/compiler/annotations) handed to
+ * std.reflect#annotation_lists.put with the numbers reflection names the
+ * declaration by:
+ *
+ *      a class         1, the class's address
+ *      a field         2, the address of the class that declares it, and its place in that
+ *                      class's fields as the executable lists them: the instance fields
+ *                      (those of the classes above first), then the static ones
+ *      a function      4, the function's address
+ *
+ * This is written at code generation, not as source, because of what only
+ * this stage knows: which declarations were kept, and their numbers. What is
+ * not in the executable has nothing put on it; a generic class has the
+ * annotations of its blueprint on every instance, a generic function on
+ * every instance of it.
+ */
+def generate_platform_annotation_init(g: generator) {
+    prog : sharp_program = g.layout.analysed.prog;
+    put := prog.annotation_put;
+    if(put != null && put!!.address >= 0 && prog.annotation_uses_made.size() > 0) {
+        classes := g.layout.classes;
+        for(i : _int64 = 0; i < classes.size(); i++) {
+            made := classes.at(i);
+            if(made.is_module_globals == 1 || made.is_closure_record == 1) { continue; }
+            put_annotations(g, put!!, annotations_of(prog, made.of, USE_ON_CLASS), USE_ON_CLASS, made.address, 0);
+
+            // its own fields: the instance fields after those of the classes above, then the static ones
+            inherited : _int64 = 0;
+            if(made.base_layout != null) { inherited = made.base_layout!!.instance_fields.size(); }
+            for(j : _int64 = inherited; j < made.instance_fields.size(); j++) {
+                put_annotations(g, put!!, annotations_of(prog, made.instance_fields.at(j), USE_ON_FIELD), USE_ON_FIELD, made.address, j);
+            }
+            for(j : _int64 = 0; j < made.static_fields.size(); j++) {
+                field := made.static_fields.at(j);
+                if(field.kind != D_FIELD) { continue; }
+                put_annotations(g, put!!, annotations_of(prog, field, USE_ON_FIELD), USE_ON_FIELD, made.address,
+                                made.instance_fields.size() + j);
+            }
+        }
+
+        functions := g.layout.functions;
+        for(i : _int64 = 0; i < functions.size(); i++) {
+            made := functions.at(i);
+            if(made.made_from != MADE_FROM_BODY && made.made_from != MADE_NOTHING) { continue; }
+            function := made.of;
+            if(function.kind != D_FUNCTION || function.is_lambda == 1) { continue; }
+            put_annotations(g, put!!, annotations_of(prog, function, USE_ON_FUNCTION), USE_ON_FUNCTION, made.address, 0);
+        }
+    }
+    g.b.emit(IR_RETURN);
+}
+
+/** one call of annotation_lists.put for each annotation of the list (null: there are none) */
+def put_annotations(g: generator, put: sharp_function, uses: list<annotation_use>?, kind: _int64, a: _int64, b: _int64) {
+    if(uses == null) { return; }
+    for(i : _int64 = 0; i < uses!!.size(); i++) {
+        use := uses!!.at(i);
+        if(use.made == null) { continue; }
+        g.line_of_node(use.unit, use.node);
+        note : _int64 = value_of(g, use.made!!);
+        kind_slot : _int64 = g.b.temp(SLOT_INT);
+        g.b.int_constant(kind_slot, kind);
+        a_slot : _int64 = g.b.temp(SLOT_INT);
+        g.b.int_constant(a_slot, a);
+        b_slot : _int64 = g.b.temp(SLOT_INT);
+        g.b.int_constant(b_slot, b);
+
+        arguments := new number_list();
+        arguments.add(kind_slot);
+        arguments.add(a_slot);
+        arguments.add(b_slot);
+        arguments.add(note);
+        g.b.call(0 - 1, put, arguments, CALL_HOW_DIRECT);
+        g.b.release(kind_slot);
+        g.b.release(a_slot);
+        g.b.release(b_slot);
+        g.b.release(note);
+    }
+}

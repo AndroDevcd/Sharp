@@ -30,6 +30,8 @@ import (
  * getters and setters (they are part of their field).
  */
 def write_class(w: json_writer, job: declaration_job, declared: sharp_class) {
+    // an `annotation` declaration: the class the compiler wrote for it is not shown (annotation_records.sharp)
+    if(is_annotation_record(declared) == 1) { write_annotation(w, job, declared); return; }
     file_index : _int64 = job.files.index_of(declared.unit);
     where : place = job.files.of_unit(declared.unit).place_of_node(declared.node);
 

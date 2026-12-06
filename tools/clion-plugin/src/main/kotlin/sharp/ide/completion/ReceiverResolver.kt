@@ -9,6 +9,8 @@
  *
  *   1. READ THE CHAIN FROM THE TEXT and look the NAMES up in the index:
  *        a.b.c(1).d.      ->  segments  a  b  c(...)  d
+ *      A call that ends in a block is a called segment like any other, the block its last argument:
+ *        names.filter { it.size() > 1 }.first().     ->  names  filter(...)  first(...)
  *      The first segment is `self`, `base`, a local or parameter in scope (index, then locals
  *      read from the text), a field or function of the class around the caret (inherited ones
  *      included), a global of the module and its imports, a class name (then what follows is
@@ -96,6 +98,30 @@ object ChainParser {
                     pendingIndexes++
                     pos = open - 1
                     continue
+                }
+                t.type == SharpTokenKinds.RBRACE -> {
+                    // a call that ends in a block: `names.filter { it.size() > 1 }.` and
+                    // `names.fold(0) { sum, name -> sum + name.size() }.` - the block is the last argument
+                    val brace = matchBack(code, pos) ?: return null
+                    var nameAt = brace - 1
+                    argumentCount = 1
+                    if (nameAt >= 0 && code[nameAt].type == SharpTokenKinds.RPAREN) {
+                        val open = matchBack(code, nameAt) ?: return null
+                        argumentCount = countArguments(code, open, nameAt) + 1
+                        nameAt = open - 1
+                    }
+                    if (nameAt >= 0 && (code[nameAt].isMark(">") || code[nameAt].isMark(">>"))) {
+                        val lt = matchAngleBack(code, nameAt)
+                        if (lt != null && lt >= 1 && code[lt - 1].isIdentifier) {
+                            generic = code.subList(lt, nameAt + 1).joinToString("") { it.text }
+                            nameAt = lt - 1
+                        }
+                    }
+                    // (the `}` of a statement - `if(x) { }`, a class, a function - has no name in front of it)
+                    if (nameAt < 0 || !code[nameAt].isIdentifier) return null
+                    name = code[nameAt].text
+                    called = true
+                    pos = nameAt
                 }
                 t.type == SharpTokenKinds.RPAREN -> {
                     val open = matchBack(code, pos) ?: return null

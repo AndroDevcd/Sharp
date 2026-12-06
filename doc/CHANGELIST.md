@@ -21,7 +21,59 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Language
+        * Annotations. `annotation json(name: string = "", optional: bool = false) on field` declares
+          one: a name, a few values with optional defaults, and optionally where it may go (`class`,
+          `field`, `function`; nothing after the values means everywhere). `@json("user_name")` in
+          front of a class, a field of a class or a function puts one there. Values are constants -
+          text, numbers, `true` / `false`, a value of an enum - written all by position or all by
+          name (`@json(optional: true)`); `@module#name` picks between two annotations of the same
+          name. An annotation does nothing by itself: the program reads it back through `std.reflect`.
+          Declared at the top of a file only. The compiler checks every use: an unknown value, a
+          missing one, the same annotation twice, one in a place its `on` does not list.
+        * Three annotations of the standard library that the compiler acts on. `@deprecated("use
+          full_name()")` in front of a class, a field or a function: every use of it is a warning
+          that gives the reason. `@suppress("W1036")` in front of a class or a function: that
+          warning is not given inside it. `@keep`: the class, field or function stays in the
+          program although nothing uses it.
+    # Compiler
+        * A warning when an annotated function is left out of the program because nothing calls it
+          (its annotation is then not there to be found at run time), saying how to keep it.
+        * A warning when `on class, field, function` lists every place an annotation can go.
+        * Texts written side by side are joined when the program is compiled: `"a" + "b"` is the one
+          text "ab" in the program, with no work left for when it runs, and in a chain the texts on
+          either side of a value are joined first (`"a" + "b" + name + "c" + "d"` joins twice, not
+          four times). Nothing a program prints changes.
+    # Standard library
+        * `std.reflect`: `has<t>()`, `find<t>()`, `annotations()`, `annotate(note)` and `remove<t>()`
+          on a class, a field and a function read the annotations and change them while the program
+          runs (`field.has<ignore>()`, `field.find<json>()?.name`). Putting the same annotation on
+          twice, or one where it does not go, throws an `illegal_state_exception`; removing one that
+          is not there answers `false`. The values of an annotation cannot be changed.
+        * `reflect.of<t>()` works in an obfuscated build (`-obf`): it no longer reads the class out
+          of a name.
+        * `std.testing`: a mock can run a block when a call is made. `given { pins.write(any_number(),
+          any_number()); }.does { levels[it.integer_at(0)] = it.integer_at(1); };` does the work a real
+          one would; `.returns_integer { return levels[it.integer_at(0)]; }` (and `returns_decimal`,
+          `returns_text`, `returns_bool`, `returns_object`) works the answer out at the call. `it` is
+          the call: `integer_at(n)`, `decimal_at(n)`, `text_at(n)`, `bool_at(n)`, `object_at(n)` read
+          its arguments. A place the call does not have, or an argument read as what it is not,
+          fails the test and says what the call was.
+    # Virtual machine
+        * Holds the annotations of every class, field and function, for `std.reflect`.
+    # CLion plugin (0.5.16)
+        * Annotations: `annotation`, `on` and the name after `@` are coloured; hovering `@route`
+          shows the annotation with its values and defaults, and Ctrl+click goes to its declaration;
+          the names of values written by position are shown in front of them (`path: "/users"`);
+          completion after `@` lists the annotations, and inside the brackets the names of the
+          values that are not written yet.
+        * Completion after a call that ends in a block: `names.filter { it.size() > 1 }.` now lists
+          what the call gives, like `names.filter({ ... }).` did. The whole call no longer has to be
+          put in parentheses first.
     # Tools
+        * A stress test of annotations (`python3 test.py only 22`): a generated program of 5000
+          classes with 32,500 annotations, each read back; it prints compile time, start-up time
+          and memory beside the same program without annotations.
         * The scripts that build, test and release Sharp are Python instead of bash:
           `python3 build-scripts/build.py`, `python build-scripts\release.py` and `test.py` at the top
           of the repository take the place of `build.sh`, `release.sh` and `test.sh`, with the same

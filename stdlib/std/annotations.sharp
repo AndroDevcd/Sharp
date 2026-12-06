@@ -1,0 +1,41 @@
+mod std;
+
+/**
+ * THE ANNOTATIONS THE COMPILER ACTS ON
+ *
+ * Three annotations the compiler itself reads (compiler: backend/annotations/
+ * library_annotations.sharp). They are ordinary annotations otherwise: a
+ * program can ask for them through std.reflect like for any other
+ * (`function.find<deprecated>()?.reason`).
+ *
+ *      @deprecated("use full_name()")
+ *      def display_name() : string { return name; }
+ *
+ *          every use of it is a warning (W1050) that gives the reason. The
+ *          program compiles and runs as before. No warning inside what is
+ *          deprecated itself, or inside the class a deprecated member is in.
+ *
+ *      @suppress("W1036")
+ *      def load(name: string) { ... }
+ *
+ *          that warning is not given inside the class or function it stands
+ *          in front of. Several codes go in the one text: "W1034 W1036".
+ *
+ *      @keep
+ *      def all_users() : string { ... }
+ *
+ *          it stays in the executable although nothing in the program uses
+ *          it - for what is only ever found at run time, by its annotation
+ *          or by its name. On a class: the whole class.
+ *
+ * None of them changes the code of what it stands in front of.
+ */
+
+/** marks a class, a field or a function that should no longer be used; `reason` says what to use instead */
+annotation deprecated(reason: string = "")
+
+/** silences warnings, named by their codes, inside a class or a function */
+annotation suppress(warning: string) on class, function
+
+/** keeps a class, a field or a function in the executable although nothing uses it */
+annotation keep

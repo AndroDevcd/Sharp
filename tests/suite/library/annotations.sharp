@@ -1,0 +1,292 @@
+mod suite.library.annotations;
+
+import ( std.testing, std.io, std.reflect, suite.library.annotations_far )
+
+/**
+ * Annotations: declared, written in front of classes, fields and functions, read back through
+ * std.reflect, and put on and taken off while the program runs.
+ */
+
+enum level { low, high }
+
+annotation ignore on field
+annotation json(name: string = "", optional: bool = false)
+annotation table(name: string) on class
+annotation route(path: string, method: string = "GET", weight: _int64 = 0 - 1) on function
+annotation graded(at: level = level.low, ratio: decimal = 1.5)
+annotation sized(small: _int8 = 7, wide: _int64 = 5000000000, flag: bool = true)
+annotation plain
+annotation unused_anywhere(text: string = "never read")
+
+@table("users")
+@graded
+class user {
+    @json("user_name")
+    name : string = "";
+
+    @json(optional: true) @ignore
+    nickname : string = "";
+
+    @graded(level.high, 2.5)
+    private secret : _int64 = 7;
+
+    @json(name: "n")
+    static count : _int64 = 0;
+
+    @plain
+    first : _int64 = 0, second = 1;
+
+    @sized
+    sizes : _int64 = 0;
+
+    @sized(wide: 0 - 3, small: 0 - 2, flag: false)
+    other_sizes : _int64 = 0;
+
+    untouched : _int64 = 0;
+
+    @route("/users", "POST")
+    static def create(body: string) : user { return new user(); }
+
+    @route(path: "/find", weight: 3)
+    def find() : string { return name; }
+
+    @suite.library.annotations_far#route("/far")
+    def far() : string { return name; }
+
+    @suite.library.annotations#route("/near") @far_note
+    private def near() : string { return name; }
+
+    def bare() { }
+}
+
+@plain
+class student base user {
+    @ignore
+    school : string = "";
+}
+
+@plain interface readable { def read() : string; }
+@graded(level.high) enum colour { red, green }
+
+@plain @far_note("box")
+class box<t> {
+    @ignore
+    held : t?;
+    @json("amount")
+    static amount : _int64 = 0;
+
+    @route("/take")
+    def take() : t? { return held; }
+}
+
+@route("/global")
+def global_function() : _int64 { return 1; }
+
+@plain
+def generic_function<t>(value: t) : t { return value; }
+
+/** carries annotations and is used by nothing: it is not in the program, and nothing goes wrong */
+class never_used {
+    @unused_anywhere
+    field : _int64 = 0;
+    @route("/nowhere")
+    def nowhere() { }
+}
+
+class playground {
+    a : _int64 = 0;
+    private hidden : _int64 = 0;
+    static shared : _int64 = 0;
+    def work() { }
+}
+
+def shape() : class_info { return reflect.of<user>(); }
+
+def field_of(name: string) : field_info { return shape().field(name)!!; }
+
+def refused(action: ()()) : string {
+    try { action(); } catch(no: illegal_state_exception) { return no.get_message(); }
+    return "nothing was refused";
+}
+
+def names_of(found: list<annotation>) : string {
+    text := "";
+    foreach(note in found) { text = text + reflect.of(note)!!.name + " "; }
+    return text;
+}
+
+tests "suite.library.annotations" {
+    tests "classes" {
+        test "has" { expect_true(shape().has<table>() && shape().has<graded>() && !shape().has<json>() && !shape().has<plain>()); }
+        test "find: its values" { expect(shape().find<table>()!!.name).should_be("users"); }
+        test "find: none" { expect_true(shape().find<json>() == null); }
+        test "defaults filled in" { expect_true(shape().find<graded>()!!.at == level.low && shape().find<graded>()!!.ratio == 1.5); }
+        test "annotations, in the order written" { expect(names_of(shape().annotations())).should_be("table graded "); }
+        test "a class below has its own" { expect(names_of(reflect.of<student>().annotations())).should_be("plain "); }
+        test "an interface" { expect_true(reflect.of<readable>().has<plain>()); }
+        test "an enum" { expect_true(reflect.of<colour>().find<graded>()!!.at == level.high && reflect.of<colour>().find<graded>()!!.ratio == 1.5); }
+        test "a class without any" { expect_true(reflect.of<playground>().annotations().size() == 0 && !reflect.of<playground>().has<plain>()); }
+    }
+
+    tests "fields" {
+        test "one value by position" { expect(field_of("name").find<json>()!!.name + "|" + field_of("name").find<json>()!!.optional).should_be("user_name|false"); }
+        test "one value by name" { expect(field_of("nickname").find<json>()!!.name + "|" + field_of("nickname").find<json>()!!.optional).should_be("|true"); }
+        test "two annotations" { expect(names_of(field_of("nickname").annotations())).should_be("json ignore "); }
+        test "a private field is read like any other" { expect_true(field_of("secret").find<graded>()!!.at == level.high && field_of("secret").find<graded>()!!.ratio == 2.5); }
+        test "a static field" { expect(field_of("count").find<json>()!!.name).should_be("n"); }
+        test "two names of one declaration" { expect_true(field_of("first").has<plain>() && field_of("second").has<plain>()); }
+        test "a field without any" { expect_true(field_of("untouched").annotations().size() == 0); }
+        test "numbers of every size, by default" {
+            found := field_of("sizes").find<sized>()!!;
+            expect_true(found.small == 7 && found.wide == 5000000000 && found.flag);
+        }
+        test "numbers by name, in another order" {
+            found := field_of("other_sizes").find<sized>()!!;
+            expect_true(found.small == 0 - 2 && found.wide == 0 - 3 && !found.flag);
+        }
+        test "an inherited field has them from the class below too" {
+            through := reflect.of<student>().field("name")!!;
+            expect_true(through.find<json>()!!.name == "user_name" && reflect.of<student>().field("school")!!.has<ignore>());
+        }
+        test "every field of the class" {
+            text := "";
+            foreach(field in shape().fields()) { text = text + field.name + ":" + field.annotations().size() + " "; }
+            expect(text).should_be("name:1 nickname:2 secret:1 first:1 second:1 sizes:1 other_sizes:1 untouched:0 ");
+        }
+    }
+
+    tests "functions" {
+        test "by position" {
+            found := shape().function("create")!!.find<route>()!!;
+            expect(found.path + " " + found.method + " " + found.weight).should_be("/users POST -1");
+        }
+        test "by name, skipping one" {
+            found := shape().function("find")!!.find<route>()!!;
+            expect(found.path + " " + found.method + " " + found.weight).should_be("/find GET 3");
+        }
+        test "the same name from another module" {
+            far := shape().function("far")!!;
+            expect_true(far.find<suite.library.annotations_far#route>()!!.path == "/far" && far.find<suite.library.annotations_far#route>()!!.far
+                        && !far.has<suite.library.annotations#route>());
+        }
+        test "a private function, two annotations" {
+            near := shape().open().function("near")!!;
+            expect_true(near.find<suite.library.annotations#route>()!!.path == "/near" && near.find<far_note>()!!.text == "far");
+        }
+        test "a function without any" { expect_true(shape().function("bare")!!.annotations().size() == 0); }
+    }
+
+    tests "generic_classes" {
+        test "every instance has the class's" {
+            expect_true(reflect.of<box<string> >().has<plain>() && reflect.of<box<user> >().has<plain>()
+                        && reflect.of<box<user> >().find<far_note>()!!.text == "box");
+        }
+        test "and its fields'" {
+            expect_true(reflect.of<box<string> >().field("held")!!.has<ignore>() && reflect.of<box<user> >().field("held")!!.has<ignore>()
+                        && reflect.of<box<string> >().field("amount")!!.find<json>()!!.name == "amount");
+        }
+        test "and its functions'" { expect(reflect.of<box<string> >().function("take")!!.find<route>()!!.path).should_be("/take"); }
+        test "one put on an instance stays on that instance" {
+            reflect.of<box<string> >().field("held")!!.annotate(new json("only here", false));
+            expect_true(reflect.of<box<string> >().field("held")!!.has<json>() && !reflect.of<box<user> >().field("held")!!.has<json>());
+            reflect.of<box<string> >().field("held")!!.remove<json>();
+        }
+    }
+
+    tests "changing" {
+        test "annotate, then has and find" {
+            a := reflect.of<playground>().field("a")!!;
+            a.annotate(new json("made", true));
+            expect_true(a.has<json>() && a.find<json>()!!.name == "made" && a.find<json>()!!.optional);
+            a.remove<json>();
+        }
+        test "a new one is seen through another field_info" {
+            reflect.of<playground>().field("a")!!.annotate(new ignore());
+            expect_true(reflect.of<playground>().field("a")!!.has<ignore>());
+            reflect.of<playground>().field("a")!!.remove<ignore>();
+        }
+        test "remove: true, then false" {
+            a := reflect.of<playground>().field("a")!!;
+            a.annotate(new ignore());
+            expect_true(a.remove<ignore>() && !a.remove<ignore>() && !a.has<ignore>());
+        }
+        test "remove of one written in the source" {
+            second := field_of("second");
+            expect_true(second.remove<plain>() && !second.has<plain>() && field_of("first").has<plain>());
+            second.annotate(new plain());
+        }
+        test "remove leaves the others, in order" {
+            a := reflect.of<playground>().field("a")!!;
+            a.annotate(new ignore()); a.annotate(new json("j", false)); a.annotate(new plain());
+            a.remove<json>();
+            expect(names_of(a.annotations())).should_be("ignore plain ");
+            a.remove<ignore>(); a.remove<plain>();
+        }
+        test "the same annotation twice is refused" {
+            a := reflect.of<playground>().field("a")!!;
+            a.annotate(new ignore());
+            said := refused { reflect.of<playground>().field("a")!!.annotate(new ignore()); };
+            a.remove<ignore>();
+            expect(said).should_be("the field `suite.library.annotations#playground.a` already has the annotation `suite.library.annotations#ignore`: remove it first to put another one on");
+        }
+        test "one written in the source is there already" {
+            expect(refused { field_of("name").annotate(new json("again", false)); })
+                .should_be("the field `suite.library.annotations#user.name` already has the annotation `suite.library.annotations#json`: remove it first to put another one on");
+        }
+        test "where it does not go is refused" {
+            expect(refused { reflect.of<playground>().field("a")!!.annotate(new table("t")); })
+                .should_be("the annotation `suite.library.annotations#table` does not go on a field: it cannot be put on the field `suite.library.annotations#playground.a`");
+        }
+        test "a class, a function" {
+            reflect.of<playground>().annotate(new table("made"));
+            work := reflect.of<playground>().function("work")!!;
+            work.annotate(new route("/work", "PUT", 9));
+            expect_true(reflect.of<playground>().find<table>()!!.name == "made" && work.find<route>()!!.weight == 9
+                        && reflect.of<playground>().function("work")!!.find<route>()!!.method == "PUT");
+            reflect.of<playground>().remove<table>(); work.remove<route>();
+        }
+        test "a private field takes one without open()" {
+            hidden := reflect.of<playground>().field("hidden")!!;
+            hidden.annotate(new ignore());
+            expect_true(hidden.has<ignore>() && !hidden.is_open());
+            hidden.remove<ignore>();
+        }
+        test "a static field" {
+            shared := reflect.of<playground>().field("shared")!!;
+            shared.annotate(new json("s", false));
+            expect_true(shared.find<json>()!!.name == "s" && !reflect.of<playground>().field("a")!!.has<json>());
+            shared.remove<json>();
+        }
+        test "an annotation takes no annotations" {
+            expect(refused { reflect.of<json>().annotate(new plain()); })
+                .should_be("the class `suite.library.annotations#json` is part of an annotation: an annotation takes no annotations");
+        }
+        test "nor does a field of one, nor the class they all extend" {
+            said := refused { reflect.of<json>().field("name")!!.annotate(new plain()); };
+            other := refused { reflect.of<annotation>().annotate(new plain()); };
+            expect_true(said == "the field `suite.library.annotations#json.name` is part of an annotation: an annotation takes no annotations"
+                        && other == "the class `std.reflect#annotation` is part of an annotation: an annotation takes no annotations");
+        }
+    }
+
+    tests "objects" {
+        test "made by hand" { made := new json("n", true); expect_true(made.name == "n" && made.optional && made is annotation); }
+        test "goes_on" {
+            expect_true(new ignore().goes_on(annotation.on_field) && !new ignore().goes_on(annotation.on_class)
+                        && new plain().goes_on(annotation.on_class) && new plain().goes_on(annotation.on_function));
+        }
+        test "its values are const: reflection does not write them" {
+            made := new json("n", true);
+            said := "nothing was refused";
+            try { reflect.of<json>().field("name")!!.open().write(made, new string("changed")); }
+            catch(no: reflect_exception) { said = no.get_message(); }
+            expect_true(said == "`suite.library.annotations#json.name` is a const: it is not written" && made.name == "n");
+        }
+        test "the same object every time it is read" { expect_true(field_of("name").find<json>() == field_of("name").find<json>()); }
+    }
+
+    tests "functions_of_no_class" {
+        test "one of a module is in the program with its annotation" { expect_true(global_function() == 1); }
+        test "a generic function compiles with one" { expect_true(generic_function<_int64>(4) == 4); }
+    }
+}

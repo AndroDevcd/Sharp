@@ -1,0 +1,188 @@
+mod std.reflect;
+
+import ( std.io )
+
+/**
+ * ANNOTATIONS: a name with a few values, put on a class, a field or a function
+ *
+ *      annotation ignore on field
+ *      annotation json(name: string = "", optional: bool = false)
+ *
+ *      class user {
+ *          @json("user_name")      name : string = "";
+ *          @ignore                 session : string = "";
+ *      }
+ *
+ * An annotation does nothing by itself. The program reads it back:
+ *
+ *      foreach(field in reflect.of<user>().fields()) {
+ *          if(field.has<ignore>()) { continue; }
+ *          key := field.name;
+ *          with(field.find<json>()) as how { if(how.name != "") { key = how.name; } }
+ *      }
+ *
+ * and may put one on, or take one off, while it runs:
+ *
+ *      session := reflect.of<user>().field("session")!!;
+ *      session.annotate(new json("sess", true));       // every value is written here: defaults are for `@json`
+ *      session.remove<ignore>()                        // true: there was one
+ *
+ * The same five functions are on class_info, field_info and function_info:
+ *
+ *      has<t>()            is there one of the annotation t
+ *      find<t>()           that one, or null   (`get` is a word of the language)
+ *      annotations()       all of them
+ *      annotate(note)      put one on; an illegal_state_exception when one of its
+ *                          kind is there already, when the annotation does not go
+ *                          on this kind of declaration (`on field`), and for an
+ *                          annotation's own class
+ *      remove<t>()         take the one of t off; false when there was none
+ *
+ * Reading and adding work on private members as on public ones: an annotation
+ * says something ABOUT a member, it is not the member's value (which stays
+ * behind open()).
+ *
+ * This class is what every `annotation` declaration extends; the compiler
+ * writes that class (compiler backend/annotations). It is not made by hand
+ * and nothing else may extend it. An annotation's values are `const`: they
+ * are what was written, for as long as the program runs.
+ *
+ * WHERE THEY ARE KEPT. In the VM: one list for every class, field and
+ * function (runtime/interrupts/annotations.cpp). The ones written in the
+ * source are put there when the program starts, before `main`
+ * (platform.annotation_init, which the compiler fills in). An annotation on
+ * something the program never uses is left out with it.
+ *
+ *      Java comparison: java.lang.annotation.Annotation and
+ *      AnnotatedElement.getAnnotation / isAnnotationPresent - without
+ *      @Retention and @Target (an `on` in the declaration), and with objects
+ *      of ordinary classes where Java has proxies.
+ */
+class annotation {
+    /** where an annotation may go: what `on class, field` adds up */
+    static const on_class : _int64 = 1;
+    static const on_field : _int64 = 2;
+    static const on_function : _int64 = 4;
+
+    private _placed_on : _int64;
+
+    /** @param places  the places of the declaration's `on`, added up; 0 for everywhere */
+    protected annotation(places: _int64) {
+        _placed_on = places;
+    }
+
+    /** may this annotation be put on a class (on_class), a field (on_field), a function (on_function)? */
+    def goes_on(place: _int64) : bool {
+        return _placed_on == 0 || (_placed_on & place) != 0;
+    }
+}
+
+/** what the lists are locked with while one is changed */
+class annotation_guard { }
+
+/**
+ * The lists themselves, for class_info, field_info and function_info (and for
+ * the start-up code the compiler writes). A list is named the way the VM
+ * names it: kind 1 and a class, kind 2 with a class and a field's place in
+ * it, kind 4 and a function.
+ */
+class annotation_lists {
+    private static guard : annotation_guard = new annotation_guard();
+
+    /**
+     * Put an annotation on, unchecked: what the program's start-up code calls
+     * for every annotation written in the source (the compiler checked them).
+     */
+    static def put(kind: _int64, a: _int64, b: _int64, note: object) {
+        had : object[]? = reflect_vm.notes(kind, a, b);
+        count : _int64 = sizeof(had);
+        grown := new object[count + 1];
+        for(i : _int64 = 0; i < count; i++) { grown[i] = had!![i]; }
+        grown[count] = note;
+        reflect_vm.note(kind, a, b, grown);
+    }
+
+    /** the one of the annotation t, or null */
+    static def find<t>(kind: _int64, a: _int64, b: _int64) : t? {
+        had : object[]? = reflect_vm.notes(kind, a, b);
+        count : _int64 = sizeof(had);
+        for(i : _int64 = 0; i < count; i++) {
+            note : object = had!![i];
+            if(note is t) { return note as t; }
+        }
+        return null;
+    }
+
+    /** all of them, in the order they were put on */
+    static def all(kind: _int64, a: _int64, b: _int64) : list<annotation> {
+        found := new list<annotation>();
+        had : object[]? = reflect_vm.notes(kind, a, b);
+        count : _int64 = sizeof(had);
+        for(i : _int64 = 0; i < count; i++) { found.add(had!![i] as annotation); }
+        return found;
+    }
+
+    /**
+     * Put one on, checked.
+     *
+     * @param owner_id  the class the annotated thing is, or is part of (-1: a function of no class)
+     * @param what      "the field `app#user.name`": for the messages
+     */
+    static def add(kind: _int64, a: _int64, b: _int64, note: annotation, owner_id: _int64, what: string) {
+        note_class : _int64 = reflect_vm.class_of(note)[1];
+        note_name : string = reflect_vm.text(1, note_class, 0);
+        // (the class every annotation extends is the one above the annotation's own: it has no number of its own to ask for)
+        base_class : _int64 = reflect_vm.facts(1, note_class, 0)[0];
+        for(above : _int64 = owner_id; above >= 0; above = reflect_vm.facts(1, above, 0)[0]) {
+            if(above == base_class) {
+                throw new illegal_state_exception(what + " is part of an annotation: an annotation takes no annotations");
+            }
+        }
+        if(!note.goes_on(kind)) {
+            throw new illegal_state_exception("the annotation `" + note_name + "` does not go on " + place_name(kind)
+                                              + ": it cannot be put on " + what);
+        }
+
+        lock(guard) {
+            had : object[]? = reflect_vm.notes(kind, a, b);
+            count : _int64 = sizeof(had);
+            for(i : _int64 = 0; i < count; i++) {
+                if(reflect_vm.class_of(had!![i])[1] == note_class) {
+                    throw new illegal_state_exception(what + " already has the annotation `" + note_name
+                                                      + "`: remove it first to put another one on");
+                }
+            }
+            put(kind, a, b, note);
+        }
+    }
+
+    /** take the one of t off; false when there was none */
+    static def take<t>(kind: _int64, a: _int64, b: _int64) : bool {
+        lock(guard) {
+            had : object[]? = reflect_vm.notes(kind, a, b);
+            count : _int64 = sizeof(had);
+            for(i : _int64 = 0; i < count; i++) {
+                note : object = had!![i];
+                if(!(note is t)) { continue; }
+                if(count == 1) {
+                    reflect_vm.note(kind, a, b, null);
+                    return true;
+                }
+                left := new object[count - 1];
+                at : _int64 = 0;
+                for(j : _int64 = 0; j < count; j++) {
+                    if(j != i) { left[at++] = had!![j]; }
+                }
+                reflect_vm.note(kind, a, b, left);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static def place_name(kind: _int64) : string {
+        if(kind == annotation.on_class) { return "a class"; }
+        if(kind == annotation.on_field) { return "a field"; }
+        return "a function";
+    }
+}

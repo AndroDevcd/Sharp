@@ -1,0 +1,24 @@
+// expect: E0123 E0123 E0124 E0124 E0125
+// says: an annotation goes on a class, a field of a class or a function
+// says: not on a local variable or a statement
+// says: an annotation is declared at the top of a file, not inside a class
+// says: an annotation is declared at the top of a file, not inside a function
+// says: not allowed in front of `annotation`
+//
+mod tests.fail;
+
+annotation note
+
+@note
+import ( std.io )
+
+def f() {
+    @note x := 1;
+    annotation inner
+}
+
+class c {
+    annotation nested(text: string)
+}
+
+private annotation hidden

@@ -97,6 +97,12 @@ def operation_with_left(context: analysis_context, node: _int64, left_value: bou
     }
     is_equality : _int64 = operation == P_EQEQ || operation == P_NOTEQ;
 
+    // "a" + "b", and x + "a" + "b": texts written out side by side are one text (joined_texts below)
+    if(operation == P_PLUS && right.literal == LIT_TEXT) {
+        joined := joined_texts(context, node, left, right);
+        if(joined != null) { return joined!!; }
+    }
+
     if(left.literal == LIT_TEXT) {
         if(operation != P_PLUS && is_equality == 0) {
             help := "";
@@ -153,6 +159,49 @@ def operation_with_left(context: analysis_context, node: _int64, left_value: bou
     if(type.is_array == 1) { report_operator_on_array(context, node, left); }
     else { report_operator_on_object(context, node, left); }
     return new bound_error(context.unit, node, error_type);
+}
+
+/**
+ * TEXTS WRITTEN SIDE BY SIDE ARE JOINED BY THE COMPILER
+ *
+ *      "the radio does not answer: " + "check its wiring"      one text in the executable, no call
+ *      "a" + "b" + name + "c" + "d"                            "ab" + name + "cd": two joins, not four
+ *
+ * Joining two texts that are both written out is work with one answer, known
+ * here; left for the program it is a call of `string.operator+` and a new
+ * string every time the line runs. Two forms, with `right` a text literal:
+ *
+ *   - `left` is a text literal too: the result IS the literal of both (a text
+ *     literal like any other, so the next `+ "more"` joins again);
+ *   - `left` is `x + "text"` on a string - a chain is read from the left, so
+ *     in `x + "c" + "d"` the two literals are not side by side in the tree.
+ *     Joining texts gives the same whichever pair is joined first, so it
+ *     becomes `x + "cd"`.
+ *
+ * Only texts in quotes: `name + 1 + 2` stays as written (it is "name12", not
+ * "name3"). A text with `${...}` in it is not a literal and is left alone.
+ *
+ * @return the joined expression, or null when neither form is there
+ */
+def joined_texts(context: analysis_context, node: _int64, left: bound_expression, right: bound_expression) : bound_expression? {
+    if(right.constant == null || right.constant!!.text == null) { return null; }
+    last : string = right.constant!!.text!!;
+
+    if(left.literal == LIT_TEXT && left.constant != null && left.constant!!.text != null) {
+        return text_literal(context, node, left.constant!!.text!! + last);
+    }
+
+    if(left.kind != BX_CALL) { return null; }
+    inner := left as bound_call;
+    if(inner.written_as != AS_OPERATOR || inner.on == null || inner.arguments == null || inner.arguments!!.size() != 1) { return null; }
+    if(inner.function.name != "operator+" || inner.function.owner == null) { return null; }
+    if(inner.function.owner!!.written.full_name() != "std#string") { return null; }
+    before : bound_expression = inner.arguments!!.at(0);
+    while(before.kind == BX_CONVERSION) { before = (before as bound_conversion).operand; }
+    if(before.literal != LIT_TEXT || before.constant == null || before.constant!!.text == null) { return null; }
+
+    both := text_literal(context, node, before.constant!!.text!! + last);
+    return call_operator(context, node, inner.on!!, "operator+", one_argument(both));
 }
 
 /** the left side is an object of a class */

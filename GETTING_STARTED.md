@@ -14,7 +14,8 @@ From nothing to a running program, a passing test and a window.
 10. [Your first window](#10-your-first-window)
 11. [Your first 3D scene](#11-your-first-3d-scene)
 12. [Calling a C library](#12-calling-a-c-library)
-13. [Where to go next](#13-where-to-go-next)
+13. [Annotations](#13-annotations)
+14. [Where to go next](#14-where-to-go-next)
 
 ## 1. Install
 
@@ -954,7 +955,90 @@ sorted by C: 3 7 19 42
 
 [`compiler/doc/extern.md`](compiler/doc/extern.md) has all of it.
 
-## 13. Where to go next
+## 13. Annotations
+
+An annotation is a name with a few values that you put in front of a class, a field or a
+function. It does nothing by itself: code reads it back and decides what it means - which
+fields to leave out of a file, what a field is called there, which functions answer a request.
+
+```
+mod app;
+
+import ( std.io, std.reflect )
+
+annotation ignore on field
+annotation json(name: string = "", optional: bool = false) on field
+
+class user {
+    @json("user_name")
+    name : string = "ann";
+
+    @json(optional: true)
+    nickname : string = "";
+
+    @ignore
+    session : string = "s-1";
+
+    @deprecated("use the field `name`")
+    def display_name() : string { return name; }
+}
+
+def main() {
+    someone := new user();
+    shape := reflect.of<user>();
+
+    // read them back: what to call each field, and what to leave out
+    foreach(field in shape.fields()) {
+        if(field.has<ignore>()) { continue; }
+        key := field.name;
+        with(field.find<json>()) as how {
+            if(how.name != "") { key = how.name; }
+            if(how.optional) { key = key + " (optional)"; }
+        }
+        println(key + " = \"" + field.text(someone) + "\"");
+    }
+
+    // change them while the program runs
+    session := shape.field("session")!!;
+    session.remove<ignore>();
+    session.annotate(new json("sid", false));
+    println("session is now written as " + session.find<json>()?.name);
+
+    println(someone.display_name());
+}
+```
+
+```
+warning[W1050]: `user.display_name` is deprecated: use the field `name`
+```
+
+```
+user_name = "ann"
+nickname (optional) = ""
+session is now written as sid
+ann
+```
+
+What that used:
+
+| | |
+|---|---|
+| `annotation json(name: string = "", optional: bool = false) on field` | declares one, at the top of a file: its values with their defaults, and where it may go (`class`, `field`, `function`; without `on`: everywhere) |
+| `@json("user_name")` | puts one on what follows. The values are constants: text, numbers, `true` / `false`, a value of an enum |
+| `@json(optional: true)` | values by name instead of by position - the way to leave out one that has a default. All by name or all by position, not mixed |
+| `@module#name` | when two modules have an annotation of the same name |
+| `field.has<ignore>()`, `field.find<json>()` | is it there; the annotation itself, or null. Its values are fields: `how.name`. The same on a class (`reflect.of<user>()`) and a function |
+| `annotate(new json("sid", false))`, `remove<ignore>()` | put one on, take one off, while the program runs. Here every value is written: defaults are for `@json` |
+| `@deprecated("...")`, `@suppress("W1036")`, `@keep` | the three the compiler itself acts on: a warning wherever it is used; no such warning inside; kept in the program although nothing uses it |
+
+Putting the same annotation on twice, or one where its `on` does not allow it, is a compile
+error with `@`, and an `illegal_state_exception` with `annotate`.
+
+One thing to know: a program holds only what it uses, and an annotation is not a use. A
+function that nothing calls - one that is only ever found by its `@route` - is left out, and
+the compiler says so. `@keep` in front of it keeps it.
+
+## 14. Where to go next
 
 - The [README](README.md) shows what sets Sharp apart: dependency injection in the
   language, mocks the compiler writes, tests without the outside world, code coverage,

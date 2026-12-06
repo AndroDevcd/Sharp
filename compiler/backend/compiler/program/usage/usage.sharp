@@ -81,6 +81,23 @@ def record_usage(session: analysis_session, analysed: analysed_program) {
             collect_for_enum_value(declared.enum_values.at(j), collector, stamp);
         }
     }
+    // platform.annotation_init has no code in the source: the generator fills it with one object per
+    // `@name(...)` of the program (finalizer/generation/setup/annotation_parts.sharp). What those
+    // objects use - the annotations' classes and constructors, the enum values among their values,
+    // the library function that takes them - is what it uses.
+    made_objects : list<annotation_use> = session.prog.annotation_uses_made;
+    if(analysed.annotation_init != null && made_objects.size() > 0) {
+        stamp++;
+        collector.start(stamp);
+        for(i : _int64 = 0; i < made_objects.size(); i++) {
+            if(made_objects.at(i).made != null) { collect_in_expression(made_objects.at(i).made!!, collector); }
+        }
+        collector.note(session.prog.annotation_put);
+        // (kept beside the function, not as its `uses`: in a build that leaves the library's bodies
+        //  for later the function's own - empty - uses are collected again when it is kept)
+        analysed.annotation_needs = collector.uses;
+        for(i : _int64 = 0; i < collector.uses.size(); i++) { mark_used(collector.uses.at(i)); }
+    }
     analysed.usage_stamp = stamp;
     // The VM calls the start-up function and `main` itself: they are used although no code names them
     // (a `private def main()` is not an unused private function, W1035).

@@ -1,0 +1,58 @@
+mod tests.pass;
+
+// annotations: declared at the top of a file, used in front of a class, a field or a function
+
+annotation plain
+annotation since(version: string)
+annotation json(name: string = "", optional: bool = false)
+annotation ignore on field
+annotation table(name: string) on class
+annotation route(path: string, method: string = "GET", weight: _int64 = 0 - 1) on function
+annotation both(ratio: decimal = 1.5) on class, function;
+annotation everywhere on field, class, function
+
+enum level { low, high }
+annotation graded(at: level = level.low)
+
+@table("users")
+@since("0.7.0")
+class user {
+    @json("user_name")
+    name : string = "";
+
+    @json(optional: true) @ignore
+    nickname : string = "";
+
+    @json(name: "n", optional: false)
+    private static count : _int64 = 0;
+
+    @plain
+    age : _int64 = 0;
+
+    @graded(level.high)
+    @route("/users", "POST")
+    static def create(body: string) : user { return new user(); }
+
+    @route(path: "/users")
+    private def find() : user? { return null; }
+}
+
+@tests.pass#both(2.5)
+@plain
+def helper() { }
+
+@plain interface readable { }
+@plain enum colour { red }
+
+// the two words stay names everywhere else
+def names() {
+    annotation := 1;
+    on := annotation + 1;
+    annotation = on;
+}
+
+class holder {
+    annotation : _int64 = 0;
+    on : _int64 = 0;
+    def annotation_of() : _int64 { return annotation + on; }
+}

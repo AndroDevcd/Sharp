@@ -13,7 +13,7 @@ void error(string message);
 
 #define progname "sharp"
 #define rev "r19"
-#define progvers "4.0.22" rev
+#define progvers "4.0.23" rev
 
 struct options {
     bool debugMode = true;

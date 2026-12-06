@@ -93,6 +93,27 @@ class function_info {
         return !guarded;
     }
 
+    // ------------------------------------------------------------------ annotations (annotation.sharp)
+
+    /** is there an annotation t on it? */
+    def has<t>() : bool { return annotation_lists.find<t>(annotation.on_function, id, 0) != null; }
+
+    /** its annotation t, or null */
+    def find<t>() : t? { return annotation_lists.find<t>(annotation.on_function, id, 0); }
+
+    /** all its annotations, in the order they were put on */
+    def annotations() : list<annotation> { return annotation_lists.all(annotation.on_function, id, 0); }
+
+    /**
+     * Put an annotation on it.
+     * @throws illegal_state_exception  it has one of that annotation already, the annotation does not
+     *         go here (its `on`), or this is part of an annotation
+     */
+    def annotate(note: annotation) { annotation_lists.add(annotation.on_function, id, 0, note, owner_id, "the function `" + full_name + "`"); }
+
+    /** take its annotation t off; false when it had none */
+    def remove<t>() : bool { return annotation_lists.take<t>(annotation.on_function, id, 0); }
+
     /** the class the function is written in; null for a function of a module */
     def owner() : class_info? {
         if(owner_id < 0) { return null; }

@@ -1,0 +1,60 @@
+mod backend.finalizer;
+
+import (
+    std.io,
+    frontend.diagnostics,
+    backend.types.declarations,
+    backend.types.program
+)
+
+/**
+ * W1049: A FUNCTION WITH AN ANNOTATION THAT IS NOT IN THE PROGRAM
+ *
+ *      @route("/users")
+ *      def all_users() : string { ... }       nothing calls it: it is left out of the
+ *                                             executable, and its annotation with it
+ *
+ * An executable holds what the program uses (layout/kept.sharp). A function
+ * that is only ever found THROUGH its annotation - a server looking for every
+ * `@route` - is called by nothing in the text of the program, so it is
+ * dropped, and at run time the annotation is simply not there. That is easy
+ * to trip over and hard to see, so it is said: once per such function of the
+ * program's own code, after the layout decided what stays.
+ *
+ * Not said for a class or a field (an unused class has nothing to find; the
+ * fields of a class read by reflection are kept by `reflects<t>()`), for a
+ * generic function or a function of a generic class (their instances are
+ * what is kept), and for the annotations the compiler itself acts on
+ * (`@deprecated` and the like say nothing to the running program).
+ */
+def warn_annotated_functions_left_out(analysed: analysed_program, warnings: list<diagnostic>) {
+    prog : sharp_program = analysed.prog;
+    if(prog.annotation_uses_made.size() == 0) { return; }
+    functions : list<sharp_function> = analysed.functions;
+    for(i : _int64 = 0; i < functions.size(); i++) {
+        function := functions.at(i);
+        if(function.kept == 1 || function.kind != D_FUNCTION || function.is_lambda == 1) { continue; }
+        if(function.is_generic() || function.origin != null || function.blueprint != null) { continue; }
+        if(function.owner != null && function.owner!!.is_open()) { continue; }
+        if(function.unit.written_by_compiler == 1) { continue; }
+        uses := annotations_of(prog, function, USE_ON_FUNCTION);
+        if(uses == null) { continue; }
+
+        names := new string_builder("");
+        for(j : _int64 = 0; j < uses!!.size(); j++) {
+            use := uses!!.at(j);
+            if(use.made == null || use.declaration.class_of.module.name == "std") { continue; }
+            if(sizeof(names.build().data) > 0) { names.append(", "); }
+            names.append("`@" + use.declaration.name + "`");
+        }
+        if(sizeof(names.build().data) == 0) { continue; }
+
+        d := error_at_node("W1049", "`" + function.name + "` is not in the program, and neither is its annotation " + names.build(),
+                           function.unit, function.node);
+        d.as_warning();
+        d.with_label("nothing in the program calls this function");
+        d.with_note("an executable holds only what the program uses; an annotation does not count as a use");
+        d.with_help("put `@keep` in front of it, name its class in `reflect.of<...>()`, or build with `-eager` (which keeps everything)");
+        warnings.add(d);
+    }
+}

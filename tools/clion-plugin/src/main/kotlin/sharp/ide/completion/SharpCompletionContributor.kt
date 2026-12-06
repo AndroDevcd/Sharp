@@ -67,6 +67,15 @@ class SharpCompletionProvider : CompletionProvider<CompletionParameters>() {
                 }
             }
             val view = file?.let { FileViews.forFile(project, it, text) }
+            // after `@` in front of a declaration, and where a value of `@name( ... )` starts: the annotations
+            // of the program and the names of their values (AnnotationCompletion), and nothing else
+            val annotations = AnnotationCompletion.at(view?.index, text, caret)
+            if (annotations != null) {
+                val matching = result.withPrefixMatcher(annotations.prefix)
+                for (offer in annotations.offers) matching.addElement(annotationElementFor(offer))
+                result.stopHere()
+                return
+            }
             val answer = CompletionEngine.complete(view, text, caret)
             if (answer.candidates.isEmpty()) return
             val matching = result.withPrefixMatcher(answer.prefix)
@@ -107,6 +116,16 @@ class SharpCompletionProvider : CompletionProvider<CompletionParameters>() {
             CandidateKind.TYPE_PARAMETER -> AllIcons.Nodes.Parameter
             CandidateKind.KEYWORD -> null
             CandidateKind.TEST_GROUP -> AllIcons.RunConfigurations.TestState.Run_run
+        }
+
+        /** An annotation after `@`, or the name of one of its values: what it is on the left, its module or annotation on the right. */
+        fun annotationElementFor(offer: AnnotationCompletion.Offer): LookupElement {
+            val builder = LookupElementBuilder.create(offer.writes)
+                .withPresentableText(offer.shown)
+                .withIcon(AllIcons.Nodes.Annotationtype)
+                .withTailText(offer.tail, true)
+                .withTypeText(offer.type, true)
+            return PrioritizedLookupElement.withPriority(builder, 60.0)
         }
 
         /**
