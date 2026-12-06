@@ -135,7 +135,8 @@ const int DECIMAL_HOME_COUNT = 10;
 //  stack, and rsp stays a multiple of 16 at our calls. Every slot more costs recursion depth.)
 const int FRAME_SCRATCH = 0;        // a value kept across a helper call (opcode/allocation.cpp) ...
 const int FRAME_CALLEE = 0;         // ... or the function a virtual or function-value call found, while it runs: never both at once
-const int FRAME_DIRECT = 8;         // 1: entered by a direct call - the caller puts its own state back (opcode/direct_calls.cpp)
+const int FRAME_INDEX = 8;          // [LAZY-STATE] this call's place in the list of callers: what task->callFramePtr is while
+                                    // the function runs (the record of ITS caller; -1 for a fiber's first function)
 const int FRAME_FP_BELOW_SP = 16;   // how far our fp is below sp, while a function we called directly runs
 const int FRAME_SIZE = 24;
 
@@ -148,7 +149,7 @@ enum emit_result {
 
 /** rare code that is placed after the function (sections/slow_paths.cpp) */
 enum slow_kind { slow_grow, slow_null, slow_bounds, slow_safepoint, slow_call, slow_virtual_call, slow_found_call,
-                 slow_function_value_call, slow_barrier };
+                 slow_function_value_call, slow_barrier, slow_after_call };
 
 struct slow_path_request {
     slow_kind kind;
@@ -236,6 +237,7 @@ private:
     void function_value_call(Int argumentCount);
     void call_function_in_rax(Int instructionWords, const asmjit::Label &slowCall, const asmjit::Label &afterCall);
     void direct_return();
+    void return_to_cpp();               // the rest of a RET when C++ is the caller (the C++ door, sections/entry.cpp)
     emit_result emit_console();
     emit_result emit_slot_forms();      // opcode/slot_forms.cpp
     void slot_jump_integers(int how, Int left, Int right, bool when, const asmjit::Label &to);
@@ -303,7 +305,8 @@ private:
     asmjit::x86::Xmm vm_register_decimal(Int vmRegister, const asmjit::x86::Xmm &scratch);  // the decimal, in scratch
     void store_vm_register_decimal(Int vmRegister, const asmjit::x86::Xmm &from);   // regs[n].d = from
     void save_vm_registers();                                                       // the homes of the VM registers -> the array
-    void enter_memory_mode();                                                       // register mode -> memory mode: the slot homes AND the VM registers
+    void enter_memory_mode();                                                       // register mode -> memory mode: the slot homes, the VM registers AND the frame state
+    void save_frame_state(bool withCallDepth = true);                               // [LAZY-STATE] task->current / rom / fp / sp (and callFramePtr / calls) = this function's
     void load_vm_registers();                                                     // memory mode -> register mode (and the slot homes)
     void load_vm_registers_only();                                                // ... when the frame is no longer ours (leaving)
 
@@ -323,6 +326,7 @@ private:
     bool homesOwnSlots = true;
     static bool homes_may_own_slots();
     void load_slot_homes();                 // every home = its slot (after C++ ran, or with a new fp)
+    void load_parameter_homes();            // ... only the homes of parameters (a call just made: nothing else has a value yet)
     void sync_slot_home(Int slot);          // one home = its slot (after a write that went to memory only)
     void flush_slot_homes();                // every slot = its home (before anything else reads the frame)
     void flush_slot_home(Int slot);         // one slot = its home (before an instruction reads or changes the slot in memory)
@@ -364,7 +368,7 @@ private:
     void load_decimal_constant(double value);
     bool jump_to_instruction(Int target);       // jmp to an instruction (loop safe point when backwards)
     bool before_conditional_jump(Int target);   // the safe point of a jump backwards, BEFORE its comparison; false: no such instruction
-    void jump_to_computed_instruction();             // goto the instruction whose pc is in rax
+    void jump_to_computed_instruction();             // goto the instruction whose pc is in the adx register
     void check_after_runtime_call(bool continuesHere);     // after jit_rt_call & co (memory mode)
 
     // ---- arithmetic on VM registers ----

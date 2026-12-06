@@ -226,10 +226,59 @@ void X64Generator::save_vm_registers() {
         a.mov(vm_register_in_memory(HOME_VM_REGISTER[i]), HOME_CPU_REGISTER[i]);
 }
 
-/** [HOMES-OWN] register mode -> memory mode from instruction code: the frame (the homes written back) and the register array made right for C++ */
+/**
+ * [HOMES-OWN] [LAZY-STATE] register mode -> memory mode from instruction code: the frame (the homes
+ * written back), the register array and the fiber's idea of what runs made right for C++
+ */
 void X64Generator::enter_memory_mode() {
     flush_slot_homes();
     save_vm_registers();
+    save_frame_state();
+}
+
+// ---------------------------------------------------------------------------------
+// WHAT RUNS, IN REGISTERS ONLY: the lazy frame state (tag [LAZY-STATE])
+//
+// The fiber says which function runs and where its frame is: task->current, task->rom, task->fp,
+// task->sp (and task->pc), and how deep the call is: task->callFramePtr, task->calls. The
+// interpreter keeps them right after every instruction. A direct call (opcode/direct_calls.cpp)
+// used to write all of them on the way in and again on the way back - a dozen stores a call that
+// nobody read, since machine code has fp and sp in registers and knows its own function; and the
+// two counters, added to in memory by every call and taken from by every return, made each call
+// wait for the one before it.
+//
+// So, like the slot homes: WHILE MACHINE CODE RUNS IN REGISTER MODE THE FIBER'S current / rom /
+// fp / sp / pc / callFramePtr / calls ARE BEHIND, and they are written the moment anything else
+// can look - enter_memory_mode(), the one way from an instruction to C++, to a memory mode
+// section, to a slow path. task->pc is set next to it by whoever knows the instruction
+// (set_current_instruction).
+//
+// How deep the call is, is kept in the machine frame (FRAME_INDEX): the caller hands it over in
+// rcx at a direct call (its own + 1), the C++ door takes it from the fiber. task->calls is always
+// callFramePtr + 2 while a function runs (the first function of a fiber has no record: -1 and 1).
+//
+// What stays right at every moment is the list of callers itself: the frame record a call writes
+// (task->frames) - so C++ that pops a frame, a stack trace, an exception going up and a fiber
+// continued later find every caller as before.
+//
+// (Keeps every register: rax and rcx carry values into some slow paths and into the computed jump.
+//  withCallDepth = false: where there is no machine frame of the body - the C++ door.)
+// ---------------------------------------------------------------------------------
+void X64Generator::save_frame_state(bool withCallDepth) {
+    a.push(rax);
+    a.mov(rax, (uint64_t)function);
+    a.mov(fiber_field(offsetof(fiber, current)), rax);
+    a.mov(rax, (uint64_t)code);
+    a.mov(fiber_field(offsetof(fiber, rom)), rax);
+    if(withCallDepth) {
+        a.mov(rax, x86::qword_ptr(x86::rsp, FRAME_INDEX + 8));     // (+ 8: the push above)
+        a.mov(fiber_field(offsetof(fiber, callFramePtr)), rax);
+        a.add(rax, 2);
+        a.mov(fiber_field(offsetof(fiber, calls)), rax);
+    }
+    a.pop(rax);
+    a.mov(fiber_field(offsetof(fiber, fp)), FP);
+    a.mov(fiber_field(offsetof(fiber, sp)), SP);
 }
 
 void X64Generator::load_vm_registers() {
@@ -325,6 +374,19 @@ x86::Xmm X64Generator::decimal_home_register(int home) { return DECIMAL_HOME[hom
 void X64Generator::load_slot_homes() {
     for(int i = 0; i < wholeHomeCount; i++) a.mov(WHOLE_HOME[i], local_number(wholeHomes[i]));
     for(int i = 0; i < decimalHomeCount; i++) a.movsd(DECIMAL_HOME[i], local_number(decimalHomes[i]));
+}
+
+/**
+ * At the two doors of a fresh call: only the parameters have a value - they are the slots up to
+ * fpOffset, which the caller filled (fp = sp - fpOffset, prepare_method()). Every other slot of
+ * the new frame holds what an earlier call left there, and the function writes it before it reads
+ * it; its home is not loaded.
+ */
+void X64Generator::load_parameter_homes() {
+    for(int i = 0; i < wholeHomeCount; i++)
+        if(wholeHomes[i] <= function->fpOffset) a.mov(WHOLE_HOME[i], local_number(wholeHomes[i]));
+    for(int i = 0; i < decimalHomeCount; i++)
+        if(decimalHomes[i] <= function->fpOffset) a.movsd(DECIMAL_HOME[i], local_number(decimalHomes[i]));
 }
 
 void X64Generator::sync_slot_home(Int slot) {
@@ -909,8 +971,10 @@ bool X64Generator::before_conditional_jump(Int target) {
     return true;
 }
 
-/** goto the instruction whose pc is in rax (BRH / IFE / IFNE) */
+/** goto the instruction whose pc is in the adx register (BRH / IFE / IFNE) */
 void X64Generator::jump_to_computed_instruction() {
+    set_current_instruction(pc);                        // [LAZY-STATE] a pc that is no instruction declines: the interpreter takes this jump again
+    load_vm_register(rax, ADX);
     enter_memory_mode();                                // [HOMES-OWN] dispatch is a memory mode section (and loads the homes from memory)
     a.jmp(dispatch);
 }

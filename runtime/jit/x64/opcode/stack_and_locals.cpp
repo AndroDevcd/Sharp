@@ -77,9 +77,16 @@ emit_result X64Generator::emit_stack_and_locals() {
             a.mov(stack_number(), slot_in_register(single, rax));   // [HOMES-OWN] from the home: memory may be behind
             return emitted;
         case Opcode::IPOPL:     // (fp+a)->var = pop
+            // [HOMES-OWN] into the home (a result just returned: written to memory and read back, the
+            // read waits for the write)
+            if(homesOwnSlots && whole_home(single) >= 0) {
+                a.mov(whole_home_register(whole_home(single)), stack_number());
+                pop_stack_slot();
+                return emitted;
+            }
             a.mov(rax, stack_number());
             pop_stack_slot();
-            a.mov(local_number(single), rax); sync_slot_home(single);
+            store_slot(single, rax);
             return emitted;
         case Opcode::RETURNVAL: // fp->var = regs[a]
             a.mov(local_number(0), vm_register_value(single, rax)); sync_slot_home(0);

@@ -61,6 +61,12 @@ not know the language: what can be done now, or what behaves differently.
           fails the test and says what the call was.
     # Virtual machine
         * Holds the annotations of every class, field and function, for `std.reflect`.
+        * Calls between compiled functions are cheaper on x86-64 (4.0.24): a call no longer writes
+          the fiber's record of what runs (function, frame, call depth) on the way in and on the
+          way back - compiled code keeps it in registers and writes it only when the runtime is
+          about to look. A function that calls itself, or one compiled earlier, is called at its
+          address without asking whether it is compiled. Recursive fib(42): 2.71 s -> 1.59 s with
+          -O, 90 -> 61 machine instructions a call. (ARM is as before.)
     # CLion plugin (0.5.16)
         * Annotations: `annotation`, `on` and the name after `@` are coloured; hovering `@route`
           shows the annotation with its values and defaults, and Ctrl+click goes to its declaration;

@@ -51,14 +51,12 @@ emit_result X64Generator::emit_control_flow() {
             return emitted;
         }
         case Opcode::BRH:       // goto regs[ADX]
-            load_vm_register(rax, ADX);
             jump_to_computed_instruction();
             return emitted;
         case Opcode::IFE: {     // if(regs[CMT]) goto regs[ADX]
             Label skip = a.newLabel();
             a.emit(x86::Inst::kIdCmp, vm_register(CMT), Imm(0));
             a.je(skip);
-            load_vm_register(rax, ADX);
             jump_to_computed_instruction();
             a.bind(skip);
             return emitted;
@@ -67,7 +65,6 @@ emit_result X64Generator::emit_control_flow() {
             Label skip = a.newLabel();
             a.emit(x86::Inst::kIdCmp, vm_register(CMT), Imm(0));
             a.jne(skip);
-            load_vm_register(rax, ADX);
             jump_to_computed_instruction();
             a.bind(skip);
             return emitted;

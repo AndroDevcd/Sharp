@@ -12,6 +12,7 @@
 //          if(task->pc == task->rom and no signal is pending)
 //                                      VM registers -> their homes; call the direct door
 //          else                        call the resume door        (continue in the middle)
+//          the body's RET only took its frame off: the rest of return_method()   (return_to_cpp)
 //          homes -> the VM register array                          (C++ reads the array)
 //          restore, return what the body returned
 //
@@ -19,7 +20,8 @@
 //      What other compiled code calls (opcode/direct_calls.cpp). No arguments
 //      and nothing to load: thread, task, fp, sp, ptr and the VM registers are
 //      already in the CPU registers every compiled function agrees on. It is
-//      the first instruction of the function, two machine instructions in.
+//      the first instruction of the function, after the machine frame is made
+//      and the parameters' homes are loaded.
 //
 //      THE RESUME DOOR
 //      "Continue at task->pc": after a context switch, at an exception handler,
@@ -54,6 +56,7 @@ void X64Generator::emit_entry() {
     a.push(x86::rdi);
 #endif
     // 6 pushes + the return address = 56 bytes; 8 more make rsp a multiple of 16
+    // (those 8 bytes hold the call's place in the list of callers while the body runs: [LAZY-STATE])
     a.sub(x86::rsp, 8);
 
 #ifdef _WIN32
@@ -78,6 +81,8 @@ void X64Generator::emit_entry() {
     a.mov(x86::eax, JIT_CONTEXT_SWITCH);
     a.jne(wrapperExit);
     load_stack_registers();
+    a.mov(rax, fiber_field(offsetof(fiber, callFramePtr)));
+    a.mov(x86::qword_ptr(x86::rsp), rax);               // (kept for return_to_cpp: the fiber's own copy goes stale)
     a.call(resumeEntry);
     a.jmp(bodyReturned);
 
@@ -94,14 +99,22 @@ void X64Generator::emit_entry() {
     a.cmp(thread_signal(), 0);
     a.jne(inTheMiddle);
     load_vm_registers();                              // -> register mode
+    a.mov(rax, fiber_field(offsetof(fiber, callFramePtr)));
+    a.mov(x86::qword_ptr(x86::rsp), rax);
     a.call(doorEntry);
     a.jmp(bodyReturned);
 
     a.bind(inTheMiddle);                    // e.g. a hot loop taken over from the interpreter
+    a.mov(rax, fiber_field(offsetof(fiber, callFramePtr)));
+    a.mov(x86::qword_ptr(x86::rsp), rax);
     a.call(resumeEntry);
 
     a.bind(bodyReturned);
+#ifdef SHARP_JIT_DIRECT_CALLS
+    return_to_cpp();                                    // a RET only took the frame off: the rest, and the register array
+#else
     save_vm_registers();                                // C++ reads the register array (eax is not a home)
+#endif
 
     a.bind(wrapperExit);
     a.add(x86::rsp, 8);
@@ -120,22 +133,24 @@ void X64Generator::emit_entry() {
     // ---------------------------------------------------------------- the resume door
     a.bind(resumeEntry);
     a.sub(x86::rsp, FRAME_SIZE);
-    a.mov(machine_frame_slot(FRAME_DIRECT), 0);         // C++ is the caller: return the long way
+    a.mov(rax, fiber_field(offsetof(fiber, callFramePtr)));        // [LAZY-STATE] C++ is the caller: the fiber is right
+    a.mov(machine_frame_slot(FRAME_INDEX), rax);
     a.jmp(resumeCheck);
 
     // ---------------------------------------------------------------- the direct door, for the C++ door above
     a.bind(doorEntry);
     a.sub(x86::rsp, FRAME_SIZE);
-    a.mov(machine_frame_slot(FRAME_DIRECT), 0);
-    load_slot_homes();
+    a.mov(rax, fiber_field(offsetof(fiber, callFramePtr)));
+    a.mov(machine_frame_slot(FRAME_INDEX), rax);
+    load_slot_homes();                  // every home: pc 0 can be the top of a loop the interpreter hands over
     a.jmp(labels[0]);
 
     // ---------------------------------------------------------------- the direct door
     // (must stay last: the first instruction of the function follows)
     a.bind(directEntry);
     a.sub(x86::rsp, FRAME_SIZE);
-    a.mov(machine_frame_slot(FRAME_DIRECT), 1);         // compiled code is the caller: it puts its own state back
-    load_slot_homes();                  // (a direct call arrives with the caller's slots in these registers)
+    a.mov(machine_frame_slot(FRAME_INDEX), rcx);        // [LAZY-STATE] the caller says how deep this call is
+    load_parameter_homes();             // (a direct call arrives with the caller's slots in these registers)
 }
 
 } // namespace x64jit
