@@ -334,20 +334,20 @@ class server_generator base generator<server> {
         if(type.class_name == "std.data#json_value") { return `$held : std.data#json_value = it.body_json();`; }
         if(api_generator.has_json(type)) {
             return `
-                $held : ${type.class_name}? = null;
-                try { $held = ${type.class_name}.from_json(it.body_text()); }
+                $held : ${api_generator.whole_name(type)}? = null;
+                try { $held = ${api_generator.whole_name(type)}.from_json(it.body_text()); }
                 catch(sharp_api_bad: std.data#json_exception) { throw $HOST.bad_body(sharp_api_bad); }
             `;
         }
         item := api_generator.item_of(type);
         if(item == null || !api_generator.has_json(item!!) || item!!.is_nullable) { return ""; }
         return `
-            $held : std#list<${item!!.class_name}>? = null;
+            $held : std#list<${api_generator.whole_name(item!!)}>? = null;
             try {
                 ${held}_from := new std.data#json_reader(it.body_text());
-                ${held}_items := new std#list<${item!!.class_name}>();
+                ${held}_items := new std#list<${api_generator.whole_name(item!!)}>();
                 ${held}_from.begin_array();
-                while(${held}_from.next_item()) { ${held}_items.add(${item!!.class_name}.read_json(${held}_from)); }
+                while(${held}_from.next_item()) { ${held}_items.add(${api_generator.whole_name(item!!)}.read_json(${held}_from)); }
                 ${held}_from.finish();
                 $held = ${held}_items;
             } catch(sharp_api_bad: std.data#json_exception) { throw $HOST.bad_body(sharp_api_bad); }

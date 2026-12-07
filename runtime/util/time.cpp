@@ -36,6 +36,17 @@ int Clock::__os_time(int ty) {
 }
 
 /*
+* For the VM's own measuring - how long it has waited, how long something took: nanoseconds
+* since some fixed moment, counted evenly. It says nothing about the date and never jumps,
+* not even forward (realTimeInNSecs follows the date forward).
+*/
+int64_t Clock::steadyTimeInNSecs()
+{
+    return std::chrono::duration_cast<std::chrono::nanoseconds>
+            (std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+/*
 * What has to be added to the steady clock to get the time since 1970. It only ever grows.
 */
 static std::atomic<int64_t> since_1970_ahead_of_steady(INT64_MIN);

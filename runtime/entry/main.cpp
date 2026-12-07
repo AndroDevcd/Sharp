@@ -9,12 +9,12 @@
  Int serializeTime = 0;
 
 int main(int argc, const char* argv[]) {
-    uint64_t past= Clock::realTimeInNSecs(),now;
+    uint64_t past= Clock::steadyTimeInNSecs(),now;
     Int result = 0;
 
     result = str_start( argc, argv );
 
-    now= Clock::realTimeInNSecs();
+    now= Clock::steadyTimeInNSecs();
 
 #ifdef VM_DEBUG
     cout << endl << "Serialized in " << serializeTime << "us\n";

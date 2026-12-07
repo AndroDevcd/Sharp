@@ -162,10 +162,19 @@ not know the language: what can be done now, or what behaves differently.
           an obfuscated build. The text is written and read in one pass with no values in between;
           `benchmark/json` measures it against JavaScript. `@key("user_id")` in front of a field is its name in the text. A
           field can be text, bool, a number (the number classes too), an enum (by the name of its
-          value), another class with `@json`, a `list<...>` of those, and any of them with `?`
-          (`null`). Reading sets every field the text has and leaves the others as the constructor
-          made them. What cannot be written - a `stable` class, a field of another type, a class
-          that cannot be made without parameters - is an error at the class that names the field.
+          value), a date or time of `std.time` (`date`, `date_time`, `instant`, `duration`,
+          `time_of_day`, `offset_date_time`, `period`: as their text), another class with `@json`,
+          a `list<...>`, a map (`hash_map<...>` or `dictionary<...>`, written as an object; the
+          key is text, an enum or a number), and any of them with `?` (`null`). Lists and maps
+          hold anything of that again: `list<list<_int64>>`, `hash_map<string, list<order>>`,
+          `list<string?>`. Reading sets every field the text has and leaves the others as the
+          constructor made them. `@json` also goes on a class with type parameters -
+          `@json class page<t> { items : list<t>; }`, then `page<user>.from_json(text)` - where
+          `t` is text, bool, a number, a date or a class with `@json` (`std.json#json_of<t>`). What
+          cannot be written - a `stable` class, a field of another type, a class that cannot be
+          made without parameters - is an error at the class that names the field.
+        * `std.data#json_output`: `begin_object()`, `next_name(name)` and `end_object()`, for an
+          object whose member names are only known when the program runs.
         * `std.reflect`: `has<t>()`, `find<t>()`, `annotations()`, `annotate(note)` and `remove<t>()`
           on a class, a field and a function read the annotations and change them while the program
           runs (`field.has<ignore>()`, `field.find<json>()?.name`). Putting the same annotation on
@@ -220,7 +229,9 @@ not know the language: what can be done now, or what behaves differently.
           them still get the nanoseconds since 1970, but when the machine's date is corrected
           backward while a program runs, the program's time goes on counting from where it was
           instead of stepping back (a measured amount could be negative before). A correction
-          forward, and the time a machine slept, are followed.
+          forward, and the time a machine slept, are followed. What the VM itself waits for (a
+          thread that is asked to stop inside C++, a sleeping thread) is measured on a clock
+          that does not jump at all.
         * Holds the annotations of every class, field and function, for `std.reflect`.
         * Calls between compiled functions are cheaper on x86-64 (4.0.24): a call no longer writes
           the fiber's record of what runs (function, frame, call depth) on the way in and on the

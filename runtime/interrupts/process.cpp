@@ -51,7 +51,7 @@ void op_system(Int interrupt) {
 void op_exit(Int interrupt) {
     auto task = thread_self->task;
 #ifdef SHARP_PROF_
-    thread_self->tprof->endtm=Clock::realTimeInNSecs();
+    thread_self->tprof->endtm=Clock::steadyTimeInNSecs();
     thread_self->tprof->profile();
     thread_self->tprof->dump();
 

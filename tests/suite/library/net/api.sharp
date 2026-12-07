@@ -83,6 +83,22 @@ interface shop {
     def ping() : string;
 }
 
+/** what a search gives: a class with a type parameter */
+@json
+class found<t> {
+    items : list<t> = new list<t>();
+    total : _int64 = 0;
+}
+
+@api(base_url: "https://search.example.com")
+interface search {
+    @GET("/users")
+    def users(q: string) : found<user_info>;
+
+    @POST("/users")
+    def keep(all: found<user_info>) : found<string>?;
+}
+
 /** some of it is also sent without waiting */
 @api(base_url: "https://later.example.com")
 interface later {
@@ -424,5 +440,17 @@ tests "suite.library.net.api" {
         expect(api.zen_async().await()).should_be("keep it simple");
         expect(api.user_async("ann").await().login).should_be("ann");
         expect(api.zen()).should_be("keep it simple");
+    }
+
+    test "a class with a type parameter comes back, and goes out as the body" {
+        far := net.server("https://search.example.com");
+        far.GET("/users") { it.respond.text("{\"items\":[" + a_user("ann").to_json() + "],\"total\":1}"); };
+        far.POST("/users") { it.respond.text("{\"items\":[\"kept\"],\"total\":1}"); };
+        api := new search_api();
+        got := api.users("a");
+        expect(got.items.at(0).login).should_be("ann");
+        expect(got.total).should_be(1);
+        expect(api.keep(got)!!.items.at(0)).should_be("kept");
+        expect(net.last().body_text()).should_be("{\"items\":[" + a_user("ann").to_json() + "],\"total\":1}");
     }
 }

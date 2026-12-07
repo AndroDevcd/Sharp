@@ -705,7 +705,7 @@ void setup_thread(sharp_thread* thread) {
 #ifdef SHARP_PROF_
     tprof = new Profiler();
     tprof->init(this_fiber->stackLimit);
-    tprof->starttm=Clock::realTimeInNSecs();
+    tprof->starttm=Clock::steadyTimeInNSecs();
     for(size_t i = 0; i < vm.manifest.methods; i++) {
         funcProf prof = funcProf(vm.methods+i);
         tprof->functions.push_back(prof);
@@ -828,12 +828,12 @@ void wait_for_thread_exit(sharp_thread* thread) {
     // stop and is still inside a native function after the grace time is ABANDONED: nobody waits for
     // it any more. It is never killed there - it may hold a lock or be half way through changing
     // memory. If it ever comes back it stops at the boundary; else it ends with the process.
-    uint64_t waitingSince = Clock::realTimeInNSecs();
+    uint64_t waitingSince = Clock::steadyTimeInNSecs();
 
     while (!thread->exited)
     {
         if(sni_was_abandoned(thread)) return;           // (said once already: nobody waits for it)
-        if(sni_in_native(thread) && NANO_TOMILL(Clock::realTimeInNSecs() - waitingSince) >= (uint64_t) sni_grace_millis) {
+        if(sni_in_native(thread) && NANO_TOMILL(Clock::steadyTimeInNSecs() - waitingSince) >= (uint64_t) sni_grace_millis) {
             cerr << "sharp: warning: thread `" << thread->name << "` was asked to stop " << sni_grace_millis
                  << " ms ago and is still inside the native function `" << sni_native_name(thread)
                  << "`; not waiting for it any longer (a native loop should ask env->should_stop())" << endl;
@@ -980,7 +980,7 @@ void unsuspend_and_wait(sharp_thread* thread, bool sendSignal) {
 void wait_for_unsuspend_release(sharp_thread* thread) {
     gc_safe_region suspended; // a suspended thread touches no objects
     const long sMaxRetries = 1000;
-    uint64_t past= Clock::realTimeInNSecs(),now;
+    uint64_t past= Clock::steadyTimeInNSecs(),now;
 
     long spinCount = 0;
     long retryCount = 0;
@@ -998,7 +998,7 @@ void wait_for_unsuspend_release(sharp_thread* thread) {
         } else if(thread->state == THREAD_KILLED) {
             thread->suspended = false;
 #ifdef COROUTINE_DEBUGGING
-        now= Clock::realTimeInNSecs();
+        now= Clock::steadyTimeInNSecs();
         thread->timeSleeping += NANO_TOMICRO(now-past);
 #endif
             return;
@@ -1007,7 +1007,7 @@ void wait_for_unsuspend_release(sharp_thread* thread) {
             guard_mutex(thread->mut)
             sendSignal(thread->signal, tsig_kill, 1);
 #ifdef COROUTINE_DEBUGGING
-        now= Clock::realTimeInNSecs();
+        now= Clock::steadyTimeInNSecs();
         thread->timeSleeping += NANO_TOMICRO(now-past);
 #endif
             return;
@@ -1017,7 +1017,7 @@ void wait_for_unsuspend_release(sharp_thread* thread) {
     {
         guard_mutex(thread->mut);
 #ifdef COROUTINE_DEBUGGING
-        now= Clock::realTimeInNSecs();
+        now= Clock::steadyTimeInNSecs();
         thread->timeSleeping += NANO_TOMICRO(now-past);
 #endif
         thread->state = THREAD_RUNNING;

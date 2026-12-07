@@ -1,10 +1,10 @@
-// expect: E0718 E0718 E0718 E0718
+// expect: E0718 E0718 E0718 E0718 E0718 E0718
 mod app;
 
 /*
  * std.json: what @json cannot be given to is said by its generator, at the class.
  */
-import ( std.io, std.json )
+import ( std.io, std.json, std.collections )
 
 class plain { n : _int64 = 0; }
 
@@ -24,6 +24,15 @@ class needs_values {                                    // E0718: no constructor
 class holds_an_array { items : _int64[] = new _int64[2]; }      // E0718: an array, not a list
 
 @json
+class keyed_by_a_class { all : hash_map<plain, string> = new hash_map<plain, string>(); }     // E0718: a map's key is text, an enum or a number
+
+@json
+class holds_a_tree_map { all : tree_map<string, string>? = null; }      // E0718: hash_map or dictionary
+
+@json
 class fine { n : _int64 = 0; label : string = ""; }
+
+@json
+class fine_with_a_parameter<t> { all : list<t> = new list<t>(); by_name : hash_map<string, t> = new hash_map<string, t>(); }
 
 def main() { }

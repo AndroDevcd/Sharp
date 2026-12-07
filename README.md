@@ -440,6 +440,7 @@ That is the whole program: no dependency to add, no plug-in in the build, no con
 - What goes out as a body and what comes back is a class with `@json` - or a list of them. A class without it is an error at the interface, not a surprise when the program runs.
 - Each client is its own: `client.base_url("https://staging.example.com")` points one at another server, and `add_interceptor` adds a token, logs, retries or answers from a cache.
 - `to_json()` and `from_json()` are written while the program is compiled. Nothing is looked up when it runs, and the text is written and read in one pass.
+- A field can be text, a number, bool, an enum, a date, another class with `@json`, a list or a map of those - and the class may have type parameters: `@json class page<t> { items : list<t>; total : _int64; }`, then `def search(q: string) : page<user_info>;`.
 - In a test, `test_network()` plays the server and the client is not touched ([Test code that touches the outside world](#test-code-that-touches-the-outside-world)).
 - `@async` in front of a function (or of the interface, for all of them) adds `user_async(...)`: the request goes out on a coroutine and you `await()` the answer when you want it. `user(...)` still waits.
 

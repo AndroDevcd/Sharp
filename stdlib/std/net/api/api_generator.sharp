@@ -292,6 +292,12 @@ class api_generator base generator<api> {
         return parts;
     }
 
+    /** the class a type names with its type arguments, as source: `shop#page<shop#user>` (the type without its `?`) */
+    static def whole_name(type: declared_type) : string {
+        if(type.is_nullable && type.source.ends_with("?")) { return type.source.substring(0, type.source.size() - 1); }
+        return type.source;
+    }
+
     static def has_json(type: declared_type) : bool {
         return type.has_annotation(JSON);
     }
@@ -358,15 +364,15 @@ class api_generator base generator<api> {
                 return `
                     sharp_api_answer := api_send_or_missing(sharp_api_request);
                     if(sharp_api_answer == null) { return null; }
-                    return ${type.class_name}.from_json(sharp_api_answer!!.text());
+                    return ${whole_name(type)}.from_json(sharp_api_answer!!.text());
                 `;
             }
-            return `return ${type.class_name}.from_json(api_send(sharp_api_request).text());`;
+            return `return ${whole_name(type)}.from_json(api_send(sharp_api_request).text());`;
         }
         item := item_of(type);
         if(item == null || type.is_nullable || item!!.is_nullable || item!!.is_array) { return ""; }
         read : string = "";
-        if(has_json(item!!)) { read = `${item!!.class_name}.read_json(sharp_api_from)`; }
+        if(has_json(item!!)) { read = `${whole_name(item!!)}.read_json(sharp_api_from)`; }
         else if(item!!.is_text) { read = `sharp_api_from.text()`; }
         else if(item!!.is_number) { read = `sharp_api_from.number()`; }
         else if(item!!.is_bool) { read = `sharp_api_from.flag()`; }

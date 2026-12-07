@@ -138,6 +138,26 @@ class json_output {
         fresh = false;
     }
 
+    /** `{` of an object whose member names are only known when the program runs (a map) */
+    def begin_object() {
+        buf.append_char('{');
+        fresh = true;
+    }
+
+    /** in front of every member's value: the comma between two members, the name in quotes, the colon */
+    def next_name(name: string) {
+        if(fresh) { fresh = false; }
+        else { buf.append_char(','); }
+        text(name);
+        buf.append_char(':');
+    }
+
+    /** `}` */
+    def end_object() {
+        buf.append_char('}');
+        fresh = false;
+    }
+
     /** how many characters are written so far */
     def length() : _int64 {
         return buf.length();
