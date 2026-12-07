@@ -1,6 +1,6 @@
 mod std.json;
 
-import ( std.io, std.data, std.generate )
+import ( std.io, std.data, std.generate, std.time )
 
 /**
  * JSON FOR A CLASS, WRITTEN BY THE COMPILER
@@ -58,6 +58,22 @@ import ( std.io, std.data, std.generate )
  * What is in a list or a map is anything of this table again. A field of any
  * other type is an error at the class, naming the field.
  *
+ * THE FORMAT OF A DATE
+ *
+ *      @json
+ *      class booking {
+ *          @format("dd/MM/yyyy") day : date = date.of(2026, 12, 7);                // "07/12/2026"
+ *          @format("yyyy-MM-dd HH:mm") made : date_time? = null;                  // "2026-12-07 09:30"
+ *          @format("d MMM yyyy") @key("days_off") off : list<date> = new list<date>();
+ *      }
+ *
+ *   `@format("...")` in front of a field is the pattern its date or time is
+ *   written with AND read with (the letters of std.time#date_time_formatter),
+ *   for a `date`, `time_of_day`, `date_time`, `offset_date_time` or `instant`,
+ *   also inside a list or a map. Without it: the ISO text. A pattern with a
+ *   mistake, one that asks for what the type has not (hours of a `date`), or
+ *   one that cannot be read back (no year) is an error at the class.
+ *
  * A CLASS WITH TYPE PARAMETERS
  *
  *      @json
@@ -91,11 +107,17 @@ annotation json on class
 /** the name a field has in the JSON text (without it: the field's own name) */
 annotation key(text: string) on field
 
+/** the pattern a field's date or time is written and read with: `@format("dd/MM/yyyy")` (without it: the ISO text) */
+annotation format(pattern: string) on field
+
 class json_generator base generator<json> {
     /* of the class being written: every class with @json, its type parameters, and the number of the last local made */
     private classes : list<declared> = new list<declared>();
     private parameters : list<string> = new list<string>();
     private locals : _int64 = 0;
+    /* of the field being written: the static that holds its @format's formatter ("" without one), and the classes it was used for */
+    private formatter : string = "";
+    private formatted : list<string> = new list<string>();
 
     /** (everything is written in `finish`: a field that is another class with @json has to be known as one) */
     override def write(target: declared, code: generated_code) { }
@@ -145,6 +167,7 @@ class json_generator base generator<json> {
 
         writes := new list<string>();
         reads := new list<string>();
+        formatters := new list<string>();   // a static for every field with @format
         names := new list<string>();        // the name of every field in the text, as a literal, in order
         count : _int64 = 0;
         foreach(field in target.fields) {
@@ -171,6 +194,11 @@ class json_generator base generator<json> {
             names.add(generated_code.literal(entry));
             count++;
 
+            formatter = "";
+            formatted = new list<string>();
+            shaped := field.find<format>();
+            if(shaped != null) { formatter = "sharp_json_format_" + number; }
+
             write : string = written(field.type, value);        // writes `value` to sharp_json_out
             got : string[]? = read(field.type);                  // what comes before, and the value sharp_json_from is at
             if(write == "" || got == null) {
@@ -182,6 +210,21 @@ class json_generator base generator<json> {
                 }
                 return;
             }
+            if(shaped != null) {
+                if(formatted.size() == 0) {
+                    code.error(target, "@format gives the pattern of a date or time (`date`, `time_of_day`, `date_time`, `offset_date_time`, `instant`): the field `"
+                                       + field.name + "` is a `" + field.type.source + "`");
+                    return;
+                }
+                wrong : string = wrong_pattern(shaped!!.pattern);
+                if(wrong != "") {
+                    code.error(target, "@format(\"" + shaped!!.pattern + "\") of the field `" + field.name + "`: " + wrong);
+                    return;
+                }
+                formatters.add("private static " + formatter + " : std.time#date_time_formatter = std.time#date_time_formatter.of_pattern("
+                               + generated_code.literal(shaped!!.pattern) + ");");
+            }
+            formatter = "";
             read : string = `
                 ${got!![0]}
                 $into = ${got!![1]};
@@ -237,6 +280,7 @@ class json_generator base generator<json> {
             mutate ${target.name} {
                 /** the names of the fields in the text, in the order of the fields */
                 private static sharp_json_names : std#string[] = $all_names;
+                ${generated_code.lines(formatters)}
 
                 /** this object as JSON text */
                 def to_json() : std#string {
@@ -319,6 +363,10 @@ class json_generator base generator<json> {
         if(type.is_number || is_plain_number(source)) { return `sharp_json_out.number($value);`; }
         if(is_number_class(type.class_name)) { return `sharp_json_out.number($value.value);`; }
         if(type.is_enum) { return `sharp_json_out.text($value.to_string());`; }
+        if(formatter != "" && parsed_with(type.class_name) != "") {
+            if(!formatted.contains(type.class_name)) { formatted.add(type.class_name); }
+            return `sharp_json_out.text($formatter.format($value));`;
+        }
         if(is_time(type.class_name)) { return `sharp_json_out.text($value.to_string()!!);`; }
         if(parameters.contains(source)) { return `std.json#json_of<$source>.write(sharp_json_out, $value);`; }
         if(has_json(type.class_name)) { return `$value.write_json(sharp_json_out);`; }
@@ -410,6 +458,9 @@ class json_generator base generator<json> {
                 $found := ${type.class_name}.from_name($name);
                 if($found == null) { throw new std.data#json_exception("\`" + $name + "\` is no value of ${type.class_name}"); }
             `, found + "!!");
+        }
+        if(formatter != "" && parsed_with(type.class_name) != "") {
+            return both("", `$formatter.${parsed_with(type.class_name)}(sharp_json_from.text())`);
         }
         if(is_time(type.class_name)) { return both("", `${type.class_name}.parse(sharp_json_from.text())`); }
         if(parameters.contains(source)) { return both("", `std.json#json_of<$source>.read(sharp_json_from)`); }
@@ -529,6 +580,38 @@ class json_generator base generator<json> {
     private def is_time(name: string) : bool {
         return name == "std.time#date" || name == "std.time#date_time" || name == "std.time#instant" || name == "std.time#duration"
             || name == "std.time#time_of_day" || name == "std.time#offset_date_time" || name == "std.time#period";
+    }
+
+    /** the function of date_time_formatter that reads this class of std.time; "" for a class a pattern is not for */
+    private def parsed_with(name: string) : string {
+        if(name == "std.time#date") { return "parse_date"; }
+        if(name == "std.time#time_of_day") { return "parse_time"; }
+        if(name == "std.time#date_time") { return "parse_date_time"; }
+        if(name == "std.time#offset_date_time") { return "parse_offset_date_time"; }
+        if(name == "std.time#instant") { return "parse_instant"; }
+        return "";
+    }
+
+    /**
+     * What is wrong with the pattern of the field being written ("" when
+     * nothing is): tried here, while the program is compiled, on every class
+     * of std.time it is used for - written, and read back.
+     */
+    private def wrong_pattern(pattern: string) : string {
+        try {
+            shape := date_time_formatter.of_pattern(pattern);
+            moment := instant.of_epoch_second(981173106);
+            foreach(name in formatted) {
+                if(name == "std.time#date") { shape.parse_date(shape.format(date.of(2001, 2, 3))); }
+                if(name == "std.time#time_of_day") { shape.parse_time(shape.format(time_of_day.of(4, 5))); }
+                if(name == "std.time#date_time") { shape.parse_date_time(shape.format(date_time.of(2001, 2, 3, 4, 5, 6))); }
+                if(name == "std.time#offset_date_time") { shape.parse_offset_date_time(shape.format(offset_date_time.of_instant(moment, zone_offset.utc))); }
+                if(name == "std.time#instant") { shape.parse_instant(shape.format(moment)); }
+            }
+        } catch(wrong: date_time_exception) {
+            return wrong.get_message();
+        }
+        return "";
     }
 
     /** one of the library's maps: keys(), at(key), put(key, value) */

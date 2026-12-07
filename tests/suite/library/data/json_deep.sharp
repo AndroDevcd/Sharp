@@ -5,7 +5,8 @@ import ( std.testing, std.io, std.json, std.data, std.time )
 /**
  * std.json: what a field of a class with `@json` can hold beyond plain
  * values - dates, maps, lists and maps inside each other, values that may be
- * null inside them - and `@json` on a class with type parameters.
+ * null inside them - `@format` for the pattern of a date, and `@json` on a
+ * class with type parameters.
  */
 
 enum colour { red, green }
@@ -22,6 +23,17 @@ class dated {
     at : instant = instant.of_epoch_second(0);
     took : duration = duration.of_seconds(90);
     opens : time_of_day = time_of_day.of(9, 30);
+}
+
+@json
+class booking {
+    @format("dd/MM/yyyy") day : date = date.of(2026, 12, 7);
+    @format("yyyy-MM-dd HH:mm") made : date_time? = null;
+    @format("d MMM yyyy") @key("days_off") off : list<date> = new list<date>();
+    @format("HH.mm") opens : time_of_day = time_of_day.of(9, 30);
+    @format("yyyy-MM-dd'T'HH:mm:ss.SSSXXX") at : instant = instant.of_epoch_second(0);
+    @format("yyyy/MM/dd") by_name : hash_map<string, date?> = new hash_map<string, date?>();
+    plain : date = date.of(2000, 1, 2);
 }
 
 @json
@@ -86,6 +98,37 @@ tests "suite.library.data.json_deep" {
     }
     test "text that is no date throws date_time_exception" {
         expect_throws<date_time_exception>() { dated.from_json("{\"born\":\"yesterday\"}"); };
+    }
+
+    // ---------------------------------------------------------------- @format
+    test "@format: a date is written in the field's pattern, and read back with it" {
+        some := new booking();
+        some.made = date_time.of(2026, 12, 7, 9, 30, 0);
+        text := some.to_json();
+        expect(text).should_be("{\"day\":\"07/12/2026\",\"made\":\"2026-12-07 09:30\",\"days_off\":[],\"opens\":\"09.30\","
+                               + "\"at\":\"1970-01-01T00:00:00.000Z\",\"by_name\":{},\"plain\":\"2000-01-02\"}");
+        back := booking.from_json(text);
+        expect(back.to_json()).should_be(text);
+        expect(booking.from_json("{\"day\":\"24/12/2031\"}").day.to_string()!!).should_be("2031-12-24");
+        expect(booking.from_json("{\"made\":null}").made == null);
+    }
+    test "@format: inside a list and a map, also where a value may be null" {
+        some := new booking();
+        some.off.add(date.of(2026, 12, 24));
+        some.by_name.put("a", date.of(2020, 2, 29));
+        some.by_name.put("b", null);
+        text := some.to_json();
+        expect_true(text.contains("\"days_off\":[\"24 Dec 2026\"]"));
+        expect_true(text.contains("\"a\":\"2020/02/29\""));
+        expect_true(text.contains("\"b\":null"));
+        back := booking.from_json(text);
+        expect(back.off.at(0).day()).should_be(24);
+        expect(back.by_name.at("a")!!.year()).should_be(2020);
+        expect(back.by_name.at("b") == null);
+    }
+    test "@format: text in another shape - the ISO text too - throws date_time_exception" {
+        expect_throws<date_time_exception>() { booking.from_json("{\"day\":\"2031-12-24\"}"); };
+        expect_throws<date_time_exception>() { booking.from_json("{\"days_off\":[\"24/12/2031\"]}"); };
     }
 
     // ---------------------------------------------------------------- maps

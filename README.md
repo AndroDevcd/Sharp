@@ -441,6 +441,7 @@ That is the whole program: no dependency to add, no plug-in in the build, no con
 - Each client is its own: `client.base_url("https://staging.example.com")` points one at another server, and `add_interceptor` adds a token, logs, retries or answers from a cache.
 - `to_json()` and `from_json()` are written while the program is compiled. Nothing is looked up when it runs, and the text is written and read in one pass.
 - A field can be text, a number, bool, an enum, a date, another class with `@json`, a list or a map of those - and the class may have type parameters: `@json class page<t> { items : list<t>; total : _int64; }`, then `def search(q: string) : page<user_info>;`.
+- A date is written as its ISO text; `@format("dd/MM/yyyy") born : date` gives the field its own pattern, for writing and for reading. A pattern that is wrong is an error while the program is compiled.
 - In a test, `test_network()` plays the server and the client is not touched ([Test code that touches the outside world](#test-code-that-touches-the-outside-world)).
 - `@async` in front of a function (or of the interface, for all of them) adds `user_async(...)`: the request goes out on a coroutine and you `await()` the answer when you want it. `user(...)` still waits.
 
@@ -614,7 +615,7 @@ One machine (Linux under WSL), 5000 calls after 3000 warm-up rounds. `bash bench
 | [Language by example](tests/suite) | The language's own tests: a small, commented file for each feature, in folders |
 | [Web APIs](stdlib/std/net/api/api.sharp) | `@api`: an interface as a web client - requests, parameters, results, interceptors, `@async` |
 | [Web servers](stdlib/std/net/api/api_server.sharp) | `@server`: a class as a web server, and one interface for both sides |
-| [JSON for classes](stdlib/std/json/json.sharp) | `@json` and `@key`: what a field can be, and what the written functions do |
+| [JSON for classes](stdlib/std/json/json.sharp) | `@json`, `@key` and `@format`: what a field can be, and what the written functions do |
 | [Annotations and generators](compiler/doc/annotations.md) | Annotations of your own, and code the compiler writes from them (`std.generate`) |
 | [The GUI guide](doc/gui_guide.md) | Windows, screens, layout, widgets, view models, and how to test a screen |
 | [The debugger, sdb](debugger/doc/sdb.md) | Breakpoints, stepping, variables, threads and coroutines; `sdb.json`; code coverage; the profile |

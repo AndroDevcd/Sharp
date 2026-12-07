@@ -173,6 +173,12 @@ not know the language: what can be done now, or what behaves differently.
           `t` is text, bool, a number, a date or a class with `@json` (`std.json#json_of<t>`). What
           cannot be written - a `stable` class, a field of another type, a class that cannot be
           made without parameters - is an error at the class that names the field.
+          `@format("dd/MM/yyyy")` in front of a field is the pattern its date or time is written
+          and read with (`date`, `time_of_day`, `date_time`, `offset_date_time`, `instant`, also
+          inside a list or a map; the letters of `std.time#date_time_formatter`); without it the
+          ISO text. The pattern is tried while the program is compiled: a mistake in it, a letter
+          the type has nothing for (hours of a `date`), or a pattern that cannot be read back is
+          an error at the class.
         * `std.data#json_output`: `begin_object()`, `next_name(name)` and `end_object()`, for an
           object whose member names are only known when the program runs.
         * `std.reflect`: `has<t>()`, `find<t>()`, `annotations()`, `annotate(note)` and `remove<t>()`

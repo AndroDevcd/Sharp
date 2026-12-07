@@ -1,10 +1,10 @@
-// expect: E0718 E0718 E0718 E0718 E0718 E0718
+// expect: E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718
 mod app;
 
 /*
  * std.json: what @json cannot be given to is said by its generator, at the class.
  */
-import ( std.io, std.json, std.collections )
+import ( std.io, std.json, std.collections, std.time )
 
 class plain { n : _int64 = 0; }
 
@@ -30,7 +30,19 @@ class keyed_by_a_class { all : hash_map<plain, string> = new hash_map<plain, str
 class holds_a_tree_map { all : tree_map<string, string>? = null; }      // E0718: hash_map or dictionary
 
 @json
-class fine { n : _int64 = 0; label : string = ""; }
+class formats_text { @format("dd/MM/yyyy") day : string = ""; }     // E0718: @format is for a date or time
+
+@json
+class formats_wrongly { @format("dd/QQ/yyyy") day : date = date.of(2000, 1, 2); }       // E0718: a mistake in the pattern
+
+@json
+class formats_hours_of_a_date { @format("dd/MM/yyyy HH") day : date = date.of(2000, 1, 2); }    // E0718: a date has no hours
+
+@json
+class formats_without_a_year { @format("dd/MM") days : list<date> = new list<date>(); }      // E0718: cannot be read back
+
+@json
+class fine { n : _int64 = 0; label : string = ""; @format("d.M.yyyy") day : date? = null; }
 
 @json
 class fine_with_a_parameter<t> { all : list<t> = new list<t>(); by_name : hash_map<string, t> = new hash_map<string, t>(); }
