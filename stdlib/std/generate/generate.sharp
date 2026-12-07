@@ -292,14 +292,61 @@ class generated_code {
         record("code", target_now, text);
     }
 
-    /** this class cannot be written for: an error at the class, and the build stops */
+    /**
+     * This class cannot be written for: an error at the class, and the build
+     * stops. The error also shows the line of the generator that said it.
+     */
     def error(target: declared, message: string) {
-        record("error", target.index, message);
+        record("error", target.index, said_at() + message);
     }
 
     /** something to say about a class that does not stop the build */
     def warning(target: declared, message: string) {
-        record("warning", target.index, message);
+        record("warning", target.index, said_at() + message);
+    }
+
+    /**
+     * Where the generator is that called `error` / `warning`, as the first
+     * line of what is recorded: `@<file>|<line>` and a line end ("" when it
+     * cannot be told). Read from the call stack: the last function on it that
+     * is not this library's.
+     */
+    private def said_at() : string {
+        trace : string? = new exception("").stack_trace;
+        if(trace == null) { return ""; }
+        text : string = trace!!;
+        found_file : string = "";
+        found_line : string = "";
+        from : _int64 = 0;
+        for(i : _int64 = 0; i <= text.size(); i++) {
+            if(i < text.size() && text.at(i).value != '\n') { continue; }
+            line : string = text.substring(from, i);
+            from = i + 1;
+            // `Source "<file>", line <n>, in <module>#<function>`
+            open : _int64 = place_of(line, "Source \"");
+            close : _int64 = place_of(line, "\", line ");
+            where : _int64 = place_of(line, ", in ");
+            if(open < 0 || close < 0 || where < close) { continue; }
+            function : string = line.substring(where + 5, line.size());
+            if(function.starts_with("std.generate#") || function.starts_with("std#") || function.starts_with("platform")) { continue; }
+            if(function.starts_with("sharp_generators_run#")) { continue; }
+            found_file = line.substring(open + 8, close);
+            found_line = line.substring(close + 8, where);
+        }
+        if(found_file == "") { return ""; }
+        return "@" + found_file + "|" + found_line + "\n";
+    }
+
+    /** where `part` begins in `text`; -1 when it is not in it */
+    private def place_of(text: string, part: string) : _int64 {
+        for(i : _int64 = 0; i + part.size() <= text.size(); i++) {
+            same : bool = true;
+            for(k : _int64 = 0; k < part.size() && same; k++) {
+                if(text.at(i + k).value != part.at(k).value) { same = false; }
+            }
+            if(same) { return i; }
+        }
+        return 0 - 1;
     }
 
     /** `wanted`, with an underscore added for as long as a field or a function of the class is called that */

@@ -794,13 +794,52 @@ def take_records(build: code_generation, saved: string, generators: list<found_g
             names.add(what);
             build.add(written_unit(what, about.unit.file, text + "\n"));
         } else {
+            // the first line may say where the generator is that said it: `@<file>|<line>`
+            // (std.generate#generated_code.said_at)
+            said_file : string = "";
+            said_line : _int64 = 0;
+            if(text.starts_with("@")) {
+                end : _int64 = index_of(text, "\n");
+                bar : _int64 = 0 - 1;
+                for(i : _int64 = 1; i < end; i++) {
+                    if(text.at(i).value == '|') { bar = i; }
+                }
+                if(end > 0 && bar > 0) {
+                    said_file = text.substring(1, bar);
+                    said_line = number_in(text.substring(bar + 1, end));
+                    text = text.substring(end + 1, text.size());
+                }
+            }
             said := error_at_node("E0718", "`" + found.made_by.name + "`: " + text, about.unit, about.node)
                 .with_label("said by the generator for `@" + found.annotation.name + "`")
                 .with_note("`" + found.made_by.name + "` is a generator: it writes code for this class while the program is compiled");
+            if(said_file != "") {
+                there := line_as_place(build, said_file, said_line, "the generator says so here");
+                if(there != null) { said.with_related_place(there!!); }
+                else { said.with_note("said by the generator at " + said_file + ", line " + said_line); }
+            }
             if(kind == "warning") { said.as_warning(); }
             build.problems.add(said);
         }
     }
+}
+
+/** a whole line of one of the build's files as a second place of an error; null when the file is not one of them */
+def line_as_place(build: code_generation, path: string, line: _int64, label: string) : related_place? {
+    for(i : _int64 = 0; i < build.units.size(); i++) {
+        unit := build.units.at(i);
+        if(unit.parsed == null || !same_path(unit.file, path)) { continue; }
+        p : parse_state = unit.parsed!!;
+        if(line < 1 || line > p.table.line_count) { return null; }
+        from : _int64 = p.table.line_starts!![line - 1];
+        to : _int64 = sizeof(p.source);
+        if(line < p.table.line_count) { to = p.table.line_starts!![line] - 1; }
+        while(from < to && (p.source[from] == ' ' || p.source[from] == '\t')) { from++; }
+        while(to > from && (p.source[to - 1] == ' ' || p.source[to - 1] == '\r' || p.source[to - 1] == '\n')) { to--; }
+        if(to <= from) { return null; }
+        return new related_place(unit.file, p.source, p.table, from, to, label);
+    }
+    return null;
 }
 
 /** a whole number written in digits (-1 as `-1`) */
