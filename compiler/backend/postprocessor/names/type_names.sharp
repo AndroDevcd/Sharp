@@ -316,6 +316,15 @@ def find_in_enclosing_scopes(prog: sharp_program, file: sharp_file, node: _int64
             if(target != null) {
                 found := find_member_type(prog, target!!, name);
                 if(found != null) { return found; }
+                // ... and what the classes AROUND the target declare, as for code written in the
+                // target itself: in `mutate box.kind { }` the name `kind` is box's enum - the only
+                // way to name it when `box` has type parameters (E0368 outside the class)
+                around : sharp_class? = target!!.owner;
+                while(around != null) {
+                    found = find_member_type(prog, around!!, name);
+                    if(found != null) { return found; }
+                    around = around!!.owner;
+                }
             }
         } else if(kind == N_BLOCK) {
             // `alias list<int> as numbers;` written earlier in a block around

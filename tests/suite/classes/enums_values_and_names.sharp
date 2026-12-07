@@ -6,8 +6,8 @@ import ( std.testing, std.io )
  * Every enum has `values()` - all its values, in the order they are declared -
  * and `from_name(name)`, the value with that name or null. The compiler
  * writes both (compiler backend/written/enums), for every enum: private and
- * local ones, the ones inside classes, and one whose own values are called
- * `values` or `from_name`.
+ * local ones, the ones inside classes - generic classes too - and one whose
+ * own values are called `values` or `from_name`.
  */
 
 enum car { sedan, truck, van }
@@ -29,6 +29,25 @@ class garage {
 
     static def count() : _int64 { return deeper.count(); }
     static def second() : string { return deeper.second(); }
+}
+
+class box<t> {
+    enum kind { small, big }
+
+    held : t? = null;
+
+    def kinds() : _int64 { return sizeof(kind.values()); }
+    def kind_named(name: string) : string {
+        found := kind.from_name(name);
+        if(found == null) { return "none"; }
+        return found!!.to_string();
+    }
+
+    class inner {
+        private enum deep { a, b, c }
+        static def count() : _int64 { return sizeof(deep.values()); }
+    }
+    def deep_count() : _int64 { return inner.count(); }
 }
 
 def named(text: string) : string {
@@ -93,5 +112,16 @@ tests "suite.classes.enums_values_and_names" {
         expect(garage.inside.from_name("y")!! == garage.inside.y);
         expect(garage.count()).should_be(2);
         expect(garage.second()).should_be("q");
+    }
+
+    test "an enum inside a generic class: every box<...> has the functions for its own enum" {
+        of_text := new box<string>();
+        of_numbers := new box<_int64>();
+        expect(of_text.kinds()).should_be(2);
+        expect(of_numbers.kind_named("big")).should_be("big");
+        expect(of_numbers.kind_named("huge")).should_be("none");
+        expect(sizeof(box<string>.kind.values())).should_be(2);
+        expect(box<_int64>.kind.from_name("small")!! == box<_int64>.kind.small);
+        expect(of_text.deep_count()).should_be(3);
     }
 }

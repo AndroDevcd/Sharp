@@ -45,7 +45,8 @@ through rule by rule. What it does not say yet (the sources and `doc/CHANGELIST.
   need the syntax alone first, then - after the program is declared a first time - the ones that
   need its declarations). `main.sharp` calls `write_generated_code` once, after parsing. The two
   generators: `values()` and `from_name(name)` of every enum (`backend/written/enums/`, from the
-  syntax: a `mutate` block for each enum, also one inside a class; the unit is marked `names_anything`,
+  syntax: a `mutate` block for each enum, also one inside a class - a generic class too, where the block
+  calls the enum by its own name; the unit is marked `names_anything`,
   so the access rules let it name private and local enums), the classes of `annotation` declarations
   (`backend/annotations/`, from the syntax)
   and of `mock<t>()` / `subject<t>()` (`backend/stand_ins/`, from the declarations). A new one is

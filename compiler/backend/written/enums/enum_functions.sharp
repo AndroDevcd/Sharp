@@ -45,8 +45,10 @@ import (
  *                          `names_anything` and the access rules let it name the enum and the
  *                          classes around it (names/access_rules.sharp, names/type_access.sharp).
  *                          Who may CALL the functions is the enum's own rule, as ever
- *      in a generic class  the one exception: `class box<t> { enum kind { } }` is an enum of its own for every
- *                          `box<...>` and cannot be named outside the class (E0368), so nothing is added
+ *      in a generic class  `class box<t> { enum kind { } }` is an enum of its own for every `box<...>`.
+ *                          `mutate box.kind { }` adds to the enum as written, so each of them has the
+ *                          functions; inside the block the enum is called by its own name, `kind`
+ *                          (outside the class `box.kind` names none of them: E0368)
  *      a value `values`    (or `from_name`): the enum has the value AND the function. With `( )`
  *                          behind it the function is meant, without it the value
  *                          (expressions/calls/member_calls.sharp); W1001 is not given for it
@@ -66,7 +68,7 @@ class enum_functions_generator : code_generator {
             if(unit.parsed == null || !unit.is_good() || unit.written_by_compiler == 1 || !unit.text.find("enum")) { continue; }
             written := new list<string>();
             p : parse_state = unit.parsed!!;
-            write_enums_under(p, 0, "", written);
+            write_enums_under(p, 0, "", 0, written);
             if(written.size() == 0) { continue; }
             made := written_unit("enum functions", unit.file, module_and_imports_as_written(unit) + joined_lines(written) + "\n");
             made.names_anything = 1;
@@ -76,25 +78,27 @@ class enum_functions_generator : code_generator {
 }
 
 /** the `mutate` block of every enum among the children of `parent` - and of the classes there, with `path` in front ("garage.") */
-def write_enums_under(p: parse_state, parent: _int64, path: string, written: list<string>) {
+def write_enums_under(p: parse_state, parent: _int64, path: string, in_generic: _int64, written: list<string>) {
     tree : syntax_tree = p.tree;
     for(node : _int64 = tree.first_child!![parent]; node >= 0; node = tree.next_sibling!![node]) {
         kind : _int64 = tree.kinds!![node];
         if(kind == N_MEMBERS) {
-            write_enums_under(p, node, path, written);
+            write_enums_under(p, node, path, in_generic, written);
         } else if(kind == N_CLASS || kind == N_INTERFACE) {
-            // (an enum inside a class with type parameters is a different enum for every `box<...>`
-            // and cannot be named from outside the class at all - E0368: nothing can be added to it)
-            if(tree.child_of_kind(node, N_GENERIC_PARAMETERS) >= 0) { continue; }
-            write_enums_under(p, node, path + token_text(p.source, p.table, tree.tokens!![node]) + ".", written);
+            generic : _int64 = in_generic;
+            if(tree.child_of_kind(node, N_GENERIC_PARAMETERS) >= 0) { generic = 1; }
+            write_enums_under(p, node, path + token_text(p.source, p.table, tree.tokens!![node]) + ".", generic, written);
         } else if(kind == N_ENUM) {
-            written.add(enum_functions_of(p, node, path + token_text(p.source, p.table, tree.tokens!![node])));
+            own : string = token_text(p.source, p.table, tree.tokens!![node]);
+            // (inside a generic class: by its own name - see the top of the file)
+            if(in_generic == 1) { written.add(enum_functions_of(p, node, path + own, own)); }
+            else { written.add(enum_functions_of(p, node, path + own, path + own)); }
         }
     }
 }
 
-/** `mutate <name> { values, from_name }` for the enum at `node` */
-def enum_functions_of(p: parse_state, node: _int64, name: string) : string {
+/** `mutate <target> { values, from_name }` for the enum at `node`; `name` is what the enum is called inside the block */
+def enum_functions_of(p: parse_state, node: _int64, target: string, name: string) : string {
     tree : syntax_tree = p.tree;
     values := new list<string>();
     for(child : _int64 = tree.first_child!![node]; child >= 0; child = tree.next_sibling!![child]) {
@@ -116,8 +120,8 @@ def enum_functions_of(p: parse_state, node: _int64, name: string) : string {
         choices.add(`if(name == "$value") { return $name.$value; }`);
     }
     return `
-        /** written by the compiler for \`enum $name\` (compiler backend/written/enums/enum_functions.sharp) */
-        mutate $name {
+        /** written by the compiler for \`enum $target\` (compiler backend/written/enums/enum_functions.sharp) */
+        mutate $target {
             /** every value of \`$name\`, in the order they are declared */
             static def values() : $name[] { return $all; }
 
