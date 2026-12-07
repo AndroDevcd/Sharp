@@ -14,6 +14,14 @@ import sharp.ide.hints.Arguments
  */
 class AnnotationWordsTest {
     @Test
+    fun onAtTheStartOfTheLineBelowTheDeclarationIsStillAKeyword() {
+        val laidOut = kinds("annotation name(n: string)\n    on field,\n       class")
+        assertTrue(laidOut.toString(), laidOut.contains("CONTEXT_KEYWORD[on]"))
+        val plain = kinds("x := 1;\n    on = 2;")
+        assertFalse(plain.toString(), plain.contains("CONTEXT_KEYWORD[on]"))
+    }
+
+    @Test
     fun inFrontOfAParameterAndInFrontOfAnAnnotationDeclaration() {
         val parameters = kinds("def user(@path(\"id\") id: _int64, @body text: string) { }")
         assertTrue(parameters.toString(), parameters.contains("ANNOTATION_NAME[path]") && parameters.contains("ANNOTATION_NAME[body]"))

@@ -65,6 +65,7 @@ internal class LineBreaks(private val text: FormatText) {
     /** Applies every rule but "long lines", until nothing changes any more. */
     fun applyStructureRules() {
         importLists()
+        annotationPlaces()
         for (block in crowdedBlocks) openBlock(block)
         var changed: Boolean
         var rounds = 0
@@ -98,6 +99,30 @@ internal class LineBreaks(private val text: FormatText) {
                 val startsLine = j == open + 1 || j == close || atoms[j - 1].isComma
                 if (startsLine) { if (text.newlines[j] != 1) { text.newlines[j] = 1; text.space[j] = ""; changed = true } }
                 else if (setGap(j, 0, "")) changed = true
+            }
+        }
+        return changed
+    }
+
+    /**
+     * `annotation name(n: string) on field, class, param`: with several places, `on` starts a line and
+     * every place after the first has a line of its own; with one, `on` stays on the declaration's line
+     * (Indentation.annotationPlaces says which atom is what, and where the lines stand).
+     */
+    private fun annotationPlaces(): Boolean {
+        var changed = false
+        val roles = Indentation.annotationPlaces(text)
+        for (i in 0 until text.size) {
+            when (roles[i]) {
+                Indentation.ON_OF_SEVERAL -> {
+                    if (text.newlines[i] != 1) { text.newlines[i] = 1; text.space[i] = ""; changed = true }
+                    if (setGap(text.nextCode(i), 0, " ")) changed = true
+                }
+                Indentation.LATER_PLACE -> if (text.newlines[i] != 1) { text.newlines[i] = 1; text.space[i] = ""; changed = true }
+                Indentation.ON_OF_ONE -> {
+                    if (setGap(i, 0, " ")) changed = true
+                    if (setGap(text.nextCode(i), 0, " ")) changed = true
+                }
             }
         }
         return changed

@@ -187,7 +187,14 @@ object SharpBuiltInWords {
         while (after < bufferEnd && (buffer[after] == ' ' || buffer[after] == '\t')) after++
         val nameFollows = after < bufferEnd && after > end && (buffer[after] == '_' || buffer[after].isLetter())
         // (in front of `annotation` on its line: nothing, or the annotations it carries - `@slow @flaky(2) annotation x`)
-        val front = buffer.subSequence(first, start).toString()
+        var front = buffer.subSequence(first, start).toString()
+        // `on` at the start of a line: the declaration is the line above (the formatter puts a list of
+        // several places there - `annotation name(n: string)` / `    on field,` / `       class`)
+        if (word == "on" && first == start && lineStart > 0) {
+            var above = lineStart - 1
+            while (above > 0 && buffer[above - 1] != '\n') above--
+            front = buffer.subSequence(above, lineStart - 1).toString().trim() + " "
+        }
         if (word == "annotation") return if ((first == start || front.startsWith("@")) && nameFollows) SharpTokenKinds.CONTEXT_KEYWORD else null
         // `on`: in a line that starts with `annotation <name>`, after the name or the `)` of the values
         val declared = front.indexOf("annotation ")

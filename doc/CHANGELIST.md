@@ -153,7 +153,13 @@ not know the language: what can be done now, or what behaves differently.
           about to look. A function that calls itself, or one compiled earlier, is called at its
           address without asking whether it is compiled. Recursive fib(42): 2.71 s -> 1.59 s with
           -O, 90 -> 61 machine instructions a call. (ARM is as before.)
-    # CLion plugin (0.5.17)
+    # CLion plugin (0.5.18)
+        * Reformat Code lays out an annotation that names several places with `on` on a line of its
+          own and one place on a line, the later ones under the first; one place stays on the
+          declaration's line. `on` is coloured there too.
+        * Reformat Code moves a text block with the line it opens on: its lines stand one level in
+          from that line and the closing backtick under its start. The lines keep their places
+          among each other, so the text is the same.
         * Text blocks (a string between backticks, over several lines) are coloured as strings, with
           their `$name` and `${ }` and the two escapes `\$` and `` \` ``; the formatter leaves what
           is inside one alone.
