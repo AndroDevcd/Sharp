@@ -35,9 +35,12 @@ not know the language: what can be done now, or what behaves differently.
           same way (`kind` is "module"). A generator never runs in the program and is not part of
           the executable - `new` of one in a program is an error; what it writes is checked by the
           rules typed code is checked by; `code.error(target, "...")` is an error at the class. A
-          project build puts everything generators wrote in `build/generated/`, to be read. The
-          generator's module, and the modules it imports, are built on their own for this and must
-          not use the code generators write.
+          project build puts everything generators wrote in `build/generated/`, to be read. A
+          generator must give `write` (leaving it out is the ordinary "does not define" error, with
+          the line to add). A mistake inside a generator is reported at its own line, as found
+          while the generators were built; a generator that throws is reported with what it threw.
+          The generator, the classes it writes for and the code that calls what it writes may all
+          be in one module.
         * Text blocks: a string between backticks that runs over as many lines as it takes -
           text := `
               class ${name} {

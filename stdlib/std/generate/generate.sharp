@@ -69,18 +69,21 @@ import ( std.io, std.reflect )
  *      here it is a class the compiler picks out and leaves out.)
  */
 
-/** what a generator answers (declared without bodies, so that a generator class gives its own) */
+/** what a generator may answer besides `write` (declared without a body, so that a generator class can give its own) */
 interface generator_steps {
-    def write(target: declared, code: generated_code);
     def finish(all: list<declared>, code: generated_code);
 }
 
 /** extend this to write code for every class that has the annotation t */
 class generator<t> : generator_steps {
-    /** called once for each class that has the annotation: `code.add` what is to be compiled for it */
-    override def write(target: declared, code: generated_code) { }
+    /**
+     * Called once for each class that has the annotation: `code.add` what is
+     * to be compiled for it. EVERY generator gives this one - it is declared
+     * without a body, and a generator class that leaves it out does not compile.
+     */
+    def write(target: declared, code: generated_code);
 
-    /** called once after the last `write`, with every class there was: for code about all of them together */
+    /** called once after the last `write`, with every class there was: for code about all of them together. May be left out. */
     override def finish(all: list<declared>, code: generated_code) { }
 }
 

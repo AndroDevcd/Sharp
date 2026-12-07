@@ -52,7 +52,11 @@ import (
  *      imports, and theirs. The library comes as it does for this build. The
  *      build is told `-nogenerators`: the generators in it are ordinary
  *      classes there; and `-main-module`: it starts at the `main` written in
- *      2, whatever `main` the generator's module has.
+ *      2, whatever `main` the generator's module has - and ONLY WHAT THAT
+ *      MAIN REACHES is analysed (every other file is left for later, the way
+ *      a trusted library's bodies are: library_trust.sharp). So a function
+ *      beside the generator that calls what a generator writes does not stop
+ *      the generators from being built: nobody there calls it.
  *   4. RUN it, read what it saved, and hand each piece of code to the build
  *      as a written unit (`build.add`) - in the module of the class it was
  *      written for when it names none itself. What a generator said about a
@@ -72,8 +76,9 @@ import (
  * saved (a project keeps both in build/generators; the editor's check at
  * every keystroke relies on this).
  *
- *      E0718   a generator of the program: what it says about a class (`code.error`), or
- *              that it could not be built or run, with what the build printed
+ *      E0718   a generator of the program: what it says about a class (`code.error`); a
+ *              mistake found while the generators were built, at the place of the mistake;
+ *              a generator that failed while it ran, with what it printed
  */
 
 /** what running generators takes of the compiler itself (main.sharp fills it in) */
@@ -186,18 +191,102 @@ class library_generators : code_generator {
         main_text : string = program_around(prog, generators, modules, runner.work_folder + "/generators_out.txt");
         saved := run_generators(main_text, files);
         if(saved == null) {
-            first : found_generator = generators.at(0);
-            build.problems.add(error_at_node("E0718", "the generators of the program could not be built or run", first.made_by.unit, first.made_by.node)
-                .with_label("a generator: it runs while the program is compiled")
-                .with_note("what building and running them printed:\n" + last_failure)
-                .with_note("a generator is built from its own module and the modules that imports: none of that may need the code generators write")
-                .with_help("the program written around the generators: " + runner.work_folder + "/generators_main.sharp"));
+            report_failure(build, generators);
             return;
         }
         take_records(build, saved!!, generators, described);
     }
 
     private last_failure : string = "";
+    private failed_running : _int64 = 0;        // 1: they were built, and it was RUNNING them that failed
+
+    /**
+     * The generators could not be built, or failed while they ran: say WHAT
+     * is wrong WHERE it is wrong. Building them printed errors as every
+     * build does - `error[E0402]: ...` and a place - and each one is said
+     * again here, at that place in the program's own file, as an E0718 that
+     * names what happened. Only what has no place in the program's files (a
+     * generator that threw while it ran; a mistake in the program written
+     * around them) is said at the generator's class, with what was printed.
+     */
+    private def report_failure(build: code_generation, generators: list<found_generator>) {
+        first : found_generator = generators.at(0);
+        for(i : _int64 = 0; i < generators.size(); i++) {
+            if(generators.at(i).targets.size() > 0) { first = generators.at(i); break; }
+        }
+        printed : string = without_carriage_returns(last_failure);
+
+        if(failed_running == 1) {
+            build.problems.add(error_at_node("E0718", "a generator of the program failed while it ran: " + last_line_of(printed), first.made_by.unit, first.made_by.node)
+                .with_label("run by the compiler, over the classes that have its annotation")
+                .with_note("what it printed:\n" + printed)
+                .with_help("the program the compiler wrote around the generators, to run by hand: " + runner.work_folder + "/generators_main.sharp"));
+            return;
+        }
+
+        said : _int64 = 0;
+        lines : list<string> = lines_of(printed);
+        for(i : _int64 = 0; i < lines.size(); i++) {
+            line : string = lines.at(i);
+            if(!line.starts_with("error[")) { continue; }
+            close : _int64 = index_of(line, "]: ");
+            if(close < 0) { continue; }
+            code : string = line.substring(6, close);
+            message : string = line.substring(close + 3, line.size());
+            // the place: the next line that has `-->`, as `path:line:column`
+            place : string = "";
+            for(k : _int64 = i + 1; k < lines.size() && k < i + 4; k++) {
+                arrow : _int64 = index_of(lines.at(k), "--> ");
+                if(arrow >= 0) { place = lines.at(k).substring(arrow + 4, lines.at(k).size()); break; }
+            }
+            there := error_at_place(build, place, "while the program's generators were built: " + message + "   [" + code + "]");
+            if(there == null) { continue; }
+            there!!.with_label("found building `" + first.made_by.name + "` and what it uses, before the rest of the program")
+                .with_note("generators run while the program is compiled, so they are built first, on their own - from the generator's module "
+                           + "and the modules it imports - and without the code that generators write")
+                .with_help("when this needs what a generator writes: move it to a module the generator's module does not import");
+            build.problems.add(there!!);
+            said++;
+        }
+        if(said > 0) { return; }
+
+        build.problems.add(error_at_node("E0718", "the generators of the program could not be built", first.made_by.unit, first.made_by.node)
+            .with_label("a generator: it runs while the program is compiled")
+            .with_note("what building them printed:\n" + printed)
+            .with_help("the program the compiler wrote around the generators: " + runner.work_folder + "/generators_main.sharp"));
+    }
+
+    /** an E0718 at `path:line:column` of one of the build's own files; null when the place is in no file of it */
+    private def error_at_place(build: code_generation, place: string, message: string) : diagnostic? {
+        // the last two `:` cut off the line and the column (a Windows path has one of its own)
+        second : _int64 = 0 - 1;
+        first : _int64 = 0 - 1;
+        for(i : _int64 = place.size() - 1; i >= 0; i--) {
+            if(place.at(i).value != ':') { continue; }
+            if(second < 0) { second = i; }
+            else { first = i; break; }
+        }
+        if(first < 0) { return null; }
+        path : string = place.substring(0, first);
+        line : _int64 = number_in(place.substring(first + 1, second));
+        column : _int64 = number_in(place.substring(second + 1, place.size()));
+
+        for(i : _int64 = 0; i < build.units.size(); i++) {
+            unit := build.units.at(i);
+            if(unit.parsed == null || unit.written_by_compiler == 1 || !same_path(unit.file, path)) { continue; }
+            p : parse_state = unit.parsed!!;
+            if(line < 1 || line > p.table.line_count) { return null; }
+            from : _int64 = p.table.line_starts!![line - 1] + column - 1;
+            to : _int64 = from + 1;
+            // (the whole token that starts there, for the mark under it)
+            for(t : _int64 = 0; t < p.count; t++) {
+                if(p.start_of(t) == from) { to = p.end_of(t); break; }
+                if(p.start_of(t) > from) { break; }
+            }
+            return new_error("E0718", message, unit.file, p.source, p.table, from, to);
+        }
+        return null;
+    }
 
     /**
      * Build and run the program around the generators; what it saved, or null
@@ -232,13 +321,15 @@ class library_generators : code_generator {
             for(i : _int64 = 0; i < files.size(); i++) { command.append(" " + process.quote(files.at(i))); }
             // (-main-module: the entry is the `main` written around the generators - their own module may have one)
             command.append(" -o " + process.quote(program_path) + runner.library_options + " -nogenerators -main-module sharp_generators_run");
+            failed_running = 0;
             built := process.run_merged(command.build());
             if(built.exit_code() != 0) {
-                last_failure = last_lines(built.output(), 40);
+                last_failure = last_lines(built.output(), 200);
                 return null;
             }
             ran := process.run_merged(runner.runtime_command + " " + process.quote(program_path));
             if(ran.exit_code() != 0 || !saved_file.exists()) {
+                failed_running = 1;
                 last_failure = last_lines(ran.output(), 40);
                 if(last_failure == "") { last_failure = "the generators ran and saved nothing"; }
                 return null;
@@ -249,6 +340,62 @@ class library_generators : code_generator {
         }
         return null;
     }
+}
+
+/** a text without its carriage returns (what a program printed on Windows ends its lines with two characters) */
+def without_carriage_returns(text: string) : string {
+    made := new string_builder("");
+    for(i : _int64 = 0; i < text.size(); i++) {
+        c : _int64 = text.at(i).value;
+        if(c != '\r') { made.append_char(c); }
+    }
+    return made.build();
+}
+
+/** the lines of a text */
+def lines_of(text: string) : list<string> {
+    lines := new list<string>();
+    from : _int64 = 0;
+    for(i : _int64 = 0; i <= text.size(); i++) {
+        if(i < text.size() && text.at(i).value != '\n') { continue; }
+        lines.add(text.substring(from, i));
+        from = i + 1;
+    }
+    return lines;
+}
+
+/** the last line of a text that says something */
+def last_line_of(text: string) : string {
+    lines : list<string> = lines_of(text);
+    for(i : _int64 = lines.size() - 1; i >= 0; i--) {
+        if(lines.at(i).trim().size() > 0) { return lines.at(i).trim(); }
+    }
+    return "(it printed nothing)";
+}
+
+/** where `part` begins in `text`; -1 when it is not in it */
+def index_of(text: string, part: string) : _int64 {
+    for(i : _int64 = 0; i + part.size() <= text.size(); i++) {
+        same : _int64 = 1;
+        for(k : _int64 = 0; k < part.size() && same == 1; k++) {
+            if(text.at(i + k).value != part.at(k).value) { same = 0; }
+        }
+        if(same == 1) { return i; }
+    }
+    return 0 - 1;
+}
+
+/** the same file, whichever way its path's slashes lean */
+def same_path(a: string, b: string) : bool {
+    if(a.size() != b.size()) { return false; }
+    for(i : _int64 = 0; i < a.size(); i++) {
+        x : _int64 = a.at(i).value;
+        y : _int64 = b.at(i).value;
+        if(x == '\\') { x = '/'; }
+        if(y == '\\') { y = '/'; }
+        if(x != y) { return false; }
+    }
+    return true;
 }
 
 /** the last `most` lines of a text */

@@ -268,7 +268,11 @@ def exec_runtime(files: list<string>) : int {
     library_folders := library_folders_of_build();
     // (a project build also puts each written unit in build/generated, to be read: project.sharp)
     written_code := write_generated_code(units, collects_tests, library_folders, written_code_folder(), generator_runner_of_build());
-    if(written_code.stopped() == 1) {
+    // THE EDITOR'S CHECK (-ide) does not stop at what a generator said or at a mistake found building
+    // one: those problems go on with everything else the check finds, into the files the editor reads
+    // (they are added to `found` below). A build stops here - and so does a check whose written code
+    // does not even parse.
+    if(written_code.stopped() == 1 && (options.ide_folder == "" || written_code.syntax_errors.size() > 0)) {
         stopped_by : list<diagnostic> = written_code.errors();
         print_within_limit(stopped_by, options.max_errors as _int64);
         println("" + (count_errors(stopped_by) as _int64) + " error(s)");
@@ -281,7 +285,8 @@ def exec_runtime(files: list<string>) : int {
     // ---- names: what every file declares, and what every type name means
     found := new list<diagnostic>();
     stage_started = now_ms();
-    // (what a generator of the program said about a class without stopping the build: `code.warning`)
+    // (what a generator of the program said about a class without stopping the build: `code.warning` -
+    //  and, in the editor's check, everything that would have stopped a build: above)
     found.add_all(written_code.problems);
     whole_program := pre_process(units, found, collects_tests, library_folders);
     whole_program.stand_ins_not_written = stand_ins_missing;
@@ -296,6 +301,8 @@ def exec_runtime(files: list<string>) : int {
     whole_program.tests_run_name = tests_run_name();
     // a build that trusts the standard library leaves its bodies for later (library_trust.sharp)
     if(leaves_library_for_later()) { mark_library_on_demand(whole_program, units); }
+    // (the program around the program's generators: only what its `main` reaches is analysed)
+    if(options.main_module != "") { mark_all_but_the_entry_on_demand(whole_program, units); }
     // (no standard library at all: said once, alone, before its missing names set off
     //  a message each - backend/compiler/program/required_declarations.sharp)
     in_project : _int64 = options.compile_mode == compilation_mode.project_mode ? 1 : 0;
