@@ -24,9 +24,12 @@ not know the language: what can be done now, or what behaves differently.
     # Language
         * Every enum has `values()` and `from_name(name)`: `car.values()` is an array of all its
           values in the order they are declared, `car.from_name("truck")` the value with that name
-          or `null` when there is none. The compiler writes both for every enum of a module (not
-          for one declared inside a class, nor a private one); a function the program does not
-          call is not in the executable.
+          or `null` when there is none. The compiler writes both for every enum - private and
+          local ones and the ones declared inside a class too; an enum with a value called `values`
+          or `from_name` has the value and the function (with `( )` behind the name the function is
+          meant). The one exception is an enum inside a class with type parameters, which cannot
+          be named outside that class. A function the program does not call is not in the
+          executable.
         * Generators: code that writes code while a program is compiled. A class that extends
           `generator<t>` (`std.generate`) is run BY THE COMPILER for every class that has the
           annotation `t` - written in front of it, under an alias, or carried by another annotation.
@@ -108,7 +111,7 @@ not know the language: what can be done now, or what behaves differently.
         * `std.json`: JSON for a class. `@json` in front of a class gives it `to_json()`,
           `to_json_value()`, `from_json(text)` and `from_json_value(value)`, written while the program
           is compiled - no reflection, nothing done when the program starts, and the same names in
-          an obfuscated build. `@name("user_id")` in front of a field is its name in the text. A
+          an obfuscated build. `@key("user_id")` in front of a field is its name in the text. A
           field can be text, bool, a number (the number classes too), an enum (by the name of its
           value), another class with `@json`, a `list<...>` of those, and any of them with `?`
           (`null`). Reading sets every field the text has and leaves the others as the constructor

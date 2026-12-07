@@ -9,9 +9,9 @@ import ( std.io, std.generate )
  *
  *      @json
  *      class user {
- *          @name("user_id") id : _int64 = 0;
+ *          @key("user_id") id : _int64 = 0;
  *          name : string = "";
- *          @name("time_lived") age : int = 0;
+ *          @key("time_lived") age : int = 0;
  *          s : sex? = null;                    // an enum, by the name of its value
  *          home : address? = null;             // another class with @json
  *          tags : list<string> = new list<string>();
@@ -30,7 +30,7 @@ import ( std.io, std.generate )
  *      static from_json(text: string) : user           an object from JSON text
  *      static from_json_value(value: json_value) : user
  *
- * `@name("user_id")` in front of a field is the name the field has in the
+ * `@key("user_id")` in front of a field is the name the field has in the
  * text; without it, the field's own name. Every field of the class that is
  * not `static` is written, private ones too.
  *
@@ -59,7 +59,7 @@ import ( std.io, std.generate )
 annotation json on class
 
 /** the name a field has in the JSON text (without it: the field's own name) */
-annotation name(text: string) on field
+annotation key(text: string) on field
 
 class json_generator base generator<json> {
     /** (everything is written in `finish`: a field that is another class with @json has to be known as one) */
@@ -104,9 +104,9 @@ class json_generator base generator<json> {
         count : _int64 = 0;
         foreach(field in target.fields) {
             if(field.is_static) { continue; }
-            key : string = field.name;
-            named := field.find<name>();
-            if(named != null) { key = named!!.text; }
+            entry : string = field.name;
+            named := field.find<key>();
+            if(named != null) { entry = named!!.text; }
             if(!field.type.is_known) {
                 code.error(target, "the field `" + field.name + "` has no written type (`" + field.name + " := ...`): @json needs to know what it is - write `"
                                    + field.name + " : <type> = ...`");
@@ -116,7 +116,7 @@ class json_generator base generator<json> {
             source : string = without_mark(field.type.source);
             value : string = "self->" + field.name;
             if(field.type.is_nullable) { value = value + "!!"; }
-            write : string = "";            // puts `value` into sharp_json_root under `key`
+            write : string = "";            // puts `value` into sharp_json_root under `entry`
             read : string = "";             // sets the field of sharp_json_made from `found`
             number : string = "" + count;
             found : string = "sharp_json_found_" + number + "!!";
@@ -136,7 +136,7 @@ class json_generator base generator<json> {
                 write = `
                     $array := std.data#json_value.new_array();
                     foreach(item_ in $value) { $add }
-                    sharp_json_root.put("$key", $array);
+                    sharp_json_root.put("$entry", $array);
                 `;
                 read = `
                     $items := new $source();
@@ -150,26 +150,26 @@ class json_generator base generator<json> {
                 code.error(target, "the field `" + field.name + "` is an array (`" + field.type.source + "`): @json writes a `list<...>`");
                 return;
             } else if(field.type.is_text) {
-                write = `sharp_json_root.put_string("$key", $value);`;
+                write = `sharp_json_root.put_string("$entry", $value);`;
                 read = `$into = $found.as_string();`;
             } else if(field.type.is_bool) {
-                write = `sharp_json_root.put_bool("$key", $value);`;
+                write = `sharp_json_root.put_bool("$entry", $value);`;
                 read = `$into = $found.as_bool();`;
             } else if(field.type.is_number) {
-                write = `sharp_json_root.put_number("$key", $value);`;
+                write = `sharp_json_root.put_number("$entry", $value);`;
                 read = `$into = $found.as_number();`;
             } else if(is_number_class(field.type.class_name)) {
-                write = `sharp_json_root.put_number("$key", $value.value);`;
+                write = `sharp_json_root.put_number("$entry", $value.value);`;
                 read = `$into = $found.as_number();`;
             } else if(field.type.is_enum) {
-                write = `sharp_json_root.put_string("$key", $value.to_string());`;
+                write = `sharp_json_root.put_string("$entry", $value.to_string());`;
                 // (a name the enum does not have leaves the field as it is)
                 read = `
                     sharp_json_named_$number := ${field.type.class_name}.from_name($found.as_string());
                     if(sharp_json_named_$number != null) { $into = sharp_json_named_$number!!; }
                 `;
             } else if(has_json(field.type.class_name, all)) {
-                write = `sharp_json_root.put("$key", $value.to_json_value());`;
+                write = `sharp_json_root.put("$entry", $value.to_json_value());`;
                 read = `$into = ${field.type.class_name}.from_json_value($found);`;
             } else {
                 code.error(target, "the field `" + field.name + "` is a `" + field.type.source + "`: @json writes text, bool, numbers, enums, "
@@ -179,7 +179,7 @@ class json_generator base generator<json> {
 
             if(field.type.is_nullable) {
                 writes.add(`
-                    if(self->${field.name} == null) { sharp_json_root.put_null("$key"); }
+                    if(self->${field.name} == null) { sharp_json_root.put_null("$entry"); }
                     else {
                         $write
                     }
@@ -189,7 +189,7 @@ class json_generator base generator<json> {
             }
             if(!field.is_const) {
                 reads.add(`
-                    sharp_json_found_$number := sharp_json_value.find("$key");
+                    sharp_json_found_$number := sharp_json_value.find("$entry");
                     if(sharp_json_found_$number != null && !sharp_json_found_$number!!.is_null()) {
                         $read
                     }

@@ -40,6 +40,10 @@ class source_unit {
     // `annotation` declarations, of `mock<t>()` and `subject<t>()`): nobody's source file, so its warnings
     // are not given and a coverage report leaves it out (backend/finalizer/output/sections.sharp, write_meta)
     written_by_compiler : _int64 = 0;
+    // 1: a written unit that is part of the LANGUAGE, not anybody's code (values() and from_name(name)
+    // of every enum, backend/written/enums): `private`, `protected` and `local` do not keep it from
+    // naming a thing. Never set for what a generator of a library wrote: that obeys every rule
+    names_anything : _int64 = 0;
     // ... and the name of the file its text is put in for reading, in the project's build/generated
     // ("mock_note_store__store.sharp"; written_code.sharp)
     written_name : string = "";

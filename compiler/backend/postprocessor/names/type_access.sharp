@@ -76,6 +76,7 @@ def check_type_access(prog: sharp_program, file: sharp_file, part: _int64, found
     warn_deprecated_type(prog, file, part, found, problems);
     flags : _int64 = found.flags;
     if((flags & (FLAG_PRIVATE | FLAG_PROTECTED | FLAG_LOCAL)) == 0) { return; }       // nearly every type: public
+    if(file.unit.names_anything == 1) { return; }           // (the language's own unit: source_unit.sharp)
     what := declaration_kind_name(found.kind);
 
     if(found.owner == null && (flags & FLAG_LOCAL) != 0) {

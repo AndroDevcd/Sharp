@@ -71,6 +71,7 @@ def check_access(context: analysis_context, declared: sharp_declaration, node: _
     warn_deprecated_use(context, declared, node);
     flags : _int64 = declared.flags;
     if((flags & (FLAG_PRIVATE | FLAG_PROTECTED | FLAG_LOCAL)) == 0) { return 1; }
+    if(context.unit.names_anything == 1) { return 1; }      // (the language's own unit: source_unit.sharp)
 
     // a class may always name ITSELF: `private class plate { def deep() := plate.depth; }`.
     // (A class declared inside it may not - checked with the C++ compiler.)

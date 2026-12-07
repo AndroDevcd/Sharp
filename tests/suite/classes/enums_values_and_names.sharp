@@ -5,13 +5,31 @@ import ( std.testing, std.io )
 /**
  * Every enum has `values()` - all its values, in the order they are declared -
  * and `from_name(name)`, the value with that name or null. The compiler
- * writes both (compiler backend/written/enums).
+ * writes both (compiler backend/written/enums), for every enum: private and
+ * local ones, the ones inside classes, and one whose own values are called
+ * `values` or `from_name`.
  */
 
 enum car { sedan, truck, van }
 enum one_only { only }
 enum numbered { low = 10, high = 20 }
-enum values_as_a_value { values, other }        // (its own `values` keeps the name: only from_name is written)
+enum odd { values, name, from_name }            // (value and function of one name: `( )` behind it means the function)
+private enum hidden { a, b }
+local enum filed { a, b, c }
+
+class garage {
+    enum inside { x, y }
+
+    private class deeper {
+        private enum far { p, q }
+
+        static def count() : _int64 { return sizeof(far.values()); }
+        static def second() : string { return far.from_name("q")!!.to_string(); }
+    }
+
+    static def count() : _int64 { return deeper.count(); }
+    static def second() : string { return deeper.second(); }
+}
 
 def named(text: string) : string {
     found := car.from_name(text);
@@ -55,8 +73,25 @@ tests "suite.classes.enums_values_and_names" {
         }
     }
 
-    test "an enum that has a value called `values` keeps it, and still has from_name" {
-        expect(values_as_a_value.from_name("other")!! == values_as_a_value.other);
-        expect(values_as_a_value.values == values_as_a_value.from_name("values")!!);
+    test "values called `values`, `name` and `from_name`: the enum has the values AND the functions" {
+        expect(sizeof(odd.values())).should_be(3);
+        expect(odd.values == odd.from_name("values")!!);
+        expect(odd.from_name == odd.from_name("from_name")!!);
+        expect(odd.from_name("name")!! == odd.name);
+        expect(odd.values()[0] == odd.values);
+    }
+
+    test "a private enum and a local one" {
+        expect(sizeof(hidden.values())).should_be(2);
+        expect(hidden.from_name("b")!! == hidden.b);
+        expect(sizeof(filed.values())).should_be(3);
+        expect(filed.from_name("d") == null);
+    }
+
+    test "an enum inside a class - and a private one inside a private class inside it" {
+        expect(sizeof(garage.inside.values())).should_be(2);
+        expect(garage.inside.from_name("y")!! == garage.inside.y);
+        expect(garage.count()).should_be(2);
+        expect(garage.second()).should_be("q");
     }
 }

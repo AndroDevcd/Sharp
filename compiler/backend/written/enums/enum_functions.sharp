@@ -16,7 +16,7 @@ import (
  *      car.values()                // { car.sedan, car.truck, car.van }: every value, in the order they are declared
  *      car.from_name("truck")      // car.truck - or null when no value has that name
  *
- * Written by the compiler for every enum, as source (backend/written/
+ * Written by the compiler for EVERY enum, as source (backend/written/
  * written_code.sharp; this is one of its generators), from the syntax tree
  * alone - an enum's values are right there:
  *
@@ -38,10 +38,18 @@ import (
  * (std.generate) writes when a field is an enum. Without these every such
  * place spelled the values out again, or went through std.reflect.
  *
- * LEFT ALONE: an enum declared inside a class (`mutate` names a type of a
- * module); a `private`, `protected` or `local` enum, which code outside its
- * file may not name; and of the two functions the one whose name is itself a
- * value of the enum (`enum x { values }`).
+ * NO ENUM IS LEFT OUT.
+ *
+ *      inside a class      `mutate garage.inside { ... }`, however deep
+ *      private, local      the unit is part of the language, not somebody's code: it is marked
+ *                          `names_anything` and the access rules let it name the enum and the
+ *                          classes around it (names/access_rules.sharp, names/type_access.sharp).
+ *                          Who may CALL the functions is the enum's own rule, as ever
+ *      in a generic class  the one exception: `class box<t> { enum kind { } }` is an enum of its own for every
+ *                          `box<...>` and cannot be named outside the class (E0368), so nothing is added
+ *      a value `values`    (or `from_name`): the enum has the value AND the function. With `( )`
+ *                          behind it the function is meant, without it the value
+ *                          (expressions/calls/member_calls.sharp); W1001 is not given for it
  */
 class enum_functions_generator : code_generator {
     override def name() : string { return "values() and from_name(name) of every enum"; }
@@ -56,72 +64,68 @@ class enum_functions_generator : code_generator {
         for(i : _int64 = 0; i < build.units.size(); i++) {
             unit := build.units.at(i);
             if(unit.parsed == null || !unit.is_good() || unit.written_by_compiler == 1 || !unit.text.find("enum")) { continue; }
-            text : string = enum_functions_text(unit);
-            if(text != "") { build.add(written_unit("enum functions", unit.file, text)); }
+            written := new list<string>();
+            p : parse_state = unit.parsed!!;
+            write_enums_under(p, 0, "", written);
+            if(written.size() == 0) { continue; }
+            made := written_unit("enum functions", unit.file, module_and_imports_as_written(unit) + joined_lines(written) + "\n");
+            made.names_anything = 1;
+            build.add(made);
         }
     }
 }
 
-/** the unit for one file: "" when it declares no enum these are written for */
-def enum_functions_text(unit: source_unit) : string {
-    p : parse_state = unit.parsed!!;
+/** the `mutate` block of every enum among the children of `parent` - and of the classes there, with `path` in front ("garage.") */
+def write_enums_under(p: parse_state, parent: _int64, path: string, written: list<string>) {
     tree : syntax_tree = p.tree;
-    written := new list<string>();
-    for(node : _int64 = tree.first_child!![0]; node >= 0; node = tree.next_sibling!![node]) {
-        if(tree.kinds!![node] != N_ENUM) { continue; }
-        name : string = token_text(p.source, p.table, tree.tokens!![node]);
-
-        hidden : _int64 = 0;
-        values := new list<string>();
-        for(child : _int64 = tree.first_child!![node]; child >= 0; child = tree.next_sibling!![child]) {
-            kind : _int64 = tree.kinds!![child];
-            if(kind == N_ENUM_VALUE) { values.add(token_text(p.source, p.table, tree.tokens!![child])); }
-            if(kind != N_MODIFIERS) { continue; }
-            for(modifier : _int64 = tree.first_child!![child]; modifier >= 0; modifier = tree.next_sibling!![modifier]) {
-                word : string = token_text(p.source, p.table, tree.tokens!![modifier]);
-                if(word == "private" || word == "protected" || word == "local") { hidden = 1; }
-            }
+    for(node : _int64 = tree.first_child!![parent]; node >= 0; node = tree.next_sibling!![node]) {
+        kind : _int64 = tree.kinds!![node];
+        if(kind == N_MEMBERS) {
+            write_enums_under(p, node, path, written);
+        } else if(kind == N_CLASS || kind == N_INTERFACE) {
+            // (an enum inside a class with type parameters is a different enum for every `box<...>`
+            // and cannot be named from outside the class at all - E0368: nothing can be added to it)
+            if(tree.child_of_kind(node, N_GENERIC_PARAMETERS) >= 0) { continue; }
+            write_enums_under(p, node, path + token_text(p.source, p.table, tree.tokens!![node]) + ".", written);
+        } else if(kind == N_ENUM) {
+            written.add(enum_functions_of(p, node, path + token_text(p.source, p.table, tree.tokens!![node])));
         }
-        if(hidden == 1) { continue; }
-
-        functions := new list<string>();
-        if(!values.contains("values")) {
-            all : string = `new $name[0]`;
-            if(values.size() > 0) {
-                listed := new string_builder("");
-                for(i : _int64 = 0; i < values.size(); i++) {
-                    if(i > 0) { listed.append(", "); }
-                    listed.append(name + "." + values.at(i));
-                }
-                all = "{ " + listed.build() + " }";
-            }
-            functions.add(`
-                /** every value of \`$name\`, in the order they are declared */
-                static def values() : $name[] { return $all; }
-            `);
-        }
-        if(!values.contains("from_name") && !values.contains("name")) {
-            choices := new list<string>();
-            for(i : _int64 = 0; i < values.size(); i++) {
-                value : string = values.at(i);
-                choices.add(`if(name == "$value") { return $name.$value; }`);
-            }
-            functions.add(`
-                /** the value of \`$name\` with this name, or null when it has none of that name */
-                static def from_name(name: std#string) : $name? {
-                    ${joined_lines(choices)}
-                    return null;
-                }
-            `);
-        }
-        if(functions.size() == 0) { continue; }
-        written.add(`
-            /** written by the compiler for \`enum $name\` (compiler backend/written/enums/enum_functions.sharp) */
-            mutate $name {
-                ${joined_lines(functions)}
-            }
-        `);
     }
-    if(written.size() == 0) { return ""; }
-    return module_and_imports_as_written(unit) + joined_lines(written) + "\n";
+}
+
+/** `mutate <name> { values, from_name }` for the enum at `node` */
+def enum_functions_of(p: parse_state, node: _int64, name: string) : string {
+    tree : syntax_tree = p.tree;
+    values := new list<string>();
+    for(child : _int64 = tree.first_child!![node]; child >= 0; child = tree.next_sibling!![child]) {
+        if(tree.kinds!![child] == N_ENUM_VALUE) { values.add(token_text(p.source, p.table, tree.tokens!![child])); }
+    }
+
+    all : string = `new $name[0]`;
+    if(values.size() > 0) {
+        listed := new string_builder("");
+        for(i : _int64 = 0; i < values.size(); i++) {
+            if(i > 0) { listed.append(", "); }
+            listed.append(name + "." + values.at(i));
+        }
+        all = "{ " + listed.build() + " }";
+    }
+    choices := new list<string>();
+    for(i : _int64 = 0; i < values.size(); i++) {
+        value : string = values.at(i);
+        choices.add(`if(name == "$value") { return $name.$value; }`);
+    }
+    return `
+        /** written by the compiler for \`enum $name\` (compiler backend/written/enums/enum_functions.sharp) */
+        mutate $name {
+            /** every value of \`$name\`, in the order they are declared */
+            static def values() : $name[] { return $all; }
+
+            /** the value of \`$name\` with this name, or null when it has none of that name */
+            static def from_name(name: std#string) : $name? {
+                ${joined_lines(choices)}
+                return null;
+            }
+        }
+    `;
 }
