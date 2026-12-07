@@ -136,6 +136,7 @@ def generator_runner_of_build() : generator_runner? {
     runner := new generator_runner();
     runner.runtime_command = process.quote(runtime_path());
     runner.compiler_command = runner.runtime_command + " " + process.quote(vm.program_path());
+    runner.compiler_path = vm.program_path();
     libraries := new string_builder("");
     for(i : _int64 = 0; i < options.libraries.size(); i++) { libraries.append(" -L " + process.quote(options.libraries.at(i))); }
     runner.library_options = libraries.build();

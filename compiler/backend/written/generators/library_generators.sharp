@@ -72,8 +72,9 @@ import (
  * generator's program can know are mirrored: those declared in its modules.
  *
  * NOT RUN AGAIN when nothing it depends on changed: the program of 2 is the
- * same text as last time and no file it is built from is newer than what it
- * saved (a project keeps both in build/generators; the editor's check at
+ * same text as last time and nothing it is built from is newer than what it
+ * saved - the generators' files, the library's std.generate, and this
+ * compiler itself (a project keeps both in build/generators; the editor's check at
  * every keystroke relies on this).
  *
  *      E0718   a generator of the program: what it says about a class (`code.error`); a
@@ -85,6 +86,7 @@ import (
 class generator_runner {
     runtime_command : string = "";      // the runtime this compiler runs on, quoted
     compiler_command : string = "";     // ... and this compiler on it: what a build of its own starts with
+    compiler_path : string = "";        // the file this compiler is: a newer compiler runs the generators again
     library_options : string = "";      // ` -L <folder>` for each library folder of this build
     work_folder : string = "";          // where the program around the generators is written, built and run
 }
@@ -188,8 +190,17 @@ class library_generators : code_generator {
             if(!files.contains(file.unit.file)) { files.add(file.unit.file); }
         }
 
+        // what the result also depends on, besides the generators' own files: the library's half
+        // (std.generate), and this compiler itself. A newer one of either runs them again.
+        depends := new list<string>();
+        for(i : _int64 = 0; i < files.size(); i++) { depends.add(files.at(i)); }
+        for(i : _int64 = 0; i < prog.files.size(); i++) {
+            if(prog.files.at(i).module.name == "std.generate" && prog.files.at(i).unit.written_by_compiler == 0) { depends.add(prog.files.at(i).unit.file); }
+        }
+        if(runner.compiler_path != "") { depends.add(runner.compiler_path); }
+
         main_text : string = program_around(prog, generators, modules, runner.work_folder + "/generators_out.txt");
-        saved := run_generators(main_text, files);
+        saved := run_generators(main_text, files, depends);
         if(saved == null) {
             report_failure(build, generators);
             return;
@@ -292,7 +303,7 @@ class library_generators : code_generator {
      * Build and run the program around the generators; what it saved, or null
      * when it could not be built or run (`last_failure` says what was printed).
      */
-    private def run_generators(main_text: string, files: list<string>) : string? {
+    private def run_generators(main_text: string, files: list<string>, depends: list<string>) : string? {
         main_path : string = runner.work_folder + "/generators_main.sharp";
         program_path : string = runner.work_folder + "/generators_program";
         saved_path : string = runner.work_folder + "/generators_out.txt";
@@ -309,8 +320,8 @@ class library_generators : code_generator {
             if(main_file.exists() && saved_file.exists() && main_file.read_text() == main_text) {
                 since : _int64 = saved_file.last_modified();
                 fresh : _int64 = 1;
-                for(i : _int64 = 0; i < files.size(); i++) {
-                    if(new file(files.at(i)).last_modified() > since) { fresh = 0; }
+                for(i : _int64 = 0; i < depends.size(); i++) {
+                    if(new file(depends.at(i)).last_modified() > since) { fresh = 0; }
                 }
                 if(fresh == 1) { return saved_file.read_text(); }
             }
