@@ -30,6 +30,9 @@ This repository contains the compiler, the VM, the standard library, and the doc
 - **Tests without the outside world:** one line puts the disk, the clock or the network in the test's hands. The code under test doesn't change.
 - **Coverage built-in:** `-coverage` runs the tests and says which lines of your code they reached, with a report other tools can read.
 - **A profiler built-in:** `-profile` runs the program and says where its time went: functions, the call tree, a flame graph, the lines.
+- **A web API is an interface:** put `@api` in front of it and the compiler writes the client. No reflection, no build plug-in, nothing to set up.
+- **JSON by annotation:** `@json` in front of a class gives it `to_json()` and `from_json()`, written while the program is compiled.
+- **Code generation you can write yourself:** both of those are ordinary library classes. Your library can have its own.
 - **GUI apps in about 30 lines:** `std.guikit` is ready when you are. Change the state and the screen follows.
 - **Concurrency that scales:** Coroutines and channels run thousands of tasks on just a few threads.
 - **Modern by default:** Null safety, generics, closures and type inference from line one.
@@ -378,6 +381,69 @@ report: bakery/build/profile/index.html   (for other tools: callgrind.out, stack
 
 The report is one page: the functions to sort and search, each with who calls it and its source lines; the call tree; a flame graph; the lines that ran the most. Time a coroutine or a thread spent waiting is kept apart from time it ran, and instruction counts are exact. `callgrind.out` opens in KCachegrind, `stacks.folded` in speedscope. See [where the time goes](debugger/doc/sdb.md#where-the-time-goes-the-profile).
 
+### A web API is an interface
+
+Say what the server offers; the compiler writes the class that talks to it.
+
+```javascript
+mod app;
+
+import ( std.io, std.json, std.net.api )
+
+@json
+class user_info {
+    login : string = "";
+    name : string = "";
+    @key("public_repos") repos : _int64 = 0;
+}
+
+@json
+class repo {
+    name : string = "";
+    @key("stargazers_count") stars : _int64 = 0;
+}
+
+@api(base_url: "https://api.github.com")
+interface github {
+    @GET("/users/{name}")
+    def user(name: string) : user_info;
+
+    @GET("/users/{name}/repos")
+    def repos(name: string, @query("per_page") count: _int64) : list<repo>;
+}
+
+def main() {
+    client := new github_api();                 // the class the compiler wrote for the interface
+    client.add_interceptor { call ->
+        call.request.header("X-App", "tour");   // every request passes through here
+        return call.proceed();
+    };
+
+    found := client.user("octocat");
+    println("${found.name} has ${found.repos} repositories");
+    foreach(one in client.repos("octocat", 3)) { println("  ${one.name}: ${one.stars} stars"); }
+    println(found.to_json());
+}
+```
+
+```
+The Octocat has 8 repositories
+  boysenberry-repo-1: 497 stars
+  git-consortium: 640 stars
+  hello-worId: 850 stars
+{"login":"octocat","name":"The Octocat","public_repos":8}
+```
+
+That is the whole program: no dependency to add, no plug-in in the build, no converter to register.
+
+- `@GET`, `@POST`, `@PUT`, `@PATCH`, `@DELETE` say which request a function is. A parameter named like a `{part}` of the route fills it; `@query`, `@header` and `@body` say the rest.
+- What goes out as a body and what comes back is a class with `@json` - or a list of them. A class without it is an error at the interface, not a surprise when the program runs.
+- Each client is its own: `client.base_url("https://staging.example.com")` points one at another server, and `add_interceptor` adds a token, logs, retries or answers from a cache.
+- `to_json()` and `from_json()` are written while the program is compiled. Nothing is looked up when it runs, and the text is written and read in one pass.
+- In a test, `test_network()` plays the server and the client is not touched ([Test code that touches the outside world](#test-code-that-touches-the-outside-world)).
+
+`@api` and `@json` are not built into the compiler. Each is a class in the standard library that the compiler runs while it compiles your program - a *generator* - and a library of yours can bring its own: a class below `generator<your_annotation>` is handed every class that carries the annotation and answers with Sharp source. See [std.generate](stdlib/std/generate/generate.sharp), and [std.json](stdlib/std/json/json.sharp) for a whole one.
+
 ### A GUI app in 30 lines
 
 Describe the screen once. Change the state and it updates itself.
@@ -503,6 +569,19 @@ Six programs of the [Benchmarks Game](benchmark/game), written the same plain si
 
 The full picture is in [the chart](doc/benchmarks.html) (a page to open in a browser: every test as a dot, hover for the seconds and the memory). `bash benchmark/game/run.sh` measures it again on your machine and writes its tables and chart into `benchmark/game/results`.
 
+### A web client
+
+The same client three ways - Sharp (`@api` + `@json`), Kotlin (Retrofit + OkHttp + Jackson) and JavaScript (Node's `fetch`) - against one local server with three requests shaped like GitHub's: one object, a list of thirty, a POST with a body. Call after call on one connection; the time of one call.
+
+| | Sharp `-O` | Sharp | Kotlin (JVM) | JavaScript (Node) |
+|---|---|---|---|---|
+| one object | **140 µs** | 147 µs | 184 µs | 335 µs |
+| a list of thirty | **208 µs** | 246 µs | 223 µs | 355 µs |
+| POST with a body | **165 µs** | 174 µs | 189 µs | 397 µs |
+| a whole program that makes one call of each | **14 ms** | 15 ms | 407 ms | 150 ms |
+
+One machine (Linux under WSL), 5000 calls after 3000 warm-up rounds. `bash benchmark/api/run.sh` measures it again; `benchmark/api/run_public.sh` sends a few calls from each to a public test server over HTTPS, where the three are within a few milliseconds of each other - the network is what takes the time. JSON alone, without the network, is in `benchmark/json`.
+
 ## Documentation
 
 | Resource | What you'll find |
@@ -511,6 +590,9 @@ The full picture is in [the chart](doc/benchmarks.html) (a page to open in a bro
 | [Getting Started](GETTING_STARTED.md) | Your first program, classes, generics, null safety, tests and a window |
 | [Examples](examples) | Sample programs, [GUI apps](examples/gui), and [tests and mocks](examples/testing) |
 | [Language by example](tests/suite) | The language's own tests: a small, commented file for each feature, in folders |
+| [Web APIs](stdlib/std/net/api/api.sharp) | `@api`: an interface as a web client - requests, parameters, results, interceptors |
+| [JSON for classes](stdlib/std/json/json.sharp) | `@json` and `@key`: what a field can be, and what the written functions do |
+| [Annotations and generators](compiler/doc/annotations.md) | Annotations of your own, and code the compiler writes from them (`std.generate`) |
 | [The GUI guide](doc/gui_guide.md) | Windows, screens, layout, widgets, view models, and how to test a screen |
 | [The debugger, sdb](debugger/doc/sdb.md) | Breakpoints, stepping, variables, threads and coroutines; `sdb.json`; code coverage; the profile |
 | [Calling C](compiler/doc/extern.md) | `extern` blocks: C functions and structs straight from Sharp |

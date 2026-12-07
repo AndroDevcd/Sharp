@@ -1,7 +1,7 @@
 # Idea: the HTTP library with annotations (Retrofit style)
 
-**Status: tabled on 2026-12-05. Nothing here is built or decided.** Written down so the talk can
-be picked up where it stopped. Annotations themselves are built (`compiler/doc/annotations.md`).
+**Status: BUILT on 2026-12-07 as `std.net.api` (`@api` on an interface; `stdlib/std/net/api/api.sharp` says what it does) - the client side. The server side below (`server.serve`) is still an idea.** What follows is the talk as it went, kept for the record.
+ Annotations themselves are built (`compiler/doc/annotations.md`).
 
 ## Where the library is today
 

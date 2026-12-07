@@ -1,0 +1,121 @@
+mod main;
+
+import ( std.io, std.time, std.json, std.net.api )
+
+/**
+ * A WEB API CLIENT, measured: std.net.api (`@api`) with std.json (`@json`).
+ * Three requests shaped like GitHub's - one object, a list of thirty, a POST
+ * with a body - each sent `rounds` times, one after the other on one
+ * connection. Prints the time of one call in microseconds and a check number.
+ *
+ *      api <base address> <rounds> <warm-up rounds>
+ *
+ * Api.kt (Retrofit, OkHttp, Jackson) and api.js (Node's fetch) do the same.
+ */
+
+@json
+class user_info {
+    login : string = "";
+    id : _int64 = 0;
+    name : string = "";
+    company : string? = null;
+    location : string? = null;
+    bio : string? = null;
+    public_repos : _int64 = 0;
+    followers : _int64 = 0;
+    site_admin : bool = false;
+}
+
+@json
+class repo {
+    id : _int64 = 0;
+    name : string = "";
+    full_name : string = "";
+    description : string? = null;
+    fork : bool = false;
+    stargazers_count : _int64 = 0;
+    forks_count : _int64 = 0;
+    language : string? = null;
+}
+
+@json
+class new_issue {
+    title : string = "";
+    body : string = "";
+    labels : list<string> = new list<string>();
+}
+
+@json
+class issue {
+    number : _int64 = 0;
+    title : string = "";
+    state : string = "";
+    comments : _int64 = 0;
+}
+
+@api
+@headers({ "Accept: application/json" })
+interface github {
+    @GET("/users/{name}")
+    def user(name: string) : user_info;
+
+    @GET("/users/{name}/repos")
+    def repos(name: string, per_page: _int64) : list<repo>;
+
+    @POST("/repos/{owner}/{repo}/issues")
+    def open_issue(owner: string, repo: string, issue: new_issue) : issue;
+}
+
+/**
+ * `rounds` calls of `work`, timed in ten parts; prints the name, the time of one call in the
+ * MIDDLE part (microseconds) and the sum of what the calls gave. The middle one, not the mean:
+ * one part that a pause of the machine - or a step of its clock - fell into does not count.
+ */
+def timed(name: string, rounds: _int64, work: ()(_int64)) {
+    parts : _int64 = 10;
+    if(rounds < parts) { parts = rounds; }
+    each : _int64 = rounds / parts;
+    times := new decimal[parts];
+    check : _int64 = 0;
+    for(part : _int64 = 0; part < parts; part++) {
+        started : decimal = system_clock.instance.nanos();
+        for(i : _int64 = 0; i < each; i++) { check += work(); }
+        times[part] = (system_clock.instance.nanos() - started) / each;
+    }
+    // (in order, the simple way: there are ten)
+    for(i : _int64 = 1; i < parts; i++) {
+        for(k : _int64 = i; k > 0 && times[k - 1] > times[k]; k--) {
+            held : decimal = times[k];
+            times[k] = times[k - 1];
+            times[k - 1] = held;
+        }
+    }
+    middle : _int64 = times[parts / 2] / 1000;
+    println(name + " " + middle + " " + check);
+}
+
+def main(args: string[]) {
+    rounds : _int64 = io_strings.parse_int(args[1]);
+    warm : _int64 = io_strings.parse_int(args[2]);
+    client := new github_api();
+    client.base_url(args[0]);
+
+    asked := new new_issue();
+    asked.title = "Something is not right";
+    asked.body = "It happens every time the list is empty; the steps are in the attached note.";
+    asked.labels.add("bug");
+    asked.labels.add("list");
+
+    for(i : _int64 = 0; i < warm; i++) {
+        client.user("octocat");
+        client.repos("octocat", 30);
+        client.open_issue("octocat", "hello", asked);
+    }
+
+    timed("user", rounds, { -> return client.user("octocat").followers; });
+    timed("repos", rounds, { ->
+        found := client.repos("octocat", 30);
+        return found.size() + found.at(29).stargazers_count;
+    });
+    timed("issue", rounds, { -> return client.open_issue("octocat", "hello", asked).title.size(); });
+}

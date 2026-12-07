@@ -1,0 +1,76 @@
+mod main;
+
+import ( std.io, std.time, std.json, std.net.api )
+
+/**
+ * The same client against a real server on the internet, over HTTPS:
+ * jsonplaceholder.typicode.com, a free API made for trying clients. A few
+ * calls only (it is someone else's server): what is measured is mostly the
+ * network, and that it works.
+ *
+ *      public <rounds>
+ *
+ * Public.kt and public.js do the same.
+ */
+
+@json
+class person {
+    id : _int64 = 0;
+    name : string = "";
+    username : string = "";
+    email : string = "";
+}
+
+@json
+class post {
+    @key("userId") user : _int64 = 0;
+    id : _int64 = 0;
+    title : string = "";
+    body : string = "";
+}
+
+@api(base_url: "https://jsonplaceholder.typicode.com")
+interface placeholder {
+    @GET("/users/{id}")
+    def person(id: _int64) : person;
+
+    @GET("/posts")
+    def posts(@query("userId") user: _int64) : list<post>;
+
+    @POST("/posts")
+    def add(entry: post) : post;
+}
+
+/** `rounds` calls: the name, the middle time of one call in milliseconds, the sum of what the calls gave */
+def timed(name: string, rounds: _int64, work: ()(_int64)) {
+    times := new decimal[rounds];
+    check : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        started : decimal = system_clock.instance.nanos();
+        check += work();
+        times[i] = system_clock.instance.nanos() - started;
+    }
+    for(i : _int64 = 1; i < rounds; i++) {
+        for(k : _int64 = i; k > 0 && times[k - 1] > times[k]; k--) {
+            held : decimal = times[k];
+            times[k] = times[k - 1];
+            times[k - 1] = held;
+        }
+    }
+    middle : _int64 = times[rounds / 2] / 1000000;
+    println(name + " " + middle + " " + check);
+}
+
+def main(args: string[]) {
+    rounds : _int64 = io_strings.parse_int(args[0]);
+    client := new placeholder_api();
+    entry := new post();
+    entry.user = 1;
+    entry.title = "a title";
+    entry.body = "some words";
+
+    client.person(1);       // (the connection is made here)
+    timed("person", rounds, { -> return client.person(1).name.size(); });
+    timed("posts", rounds, { -> return client.posts(1).size(); });
+    timed("add", rounds, { -> return client.add(entry).title.size(); });
+}
