@@ -163,13 +163,10 @@ class json_generator base generator<json> {
                 read = `$into = $found.as_number();`;
             } else if(field.type.is_enum) {
                 write = `sharp_json_root.put_string("$key", $value.to_string());`;
-                choices := new list<string>();
-                foreach(one in field.type.enum_values) {
-                    choices.add(`if(sharp_json_text_$number == "$one") { $into = ${field.type.class_name}.$one; }`);
-                }
+                // (a name the enum does not have leaves the field as it is)
                 read = `
-                    sharp_json_text_$number := $found.as_string();
-                    ${generated_code.lines(choices)}
+                    sharp_json_named_$number := ${field.type.class_name}.from_name($found.as_string());
+                    if(sharp_json_named_$number != null) { $into = sharp_json_named_$number!!; }
                 `;
             } else if(has_json(field.type.class_name, all)) {
                 write = `sharp_json_root.put("$key", $value.to_json_value());`;
