@@ -108,7 +108,7 @@ class regex {
     private nodes : decimal = 0;
 
     /* the sets: set number s owns sets[s * 256 .. s * 256 + 255]; entry [character code + 128] is 1 for a member */
-    private sets : decimal[]? = null;
+    private sets : _int8[]? = null;
     private set_count : decimal = 0;
 
     /* the program */
@@ -138,6 +138,10 @@ class regex {
     private visited : decimal[]? = null;
     private touched_low : decimal = 0;
     private touched_high : decimal = -1;
+
+    /* the same memory for the VM's native library (search_natively): a bit for each pair, and the numbers handed over */
+    private tried : _int8[]? = null;
+    private handed : _int64[]? = null;
 
     /**
      * Translates `pattern`. Capital and small letters are different.
@@ -411,11 +415,13 @@ class regex {
     /** Makes a new, empty set and returns its number. */
     private def new_set(): decimal {
         needed : decimal = (set_count + 1) * 256;
-        if(sets == null) {
-            sets = new decimal[needed];
-        } else {
-            sets = resized(sets!!, needed);           // (new entries are 0)
+        bigger := new _int8[needed];                   // (new entries are 0)
+        if(sets != null) {
+            for(i : decimal = 0; i < sizeof(sets); i++) {
+                bigger[i] = sets[i];
+            }
         }
+        sets = bigger;
         set_count++;
         return set_count - 1;
     }
@@ -773,10 +779,60 @@ class regex {
     }
 
     /**
+     * search() - or, with `whole`, run() at `from` for the whole text - done by
+     * the VM's native library (runtime/native_library/regex.cpp: this
+     * class's run(), step for step, on the processor). 1: found, the positions
+     * are in `caps`; 0: not found; -1: the VM has no native library, and the
+     * search is done here.
+     */
+    private def search_natively(t: _int8[]?, n: decimal, from: decimal, whole: _int64): _int64 {
+        if(!native_library.is_used()) { return 0 - 1; }
+        needed : _int64 = ((((n + 1) * prog_len) as _int64) >> 3) + 1;
+        if(handed == null) { handed = new _int64[8]; handed[7] = 0 - 1; }
+        numbers : _int64[] = handed!!;
+        if(tried == null || sizeof(tried) < needed) {
+            tried = new _int8[needed];
+            numbers[6] = 0;
+            numbers[7] = 0 - 1;
+        }
+        numbers[0] = prog_len as _int64;
+        numbers[1] = ignore_case as _int64;
+        numbers[2] = n as _int64;
+        numbers[3] = from as _int64;
+        numbers[4] = whole;
+        numbers[5] = (group_total * 2) as _int64;
+        program : decimal[] = ops!!;
+        first : decimal[] = arg_a!!;
+        second : decimal[] = arg_b!!;
+        members : _int8[]? = sets;
+        characters : _int8[]? = t;
+        found_at : decimal[] = caps!!;
+        memory : _int8[] = tried!!;
+        which : _int64 = 30;
+        answer : _int64 = 0;
+        asm {
+            pushl [program]
+            pushl [first]
+            pushl [second]
+            pushl [members]
+            pushl [characters]
+            pushl [found_at]
+            pushl [memory]
+            pushl [numbers]
+            loadl ebx, [which]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+        return answer;
+    }
+
+    /**
      * Looks for the leftmost match that starts at `from` or later. Returns 1
      * with the positions in `caps`, or 0.
      */
     private def search(t: _int8[]?, n: decimal, from: decimal): bool {
+        natively : _int64 = search_natively(t, n, from, 0);
+        if(natively >= 0) { return natively == 1; }
         prepare(n);
         for(start : decimal = from; start <= n; start++) {
             if(run(t, n, start, 0)) return true;
@@ -802,6 +858,8 @@ class regex {
      */
     def matches(text: string): bool {
         n : decimal = sizeof(text.data);
+        natively : _int64 = search_natively(text.data, n, 0, 1);
+        if(natively >= 0) { return natively == 1; }
         prepare(n);
         return run(text.data, n, 0, 1);
     }

@@ -1,10 +1,11 @@
 mod suite.library.native_library;
 
-import ( std.testing, std.io, std.crypto, std.compress, std.util )
+import ( std.testing, std.io, std.crypto, std.compress, std.util, std.text )
 
 /**
  * The VM's native library (std#native_library; runtime/native_library):
- * fingerprints, CRC-32 and DEFLATE done by the processor directly. The
+ * fingerprints, CRC-32, DEFLATE and the search of a regular expression done
+ * by the processor directly. The
  * standard library has each written in Sharp too, and the two must agree:
  * every test here does the work both ways - `native_library.use` on, then
  * off - and holds one against the other, and against answers that are known.
@@ -52,6 +53,30 @@ def read_both_ways(data: _int8[]) : bool {
     native_library.use = true;
     fine = fine && same_bytes(deflate.decompress(by_sharp), data);      // and the other way round
     return fine;
+}
+
+/**
+ * Everything a pattern says about a text, as one text: does the whole fit,
+ * where is the first match, every match with every group and where it lies,
+ * the text with the matches replaced, the text split at them.
+ */
+def all_about(pattern: string, ignore_case: bool, text: string) : string {
+    made := new regex(pattern, ignore_case);
+    out := new string_builder("");
+    out.append("" + made.matches(text)).append(" ").append("" + made.contains(text)).append(" ").append("" + (made.index_of(text) as _int64))
+        .append(" ").append("" + (made.count(text) as _int64));
+    found := made.find_all(text);
+    for(i : _int64 = 0; i < sizeof(found); i++) {
+        out.append(" [");
+        for(g : _int64 = 0; g < found[i].group_count(); g++) {
+            out.append("" + (found[i].group_start(g) as _int64)).append("-").append("" + (found[i].group_end(g) as _int64)).append(",");
+        }
+        out.append(found[i].value()).append("]");
+    }
+    out.append(" ").append(made.replace_all(text, "<\\0>"));
+    pieces := made.split(text);
+    for(i : _int64 = 0; i < sizeof(pieces); i++) { out.append("|").append(pieces[i]); }
+    return out.build();
 }
 
 def same_bytes(a: _int8[], b: _int8[]) : bool {
@@ -149,6 +174,72 @@ tests "suite.library.native_library" {
         damaged := gzip.compress(text);
         damaged[sizeof(damaged) - 6] = (damaged[sizeof(damaged) - 6] ^ 1) as _int8;
         expect_throws<compress_exception>() { gzip.decompress(damaged); };
+    }
+
+    test "a regular expression: the same matches, groups, replacements and pieces both ways" {
+        patterns := new string[] {
+            "a", "abc", "a|b", "(a|ab)(c|bcd)(d*)", "a*", "a+", "a?", "a*?", "a+?b", "(a*)*b", "(a+)+$", "(x*)*", "(a|b)*c", ".*", ".*x", ".+?x",
+            "\\d+", "\\w+@\\w+\\.com", "(\\w+)@(\\w+)\\.(com|org)", "^\\s*(\\w+)\\s*=\\s*(.*?)\\s*$", "\\bcat\\b", "\\Bcat", "[a-c]+", "[^a-c]+",
+            "a{2,3}", "a{2,}", "(ab){1,2}c", "x*y*z*", "(ERROR|WARN) .*took (\\d+)ms", "[A-Z][a-z]*", "$", "^", "", "\\.", "a.c", "(a)|(b)|(c)",
+            "(\\d{4})-(\\d{2})-(\\d{2})", "o*o", "[/\\w]+", "é+"
+        };
+        texts := new string[] {
+            "", "a", "b", "abc", "abcd", "aaa", "aaab", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac", "abababc", "xyz", "xxyyzz", "caaat cat catalog bobcat",
+            "bob@example.com, carol@site.org; dave@x.com", "  key = some value  ", "2026-12-07 12:41:13 ERROR user=carol path=/api/v1/items/9 took 412ms",
+            "Hello World, Again", "line one\nline two\n\nline four", "no match here!", "ooooo", "ééé and é", "a.c abc a\nc", "1 22 333 4444"
+        };
+        different : _int64 = 0;
+        first_different : string = "";
+        for(ignore : _int64 = 0; ignore < 2; ignore++) {
+            for(p : _int64 = 0; p < sizeof(patterns); p++) {
+                for(t : _int64 = 0; t < sizeof(texts); t++) {
+                    native_library.use = true;
+                    by_it := all_about(patterns[p], ignore == 1, texts[t]);
+                    native_library.use = false;
+                    by_sharp := all_about(patterns[p], ignore == 1, texts[t]);
+                    if(by_it != by_sharp) {
+                        if(different == 0) { first_different = patterns[p] + " on \"" + texts[t] + "\": " + by_it + " / " + by_sharp; }
+                        different++;
+                    }
+                }
+            }
+        }
+        expect(first_different == "");
+        expect(different == 0);
+    }
+
+    test "a regular expression: known answers through it" {
+        native_library.use = true;
+        expect_true(native_library.is_used());
+        found := new regex("(\\w+)@(\\w+)\\.com").find("mail bob@example.com now");
+        expect(found!!.value() == "bob@example.com");
+        expect(found!!.group(1) == "bob");
+        expect(found!!.group(2) == "example");
+        expect(found!!.start() as _int64 == 5);
+        expect(new regex("\\d+").replace_all("2026-12-07 x", "#") == "#-#-# x");
+        expect_true(new regex("HELLO", true).matches("hello"));
+        expect_false(new regex("a+b").contains("aaaa"));
+        expect(new regex("\\bcat\\b").count("cat, cat and cat; not catalog") as _int64 == 3);
+    }
+
+    test "a regular expression: a pattern that could take forever does not, and one pattern after another on one thread" {
+        native_library.use = true;
+        text := new string_builder("");
+        for(i : _int64 = 0; i < 20000; i++) { text.append("a"); }
+        long_text := text.build();
+        expect_false(new regex("(a*)*b").contains(long_text));
+        expect_false(new regex("(a+)+b$").contains(long_text));
+        expect_true(new regex("a*").matches(long_text));
+        // the same program with other sets, in turns: each is searched with its own
+        low := new regex("[a-c]+");
+        high := new regex("[x-z]+");
+        for(i : _int64 = 0; i < 50; i++) {
+            expect(low.find("xyz abc")!!.value() == "abc");
+            expect(high.find("xyz abc")!!.value() == "xyz");
+        }
+        // a longer text after a shorter one, and back
+        expect(new regex("a").count(long_text) as _int64 == 20000);
+        expect(new regex("a").count("a") as _int64 == 1);
     }
 
     test "damaged streams are refused both ways" {

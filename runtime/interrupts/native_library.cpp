@@ -1,6 +1,6 @@
 //
 // System interrupt `native_library`: the door between Sharp arrays and the native library
-// (runtime/native_library/sharp_native.h - fingerprints, CRC-32, DEFLATE).
+// (runtime/native_library/sharp_native.h - fingerprints, CRC-32, DEFLATE, regular expressions).
 //
 // THE ONE FILE THAT KNOWS BOTH SIDES. The native library takes bytes and lengths and knows
 // nothing of the VM; this handler takes the arrays off the fiber's stack, checks them, and
@@ -18,6 +18,10 @@
 //      21  DEFLATE, decompress              pop: the stream; ecx: its first byte, egx: how long the result is
 //                                           likely to be (0: not known); push: the data (null: none);
 //                                           ebx: the bytes of the stream taken, -1 when it is damaged
+//      30  a regular expression, searched   pop: the numbers (an _int64[8]: steps, ignore case, the text's length,
+//                                           from, whole, capture slots, and the two "touched" numbers, which
+//                                           come back changed), the memory (an _int8[]), the captures, the text,
+//                                           the sets (an _int8[]), arg_b, arg_a, ops (decimal arrays); ebx: 1 found, 0 not
 //      anything else                        ebx: -1
 //
 // A function given what it cannot use (a state too short, bytes past the end) throws
@@ -134,6 +138,44 @@ void op_native_library(Int interrupt) {
         }
         free(data);
         registers[EBX].i = (Int) used;
+        return;
+    }
+    if(which == 30) {
+        sharp_object *numbers = pop_stack_object.o;
+        sharp_object *memory = pop_stack_object.o;
+        sharp_object *captures = pop_stack_object.o;
+        sharp_object *text = pop_stack_object.o;
+        sharp_object *sets = pop_stack_object.o;
+        sharp_object *second = pop_stack_object.o;
+        sharp_object *first = pop_stack_object.o;
+        sharp_object *ops = pop_stack_object.o;
+        auto decimals = [](sharp_object *o, size_t least) {
+            return o != nullptr && o->is_number_array() && o->holds_decimals() && o->length() >= least;
+        };
+        if(numbers == nullptr || !numbers->is_number_array() || numbers->element_bytes() != 8 || numbers->length() < 8)
+            throw vm_exception(vm.ill_state_except, "a regular expression's numbers are an _int64[8]");
+        int64_t *about = numbers->elements<int64_t>();
+        const int64_t steps = about[0], n = about[2], from = about[3], slots = about[5];
+        size_t count;
+        const uint8_t *characters = bytes_of(text, count);
+        size_t room;
+        const uint8_t *tried = bytes_of(memory, room);
+        size_t set_bytes;
+        const uint8_t *members = bytes_of(sets, set_bytes);
+        const size_t set_count = set_bytes / 256;
+        if(steps < 1 || n < 0 || (size_t) n > count || from < 0 || from > n || slots < 0
+           || !decimals(ops, (size_t) steps) || !decimals(first, (size_t) steps) || !decimals(second, (size_t) steps)
+           || !decimals(captures, (size_t) slots) || tried == nullptr
+           || (size_t)(((n + 1) * steps) / 8 + 1) > room
+           || about[6] < 0 || about[7] >= (int64_t) room)
+            throw vm_exception(vm.ill_state_except, "a regular expression's program, text or memory does not fit together");
+        const int answer = sn_regex_search(ops->elements<double>(), first->elements<double>(), second->elements<double>(), steps,
+                                           members, (int64_t) set_count, about[1] != 0,
+                                           characters, n, from, about[4] != 0, captures->elements<double>(), slots,
+                                           memory->elements<uint8_t>(), about + 6);
+        if(answer < 0)
+            throw vm_exception(vm.ill_state_except, "a regular expression's program names a step, a set or a group that is not there");
+        registers[EBX].i = answer;
         return;
     }
     registers[EBX].i = -1;

@@ -1,7 +1,8 @@
 //
 // THE NATIVE LIBRARY: the heavy loops of the standard library, in C++
 //
-// Fingerprints (SHA-256, SHA-1, MD5), a checksum (CRC-32) and DEFLATE both ways. The standard
+// Fingerprints (SHA-256, SHA-1, MD5), a checksum (CRC-32), DEFLATE both ways, and the search of
+// a regular expression. The standard
 // library has every one of them written in Sharp as well (std.crypto, std.compress); these are
 // the same work done by the processor directly - SHA-256 with the processor's own instructions
 // for it where it has them.
@@ -53,6 +54,28 @@ size_t sn_deflate(const uint8_t *in, size_t count, uint8_t *out, size_t room, in
  * the bytes of `in` the stream took.
  */
 long long sn_inflate(const uint8_t *in, size_t count, uint8_t *out, size_t room, size_t *used);
+
+// ---- a regular expression, run (regex.cpp). The pattern is compiled by std.text.regex into a
+// program of `steps` steps - `ops`, `arg_a`, `arg_b`, numbers in 64-bit decimals as that class
+// keeps them - with its `set_count` character sets in `sets` (256 bytes a set; byte
+// [128 + character] is not 0 for a member).
+
+/**
+ * Look for the pattern in `text` (`n` characters): from place `from` on, the leftmost place it
+ * fits - or, with `whole`, only at `from` and only when it reaches the end of the text. Returns
+ * 1 when found, with the place of every group in `captures` (`slots` numbers: where each begins
+ * and ends, -1 for a group that took no part); 0 when not; -1 when the program names a step, a
+ * set or a group that is not there (nothing was searched).
+ *
+ * `tried` is the search's memory, a bit for each (place, step) pair: ((n + 1) * steps) / 8 + 1
+ * bytes, all 0 before the first search of a text. `touched[0..1]` is the part of it the search
+ * before this one wrote (-1 in [1]: none); it is cleared here, and set to what this one wrote.
+ */
+int sn_regex_search(const double *ops, const double *arg_a, const double *arg_b, int64_t steps,
+                    const uint8_t *sets, int64_t set_count, int ignore_case,
+                    const uint8_t *text, int64_t n, int64_t from, int whole,
+                    double *captures, int64_t slots,
+                    uint8_t *tried, int64_t *touched);
 
 }
 
