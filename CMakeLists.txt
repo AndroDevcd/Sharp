@@ -84,6 +84,8 @@ file(GLOB runtime_SRC
         "runtime/jit/asmjit/src/asmjit/x86/*.h"
         "runtime/interrupts/native/*.h"
         "runtime/interrupts/native/*.cpp"
+        "runtime/native_library/*.h"
+        "runtime/native_library/*.cpp"
         )
 
 set(SOURCE_FILES runtime/entry/main.cpp ${runtime_SRC}

@@ -200,4 +200,7 @@ void op_text_case(Int interrupt);
 void op_text_of(Int interrupt);
 void op_text_joined(Int interrupt);
 
+// native_library.cpp - the door to runtime/native_library (fingerprints, CRC-32, DEFLATE)
+void op_native_library(Int interrupt);
+
 #endif //SHARP_INTERRUPT_INTERNAL_H

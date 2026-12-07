@@ -52,7 +52,7 @@ ALWAYS = ["runtime/*.cpp", "runtime/error/*.cpp", "runtime/interrupts/*.cpp", "r
           "runtime/memory/*.cpp", "runtime/reflect/*.cpp", "runtime/sni/*.cpp", "runtime/cffi/*.cpp",
           "runtime/multitasking/*/*.cpp", "runtime/types/*.cpp", "runtime/jit/*.cpp",
           "runtime/telemetry/*.cpp", "runtime/opcode/*.cpp", "runtime/util/*.cpp",
-          "runtime/interrupts/native/*.cpp"]
+          "runtime/interrupts/native/*.cpp", "runtime/native_library/*.cpp"]
 ASSEMBLER_LIBRARY = ["runtime/jit/asmjit/src/asmjit/core/*.cpp", "runtime/jit/asmjit/src/asmjit/arm/*.cpp",
                      "runtime/jit/asmjit/src/asmjit/x86/*.cpp"]
 

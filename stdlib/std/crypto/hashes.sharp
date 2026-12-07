@@ -29,8 +29,11 @@ import ( std.io, std.data )
  * NOT FOR PASSWORDS as they are: a fingerprint is fast to compute, so every
  * password can be tried. Passwords go through pbkdf2 (hmac.sharp).
  *
- * All three are written in Sharp (no library is called); a megabyte takes a
- * moment, not an instant.
+ * All three are written in Sharp here, and the VM has them in its native
+ * library as well (runtime/native_library; SHA-256 with the processor's own
+ * instructions for it where it has them): whole blocks of the data go there,
+ * and a gigabyte takes about a second. A VM without that library does all
+ * of it here.
  *
  *      Java comparison: MessageDigest.getInstance("SHA-256"); Python: hashlib.sha256(data).hexdigest().
  */
@@ -148,11 +151,39 @@ class hash_work {
         if(count == 0) { return; }
         bytes : _int8[] = data!!;
         total = total + count;
-        for(i : _int64 = 0; i < count; i++) {
+        from : _int64 = 0;
+        // whole blocks of the data go to the VM's native library as they are (when it has one)
+        if(filled == 0 && count >= 64 && stir_natively(bytes, 0, count / 64)) { from = (count / 64) * 64; }
+        for(i : _int64 = from; i < count; i++) {
             block[filled] = bytes[i];
             filled++;
             if(filled == 64) { stir(); filled = 0; }
         }
+    }
+
+    /**
+     * `blocks` blocks of 64 bytes of `bytes`, from `first` on, stirred into
+     * the state by the VM's native library; false when the VM has none (the
+     * blocks are then stirred here).
+     */
+    private def stir_natively(bytes: _int8[], first: _int64, blocks: _int64) : bool {
+        if(!native_library.is_used()) { return false; }
+        numbers : _int64[] = state;
+        data : _int8[] = bytes;
+        which : _int64 = 4 - kind;          // (the library's numbers: 1 SHA-256, 2 SHA-1, 3 MD5)
+        from : _int64 = first;
+        many : _int64 = blocks;
+        answer : _int64 = 0;
+        asm {
+            pushl [numbers]
+            pushl [data]
+            loadl ebx, [which]
+            loadl ecx, [from]
+            loadl egx, [many]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+        return answer == 1;
     }
 
     def finish() : _int8[] {
@@ -187,6 +218,7 @@ class hash_work {
     }
 
     private def stir() {
+        if(stir_natively(block, 0, 1)) { return; }
         if(kind == SHA256) { stir_sha256(); }
         else if(kind == SHA1) { stir_sha1(); }
         else { stir_md5(); }

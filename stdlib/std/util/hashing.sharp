@@ -111,6 +111,21 @@ class hashing {
      * CRC of "123456789" is 0xCBF43926.
      */
     static def crc32(data: _int8[]?): _int64 {
+        // the VM's native library does it eight bytes a step, when the VM has one (runtime/native_library)
+        if(sizeof(data) >= 64 && native_library.is_used()) {
+            bytes : _int8[] = data!!;
+            which : _int64 = 10;
+            so_far : _int64 = 0;
+            answer : _int64 = 0;
+            asm {
+                pushl [bytes]
+                loadl ebx, [which]
+                loadl ecx, [so_far]
+                int 0x7a
+                smovr2 [answer], ebx
+            }
+            return answer & 0xFFFFFFFF;
+        }
         if(crc_table == null) {
             made := new _int64[256];
             for(i : _int64 = 0; i < 256; i++) {

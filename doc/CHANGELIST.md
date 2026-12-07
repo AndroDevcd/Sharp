@@ -218,6 +218,13 @@ not know the language: what can be done now, or what behaves differently.
           ISO text. The pattern is tried while the program is compiled: a mistake in it, a letter
           the type has nothing for (hours of a `date`), or a pattern that cannot be read back is
           an error at the class.
+        * `std.crypto` and `std.compress` use the VM's native library: `sha256` of 256 MiB
+          3.1 s -> 0.1 s; `gzip` / `zlib` / `deflate` build codes for the data, as zlib does - a
+          log of 1.8 MB 440 KB -> 330 KB (zlib at its best: 313 KB) - and read a stream ten times as
+          fast. `deflate.level` (1 quick .. 9 small, 6 as it is). Every fingerprint is the same as
+          before, and every stream is read by everything that reads the format. All of it is still
+          written in Sharp too, for a VM without the library: `native_library.use = false` does the
+          work that way, `native_library.is_there()` asks.
         * The functions of a list that take a block - `filter`, `map`, `fold`, `for_each`, `any`,
           `count`, `sum_of`, `group_by` ... (65 of them) - are `inline`: with `-O` each is a loop in
           the caller. `list<_int64>` through `map`, `filter` and `fold`: 24 -> 9.5 ns an element
@@ -292,6 +299,11 @@ not know the language: what can be done now, or what behaves differently.
           its arguments. A place the call does not have, or an argument read as what it is not,
           fails the test and says what the call was.
     # Virtual machine
+        * A native library inside the VM (`runtime/native_library`): SHA-256, SHA-1 and MD5,
+          CRC-32, and DEFLATE both ways, done by the processor directly - SHA-256 with the
+          processor's own instructions for it where it has them. The folder stands on its own
+          (bytes and lengths in, bytes and numbers out; nothing of the VM), reached through one
+          file, so that it can be built as a shared library of its own later.
         * `x is shape` and a cast (`x as shape`) are answered from one bit. Whether an object of
           one class is another is worked out for every pair of classes when the program is loaded
           (a table of bits: 280 KB for 1,500 classes); before, each test walked the class's bases

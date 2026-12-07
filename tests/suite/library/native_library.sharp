@@ -1,0 +1,162 @@
+mod suite.library.native_library;
+
+import ( std.testing, std.io, std.crypto, std.compress, std.util )
+
+/**
+ * The VM's native library (std#native_library; runtime/native_library):
+ * fingerprints, CRC-32 and DEFLATE done by the processor directly. The
+ * standard library has each written in Sharp too, and the two must agree:
+ * every test here does the work both ways - `native_library.use` on, then
+ * off - and holds one against the other, and against answers that are known.
+ */
+
+/** bytes with a pattern of their own for every length */
+def pattern(count: _int64, step: _int64) : _int8[] {
+    made := new _int8[count];
+    for(i : _int64 = 0; i < count; i++) { made[i] = ((i * step + (i >> 8)) & 0xFF) as _int8; }
+    return made;
+}
+
+/** bytes no compressor can make smaller */
+def noise(count: _int64) : _int8[] {
+    made := new _int8[count];
+    seed : _int64 = 4711;
+    for(i : _int64 = 0; i < count; i++) {
+        seed = (seed * 1103515245 + 12345) & 2147483647;
+        made[i] = ((seed >> 16) & 0xFF) as _int8;
+    }
+    return made;
+}
+
+/** text like a log: lines that repeat in parts */
+def log_text(lines: _int64) : _int8[] {
+    out := new string_builder("");
+    words := new string[] { "GET", "POST", "/index.html", "/api/users", "200", "404", "Mozilla/5.0", "ok" };
+    seed : _int64 = 99;
+    for(i : _int64 = 0; i < lines; i++) {
+        seed = (seed * 1103515245 + 12345) & 2147483647;
+        out.append("2026-12-07 ").append(words[(seed >> 16) % 8]).append(" ").append(words[(seed >> 8) % 8]).append(" ").append("" + (seed % 1000)).append("\n");
+    }
+    return out.build().data!!;
+}
+
+/** compressed with the native library and without it; each stream read with it and without it */
+def read_both_ways(data: _int8[]) : bool {
+    native_library.use = true;
+    by_it := deflate.compress(data);
+    fine : bool = same_bytes(deflate.decompress(by_it), data);
+    native_library.use = false;
+    by_sharp := deflate.compress(data);
+    fine = fine && same_bytes(deflate.decompress(by_it), data);         // Sharp reads what the native library wrote
+    fine = fine && same_bytes(deflate.decompress(by_sharp), data);
+    native_library.use = true;
+    fine = fine && same_bytes(deflate.decompress(by_sharp), data);      // and the other way round
+    return fine;
+}
+
+def same_bytes(a: _int8[], b: _int8[]) : bool {
+    if(sizeof(a) != sizeof(b)) { return false; }
+    for(i : _int64 = 0; i < sizeof(a); i++) { if(a[i] != b[i]) { return false; } }
+    return true;
+}
+
+tests "suite.library.native_library" {
+    after_each { native_library.use = true; }
+
+    test "the VM has it, and it can be switched off" {
+        expect_true(native_library.is_there());
+        expect_true(native_library.is_used());
+        native_library.use = false;
+        expect_false(native_library.is_used());
+    }
+
+    test "fingerprints that are known: with it and without" {
+        for(way : _int64 = 0; way < 2; way++) {
+            native_library.use = way == 0;
+            expect(sha256.hex("abc")).should_be("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+            expect(sha256.hex("")).should_be("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+            expect(sha1.hex("abc")).should_be("a9993e364706816aba3e25717850c26c9cd0d89d");
+            expect(md5.hex("abc")).should_be("900150983cd24fb0d6963f7d28e17f72");
+            expect(hmac.sha256_hex("key", "The quick brown fox jumps over the lazy dog")).should_be("f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8");
+            expect(hashing.crc32("123456789")).should_be(3421780262);
+        }
+    }
+
+    test "fingerprints of every length around a block, the same both ways" {
+        for(count : _int64 = 0; count < 200; count++) {
+            data := pattern(count, 7);
+            native_library.use = true;
+            with_it : string = sha256.hex_of(data) + sha1.hex_of(data) + md5.hex_of(data);
+            native_library.use = false;
+            expect(sha256.hex_of(data) + sha1.hex_of(data) + md5.hex_of(data)).should_be(with_it);
+        }
+    }
+
+    test "a megabyte, and data added in pieces that cut across blocks" {
+        big := pattern(1000003, 13);
+        native_library.use = true;
+        with_it : string = sha256.hex_of(big) + sha1.hex_of(big) + md5.hex_of(big) + hashing.crc32(big);
+        pieces := new sha256();
+        pieces.add("ab").add_bytes(pattern(100, 3)).add("c").add_bytes(pattern(777, 5)).add_bytes(pattern(64, 9)).add_bytes(pattern(129, 11));
+        in_pieces : string = pieces.hex();
+        native_library.use = false;
+        expect(sha256.hex_of(big) + sha1.hex_of(big) + md5.hex_of(big) + hashing.crc32(big)).should_be(with_it);
+        again := new sha256();
+        again.add("ab").add_bytes(pattern(100, 3)).add("c").add_bytes(pattern(777, 5)).add_bytes(pattern(64, 9)).add_bytes(pattern(129, 11));
+        expect(again.hex()).should_be(in_pieces);
+    }
+
+    test "deflate: what one way writes the other reads - text, a pattern, noise, nothing, one byte" {
+        expect_true(read_both_ways(log_text(6000)));
+        expect_true(read_both_ways(pattern(70000, 3)));
+        expect_true(read_both_ways(noise(40000)));
+        expect_true(read_both_ways(new _int8[0]));
+        expect_true(read_both_ways(pattern(1, 1)));
+        expect_true(read_both_ways(pattern(300, 0)));               // (the same byte 300 times: one long repeat)
+    }
+
+    test "deflate: text comes out smaller with it (codes made for the data), and never much larger than what went in" {
+        text := log_text(6000);
+        native_library.use = true;
+        with_it : _int64 = sizeof(deflate.compress(text));
+        native_library.use = false;
+        without : _int64 = sizeof(deflate.compress(text));
+        expect_true(with_it < without);
+        native_library.use = true;
+        noisy := noise(40000);
+        expect_true(sizeof(deflate.compress(noisy)) < 40000 + 600);
+    }
+
+    test "deflate: many blocks - more symbols than one block holds" {
+        data := noise(200000);
+        for(i : _int64 = 0; i < 200000; i += 3) { data[i] = 'a'; }
+        packed := deflate.compress(data);
+        expect_true(same_bytes(deflate.decompress(packed), data));
+        native_library.use = false;
+        expect_true(same_bytes(deflate.decompress(packed), data));
+    }
+
+    test "gzip and zlib through it: round trips, the checksum, several streams in one" {
+        text := log_text(3000);
+        expect_true(same_bytes(gzip.decompress(gzip.compress(text)), text));
+        expect_true(same_bytes(zlib.decompress(zlib.compress(text)), text));
+        first := gzip.compress(pattern(5000, 3));
+        second := gzip.compress(pattern(700, 5));
+        both := new _int8[sizeof(first) + sizeof(second)];
+        memcopy(first, both, 0, 0, sizeof(first));
+        memcopy(second, both, sizeof(first), 0, sizeof(second));
+        expect(sizeof(gzip.decompress(both))).should_be(5700);
+        damaged := gzip.compress(text);
+        damaged[sizeof(damaged) - 6] = (damaged[sizeof(damaged) - 6] ^ 1) as _int8;
+        expect_throws<compress_exception>() { gzip.decompress(damaged); };
+    }
+
+    test "damaged streams are refused both ways" {
+        for(way : _int64 = 0; way < 2; way++) {
+            native_library.use = way == 0;
+            expect_throws<compress_exception>() { deflate.decompress(pattern(500, 7)); };
+            cut := deflate.compress(log_text(500));
+            expect_throws<compress_exception>() { deflate.decompress(copy(cut, 0, sizeof(cut) / 2)!!); };
+        }
+    }
+}

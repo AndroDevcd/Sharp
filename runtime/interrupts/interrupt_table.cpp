@@ -183,6 +183,9 @@ static const interrupt_row interrupt_rows[] = {
     { OP_TEXT_CASE,             "text_case",            op_text_case },
     { OP_TEXT_OF,               "text_of",              op_text_of },
     { OP_TEXT_JOINED,           "text_joined",          op_text_joined },
+
+    // ---- native_library.cpp
+    { OP_NATIVE_LIBRARY,        "native_library",       op_native_library },
 };
 
 //

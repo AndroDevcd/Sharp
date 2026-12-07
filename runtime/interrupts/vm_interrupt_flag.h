@@ -123,6 +123,7 @@ enum interrupt_flag
     OP_TEXT_JOINED = 0x77,           // pop: the second text, the first; push: a new string of the two, one after the other
     OP_REFLECT_NOTES = 0x78,         // pop: b, a; top: the kind, replaced by the annotation list of that class / field / function (annotations.cpp)
     OP_REFLECT_NOTE = 0x79,          // pop: a list (or null), b, a, the kind: the annotation list of that class / field / function from now on
+    OP_NATIVE_LIBRARY = 0x7a,        // ebx: which function of the native library (fingerprints, CRC-32, DEFLATE); the rest by function (native_library.cpp)
 };
 
 #endif //SHARP_VM_INTERRUPT_FLAG_H
