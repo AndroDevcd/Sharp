@@ -92,7 +92,7 @@ def check_modifier_list(unit: source_unit, modifiers: _int64, problems: list<dia
     if(kind == N_CLASS) { allowed = access | FLAG_LOCAL | FLAG_STABLE | FLAG_EXT; what = "a class"; }
     else if(kind == N_INTERFACE) { allowed = access | FLAG_LOCAL | FLAG_STABLE | FLAG_EXT; what = "an interface"; }
     else if(kind == N_ENUM) { allowed = access | FLAG_LOCAL | FLAG_STABLE | FLAG_EXT; what = "an enum"; }
-    else if(kind == N_FUNCTION) { allowed = access | FLAG_OVERRIDE | FLAG_LOCAL | FLAG_STATIC | FLAG_NATIVE; what = "a function"; }
+    else if(kind == N_FUNCTION) { allowed = access | FLAG_OVERRIDE | FLAG_LOCAL | FLAG_STATIC | FLAG_NATIVE | FLAG_INLINE; what = "a function"; }
     else if(kind == N_CONSTRUCTOR) { allowed = access; what = "a constructor"; }
     else if(kind == N_INIT) { allowed = FLAG_STATIC; what = "an init block"; }
     else if(kind == N_GETTER) { allowed = access | FLAG_LOCAL | FLAG_STATIC; what = "a getter"; in_class = 0; }
@@ -242,7 +242,7 @@ def words_as_written(unit: source_unit, modifiers: _int64) : string {
 
 /**
  * The place of a modifier in the order of the C++ compiler:
- * public private protected override excuse local static const stable (unstable) ext native
+ * public private protected override excuse local static const stable inline ext native
  */
 def order_position(flag: _int64) : _int64 {
     if(flag == FLAG_PUBLIC) { return 0; }
@@ -254,6 +254,7 @@ def order_position(flag: _int64) : _int64 {
     if(flag == FLAG_STATIC) { return 6; }
     if(flag == FLAG_CONST) { return 7; }
     if(flag == FLAG_STABLE) { return 8; }
+    if(flag == FLAG_INLINE) { return 9; }
     if(flag == FLAG_EXT) { return 10; }
     if(flag == FLAG_NATIVE) { return 11; }
     return 12;
@@ -305,6 +306,8 @@ def report_modifier_not_allowed(unit: source_unit, word: _int64, text: string, f
         d.with_note("`native` marks a function written in C++ (the Sharp Native Interface): it is declared without a body");
     } else if(flag == FLAG_CONST && kind == N_FUNCTION) {
         d.with_note("`const` is for variables: one that is given its value once");
+    } else if(flag == FLAG_INLINE) {
+        d.with_note("`inline` is for a function: a call of it becomes a copy of its body (`inline def twice(n: _int64) : _int64 { ... }`)");
     } else if(flag == FLAG_STABLE || flag == FLAG_EXT) {
         d.with_note("`stable` (cannot be changed by `mutate`) and `ext` (objects are made by the compiler only) are for classes");
     } else if(flag == FLAG_STATIC && (kind == N_CLASS || kind == N_INTERFACE || kind == N_ENUM)) {
