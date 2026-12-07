@@ -264,13 +264,15 @@ def module_and_imports_as_written(unit: source_unit) : string {
     p : parse_state = unit.parsed!!;
     tree : syntax_tree = p.tree;
     text := new string_builder("");
+    // ONE `mod` line, and first - whatever the file has: a file with two of them, or with an import
+    // above it, is told so where it is written (E0390, E0391), not a second time in a unit beside it
     for(node : _int64 = tree.first_child!![0]; node >= 0; node = tree.next_sibling!![node]) {
-        kind : _int64 = tree.kinds!![node];
-        if(kind == N_MODULE) {
-            text.append(text_until(p, tree.tokens!![node], P_SEMICOLON) + "\n");
-        } else if(kind == N_IMPORT) {
-            text.append(text_until(p, tree.tokens!![node], P_RPAREN) + "\n");
-        }
+        if(tree.kinds!![node] != N_MODULE) { continue; }
+        text.append(text_until(p, tree.tokens!![node], P_SEMICOLON) + "\n");
+        break;
+    }
+    for(node : _int64 = tree.first_child!![0]; node >= 0; node = tree.next_sibling!![node]) {
+        if(tree.kinds!![node] == N_IMPORT) { text.append(text_until(p, tree.tokens!![node], P_RPAREN) + "\n"); }
     }
     return text.build();
 }

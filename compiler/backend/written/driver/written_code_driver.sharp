@@ -13,7 +13,8 @@ import (
     backend.written,
     backend.annotations,
     backend.stand_ins,
-    backend.written.generators
+    backend.written.generators,
+    backend.written.enums
 )
 
 /**
@@ -40,6 +41,7 @@ import (
 def code_generators(runner: generator_runner?) : list<code_generator> {
     generators := new list<code_generator>();
     generators.add(new annotation_class_generator());      // `annotation json(...)`: its class
+    generators.add(new enum_functions_generator());         // `enum car { ... }`: car.values(), car.from_name(name)
     generators.add(new stand_in_generator());               // mock<t>(), subject<t>(): their classes
     if(runner != null) { generators.add(new library_generators(runner!!)); }    // the program's own: `class x base generator<t>`
     return generators;

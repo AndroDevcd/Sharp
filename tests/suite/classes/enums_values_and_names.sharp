@@ -1,0 +1,62 @@
+mod suite.classes.enums_values_and_names;
+
+import ( std.testing, std.io )
+
+/**
+ * Every enum has `values()` - all its values, in the order they are declared -
+ * and `from_name(name)`, the value with that name or null. The compiler
+ * writes both (compiler backend/written/enums).
+ */
+
+enum car { sedan, truck, van }
+enum one_only { only }
+enum numbered { low = 10, high = 20 }
+enum values_as_a_value { values, other }        // (its own `values` keeps the name: only from_name is written)
+
+def named(text: string) : string {
+    found := car.from_name(text);
+    if(found == null) { return "none"; }
+    return found!!.to_string();
+}
+
+tests "suite.classes.enums_values_and_names" {
+    test "values: every value, in the order they are declared" {
+        all := car.values();
+        expect(sizeof(all)).should_be(3);
+        expect(all[0] == car.sedan && all[1] == car.truck && all[2] == car.van);
+    }
+
+    test "values can be gone through" {
+        names := "";
+        foreach(one in car.values()) { names = names + one.to_string() + " "; }
+        expect(names).should_be("sedan truck van ");
+    }
+
+    test "from_name: the value with that name" {
+        expect(car.from_name("truck")!! == car.truck);
+        expect(named("van")).should_be("van");
+    }
+
+    test "from_name: null when no value has the name - also for a name of other letters" {
+        expect(car.from_name("bike") == null);
+        expect(car.from_name("Truck") == null && car.from_name("") == null);
+        expect(named("nothing")).should_be("none");
+    }
+
+    test "an enum with one value, and one whose values have numbers of their own" {
+        expect(sizeof(one_only.values())).should_be(1);
+        expect(numbered.from_name("high")!!.ordinal).should_be(20);
+        expect(numbered.values()[0] == numbered.low);
+    }
+
+    test "a name and back, for every value" {
+        foreach(one in car.values()) {
+            expect(car.from_name(one.to_string())!! == one);
+        }
+    }
+
+    test "an enum that has a value called `values` keeps it, and still has from_name" {
+        expect(values_as_a_value.from_name("other")!! == values_as_a_value.other);
+        expect(values_as_a_value.values == values_as_a_value.from_name("values")!!);
+    }
+}

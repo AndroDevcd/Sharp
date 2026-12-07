@@ -44,7 +44,9 @@ through rule by rule. What it does not say yet (the sources and `doc/CHANGELIST.
   `driver/written_code_driver.sharp` (the list of generators and when each writes: the ones that
   need the syntax alone first, then - after the program is declared a first time - the ones that
   need its declarations). `main.sharp` calls `write_generated_code` once, after parsing. The two
-  generators: the classes of `annotation` declarations (`backend/annotations/`, from the syntax)
+  generators: `values()` and `from_name(name)` of every enum (`backend/written/enums/`, from the
+  syntax: a `mutate` block for each enum of a module), the classes of `annotation` declarations
+  (`backend/annotations/`, from the syntax)
   and of `mock<t>()` / `subject<t>()` (`backend/stand_ins/`, from the declarations). A new one is
   a class that implements `code_generator`, added to the driver's list. Its text is written with
   text blocks (a string between backticks; a `${ }` alone on its line puts every line of its value
