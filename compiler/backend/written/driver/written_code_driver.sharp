@@ -84,8 +84,8 @@ def write_generated_code(units: list<source_unit>, collects_tests: _int64, libra
     process_imports(declared_first, first_found);
     resolve_type_names(declared_first, first_found);
     check_classes(declared_first, first_found);
-    if(count_errors(first_found) == 0) { resolve_members(declared_first, first_found); }
-    if(count_errors(first_found) > 0) {
+    if(errors_that_stop(first_found) == 0) { resolve_members(declared_first, first_found); }
+    if(errors_that_stop(first_found) > 0) {
         // mistakes in the declarations: the compile proper reports them, and nothing is written
         // (every warning of this first time is given again there)
         build.declarations_failed = 1;
@@ -97,4 +97,19 @@ def write_generated_code(units: list<source_unit>, collects_tests: _int64, libra
     build.declared = null;
     build.take_written();
     return build;
+}
+
+/**
+ * The errors of the first declaration that keep generators from running: all
+ * but "there is no type named ..." (E0301). A program names the classes its
+ * generators write - `client := new github_api();` for an interface with
+ * `@api` - and those do not exist yet this first time. A name that nothing
+ * writes is reported by the compile proper, as ever.
+ */
+def errors_that_stop(found: list<diagnostic>) : _int64 {
+    errors : _int64 = 0;
+    for(i : _int64 = 0; i < found.size(); i++) {
+        if(found.at(i).severity == SEVERITY_ERROR && found.at(i).code != "E0301") { errors++; }
+    }
+    return errors;
 }

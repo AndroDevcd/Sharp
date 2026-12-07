@@ -202,6 +202,32 @@ class http_service {
     def PATCH(route: string, extras: (http_request)()) : http_response { return answered("PATCH", route, extras); }
     def DELETE(route: string, extras: (http_request)()) : http_response { return answered("DELETE", route, extras); }
 
+    // ================================================================ a request put together elsewhere
+
+    /**
+     * A request for `route` of this service (the base address in front of it), to
+     * be filled in and handed to send_request - for code that puts requests
+     * together itself, as the clients written for `@api` do (std.net.api).
+     */
+    def request(method: string, route: string) : http_request {
+        return new http_request(method, whole(route));
+    }
+
+    /**
+     * Send a request as every request of the service is sent: its headers,
+     * timeout, hooks, retries and log. `strict`: a status that is not 200 to
+     * 299 throws http_status_exception; else whatever the server answered
+     * comes back.
+     */
+    def send_request(asked: http_request, strict: bool) : http_response {
+        return perform(asked, strict);
+    }
+
+    /** has base_url(...) been given an address? */
+    def has_base_url() : bool {
+        return sizeof(root.data) > 0;
+    }
+
     // ================================================================ how a request is made and sent
 
     /** the route after the base address; a whole address stays as it is */

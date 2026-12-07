@@ -1,0 +1,61 @@
+// expect: E0718 E0718 E0718 E0718 E0718 E0718 E0718
+mod app;
+
+/*
+ * std.net.api: what @api cannot write a client for is said by its generator, at the interface.
+ */
+import ( std.io, std.json, std.net.api )
+
+class plain { n : _int64 = 0; }
+
+@json
+class fine { n : _int64 = 0; }
+
+@api(base_url: "https://x.test")
+interface body_without_json {                           // E0718: the body is a class without @json
+    @POST("/things")
+    def add(@body thing: plain) : fine;
+}
+
+@api(base_url: "https://x.test")
+interface result_without_json {                         // E0718: what comes back is a class without @json
+    @GET("/things")
+    def one() : plain;
+}
+
+@api(base_url: "https://x.test")
+interface no_verb {                                     // E0718: no @GET, @POST ...
+    def one() : fine;
+}
+
+@api(base_url: "https://x.test")
+interface route_not_filled {                            // E0718: nothing fills {id}
+    @GET("/things/{id}")
+    def one(name: string) : fine;
+}
+
+@api(base_url: "https://x.test")
+interface path_not_in_route {                           // E0718: @path("id"), and the route has no {id}
+    @GET("/things")
+    def one(@path("id") id: _int64) : fine;
+}
+
+@api(base_url: "https://x.test")
+interface class_as_query {                              // E0718: a class is no query value (GET has no body)
+    @GET("/things")
+    def find(like: fine) : fine;
+}
+
+@api(base_url: "https://x.test")
+class not_an_interface { }                              // E0718: @api goes on an interface
+
+@api(base_url: "https://x.test")
+interface good {
+    @GET("/things/{id}")
+    def one(id: _int64, @query("q") words: string?) : fine?;
+
+    @POST("/things")
+    def add(thing: fine) : fine;
+}
+
+def main() { }

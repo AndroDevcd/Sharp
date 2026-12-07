@@ -100,6 +100,9 @@ not know the language: what can be done now, or what behaves differently.
           adds nothing. It used to be read as the folder the compiler runs in, which made the whole
           project a library ("the program has no `main` of its own").
         * A warning when `on class, field, function, param, test` lists every place an annotation can go.
+        * A program may name a class that one of its generators writes (`new github_api()` for an
+          interface with `@api`): "there is no type named ..." no longer keeps the generators from
+          running, and is reported only when nothing wrote the class.
         * An annotation of one imported module and a class of another may share a name: after `@`
           the annotation is meant, anywhere else the class - `@json class user` and
           `json.parse(text)` in one file, with `std.json` and `std.data` both imported.
@@ -110,6 +113,25 @@ not know the language: what can be done now, or what behaves differently.
           either side of a value are joined first (`"a" + "b" + name + "c" + "d"` joins twice, not
           four times). Nothing a program prints changes.
     # Standard library
+        * `std.net.api`: a web API as an interface. `@api(base_url: "https://...")` in front of an
+          interface writes the client class while the program is compiled (`github_api` for
+          `interface github`, or `@api(name: "...")`). A function is a request: `@GET("/users/{name}")`,
+          `@POST`, `@PUT`, `@PATCH`, `@DELETE`, `@HEAD`. A parameter is `@path`, `@query`, `@header`
+          or `@body` - or, without an annotation, a part of the route by its name, the body when it
+          is a class with `@json` on POST / PUT / PATCH, else a query value. What comes back is a
+          class with `@json` (with `?`: null for 404), a list, `string`, `json_value`,
+          `http_response` or nothing; any other status throws `http_status_exception`.
+          `@headers({ "Accept: ..." })` for an interface or one function. On the client:
+          `base_url(...)` (once), `header`, `bearer`, `basic`, `timeout`, `retry`, `log`, and
+          `add_interceptor { call -> ... call.proceed() }`. A body or result that is a class
+          without `@json` is an error at the interface that names the parameter.
+          `http_service` - a service written by hand, function by function - stays as it is.
+        * `std.net#http_service`: `request(method, route)`, `send_request(request, strict)` and
+          `has_base_url()`, for code that puts a request together itself.
+        * `std.generate`: a type tells the annotations of its class (`type.has_annotation("std.json#json")`,
+          for a class the generator is not writing for) and its type arguments (`type.arguments`:
+          `order` of `list<order>`); `generated_code.literal(text)` is text as a string literal of
+          Sharp source.
         * `std.data`: `json_output` writes JSON text piece by piece (`raw`, `text`, `number`, `flag`,
           `nothing`, `begin_array` / `next_item` / `end_array`) and `json_reader` reads it piece by
           piece (`begin_object`, `next_member`, `name_is`, `next_member_among`, `begin_array`,

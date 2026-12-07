@@ -592,10 +592,11 @@ def quoted(text: string) : string {
 }
 
 /** `new std.generate#declared_type("std#string", 33, "std#string")` for a type as declared (neither given: not written) */
-def type_made(resolved: resolved_type?, written: sharp_type?) : string {
+def type_made(prog: sharp_program, resolved: resolved_type?, written: sharp_type?) : string {
     source : string = "";
     marks : _int64 = 0;
     class_name : string = "";
+    more : string = "";         // `.with_annotations(...)`, `.with_argument(...)`: what is known of a class
     if(resolved != null || written != null) {
         source = type_source(resolved, written);
         marks = 1;
@@ -610,6 +611,16 @@ def type_made(resolved: resolved_type?, written: sharp_type?) : string {
         if(named != null) {
             class_name = named!!.written.full_name();
             if(class_name == "std#string" && known.is_array == 0) { marks += 32; }
+            // the annotations in front of the class, each with its module: a generator asks
+            // "does the class of this field have @json?" of a class it is not writing for
+            notes : string = annotation_names_of(prog, named!!.written);
+            if(notes != "") { more = more + `.with_annotations(${quoted(notes)})`; }
+            // `list<order>`: order, described the same way
+            if(named!!.is_instance() == 1 && named!!.type_arguments != null) {
+                for(i : _int64 = 0; i < named!!.type_arguments!!.size(); i++) {
+                    more = more + ".with_argument(" + type_made(prog, named!!.type_arguments!!.at(i), null) + ")";
+                }
+            }
             if(named!!.written.kind == D_ENUM) {
                 // an enum: its values by name, in the order they are declared
                 marks += 64;
@@ -618,14 +629,32 @@ def type_made(resolved: resolved_type?, written: sharp_type?) : string {
                     if(i > 0) { values.append(","); }
                     values.append(named!!.written.enum_values.at(i).name);
                 }
-                return `new ${GENERATE}declared_type(${quoted(source)}, $marks, ${quoted(class_name)}).with_enum_values(${quoted(values.build())})`;
+                return `new ${GENERATE}declared_type(${quoted(source)}, $marks, ${quoted(class_name)}).with_enum_values(${quoted(values.build())})$more`;
             }
         }
     } else if(written != null) {
         if(written!!.is_nullable == 1) { marks += 2; }
         if(written!!.is_array == 1) { marks += 4; }
     }
-    return `new ${GENERATE}declared_type(${quoted(source)}, $marks, ${quoted(class_name)})`;
+    return `new ${GENERATE}declared_type(${quoted(source)}, $marks, ${quoted(class_name)})$more`;
+}
+
+/** "std.json#json,shop#stored": the annotations in front of a class, each with its module ("" for none) */
+def annotation_names_of(prog: sharp_program, declared: sharp_class) : string {
+    of_class : sharp_declaration = declared;
+    list : _int64 = annotations_node_of(of_class);
+    file := prog.file_of(declared.unit);
+    if(list < 0 || file == null) { return ""; }
+    tree : syntax_tree = declared.unit.parsed!!.tree;
+    names := new string_builder("");
+    for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+        if(tree.kinds!![use] != N_ANNOTATION) { continue; }
+        named := annotation_at(prog, file!!, use);
+        if(named == null) { continue; }
+        if(names.size() > 0) { names.append(","); }
+        names.append(named!!.module.name + "#" + named!!.name);
+    }
+    return names.build();
 }
 
 /** `@shop#json("label") @shop#ignore ` - the annotations in front of a declaration that the generators' program knows, each with its module */
@@ -703,7 +732,7 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
         if(field.has(FLAG_PRIVATE)) { marks += 2; }
         if(field.has(FLAG_PROTECTED)) { marks += 4; }
         if(field.has(FLAG_CONST)) { marks += 8; }
-        made.add(`made.fields.add(new ${GENERATE}declared_field(${quoted(field.name)}, ${type_made(field.value_type, field.type)}, $marks, made.mirror!!.field("v$fields")));`);
+        made.add(`made.fields.add(new ${GENERATE}declared_field(${quoted(field.name)}, ${type_made(prog, field.value_type, field.type)}, $marks, made.mirror!!.field("v$fields")));`);
         fields++;
     }
 
@@ -728,7 +757,7 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
                 if(parameter.node >= 0 && function.unit.parsed != null) { list = function.unit.parsed!!.tree.child_of_kind(parameter.node, N_ANNOTATIONS); }
                 if(k > 0) { parameters.append(", "); }
                 parameters.append(`${mirrored_annotations(prog, function.unit, list, modules)}p$k: _int64`);
-                takes.add(`f$functions.parameters.add(new ${GENERATE}declared_parameter(${quoted(parameter.name)}, ${type_made(parameter.value_type, parameter.type)}, f$functions.mirror!!.parameter($k)));`);
+                takes.add(`f$functions.parameters.add(new ${GENERATE}declared_parameter(${quoted(parameter.name)}, ${type_made(prog, parameter.value_type, parameter.type)}, f$functions.mirror!!.parameter($k)));`);
             }
             members.add(`${notes}def f$functions(${parameters.build()}) { }`);
 
@@ -742,7 +771,7 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
                 marks += 8;
                 into = "constructors";
             } else if(function.return_type != null) {
-                result = type_made(function.result_type, function.return_type);
+                result = type_made(prog, function.result_type, function.return_type);
             }
             made.add(`f$functions := new ${GENERATE}declared_function(${quoted(function.name)}, $result, $marks, made.mirror!!.function("f$functions"));`);
             for(k : _int64 = 0; k < takes.size(); k++) { made.add(takes.at(k)); }

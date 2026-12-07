@@ -105,6 +105,10 @@ class declared_type {
     /** an enum: `class_name` is the enum, and `enum_values` its values by name, in the order they are declared */
     is_enum : bool;
     enum_values : list<string> = new list<string>();
+    /** the annotations in front of the class it names, each with its module ("std.json#json") - see has_annotation */
+    annotations : list<string> = new list<string>();
+    /** `list<order>`: the types between `<` and `>`, in order (empty for a type without) */
+    arguments : list<declared_type> = new list<declared_type>();
 
     /** @param marks  1 known, 2 nullable, 4 array, 8 number, 16 bool, 32 text, 64 an enum - added up */
     declared_type(source: string, marks: _int64, class_name: string) {
@@ -117,6 +121,35 @@ class declared_type {
         is_bool = (marks & 16) != 0;
         is_text = (marks & 32) != 0;
         is_enum = (marks & 64) != 0;
+    }
+
+    /**
+     * Does the class this type names have the annotation in front of it?
+     * By the annotation's name with its module: `type.has_annotation("std.json#json")`.
+     * (What the annotation's values are is only known for the class a generator writes for.)
+     */
+    def has_annotation(full_name: string) : bool {
+        foreach(one in annotations) {
+            if(one == full_name) { return true; }
+        }
+        return false;
+    }
+
+    /** (the compiler's) the annotations of the class, with commas between them */
+    def with_annotations(names: string) : declared_type {
+        from : _int64 = 0;
+        for(i : _int64 = 0; i <= names.size(); i++) {
+            if(i < names.size() && names.at(i).value != ',') { continue; }
+            if(i > from) { annotations.add(names.substring(from, i)); }
+            from = i + 1;
+        }
+        return self;
+    }
+
+    /** (the compiler's) one more type argument */
+    def with_argument(type: declared_type) : declared_type {
+        arguments.add(type);
+        return self;
     }
 
     /** (the compiler's) the names of the enum's values, with commas between them */
@@ -378,6 +411,26 @@ class generated_code {
         name : string = wanted;
         while(target.has_member(name)) { name = name + "_"; }
         return name;
+    }
+
+    /**
+     * Text as a string literal of Sharp source, quotes included: `"` and the
+     * backslash escaped, `$` doubled. For a value the generator knows (a name
+     * from an annotation) that the written code is to hold as text:
+     *
+     *      code.add(`def label() : string { return ${generated_code.literal(note.text)}; }`);
+     */
+    static def literal(text: string) : string {
+        made := new string_builder("");
+        made.append("\"");
+        for(i : _int64 = 0; i < text.size(); i++) {
+            ch : _int64 = text.at(i).value;
+            if(ch == 34 || ch == 92) { made.append("\\"); }
+            if(ch == 36) { made.append("$$"); }
+            made.append(text.substring(i, i + 1));
+        }
+        made.append("\"");
+        return made.build();
     }
 
     /**

@@ -1,0 +1,220 @@
+mod std.net.api;
+
+import ( std.io, std.data, std.net )
+
+/**
+ * A WEB API AS AN INTERFACE
+ *
+ *      import ( std.json, std.net.api )
+ *
+ *      @json class user_info { login : string = ""; name : string = ""; public_repos : _int64 = 0; }
+ *      @json class new_issue { title : string = ""; body : string = ""; }
+ *      @json class issue { number : _int64 = 0; title : string = ""; }
+ *
+ *      @api(base_url: "https://api.github.com")
+ *      interface github {
+ *          @GET("/users/{name}")
+ *          def user(name: string) : user_info;
+ *
+ *          @GET("/users/{name}/repos")
+ *          def repos(name: string, @query("per_page") count: _int64) : list<repo>;
+ *
+ *          @POST("/repos/{owner}/{repo}/issues")
+ *          def open_issue(owner: string, repo: string, @body issue: new_issue) : issue;
+ *      }
+ *
+ *      client := new github_api();
+ *      print(client.user("octocat").name);
+ *
+ * `@api` in front of an interface writes the class that talks to the server,
+ * while the program is compiled (std.generate; the written class is in the
+ * project's build/generated, to be read). The class is called after the
+ * interface with `_api` behind it - `github_api` - or what `@api(name: "...")`
+ * says. It implements the interface, so code can ask for a `github` and a
+ * test can hand it something else.
+ *
+ * A FUNCTION says which request it is with one of `@GET`, `@POST`, `@PUT`,
+ * `@PATCH`, `@DELETE`, `@HEAD` and the route (in capitals, as HTTP writes
+ * them). A route that starts with `http://` or `https://` is a whole address.
+ *
+ * A PARAMETER
+ *
+ *      @path("name") or @path  fills `{name}` of the route (without a name: the parameter's own)
+ *      @query("page") or @query    `?page=...`; one that may be null is left out when it is
+ *      @header("X-Token")      a header of this request; left out when null
+ *      @body                   the body, as JSON
+ *      no annotation           named like a `{...}` of the route: that part of the route. A class with
+ *                              @json on POST, PUT or PATCH: the body. Anything else: a query value
+ *                              under the parameter's name
+ *
+ *   Path, query and header values are text, numbers, bool or an enum (by the
+ *   name of its value). A BODY IS A CLASS WITH `@json` (std.json), a list of
+ *   those, text that is JSON already, or a std.data#json_value: anything else
+ *   is an error at the interface that names the parameter.
+ *
+ * WHAT COMES BACK
+ *
+ *      a class with @json      the answer's JSON, read into it
+ *      ... with `?`            the same, and null when the server says 404
+ *      list<...> of those      (or of text, numbers, bool)
+ *      string                  the answer as text
+ *      std.data#json_value     the answer as a JSON value
+ *      std.net#http_response   the answer itself, whatever its status
+ *      nothing                 only that it worked
+ *
+ *   A status that is not 200 to 299 throws std.net#http_status_exception
+ *   (its `status`, `response`, `body_text()`); no answer at all throws
+ *   std.net#http_exception. JSON that does not fit the class throws
+ *   std.data#json_exception.
+ *
+ * FOR EVERY REQUEST: `@headers({ "Accept: application/json" })` in front of
+ * the interface, or of one function for that function.
+ *
+ * THE CLIENT (api_client, the class above every written one)
+ *
+ *      client.base_url("https://staging.example.com");     // where the server is, when the annotation does not
+ *                                                          // say or another one is meant; once for a client
+ *      client.header("X-App", "shop");   client.bearer(token);   client.basic(user, password);
+ *      client.timeout(5000);             client.retry(2, 200);   client.log(http_log.basic);
+ *      client.add_interceptor { call ->
+ *          call.request.header("Authorization", token);    // before the request goes out
+ *          answer := call.proceed();                       // send it (or the next interceptor)
+ *          return answer;                                  // look at the answer, or hand back another
+ *      };
+ *
+ *   Each client is its own: two `github_api` objects can point at two servers
+ *   with different headers and interceptors. An interceptor may leave
+ *   `proceed()` out (a cache, a stand-in) or call it again (a retry).
+ *
+ * IN A TEST the client is not touched: std.testing's test_network() plays the
+ * server (std/net/mock_network_hal.sharp).
+ */
+
+/** in front of an interface: the class that talks to the server is written for it (`<interface>_api`, or `name`) */
+annotation api(name: string = "", base_url: string = "") on class
+
+annotation GET(route: string) on function
+annotation POST(route: string) on function
+annotation PUT(route: string) on function
+annotation PATCH(route: string) on function
+annotation DELETE(route: string) on function
+annotation HEAD(route: string) on function
+
+/** this parameter fills `{name}` of the route (without a name: the parameter's own) */
+annotation path(name: string = "") on param
+/** this parameter is the query value `name` (without a name: the parameter's own) */
+annotation query(name: string = "") on param
+/** this parameter is the header `name` of the request */
+annotation header(name: string) on param
+/** this parameter is the body of the request, as JSON */
+annotation body on param
+/** headers of every request of an interface, or of one function: `@headers({ "Accept: application/json" })` */
+annotation headers(lines: string[]) on class, function
+
+/** what an interceptor is given: the request, and the way on */
+class api_call {
+    /** the request as it stands: an interceptor may add to it before proceed() */
+    request : http_request;
+    private client : api_client;
+    private next : _int64;
+
+    api_call(client: api_client, request: http_request, next: _int64) {
+        self->client = client;
+        self->request = request;
+        self->next = next;
+    }
+
+    /** on to the next interceptor, and after the last one to the server: the answer, whatever its status */
+    def proceed() : http_response {
+        return client.api_proceed(request, next);
+    }
+}
+
+class api_interceptor {
+    work : (api_call)(http_response);
+    api_interceptor(work: (api_call)(http_response)) { self->work = work; }
+}
+
+/**
+ * What every class written for `@api` is: the settings of one client and the
+ * sending. (The functions that start with `api_` are for the written classes.)
+ */
+class api_client {
+    private service : http_service = new http_service();
+    private interceptors : list<api_interceptor> = new list<api_interceptor>();
+    private address_given : bool = false;
+
+    /**
+     * Where the server is. For a client whose `@api` names no base_url, or to
+     * point this client somewhere else (a test server, staging).
+     * Throws illegal_state_exception when called a second time for a client.
+     */
+    def base_url(address: string) {
+        if(address_given) {
+            throw new illegal_state_exception("base_url(...) was already called for this client: the address is set once (make another client for another server)");
+        }
+        address_given = true;
+        service.base_url(address);
+    }
+
+    /** a header of every request of this client */
+    def header(name: string, value: string) { service.header(name, value); }
+    def bearer(token: string) { service.bearer(token); }
+    def basic(user: string, password: string) { service.basic(user, password); }
+    /** how long a request of this client may take, in milliseconds */
+    def timeout(milliseconds: _int64) { service.timeout(milliseconds); }
+    /** try again when there is no answer or the server is busy (http_service.retry) */
+    def retry(times: _int64, wait: _int64) { service.retry(times, wait); }
+    /** print each request and answer: http_log.basic, headers, body */
+    def log(level: _int64) { service.log(level); }
+    /** send through another engine: a client with other settings */
+    def use(engine: http_engine) { service.use(engine); }
+
+    /**
+     * One more interceptor: it is given every call of this client and hands
+     * back the answer - `call.proceed()` sends it on. The first one added is
+     * the first to see a request and the last to see its answer.
+     */
+    def add_interceptor(work: (api_call)(http_response)) {
+        interceptors.add(new api_interceptor(work));
+    }
+
+    // ================================================================ for the written classes
+
+    /** (the written constructor's) the address the annotation names: not a call of base_url */
+    def api_default_base_url(address: string) {
+        service.base_url(address);
+    }
+
+    /** a request for a route of this client */
+    def api_request(method: string, route: string) : http_request {
+        if(!service.has_base_url() && !io_strings.starts_with(route, "http://") && !io_strings.starts_with(route, "https://")) {
+            throw new illegal_state_exception("this client has no address: say @api(base_url: \"https://...\") at the interface, or call base_url(\"https://...\") on the client before its first request");
+        }
+        return service.request(method, route);
+    }
+
+    /** send it through the interceptors: the answer, whatever its status */
+    def api_send_any(asked: http_request) : http_response {
+        return api_proceed(asked, 0);
+    }
+
+    /** send it; a status that is not 200 to 299 throws http_status_exception */
+    def api_send(asked: http_request) : http_response {
+        return api_proceed(asked, 0).require_ok();
+    }
+
+    /** send it; null when the server says 404, any other status that is not 200 to 299 throws */
+    def api_send_or_missing(asked: http_request) : http_response? {
+        answer := api_proceed(asked, 0);
+        if(answer.status == 404) { return null; }
+        return answer.require_ok();
+    }
+
+    /** the interceptor at `next`, or - behind the last - the server */
+    def api_proceed(asked: http_request, next: _int64) : http_response {
+        if(next >= interceptors.size()) { return service.send_request(asked, false); }
+        work := interceptors.at(next).work;
+        return work(new api_call(self, asked, next + 1));
+    }
+}

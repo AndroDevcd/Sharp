@@ -135,8 +135,8 @@ class json_generator base generator<json> {
             // generator knows, so it is written once, here, with its quotes and escapes in place
             opening : string = ",";
             if(count == 0) { opening = "{"; }
-            name_piece : string = as_literal(opening + json_writer.quote(entry) + ":");
-            names.add(as_literal(entry));
+            name_piece : string = generated_code.literal(opening + json_writer.quote(entry) + ":");
+            names.add(generated_code.literal(entry));
             count++;
 
             if(is_list(source)) {
@@ -284,21 +284,6 @@ class json_generator base generator<json> {
                 }
             }
         `);
-    }
-
-    /** text as a string literal of Sharp source, quotes included: `"` and the backslash escaped, `$` doubled */
-    private def as_literal(text: string) : string {
-        made := new char_buffer(text.size() + 8);
-        made.append_char(34);
-        data : _int8[]? = text.data;
-        for(i : _int64 = 0; i < sizeof(data); i++) {
-            ch : _int64 = data!![i];
-            if(ch == 34 || ch == 92) { made.append_char(92); }
-            if(ch == 36) { made.append_char(36); }
-            made.append_char(ch);
-        }
-        made.append_char(34);
-        return made.build();
     }
 
     // ------------------------------------------------------------------ what a type is
