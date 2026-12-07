@@ -324,6 +324,13 @@ def scan(source: _int8[]) : token_table {
     block_count : _int64 = 0;
 
     i : _int64 = 0;
+    // A file may begin with the three bytes EF BB BF, the "byte order mark" some editors (and
+    // PowerShell's `Set-Content -Encoding utf8`) put in front of UTF-8 text. It is no part of
+    // the program: line 1 begins behind it.
+    if(n >= 3 && source[0] == 0 - 17 && source[1] == 0 - 69 && source[2] == 0 - 65) {
+        i = 3;
+        line_starts[0] = 3;
+    }
     while(i < n) {
         c : _int64 = source[i];
         cls : _int64 = C_OTHER;

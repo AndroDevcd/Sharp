@@ -166,6 +166,15 @@ def reflects<t>() { }
  */
 def reflects_whole<t>() { }
 
+/**
+ * KNOWN TO THE COMPILER BY NAME: the program lists the fields of objects whose
+ * class is only known when it runs (`json.of(thing)`, `reflect.of(thing)`), so
+ * every class keeps every field an object of it has - also a field no code
+ * names, which the compiler otherwise leaves out of the program. What
+ * class_info.fields() says. Does nothing at run time.
+ */
+def reflects_fields() { }
+
 /** what by_number locks while it looks a class up: two threads asking for one class get the same class_info */
 class reflect_keeper {
     reflect_keeper() { }

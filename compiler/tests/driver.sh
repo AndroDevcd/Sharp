@@ -980,5 +980,28 @@ else fail "uncaught" "an exception nobody caught is not written cleanly:" "$(cat
 grep -q "ok    after them" unexpected_run.txt && grep -q "2 failed, 1 passed" unexpected_run.txt && pass \
     || fail "unexpected_goes_on" "the tests after an exception did not run:" "$(tail -4 unexpected_run.txt)"
 
+# ---- A BYTE ORDER MARK in front of a file (EF BB BF: what some editors and PowerShell's `Set-Content -Encoding
+# utf8` write) is no part of the program; an error in such a file is still shown at its own line and column
+printf '\xef\xbb\xbfmod main;\nimport ( std.io )\ndef main() { println("with a mark"); }\n' > src/marked.sharp
+compile marked.txt src/marked.sharp -j 1 -stdlib "$LIBRARY" -o marked.exe
+[ "$("$SHARP" marked.exe 2>&1)" = "with a mark" ] && pass || fail "byte_order_mark" "a file that begins with a byte order mark did not compile and run:" "$(grep -A3 '^error' marked.txt | head -5)"
+printf '\xef\xbb\xbfmod main;\ndef main() { missing_here(); }\n' > src/marked_wrong.sharp
+compile marked_wrong.txt src/marked_wrong.sharp -j 1 -stdlib "$LIBRARY" -o marked_wrong.exe
+grep -q "marked_wrong.sharp:2:14" marked_wrong.txt && pass || fail "byte_order_mark_place" "an error behind a byte order mark is not at 2:14:" "$(grep -A2 '^error' marked_wrong.txt | head -4)"
+
+# ---- A BUILD THAT FAILS removes the executable an earlier build left (it is no longer what the source says, and
+# `sharp` would run it without a word), and says so; `-c`, which writes nothing, removes nothing
+printf 'mod main;\nimport ( std.io )\ndef main() { println("first"); }\n' > src/earlier.sharp
+compile earlier.txt src/earlier.sharp -j 1 -stdlib "$LIBRARY" -o earlier.exe
+printf 'mod main;\nimport ( std.io )\ndef main() { println(not_there); }\n' > src/earlier.sharp
+compile earlier_again.txt src/earlier.sharp -j 1 -stdlib "$LIBRARY" -o earlier.exe
+if [ ! -e earlier.exe ] && grep -q "note: the build failed, so the executable of an earlier build was removed" earlier_again.txt; then pass
+else fail "failed_build_removes_output" "the executable of the earlier build is still there, or nothing was said:" "$(tail -3 earlier_again.txt)"; fi
+printf 'mod main;\nimport ( std.io )\ndef main() { println("first"); }\n' > src/checked.sharp
+compile checked.txt src/checked.sharp -j 1 -stdlib "$LIBRARY" -o checked.exe
+printf 'mod main;\ndef main() { println(not_there); }\n' > src/checked.sharp
+compile checked_again.txt src/checked.sharp -j 1 -stdlib "$LIBRARY" -c -o checked.exe
+[ -e checked.exe ] && ! grep -q "was removed" checked_again.txt && pass || fail "check_only_removes_nothing" "-c removed an executable:" "$(tail -3 checked_again.txt)"
+
 echo "driver tests: $passed passed, $failed failed   (work folder: $WORK)"
 [ "$failed" -eq 0 ]

@@ -112,6 +112,13 @@ not know the language: what can be done now, or what behaves differently.
           text "ab" in the program, with no work left for when it runs, and in a chain the texts on
           either side of a value are joined first (`"a" + "b" + name + "c" + "d"` joins twice, not
           four times). Nothing a program prints changes.
+        * A source file may begin with a byte order mark (the three bytes some editors, and
+          PowerShell's `Set-Content -Encoding utf8`, put in front of UTF-8 text). It used to be
+          `error[E0100] ... found '?'` at the first character.
+        * A build that fails removes the executable an earlier build left (and says so). It used to
+          stay in `build/outputs`, and `sharp` went on running a program that was no longer what
+          the source said.
+        * The build cache of a project is thrown away when another version of the compiler wrote it.
         * A choice between many ways is looked up instead of being tried way by way. It used to
           cost one comparison for every value in front of the one that fits; now it costs the same
           for the first value and the fiftieth. Nothing a program does changes, only how long it
@@ -202,6 +209,12 @@ not know the language: what can be done now, or what behaves differently.
           ISO text. The pattern is tried while the program is compiled: a mistake in it, a letter
           the type has nothing for (hours of a `date`), or a pattern that cannot be read back is
           an error at the class.
+        * `json.of(thing)` and reflection write every field of an object. A field that only had
+          the value it is declared with (`id : _int64 = 42;`, and no code that names `id`) was
+          missing - `json.of(new widget())` gave `{}` - because the compiler leaves a field nothing
+          names out of the program. A program that lists the fields of objects (`json.of`,
+          `class_info.fields()`) now keeps every field of every class; a program that never does
+          stays as small as it was.
         * `std.data#json_output`: `begin_object()`, `next_name(name)` and `end_object()`, for an
           object whose member names are only known when the program runs.
         * `std.reflect`: `has<t>()`, `find<t>()`, `annotations()`, `annotate(note)` and `remove<t>()`

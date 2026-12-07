@@ -80,6 +80,15 @@ import (
  *                          it: every field (static ones too), every function
  *                          and every constructor; and for its fields what
  *                          `reflects` keeps.
+ *      every field         std.reflect's `reflects_fields()` is in the program
+ *                          (what `class_info.fields()` says): the program lists
+ *                          the fields of objects whose class is not known
+ *                          until it runs - `json.of(thing)`, `reflect.of(thing)`.
+ *                          A field no code names would be missing from what it
+ *                          lists (`id : _int64 = 42;` and nothing else about
+ *                          `id`: the json had no `id`). So from then on EVERY
+ *                          kept class keeps every field an object of it has.
+ *                          A program that never asks stays as small as it was.
  *
  * The result is `sharp_declaration.kept = 1` on everything kept, and the
  * lists `functions`, `classes` and `fields` in the order found.
@@ -98,6 +107,7 @@ class kept_walk {
     fields : list<sharp_field>;
     enum_values : list<sharp_enum_value>;
     reflected : list<sharp_class>;              // the classes kept whole for std.reflect (keep_reflected)
+    every_field : _int64 = 0;                   // 1: std.reflect's reflects_fields() is kept - every class keeps its fields
 
     kept_walk() {
         reflected = new list<sharp_class>();
@@ -210,6 +220,14 @@ class kept_walk {
         }
     }
 
+    /** the fields an object of this class has (not the static ones): all kept (the rule "every field") */
+    def keep_fields_of(made: sharp_class) {
+        if(late != null) { late!!.settle(made); }
+        for(i : _int64 = 0; i < made.fields.size(); i++) {
+            if(!made.fields.at(i).has(FLAG_STATIC)) { keep(made.fields.at(i)); }
+        }
+    }
+
     /** follow everything waiting until nothing is left */
     def follow_until_done() {
         while(waiting.size() > 0) {
@@ -245,6 +263,12 @@ class kept_walk {
             if(function.type_arguments != null && function.name == "reflects" && function.module.name == "std.reflect") {
                 for(i : _int64 = 0; i < function.type_arguments!!.size(); i++) { keep_reflected(function.type_arguments!!.at(i)); }
             }
+            // reflects_fields(): the fields of objects of ANY class are listed at run time
+            if(every_field == 0 && function.name == "reflects_fields" && function.module.name == "std.reflect") {
+                every_field = 1;
+                known : _int64 = classes.size();
+                for(i : _int64 = 0; i < known; i++) { keep_fields_of(classes.at(i)); }
+            }
             // reflects_whole<T>(): all of T is looked at by name at run time
             if(function.type_arguments != null && function.name == "reflects_whole" && function.module.name == "std.reflect") {
                 for(i : _int64 = 0; i < function.type_arguments!!.size(); i++) { keep_reflected_whole(function.type_arguments!!.at(i)); }
@@ -261,6 +285,7 @@ class kept_walk {
             keep(enum_value_constructor(declared.owner));
         } else {
             made := declared as sharp_class;
+            if(every_field == 1) { keep_fields_of(made); }
             keep(made.base_class);
             for(i : _int64 = 0; i < made.interfaces.size(); i++) { keep(made.interfaces.at(i)); }
             for(i : _int64 = 0; i < made.init_blocks.size(); i++) {

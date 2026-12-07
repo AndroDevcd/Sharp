@@ -80,8 +80,33 @@ def main(args: string[]) : int {
     // (the code is handed to exit(): on a runtime built before 2026-11-15 what `main`
     //  returns did not become the exit code of the process - tests/suite/known_bugs)
     code := compile_from_command_line(args);
-    if(code != 0) { exit(code); }
+    if(code != 0) {
+        remove_earlier_output();
+        exit(code);
+    }
     return 0;
+}
+
+// The executable this run is to write ("" until that is known), and whether it has written it.
+executable_to_write : string = "";
+executable_was_written : bool = false;
+
+/**
+ * A build that failed leaves no executable behind. The one an EARLIER build
+ * wrote is still there, built from source that is no longer what the files
+ * say - and `sharp build/outputs/app` would run it without a word, as if
+ * the build had worked. So it is removed, and that is said.
+ */
+def remove_earlier_output() {
+    if(executable_to_write == "" || executable_was_written) { return; }
+    try {
+        earlier := new file(executable_to_write);
+        if(earlier.exists() && earlier.is_file() && earlier.remove()) {
+            println("note: the build failed, so the executable of an earlier build was removed: " + executable_to_write);
+        }
+    } catch(e: throwable) {
+        // (it could not be removed: the errors above are what matters)
+    }
 }
 
 /** one run of the compiler; returns its exit code (the table above) */
@@ -145,6 +170,8 @@ def compile_from_command_line(args: string[]) : int {
     if(sizeof(options.inspected_file.data) > 0) { options.inspected_file = new file(options.inspected_file).absolute_path(); }
     remove_ignored_files(files);
     if(!options.compile) { check_output_is_not_a_source(files, output_path()); }
+    // (`-c` and the editor's `-ide` without `-o` write no executable: none is removed either)
+    if(!options.compile && !(options.ide_folder != "" && !options.out_given)) { executable_to_write = output_path(); }
     return exec_runtime(files);
 }
 
@@ -483,6 +510,7 @@ def exec_runtime(files: list<string>) : int {
 
     written := output_path();
     if(!generate_executable(analysed!!, files, written)) { return 1; }
+    executable_was_written = true;
 
     // ---- -run: the program that was just written, on the runtime
     // ---- -coverage: the same, on the debugger, which counts the lines that run

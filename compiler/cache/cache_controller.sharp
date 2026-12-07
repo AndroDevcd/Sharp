@@ -133,10 +133,10 @@ def read_index() : cache_info {
         stored := new file(cache_directory() + cache_index_path);
         if(stored.exists()) {
             loaded := read_object(cache_directory() + cache_index_path) as cache_info;
-            if(loaded.format_version == cache_format_version) {
+            if(loaded.format_version == cache_format_version && loaded.compiler == program_vers) {
                 return loaded;
             }
-            // written by another version of the cache: none of its files can be trusted
+            // written by another version of the cache, or by another compiler: none of its files can be trusted
             delete_cache_files();
             new file(cache_directory() + cache_files_directory).mkdirs();
         }

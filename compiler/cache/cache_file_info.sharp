@@ -1,7 +1,8 @@
 mod cache;
 
 import (
-    std.io
+    std.io,
+    configuration
 )
 
 /**
@@ -36,7 +37,7 @@ import (
  * 6: tests written as declarations - three new kinds of node, and the parser's state keeps the
  * declarations it found.)
  */
-const cache_format_version : decimal = 6;
+const cache_format_version : decimal = 7;
 
 /** one source file in the index */
 class file_data {
@@ -64,6 +65,7 @@ class file_data {
  */
 class cache_info {
     format_version : decimal = cache_format_version;
+    compiler : string = program_vers;               // the compiler that wrote it: another one's cache is not used
     next_id : decimal = 0;                          // the number the next new file gets
     files := new list<file_data>();
 }
