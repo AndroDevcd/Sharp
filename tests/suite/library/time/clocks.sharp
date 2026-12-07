@@ -66,6 +66,20 @@ def burst(limiter: rate_limiter, asked: decimal): decimal {
 }
 
 tests "suite.library.time.clocks" {
+    // ================= the time itself =================
+
+    test "the time is the date's time and never goes backward" {
+        before : _int64 = nano_time().value;
+        expect(before > 1700000000000000000);          // nanoseconds since 1970: a moment after 2023
+        steps_back : decimal = 0;
+        for(i : decimal = 0; i < 200000; i++) {
+            now : _int64 = nano_time().value;
+            if(now < before) { steps_back++; }
+            before = now;
+        }
+        expect(steps_back).named("readings below the one before").should_be(0);
+    }
+
     // ================= the clocks =================
 
     // ---- fixed_clock

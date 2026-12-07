@@ -199,6 +199,11 @@ not know the language: what can be done now, or what behaves differently.
           its arguments. A place the call does not have, or an argument read as what it is not,
           fails the test and says what the call was.
     # Virtual machine
+        * The time never goes backward. `nano_time()`, the system clock and everything that reads
+          them still get the nanoseconds since 1970, but when the machine's date is corrected
+          backward while a program runs, the program's time goes on counting from where it was
+          instead of stepping back (a measured amount could be negative before). A correction
+          forward, and the time a machine slept, are followed.
         * Holds the annotations of every class, field and function, for `std.reflect`.
         * Calls between compiled functions are cheaper on x86-64 (4.0.24): a call no longer writes
           the fiber's record of what runs (function, frame, call depth) on the way in and on the
