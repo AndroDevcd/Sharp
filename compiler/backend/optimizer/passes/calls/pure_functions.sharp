@@ -277,8 +277,11 @@ def facts_of_own_code(made: function_layout, code: ir_function, site_callee: num
             }
             site_callee.add(at.declaration!!.address);
             site_self.add(passes);
-        } else if(kind == IR_JUMP || kind == IR_JUMP_IF || kind == IR_JUMP_UNLESS) {
-            if(at.number >= 0 && at.number < sizeof(label_at) && label_at[at.number] <= i) { facts = without(facts, FACT_ALWAYS_ENDS); }
+        } else if(jumps_somewhere(at)) {
+            for(k : _int64 = 0; k < targets_of(at); k++) {
+                to : _int64 = target_of(at, k);
+                if(to >= 0 && to < sizeof(label_at) && label_at[to] <= i) { facts = without(facts, FACT_ALWAYS_ENDS); }
+            }
         } else if(may_raise(at) && kind != IR_NEW_OBJECT && kind != IR_TEXT) {
             // a cast, `%` by zero, a new array of a negative size, `throw`
             // (running out of memory for a new object is not part of what the program means)

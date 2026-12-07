@@ -98,7 +98,8 @@ def slot_read(made: ir_instruction, k: _int64) : _int64 {
        || kind == IR_LENGTH || kind == IR_IS || kind == IR_CAST || kind == IR_THROW || kind == IR_LOCK
        || kind == IR_NOT_NULL
        || kind == IR_UNLOCK || kind == IR_JUMP_IF || kind == IR_JUMP_UNLESS || kind == IR_RETURN_VALUE
-       || kind == IR_GET_FIELD || kind == IR_NEW_ARRAY || kind == IR_INT_IMMEDIATE) {
+       || kind == IR_GET_FIELD || kind == IR_NEW_ARRAY || kind == IR_INT_IMMEDIATE || kind == IR_JUMP_TABLE
+       || kind == IR_CLASS_OF || kind == IR_VALUE_TABLE) {
         if(k == 0) { return made.first; }
         return 0 - 1;
     }
@@ -147,7 +148,7 @@ def slot_written(made: ir_instruction) : _int64 {
        || kind == IR_DECIMAL_COMPARE || kind == IR_NEGATE || kind == IR_NOT || kind == IR_SAME_OBJECT
        || kind == IR_IS_NULL || kind == IR_GET_FIELD || kind == IR_GET_STATIC || kind == IR_NEW_OBJECT
        || kind == IR_NEW_ARRAY || kind == IR_GET_ELEMENT || kind == IR_LENGTH || kind == IR_CALL || kind == IR_IS
-       || kind == IR_CALL_VALUE || kind == IR_INT_IMMEDIATE || kind == IR_MATH) {
+       || kind == IR_CALL_VALUE || kind == IR_INT_IMMEDIATE || kind == IR_MATH || kind == IR_CLASS_OF || kind == IR_VALUE_TABLE) {
         return made.target;
     }
     return 0 - 1;
@@ -194,7 +195,7 @@ def has_effect(made: ir_instruction) : _int64 {
     // (a new object or text nobody reads: running out of memory for it is not part of the program's meaning)
     return kind == IR_SET_FIELD || kind == IR_SET_STATIC || kind == IR_SET_ELEMENT || kind == IR_CALL
            || kind == IR_CALL_VALUE || kind == IR_LABEL || kind == IR_JUMP || kind == IR_JUMP_IF
-           || kind == IR_JUMP_UNLESS || kind == IR_RETURN || kind == IR_RETURN_VALUE || kind == IR_LINE
+           || kind == IR_JUMP_UNLESS || kind == IR_JUMP_TABLE || kind == IR_RETURN || kind == IR_RETURN_VALUE || kind == IR_LINE
            || kind == IR_ASM || kind == IR_NOP || kind == IR_THROW || kind == IR_LOCK || kind == IR_UNLOCK
            || kind == IR_CAST || kind == IR_NOT_NULL;
 }
@@ -205,10 +206,40 @@ def ends_the_way(made: ir_instruction) : _int64 {
     return kind == IR_JUMP || kind == IR_RETURN || kind == IR_RETURN_VALUE || kind == IR_THROW;
 }
 
-/** is it a jump (to `made.number`), with or without a condition? */
+/** is it a jump (to `made.number`), with or without a condition? (A jump table is not: `jumps_somewhere`.) */
 def is_jump(made: ir_instruction) : _int64 {
     kind : _int64 = made.kind;
     return kind == IR_JUMP || kind == IR_JUMP_IF || kind == IR_JUMP_UNLESS;
+}
+
+/**
+ * THE LABELS AN INSTRUCTION MAY GO TO. A jump has one (`made.number`); a
+ * jump table has one for each of its values (`made.arguments`), and the same
+ * label may be there several times. Every pass that counts, follows or
+ * renumbers labels asks here, so that a jump table is a jump like any other
+ * to it: `targets_of(made)` labels, the k-th being `target_of(made, k)`.
+ */
+def targets_of(made: ir_instruction) : _int64 {
+    if(made.kind == IR_JUMP_TABLE) { return made.arguments!!.count; }
+    if(is_jump(made)) { return 1; }
+    return 0;
+}
+
+/** the k-th label the instruction may go to (k < targets_of) */
+def target_of(made: ir_instruction, k: _int64) : _int64 {
+    if(made.kind == IR_JUMP_TABLE) { return made.arguments!!.at(k); }
+    return made.number;
+}
+
+/** the k-th label the instruction may go to becomes `label` */
+def set_target(made: ir_instruction, k: _int64, label: _int64) {
+    if(made.kind == IR_JUMP_TABLE) { made.arguments!!.replace(k, label); }
+    else { made.number = label; }
+}
+
+/** may control leave for a label here: a jump, or a jump table? */
+def jumps_somewhere(made: ir_instruction) : _int64 {
+    return is_jump(made) || made.kind == IR_JUMP_TABLE;
 }
 
 /**

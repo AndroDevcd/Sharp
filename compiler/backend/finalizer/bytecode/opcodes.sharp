@@ -164,7 +164,10 @@ const OP_DABS            : _int64 = 0xf4;      // without its sign              
 const OP_DMATH           : _int64 = 0xf5;      // a math function by its number           r1 = function c of r2 (and egx)
 const OP_DMATH_S         : _int64 = 0xf6;      // the slot form, for a function of one number      d = function c of a
 const OP_WDIV            : _int64 = 0xf7;      // whole numbers divided, toward zero       r3 = r1 / r2 (raises on 0)
-const OP_LAST            : _int64 = 0xf7;
+const OP_JTAB_S          : _int64 = 0xf8;      // a number looked up                      a; then `low`, then `count`; then count jmps
+const OP_CLASSOF_S       : _int64 = 0xf9;      // the class number of an object, -1 for none      d; then a
+const OP_VTAB_S          : _int64 = 0xfa;      // a number looked up in a table of numbers        d; then a, `low`, `count`, `other`; then count nops
+const OP_LAST            : _int64 = 0xfa;
 const OP_ILL             : _int64 = 0xff;      // only as the opcode of invoke_delegate's second word
 
 // ---- the registers
@@ -201,7 +204,7 @@ def opcode_name(opcode: _int64) : string {
             + "jnz_s jz_s jnull_s isnull_s not_s mov8_s mov16_s mov32_s movu8_s movu16_s movu32_s "
             + "returnval_s returnobj_s iadd_s isub_s imul_s putobj_s movobj_s "
             + "iand_s ior_s ixor_s ishl_s ishr_s jlt_k jgt_k jle_k jge_k jeq_k jne_k "
-            + "djlt_k djgt_k djle_k djge_k djeq_k djne_k dsqrt dfloor dceil dabs dmath dmath_s wdiv");
+            + "djlt_k djgt_k djle_k djge_k djeq_k djne_k dsqrt dfloor dceil dabs dmath dmath_s wdiv jtab_s classof_s vtab_s");
     }
     if(opcode < 0 || opcode >= sizeof(opcode_names)) { return "ill"; }
     return opcode_names!![opcode];
@@ -225,13 +228,22 @@ def split_names(text: string) : string[] {
     return made;
 }
 
-/** does the instruction with this opcode take a second word? */
+/** how many words the instruction with this opcode takes: 1, 2, 3 (jtab_s: the slot, `low`, `count`) or 5 (vtab_s) */
+def instruction_words(opcode: _int64) : _int64 {
+    if(opcode == OP_JTAB_S) { return 3; }
+    if(opcode == OP_VTAB_S) { return 5; }
+    if(is_two_words(opcode)) { return 2; }
+    return 1;
+}
+
+/** does the instruction with this opcode take a second word (and no third)? */
 def is_two_words(opcode: _int64) : _int64 {
     return opcode == OP_MOVI || (opcode >= 0x15 && opcode <= 0x19) || opcode == OP_NEWCLASS || opcode == OP_MOVN
         || opcode == OP_NEWCLASSARRAY || (opcode >= 0x4f && opcode <= 0x53) || opcode == 0x5c || opcode == OP_ISTOREL
         || opcode == OP_INVOKE_DELEGATE || opcode == 0x66 || opcode == 0x6a || opcode == 0x75 || opcode == OP_SMOVR_4
         || (opcode >= 0x86 && opcode <= 0x89) || (opcode >= 0x8d && opcode <= 0x93) || is_slot_jump(opcode)
-        || (opcode >= OP_IADD_S && opcode < OP_PUTOBJ_S) || (opcode >= OP_IAND_S && opcode <= OP_DJNE_K);
+        || (opcode >= OP_IADD_S && opcode < OP_PUTOBJ_S) || (opcode >= OP_IAND_S && opcode <= OP_DJNE_K)
+        || opcode == OP_CLASSOF_S;
 }
 
 /** is it one of the slot forms that compare and jump (its second word is the target)? */
@@ -265,9 +277,10 @@ def register_number(name: string) : _int64 {
  * 00 .. cd (codegen.md 4.9): E none, D one, C two, B three, K class D and a
  * raw second word, X class E and a raw second word, G invoke_delegate, J class
  * B and the target of a jump in the second word (the slot forms that jump),
- * I class B and a constant in the second word.
+ * I class B and a constant in the second word, T class D and two raw words
+ * (jtab_s), V class D and four raw words (vtab_s).
  */
-opcode_forms : string = "EDKDECDCCCCCCCCDBBBBBKKKKKEDDCEEECCCCDDDDDDDDEEDXXDCCEEDDDCDDBBCCCCCCEDEKDCCCCCKKKKKCECCCCCDXCKDEDDDGDKDDDKDCDEEECDCBKDDKBBBCDDCCCCCCCKKKKCCCKKKKXKKDCCCCCCCCCCCCCCCBBBBBBBBBBBBBBJJJJJJJJJJJJBBBBBBBBBBBBBBBBKKJBBBBBBBBDDIIIBBIIIIIJJJJJJJJJJJJCCCCBBB";
+opcode_forms : string = "EDKDECDCCCCCCCCDBBBBBKKKKKEDDCEEECCCCDDDDDDDDEEDXXDCCEEDDDCDDBBCCCCCCEDEKDCCCCCKKKKKCECCCCCDXCKDEDDDGDKDDDKDCDEEECDCBKDDKBBBCDDCCCCCCCKKKKCCCKKKKXKKDCCCCCCCCCCCCCCCBBBBBBBBBBBBBBJJJJJJJJJJJJBBBBBBBBBBBBBBBBKKJBBBBBBBBDDIIIBBIIIIIJJJJJJJJJJJJCCCCBBBTKV";
 
 /** the form letter of an opcode ('?' for one the VM does not have) */
 def opcode_form(opcode: _int64) : _int64 {

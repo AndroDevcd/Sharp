@@ -330,6 +330,30 @@ public:
     //      WDIV a, b, c        regs[c] = regs[a] / regs[b] on whole numbers: the quotient, toward zero
     //                          (-7 / 2 is -3). A divisor of 0 raises invalid_operation_exception.
     static const uint8_t WDIV         = 0xf7;
+    // ---- looking a number up -------------------------------------------------------
+    //      JTAB_S a; low; count    A `when` over whole numbers. The `count` instructions that follow
+    //                          are JMPs, one for each of the values low, low + 1, ... low + count - 1:
+    //                          fp[a] picks its own - "pc += 3 + (fp[a] - low)" - and a number that is
+    //                          none of them goes on behind the last, "pc += 3 + count". Three words:
+    //                          the slot, then `low` (signed) and `count` as numbers of their own.
+    //                          (The table is made of ordinary jumps so that everything that walks a
+    //                          function - the machine-code compilers, the debugger - sees only
+    //                          instructions; the machine-code compilers turn it into one indexed jump.)
+    static const uint8_t JTAB_S       = 0xf8;
+    //      CLASSOF_S d; a      fp[d] = the number of the class of the object in fp[a] - what `is` asks
+    //                          about (an instance, a string, an array of a class: object_kind in
+    //                          memory/sharp_object.h) - or -1 for null and for an object that has none
+    //                          (a number array, an object[]). Two words: d, then a as a number of its own.
+    //                          A chain of `x is a` ... `x is b` looks the class up with it (JTAB_S).
+    static const uint8_t CLASSOF_S    = 0xf9;
+    //      VTAB_S d; a; low; count; other      A `when` over whole numbers whose clauses each only give a
+    //                          number: fp[d] = the (fp[a] - low)-th of the `count` numbers that follow, or
+    //                          `other` for a number that is none of low, low + 1, ... Five words: d, then a,
+    //                          `low`, `count` and `other` as numbers of their own. The numbers that follow
+    //                          are NOPs, one word each, with the number in the 24 bits a NOP does not use
+    //                          (signed): so everything that walks a function still sees only instructions,
+    //                          and running on from VTAB_S passes over them. No jump is made at all.
+    static const uint8_t VTAB_S       = 0xfa;
 
     enum instr_class {
         E_CLASS,
@@ -518,7 +542,7 @@ public:
 typedef Opcode::Builder OpBuilder;
 
 /**
- * How many words an instruction takes (1 or 2). An instruction that carries a
+ * How many words an instruction takes (1, 2, 3 or 5). An instruction that carries a
  * second word - a number, a jump's target - is listed here; when a new one
  * does, add it. (The machine-code compilers walk a function by it, and so does
  * whoever counts instructions: debugger/profile.)
@@ -545,7 +569,12 @@ inline int instruction_length(int op) {
         case Opcode::JEQ_K: case Opcode::JNE_K:
         case Opcode::DJLT_K: case Opcode::DJGT_K: case Opcode::DJLE_K: case Opcode::DJGE_K:
         case Opcode::DJEQ_K: case Opcode::DJNE_K:
+        case Opcode::CLASSOF_S:
             return 2;
+        case Opcode::JTAB_S:
+            return 3;
+        case Opcode::VTAB_S:
+            return 5;
         default:
             return 1;
     }

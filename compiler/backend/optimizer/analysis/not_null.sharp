@@ -74,6 +74,10 @@ class not_null_facts {
             if(graph.jumps_to[from] == b) {
                 for(w : _int64 = 0; w < width; w++) { into.words[w] = into.words[w] & out_jumping[from * width + w]; }
             }
+            // (from a jump table: it tests nothing about null, so what is known is the same on every way out)
+            if(graph.falls_to[from] != b && graph.jumps_to[from] != b) {
+                for(w : _int64 = 0; w < width; w++) { into.words[w] = into.words[w] & out_falling[from * width + w]; }
+            }
         }
     }
 

@@ -1276,6 +1276,28 @@ void main_vm_loop(sharp_function *frame)
             DJGE_K: slot_jump(SLOT(triple_arg1).d >= (double)triple_arg2)
             DJEQ_K: slot_jump(SLOT(triple_arg1).d == (double)triple_arg2)
             DJNE_K: slot_jump(SLOT(triple_arg1).d != (double)triple_arg2)
+            // fp[a] looked up among `count` values from `low` on: on to its own of the jumps that follow, or behind them
+            JTAB_S: {
+                const uint64_t at = (uint64_t)SLOT(single_arg).i - (uint64_t)(int64_t)raw_arg2;
+                const uint64_t entries = (uint32_t)*(task->pc+2);
+                const uint64_t on = 3 + (at < entries ? at : entries);
+                branch_for(on)
+            }
+            // fp[d] = the (fp[a] - low)-th of the `count` numbers behind the instruction (each in a NOP), or `other`
+            VTAB_S: {
+                TC(TC_ST(task->fp + single_arg) = tk_int;)
+                const uint64_t at = (uint64_t)SLOT((int32_t)*(task->pc+1)).i - (uint64_t)(int64_t)(int32_t)*(task->pc+2);
+                const uint64_t entries = (uint32_t)*(task->pc+3);
+                SLOT(single_arg).i = at < entries ? (Int)((int32_t)*(task->pc + 5 + at) >> 8) : (Int)(int32_t)*(task->pc+4);
+                branch_for(5)
+            }
+            // fp[d] = the number of the class of the object in fp[<second word>], -1 when it has none
+            CLASSOF_S: {
+                TC(TC_ST(task->fp + single_arg) = tk_int;)
+                const sharp_object *of = (task->fp + raw_arg2)->obj.o;
+                SLOT(single_arg).i = of != nullptr && of->has_class() ? (Int)of->class_id() : (Int)-1;
+                branch_for(2)
+            }
         state_check:
         if(thread->signal) {
             // the garbage collector's safe point (memory/tracing_collector.h)

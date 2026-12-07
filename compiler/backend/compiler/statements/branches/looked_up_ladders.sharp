@@ -1,0 +1,226 @@
+mod backend.compiler.statements.branches;
+
+import (
+    std.io,
+    frontend.lexer,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system,
+    backend.types.typed_tree,
+    backend.types.typed_tree.statements,
+    backend.compiler.context,
+    backend.postprocessor.members
+)
+
+/**
+ * A LADDER THAT IS A `when`
+ *
+ *      if(code == 200) { ... }                 when {
+ *      else if(code == 301 || code == 302) ...     s is circle -> ...
+ *      else if(code == 404) ...                    s is square -> ...
+ *      else { ... }                                else -> ...
+ *                                              }
+ *
+ * An `if` / `else if` ladder, or a `when` without a subject, that asks ONE
+ * local variable the same kind of question on every rung is the choice a
+ * `when` over that variable makes, written another way. Tried rung by rung
+ * the last one costs as many comparisons as there are rungs; as a `when` it
+ * is looked up (finalizer/generation/statements/number_when.sharp). So the
+ * ladder is kept as it was analysed - every message, warning and report is
+ * about what was written - and the `when` it amounts to is hung on its first
+ * statement (`as_when`), made of the same conditions and the same bodies.
+ * Code generation uses it when it can, and the ladder when it cannot.
+ *
+ * THE QUESTIONS, each about a local variable `x` that no lambda captures:
+ *
+ *      x == 5              x a whole number, the value a whole-number constant
+ *      x == color.red      x a value of an enum (std#_enum_'s `operator==`: the numbers are compared)
+ *      x == "get"          x a `string` (std#string's `operator==`), the value a text constant
+ *      x is circle         x an object, the type a class or an interface
+ *
+ * and any of them joined by `||` on one rung: `x == 1 || x == 2` is one
+ * clause with two values. Nothing else may stand in a condition: a call, a
+ * second variable, `&&` - the conditions are run in order, and only when
+ * running one cannot be told from not running it may the order be given up.
+ * (The two `operator==` are the library's own, and compare without doing
+ * anything else.)
+ *
+ * WHERE THE LADDER STOPS FITTING - `else if(ready())` after six rungs that
+ * fit - the `when` ends there, and what is left of the ladder is its `else`.
+ *
+ * Fewer than LADDER_AT_LEAST values make no `when`: a few comparisons in a
+ * row are as fast as anything.
+ */
+const LADDER_AT_LEAST : _int64 = 5;
+
+// ---- the kind of question a ladder asks
+const ASKS_NOTHING : _int64 = 0;
+const ASKS_NUMBER  : _int64 = 1;
+const ASKS_ENUM    : _int64 = 2;
+const ASKS_TEXT    : _int64 = 3;
+const ASKS_CLASS   : _int64 = 4;
+
+/** the `when` a ladder amounts to, as its rungs are added */
+class ladder_as_when {
+    made : bound_when;
+    asks : _int64 = ASKS_NOTHING;
+    variable : local_variable?;
+    values : _int64 = 0;
+
+    ladder_as_when(context: analysis_context, node: _int64) {
+        made = new bound_when(context.unit, node);
+    }
+
+    /**
+     * One rung - its condition and its body - as a clause. 0 when the
+     * condition asks something else than the rungs before it (nothing is
+     * added then).
+     */
+    def add_rung(context: analysis_context, condition: bound_expression, body: bound_statement, node: _int64) : _int64 {
+        clause := new bound_when_clause(context.unit, node, body);
+        if(!add_tests(context, condition, clause)) { return 0; }
+        made.clauses.add(clause);
+        values += clause.values.size();
+        return 1;
+    }
+
+    /** the comparisons of a condition, `a || b || c` taken apart, added to a clause in the order they are tried */
+    def add_tests(context: analysis_context, condition: bound_expression, clause: bound_when_clause) : _int64 {
+        if(condition.kind == BX_LOGICAL) {
+            both := condition as bound_logical;
+            if(both.is_or == 0) { return 0; }
+            if(!add_tests(context, both.left, clause)) { return 0; }
+            return add_tests(context, both.right, clause);
+        }
+        asked : bound_expression = without_conversions(condition);
+        kind : _int64 = ASKS_NOTHING;
+        on : bound_expression? = null;
+        value : bound_expression? = null;
+
+        if(asked.kind == BX_BINARY) {
+            compared := asked as bound_binary;
+            if(compared.operation != P_EQEQ || compared.right.constant == null || compared.right.constant!!.kind != CONST_INTEGER
+               || compared.right.type.kind != RT_INTEGER || compared.left.type.kind != RT_INTEGER || compared.left.type.is_array == 1
+               || compared.left.type.is_nullable == 1) {
+                return 0;
+            }
+            kind = ASKS_NUMBER;
+            on = compared.left;
+            value = compared.right;
+        } else if(asked.kind == BX_IS) {
+            tested := asked as bound_is;
+            if(tested.constant != null || tested.tested.kind != RT_CLASS || tested.tested.class_of == null) { return 0; }
+            kind = ASKS_CLASS;
+            on = tested.operand;
+            value = asked;
+        } else if(asked.kind == BX_CALL) {
+            call := asked as bound_call;
+            known := context.session.known;
+            if(call.function.name != "operator==" || call.on == null || call.arguments == null || call.arguments!!.size() != 1
+               || call.function.owner == null) {
+                return 0;
+            }
+            given : bound_expression = call.arguments!!.at(0);
+            if(call.function.owner == known.enum_class) {
+                given = without_conversions(given);
+                if(given.kind != BX_ENUM_VALUE || call.on!!.type.is_nullable == 1) { return 0; }
+                kind = ASKS_ENUM;
+            } else if(call.function.owner == known.string_class) {
+                if(given.constant == null) { given = without_conversions(given); }
+                if(given.constant == null || given.constant!!.kind != CONST_TEXT || given.constant!!.text == null
+                   || call.on!!.type != context.session.string_type()) {
+                    return 0;
+                }
+                kind = ASKS_TEXT;
+            } else {
+                return 0;
+            }
+            on = call.on;
+            value = given;
+        } else {
+            return 0;
+        }
+
+        // the same question about the same variable as before
+        if(on!!.kind != BX_LOCAL) { return 0; }
+        asked_of := on!! as bound_local;
+        if(asked_of.depth != 0 || asked_of.variable.is_localized == 1) { return 0; }
+        if(asks == ASKS_NOTHING) {
+            asks = kind;
+            variable = asked_of.variable;
+        } else if(asks != kind || variable != asked_of.variable) {
+            return 0;
+        }
+        clause.tests.add(condition);
+        clause.values.add(value!!);
+        return 1;
+    }
+
+    /** the `when`, finished: what it is looked up by is noted on it. Null when it has too few values */
+    def finish(context: analysis_context, node: _int64) : bound_when? {
+        if(values < LADDER_AT_LEAST || variable == null) { return null; }
+        made.subject_variable = variable;
+        if(asks == ASKS_ENUM) {
+            if(context.session.known.enum_class == null) { return null; }
+            made.number_field = find_field(context.session.prog, context.session.known.enum_class!!, "ordinal");
+            if(made.number_field == null) { return null; }
+        } else if(asks == ASKS_TEXT) {
+            note_text_hash(context, made, node);
+            if(made.text_hash == null) { return null; }
+        } else if(asks == ASKS_CLASS) {
+            made.by_class = 1;
+        }
+        return made;
+    }
+}
+
+/** an expression without the conversions the compiler put around it (a `bool` object read as its number ...) */
+def without_conversions(value: bound_expression) : bound_expression {
+    inner : bound_expression = value;
+    while(inner.kind == BX_CONVERSION) { inner = (inner as bound_conversion).operand; }
+    return inner;
+}
+
+/**
+ * The ladder that begins with `first`, noted as a `when` on it when it is
+ * one (the header). The rungs that fit become its clauses; the first that
+ * does not - or the last `else` - becomes its `else`.
+ */
+def note_ladder_as_when(context: analysis_context, first: bound_if) {
+    ladder := new ladder_as_when(context, first.node);
+    rung : bound_if = first;
+    while(true) {
+        if(!ladder.add_rung(context, rung.condition, rung.then_part, rung.node)) {
+            ladder.made.else_part = rung;
+            break;
+        }
+        if(rung.else_part == null) { break; }
+        if(rung.else_part!!.kind != BS_IF) {
+            ladder.made.else_part = rung.else_part;
+            break;
+        }
+        rung = rung.else_part!! as bound_if;
+    }
+    first.as_when = ladder.finish(context, first.node);
+}
+
+/**
+ * A `when` without a subject, noted as the `when` over a variable when its
+ * conditions all ask that one variable the same kind of question (the
+ * header): every clause must fit.
+ */
+def note_when_as_ladder(context: analysis_context, statement: bound_when) {
+    if(statement.subject_variable != null || statement.clauses.size() == 0) { return; }
+    ladder := new ladder_as_when(context, statement.node);
+    for(i : _int64 = 0; i < statement.clauses.size(); i++) {
+        written := statement.clauses.at(i);
+        clause := new bound_when_clause(context.unit, written.node, written.body);
+        for(j : _int64 = 0; j < written.tests.size(); j++) {
+            if(!ladder.add_tests(context, written.tests.at(j), clause)) { return; }
+        }
+        ladder.made.clauses.add(clause);
+        ladder.values += clause.values.size();
+    }
+    ladder.made.else_part = statement.else_part;
+    statement.as_when = ladder.finish(context, statement.node);
+}

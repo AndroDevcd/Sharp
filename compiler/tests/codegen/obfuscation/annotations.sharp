@@ -9,7 +9,7 @@ import ( std.reflect )
 // 3
 // 1
 // 2
-// 1
+// 0
 // 1
 // 1
 // 1
@@ -87,12 +87,13 @@ def main() {
     show(posts);                                                        // 1
     show(routes);                                                       // 2
 
-    // changing them while the program runs, and the three refusals
+    // changing them while the program runs: the same one put on again is the one that is there
+    // (two annotations that say the same are one), and the two refusals
     first := shape.fields().at(0);
     first.annotate(new ignore());
     refused : _int64 = 0;
     try { first.annotate(new ignore()); } catch(twice: illegal_state_exception) { refused++; }
-    show(refused);                                                      // 1
+    show(refused);                                                      // 0
     refused = 0;
     try { first.annotate(new table("t")); } catch(place: illegal_state_exception) { refused++; }
     show(refused);                                                      // 1

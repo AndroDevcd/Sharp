@@ -100,7 +100,7 @@ def list_function(out: string_builder, made: function_layout) {
     pc : _int64 = 0;
     while(pc < words.count) {
         out.append("    " + pad_left("" + pc, 4) + "  " + instruction_text_at(words, pc) + "\n");
-        if(is_two_words(words.at(pc) & 0xff)) { pc += 2; } else { pc += 1; }
+        pc += instruction_words(words.at(pc) & 0xff);
     }
     out.append("\n");
 }
@@ -143,6 +143,14 @@ def instruction_text_at(words: number_list, pc: _int64) : string {
     }
     else if(form == 'K') { text.append("" + signed_field(word, 9, 0x7fffff, 8) + ", " + raw_number(words.at(pc + 1))); }
     else if(form == 'X') { text.append(raw_number(words.at(pc + 1))); }
+    else if(form == 'V') {
+        text.append("" + signed_field(word, 9, 0x7fffff, 8) + ", " + raw_number(words.at(pc + 1)) + ", from " + raw_number(words.at(pc + 2))
+                    + ", count " + raw_number(words.at(pc + 3)) + ", else " + raw_number(words.at(pc + 4)));
+    }
+    else if(form == 'T') {
+        text.append("" + signed_field(word, 9, 0x7fffff, 8) + ", from " + raw_number(words.at(pc + 1)) + ", count "
+                    + raw_number(words.at(pc + 2)));
+    }
     else if(form == 'G') {
         second : _int64 = words.at(pc + 1);
         text.append("" + signed_field(word, 9, 0x7fffff, 8) + ", count " + signed_field(second, 14, 0x3ffff, 9)

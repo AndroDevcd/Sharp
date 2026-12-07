@@ -61,8 +61,15 @@ def check_stack_heights(words: number_list, starts: number_list, made: function_
             continue;
         }
         if(opcode == OP_HLT || opcode == 0x45) { continue; }        // hlt, throw: nothing comes after
-        next : _int64 = pc + 1;
-        if(is_two_words(opcode)) { next = pc + 2; }
+        next : _int64 = pc + instruction_words(opcode);
+        if(opcode == OP_JTAB_S) {
+            // every jump of its table is reached, and the instruction behind them
+            for(entry : _int64 = 0; entry <= words.at(pc + 2); entry++) {
+                problem := carry(heights, waiting, pc + 3 + entry, after, pc);
+                if(problem != null) { return problem; }
+            }
+            continue;
+        }
         if(opcode == OP_JMP || opcode == OP_JE || opcode == OP_JNE) {
             problem := carry(heights, waiting, field_d(word), after, pc);
             if(problem != null) { return problem; }

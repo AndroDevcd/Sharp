@@ -93,7 +93,10 @@ def has_a_jump_back(code: ir_function) : _int64 {
     total : _int64 = code.instructions.size();
     for(i : _int64 = 0; i < total; i++) {
         made := code.instructions.at(i);
-        if(is_jump(made) && places.at(made.number) >= 0 && places.at(made.number) <= i) { return 1; }
+        for(k : _int64 = 0; k < targets_of(made); k++) {
+            to : _int64 = places.at(target_of(made, k));
+            if(to >= 0 && to <= i) { return 1; }
+        }
     }
     return 0;
 }
@@ -171,7 +174,7 @@ def unroll(code: ir_function, graph: flow_graph, forest: loop_forest, l: _int64)
         kind : _int64 = made.kind;
         if(kind == IR_LABEL) { at++; continue; }
         if(kind == IR_LINE) { executed.add(at); at++; continue; }
-        if(kind == IR_RETURN || kind == IR_RETURN_VALUE || kind == IR_THROW) { return 0; }
+        if(kind == IR_RETURN || kind == IR_RETURN_VALUE || kind == IR_THROW || kind == IR_JUMP_TABLE) { return 0; }
         if(is_jump(made)) {
             taken : _int64 = 1;
             if(kind != IR_JUMP) {

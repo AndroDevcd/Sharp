@@ -148,6 +148,35 @@ class ir_builder {
         made.number = label;
     }
 
+    /**
+     * Go to labels[subject - low] when the number in `subject` is one of low,
+     * low + 1, ... (a label for each); any other number goes on to the next
+     * instruction.
+     */
+    def jump_table(subject: _int64, low: _int64, labels: number_list) {
+        made := emit(IR_JUMP_TABLE);
+        made.first = subject;
+        made.number = low;
+        made.arguments = labels;
+    }
+
+    /** target = numbers[subject - low] when the number in `subject` is one of low, low + 1, ...; else `other` */
+    def value_table(target: _int64, subject: _int64, low: _int64, other: _int64, numbers: number_list) {
+        made := emit(IR_VALUE_TABLE);
+        made.target = target;
+        made.first = subject;
+        made.number = low;
+        made.detail = other;
+        made.arguments = numbers;
+    }
+
+    /** target = the number of the class of the object in `holder`, -1 when it has none */
+    def class_of(target: _int64, holder: _int64) {
+        made := emit(IR_CLASS_OF);
+        made.target = target;
+        made.first = holder;
+    }
+
     /** raise the exception object in `slot` */
     def throw_value(slot: _int64) {
         emit(IR_THROW).first = slot;

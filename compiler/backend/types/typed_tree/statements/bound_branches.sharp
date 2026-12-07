@@ -27,6 +27,9 @@ class bound_if base bound_statement {
     condition : bound_expression;           // a plain number
     then_part : bound_statement;
     else_part : bound_statement?;           // null: no `else`
+    as_when : bound_when?;                  // on the first `if` of a ladder that asks one variable the same kind of
+                                            // question rung after rung (`n == 1` ... `n == 2`, `s is circle` ...):
+                                            // the ladder as a `when` that is looked up (looked_up_ladders.sharp)
 
     bound_if(unit: source_unit, node: _int64, condition: bound_expression, then_part: bound_statement)
             -> base(BS_IF, unit, node) {
@@ -44,12 +47,26 @@ class bound_if base bound_statement {
  * operator `==` would be (an `operator==` of the subject's class included).
  * Without a subject each test is the written condition. The clauses are
  * tried in order; the first whose tests has one that holds runs, and no other.
+ *
+ * LOOKED UP. Each clause also carries its values as they were written
+ * (`values`, one for each test). When they are all constants of a kind the
+ * subject can be looked up by - whole numbers, the values of an enum - code
+ * generation need not try the tests one by one
+ * (generation/statements/number_when.sharp). `number_field`: for a subject
+ * that is an enum value, the field of it that holds its number. `text_hash`:
+ * for a `string` subject whose values are all text constants, the call
+ * `subject.hash_code()` - the texts are looked up by that number.
  */
 class bound_when base bound_statement {
     subject : bound_expression?;                    // null: `when { ... }` without a subject
     subject_variable : local_variable?;             // the hidden local that holds the subject
     clauses : list<bound_when_clause>;
     else_part : bound_statement?;                   // null: no `else ->`
+    number_field : sharp_field?;                    // the subject is a value of an enum: std#_enum_'s `ordinal`
+    text_hash : bound_expression?;                  // the subject is a `string`, the values text constants: `subject.hash_code()`
+    by_class : _int64 = 0;                          // 1: every test is `subject is <class>` - looked up by the object's class
+    as_when : bound_when?;                          // on a `when` without a subject whose conditions all ask one variable
+                                                    // the same kind of question: the `when` over that variable (looked_up_ladders.sharp)
 
     bound_when(unit: source_unit, node: _int64) -> base(BS_WHEN, unit, node) {
         clauses = new list<bound_when_clause>();
@@ -60,9 +77,11 @@ class bound_when base bound_statement {
 class bound_when_clause base bound_node {
     tests : list<bound_expression>;                 // each a plain number: a finished condition
     body : bound_statement;
+    values : list<bound_expression>;                // with a subject: the value each test compares it with
 
     bound_when_clause(unit: source_unit, node: _int64, body: bound_statement) -> base(BS_WHEN_CLAUSE, unit, node) {
         tests = new list<bound_expression>();
+        values = new list<bound_expression>();
         self->body = body;
     }
 }

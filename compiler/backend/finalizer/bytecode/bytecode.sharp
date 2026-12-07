@@ -185,13 +185,13 @@ def label_at(labels: number_list, pc: _int64) : _int64 {
     return 0;
 }
 
-/** does the last word belong to a two-word instruction (so its low byte is not an opcode)? */
+/** does the last word belong to an instruction of several words (so its low byte is not an opcode)? */
 def ends_in_second_word(words: number_list) : _int64 {
     pc : _int64 = 0;
     last_start : _int64 = 0;
     while(pc < words.count) {
         last_start = pc;
-        if(is_two_words(words.at(pc) & 0xff)) { pc += 2; } else { pc += 1; }
+        pc += instruction_words(words.at(pc) & 0xff);
     }
     return last_start != words.count - 1;
 }

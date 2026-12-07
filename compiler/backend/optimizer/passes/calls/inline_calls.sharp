@@ -206,7 +206,9 @@ def is_small_body(body: ir_function) : _int64 {
         kind : _int64 = made.kind;
         // (a lock is tied to its frame: the VM gives it back by call depth when an exception leaves it)
         if(kind == IR_ASM || kind == IR_THROW || kind == IR_LOCK || kind == IR_UNLOCK) { return 0; }
-        if(is_jump(made) && places.at(made.number) <= i) { return 0; }
+        for(k : _int64 = 0; k < targets_of(made); k++) {
+            if(places.at(target_of(made, k)) <= i) { return 0; }
+        }
         if(kind != IR_LINE && kind != IR_LABEL) { real++; }
     }
     return real <= MAX_INLINED_INSTRUCTIONS;
@@ -269,7 +271,8 @@ def copy_body(code: ir_function, made: list<ir_instruction>, call: ir_instructio
             called_with : number_list = copied.arguments!!;
             for(a : _int64 = 0; a < called_with.count; a++) { called_with.replace(a, renumbered.at(called_with.at(a))); }
         }
-        if(copied.kind == IR_LABEL || is_jump(copied)) { copied.number = first_label + copied.number; }
+        if(copied.kind == IR_LABEL) { copied.number = first_label + copied.number; }
+        for(k : _int64 = 0; k < targets_of(copied); k++) { set_target(copied, k, first_label + target_of(copied, k)); }
         made.add(copied);
     }
     end := new ir_instruction(IR_LABEL);

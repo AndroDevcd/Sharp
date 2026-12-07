@@ -256,7 +256,7 @@ def hot_blocks(graph: flow_graph, cut: _int64[]) : _int64[] {
     if(graph.blocks > 0) { hot[0] = 1; work.add(0); }
     while(work.count > 0) {
         b : _int64 = work.pop_last();
-        for(e : _int64 = 0; e < 2; e++) {
+        for(e : _int64 = 0; e < graph.successor_count(b); e++) {
             next : _int64 = graph.successor(b, e);
             if(next >= 0 && hot[next] == 0 && cut[next] == 0) {
                 hot[next] = 1;
@@ -299,8 +299,8 @@ def what_must_be_rare(graph: flow_graph, hot: _int64[]) : rare_need {
         if(found.block >= 0) { return found; }
         // a jump back to a block of the hot side: a loop (the inliner's rule is the same: no jump back)
         last := code.instructions.at(graph.ends[b] - 1);
-        if(is_jump(last)) {
-            to : _int64 = graph.block_of_label[last.number];
+        for(k : _int64 = 0; k < targets_of(last); k++) {
+            to : _int64 = graph.block_of_label[target_of(last, k)];
             if(to >= 0 && to <= b && hot[to] == 1) {
                 found.block = to;
                 found.jumps_from = b;
@@ -346,9 +346,9 @@ def hot_part_code(function: function_layout, graph: flow_graph, hot: _int64[], r
         for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
             copied := copy_of_instruction(code.instructions.at(i));
             give_slots_of_part(copied, code, part, renumbered);
-            if(is_jump(copied)) {
-                to : _int64 = graph.block_of_label[copied.number];
-                if(to >= 0 && rare_of[to] >= 0) { copied.number = first_call_label + rare_of[to]; }
+            for(k : _int64 = 0; k < targets_of(copied); k++) {
+                to : _int64 = graph.block_of_label[target_of(copied, k)];
+                if(to >= 0 && rare_of[to] >= 0) { set_target(copied, k, first_call_label + rare_of[to]); }
             }
             part.instructions.add(copied);
         }

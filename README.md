@@ -31,6 +31,7 @@ This repository contains the compiler, the VM, the standard library, and the doc
 - **Coverage built-in:** `-coverage` runs the tests and says which lines of your code they reached, with a report other tools can read.
 - **A profiler built-in:** `-profile` runs the program and says where its time went: functions, the call tree, a flame graph, the lines.
 - **A web API is an interface:** put `@api` in front of it and the compiler writes the client; `@server` writes the server. No reflection, no build plug-in, nothing to set up.
+- **Choices are looked up:** a `when` over numbers, enum values or texts, a chain of `is`, an `if` / `else if` ladder on one variable - the fiftieth way costs what the first does, as a C `switch`.
 - **JSON by annotation:** `@json` in front of a class gives it `to_json()` and `from_json()`, written while the program is compiled.
 - **Code generation you can write yourself:** both of those are ordinary library classes. Your library can have its own.
 - **GUI apps in about 30 lines:** `std.guikit` is ready when you are. Change the state and the screen follows.
@@ -604,6 +605,22 @@ The same client three ways - Sharp (`@api` + `@json`), Kotlin (Retrofit + OkHttp
 | a whole program that makes one call of each | **14 ms** | 15 ms | 407 ms | 150 ms |
 
 One machine (Linux under WSL), 5000 calls after 3000 warm-up rounds. `bash benchmark/api/run.sh` measures it again; `benchmark/api/run_public.sh` sends a few calls from each to a public test server over HTTPS, where the three are within a few milliseconds of each other - the network is what takes the time. JSON alone, without the network, is in `benchmark/json`.
+
+### A choice between many ways
+
+A `when` over numbers, enum values or texts, a chain of `is`, an `if` / `else if` ladder - against C's `switch` (and, for texts, `strcmp` after `strcmp`: C has no `switch` there). The time of one choice in nanoseconds, on input where the processor can guess the way; "before" is the same program when every value was tried in turn.
+
+| | before | Sharp `-O` | Sharp | C (`gcc -O2`) |
+|---|---|---|---|---|
+| `when` over 40 numbers in a row | 3.3 | **1.0** | 1.2 | 0.9 |
+| `when` over 32 numbers far apart | 3.1 | **1.1** | 1.7 | 1.0 |
+| `when` over the 16 values of an enum | 4.5 | **0.9** | 1.4 | 0.8 |
+| `when` over 16 texts | 132 | **20** | 22 | 10 |
+| twelve `is` in a chain | 489 | **1.2** | 1.6 | 0.9 |
+| `if` / `else if`, 24 rungs on one variable | 1.9 | **1.0** | 1.2 | 0.8 |
+| clauses that only give a number | 1.9 | **0.6** | 1.2 | 0.6 |
+
+On input the processor cannot guess, a jump costs C about 7 ns too, and Sharp 7 - 8.5; the table of numbers stays at 0.6 for both. One machine (Linux under WSL), 25 million choices a line; `bash benchmark/when/run.sh` measures it again.
 
 ## Documentation
 

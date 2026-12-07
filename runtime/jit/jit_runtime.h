@@ -100,6 +100,7 @@ sharp_object* jit_rt_new_string(Int stringIndex);
 void jit_rt_cast(Int classAddress);                         // CAST
 void jit_rt_cast_number_array(Int type);                    // VARCAST
 Int  jit_rt_is(Int type);                                   // IS
+Int  jit_rt_class_of(sharp_object *of);                     // CLASSOF_S: the number of its class, -1 for none (it reads only)
 Int  jit_rt_lock(sharp_thread *thread);                     // LOCK: 1 = the fiber has to wait (leave)
 void jit_rt_unlock(sharp_thread *thread);                   // ULOCK
 void jit_rt_swap(sharp_thread *thread);                     // SWAP

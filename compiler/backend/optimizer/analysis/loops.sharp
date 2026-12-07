@@ -95,7 +95,7 @@ def find_loops(graph: flow_graph) : loop_forest {
     is_header := new _int64[blocks + 1];
     for(b : _int64 = 0; b < blocks; b++) {
         if(dominator[b] < 0) { continue; }             // nothing reaches it
-        for(e : _int64 = 0; e < 2; e++) {
+        for(e : _int64 = 0; e < graph.successor_count(b); e++) {
             to : _int64 = graph.successor(b, e);
             if(to >= 0 && dominates(dominator, to, b)) { is_header[to] = 1; }
         }
@@ -197,14 +197,14 @@ def common_dominator(dominator: _int64[], position: _int64[], a: _int64, b: _int
 def reverse_postorder(graph: flow_graph) : number_list {
     blocks : _int64 = graph.blocks;
     seen := new _int64[blocks + 1];
-    next_edge := new _int64[blocks + 1];            // per block: the next of its two edges to walk
+    next_edge := new _int64[blocks + 1];            // per block: the next of its edges to walk
     stack := new number_list();
     finished := new number_list();
     stack.add(0);
     seen[0] = 1;
     while(stack.count > 0) {
         b : _int64 = stack.at(stack.count - 1);
-        if(next_edge[b] >= 2) {
+        if(next_edge[b] >= graph.successor_count(b)) {
             stack.pop_last();
             finished.add(b);
             continue;

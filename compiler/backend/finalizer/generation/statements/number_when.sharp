@@ -1,0 +1,636 @@
+mod backend.finalizer.generation.statements;
+
+import (
+    std.io,
+    backend.types.declarations,
+    backend.types.type_system,
+    backend.types.typed_tree,
+    backend.types.typed_tree.statements,
+    backend.finalizer.ir,
+    backend.finalizer.layout,
+    backend.finalizer.generation,
+    backend.finalizer.generation.setup,
+    backend.finalizer.generation.values
+)
+
+/**
+ * A `when` OVER WHOLE-NUMBER CONSTANTS, ENUM VALUES OR TEXTS: THE SUBJECT IS LOOKED UP
+ *
+ *      when(code) {
+ *          200 -> ok();
+ *          301, 302 -> moved();
+ *          404 -> missing();
+ *          ...
+ *          else -> other();
+ *      }
+ *
+ * Tried value by value (branches.sharp) the fiftieth value costs fifty
+ * comparisons. When the subject is a whole number and every value a
+ * whole-number constant, the order the values are tried in cannot be seen by
+ * the program - no test runs code, and of two clauses with the same value
+ * the first one wins whatever the order - so the subject is LOOKED UP, the
+ * way a C compiler builds a `switch` (Sayle, "A Superoptimizer Analysis of
+ * Multiway Branch Code Generation", GCC summit 2008, is the survey). One of
+ * three ways, the first that fits:
+ *
+ *  1. A TABLE (`jump_table`, the VM's jtab_s): the values are close together,
+ *     so there is a label for every number from the smallest to the largest
+ *     (the `else` for a number between them that no clause has), and the
+ *     subject picks its label - one indexed jump, whatever the number of
+ *     values.
+ *
+ *                              jump_table %subject, from 0: body1 body2 body2 otherwise body3
+ *                              jump otherwise                      (a number outside the table)
+ *
+ *  2. A TABLE OF A FEW BITS OF THE SUBJECT: the values are far apart (200,
+ *     404, 1000, 65535), so a table of them all would be mostly holes. A
+ *     small number is made of the subject - "these bits of it" - chosen so
+ *     that the values land in different places of a small table (a perfect
+ *     hash; two or three in one place when no choice keeps them all apart).
+ *     The table leads to a test for equality with the one value (or the few)
+ *     whose place it is:
+ *
+ *                              %i = ((%subject >> 3) ^ (%subject >> 9)) & 63
+ *                              jump_table %i, from 0: place0 place1 otherwise ...
+ *                      place0: c = (%subject == 404); jump_if c, body3; jump otherwise
+ *
+ *     This costs the same whether the processor can guess the clause or not:
+ *     one indexed jump and one comparison that nearly always holds.
+ *
+ *  3. A SEARCH, when no such number is found: "is the subject below the
+ *     middle value?" halves what is left with every comparison.
+ *
+ *                              jump_if (%subject < 404), lower
+ *                              ... the upper half, the same way ...
+ *                      lower:  c = (%subject == 200); jump_if c, body1
+ *                              jump otherwise
+ *
+ * Then the bodies, in the order written; every clause is entered by a jump:
+ *
+ *                      body1:  ok(); jump end
+ *                      body2:  moved(); jump end
+ *                  otherwise:  other()
+ *                        end:
+ *
+ * A value written twice belongs to the first clause that has it (the later
+ * one never ran for it: W1020).
+ *
+ * THE VALUES OF AN ENUM are looked up the same way, by their numbers: the
+ * test `subject == color.red` is std#_enum_'s `operator==`, which compares
+ * the two `ordinal`s, so the subject's `ordinal` is read once and looked up
+ * among the numbers of the values written. (Not when one of them has a number
+ * only the running program works out: `enum size { small = limit * 2 }`.)
+ *
+ * TEXTS - `when(word) { "get" -> ...; "put" -> ... }` over a `string` - are
+ * looked up by the HASH of the text, the way Java compiles a `switch` over
+ * strings: `word.hash_code()` (a string keeps that number in its header once
+ * it has been asked for, and a string never changes: std/string.sharp), then
+ * the table of a few bits of it, then - two texts may have one hash - the
+ * test the clause would have made, `word == "get"`, behind a comparison of
+ * the hash itself:
+ *
+ *                              %h = word.hash_code()
+ *                              %i = (%h >> 2) & 31
+ *                              jump_table %i, from 0: place0 ...
+ *                      place0: c = (%h == 5471231); jump_unless c, next
+ *                              c = (word == "get"); jump_if c, body1
+ *                        next: jump otherwise
+ *
+ * The hash of each text written is worked out here, by the VM's own rule
+ * (`hash_of_text`; runtime/interrupts/text_bytes.cpp). One text compared
+ * instead of one per value.
+ *
+ * CLASSES - `when { s is circle -> ...; s is square -> ... }`, or the same as
+ * `if` / `else if` - are looked up by the CLASS OF THE OBJECT. `s is circle`
+ * holds for a circle and for an object of every class below it (and, for an
+ * interface, of every class that has it); the program's classes are all
+ * known here, so each test is written out as the classes it holds for, and
+ * the number of the object's own class (`class_of`, the VM's classof_s) is
+ * looked up among them. A class two tests hold for belongs to the first, as
+ * when they are tried in order; null has no class and goes to the `else`.
+ *
+ * A TABLE OF NUMBERS. When the values are close together and every clause
+ * - the `else` too - does nothing but give one variable a whole-number
+ * constant, there is nothing to jump to: the constants are a table, and the
+ * subject picks one (`value_table`, the VM's vtab_s).
+ *
+ *      when(day) {                         %t = value_table %day, from 1: 31 28 31 30 ... else 0
+ *          1 -> { days = 31; }             days = %t
+ *          2 -> { days = 28; }
+ *          ...
+ *          else -> { days = 0; }
+ *      }
+ *
+ * This is the one form that costs the same whether the processor can guess
+ * the clause or not - it has no clause to guess.
+ *
+ * LADDERS. An `if` / `else if` ladder, or a `when` without a subject, whose
+ * conditions ask ONE variable the same kind of question - `n == 1`,
+ * `n == 2 || n == 3` ...; `e == color.red` ...; `word == "get"` ...;
+ * `s is circle` ... - is the same choice written another way, and analysis
+ * hands it over as the `when` it is (`as_when`:
+ * compiler/statements/branches/looked_up_ladders.sharp).
+ *
+ * A `when` of fewer than NUMBER_WHEN_AT_LEAST values is left as it is: a few
+ * comparisons in a row are as fast as anything.
+ */
+const NUMBER_WHEN_AT_LEAST : _int64 = 5;
+/** a table from the smallest value to the largest may be this many times the number of values, and no longer than ... */
+const NUMBER_WHEN_HOLES : _int64 = 8;
+const NUMBER_WHEN_LONGEST_TABLE : _int64 = 65536;
+/** a table of a few bits: so many values at most may share a place */
+const NUMBER_WHEN_SHARE_A_PLACE : _int64 = 3;
+/** the search: so many values at its end are tried one after the other */
+const NUMBER_WHEN_IN_A_ROW : _int64 = 3;
+
+// ---- what the values are looked up by
+const BY_NUMBER : _int64 = 0;       // whole-number constants
+const BY_ENUM   : _int64 = 1;       // values of an enum: their numbers
+const BY_TEXT   : _int64 = 2;       // text constants: their hashes
+const BY_CLASS  : _int64 = 3;       // `is <class>`: the numbers of the classes it holds for
+
+/** the values of a `when` as the numbers they are looked up by, sorted, each with the clause it belongs to */
+class number_when_plan {
+    excuse values : _int64[];
+    excuse clause_of : _int64[];
+    excuse test_of : _int64[];          // BY_TEXT: which test of its clause the value is (the comparison of the texts)
+    count : _int64 = 0;
+    by : _int64 = BY_NUMBER;
+
+    // the table of a few bits (`find_bits`): the place of a value is ((v >> first_shift) ^ (v >> second_shift)) & (places - 1);
+    // second_shift -1: one shift alone. places 0: none was found
+    places : _int64 = 0;
+    first_shift : _int64 = 0;
+    second_shift : _int64 = 0 - 1;
+
+    /** the place of a number in the table of a few bits */
+    def place_of(value: _int64) : _int64 {
+        place : _int64 = value >> first_shift;
+        if(second_shift >= 0) { place = place ^ (value >> second_shift); }
+        return place & (places - 1);
+    }
+}
+
+/**
+ * Is this the type of a subject that is looked up as the number in its
+ * slot: a plain whole number? (Not `_uint64`: its large values are negative
+ * numbers in the slot, and what `==` does with them stays with `==`.)
+ */
+def is_looked_up_number(type: resolved_type) : _int64 {
+    if(type.kind != RT_INTEGER || type.is_array == 1 || type.is_nullable == 1) { return 0; }
+    if(type.bits == 64 && type.is_signed == 0) { return 0; }
+    return 1;
+}
+
+/**
+ * The number a value of a clause is looked up by, into `found[0]`; 0 when it
+ * has none: a whole-number constant (BY_NUMBER), a value of an enum whose
+ * number is known here (BY_ENUM) - the one the program fixes, or the one the
+ * code generator gives a value without any (static_parts.sharp) - or the
+ * hash of a text constant (BY_TEXT).
+ */
+def looked_up_number(value: bound_expression, by: _int64, found: _int64[]) : _int64 {
+    if(by == BY_NUMBER) {
+        if(value.constant == null || value.constant!!.kind != CONST_INTEGER || value.type.kind != RT_INTEGER) { return 0; }
+        found[0] = value.constant!!.integer;
+        return 1;
+    }
+    if(by == BY_TEXT) {
+        if(value.constant == null || value.constant!!.kind != CONST_TEXT || value.constant!!.text == null) { return 0; }
+        found[0] = hash_of_text(value.constant!!.text!!);
+        return 1;
+    }
+    if(value.kind != BX_ENUM_VALUE) { return 0; }
+    named := (value as bound_enum_value).value;
+    if(named.constant != null) {
+        found[0] = named.constant!!.integer;
+        if(named.constant!!.kind == CONST_DECIMAL) { found[0] = named.constant!!.number as _int64; }
+        return 1;
+    }
+    if(named.bound_value != null || named.owner == null || named.owner!!.kind != D_ENUM) { return 0; }
+    its_enum := named.owner!! as sharp_class;
+    listed : _int64 = 0;
+    for(i : _int64 = 0; i < its_enum.enum_values.size(); i++) {
+        if(its_enum.enum_values.at(i) == named) { listed = 1; }
+    }
+    if(listed == 0) { return 0; }
+    found[0] = unused_enum_number(its_enum, named);
+    return 1;
+}
+
+/**
+ * What `string.hash_code()` gives for this text: the VM's rule
+ * (runtime/interrupts/text_bytes.cpp, `op_text_hash`), byte by byte - each
+ * byte, as a signed number counted from 'a' = 1, times a power of 31, added
+ * up; the sum is cut to 32 bits before the remainder by 1000000009 is taken.
+ */
+def hash_of_text(text: string) : _int64 {
+    bytes : _int8[] = text.data!!;
+    hash : _int64 = 0;
+    power : _int64 = 1;
+    for(i : _int64 = 0; i < sizeof(bytes); i++) {
+        byte : _int64 = bytes[i];
+        if(byte > 127) { byte = byte - 256; }
+        sum : _int64 = (hash + (byte - 'a' + 1) * power) & 0xffffffff;
+        if(sum > 2147483647) { sum = sum - 4294967296; }
+        // (the remainder has the sign of the sum, as in C)
+        if(sum < 0) { hash = 0 - ((0 - sum) % 1000000009); }
+        else { hash = sum % 1000000009; }
+        power = (power * 31) % 1000000009;
+    }
+    return hash;
+}
+
+/**
+ * The plan of a `when` that can be looked up, or null: its subject is a
+ * whole number in an integer slot, a value of an enum or a `string`, every
+ * value of every clause has a number it is looked up by, and there are
+ * enough of them.
+ */
+def number_when_plan_of(g: generator, statement: bound_when, subject: _int64) : number_when_plan? {
+    of_enum : _int64 = BY_NUMBER;
+    if(statement.number_field != null) {
+        if(statement.number_field!!.address < 0 || g.b.kind_of(subject) != SLOT_REF) { return null; }
+        of_enum = BY_ENUM;
+    } else if(statement.text_hash != null) {
+        if(g.b.kind_of(subject) != SLOT_REF) { return null; }
+        of_enum = BY_TEXT;
+    } else if(statement.by_class == 1) {
+        if(g.b.kind_of(subject) != SLOT_REF) { return null; }
+        of_enum = BY_CLASS;
+    } else if(g.b.kind_of(subject) != SLOT_INT || !is_looked_up_number(statement.subject_variable!!.type)) {
+        return null;
+    }
+    // ---- every number a value is looked up by, in the order written: its clause, and which test of it
+    numbers := new number_list();
+    clauses := new number_list();
+    tests := new number_list();
+    found := new _int64[1];
+    written : _int64 = 0;
+    for(i : _int64 = 0; i < statement.clauses.size(); i++) {
+        values := statement.clauses.at(i).values;
+        if(values.size() != statement.clauses.at(i).tests.size()) { return null; }
+        for(j : _int64 = 0; j < values.size(); j++) {
+            before : _int64 = numbers.count;
+            if(of_enum == BY_CLASS) {
+                if(!classes_tested(g, values.at(j), numbers)) { return null; }
+            } else {
+                if(!looked_up_number(values.at(j), of_enum, found)) { return null; }
+                numbers.add(found[0]);
+            }
+            for(k : _int64 = before; k < numbers.count; k++) {
+                clauses.add(i);
+                tests.add(j);
+            }
+        }
+        written += values.size();
+    }
+    if(written < NUMBER_WHEN_AT_LEAST) { return null; }
+
+    plan := new number_when_plan();
+    plan.by = of_enum;
+    plan.values = new _int64[numbers.count + 1];
+    plan.clause_of = new _int64[numbers.count + 1];
+    plan.test_of = new _int64[numbers.count + 1];
+    // sorted as they are put in (they are mostly written in order); a value met again stays with its first clause
+    // (but two texts with one hash are two values: each is compared)
+    count : _int64 = 0;
+    for(n : _int64 = 0; n < numbers.count; n++) {
+        value : _int64 = numbers.at(n);
+        // where it goes: after the last value that is not above it (found by halving)
+        low : _int64 = 0;
+        high : _int64 = count;
+        while(low < high) {
+            middle : _int64 = (low + high) / 2;
+            if(plan.values[middle] > value) { high = middle; } else { low = middle + 1; }
+        }
+        at : _int64 = low;
+        if(at > 0 && plan.values[at - 1] == value && of_enum != BY_TEXT) { continue; }
+        for(k : _int64 = count; k > at; k--) {
+            plan.values[k] = plan.values[k - 1];
+            plan.clause_of[k] = plan.clause_of[k - 1];
+            plan.test_of[k] = plan.test_of[k - 1];
+        }
+        plan.values[at] = value;
+        plan.clause_of[at] = clauses.at(n);
+        plan.test_of[at] = tests.at(n);
+        count++;
+    }
+    plan.count = count;
+    if(count < NUMBER_WHEN_AT_LEAST) { return null; }
+    if(of_enum == BY_TEXT) {
+        // texts are looked up through the table of a few bits of their hash, or not at all
+        find_bits(plan);
+        if(plan.places == 0) { return null; }
+    }
+    return plan;
+}
+
+/**
+ * The classes `x is <class>` holds for - the class and every class of the
+ * program below it - as their numbers (addresses), added to `into`. 0 when
+ * the test is none that can be looked up: it tests a number array or
+ * `object`, or its answer is already known.
+ */
+def classes_tested(g: generator, test: bound_expression, into: number_list) : _int64 {
+    if(test.kind != BX_IS || test.constant != null) { return 0; }
+    tested : resolved_type = (test as bound_is).tested;
+    if(tested.kind != RT_CLASS || tested.class_of == null) { return 0; }
+    address : _int64 = tested.class_of!!.address;
+    all := g.layout.classes;
+    if(address < 0 || address >= all.size()) { return 0; }
+    wanted := all.at(address);
+    for(i : _int64 = 0; i < all.size(); i++) {
+        if(is_or_is_below(all.at(i), wanted)) { into.add(all.at(i).address); }
+    }
+    return 1;
+}
+
+/**
+ * Is an object of class `of` a `wanted`, as the VM answers `is`
+ * (runtime/types/sharp_class.cpp, are_classes_related)? The class itself, a
+ * class above it, an interface of any of those - and what an interface is
+ * below, and the interfaces of interfaces.
+ */
+def is_or_is_below(of: class_layout, wanted: class_layout) : _int64 {
+    waiting := new list<class_layout>();
+    seen := new list<class_layout>();
+    waiting.add(of);
+    while(waiting.size() > 0) {
+        current := waiting.at(waiting.size() - 1);
+        waiting.pop_last();
+        known : _int64 = 0;
+        for(i : _int64 = 0; i < seen.size(); i++) {
+            if(seen.at(i) == current) { known = 1; }
+        }
+        if(known == 1) { continue; }
+        seen.add(current);
+        if(current == wanted) { return 1; }
+        if(current.base_layout != null) { waiting.add(current.base_layout!!); }
+        for(i : _int64 = 0; i < current.interface_layouts.size(); i++) { waiting.add(current.interface_layouts.at(i)); }
+    }
+    return 0;
+}
+
+/** the `when` as a look-up and its bodies: the shape at the top of this file (the subject is in its slot) */
+def generate_number_when(g: generator, statement: bound_when, subject: _int64, plan: number_when_plan) {
+    // ---- what is looked up: the subject itself, or a number made of it
+    number : _int64 = subject;
+    if(statement.number_field != null) {
+        // a value of an enum: its number, read once
+        number = g.b.temp(SLOT_INT);
+        g.b.get_field(number, subject, statement.number_field!!);
+    } else if(statement.text_hash != null) {
+        // a text: its hash, asked for once
+        number = value_of(g, statement.text_hash!!);
+    } else if(statement.by_class == 1) {
+        // an object: the number of its class (-1 for null: no class has that number)
+        number = g.b.temp(SLOT_INT);
+        g.b.class_of(number, subject);
+    }
+    if(table_of_numbers(g, statement, plan, number)) {
+        if(number != subject) { g.b.release(number); }
+        return;
+    }
+
+    finish : _int64 = g.b.new_label();
+    otherwise : _int64 = g.b.new_label();
+    bodies := new _int64[statement.clauses.size() + 1];
+    for(i : _int64 = 0; i < statement.clauses.size(); i++) { bodies[i] = g.b.new_label(); }
+    look_up_number(g, statement, plan, number, bodies, otherwise);
+    if(number != subject) { g.b.release(number); }
+    for(i : _int64 = 0; i < statement.clauses.size(); i++) {
+        g.b.place(bodies[i]);
+        generate_statement(g, statement.clauses.at(i).body);
+        g.b.jump(finish);
+    }
+    g.b.place(otherwise);
+    if(statement.else_part != null) { generate_statement(g, statement.else_part!!); }
+    g.b.place(finish);
+}
+
+/**
+ * `variable = <whole-number constant>;` and nothing else - alone, or alone in
+ * a block: the assignment, or null for any other statement.
+ */
+def only_gives_a_number(body: bound_statement) : bound_assign? {
+    only : bound_statement = body;
+    while(only.kind == BS_BLOCK) {
+        inside := (only as bound_block).statements;
+        if(inside.size() != 1) { return null; }
+        only = inside.at(0);
+    }
+    if(only.kind != BS_EXPRESSION_STATEMENT) { return null; }
+    written : bound_expression = (only as bound_expression_statement).expression;
+    if(written.kind != BX_ASSIGN) { return null; }
+    given := written as bound_assign;
+    if(given.operation != 0 || given.target.kind != BX_LOCAL || given.value.constant == null
+       || given.value.constant!!.kind != CONST_INTEGER || given.value.type.kind != RT_INTEGER) {
+        return null;
+    }
+    into := given.target as bound_local;
+    type : resolved_type = into.variable.type;
+    if(into.depth != 0 || into.variable.is_captured == 1 || into.variable.is_localized == 1 || into.variable.slot < 0
+       || type.kind != RT_INTEGER || type.is_array == 1 || type.is_nullable == 1) {
+        return null;
+    }
+    // (the VM's table holds a number in 24 bits)
+    number : _int64 = given.value.constant!!.integer;
+    if(number < 0 - 8388608 || number > 8388607) { return null; }
+    return given;
+}
+
+/**
+ * The `when` as a table of numbers (the top of this file), when it is one:
+ * its values fit one table, and every clause and the `else` only give the
+ * same variable a constant. `number` holds what is looked up. 0: it is none,
+ * and nothing was written.
+ */
+def table_of_numbers(g: generator, statement: bound_when, plan: number_when_plan, number: _int64) : _int64 {
+    if(plan.by == BY_TEXT || !fits_one_table(plan) || statement.else_part == null) { return 0; }
+    other := only_gives_a_number(statement.else_part!!);
+    if(other == null) { return 0; }
+    variable := (other!!.target as bound_local).variable;
+    for(i : _int64 = 0; i < statement.clauses.size(); i++) {
+        given := only_gives_a_number(statement.clauses.at(i).body);
+        if(given == null || (given!!.target as bound_local).variable != variable) { return 0; }
+    }
+
+    lowest : _int64 = plan.values[0];
+    otherwise : _int64 = other!!.value.constant!!.integer;
+    numbers := new number_list();
+    length : _int64 = plan.values[plan.count - 1] - lowest + 1;
+    for(i : _int64 = 0; i < length; i++) { numbers.add(otherwise); }
+    for(i : _int64 = 0; i < plan.count; i++) {
+        given := only_gives_a_number(statement.clauses.at(plan.clause_of[i]).body)!!;
+        numbers.replace(plan.values[i] - lowest, given.value.constant!!.integer);
+    }
+    picked : _int64 = g.b.temp(SLOT_INT);
+    g.b.value_table(picked, number, lowest, otherwise, numbers);
+    g.b.copy(g.slot_of(variable, statement.unit, statement.node), picked, narrowing_of(variable.type));
+    g.b.release(picked);
+    return 1;
+}
+
+/**
+ * The code that finds the subject among the plan's values and jumps to
+ * `targets[clause]` of the value it is, or to `otherwise`: a table, a table
+ * of a few bits, or a search (the top of this file). It always ends in a jump.
+ */
+def look_up_number(g: generator, statement: bound_when, plan: number_when_plan, subject: _int64, targets: _int64[],
+                   otherwise: _int64) {
+    if(plan.by != BY_TEXT && fits_one_table(plan)) {
+        lowest : _int64 = plan.values[0];
+        labels := new number_list();
+        length : _int64 = plan.values[plan.count - 1] - lowest + 1;
+        for(i : _int64 = 0; i < length; i++) { labels.add(otherwise); }
+        for(i : _int64 = 0; i < plan.count; i++) { labels.replace(plan.values[i] - lowest, targets[plan.clause_of[i]]); }
+        g.b.jump_table(subject, lowest, labels);
+        g.b.jump(otherwise);
+        return;
+    }
+    if(plan.by != BY_TEXT) { find_bits(plan); }
+    if(plan.places == 0) {
+        search_numbers(g, plan, subject, 0, plan.count - 1, targets, otherwise);
+        return;
+    }
+
+    // ---- the table of a few bits: the place, the table, then per place the test of the values that share it
+    place : _int64 = g.b.temp(SLOT_INT);
+    with_constant(g, ARITH_SHR, place, subject, plan.first_shift);
+    if(plan.second_shift >= 0) {
+        other : _int64 = g.b.temp(SLOT_INT);
+        with_constant(g, ARITH_SHR, other, subject, plan.second_shift);
+        g.b.binary(IR_INT_BINARY, ARITH_XOR, place, place, other);
+        g.b.release(other);
+    }
+    with_constant(g, ARITH_AND, place, place, plan.places - 1);
+
+    labels := new number_list();
+    for(i : _int64 = 0; i < plan.places; i++) { labels.add(otherwise); }
+    for(i : _int64 = 0; i < plan.count; i++) {
+        at : _int64 = plan.place_of(plan.values[i]);
+        if(labels.at(at) == otherwise) { labels.replace(at, g.b.new_label()); }
+    }
+    g.b.jump_table(place, 0, labels);
+    g.b.release(place);
+    g.b.jump(otherwise);
+    for(at : _int64 = 0; at < plan.places; at++) {
+        if(labels.at(at) == otherwise) { continue; }
+        g.b.place(labels.at(at));
+        for(i : _int64 = 0; i < plan.count; i++) {
+            if(plan.place_of(plan.values[i]) != at) { continue; }
+            is_it : _int64 = compared_with(g, CMP_EQ, subject, plan.values[i]);
+            if(plan.by != BY_TEXT) {
+                g.b.jump_if(is_it, targets[plan.clause_of[i]]);
+                g.b.release(is_it);
+                continue;
+            }
+            // the hash is that of this text: now the texts themselves (the test the clause was given)
+            next : _int64 = g.b.new_label();
+            g.b.jump_unless(is_it, next);
+            g.b.release(is_it);
+            same : _int64 = condition_of(g, statement.clauses.at(plan.clause_of[i]).tests.at(plan.test_of[i]));
+            g.b.jump_if(same, targets[plan.clause_of[i]]);
+            g.b.release(same);
+            g.b.place(next);
+        }
+        g.b.jump(otherwise);
+    }
+}
+
+/** are the values close enough together for one table from the smallest to the largest? */
+def fits_one_table(plan: number_when_plan) : _int64 {
+    lowest : _int64 = plan.values[0];
+    highest : _int64 = plan.values[plan.count - 1];
+    // (the VM's instruction carries the smallest value as a signed 32-bit number)
+    if(lowest < 0 - 2147483648 || highest > 2147483647) { return 0; }
+    length : _int64 = highest - lowest + 1;
+    return length <= NUMBER_WHEN_LONGEST_TABLE && length <= plan.count * NUMBER_WHEN_HOLES;
+}
+
+/**
+ * The few bits of a value that tell the plan's values apart: the choice of
+ * shifts and table length where the fewest values share a place (the smaller
+ * table of two that are as good; one shift before two). Tried: a table two,
+ * four and eight times as long as there are values, every shift up to 23,
+ * and a second shift up to 16 further on. `plan.places` stays 0 when more
+ * than NUMBER_WHEN_SHARE_A_PLACE values would share a place whatever is tried.
+ */
+def find_bits(plan: number_when_plan) {
+    smallest : _int64 = 2;
+    while(smallest < plan.count * 2) { smallest = smallest * 2; }
+    if(smallest > NUMBER_WHEN_LONGEST_TABLE) { return; }
+    best : _int64 = NUMBER_WHEN_SHARE_A_PLACE + 1;
+    held := new _int64[smallest * 4 + 1];
+    trial := new number_when_plan();
+    trial.values = plan.values;
+    trial.clause_of = plan.clause_of;
+    for(longer : _int64 = 0; longer < 3 && best > 1; longer++) {
+        trial.places = smallest << longer;
+        if(trial.places > NUMBER_WHEN_LONGEST_TABLE) { break; }
+        for(second : _int64 = 0 - 1; second < 16 && best > 1; second++) {
+            for(first : _int64 = 0; first < 24 && best > 1; first++) {
+                trial.first_shift = first;
+                trial.second_shift = 0 - 1;
+                if(second >= 0) { trial.second_shift = first + 1 + second; }
+                for(i : _int64 = 0; i < trial.places; i++) { held[i] = 0; }
+                most : _int64 = 0;
+                for(i : _int64 = 0; i < plan.count && most < best; i++) {
+                    at : _int64 = trial.place_of(plan.values[i]);
+                    held[at] = held[at] + 1;
+                    if(held[at] > most) { most = held[at]; }
+                }
+                if(most < best) {
+                    best = most;
+                    plan.places = trial.places;
+                    plan.first_shift = trial.first_shift;
+                    plan.second_shift = trial.second_shift;
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The search: the code that finds the subject among values[low .. high] and
+ * jumps to the target of its clause, or to `otherwise`. It always ends in a jump.
+ */
+def search_numbers(g: generator, plan: number_when_plan, subject: _int64, low: _int64, high: _int64, targets: _int64[],
+                   otherwise: _int64) {
+    if(high - low < NUMBER_WHEN_IN_A_ROW) {
+        for(i : _int64 = low; i <= high; i++) {
+            is_it : _int64 = compared_with(g, CMP_EQ, subject, plan.values[i]);
+            g.b.jump_if(is_it, targets[plan.clause_of[i]]);
+            g.b.release(is_it);
+        }
+        g.b.jump(otherwise);
+        return;
+    }
+    middle : _int64 = (low + high + 1) / 2;
+    lower : _int64 = g.b.new_label();
+    below : _int64 = compared_with(g, CMP_LT, subject, plan.values[middle]);
+    g.b.jump_if(below, lower);
+    g.b.release(below);
+    search_numbers(g, plan, subject, middle, high, targets, otherwise);
+    g.b.place(lower);
+    search_numbers(g, plan, subject, low, middle - 1, targets, otherwise);
+}
+
+/** a new slot holding (subject <how> value), 1 or 0 */
+def compared_with(g: generator, how: _int64, subject: _int64, value: _int64) : _int64 {
+    constant : _int64 = g.b.temp(SLOT_INT);
+    g.b.int_constant(constant, value);
+    result : _int64 = g.b.temp(SLOT_INT);
+    g.b.binary(IR_INT_COMPARE, how, result, subject, constant);
+    g.b.release(constant);
+    return result;
+}
+
+/** target = left <operation> a constant */
+def with_constant(g: generator, operation: _int64, target: _int64, left: _int64, value: _int64) {
+    constant : _int64 = g.b.temp(SLOT_INT);
+    g.b.int_constant(constant, value);
+    g.b.binary(IR_INT_BINARY, operation, target, left, constant);
+    g.b.release(constant);
+}

@@ -217,6 +217,10 @@ Int jit_rt_is(Int type) {
     return 0;
 }
 
+Int jit_rt_class_of(sharp_object *of) {
+    return of != nullptr && of->has_class() ? (Int)of->class_id() : (Int)-1;
+}
+
 Int jit_rt_lock(sharp_thread *thread) {
     if(!object_present(thread)) return 0;
     GUARDED( return lock_object(thread->task->ptr->o) ? 1 : 0; )

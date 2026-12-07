@@ -10,7 +10,10 @@ import (
     backend.compiler.context,
     backend.compiler.conversions,
     backend.compiler.expressions,
-    backend.compiler.statements
+    backend.compiler.expressions.arithmetic,
+    backend.compiler.overloads,
+    backend.compiler.statements,
+    backend.postprocessor.members
 )
 
 /**
@@ -80,6 +83,11 @@ def analyse_when(context: analysis_context, node: _int64) : bound_statement {
         subject := subject_of(context, tree.first_child!![subject_node]);
         statement.subject = subject;
         statement.subject_variable = context.hidden_local("when subject", subject.type, subject.node);
+        // a value of an enum is looked up by its number (generation/statements/number_when.sharp)
+        if(subject.type.kind == RT_CLASS && subject.type.is_array == 0 && subject.type.is_nullable == 0
+           && subject.type.class_of != null && subject.type.class_of!!.is_enum() && context.session.known.enum_class != null) {
+            statement.number_field = find_field(context.session.prog, context.session.known.enum_class!!, "ordinal");
+        }
     }
 
     else_node : _int64 = 0 - 1;         // the `else` clause, once it has been met
@@ -101,6 +109,7 @@ def analyse_when(context: analysis_context, node: _int64) : bound_statement {
             if(outcome.always_true() == 1) {
                 // every value reaching this clause takes it: it is the `else`, and nothing after it is kept
                 target.else_part = analyse_part(context, body_node);
+                note_when_as_ladder(context, statement);
                 return statement;
             }
             if(outcome.may_be_false == 0) {
@@ -108,6 +117,7 @@ def analyse_when(context: analysis_context, node: _int64) : bound_statement {
                 code := tests_as_statements(context, child, 1);
                 code.statements.add(analyse_part(context, body_node));
                 target.else_part = code;
+                note_when_as_ladder(context, statement);
                 return statement;
             }
             if(outcome.may_be_true == 0 && outcome.runs_code == 1) {
@@ -136,7 +146,40 @@ def analyse_when(context: analysis_context, node: _int64) : bound_statement {
         }
         child = tree.next_sibling!![child];
     }
+    note_text_hash(context, statement, node);
+    note_when_as_ladder(context, statement);
     return statement;
+}
+
+/** the fewest text values for which a `when` over a `string` is looked up by the hash of the text */
+const TEXTS_LOOKED_UP_AT_LEAST : _int64 = 5;
+
+/**
+ * A `when` over a `string` (one that is not null) whose values are all text
+ * constants is looked up by the hash of the subject's text: `text_hash`
+ * becomes the call `subject.hash_code()`, bound here as any call is (so the
+ * function is in the program), for code generation to use
+ * (generation/statements/number_when.sharp).
+ */
+def note_text_hash(context: analysis_context, statement: bound_when, node: _int64) {
+    if(statement.subject_variable == null) { return; }
+    type : resolved_type = statement.subject_variable!!.type;
+    if(type != context.session.string_type()) { return; }
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < statement.clauses.size(); i++) {
+        values := statement.clauses.at(i).values;
+        if(values.size() != statement.clauses.at(i).tests.size()) { return; }
+        for(j : _int64 = 0; j < values.size(); j++) {
+            constant := values.at(j).constant;
+            if(constant == null || constant!!.kind != CONST_TEXT || constant!!.text == null) { return; }
+        }
+        total += values.size();
+    }
+    if(total < TEXTS_LOOKED_UP_AT_LEAST) { return; }
+    hash := call_operator(context, node, new bound_local(context.unit, node, statement.subject_variable!!), "hash_code",
+                          new list<call_argument>());
+    if(hash == null || hash!!.type.kind == RT_ERROR) { return; }
+    statement.text_hash = as_plain_number(context, hash!!, 0);
 }
 
 /**
@@ -225,6 +268,7 @@ def analyse_when_clause(context: analysis_context, statement: bound_when, node: 
     tree : syntax_tree = context.tree;
     body_node : _int64 = tree.last_child!![node];
     tests := new list<bound_expression>();
+    values := new list<bound_expression>();
 
     value_node : _int64 = tree.first_child!![node];
     while(value_node >= 0 && value_node != body_node) {
@@ -232,6 +276,7 @@ def analyse_when_clause(context: analysis_context, statement: bound_when, node: 
             value := analyse_value(context, value_node, statement.subject_variable!!.type);
             report_if_seen_before(context, value, seen);
             tests.add(compare_with_subject(context, statement.subject_variable!!, value));
+            values.add(value);
         } else {
             tests.add(analyse_condition(context, value_node, 1));
         }
@@ -243,5 +288,6 @@ def analyse_when_clause(context: analysis_context, statement: bound_when, node: 
     else { body = new bound_empty(context.unit, body_node); }
     clause := new bound_when_clause(context.unit, node, body);
     for(i : _int64 = 0; i < tests.size(); i++) { clause.tests.add(tests.at(i)); }
+    for(i : _int64 = 0; i < values.size(); i++) { clause.values.add(values.at(i)); }
     return clause;
 }

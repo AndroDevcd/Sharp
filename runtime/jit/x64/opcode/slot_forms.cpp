@@ -468,6 +468,99 @@ emit_result X64Generator::emit_slot_forms() {
             else slot_jump_integer_constant(op - Opcode::JLT_K, triple1, triple2, sense, labels[raw]);
             return emitted;
         }
+        // ---- fp[d] = the (fp[a] - low)-th of the `count` numbers behind the instruction, or `other`:
+        //          rax = fp[a] - low;  rcx = other
+        //          if(rax < count) rcx = the number in the word of the function's code at pc + 5 + rax
+        //          fp[d] = rcx
+        //      The numbers are read where they are, in the bytecode (it is never moved or changed):
+        //      each is the upper 24 bits of a NOP, which makes no machine code of its own.
+        case Opcode::VTAB_S: {
+            if(pc + 4 >= count) return cannot_compile;
+            const Int from = (int32_t)code[pc + 1];
+            const Int low = (int32_t)code[pc + 2];
+            const Int entries = (Int)(uint32_t)code[pc + 3];
+            const Int other = (int32_t)code[pc + 4];
+            if(entries <= 0 || pc + 5 + entries > count) return cannot_compile;
+            for(Int i = 0; i < entries; i++)
+                if(GET_OP(code[pc + 5 + i]) != Opcode::NOP) return cannot_compile;
+
+            Label outside = a.newLabel();
+            a.emit(x86::Inst::kIdMov, rax, slot_operand(from));
+            if(low != 0) a.sub(rax, Imm(low));
+            a.mov(rcx, (int64_t)other);
+            a.cmp(rax, Imm(entries));
+            a.jae(outside);
+            a.mov(rdx, (uint64_t)(uintptr_t)(code + pc + 5));
+            a.movsxd(rcx, x86::dword_ptr(rdx, rax, 2));
+            a.sar(rcx, 8);
+            a.bind(outside);
+            store_slot(single, rcx);
+            return emitted;
+        }
+        // ---- fp[d] = the class number of the object in fp[<second word>], -1 when it has none:
+        //      read off the header. An object has a class when its element type is type_class (an
+        //      instance, statics, an array of a class) or it is a string (sharp_object::has_class).
+        case Opcode::CLASSOF_S: {
+            Label none = a.newLabel(), has = a.newLabel(), done = a.newLabel();
+            a.mov(rax, local_object(raw));
+            a.test(rax, rax);
+            a.jz(none);
+            a.mov(x86::eax, x86::dword_ptr(rax, OBJECT_CLASS_OFFSET));
+            a.mov(x86::ecx, x86::eax);
+            a.shr(x86::ecx, OBJECT_ELEMENT_TYPE_SHIFT);
+            a.mov(x86::edx, x86::ecx);
+            a.and_(x86::edx, OBJECT_ELEMENT_TYPE_MASK);
+            a.cmp(x86::edx, (int)type_class);
+            a.je(has);
+            a.shr(x86::ecx, OBJECT_KIND_SHIFT - OBJECT_ELEMENT_TYPE_SHIFT);
+            a.and_(x86::ecx, OBJECT_KIND_MASK);
+            a.cmp(x86::ecx, (int)object_kind::string);
+            a.jne(none);
+            a.bind(has);
+            a.and_(x86::eax, OBJECT_CLASS_ID_MASK);          // (the upper half of rax is cleared with it)
+            a.jmp(done);
+            a.bind(none);
+            a.mov(rax, (int64_t)-1);
+            a.bind(done);
+            store_slot(single, rax);
+            return emitted;
+        }
+        // ---- a number looked up: on to the (fp[a] - low)-th of the `count` jumps that follow, or behind them
+        //          rax = fp[a] - low
+        //          if(rax >= count) goto behind            (unsigned: a number below `low` is "above" too)
+        //          goto table[rax]                         one indexed jump; the table holds, for each
+        //                                                  entry, how far its target is from the table
+        // An entry is a `jmp`: the table leads straight to where that one goes when it goes FORWARD
+        // (nothing is lost by passing it over), and to the `jmp` itself when it goes back - the
+        // bottom of a loop, which looks at the thread's signals.
+        case Opcode::JTAB_S: {
+            if(pc + 2 >= count) return cannot_compile;
+            const Int entries = (Int)(uint32_t)code[pc + 2];
+            const Int behind = pc + 3 + entries;
+            if(entries <= 0 || behind >= count) return cannot_compile;
+            for(Int i = 0; i < entries; i++)
+                if(GET_OP(code[pc + 3 + i]) != Opcode::JMP) return cannot_compile;
+            auto through = [&](Int at) -> Int {         // where the instruction at `at` leads, when it is a jump forward
+                if(GET_OP(code[at]) != Opcode::JMP) return at;
+                const Int target = GET_Da(code[at]);
+                return target > at && target < count && starts[target] ? target : at;
+            };
+
+            Label table = a.newLabel();
+            a.emit(x86::Inst::kIdMov, rax, slot_operand(single));
+            if(raw != 0) a.sub(rax, Imm(raw));
+            a.cmp(rax, Imm(entries));
+            a.jae(labels[through(behind)]);
+            a.lea(rcx, x86::ptr(table));
+            a.movsxd(rax, x86::dword_ptr(rcx, rax, 2));
+            a.add(rax, rcx);
+            a.jmp(rax);
+            a.align(AlignMode::kData, 4);
+            a.bind(table);
+            for(Int i = 0; i < entries; i++)
+                a.embedLabelDelta(labels[through(pc + 3 + i)], table, 4);
+            return emitted;
+        }
         default:
             return not_mine;
     }

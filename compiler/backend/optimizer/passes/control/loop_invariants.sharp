@@ -181,14 +181,17 @@ def move_loop_invariants(analyses: function_analyses) : _int64 {
     for(b : _int64 = 0; b < blocks; b++) {
         if(graph.ends[b] == graph.starts[b]) { continue; }
         last := code.instructions.at(graph.ends[b] - 1);
-        if(!is_jump(last) || last.number < 0 || last.number >= sizeof(graph.block_of_label)) { continue; }
-        to : _int64 = graph.block_of_label[last.number];
-        if(to < 0 || loop_of_header[to] < 0) { continue; }
-        l : _int64 = loop_of_header[to];
-        if(new_label[l] < 0 || forest.has(l, b)) { continue; }
-        // only a jump to the label the header BEGINS with is an entry in front of the moved code
-        top := code.instructions.at(graph.starts[to]);
-        if(top.kind == IR_LABEL && top.number == last.number) { last.number = new_label[l]; }
+        for(k : _int64 = 0; k < targets_of(last); k++) {
+            label : _int64 = target_of(last, k);
+            if(label < 0 || label >= sizeof(graph.block_of_label)) { continue; }
+            to : _int64 = graph.block_of_label[label];
+            if(to < 0 || loop_of_header[to] < 0) { continue; }
+            l : _int64 = loop_of_header[to];
+            if(new_label[l] < 0 || forest.has(l, b)) { continue; }
+            // only a jump to the label the header BEGINS with is an entry in front of the moved code
+            top := code.instructions.at(graph.starts[to]);
+            if(top.kind == IR_LABEL && top.number == label) { set_target(last, k, new_label[l]); }
+        }
     }
     code.instructions = made_list;
     analyses.changed();

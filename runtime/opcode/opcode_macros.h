@@ -399,7 +399,10 @@ require( \
             &&DABS, \
             &&DMATH, \
             &&DMATH_S, \
-            &&WDIV \
+            &&WDIV, \
+            &&JTAB_S, \
+            &&CLASSOF_S, \
+            &&VTAB_S \
         };
 
 #endif //SHARP_OPCODE_MACROS_H

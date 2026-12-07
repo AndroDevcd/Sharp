@@ -170,6 +170,9 @@ void ArmGenerator::pick_local_homes() {
             case Opcode::JEQ_K: case Opcode::JNE_K:
                 use(GET_Ba(word), 1);
                 break;
+            case Opcode::JTAB_S: use(GET_Da(word), 1); break;
+            case Opcode::CLASSOF_S: use(GET_Da(word), 1); break;
+            case Opcode::VTAB_S: use(GET_Da(word), 1); if(at + 1 < count) use((int32_t) code[at + 1], 1); break;
             case Opcode::DJLT_K: case Opcode::DJGT_K: case Opcode::DJLE_K: case Opcode::DJGE_K:
             case Opcode::DJEQ_K: case Opcode::DJNE_K:
                 use(GET_Ba(word), 2);

@@ -112,6 +112,29 @@ not know the language: what can be done now, or what behaves differently.
           text "ab" in the program, with no work left for when it runs, and in a chain the texts on
           either side of a value are joined first (`"a" + "b" + name + "c" + "d"` joins twice, not
           four times). Nothing a program prints changes.
+        * A choice between many ways is looked up instead of being tried way by way. It used to
+          cost one comparison for every value in front of the one that fits; now it costs the same
+          for the first value and the fiftieth. Nothing a program does changes, only how long it
+          takes. What is looked up (from five values on):
+            - `when(n)` over whole numbers. Values close together (`0, 1, 2, 5`) are one table and
+              one jump; values far apart (`200, 404, 65535`) are a small table of a few bits of
+              the number, then one comparison.
+            - `when(c)` over the values of an enum: by the value's number.
+            - `when(word)` over texts: by the hash of the text (a string keeps it once it has been
+              asked for), then one comparison of the text - instead of one for every value.
+            - a chain of `x is circle`, `x is square` ... - as `if` / `else if`, or as a `when`
+              without a subject: by the class of the object. A class below `circle` and a class
+              that has an interface count as they did, and the first test that fits still wins.
+            - an `if` / `else if` ladder that compares ONE variable with constants rung after rung
+              (`n == 1`, `n == 2 || n == 3`, ...; enum values and texts too) is the same choice
+              written another way, and is looked up like the `when`. Where the ladder starts
+              asking something else, the rest is tried as written.
+            - a `when` whose clauses, the `else` too, only give one variable a whole number
+              (`1 -> { days = 31; }`) is a table of those numbers: no jump at all.
+          `benchmark/when` measures each against C (`switch`): 40 values in a row 3.3 -> 1.0 ns
+          (C: 0.9), the values of an enum 4.5 -> 0.9 ns (0.9), 16 texts 132 -> 22 ns, twelve `is`
+          489 -> 1.4 ns (0.8), a table of numbers 1.9 -> 0.6 ns (0.6) - with `-O`, on input where
+          the processor can guess the way.
     # Standard library
         * `std.net.api`: a web API as an interface. `@api(base_url: "https://...")` in front of an
           interface writes the client class while the program is compiled (`github_api` for
@@ -231,6 +254,11 @@ not know the language: what can be done now, or what behaves differently.
           its arguments. A place the call does not have, or an argument read as what it is not,
           fails the test and says what the call was.
     # Virtual machine
+        * Three instructions, written by the compiler for choices that are looked up: `jtab_s`
+          (the number in a slot picks one of the jumps that follow it), `classof_s` (the number of
+          an object's class) and `vtab_s` (the number in a slot picks one of the numbers that
+          follow it). The interpreter and the machine-code compilers for x64 and ARM have them; in
+          machine code `jtab_s` is one indexed jump. A program built by this compiler needs this VM.
         * The time never goes backward. `nano_time()`, the system clock and everything that reads
           them still get the nanoseconds since 1970, but when the machine's date is corrected
           backward while a program runs, the program's time goes on counting from where it was
