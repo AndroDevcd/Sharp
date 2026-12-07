@@ -328,8 +328,14 @@ class library_generators : code_generator {
 
             if(saved_file.exists()) { saved_file.remove(); }
             main_file.write_text(main_text);
-            command := new string_builder(runner.compiler_command + " " + process.quote(main_path));
-            for(i : _int64 = 0; i < files.size(); i++) { command.append(" " + process.quote(files.at(i))); }
+            // The files go in a LIST FILE (`-files`), not on the command line: an editor hands the whole
+            // standard library over as plain files, and a few hundred paths pass the length a command
+            // line may have on Windows (the build then cannot even be started).
+            listed := new string_builder("");
+            for(i : _int64 = 0; i < files.size(); i++) { listed.append(files.at(i) + "\n"); }
+            list_path : string = runner.work_folder + "/generators_files.txt";
+            new file(list_path).write_text(listed.build());
+            command := new string_builder(runner.compiler_command + " " + process.quote(main_path) + " -files " + process.quote(list_path));
             // (-main-module: the entry is the `main` written around the generators - their own module may have one)
             command.append(" -o " + process.quote(program_path) + runner.library_options + " -nogenerators -main-module sharp_generators_run");
             failed_running = 0;

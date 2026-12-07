@@ -40,7 +40,8 @@ not know the language: what can be done now, or what behaves differently.
           the line to add). A mistake inside a generator is reported at its own line, as found
           while the generators were built; a generator that throws is reported with what it threw.
           The generator, the classes it writes for and the code that calls what it writes may all
-          be in one module.
+          be in one module. Generators also run in the editor's check, where the standard library
+          is handed over as hundreds of plain files.
         * Text blocks: a string between backticks that runs over as many lines as it takes -
           text := `
               class ${name} {
