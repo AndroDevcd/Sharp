@@ -110,10 +110,18 @@ not know the language: what can be done now, or what behaves differently.
           either side of a value are joined first (`"a" + "b" + name + "c" + "d"` joins twice, not
           four times). Nothing a program prints changes.
     # Standard library
-        * `std.json`: JSON for a class. `@json` in front of a class gives it `to_json()`,
-          `to_json_value()`, `from_json(text)` and `from_json_value(value)`, written while the program
+        * `std.data`: `json_output` writes JSON text piece by piece (`raw`, `text`, `number`, `flag`,
+          `nothing`, `begin_array` / `next_item` / `end_array`) and `json_reader` reads it piece by
+          piece (`begin_object`, `next_member`, `name_is`, `next_member_among`, `begin_array`,
+          `next_item`, `text`, `number`, `flag`, `take_null`, `skip`, `finish`) - the fast way when
+          the shape of the text is known where the code is written: no `json_value` is made. A
+          value of the wrong kind is a `json_exception` with its line and column.
+        * `std.json`: JSON for a class. `@json` in front of a class gives it `to_json()` and
+          `from_json(text)` (and `write_json(out)` / `read_json(from)` for text that is being
+          written or read, `to_json_value()` / `from_json_value(value)`), written while the program
           is compiled - no reflection, nothing done when the program starts, and the same names in
-          an obfuscated build. `@key("user_id")` in front of a field is its name in the text. A
+          an obfuscated build. The text is written and read in one pass with no values in between;
+          `benchmark/json` measures it against JavaScript. `@key("user_id")` in front of a field is its name in the text. A
           field can be text, bool, a number (the number classes too), an enum (by the name of its
           value), another class with `@json`, a `list<...>` of those, and any of them with `?`
           (`null`). Reading sets every field the text has and leaves the others as the constructor

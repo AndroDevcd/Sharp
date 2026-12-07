@@ -1,6 +1,6 @@
 mod std.json;
 
-import ( std.io, std.generate )
+import ( std.io, std.data, std.generate )
 
 /**
  * JSON FOR A CLASS, WRITTEN BY THE COMPILER
@@ -20,15 +20,24 @@ import ( std.io, std.generate )
  *      text := someone.to_json();              // {"user_id":7,"name":"ana","time_lived":30, ...}
  *      back := user.from_json(text);
  *
- * `@json` in front of a class gives it four functions, written while the
+ * `@json` in front of a class gives it its JSON functions, written while the
  * program is compiled (std.generate: no reflection, nothing done when the
  * program starts, and the names in the text are the ones written here also in
  * an obfuscated build):
  *
  *      to_json() : string                              the object as JSON text
- *      to_json_value() : std.data#json_value           ... as a value to build on
  *      static from_json(text: string) : user           an object from JSON text
+ *
+ *      write_json(out: std.data#json_output)           ... into text that is being written
+ *      static read_json(from: std.data#json_reader) : user     ... from text that is being read
+ *
+ *      to_json_value() : std.data#json_value           the object as a value to build on
  *      static from_json_value(value: json_value) : user
+ *
+ * FAST. The text is written and read in one pass, with no values in between:
+ * to_json() puts every field straight into one buffer, from_json() puts every
+ * value of the text straight into its field (std.data#json_output and
+ * json_reader; benchmark/json measures it).
  *
  * `@key("user_id")` in front of a field is the name the field has in the
  * text; without it, the field's own name. Every field of the class that is
@@ -101,6 +110,7 @@ class json_generator base generator<json> {
 
         writes := new list<string>();
         reads := new list<string>();
+        names := new list<string>();        // the name of every field in the text, as a literal, in order
         count : _int64 = 0;
         foreach(field in target.fields) {
             if(field.is_static) { continue; }
@@ -116,61 +126,66 @@ class json_generator base generator<json> {
             source : string = without_mark(field.type.source);
             value : string = "self->" + field.name;
             if(field.type.is_nullable) { value = value + "!!"; }
-            write : string = "";            // puts `value` into sharp_json_root under `entry`
-            read : string = "";             // sets the field of sharp_json_made from `found`
+            write : string = "";            // writes `value` to sharp_json_out
+            read : string = "";             // sets the field of sharp_json_made from the value sharp_json_from is at
             number : string = "" + count;
-            found : string = "sharp_json_found_" + number + "!!";
-            array : string = "sharp_json_array_" + number;
-            items : string = "sharp_json_items_" + number;
             into : string = "sharp_json_made." + field.name;
+
+            // `{"user_id":` for the first field, `,"name":` for the others: the name is text the
+            // generator knows, so it is written once, here, with its quotes and escapes in place
+            opening : string = ",";
+            if(count == 0) { opening = "{"; }
+            name_piece : string = as_literal(opening + json_writer.quote(entry) + ":");
+            names.add(as_literal(entry));
             count++;
 
             if(is_list(source)) {
                 item : string = item_of(source);
-                add : string = item_written(array, "item_", item, all);
-                got : string = item_read("sharp_json_at", item, all);
+                add : string = item_written("item_", item, all);
+                got : string = item_read(item, all);
                 if(add == "") {
                     code.error(target, "the field `" + field.name + "` is a `" + field.type.source + "`: @json writes a list of text, bool, numbers or classes with @json");
                     return;
                 }
                 write = `
-                    $array := std.data#json_value.new_array();
-                    foreach(item_ in $value) { $add }
-                    sharp_json_root.put("$entry", $array);
+                    sharp_json_out.begin_array();
+                    foreach(item_ in $value) {
+                        sharp_json_out.next_item();
+                        $add
+                    }
+                    sharp_json_out.end_array();
                 `;
                 read = `
-                    $items := new $source();
-                    for(sharp_json_i : _int64 = 0; sharp_json_i < $found.size(); sharp_json_i++) {
-                        sharp_json_at := $found.at(sharp_json_i);
-                        $items.add($got);
-                    }
-                    $into = $items;
+                    sharp_json_items_$number := new $source();
+                    sharp_json_from.begin_array();
+                    while(sharp_json_from.next_item()) { sharp_json_items_$number.add($got); }
+                    $into = sharp_json_items_$number;
                 `;
             } else if(field.type.is_array) {
                 code.error(target, "the field `" + field.name + "` is an array (`" + field.type.source + "`): @json writes a `list<...>`");
                 return;
             } else if(field.type.is_text) {
-                write = `sharp_json_root.put_string("$entry", $value);`;
-                read = `$into = $found.as_string();`;
+                write = `sharp_json_out.text($value);`;
+                read = `$into = sharp_json_from.text();`;
             } else if(field.type.is_bool) {
-                write = `sharp_json_root.put_bool("$entry", $value);`;
-                read = `$into = $found.as_bool();`;
+                write = `sharp_json_out.flag($value);`;
+                read = `$into = sharp_json_from.flag();`;
             } else if(field.type.is_number) {
-                write = `sharp_json_root.put_number("$entry", $value);`;
-                read = `$into = $found.as_number();`;
+                write = `sharp_json_out.number($value);`;
+                read = `$into = sharp_json_from.number();`;
             } else if(is_number_class(field.type.class_name)) {
-                write = `sharp_json_root.put_number("$entry", $value.value);`;
-                read = `$into = $found.as_number();`;
+                write = `sharp_json_out.number($value.value);`;
+                read = `$into = sharp_json_from.number();`;
             } else if(field.type.is_enum) {
-                write = `sharp_json_root.put_string("$entry", $value.to_string());`;
+                write = `sharp_json_out.text($value.to_string());`;
                 // (a name the enum does not have leaves the field as it is)
                 read = `
-                    sharp_json_named_$number := ${field.type.class_name}.from_name($found.as_string());
+                    sharp_json_named_$number := ${field.type.class_name}.from_name(sharp_json_from.text());
                     if(sharp_json_named_$number != null) { $into = sharp_json_named_$number!!; }
                 `;
             } else if(has_json(field.type.class_name, all)) {
-                write = `sharp_json_root.put("$entry", $value.to_json_value());`;
-                read = `$into = ${field.type.class_name}.from_json_value($found);`;
+                write = `$value.write_json(sharp_json_out);`;
+                read = `$into = ${field.type.class_name}.read_json(sharp_json_from);`;
             } else {
                 code.error(target, "the field `" + field.name + "` is a `" + field.type.source + "`: @json writes text, bool, numbers, enums, "
                                    + "lists of those, and classes that have @json themselves");
@@ -179,52 +194,111 @@ class json_generator base generator<json> {
 
             if(field.type.is_nullable) {
                 writes.add(`
-                    if(self->${field.name} == null) { sharp_json_root.put_null("$entry"); }
+                    sharp_json_out.raw($name_piece);
+                    if(self->${field.name} == null) { sharp_json_out.nothing(); }
                     else {
                         $write
                     }
                 `);
             } else {
-                writes.add(write);
+                writes.add(`
+                    sharp_json_out.raw($name_piece);
+                    $write
+                `);
             }
             if(!field.is_const) {
+                // (a `null` in the text leaves the field as the constructor made it)
                 reads.add(`
-                    sharp_json_found_$number := sharp_json_value.find("$entry");
-                    if(sharp_json_found_$number != null && !sharp_json_found_$number!!.is_null()) {
-                        $read
+                    if(sharp_json_at == $number) {
+                        if(!sharp_json_from.take_null()) {
+                            $read
+                        }
+                        continue;
                     }
                 `);
             }
         }
+        all_names : string = "new std#string[0]";
+        if(names.size() > 0) {
+            listed := new string_builder("");
+            foreach(one in names) {
+                if(listed.size() > 0) { listed.append(", "); }
+                listed.append(one);
+            }
+            all_names = "{ " + listed.build() + " }";
+        }
+        closing : string = "\"}\"";
+        if(count == 0) { closing = "\"{}\""; }
 
         code.add_for(target, `
             /** written by std.json#json_generator for \`@json class ${target.name}\` */
             mutate ${target.name} {
+                /** the names of the fields in the text, in the order of the fields */
+                private static sharp_json_names : std#string[] = $all_names;
+
                 /** this object as JSON text */
                 def to_json() : std#string {
-                    return to_json_value().to_string()!!;
+                    sharp_json_out := new std.data#json_output();
+                    write_json(sharp_json_out);
+                    return sharp_json_out.build();
+                }
+
+                /** this object written into JSON text that is being written */
+                def write_json(sharp_json_out: std.data#json_output) {
+                    ${generated_code.lines(writes)}
+                    sharp_json_out.raw($closing);
                 }
 
                 /** this object as a JSON value */
                 def to_json_value() : std.data#json_value {
-                    sharp_json_root := std.data#json_value.new_object();
-                    ${generated_code.lines(writes)}
-                    return sharp_json_root;
+                    return std.data#json.parse(to_json());
                 }
 
                 /** an object from JSON text: every field the text has is set, the others keep what the constructor gave them */
-                static def from_json(sharp_json_text_: std#string) : ${target.full_name} {
-                    return from_json_value(std.data#json.parse(sharp_json_text_));
+                static def from_json(sharp_json_text: std#string) : ${target.full_name} {
+                    sharp_json_from := new std.data#json_reader(sharp_json_text);
+                    sharp_json_made := read_json(sharp_json_from);
+                    sharp_json_from.finish();
+                    return sharp_json_made;
+                }
+
+                /** an object from JSON text that is being read: the object that starts where the reader is */
+                static def read_json(sharp_json_from: std.data#json_reader) : ${target.full_name} {
+                    sharp_json_made := new ${target.full_name}();
+                    sharp_json_from.begin_object();
+                    // which member of sharp_json_names the text is at: asked for with the one after
+                    // the last as the guess, so text in the order of the fields is found at once
+                    sharp_json_at : _int64 = -1;
+                    while(true) {
+                        sharp_json_at = sharp_json_from.next_member_among(sharp_json_names, sharp_json_at + 1);
+                        if(sharp_json_at == -2) { break; }
+                        ${generated_code.lines(reads)}
+                        sharp_json_from.skip();
+                    }
+                    return sharp_json_made;
                 }
 
                 /** an object from a JSON value */
                 static def from_json_value(sharp_json_value: std.data#json_value) : ${target.full_name} {
-                    sharp_json_made := new ${target.full_name}();
-                    ${generated_code.lines(reads)}
-                    return sharp_json_made;
+                    return from_json(sharp_json_value.to_string()!!);
                 }
             }
         `);
+    }
+
+    /** text as a string literal of Sharp source, quotes included: `"` and the backslash escaped, `$` doubled */
+    private def as_literal(text: string) : string {
+        made := new char_buffer(text.size() + 8);
+        made.append_char(34);
+        data : _int8[]? = text.data;
+        for(i : _int64 = 0; i < sizeof(data); i++) {
+            ch : _int64 = data!![i];
+            if(ch == 34 || ch == 92) { made.append_char(92); }
+            if(ch == 36) { made.append_char(36); }
+            made.append_char(ch);
+        }
+        made.append_char(34);
+        return made.build();
     }
 
     // ------------------------------------------------------------------ what a type is
@@ -263,22 +337,22 @@ class json_generator base generator<json> {
         return false;
     }
 
-    /** the statement that adds `item` of this type to sharp_json_array; "" for a type a list of which is not written */
-    private def item_written(array: string, item: string, type: string, all: list<declared>) : string {
-        if(type == "std#string") { return `$array.add_string($item);`; }
-        if(type == "bool") { return `$array.add_bool($item);`; }
-        if(is_plain_number(type)) { return `$array.add_number($item);`; }
-        if(is_number_class(type)) { return `$array.add_number($item.value);`; }
-        if(has_json(type, all)) { return `$array.add($item.to_json_value());`; }
+    /** the statement that writes `item` of this type to sharp_json_out; "" for a type a list of which is not written */
+    private def item_written(item: string, type: string, all: list<declared>) : string {
+        if(type == "std#string") { return `sharp_json_out.text($item);`; }
+        if(type == "bool") { return `sharp_json_out.flag($item);`; }
+        if(is_plain_number(type)) { return `sharp_json_out.number($item);`; }
+        if(is_number_class(type)) { return `sharp_json_out.number($item.value);`; }
+        if(has_json(type, all)) { return `$item.write_json(sharp_json_out);`; }
         return "";
     }
 
-    /** the value of this type read from the JSON value `from` */
-    private def item_read(from: string, type: string, all: list<declared>) : string {
-        if(type == "std#string") { return `$from.as_string()`; }
-        if(type == "bool") { return `$from.as_bool()`; }
-        if(is_plain_number(type)) { return `$from.as_number()`; }
-        if(is_number_class(type)) { return `new $type($from.as_number())`; }
-        return `$type.from_json_value($from)`;
+    /** the value of this type read from where sharp_json_from is */
+    private def item_read(type: string, all: list<declared>) : string {
+        if(type == "std#string") { return `sharp_json_from.text()`; }
+        if(type == "bool") { return `sharp_json_from.flag()`; }
+        if(is_plain_number(type)) { return `sharp_json_from.number()`; }
+        if(is_number_class(type)) { return `new $type(sharp_json_from.number())`; }
+        return `$type.read_json(sharp_json_from)`;
     }
 }

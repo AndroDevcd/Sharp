@@ -1,0 +1,187 @@
+mod suite.library.data.json_pieces;
+
+import ( std.testing, std.io, std.data )
+
+/**
+ * std.data: json_output writes JSON text piece by piece, json_reader reads it
+ * piece by piece - no json_value in between. (What `@json` of std.json uses.)
+ */
+
+def read_names(text: string) : string {
+    from := new json_reader(text);
+    names := "";
+    from.begin_object();
+    while(from.next_member()) {
+        names = names + from.name() + " ";
+        from.skip();
+    }
+    from.finish();
+    return names;
+}
+
+def fails(text: string) : string {
+    try {
+        from := new json_reader(text);
+        from.begin_object();
+        while(from.next_member()) {
+            if(from.name_is("n")) { from.number(); }
+            else if(from.name_is("t")) { from.text(); }
+            else if(from.name_is("f")) { from.flag(); }
+            else { from.skip(); }
+        }
+        from.finish();
+    } catch(e: json_exception) {
+        return e.get_message();
+    }
+    return "fine";
+}
+
+tests "suite.library.data.json_pieces" {
+    test "output: an object put together from pieces" {
+        out := new json_output();
+        out.raw("{\"id\":");
+        out.number(7);
+        out.raw(",\"name\":");
+        out.text("ana");
+        out.raw(",\"ok\":");
+        out.flag(true);
+        out.raw(",\"none\":");
+        out.nothing();
+        out.raw("}");
+        expect(out.build()).should_be("{\"id\":7,\"name\":\"ana\",\"ok\":true,\"none\":null}");
+    }
+
+    test "output: text is escaped as json_writer escapes it" {
+        hard := "a \"quoted\" back\\slash\nline\ttab end";
+        out := new json_output();
+        out.text(hard);
+        expect(out.build()).should_be(json_writer.quote(hard));
+        again := new json_output();
+        again.text("");
+        again.text("plain");
+        expect(again.build()).should_be("\"\"\"plain\"");
+    }
+
+    test "output: numbers - whole, negative, large, with a fraction" {
+        out := new json_output();
+        out.begin_array();
+        out.next_item(); out.number(0);
+        out.next_item(); out.number(9);
+        out.next_item(); out.number(10);
+        out.next_item(); out.number(-45);
+        out.next_item(); out.number(123456789012);
+        out.next_item(); out.number(1.5);
+        out.next_item(); out.number(-0.25);
+        out.end_array();
+        expect(out.build()).should_be("[0,9,10,-45,123456789012,1.5,-0.25]");
+    }
+
+    test "output: a number JSON cannot express throws" {
+        zero : decimal = 0;
+        expect_throws<json_exception>() { new json_output().number(1 / zero); };
+    }
+
+    test "output: arrays inside arrays keep their commas" {
+        out := new json_output();
+        out.begin_array();
+        out.next_item();
+        out.begin_array();
+        out.next_item(); out.number(1);
+        out.next_item(); out.number(2);
+        out.end_array();
+        out.next_item();
+        out.begin_array();
+        out.end_array();
+        out.next_item(); out.number(3);
+        out.end_array();
+        expect(out.build()).should_be("[[1,2],[],3]");
+    }
+
+    test "reader: members in turn, values of every kind" {
+        from := new json_reader(" { \"id\" : 7 , \"name\" : \"an\\\"a\" , \"ok\" : false, \"tags\" : [ \"a\" , \"b\" ], \"none\": null } ");
+        id : _int64 = 0;
+        name := "";
+        ok := true;
+        tags := "";
+        was_null := false;
+        from.begin_object();
+        while(from.next_member()) {
+            if(from.name_is("id")) { id = from.number(); }
+            else if(from.name_is("name")) { name = from.text(); }
+            else if(from.name_is("ok")) { ok = from.flag(); }
+            else if(from.name_is("tags")) {
+                from.begin_array();
+                while(from.next_item()) { tags = tags + from.text(); }
+            }
+            else if(from.name_is("none")) { was_null = from.take_null(); }
+            else { from.skip(); }
+        }
+        from.finish();
+        expect(id).should_be(7);
+        expect(name).should_be("an\"a");
+        expect(!ok && was_null);
+        expect(tags).should_be("ab");
+    }
+
+    test "reader: skip steps over anything - objects, arrays, text with brackets in it" {
+        expect(read_names("{\"a\": {\"x\": [1, {\"y\": \"}]\"}]}, \"b\": [[], {}], \"c\": \"t\", \"d\": -1.5e3, \"e\": true, \"f\": null}"))
+            .should_be("a b c d e f ");
+        expect(read_names("{}")).should_be("");
+    }
+
+    test "reader: an empty array, and objects inside an array" {
+        from := new json_reader("[[], [{\"n\": 1}, {\"n\": 2}]]");
+        sum : _int64 = 0;
+        from.begin_array();
+        while(from.next_item()) {
+            from.begin_array();
+            while(from.next_item()) {
+                from.begin_object();
+                while(from.next_member()) { sum += from.number(); }
+            }
+        }
+        from.finish();
+        expect(sum).should_be(3);
+    }
+
+    test "reader: which of the known names a member has, in one call" {
+        names : string[] = { "id", "name", "ok" };
+        from := new json_reader("{\"name\": \"x\", \"other\": 1, \"id\": 2, \"ok\": true}");
+        from.begin_object();
+        seen := "";
+        at : _int64 = -1;
+        while(true) {
+            at = from.next_member_among(names, at + 1);
+            if(at == -2) { break; }
+            seen = seen + at + " ";
+            from.skip();
+        }
+        expect(seen).should_be("1 -1 0 2 ");
+    }
+
+    test "reader: a name with an escape in it" {
+        from := new json_reader("{\"a\\\"b\": 1}");
+        from.begin_object();
+        expect(from.next_member());
+        expect(from.name_is("a\"b"));
+        expect(from.name()).should_be("a\"b");
+    }
+
+    test "reader: a value of the wrong kind says what was expected, and where" {
+        expect(fails("{\"n\": \"seven\"}")).should_contain("expected a number");
+        expect(fails("{\"n\": \"seven\"}")).should_contain("line 1");
+        expect(fails("{\"t\": 7}")).should_contain("expected a text");
+        expect(fails("{\"f\": 1}")).should_contain("expected true or false");
+        expect(fails("{\"n\": 1}")).should_be("fine");
+    }
+
+    test "reader: text that is not JSON" {
+        expect(fails("{\"n\": 1")).should_contain("the text ends");
+        expect(fails("{\"n\": 1 \"t\": \"x\"}")).should_contain("expected ',' or '}'");
+        expect(fails("{\"n\" 1}")).should_contain("expected ':'");
+        expect(fails("{n: 1}")).should_contain("member name in double quotes");
+        expect(fails("{\"n\": 1} x")).should_contain("expected the end of the text");
+        expect(fails("{\"other\": [1, 2")).should_contain("never closed");
+        expect(fails("[1]")).should_contain("expected an object");
+    }
+}

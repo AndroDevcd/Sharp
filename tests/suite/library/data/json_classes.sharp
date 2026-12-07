@@ -46,6 +46,15 @@ class fixed {
     size : _int64 = 2;
 }
 
+@json
+class odd_names {
+    @key("a \"b\"") first : _int64 = 1;
+    @key("cost in $$") second : _int64 = 2;
+}
+
+@json
+class nothing_in_it { }
+
 def filled() : user {
     someone := new user();
     someone.tags.add("a");
@@ -123,5 +132,47 @@ tests "suite.library.data.json_classes" {
 
     test "text that is not json throws" {
         expect_throws<exception>() { user.from_json("{ not json"); };
+        expect_throws<json_exception>() { small.from_json("{\"n\": 1} more"); };
+    }
+
+    test "a value of the wrong kind throws, saying what was expected" {
+        said := "";
+        try { small.from_json("{\"n\": \"one\"}"); } catch(e: json_exception) { said = e.get_message(); }
+        expect(said).should_contain("expected a number");
+    }
+
+    test "members in any order, unknown ones stepped over - also whole objects and arrays" {
+        back := user.from_json("{\"zzz\": {\"a\": [1, 2, {\"b\": \"}\"}]}, \"open\": false, \"extra\": [], \"user_id\": 3, \"label\": \"x\"}");
+        expect(back.id_of()).should_be(3);
+        expect(back.label).should_be("x");
+        expect(!back.open);
+    }
+
+    test "write_json and read_json: several objects in one text, with no text made for each" {
+        out := new json_output();
+        out.begin_array();
+        for(i : _int64 = 0; i < 3; i++) {
+            one := new small();
+            one.n = i * 10;
+            out.next_item();
+            one.write_json(out);
+        }
+        out.end_array();
+        expect(out.build()).should_be("[{\"n\":0},{\"n\":10},{\"n\":20}]");
+
+        from := new json_reader(out.build());
+        sum : _int64 = 0;
+        from.begin_array();
+        while(from.next_item()) { sum += small.read_json(from).n; }
+        from.finish();
+        expect(sum).should_be(30);
+    }
+
+    test "a name with a quote in it, and a class without fields" {
+        expect(new odd_names().to_json()).should_be("{\"a \\\"b\\\"\":1,\"cost in $$\":2}");
+        back := odd_names.from_json("{\"cost in $$\": 9, \"a \\\"b\\\"\": 8}");
+        expect(back.first == 8 && back.second == 9);
+        expect(new nothing_in_it().to_json()).should_be("{}");
+        nothing_in_it.from_json(" { \"x\": 1 } ");
     }
 }

@@ -39,14 +39,14 @@ class json_parser {
     private max_depth : _int64 = 1000;
 
     /* the three words of JSON, made once (a literal where it is used is a new string every time) */
-    private static const word_true : string = "true";
-    private static const word_false : string = "false";
-    private static const word_null : string = "null";
+    protected static const word_true : string = "true";
+    protected static const word_false : string = "false";
+    protected static const word_null : string = "null";
 
-    /* the text being parsed and the place in it */
-    private chars : _int8[]?;
-    private count : _int64 = 0;
-    private pos : _int64 = 0;
+    /* the text being parsed and the place in it (protected, as the pieces below: json_reader reads with them) */
+    protected chars : _int8[]?;
+    protected count : _int64 = 0;
+    protected pos : _int64 = 0;
 
     /*
     * Instead of a function that calls itself for every nested value, the
@@ -257,7 +257,7 @@ class json_parser {
     /* ------------------------------------------------------------------ */
 
     /** step over the four white space characters JSON allows */
-    private def skip_space() {
+    protected def skip_space() {
         while(pos < count) {
             ch : _int64 = chars[pos];
             if(ch != ' ' && ch != '\n' && ch != '\r' && ch != '\t') {
@@ -336,7 +336,7 @@ class json_parser {
     }
 
     /** read the literal `word` (true, false, null) at the current place */
-    private def read_word(word: string) {
+    protected def read_word(word: string) {
         n : _int64 = sizeof(word.data);
         for(i : _int64 = 0; i < n; i++) {
             if(pos + i >= count || chars[pos + i] != word.data[i]) {
@@ -360,7 +360,7 @@ class json_parser {
      * (1.5 is 15 / 10; 2.5e3 is 25 * 100.) The others - more digits, larger
      * exponents, -0 - are handed to the runtime's strtod as before.
      */
-    private def read_number() : decimal {
+    protected def read_number() : decimal {
         start : _int64 = pos;
         negative : bool = false;
         if(chars[pos] == '-') {
@@ -374,16 +374,16 @@ class json_parser {
         behind_point : _int64 = 0;
 
         // the whole part: a single 0, or digits that do not start with 0
-        if(pos >= count || !character.is_digit(chars[pos])) {
+        if(pos >= count || (chars[pos] < '0' || chars[pos] > '9')) {
             fail("expected a digit after '-'");
         }
         if(chars[pos] == '0') {
             pos++;
-            if(pos < count && character.is_digit(chars[pos])) {
+            if(pos < count && chars[pos] >= '0' && chars[pos] <= '9') {
                 fail("a number cannot have a leading zero");
             }
         } else {
-            while(pos < count && character.is_digit(chars[pos])) {
+            while(pos < count && chars[pos] >= '0' && chars[pos] <= '9') {
                 if(digits < 900719925474099) {
                     digits = digits * 10 + (chars[pos] - '0');
                 } else {
@@ -396,10 +396,10 @@ class json_parser {
         // the fraction
         if(pos < count && chars[pos] == '.') {
             pos++;
-            if(pos >= count || !character.is_digit(chars[pos])) {
+            if(pos >= count || (chars[pos] < '0' || chars[pos] > '9')) {
                 fail("expected a digit after the decimal point");
             }
-            while(pos < count && character.is_digit(chars[pos])) {
+            while(pos < count && chars[pos] >= '0' && chars[pos] <= '9') {
                 if(digits < 900719925474099) {
                     digits = digits * 10 + (chars[pos] - '0');
                     behind_point++;
@@ -419,10 +419,10 @@ class json_parser {
                 exponent_negative = chars[pos] == '-';
                 pos++;
             }
-            if(pos >= count || !character.is_digit(chars[pos])) {
+            if(pos >= count || (chars[pos] < '0' || chars[pos] > '9')) {
                 fail("expected a digit in the exponent");
             }
-            while(pos < count && character.is_digit(chars[pos])) {
+            while(pos < count && chars[pos] >= '0' && chars[pos] <= '9') {
                 if(exponent < 1000) {
                     exponent = exponent * 10 + (chars[pos] - '0');
                 }
@@ -461,7 +461,7 @@ class json_parser {
     }
 
     /** read a string in double quotes at the current place and return its content with the escapes resolved */
-    private def read_string() : string {
+    protected def read_string() : string {
         opening : _int64 = pos;
         pos++; // the opening quote
 
@@ -582,7 +582,7 @@ class json_parser {
     /* ------------------------------------------------------------------ */
 
     /** a character for an error message: 'x', or its code when it cannot be printed */
-    private static def describe(ch: _int64) : string {
+    protected static def describe(ch: _int64) : string {
         code : _int64 = ch & 0xff;
         if(code < 32 || code > 126) {
             return "the character with code " + io_strings.int_to_string(code);
@@ -591,7 +591,7 @@ class json_parser {
     }
 
     /** throw a json_exception for the current place */
-    private def fail(what: string) {
+    protected def fail(what: string) {
         // work out line and column of `pos`
         line : _int64 = 1;
         column : _int64 = 1;
