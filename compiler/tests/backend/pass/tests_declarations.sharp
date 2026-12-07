@@ -7,6 +7,8 @@ mod basket_checks;
  * names another as its parent, groups inside groups, the four set-up blocks, a test made in a loop
  * with a computed name, loose tests (the file's own group), a group's variables shared with its
  * tests, a mock in a test, and a type that only the tests use (its import is needed only here).
+ * Annotations in front of a test and of a group - the library's `@flaky`, one declared `on test`,
+ * one without `on` - at the top of the file, in a group and in a loop.
  */
 import ( std.testing, std.util )
 
@@ -70,5 +72,32 @@ tests "basket.with_prices" {
     }
 }
 
+annotation issue(number: _int64, who: string = "nobody") on test
+annotation anywhere
+
+@flaky(2) @issue(7)
+tests "annotated" {
+    @anywhere
+    tests "inner" {
+        test "the group has it, the test has not" { expect(current_group().has<anywhere>() && !current_test().has<anywhere>()); }
+    }
+    @flaky
+    test "flaky" { expect(current_test().has<flaky>()); }
+    @flaky(3) @issue(412) @anywhere
+    test "flaky, with more" { expect(current_test().find<issue>()!!.number == 412); }
+    @std.testing#flaky(retries: 2)
+    test "named with its module" { expect(current_test().find<flaky>()!!.retries == 2); }
+    for(i : _int64 = 0; i < 2; i++)
+        @issue(who: "mara", number: 1)
+        test "in a loop without braces $i" { expect(current_test().annotations().size() == 1); }
+}
+
+@issue(8)
+tests "annotated.more" {
+    test "its parent is another group" { expect(current_group().parent()!!.find<issue>()!!.number == 7); }
+}
+
+@flaky
+test "a loose flaky test" { expect(true); }
 test "a loose test" { expect(1 + 1 == 2); }
 test "another loose test, with $$ in its name" { expect(true); }

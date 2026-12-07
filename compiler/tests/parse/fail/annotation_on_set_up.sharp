@@ -1,0 +1,15 @@
+// expect: E0123
+// says: an annotation goes on a class, a field of a class, a function, a parameter, an annotation, a test or a group of tests
+// says: not on a local variable or a statement
+//
+mod tests.fail;
+
+import ( std.testing )
+
+@flaky
+tests "a_group" {
+    @flaky
+    before_each { }
+    @flaky
+    test "runs" { }
+}

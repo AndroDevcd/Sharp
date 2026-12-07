@@ -32,6 +32,14 @@ import (
  *      \\  a backslash     \"  a double quote  \'  a single quote
  *
  * In a string, `$$` is one dollar sign (a single `$` starts an interpolation).
+ *
+ * A TEXT BLOCK - a string between backticks, which may run over lines - has
+ * none of those escapes: a backslash is a backslash and a `"` is a quote, so
+ * that text which is itself code needs nothing done to it. What it has:
+ *
+ *      \$  a dollar sign (and `$$`, as in every string)        \`  a backtick
+ *
+ * and its indentation is taken off (block_value, at the end of this file).
  */
 
 /** the character an escape letter stands for; -1 when `letter` is not an escape */
@@ -61,7 +69,8 @@ def check_literal(p: parse_state) : _int64 {
     } else if(kind == T_CHAR) {
         check_character(p);
     } else if(kind == T_STRING || kind == T_STRING_BEGIN || kind == T_STRING_MIDDLE || kind == T_STRING_END) {
-        check_escapes(p, text_from(p, p.position), text_to(p, p.position));
+        // (a text block has no escapes to get wrong: a backslash in it is a backslash)
+        if(block_indent_of(p.table, p.position) < 0) { check_escapes(p, text_from(p, p.position), text_to(p, p.position)); }
     }
     return 0;
 }
@@ -274,6 +283,8 @@ def string_value(p: parse_state, token: _int64) : string {
     from : _int64 = text_from(p, token);
     to : _int64 = text_to(p, token);
     if(to <= from) { return ""; }
+    indent : _int64 = block_indent_of(p.table, token);
+    if(indent >= 0) { return block_value(p, token, from, to, indent); }
 
     characters := new _int8[to - from];
     count : _int64 = 0;
@@ -291,4 +302,215 @@ def string_value(p: parse_state, token: _int64) : string {
     }
     if(count == 0) { return ""; }
     return new string(characters, 0, count);
+}
+
+/**
+ * The text one piece of a TEXT BLOCK stands for (source[from..to), a piece of
+ * the block whose lines share `indent` characters of indentation):
+ *
+ *      text := `
+ *          class point {
+ *              x : _int64 = 0;
+ *          }
+ *      `;                              "class point {\n    x : _int64 = 0;\n}"
+ *
+ * What Kotlin's trimIndent() gives, without the call:
+ *
+ *   - the first line is dropped when nothing but spaces follows the opening
+ *     backtick, and the last when nothing but spaces stands before the closing
+ *     one - with the line end beside it. So the text does not begin or end
+ *     with a line end unless a blank line is written for it;
+ *   - the indentation every line shares is taken off each line (a line of
+ *     spaces alone does not count for it, and keeps what it has beyond it);
+ *   - a line ends with one `\n`, also in a file whose lines end `\r\n`.
+ *
+ * The indentation is the block's as it is WRITTEN.
+ *
+ * A VALUE ALONE ON ITS LINE - a $name or ${ } with nothing but spaces in
+ * front of it on its line and the line's end after it - is put in line by
+ * line, each line of the value at the place the ${ } stands, and when the
+ * value is empty the whole line is left out:
+ *
+ *      `
+ *          class $name {
+ *              ${fields}               every field's line starts here; no fields, no line
+ *          }
+ *      `
+ *
+ * For that the piece in front gives up the spaces before the value, and the
+ * piece after it the line's end: both are put back, with the value's lines,
+ * when the program runs (std#text_block.lines; the compiler's
+ * expressions/literals/string_template.sharp asks block_hole_indent and
+ * block_hole_ends_line what to hand it). A value anywhere else on a line is
+ * put in as it is.
+ */
+def block_value(p: parse_state, token: _int64, from: _int64, to: _int64, indent: _int64) : string {
+    kind : _int64 = p.kinds[token];
+    source : _int8[] = p.source;
+    begin : _int64 = block_piece_begin(p, token, from, to);
+    end : _int64 = block_piece_end(p, token, begin, from, to);
+    if(end <= begin) { return ""; }
+
+    line_begins : _int64 = 0;           // 1: `begin` is where a line begins (its indentation is taken off)
+    if(kind == T_STRING || kind == T_STRING_BEGIN) { line_begins = 1; }
+
+    // the value in front of this piece stands alone on its line: the line's end is its own to put in
+    if(kind == T_STRING_MIDDLE || kind == T_STRING_END) {
+        before : _int64 = piece_before_hole(p, token);
+        if(before >= 0 && block_hole_indent(p, before) >= 0 && block_hole_ends_line(p, before) == 1) {
+            if(source[begin] == '\r') { begin++; }
+            begin++;
+            line_begins = 1;
+        }
+    }
+    // ... and so are the spaces in front of the value that follows this piece
+    if((kind == T_STRING_BEGIN || kind == T_STRING_MIDDLE) && block_hole_indent(p, token) >= 0) {
+        while(end > begin && source[end - 1] == ' ') { end--; }
+    }
+    if(end <= begin) { return ""; }
+
+    characters := new _int8[end - begin];
+    count : _int64 = 0;
+    i : _int64 = begin;
+    while(i < end) {
+        if(line_begins == 1) {
+            line_begins = 0;
+            taken : _int64 = 0;
+            while(taken < indent && i < end && (source[i] == ' ' || source[i] == '\t')) { i++; taken++; }
+            continue;
+        }
+        c : _int64 = source[i];
+        if(c == '\r' && i + 1 < end && source[i + 1] == '\n') {
+            i++;
+            continue;
+        }
+        if(c == '\n') {
+            line_begins = 1;
+        } else if(c == '\\' && i + 1 < end && (source[i + 1] == '$' || source[i + 1] == '`')) {
+            i++;
+            c = source[i];
+        } else if(c == '$' && i + 1 < end && source[i + 1] == '$') {
+            i++;
+        }
+        characters[count] = c;
+        count++;
+        i++;
+    }
+    if(count == 0) { return ""; }
+    return new string(characters, 0, count);
+}
+
+/** where the text of a block's piece begins once a blank first line is dropped (the piece that opens the block) */
+def block_piece_begin(p: parse_state, token: _int64, from: _int64, to: _int64) : _int64 {
+    kind : _int64 = p.kinds[token];
+    source : _int8[] = p.source;
+    if(kind == T_STRING || kind == T_STRING_BEGIN) {
+        blank : _int64 = from;
+        while(blank < to && (source[blank] == ' ' || source[blank] == '\t' || source[blank] == '\r')) { blank++; }
+        if(blank < to && source[blank] == '\n') { return blank + 1; }
+    }
+    return from;
+}
+
+/** one past where it ends once a blank last line is dropped with the line end before it (the piece that closes the block) */
+def block_piece_end(p: parse_state, token: _int64, begin: _int64, from: _int64, to: _int64) : _int64 {
+    kind : _int64 = p.kinds[token];
+    source : _int8[] = p.source;
+    if(kind == T_STRING || kind == T_STRING_END) {
+        blank : _int64 = to;
+        while(blank > begin && (source[blank - 1] == ' ' || source[blank - 1] == '\t')) { blank--; }
+        if(blank > begin && source[blank - 1] == '\n') {
+            end : _int64 = blank - 1;
+            if(end > begin && source[end - 1] == '\r') { end--; }
+            return end;
+        }
+        if(blank == begin && (kind == T_STRING_END || begin > from)) { return begin; }     // nothing but spaces before the backtick
+    }
+    return to;
+}
+
+/** the piece of text after the value that follows the piece `before` (a T_STRING_BEGIN or T_STRING_MIDDLE); -1: none */
+def piece_after_hole(p: parse_state, before: _int64) : _int64 {
+    at : _int64 = before + 1;
+    if(at >= p.count) { return 0 - 1; }
+    if(p.kinds[at] == T_IDENTIFIER) {
+        at++;
+    } else if(p.kinds[at] == P_INTERP_OPEN) {
+        open : _int64 = 0;
+        while(at < p.count) {
+            if(p.kinds[at] == P_INTERP_OPEN) { open++; }
+            else if(p.kinds[at] == P_INTERP_CLOSE) { open--; }
+            at++;
+            if(open == 0) { break; }
+        }
+    } else {
+        return 0 - 1;
+    }
+    if(at < p.count && (p.kinds[at] == T_STRING_MIDDLE || p.kinds[at] == T_STRING_END)) { return at; }
+    return 0 - 1;
+}
+
+/** the piece of text in front of the value that stands before the piece `after` (a T_STRING_MIDDLE or T_STRING_END); -1: none */
+def piece_before_hole(p: parse_state, after: _int64) : _int64 {
+    at : _int64 = after - 1;
+    if(at < 0) { return 0 - 1; }
+    if(p.kinds[at] == T_IDENTIFIER) {
+        at--;
+    } else if(p.kinds[at] == P_INTERP_CLOSE) {
+        open : _int64 = 0;
+        while(at >= 0) {
+            if(p.kinds[at] == P_INTERP_CLOSE) { open++; }
+            else if(p.kinds[at] == P_INTERP_OPEN) { open--; }
+            at--;
+            if(open == 0) { break; }
+        }
+    } else {
+        return 0 - 1;
+    }
+    if(at >= 0 && (p.kinds[at] == T_STRING_BEGIN || p.kinds[at] == T_STRING_MIDDLE)) { return at; }
+    return 0 - 1;
+}
+
+/**
+ * The value that follows the piece `before` of a TEXT BLOCK: does it stand
+ * alone on its line (the end of block_value's comment)? Then the number of
+ * spaces it stands at once the block's indentation is taken off; else -1.
+ */
+def block_hole_indent(p: parse_state, before: _int64) : _int64 {
+    indent : _int64 = block_indent_of(p.table, before);
+    if(indent < 0) { return 0 - 1; }
+    after : _int64 = piece_after_hole(p, before);
+    if(after < 0) { return 0 - 1; }
+    source : _int8[] = p.source;
+
+    // in front: a line's end, then spaces and nothing else
+    from : _int64 = text_from(p, before);
+    to : _int64 = text_to(p, before);
+    spaces : _int64 = 0;
+    while(to - spaces > from && source[to - spaces - 1] == ' ') { spaces++; }
+    if(to - spaces <= from || source[to - spaces - 1] != '\n') { return 0 - 1; }
+
+    // after: the line's end - or the end of the block
+    after_from : _int64 = text_from(p, after);
+    after_to : _int64 = text_to(p, after);
+    after_end : _int64 = block_piece_end(p, after, after_from, after_from, after_to);
+    if(after_end > after_from) {
+        if(source[after_from] != '\n' && !(source[after_from] == '\r' && after_from + 1 < after_end && source[after_from + 1] == '\n')) {
+            return 0 - 1;
+        }
+    } else if(p.kinds[after] != T_STRING_END) {
+        return 0 - 1;               // (another value right behind it: not alone)
+    }
+    if(spaces <= indent) { return 0; }
+    return spaces - indent;
+}
+
+/** ... and is the line's end after it part of the text (1), or was it the block's dropped last line (0)? */
+def block_hole_ends_line(p: parse_state, before: _int64) : _int64 {
+    after : _int64 = piece_after_hole(p, before);
+    if(after < 0) { return 0; }
+    after_from : _int64 = text_from(p, after);
+    after_end : _int64 = block_piece_end(p, after, after_from, after_from, text_to(p, after));
+    if(after_end > after_from) { return 1; }
+    return 0;
 }

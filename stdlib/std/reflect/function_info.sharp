@@ -8,6 +8,7 @@ import ( std.io )
  *      greet := shape.function("greet")!!;
  *      greet.name                          // "greet"
  *      greet.parameters                    // a type_info for each parameter
+ *      greet.parameter(0)                  // the first one, with its annotations (parameter_info.sharp)
  *      greet.result                        // the type_info of what it gives
  *      greet.is_static
  *
@@ -113,6 +114,12 @@ class function_info {
 
     /** take its annotation t off; false when it had none */
     def remove<t>() : bool { return annotation_lists.take<t>(annotation.on_function, id, 0); }
+
+    /** the parameter at a place, from 0 - its type and its annotations; null when the function has not that many */
+    def parameter(place: _int64) : parameter_info? {
+        if(place < 0 || place >= parameters.size()) { return null; }
+        return new parameter_info(self, place);
+    }
 
     /** the class the function is written in; null for a function of a module */
     def owner() : class_info? {

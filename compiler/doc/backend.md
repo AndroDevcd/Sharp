@@ -36,6 +36,36 @@ through rule by rule. What it does not say yet (the sources and `doc/CHANGELIST.
   `compiler/statements/scope_blocks.sharp`); `expect(a == b)` (`expressions/calls/expect_sides.sharp`).
 - `const`, and `private` / `protected` on functions, are errors (`E0714`, `E0700` - `E0702`), not the
   warnings `W1021` and `W1022`; `W1026`, `W1029` and `W1033` are retired too.
+- Code the compiler writes as source text goes through ONE way in, `backend/written/`:
+  `written_code.sharp` (what a generator is - `code_generator`: `name`, `needs_declarations`,
+  `has_work`, `write` - what a build hands it and takes back - `code_generation` - and
+  `written_unit`, the one place written text is parsed and marked `written_by_compiler`),
+  `written_text.sharp` (names and types as source that means the same in every file) and
+  `driver/written_code_driver.sharp` (the list of generators and when each writes: the ones that
+  need the syntax alone first, then - after the program is declared a first time - the ones that
+  need its declarations). `main.sharp` calls `write_generated_code` once, after parsing. The two
+  generators: the classes of `annotation` declarations (`backend/annotations/`, from the syntax)
+  and of `mock<t>()` / `subject<t>()` (`backend/stand_ins/`, from the declarations). A new one is
+  a class that implements `code_generator`, added to the driver's list. Its text is written with
+  text blocks (a string between backticks; a `${ }` alone on its line puts every line of its value
+  there - `joined_lines`), and a project build puts every written unit in `build/generated/` to be
+  read. `annotated/annotated_places.sharp` answers which declarations have an annotation - written
+  there, under an alias, or carried by another - from a program that is only declared
+  (`places_annotated_with`; the debug compiler prints it with `-annotated <module#name>`).
+  Written code is checked like typed code: nothing is allowed to it because the compiler wrote it.
+  THE PROGRAM'S OWN GENERATORS (`generators/library_generators.sharp`, the library's half
+  `stdlib/std/generate/generate.sharp`): a class written `base generator<t>` is found in the
+  declared program; for every class that has `t` (`places_annotated_with`) a description is
+  written as source - `std.generate#declared`, with a MIRROR class that carries the annotations so
+  that they are compiled and read back through `std.reflect` - around a `main` that calls each
+  generator's `write` and `finish` and saves what `generated_code` was handed. That program is
+  built by this compiler started again (`-nogenerators`, from the generator's module and the
+  modules it imports) and run; each piece of code it saved becomes a written unit, each
+  `code.error` an `E0718` at the class. Kept and not run again while the written program and the
+  files it is built from are unchanged (`build/generators` in a project).
+  Not through it, on
+  purpose: test declarations, the tests' entry function and the start-up code, which are typed
+  nodes or IR made at stages where there is no source text.
 - Mocks and subjects are written from the compiler's declarations (`backend/stand_ins/`); library
   bodies are checked on demand (`compiler/program/library_on_demand.sharp`, `-nolazylib`); the
   editor's files (`backend/ide/`). None of the three is in the map of the source below.
@@ -3603,6 +3633,8 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0714` | a `const` variable or field is assigned outside the place that gives it its value (0.5.16; it was W1021) |
 | `E0715` | an injected field or variable (`inject x : t;`) is assigned: its value is the component's (assignment_targets.sharp) |
 | `E0716` | `mock<t>()` of a class: a function written without a result type (`def f() := value;`) gives something no mock can answer with - a number that may be null, a function value (driver/stand_in_results.sharp) |
+| `E0718` | a generator of the program (`class x base std.generate#generator<t>`): what it says about a class with `code.error` (a warning with `code.warning`), or that the generators could not be built or run - with what that build printed (backend/written/generators/library_generators.sharp) |
+| `E0719` | `new x()` of a generator (a class that extends `std.generate#generator<t>`): it runs while the program is compiled, never in the program (expressions/calls/new_expression.sharp) |
 | `E0717` | `mock<t>()` / `subject<t>()`: the class for it cannot be written - t is no class or interface (a subject: no class, or no constructor to call), a function of t has type parameters or gives back a function value, or t is only known inside an instance of a generic function (backend/stand_ins/stand_ins.sharp, expressions/calls/stand_in_calls.sharp) |
 | `E0720` | `null` given to a non-nullable type [EF] |
 | `E0721` | a value that may be null given to a non-nullable type [EF] |
@@ -3660,7 +3692,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0985` | more values written than the annotation has [annotations] |
 | `E0986` | a value without a default is not written [annotations] |
 | `E0987` | a value of an annotation, or a default, that is not a constant [annotations] |
-| `E0988` | an `annotation` declaration: a word after `on` that is no place or is repeated, a value declared twice, a value whose type is not text, a plain number, `bool` or an enum [annotations] |
+| `E0988` | an `annotation` declaration: a word after `on` that is no place or is repeated, a value declared twice, a value whose type is not text, a plain number, `bool`, an enum or an array of one of those [annotations] |
 | `E0989` | an annotation in front of a variable of a module; a class written by hand below `std.reflect#annotation` or below an annotation [annotations] |
 | `E0990` | internal: the analysis met a node kind it has no rule for (8.C). Never expected; it means a stage is incomplete [EF, SF] |
 | `E0103` | (parser) the code nests deeper than the parser follows: more than 256 statements and expressions open inside one another (`PARSER_NESTING_LIMIT`, frontend/syntax/tree/parse_state.sharp; counted in `parse_statement` and `parse_expression`), or - with the VM's default stack - deeper than the stack holds (about 120 parentheses in the compiler the C++ compiler built, fewer in the compiler built by itself: doc/codegen.md 11.8). Reported at the token reached, the rest of the file is not read; when it was the stack, a note says how to start the compiler with more (`sharp -istack 1mb`) |
@@ -3715,7 +3747,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `W1044` | `x / 0` with a constant whole-number zero: the result is infinity or not a number; `1.0 / 0.0` (a decimal zero) is how infinity is written on purpose and is quiet (7.8.1) [LR] |
 | `W1045` | an assignment written as the whole condition of `if` / `while` / `for` / `do` (`if(x = 5)`); parentheses of its own silence it (7.12.1) [LR] |
 | `W1046` | a global `main` in the project's tests folder, in a build that keeps the folder (`-tests`, `-ide`): it is not called (a tests build starts at `test_run@entry`, 7.23), and is never an entry point; kind `main` [tests] |
-| `W1048` | `on class, field, function` in an `annotation` declaration: every place there is, the same as no `on` [annotations] |
+| `W1048` | `on class, field, function, param, test` in an `annotation` declaration: every place there is, the same as no `on` [annotations] |
 | `W1049` | a function with an annotation is not in the executable (nothing calls it), so its annotation is not either. Found after the layout: printed with code generation, not with the analysis, and not in the editor's files (`backend/finalizer/annotations_left_out.sharp`) [annotations] |
 | `W1050` | a use of a class, a field or a function marked `@deprecated` (`std#deprecated`); quiet inside what is deprecated itself (`backend/annotations/deprecation.sharp`) [annotations] |
 | `W1047` | test declarations in a file of the project outside its tests folder: they run, but belong there - once per file; files named on the command line have no tests folder and get none [tests] |

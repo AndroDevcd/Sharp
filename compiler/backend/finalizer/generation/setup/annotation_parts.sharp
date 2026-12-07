@@ -32,6 +32,12 @@ import (
  *                      class's fields as the executable lists them: the instance fields
  *                      (those of the classes above first), then the static ones
  *      a function      4, the function's address
+ *      a parameter     16, the address of its function (or constructor), and its place among
+ *                      the parameters as they are written
+ *
+ * What an annotation CARRIES (`@slow @flaky(2) annotation slow_network`) is
+ * put on the annotation's own class: 1, the class's address. std.reflect
+ * follows it from every declaration the annotation is on.
  *
  * This is written at code generation, not as source, because of what only
  * this stage knows: which declarations were kept, and their numbers. What is
@@ -48,6 +54,8 @@ def generate_platform_annotation_init(g: generator) {
             made := classes.at(i);
             if(made.is_module_globals == 1 || made.is_closure_record == 1) { continue; }
             put_annotations(g, put!!, annotations_of(prog, made.of, USE_ON_CLASS), USE_ON_CLASS, made.address, 0);
+            info : object? = made.of.annotation_info;
+            if(info != null) { put_annotations(g, put!!, (info as annotation_declaration).carried, USE_ON_CLASS, made.address, 0); }
 
             // its own fields: the instance fields after those of the classes above, then the static ones
             inherited : _int64 = 0;
@@ -68,8 +76,14 @@ def generate_platform_annotation_init(g: generator) {
             made := functions.at(i);
             if(made.made_from != MADE_FROM_BODY && made.made_from != MADE_NOTHING) { continue; }
             function := made.of;
-            if(function.kind != D_FUNCTION || function.is_lambda == 1) { continue; }
-            put_annotations(g, put!!, annotations_of(prog, function, USE_ON_FUNCTION), USE_ON_FUNCTION, made.address, 0);
+            if(function.is_lambda == 1) { continue; }
+            if(function.kind != D_FUNCTION && function.kind != D_CONSTRUCTOR) { continue; }
+            if(function.kind == D_FUNCTION) {
+                put_annotations(g, put!!, annotations_of(prog, function, USE_ON_FUNCTION), USE_ON_FUNCTION, made.address, 0);
+            }
+            for(j : _int64 = 0; j < function.parameters.size(); j++) {
+                put_annotations(g, put!!, annotations_of_parameter(prog, function, j), USE_ON_PARAM, made.address, j);
+            }
         }
     }
     g.b.emit(IR_RETURN);

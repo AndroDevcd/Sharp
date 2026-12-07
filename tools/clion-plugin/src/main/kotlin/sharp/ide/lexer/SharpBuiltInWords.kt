@@ -157,6 +157,8 @@ object SharpBuiltInWords {
      *                                                     nothing but white space stands before the `@`
      *                                                     or another annotation does (`base@type` in an
      *                                                     expression is not one)
+     *     def user(@path("id") id: _int64, @body b: t)    ... and in front of a parameter: after `(` or `,`
+     *     @slow @flaky(2) annotation slow_network on test what an annotation carries may stand on its line
      */
     private fun annotationWordAt(word: String, buffer: CharSequence, start: Int, end: Int, bufferEnd: Int): IElementType? {
         // ---- the name after `@`: walk back over `module.path#` to the `@`
@@ -166,7 +168,8 @@ object SharpBuiltInWords {
             var before = at - 1
             while (before >= 0 && (buffer[before] == ' ' || buffer[before] == '\t')) before--
             if (before < 0 || buffer[before] == '\n' || buffer[before] == '\r' || buffer[before] == ')' ||
-                buffer[before] == '{' || buffer[before] == '}' || buffer[before] == ';'
+                buffer[before] == '{' || buffer[before] == '}' || buffer[before] == ';' ||
+                buffer[before] == '(' || buffer[before] == ','
             ) return SharpTokenKinds.ANNOTATION_NAME
             // `@a @b`: the one before is an annotation without values
             var nameStart = before
@@ -183,10 +186,14 @@ object SharpBuiltInWords {
         var after = end
         while (after < bufferEnd && (buffer[after] == ' ' || buffer[after] == '\t')) after++
         val nameFollows = after < bufferEnd && after > end && (buffer[after] == '_' || buffer[after].isLetter())
-        if (word == "annotation") return if (first == start && nameFollows) SharpTokenKinds.CONTEXT_KEYWORD else null
+        // (in front of `annotation` on its line: nothing, or the annotations it carries - `@slow @flaky(2) annotation x`)
+        val front = buffer.subSequence(first, start).toString()
+        if (word == "annotation") return if ((first == start || front.startsWith("@")) && nameFollows) SharpTokenKinds.CONTEXT_KEYWORD else null
         // `on`: in a line that starts with `annotation <name>`, after the name or the `)` of the values
-        val line = buffer.subSequence(first, start).toString()
-        if (!line.startsWith("annotation ") || !nameFollows) return null
+        val declared = front.indexOf("annotation ")
+        if (declared < 0 || !nameFollows) return null
+        if (declared > 0 && !front.startsWith("@")) return null
+        val line = front.substring(declared)
         val trimmed = line.trimEnd()
         return if (trimmed.endsWith(")") || trimmed.matches(Regex("annotation\\s+[A-Za-z_][A-Za-z0-9_]*"))) SharpTokenKinds.CONTEXT_KEYWORD else null
     }

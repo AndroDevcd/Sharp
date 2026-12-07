@@ -5,7 +5,8 @@ import (
     frontend.syntax.tree,
     backend.types.declarations,
     backend.types.program,
-    backend.types.type_system
+    backend.types.type_system,
+    backend.written
 )
 
 /**
@@ -123,7 +124,7 @@ def subject_units_for(prog: sharp_program, declared: sharp_class, fills_written:
     for(c : _int64 = 0; c < levels.size(); c++) {
         level := levels.at(c);
         owner : sharp_class = level.written;
-        fill := new string_builder("");
+        fills := new list<string>();
         for(f : _int64 = 0; f < level.fields.size(); f++) {
             field := level.fields.at(f);
             if(field.inject_node < 0 || field.has(FLAG_STATIC)) { continue; }
@@ -134,59 +135,63 @@ def subject_units_for(prog: sharp_program, declared: sharp_class, fills_written:
             wants.fields.add("`" + owner.name + "." + field.name + "` injects a `" + field.value_type!!.to_text() + "`");
 
             key : string = "\"" + owner.full_name() + "." + field.name + "\"";
-            puts.add(".put(" + key + ", " + mock_made_for(prog, field, named!!) + ");\n");
-            fill.append("    static def fill_" + field.name + "(owner: object) : object? {\n");
-            fill.append("        return " + TESTING + "subject_parts.take(" + key + ", owner);\n");
-            fill.append("    }\n");
+            puts.add(`.put($key, ${mock_made_for(prog, field, named!!)});`);
+            fills.add(`
+                static def fill_${field.name}(owner: object) : object? {
+                    return ${TESTING}subject_parts.take($key, owner);
+                }
+            `);
         }
-        if(fill.size() == 0 || is_class_among(fills_written, owner) == 1) { continue; }
+        if(fills.size() == 0 || is_class_among(fills_written, owner) == 1) { continue; }
         fills_written.add(owner);
 
-        text := new string_builder("");
-        text.append(module_line(owner.module));
-        text.append("/** written by the compiler for the injected fields of `" + owner.name
-                    + "`, a class made with subject<...>() (compiler backend/stand_ins/subject_writer.sharp) */\n");
-        text.append("stable class " + fill_class_name(owner) + " {\n");
-        text.append(fill.build());
-        text.append("}\n");
-        made.add(written_unit("the injected fields of " + owner.name + " for subject<" + declared.written.name + "> written for "
-                              + owner.unit.file, text.build()));
+        made.add(written_unit("the injected fields of " + owner.name + " for subject<" + declared.written.name + ">",
+                              owner.unit.file, module_line(owner.module) + `
+            /** written by the compiler for the injected fields of \`${owner.name}\`, a class made with subject<...>() (compiler backend/stand_ins/subject_writer.sharp) */
+            stable class ${fill_class_name(owner)} {
+                ${joined_lines(fills)}
+            }
+
+        `));
     }
 
     // the maker: one function for each constructor code outside can call
     itself : string = class_as_written(declared);
-    text := new string_builder("");
-    text.append(module_line(declared.module));
-    text.append("/** written by the compiler for subject<" + declared.written.name + ">() (compiler backend/stand_ins/subject_writer.sharp) */\n");
-    text.append("stable class " + subject_class_name(declared) + type_parameters_declared(declared) + " {\n");
-    written : _int64 = 0;
+    makers := new list<string>();
     for(k : _int64 = 0; k < declared.constructors.size(); k++) {
         constructor := declared.constructors.at(k);
         if(constructor.kind != D_CONSTRUCTOR || constructor.has(FLAG_PRIVATE) || constructor.has(FLAG_PROTECTED)) { continue; }
-        written++;
         // (the two locals have names no parameter of this constructor has)
         parts : string = name_no_parameter_has(constructor, "sharp_subject_parts");
         subject : string = name_no_parameter_has(constructor, "sharp_subject_made");
-        text.append("    static def subject_made(" + parameters_source(constructor) + ") : " + itself + " {\n");
-        text.append("        " + parts + " := " + TESTING + "subject_parts.begin();\n");
-        for(p : _int64 = 0; p < puts.size(); p++) {
-            text.append("        " + parts + puts.at(p));
-        }
-        text.append("        " + subject + " : " + itself + "? = null;\n");
-        text.append("        try {\n");
-        text.append("            " + subject + " = new " + itself + "(" + parameters_handed_on(constructor) + ");\n");
-        text.append("        } finally {\n");
-        text.append("            " + TESTING + "subject_parts.end(" + parts + ");\n");
-        text.append("        }\n");
-        text.append("        " + parts + ".belongs_to(" + subject + "!!);\n");
-        text.append("        return " + subject + "!!;\n");
-        text.append("    }\n");
+        put_lines := new list<string>();
+        for(p : _int64 = 0; p < puts.size(); p++) { put_lines.add(parts + puts.at(p)); }
+        makers.add(`
+            static def subject_made(${parameters_source(constructor)}) : $itself {
+                $parts := ${TESTING}subject_parts.begin();
+                ${joined_lines(put_lines)}
+                $subject : $itself? = null;
+                try {
+                    $subject = new $itself(${parameters_handed_on(constructor)});
+                } finally {
+                    ${TESTING}subject_parts.end($parts);
+                }
+                $parts.belongs_to($subject!!);
+                return $subject!!;
+            }
+        `);
     }
-    text.append("}\n");
-    if(written == 0) {
+    if(makers.size() == 0) {
         problem.why = "`" + declared.written.name + "` has no constructor that code outside the class can call";
         return null;
     }
-    made.add(written_unit("subject<" + declared.written.name + "> written for " + declared.unit.file, text.build()));
+    what : string = declared.written.name;
+    made.add(written_unit("subject<" + what + ">", declared.unit.file, module_line(declared.module) + `
+        /** written by the compiler for subject<$what>() (compiler backend/stand_ins/subject_writer.sharp) */
+        stable class ${subject_class_name(declared)}${type_parameters_declared(declared)} {
+            ${joined_lines(makers)}
+        }
+
+    `));
     return made;
 }

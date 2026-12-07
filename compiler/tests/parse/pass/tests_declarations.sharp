@@ -106,4 +106,20 @@ def uses() {
     extern := 1;
 }
 
+// ---- annotations in front of a test ------------------------------------------
+
+@flaky
+test "a loose test with an annotation" { }
+
+@flaky(2) @issue(number: 1)
+tests "annotated" {
+    @flaky
+    tests "inner" { }
+    @flaky(3) @issue(number: 4)
+    test "in a group" { }
+    for(i := 0; i < 2; i++) {
+        @flaky test "in a loop $i" { }
+    }
+}
+
 obfuscate -keep { "tests", "test" }

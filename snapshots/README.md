@@ -16,10 +16,14 @@ What they are for:
   releases that is a snapshot from this folder. `build-scripts/README.md` ("The chain") explains.
 - **Looking back.** When something broke between two releases, the snapshots say in which step.
 
-How they get here:
+**A snapshot is never partial.** It holds the Windows VM and the Linux VM, so that the pin is
+known to build and run the sources on both. `build.py snapshot` therefore runs from the Windows PC
+(it builds the Linux half inside WSL) and refuses on Linux alone, before it changes anything.
+
+How they get here (from a Windows terminal):
 
 ```
-python3 build-scripts/build.py snapshot 0.7.1      # -> snapshots/sharp-snapshot-0.7.1.zip, and the pin moves to it
+python build-scripts\build.py snapshot 0.7.1       # -> snapshots/sharp-snapshot-0.7.1.zip, and the pin moves to it
 python3 build-scripts/build.py toolchains          # every release and snapshot unpacked into build/toolchains/
 ```
 

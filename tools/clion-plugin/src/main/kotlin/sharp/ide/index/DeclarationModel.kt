@@ -167,6 +167,8 @@ class ClassInfo(
             if (annotationPlaces and ON_CLASS != 0) places.add("class")
             if (annotationPlaces and ON_FIELD != 0) places.add("field")
             if (annotationPlaces and ON_FUNCTION != 0) places.add("function")
+            if (annotationPlaces and ON_PARAM != 0) places.add("param")
+            if (annotationPlaces and ON_TEST != 0) places.add("test")
             sb.append(" on ").append(places.joinToString(", "))
         }
         return sb.toString()
@@ -180,6 +182,8 @@ class ClassInfo(
 const val ON_CLASS = 1
 const val ON_FIELD = 2
 const val ON_FUNCTION = 4
+const val ON_TEST = 8
+const val ON_PARAM = 16
 
 /**
  * One `single { }` or `factory { }` of a component (doc/ide.md 4.6): what `get<t>()` and `inject` are

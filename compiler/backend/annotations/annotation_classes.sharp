@@ -4,7 +4,8 @@ import (
     std.io,
     frontend.lexer,
     frontend.syntax.tree,
-    frontend.syntax.parser
+    frontend.syntax.parser,
+    backend.written
 )
 
 /**
@@ -21,13 +22,26 @@ import (
  *              self->name = name;
  *              self->optional = optional;
  *          }
+ *          override def same_as(other : std.reflect#annotation) : bool {
+ *              if(!(other is json)) { return false; }
+ *              if(!(self->name == (other as json).name)) { return false; }
+ *              if(!(self->optional == (other as json).optional)) { return false; }
+ *              return true;
+ *          }
  *      }
+ *
+ * `same_as`: two of one annotation that say the same thing are one (the same
+ * annotation reached twice - written twice, or carried by two others - is
+ * fine when the values are the same; std.reflect asks this when one is put on
+ * while the program runs). A value that is an array is compared item by item.
  *
  * An annotation is an object: `@json("n")` in front of a field makes one when
  * the program starts, `new json("n", false)` makes one by hand, and reading it
  * back (`field.get<json>()`) gives the object with its values as fields. So
  * the declaration needs a class, and the compiler writes that class out as
- * Sharp text - the way it writes the classes of `mock<t>()`
+ * Sharp text - through the one way in for code the compiler writes
+ * (backend/written/written_code.sharp; this is one of its generators,
+ * annotation_class_generator below), as it writes the classes of `mock<t>()`
  * (backend/stand_ins) - one unit per source file that declares annotations,
  * in the same module and with the same imports (the type of a value may be an
  * enum the file imports).
@@ -43,13 +57,18 @@ import (
  * `new json(...)` takes every value) and the names of the values.
  *
  * `-> base(2)`: where the annotation may go, as std.reflect#annotation keeps
- * it - 1 a class, 2 a field, 4 a function, added up; 0 when the declaration
- * has no `on` (everywhere).
+ * it - 1 a class, 2 a field, 4 a function, 8 a test, 16 a parameter, added up; 0 when
+ * the declaration has no `on` (everywhere).
+ *
+ * A value may be an array (`names: string[]`, written `@tags({"slow", "net"})`):
+ * the class holds it as the array it is.
  */
 const ANNOTATION_ON_CLASS    : _int64 = 1;
 const ANNOTATION_ON_FIELD    : _int64 = 2;
 const ANNOTATION_ON_FUNCTION : _int64 = 4;
-const ANNOTATION_ON_ALL      : _int64 = 7;
+const ANNOTATION_ON_TEST     : _int64 = 8;
+const ANNOTATION_ON_PARAM    : _int64 = 16;
+const ANNOTATION_ON_ALL      : _int64 = 31;
 
 /** the class every annotation extends, as the written text names it */
 const ANNOTATION_BASE : string = "std.reflect#annotation";
@@ -69,12 +88,7 @@ def write_annotation_classes(units: list<source_unit>) : list<source_unit> {
         text := annotation_classes_text(unit);
         if(text == "") { continue; }
 
-        made := new source_unit("annotations written for " + unit.file);
-        made.text = text;
-        characters : _int8[]? = text.data;
-        if(characters == null) { characters = new _int8[0]; }
-        made.parsed = parse_source(made.file, characters!!);
-        made.written_by_compiler = 1;
+        made := written_unit("annotations", unit.file, text);
         made.annotations_of = unit;
         written.add(made);
     }
@@ -85,32 +99,33 @@ def write_annotation_classes(units: list<source_unit>) : list<source_unit> {
 def annotation_classes_text(unit: source_unit) : string {
     p : parse_state = unit.parsed!!;
     tree : syntax_tree = p.tree;
-    text := new string_builder("");
     classes : _int64 = 0;
 
     // `mod` and the imports first, as the file has them; then one class per declaration
-    for(pass : _int64 = 0; pass < 2; pass++) {
-        for(node : _int64 = tree.first_child!![0]; node >= 0; node = tree.next_sibling!![node]) {
-            kind : _int64 = tree.kinds!![node];
-            if(pass == 0 && kind == N_MODULE) {
-                text.append(text_until(p, tree.tokens!![node], P_SEMICOLON) + "\n");
-            } else if(pass == 0 && kind == N_IMPORT) {
-                text.append(text_until(p, tree.tokens!![node], P_RPAREN) + "\n");
-            } else if(pass == 1 && kind == N_ANNOTATION_DECL) {
-                write_annotation_class(p, node, text);
-                classes++;
-            }
-        }
+    text := new string_builder(module_and_imports_as_written(unit));
+    for(node : _int64 = tree.first_child!![0]; node >= 0; node = tree.next_sibling!![node]) {
+        if(tree.kinds!![node] != N_ANNOTATION_DECL) { continue; }
+        write_annotation_class(p, node, text);
+        classes++;
     }
     if(classes == 0) { return ""; }
     return text.build();
 }
 
-/** the source from token `from` up to and with the first token of `closing` kind */
-def text_until(p: parse_state, from: _int64, closing: _int64) : string {
-    last : _int64 = from;
-    while(last < p.count - 1 && p.kinds[last] != closing) { last++; }
-    return new string(p.source, p.start_of(from), p.end_of(last));
+/** the classes of `annotation` declarations as a generator of the compiler (backend/written/written_code.sharp) */
+class annotation_class_generator : code_generator {
+    override def name() : string { return "the classes of `annotation` declarations"; }
+
+    /** the syntax tree says everything the class needs: it is written right after parsing */
+    override def needs_declarations() : _int64 { return 0; }
+
+    /** (a file that declares none is not walked: write_annotation_classes looks for the word first) */
+    override def has_work(build: code_generation) : _int64 { return 1; }
+
+    override def write(build: code_generation) {
+        units := write_annotation_classes(build.units);
+        for(i : _int64 = 0; i < units.size(); i++) { build.add(units.at(i)); }
+    }
 }
 
 /** the class of one declaration */
@@ -118,10 +133,11 @@ def write_annotation_class(p: parse_state, declaration: _int64, text: string_bui
     tree : syntax_tree = p.tree;
     name : string = token_text(p.source, p.table, tree.tokens!![declaration]);
 
-    fields := new string_builder("");
-    parameters := new string_builder("");
-    stores := new string_builder("");
-    count : _int64 = 0;
+    fields := new list<string>();               // const name : string;
+    parameters := new string_builder("");       // name : string, optional : bool
+    stores := new string_builder("");           //  self->name = name; self->optional = optional;
+    same := new list<string>();                 // if(!(self->name == (other as json).name)) { return false; }
+    that : string = "(other as " + name + ")";
     names : string = "|";
     list : _int64 = tree.child_of_kind(declaration, N_PARAMETERS);
     if(list >= 0) {
@@ -133,20 +149,35 @@ def write_annotation_class(p: parse_state, declaration: _int64, text: string_bui
             if(names.find("|" + value + "|")) { continue; }
             names = names + value + "|";
             written_type : string = annotation_type_text(p, tree.tokens!![type]);
-            fields.append("    const " + value + " : " + written_type + ";\n");
-            if(count > 0) { parameters.append(", "); }
-            count++;
-            parameters.append(value + " : " + written_type);
-            stores.append(" self->" + value + " = " + value + ";");
+
+            if(fields.size() > 0) { parameters.append(", "); }
+            fields.add(`const $value : $written_type;`);
+            parameters.append(`$value : $written_type`);
+            stores.append(" " + `self->$value = $value;`);
+            if(written_type.ends_with("]")) {
+                // an array: as many items, and each the same
+                same.add(`if(sizeof(self->$value) != sizeof($that.$value)) { return false; }`);
+                same.add(`for(at_ : _int64 = 0; at_ < sizeof(self->$value); at_++) { if(!(self->$value[at_] == $that.$value[at_])) { return false; } }`);
+            } else {
+                same.add(`if(!(self->$value == $that.$value)) { return false; }`);
+            }
         }
     }
 
-    text.append("/** written by the compiler for `annotation " + name + "` (compiler backend/annotations/annotation_classes.sharp) */\n");
-    text.append("class " + name + " base " + ANNOTATION_BASE + " {\n");
-    text.append(fields.build());
-    text.append("    public " + name + "(" + parameters.build() + ") -> base(" + annotation_places_of(p, declaration) + ") {"
-                + stores.build() + " }\n");
-    text.append("}\n");
+    places : _int64 = annotation_places_of(p, declaration);
+    text.append(`
+        /** written by the compiler for \`annotation $name\` (compiler backend/annotations/annotation_classes.sharp) */
+        class $name base $ANNOTATION_BASE {
+            ${joined_lines(fields)}
+            public $name(${parameters.build()}) -> base($places) {${stores.build()} }
+            override def same_as(other : $ANNOTATION_BASE) : bool {
+                if(!(other is $name)) { return false; }
+                ${joined_lines(same)}
+                return true;
+            }
+        }
+
+    `);
 }
 
 /**
@@ -188,5 +219,7 @@ def annotation_place_named(word: string) : _int64 {
     if(word == "class") { return ANNOTATION_ON_CLASS; }
     if(word == "field") { return ANNOTATION_ON_FIELD; }
     if(word == "function") { return ANNOTATION_ON_FUNCTION; }
+    if(word == "test") { return ANNOTATION_ON_TEST; }
+    if(word == "param") { return ANNOTATION_ON_PARAM; }
     return 0;
 }

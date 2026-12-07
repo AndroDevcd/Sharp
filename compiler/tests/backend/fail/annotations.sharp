@@ -11,7 +11,7 @@ annotation route(path: string, method: string = "GET") on function
 
 annotation wrong_place on feild                             // E0988: no place (did you mean `field`)
 annotation twice_placed on class, class                     // E0988: listed twice
-annotation everywhere on class, field, function             // W1048: says nothing
+annotation everywhere on class, field, function, test, param    // W1048: says nothing
 annotation same_value(a: string, a: string)                 // E0988: declared twice
 annotation holds_object(p: point)                           // E0988: not a type an annotation holds
 annotation worked_out(n: _int64 = sizeof(new _int8[3]))     // E0987: the default is not a constant
@@ -32,7 +32,7 @@ class user {
     @table("t")                                             // E0981: does not go on a field
     b : _int64 = 0;
 
-    @ignore @ignore                                         // E0982: twice
+    @json("one") @json("other")                             // E0982: twice, with other values
     c : _int64 = 0;
 
     @json("n", optional: true)                              // E0983: by position and by name

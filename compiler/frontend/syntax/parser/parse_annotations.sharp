@@ -18,7 +18,7 @@ import (
  *          @json(optional: true) @ignore   nick : string = "";         a field of a class or a function
  *      }
  *      @std.net#route("/users", "POST")
- *      def create() { }
+ *      def create(@body text: string) { }                              ... or a parameter of a function
  *
  * An annotation is a name with a few constant values, put on a declaration.
  * It does nothing by itself: the program reads it back through std.reflect
@@ -30,11 +30,26 @@ import (
  * Everywhere else they stay free as names. `@` in front of a declaration is
  * new; inside an expression `base@type` keeps its meaning.
  *
+ * A `test "..." { }` and a group `tests "..." { }` take them too (`@flaky
+ * test "..." { }`; an annotation declared `on test`, or with no `on`):
+ * std.testing hands them to the running test (current_test()) and to the
+ * group (current_group()). They hang LAST under the test or the group, after
+ * its name and its body, which keep their places.
+ *
+ * An `annotation` declaration takes them as well: what stands in front of it
+ * is what the annotation CARRIES - wherever it is put, they are there too:
+ *
+ *      @slow @flaky(2)
+ *      annotation slow_network on test
+ *
+ * (They hang last under the declaration.)
+ *
  * The parser reads the shape and nothing more. What the names mean, which
  * values may be left out and where an annotation may go is checked with the
  * declarations (backend/compiler/annotations/annotation_uses.sharp):
  *
- *      E0123   an annotation in front of something that takes none (a local variable, an import ...)
+ *      E0123   an annotation in front of something that takes none (a local variable, an import,
+ *              a `before_each` block, the `...` of a C function ...)
  *      E0124   `annotation` declared inside a class or a function
  *      E0125   modifiers in front of `annotation`
  */
@@ -49,7 +64,8 @@ def annotation_declaration_follows(p: parse_state) : _int64 {
 /**
  * annotation name [ ( name: type [= value], ... ) ] [ on place, place ]
  *
- * The node's token is the NAME. Children: [N_PARAMETERS] [N_ANNOTATION_PLACES].
+ * The node's token is the NAME. Children: [N_PARAMETERS] [N_ANNOTATION_PLACES]
+ * [N_ANNOTATIONS: what it carries].
  * A parameter is an N_PARAMETER as a function has, with an N_INITIALIZER
  * after its type when it has a default.
  */
@@ -90,7 +106,7 @@ def parse_annotation_declaration(p: parse_state, parent: _int64) : _int64 {
     return declaration;
 }
 
-/** `class`, or a word (`field`, `function`; a wrong word is reported with the declarations) */
+/** `class`, or a word (`field`, `function`, `param`, `test`; a wrong word is reported with the declarations) */
 def is_annotation_place(kind: _int64) : _int64 {
     if(kind == T_IDENTIFIER || kind == K_CLASS) { return 1; }
     return 0;
@@ -138,13 +154,14 @@ def parse_annotations(p: parse_state) : _int64 {
 /** can annotations be hung on this kind of declaration? (which of them may, is checked with the declarations) */
 def takes_annotations(kind: _int64) : _int64 {
     if(kind == N_CLASS || kind == N_INTERFACE || kind == N_ENUM || kind == N_FUNCTION || kind == N_VARIABLE) { return 1; }
+    if(kind == N_TEST || kind == N_TESTS || kind == N_ANNOTATION_DECL) { return 1; }
     return 0;
 }
 
 /** E0123: the annotations stand in front of something that takes none */
 def report_misplaced_annotations(p: parse_state, annotations: _int64, what: string) {
     first : _int64 = p.tree.tokens!![p.tree.first_child!![annotations]];
-    p.report_at(first, "E0123", "an annotation goes on a class, a field of a class or a function" + what,
+    p.report_at(first, "E0123", "an annotation goes on a class, a field of a class, a function, a parameter, an annotation, a test or a group of tests" + what,
                 p.start_of(first), p.end_of(first + 1))
      .with_label("nothing here can carry it");
     p.recovering = 0;

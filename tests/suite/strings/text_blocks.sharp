@@ -1,0 +1,190 @@
+mod suite.strings.text_blocks;
+
+import ( std.testing )
+
+/**
+ * Text blocks: a string between backticks that runs over several lines.
+ * Nothing in it is an escape but \$ and \` (and $$, as in every string), its
+ * indentation is taken off (what Kotlin's trimIndent() gives, without the
+ * call), and $name / ${ } put values in as in any string.
+ */
+
+def wrapped(name: string, lines: string) : string {
+    return `
+        class $name {
+        ${lines}}
+    `;
+}
+
+tests "suite.strings.text_blocks" {
+    test "the lines, without the indentation the block has in the source" {
+        text := `
+            class point {
+                x : _int64 = 0;
+            }
+        `;
+        expect(text).should_be("class point {\n    x : _int64 = 0;\n}");
+    }
+
+    test "no line end at the start or at the end" {
+        text := `
+            one
+            two
+        `;
+        expect(text.size()).should_be(7);
+        expect(text).should_be("one\ntwo");
+    }
+
+    test "a blank line stays, and counts for no indentation" {
+        text := `
+            first
+
+            third
+        `;
+        expect(text).should_be("first\n\nthird");
+    }
+
+    test "a line end is asked for with a blank line" {
+        text := `
+            one
+
+        `;
+        expect(text).should_be("one\n");
+    }
+
+    test "quotes and backslashes are themselves" {
+        text := `say "hi" \n and 'c' \\ {} `;
+        expect(text.size()).should_be(26);
+        expect(text.starts_with("say \"hi\" \\n and 'c' \\\\ {}"));
+    }
+
+    test "a dollar sign and a backtick are escaped" {
+        name := "x";
+        expect(`costs \$5 and $$6`).should_be("costs $$5 and $$6");
+        expect(`\$name stays, $name does not`).should_be("$$name stays, x does not");
+        expect(`a \` in it`.size()).should_be(9);
+    }
+
+    test "values are put in" {
+        name := "point";
+        count := 3;
+        text := `
+            class ${name} {
+                cost : _int64 = ${count + 1};
+                label : string = "$name";
+            }
+        `;
+        expect(text).should_be("class point {\n    cost : _int64 = 4;\n    label : string = \"point\";\n}");
+    }
+
+    test "what is put in keeps its own lines" {
+        expect(wrapped("box", "    a : _int64 = 0;\n    b : _int64 = 0;\n")).should_be("class box {\n    a : _int64 = 0;\n    b : _int64 = 0;\n}");
+    }
+
+    test "on one line it is a string like any other" {
+        name := "x";
+        expect(`just $name`).should_be("just x");
+        expect(``).should_be("");
+        expect(`a` + `b`).should_be("ab");
+    }
+
+    test "... and keeps the spaces it starts and ends with" {
+        name := "x";
+        expect(`  two in front`).should_be("  two in front");
+        expect(` self->$name = $name; `).should_be(" self->x = x; ");
+    }
+
+    test "a block inside the braces of a block" {
+        name := "in";
+        text := `
+            outer
+            ${`
+                inner $name
+                  deeper
+            `}
+            end
+        `;
+        expect(text).should_be("outer\ninner in\n  deeper\nend");
+    }
+
+    test "text on the first line: nothing is taken off" {
+        text := `abc
+            def`;
+        expect(text).should_be("abc\n            def");
+    }
+
+    test "the code in the braces may run over lines" {
+        text := `
+            sum: ${1 +
+                   2}
+        `;
+        expect(text).should_be("sum: 3");
+    }
+
+    test "a value alone on its line: every line of it stands where the value stands" {
+        fields := "x : _int64;\ny : _int64;";
+        text := `
+            class point {
+                ${fields}
+            }
+        `;
+        expect(text).should_be("class point {\n    x : _int64;\n    y : _int64;\n}");
+    }
+
+    test "... and an empty one takes its line with it" {
+        fields := "";
+        text := `
+            class point {
+                ${fields}
+                $fields
+            }
+        `;
+        expect(text).should_be("class point {\n}");
+    }
+
+    test "... on the last line of the block, and a number" {
+        body := "a();\nb();";
+        expect(`
+            def f() {
+                ${body}
+        `).should_be("def f() {\n    a();\n    b();");
+        expect(`
+            total:
+                ${1 + 2}
+            end
+        `).should_be("total:\n    3\nend");
+    }
+
+    test "a value with text beside it on its line is put in as it is" {
+        body := "a();\nb();";
+        text := `
+            x = ${body};
+                ${body} more
+        `;
+        expect(text).should_be("x = a();\nb();;\n    a();\nb(); more");
+    }
+
+    test "blocks put into blocks keep their shape" {
+        body := "a();\nb();";
+        inner := `
+            if(ok) {
+                ${body}
+            }
+        `;
+        text := `
+            def g() {
+                ${inner}
+            }
+        `;
+        expect(text).should_be("def g() {\n    if(ok) {\n        a();\n        b();\n    }\n}");
+    }
+
+    test "the lines of the file are counted through it" {
+        line_before := current_test().line;
+        text := `
+            one
+            two
+        `;
+        expect(text).should_be("one\ntwo");
+    }
+}

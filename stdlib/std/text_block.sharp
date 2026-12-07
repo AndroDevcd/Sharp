@@ -1,0 +1,55 @@
+mod std;
+
+/**
+ * TEXT BLOCKS - a string between backticks, over as many lines as it takes
+ *
+ *      text := `
+ *          class $name {
+ *              ${fields}
+ *          }
+ *      `;
+ *
+ * The compiler reads the block: its lines without the indentation it has in
+ * the source, nothing an escape but \$ and \`. One thing is left for when the
+ * program runs. A value that stands ALONE ON ITS LINE, as `${fields}` does,
+ * is put in line by line - every line of it at the place the `${ }` stands -
+ * and when it is empty its whole line is left out:
+ *
+ *      fields = "x : _int64;\ny : _int64;"         class point {
+ *                                                      x : _int64;
+ *                                                      y : _int64;
+ *                                                  }
+ *
+ *      fields = ""                                 class point {
+ *                                                  }
+ *
+ * `lines` is what does that; the compiler calls it for such a value, and a
+ * program has no reason to. A value anywhere else on a line is put in as it
+ * is.
+ */
+class text_block {
+    /**
+     * `value` for a line of its own: `spaces` spaces in front of each of its
+     * lines, and the line's end behind the last one when `ends_line` is 1. An
+     * empty value gives nothing at all - no spaces, no line's end.
+     *
+     * A value that ends with a line's end keeps it, with no spaces after it.
+     */
+    static def lines(value: string, spaces: _int64, ends_line: _int64) : string {
+        size : _int64 = value.size();
+        if(size == 0) { return ""; }
+        if(spaces == 0 && ends_line == 0) { return value; }
+
+        made := new string_builder();
+        for(k : _int64 = 0; k < spaces; k++) { made.append_char(' '); }
+        for(i : _int64 = 0; i < size; i++) {
+            c : _int64 = value.at(i).value;
+            made.append_char(c);
+            if(c == '\n' && i + 1 < size) {
+                for(k : _int64 = 0; k < spaces; k++) { made.append_char(' '); }
+            }
+        }
+        if(ends_line == 1) { made.append_char('\n'); }
+        return made.to_string()!!;
+    }
+}

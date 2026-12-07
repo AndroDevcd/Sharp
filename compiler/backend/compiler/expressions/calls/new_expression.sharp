@@ -70,6 +70,20 @@ def construct(context: analysis_context, type: resolved_type, arguments: list<ca
     if(!can_be_made(context, type, name_node)) { return failed_call(context, node, null, arguments); }
 
     made : sharp_class = type.class_of!!;
+    // `new json_generator()`: a generator (a class that extends std.generate#generator<t>) is made and
+    // run by the COMPILER, while the program is compiled. The program itself never makes one.
+    if(context.prog.runs_generators == 1 && made.written.base_type != null && context.unit.written_by_compiler == 0) {
+        above : sharp_class? = made.written.base_type!!.class_or_null();
+        if(above != null && above!!.written.full_name() == "std.generate#generator") {
+            d := problem_over(context, "E0719", "`" + made.written.name + "` is a generator: it runs while the program is compiled, not in the program", name_node);
+            d.with_label("made here, when the program runs");
+            d.with_note("the compiler makes every class that extends `std.generate#generator<t>` itself, runs it over the classes that "
+                        + "have the annotation `t`, and compiles what it writes; the generator is not part of the executable");
+            d.with_help("remove this: what the generator writes is already in the program (a project build shows it in build/generated)");
+            report(context, d);
+            return failed_call(context, node, null, arguments);
+        }
+    }
     ensure_members(context.prog, made);
     result := resolve_overload(context, made.constructors, arguments, null, null);
     if(result.best == null) {

@@ -154,8 +154,9 @@ def pack_snapshot():
     for extra in ("linux/sdb", "windows/sdb.exe", "linux/sharpgui.so", "windows/sharpgui.dll"):
         (folder / extra).unlink(missing_ok=True)
     if not (folder / "windows" / "sharp.exe").exists():
-        shutil.rmtree(folder / "windows")
-        say("NOTE: no Windows VM in this snapshot (it was made on Linux alone)")
+        fail("NO SNAPSHOT WAS PACKED: %s has no Windows VM (windows/sharp.exe)." % folder,
+             "A snapshot holds both VMs. Run  python build-scripts\\build.py snapshot <version>  from the Windows PC.",
+             "The pin was not moved.")
     target.parent.mkdir(parents=True, exist_ok=True)
     _zip(folder.parent, folder.name, target)
     chain.write_pin("snapshot", version)

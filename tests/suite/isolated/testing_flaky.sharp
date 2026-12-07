@@ -1,0 +1,92 @@
+mod suite.isolated.testing_flaky;
+
+import ( std.testing, std.reflect )
+
+/**
+ * Flaky tests that fail ON PURPOSE, so that what a run says about them can
+ * be read: a tests build of its own beside the suite (`isolated_testing_flaky`),
+ * started and read by suite.library.testing.flaky. In the suite itself a
+ * failure cannot be made to order.
+ *
+ * Every before_each prints "said: before <test>", so the tries can be counted.
+ */
+annotation issue(number: _int64) on test
+
+third_time : _int64 = 0;
+never : _int64 = 0;
+
+tests "flaky_child" {
+    before_each { println("said: before " + current_test().name); }
+
+    test "an ordinary test" {
+        expect(1).should_be(1);
+    }
+
+    @flaky
+    test "the server answers" {
+        expect(1).should_be(1);
+    }
+
+    @flaky
+    test "the clock agrees" {
+        expect(1).should_be(2);
+    }
+
+    @flaky
+    test "the download completes" {
+        throw new illegal_state_exception("the network is down");
+    }
+
+    @flaky(3)
+    test "passes the third time" {
+        third_time = third_time + 1;
+        expect(third_time).should_be(3);
+    }
+
+    @flaky(retries: 2)
+    test "never passes" {
+        never = never + 1;
+        expect(never).should_be(0);
+    }
+
+    @flaky @issue(7)
+    test "left out today" {
+        skip_test("issue " + current_test().find<issue>()!!.number);
+    }
+}
+
+group_tries : _int64 = 0;
+own_tries : _int64 = 0;
+
+// a flaky GROUP: every test in it is flaky, the groups inside it too; the nearest @flaky says how often
+@flaky(1)
+tests "flaky_group" {
+    before_each { println("said: before " + current_test().name); }
+
+    test "fails in a flaky group" {
+        expect(1).should_be(2);
+    }
+
+    test "passes in a flaky group" {
+        expect(1).should_be(1);
+    }
+
+    @flaky(3)
+    test "its own number of tries" {
+        own_tries = own_tries + 1;
+        expect(own_tries).should_be(4);
+    }
+
+    tests "inner" {
+        test "second time lucky" {
+            group_tries = group_tries + 1;
+            expect(group_tries).should_be(2);
+        }
+    }
+}
+
+tests "flaky_group.attached" {
+    test "fails in a group that names a flaky parent" {
+        expect(false);
+    }
+}

@@ -36,9 +36,13 @@ class source_unit {
     // 1: the class in it was written by the compiler to stand in for a CLASS (`mock<t>()` of a class):
     // its `override` functions may name functions that have a body (backend/postprocessor/inheritance/class_stand_ins.sharp)
     stands_in_for_class : _int64 = 0;
-    // 1: the compiler wrote this unit itself (the classes of `mock<t>()` and `subject<t>()`): nobody's
-    // source file, so a coverage report leaves it out (backend/finalizer/output/sections.sharp, write_meta)
+    // 1: the compiler wrote this unit itself (backend/written/written_code.sharp: the classes of
+    // `annotation` declarations, of `mock<t>()` and `subject<t>()`): nobody's source file, so its warnings
+    // are not given and a coverage report leaves it out (backend/finalizer/output/sections.sharp, write_meta)
     written_by_compiler : _int64 = 0;
+    // ... and the name of the file its text is put in for reading, in the project's build/generated
+    // ("mock_note_store__store.sharp"; written_code.sharp)
+    written_name : string = "";
     // on a unit the compiler wrote for the `annotation` declarations of a file: that file. The classes
     // in it are the annotations' classes (backend/annotations/annotation_classes.sharp)
     annotations_of : source_unit?;

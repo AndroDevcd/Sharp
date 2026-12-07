@@ -1,0 +1,46 @@
+// expect: E0988 E0988 E0987 E0410 E0981 E0981 E0982 E0980 E0987 E0410 E0410 E0981
+mod app;
+
+/*
+ * Annotations on parameters (`on param`) and values that are arrays: what is refused.
+ */
+enum level { low, high }
+class point { x : decimal; }
+
+annotation path(name: string) on param
+annotation column(name: string) on field
+annotation tags(names: string[], weights: _int64[] = { 1, 2 })
+
+annotation holds_objects(p: point[])                        // E0988: an array of what an annotation cannot hold
+annotation maybe_items(names: string[]?)                    // E0988: an array that may be null
+annotation worked_out(n: _int64[] = { 1, count() })         // E0987: an item of the default is not a constant
+annotation wrong_items(n: _int64[] = { 1, "two" })          // E0410: an item of the default does not fit
+
+alias column as stored;
+alias point as spot;
+
+def count() : _int64 { return 3; }
+
+class api {
+    @path("id")                                             // E0981: `on param` does not go on a field
+    a : _int64 = 0;
+
+    def user(@column("id") id: _int64) { }                  // E0981: `on field` does not go on a parameter
+
+    def twice(@path("a") @path("b") id: _int64) { }         // E0982: twice
+
+    def a_class(@spot id: _int64) { }                       // E0980: an alias of a class, not of an annotation
+
+    @tags({ "a", "b" + count() })                           // E0987: an item is not a constant
+    def not_constant() { }
+
+    @tags({ "a", 2 })                                       // E0410: an item does not fit
+    def wrong_item() { }
+
+    @tags("alone")                                          // E0410: a text where an array goes
+    def not_an_array() { }
+
+    api(@stored("made") with: string) { }                   // E0981: the alias is the annotation, `on field`
+}
+
+def main() { }

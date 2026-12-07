@@ -284,9 +284,15 @@ def install_library():
 
 def snapshot(version):
     """
-    A SNAPSHOT: a version between two releases, kept. Made on Linux alone it holds the Linux VM; from
-    a Windows PC, both systems' VMs.
+    A SNAPSHOT: a version between two releases, kept. It ALWAYS holds both systems' VMs - the pin
+    must build and run these sources on Windows and on Linux - so it is made from a Windows PC
+    (which builds the Linux half inside WSL). Started on Linux alone it refuses, before anything is
+    changed: there are no partial snapshots.
     """
+    if not places.ON_WINDOWS:
+        fail("NO SNAPSHOT WAS MADE: a snapshot holds the Windows VM and the Linux VM, and this is Linux alone.",
+             "Run it from the Windows PC (any terminal):   python build-scripts\\build.py snapshot %s" % (version or "<version>"),
+             "Nothing was changed.")
     if places.ON_WINDOWS:
         _need_windows_tools()
         if in_wsl(BUILD_SCRIPT, "snapshot-stage", version) != 0:

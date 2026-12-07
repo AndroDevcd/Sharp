@@ -1,0 +1,62 @@
+mod std.testing;
+
+/**
+ * FLAKY TESTS - a test that fails now and then for reasons outside it (a
+ * network that is slow today, a clock, a busy machine) and should not stop
+ * the whole run when it does:
+ *
+ *      @flaky
+ *      test "the server answers within 50 ms" {
+ *          expect(ping() < 50);
+ *      }
+ *
+ *      @flaky(3)                               // tried up to 3 more times while it fails
+ *      test "the download completes" { ... }
+ *
+ * A flaky test runs like any other. When it passes it is a pass, marked so
+ * that it can be seen for what it is; when it fails - a check that does not
+ * hold, or any exception - the failure is printed and counted apart, and the
+ * run still passes:
+ *
+ *      ok    a new basket is empty
+ *      ok    the server answers within 50 ms   (flaky)
+ *      flaky the download completes   (failed all 4 tries: not counted)
+ *              - try 1 of 4 failed: expected true
+ *              ...
+ *
+ *      flaky tests that failed (not counted as failures):
+ *        shop > the download completes
+ *
+ *      all 2 tests passed, 1 flaky failed
+ *
+ * `retries` is how many MORE times the test is tried after it failed: none
+ * when it is left out, so the test runs once. Each try is the whole test,
+ * with the group's before_each and after_each around it; the first try that
+ * passes ends it ("flaky: passed on try 2 of 4").
+ *
+ * A WHOLE GROUP:
+ *
+ *      @flaky(2)
+ *      tests "network" {
+ *          test "the server answers" { ... }       // flaky, 2 more tries
+ *          @flaky(5)
+ *          test "the download completes" { ... }   // its own says how often: 5 more tries
+ *          tests "http" { ... }                    // every test in here too
+ *      }
+ *
+ * makes every test in it a flaky test - also the tests of the groups inside
+ * it, and of a group in another file that names it as its parent (`tests
+ * "network.http"`). The nearest `@flaky` decides the tries: the test's own,
+ * then the group it is in, then the groups around that. (The annotation
+ * stays the group's: `current_test().has<flaky>()` answers for the test's
+ * own, `current_group().has<flaky>()` for the group's.)
+ *
+ * It is an ordinary annotation that goes on a test, read the way a test reads
+ * its own (`current_test().find<flaky>()`, test_info.sharp). skip_test(...)
+ * in a flaky test skips it as it does anywhere.
+ *
+ * (No `on test` yet: the pinned compiler that builds these sources reads this
+ * file too, and learns the word `test` there with the next snapshot. Until
+ * then the annotation goes anywhere, and means something on a test only.)
+ */
+annotation flaky(retries: _int64 = 0)

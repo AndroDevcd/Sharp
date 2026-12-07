@@ -100,6 +100,64 @@ class playground {
     def work() { }
 }
 
+annotation path(name: string) on param
+annotation body on param
+annotation tags(names: string[], weights: _int64[] = { 1, 2 }, levels: level[] = { }, flags: bool[] = { true })
+alias path as part;
+alias plain as bare_mark;
+
+class api {
+    made_with : string = "";
+
+    api(@path("made") with: string, plain_one: _int64) { made_with = with; }
+
+    def user(@path("id") id: _int64, quick: bool, @body @plain text: string) : string { return text; }
+
+    static def all(@part("page") page: _int64) : _int64 { return page; }
+
+    @tags({ "slow", "net" })
+    def tagged() { }
+
+    @tags(names: { }, levels: { level.high, level.low }, weights: { 7 })
+    def tagged_more() { }
+
+    @bare_mark
+    def through_an_alias() { }
+}
+
+class crate<t> {
+    def put(@json("in a crate") item: t) { }
+}
+
+def function_of(name: string) : function_info { return reflect.of<api>().function(name)!!; }
+
+// what an annotation carries: a and b both carry `stamp`, b carries `deep_carrier`, which carries `bottom`
+annotation stamp(n: _int64 = 1)
+annotation dot
+annotation words(names: string[] = { "x" })
+annotation cross
+annotation bottom
+@bottom
+annotation deep_carrier
+@stamp @dot @words
+annotation carrier_a
+@cross @deep_carrier @stamp
+annotation carrier_b
+@ignore
+annotation hidden_field on field
+
+@carrier_a @carrier_b
+class carrying {
+    @carrier_a one : string = "";
+    @carrier_b @stamp two : string = "";
+    @hidden_field three : string = "";
+    @stamp @stamp(1) four : string = "";
+    free : string = "";
+    def work(@carrier_a first: _int64) { }
+}
+
+def carrying_field(name: string) : field_info { return reflect.of<carrying>().field(name)!!; }
+
 def shape() : class_info { return reflect.of<user>(); }
 
 def field_of(name: string) : field_info { return shape().field(name)!!; }
@@ -222,16 +280,27 @@ tests "suite.library.annotations" {
             expect(names_of(a.annotations())).should_be("ignore plain ");
             a.remove<ignore>(); a.remove<plain>();
         }
-        test "the same annotation twice is refused" {
+        test "the same annotation twice with other values is refused" {
             a := reflect.of<playground>().field("a")!!;
+            a.annotate(new json("first", false));
+            said := refused { reflect.of<playground>().field("a")!!.annotate(new json("second", false)); };
+            a.remove<json>();
+            expect(said).should_be("the field `suite.library.annotations#playground.a` already has the annotation `suite.library.annotations#json` with other values: remove it first to put another one on");
+        }
+        test "... with the same values it is the one that is there" {
+            a := reflect.of<playground>().field("a")!!;
+            a.annotate(new json("first", true));
+            a.annotate(new json("first", true));
             a.annotate(new ignore());
-            said := refused { reflect.of<playground>().field("a")!!.annotate(new ignore()); };
-            a.remove<ignore>();
-            expect(said).should_be("the field `suite.library.annotations#playground.a` already has the annotation `suite.library.annotations#ignore`: remove it first to put another one on");
+            a.annotate(new ignore());
+            expect(names_of(a.annotations())).should_be("json ignore ");
+            expect_true(a.remove<json>() && !a.remove<json>() && a.remove<ignore>() && !a.has<ignore>());
         }
         test "one written in the source is there already" {
             expect(refused { field_of("name").annotate(new json("again", false)); })
-                .should_be("the field `suite.library.annotations#user.name` already has the annotation `suite.library.annotations#json`: remove it first to put another one on");
+                .should_be("the field `suite.library.annotations#user.name` already has the annotation `suite.library.annotations#json` with other values: remove it first to put another one on");
+            field_of("name").annotate(new json("user_name", false));
+            expect(field_of("name").find<json>()!!.name).should_be("user_name");
         }
         test "where it does not go is refused" {
             expect(refused { reflect.of<playground>().field("a")!!.annotate(new table("t")); })
@@ -257,15 +326,16 @@ tests "suite.library.annotations" {
             expect_true(shared.find<json>()!!.name == "s" && !reflect.of<playground>().field("a")!!.has<json>());
             shared.remove<json>();
         }
-        test "an annotation takes no annotations" {
+        test "what an annotation carries is not changed while the program runs" {
             expect(refused { reflect.of<json>().annotate(new plain()); })
-                .should_be("the class `suite.library.annotations#json` is part of an annotation: an annotation takes no annotations");
+                .should_be("the class `suite.library.annotations#json` is part of an annotation: what an annotation carries is written "
+                           + "in front of its declaration, and is not changed while the program runs");
         }
         test "nor does a field of one, nor the class they all extend" {
             said := refused { reflect.of<json>().field("name")!!.annotate(new plain()); };
             other := refused { reflect.of<annotation>().annotate(new plain()); };
-            expect_true(said == "the field `suite.library.annotations#json.name` is part of an annotation: an annotation takes no annotations"
-                        && other == "the class `std.reflect#annotation` is part of an annotation: an annotation takes no annotations");
+            expect_true(said.starts_with("the field `suite.library.annotations#json.name` is part of an annotation: ")
+                        && other.starts_with("the class `std.reflect#annotation` is part of an annotation: "));
         }
     }
 
@@ -283,6 +353,175 @@ tests "suite.library.annotations" {
             expect_true(said == "`suite.library.annotations#json.name` is a const: it is not written" && made.name == "n");
         }
         test "the same object every time it is read" { expect_true(field_of("name").find<json>() == field_of("name").find<json>()); }
+    }
+
+    tests "parameters" {
+        test "one is read by its place" {
+            user := function_of("user");
+            expect_true(user.parameter(0)!!.find<path>()!!.name == "id");
+            expect_true(!user.parameter(1)!!.has<path>() && user.parameter(1)!!.annotations().size() == 0);
+            expect_true(user.parameter(2)!!.has<body>() && user.parameter(2)!!.has<plain>());
+            expect_true(names_of(user.parameter(2)!!.annotations()) == names_of(user.parameter(2)!!.annotations())
+                        && user.parameter(2)!!.annotations().size() == 2);
+        }
+        test "a place the function has not got is null" {
+            expect_true(function_of("user").parameter(3) == null && function_of("user").parameter(0 - 1) == null
+                        && function_of("tagged").parameter(0) == null);
+        }
+        test "it knows its type, its place and its function" {
+            first := function_of("user").parameter(0)!!;
+            expect_true(first.place == 0 && first.type.name == "_int64" && first.owner.name == "user");
+            expect_true(first.to_string()!! == "parameter 0 of suite.library.annotations#api.user : _int64");
+        }
+        test "of a static function, of a constructor, of a function of a generic class" {
+            expect_true(function_of("all").parameter(0)!!.find<path>()!!.name == "page");
+            found := "";
+            constructors := reflect.of<api>().constructors();
+            for(i : _int64 = 0; i < constructors.size(); i++) {
+                if(constructors.at(i).parameters.size() == 2) { found = constructors.at(i).parameter(0)!!.find<path>()!!.name; }
+            }
+            expect_true(found == "made");
+            expect_true(reflect.of<crate<string>>().function("put")!!.parameter(0)!!.find<json>()!!.name == "in a crate"
+                        && reflect.of<crate<user>>().function("put")!!.parameter(0)!!.has<json>());
+        }
+        test "the annotations of the function are not the parameter's, nor the other way" {
+            expect_true(!function_of("user").has<path>() && !function_of("tagged").has<path>());
+        }
+        test "put on and taken off while the program runs" {
+            second := function_of("user").parameter(1)!!;
+            second.annotate(new json("at run time", false));
+            expect_true(function_of("user").parameter(1)!!.find<json>()!!.name == "at run time" && !function_of("user").parameter(0)!!.has<json>());
+            expect_true(second.remove<json>() && !second.remove<json>() && !second.has<json>());
+        }
+        test "one that does not go on a parameter is refused, and so is a second of its kind" {
+            first := function_of("user").parameter(0)!!;
+            said := refused { first.annotate(new ignore()); };
+            again := refused { first.annotate(new path("other")); };
+            expect_true(said == "the annotation `suite.library.annotations#ignore` does not go on a parameter: it cannot be put on "
+                                + "the parameter 0 of `suite.library.annotations#api.user`");
+            expect_true(again == "the parameter 0 of `suite.library.annotations#api.user` already has the annotation "
+                                 + "`suite.library.annotations#path` with other values: remove it first to put another one on");
+        }
+        test "goes_on" {
+            expect_true(new path("p").goes_on(annotation.on_param) && !new path("p").goes_on(annotation.on_function)
+                        && !new ignore().goes_on(annotation.on_param) && new plain().goes_on(annotation.on_param));
+        }
+    }
+
+    tests "arrays" {
+        test "a value that is an array is read as the array" {
+            found := function_of("tagged").find<tags>()!!;
+            expect_true(sizeof(found.names) == 2 && found.names[0] == "slow" && found.names[1] == "net");
+        }
+        test "the defaults: numbers, an empty one, bools" {
+            found := function_of("tagged").find<tags>()!!;
+            expect_true(sizeof(found.weights) == 2 && found.weights[0] == 1 && found.weights[1] == 2);
+            expect_true(sizeof(found.levels) == 0 && sizeof(found.flags) == 1 && found.flags[0]);
+        }
+        test "by name: an empty array, enum values, one number" {
+            found := function_of("tagged_more").find<tags>()!!;
+            expect_true(sizeof(found.names) == 0 && sizeof(found.levels) == 2 && found.levels[0] == level.high
+                        && found.levels[1] == level.low && sizeof(found.weights) == 1 && found.weights[0] == 7);
+        }
+        test "made by hand" {
+            names := new string[1];
+            names[0] = "one";
+            made := new tags(names, new _int64[0], new level[0], new bool[0]);
+            expect_true(sizeof(made.names) == 1 && made.names[0] == "one");
+        }
+    }
+
+    tests "aliases" {
+        test "an alias of an annotation is that annotation" {
+            expect_true(function_of("through_an_alias").has<plain>() && function_of("through_an_alias").has<bare_mark>());
+            expect_true(function_of("all").parameter(0)!!.has<part>());
+        }
+    }
+
+    tests "carried" {
+        test "what an annotation carries is there with it, and what those carry" {
+            of := reflect.of<carrying>();
+            expect(names_of(of.annotations())).should_be("carrier_a carrier_b stamp dot words cross deep_carrier bottom ");
+            expect_true(of.has<carrier_a>() && of.has<stamp>() && of.has<words>() && of.has<bottom>());
+            expect_true(of.find<words>()!!.names[0] == "x" && of.find<stamp>()!!.n == 1);
+        }
+        test "on a field, on a parameter" {
+            expect(names_of(carrying_field("one").annotations())).should_be("carrier_a stamp dot words ");
+            expect(names_of(reflect.of<carrying>().function("work")!!.parameter(0)!!.annotations())).should_be("carrier_a stamp dot words ");
+            expect_true(carrying_field("three").has<ignore>() && carrying_field("three").has<hidden_field>());
+            expect_true(!carrying_field("free").has<stamp>() && carrying_field("free").annotations().size() == 0);
+        }
+        test "the same one written twice is one" {
+            expect(names_of(carrying_field("four").annotations())).should_be("stamp ");
+        }
+        test "carries() lists what one annotation carries, not what those carry" {
+            expect(names_of(new carrier_b().carries())).should_be("cross deep_carrier stamp ");
+            expect(names_of(new deep_carrier().carries())).should_be("bottom ");
+            expect(new stamp(1).carries().size()).should_be(0);
+        }
+        test "taking the carrier off takes what it carried" {
+            one := carrying_field("one");
+            expect_true(one.remove<carrier_a>());
+            expect_true(!one.has<carrier_a>() && !one.has<stamp>() && !one.has<dot>() && one.annotations().size() == 0);
+            one.annotate(new carrier_a());
+            expect(names_of(one.annotations())).should_be("carrier_a stamp dot words ");
+        }
+        test "... but not what another one still brings" {
+            free := carrying_field("free");
+            free.annotate(new carrier_a());
+            free.annotate(new carrier_b());
+            expect_true(free.remove<carrier_a>());
+            expect(names_of(free.annotations())).should_be("carrier_b cross deep_carrier stamp bottom ");
+            expect_true(free.has<stamp>() && !free.has<dot>() && !free.has<words>());
+            expect_true(free.remove<carrier_b>() && !free.has<stamp>() && free.annotations().size() == 0);
+        }
+        test "... nor what was put on by itself as well" {
+            two := carrying_field("two");
+            expect(names_of(two.annotations())).should_be("carrier_b stamp cross deep_carrier bottom ");
+            expect_true(two.remove<carrier_b>());
+            expect(names_of(two.annotations())).should_be("stamp ");
+            two.annotate(new carrier_b());
+            expect_true(two.remove<stamp>() && two.has<stamp>());       // the one put on is gone, the carried one is there
+            two.annotate(new stamp(1));
+        }
+        test "a carried one is not taken off alone" {
+            free := carrying_field("free");
+            free.annotate(new carrier_b());
+            said := refused { carrying_field("free").remove<bottom>(); };
+            other := refused { carrying_field("free").remove<stamp>(); };
+            free.remove<carrier_b>();
+            expect(said).should_be("the annotation `suite.library.annotations#bottom` is carried by `suite.library.annotations#carrier_b`: it goes when that one is taken off");
+            expect(other).should_be("the annotation `suite.library.annotations#stamp` is carried by `suite.library.annotations#carrier_b`: it goes when that one is taken off");
+        }
+        test "one that is carried cannot be put on with other values, nor a carrier that brings other values" {
+            free := carrying_field("free");
+            free.annotate(new carrier_a());
+            said := refused { carrying_field("free").annotate(new stamp(9)); };
+            free.remove<carrier_a>();
+            free.annotate(new stamp(9));
+            other := refused { carrying_field("free").annotate(new carrier_b()); };
+            free.remove<stamp>();
+            expect(said).should_be("the field `suite.library.annotations#carrying.free` already has the annotation `suite.library.annotations#stamp` "
+                                   + "with other values (it is carried by `suite.library.annotations#carrier_a`)");
+            expect(other).should_be("the field `suite.library.annotations#carrying.free` already has the annotation `suite.library.annotations#stamp` "
+                                    + "with other values than the one `suite.library.annotations#carrier_b` carries");
+            expect(free.annotations().size()).should_be(0);
+        }
+        test "with the same values it goes on beside its carrier, and stays when the carrier goes" {
+            free := carrying_field("free");
+            free.annotate(new carrier_a());
+            free.annotate(new stamp(1));
+            expect_true(free.remove<carrier_a>() && free.has<stamp>() && free.remove<stamp>() && !free.has<stamp>());
+        }
+        test "same_as: the same annotation with the same values" {
+            names := new string[1];
+            names[0] = "x";
+            others := new string[1];
+            others[0] = "y";
+            expect_true(new stamp(2).same_as(new stamp(2)) && !new stamp(2).same_as(new stamp(3)) && !new dot().same_as(new cross())
+                        && new dot().same_as(new dot()) && new words(names).same_as(new carrier_a().carries().at(2))
+                        && !new words(names).same_as(new words(others)) && !new words(names).same_as(new words(new string[0])));
+        }
     }
 
     tests "functions_of_no_class" {

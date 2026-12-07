@@ -1,0 +1,44 @@
+// expect: E0981 E0982 E0980 E0410 E0984 E0985 E0987 E0981 E0982
+// options: -tests
+mod annotated_tests;
+
+/*
+ * Annotations in front of a test or a group are checked like any others: one that does not go on a test
+ * (its `on`), the same one twice, a name that is no annotation, and values that do not fit.
+ */
+import ( std.testing )
+
+annotation column(name: string) on field
+annotation issue(number: _int64) on test
+class point { }
+
+def count() : _int64 { return 3; }
+
+tests "annotated" {
+    @column("id")
+    test "an annotation for fields" { expect(true); }               // E0981
+
+    @flaky @flaky(2)
+    test "flaky twice" { expect(true); }                            // E0982
+
+    @point
+    test "a class" { expect(true); }                                // E0980
+
+    @flaky("often")
+    test "text for a number" { expect(true); }                      // E0410
+
+    @flaky(times: 3)
+    test "a value it has not got" { expect(true); }                 // E0984
+
+    @flaky(1, 2)
+    test "a value too many" { expect(true); }                       // E0985
+
+    @issue(count())
+    test "a value worked out as the program runs" { expect(true); } // E0987
+
+    @column("id")
+    tests "a_group_like_a_field" { }                                // E0981
+}
+
+@issue(1) @issue(2)
+tests "twice" { }                                                   // E0982

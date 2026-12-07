@@ -26,14 +26,19 @@ foreach(field in reflect.of<user>().fields()) {
 |---|---|
 | an annotation is | a name with constant values. It does nothing by itself: a program reads it back |
 | declared | at the top of a file only (`E0124` inside a class or a function), without modifiers (`E0125`) |
-| values | `name: type [= default]`. The type is text (`string`), a plain number, `bool` or an enum (`E0988`); a default is a constant (`E0987`) |
-| `on` | `class`, `field`, `function`, any of them. No `on` means everywhere. All three is `W1048` |
-| used | in front of a class, an interface, an enum, a field of a class or a function. Anything else is `E0123` (the parser) or `E0989` (a variable of a module) |
+| values | `name: type [= default]`. The type is text (`string`), a plain number, `bool` or an enum, or an array of one of those (`string[]`; `E0988` for anything else, and for an array that may be null or hold nulls); a default is a constant (`E0987`) |
+| a value that is an array | written as any array, in braces: `@tags({ "slow", "net" })`. Its items take the type the DECLARATION names - unlike `{ a, b }` anywhere else, which is an array of whatever its first item is - so `{ 1, 2 }` fits an `_int64[]` and `{ }` is an array with no items. Each item is a constant (`E0987`) of that type (`E0410`). `new t[] { ... }` is not a constant here. The annotation's field is the array itself: the field is `const`, the items of an array never are |
+| `on` | `class`, `field`, `function`, `param`, `test`, any of them. No `on` means everywhere. All five is `W1048` |
+| used | in front of a class, an interface, an enum, a field of a class, a function, a parameter, an `annotation` declaration (what it carries, below), a `test "..." { }` or a group `tests "..." { }`. Anything else is `E0123` (the parser: a local variable, a `before_each` block, the `...` of a C function ...) or `E0989` (a variable of a module) |
+| on a parameter | `def user(@path("id") id: _int64)`: of any function with a parameter list that is declared - a function of a class or of a module, a static one, one without a body (an interface's), a constructor. Not of a lambda and not inside a function type. Read by the parameter's PLACE, from 0: `function.parameter(0)!!.find<path>()` (`std.reflect#parameter_info`); the names of parameters are not kept in a program |
+| through an alias | `alias path as part;` makes `@part("id")` the annotation `path`: one annotation under a second name, nothing more (`has<path>()` and `has<part>()` ask the same thing). An alias of anything else after `@` is `E0980` |
+| on a test or a group | the place word is `test` for both. Checked like any other use, but not kept for `std.reflect`: the call the test or the group becomes is preceded by `test_run.annotated(new name(...))` for each one, and they are read with `current_test()` / `current_group()` and `has<t>()` / `find<t>()` / `annotations()` (std.testing). A group's annotations are the group's alone: its tests do not have them. `@flaky` is such an annotation, read by std.testing itself (on a group: every test in it is flaky). Only in a build that collects tests; the set-up blocks take none |
 | values at a use | all by position or all by name, never mixed (`E0983`). By name is how one with a default is skipped |
 | the same name in two modules | `@module#name`, as for a class |
-| twice on one declaration | `E0982` at compile time, an `illegal_state_exception` at run time |
+| twice on one declaration | ONE annotation when both say the same thing (the same values, an array item by item) - written twice, carried by two others, or carried and written. With other values: `E0982` at compile time, an `illegal_state_exception` at run time |
+| what an annotation carries | `@slow @flaky(2) annotation slow_network on test`: wherever `@slow_network` is, `slow` and `flaky(2)` are too, and what those carry in turn - `has<slow>()` is true as if it were written there. No place word of its own: a carried one must go EVERYWHERE its carrier goes (`E0981`, at the declaration; a carrier without `on` carries only ones without `on`). A circle is `E0990`. Section 5 says how it holds while the program runs |
 | under the hood | a class that extends `std.reflect#annotation`, with `const` fields and one constructor |
-| nothing else | extends `std.reflect#annotation` or an annotation (`E0989`); an annotation takes no annotations |
+| nothing else | extends `std.reflect#annotation` or an annotation (`E0989`); what an annotation carries is its declaration's, and is not changed while the program runs |
 
 Sharp has no default values for parameters and no named arguments. Both exist for `@name(...)`
 only, and the compiler resolves them there: a use becomes a `new name(...)` with every value in
@@ -43,17 +48,18 @@ its place. `new json("n", true)` written by hand takes every value.
 
 | stage | file | what it does |
 |---|---|---|
-| parser | `frontend/syntax/parser/parse_annotations.sharp` | `annotation` and `on` are words only in their place. Nodes: `N_ANNOTATION_DECL`, `N_ANNOTATION_PLACES`, `N_ANNOTATIONS` (the first child of the declaration it stands in front of), `N_ANNOTATION`, `N_ANNOTATION_VALUE`. E0123 - E0125 |
-| after parsing | `backend/annotations/annotation_classes.sharp` | writes the class of every declaration as Sharp text, one unit per file that declares any (`source_unit.annotations_of`), with the file's module and imports. Needs the syntax tree only |
+| parser | `frontend/syntax/parser/parse_annotations.sharp` | `annotation` and `on` are words only in their place. Nodes: `N_ANNOTATION_DECL`, `N_ANNOTATION_PLACES`, `N_ANNOTATIONS` (the first child of the declaration it stands in front of; the LAST child of a test, a group and an `N_PARAMETER`, whose first children keep their places), `N_ANNOTATION`, `N_ANNOTATION_VALUE`. A parameter's are read in `parse_parameter` (`parse_types.sharp`). E0123 - E0125 |
+| after parsing | `backend/annotations/annotation_classes.sharp` | writes the class of every declaration as Sharp text (with `override def same_as(other)`: the same annotation with the same values), one unit per file that declares any (`source_unit.annotations_of`), with the file's module and imports. Needs the syntax tree only |
 | type names | (unchanged) | the name after `@` is an `N_TYPE_NAME`: it is looked up, and reported when unknown or ambiguous, like every type name |
-| after the bodies | `backend/compiler/annotations/annotation_uses.sharp` | reads each declaration (places, values, defaults) and each use: the annotation named, the place, the values in order with the defaults filled in, each a constant. Makes the typed `new` of every use. E0980 - E0989, W1048 |
+| after the bodies | `backend/compiler/annotations/annotation_uses.sharp` | reads each declaration (places, values, defaults) and each use: the annotation named, the place, the values in order with the defaults filled in, each a constant. Makes the typed `new` of every use. Reads what each declaration carries (`read_carried`, `annotation_declaration.carried`), finds circles (`check_circles`), and for every declaration follows what its annotations bring to find one reached twice with other values (`check_brought`, `same_object`). E0980 - E0990, W1048 |
 | usage | `backend/compiler/program/usage/usage.sharp` | what those objects use (the classes, their constructors, enum values, `annotation_lists.put`) is kept with `platform.annotation_init` |
 | layout | `backend/finalizer/layout/kept.sharp` | `platform.annotation_init` is a root. `@keep` makes a class, a field or a function a root |
 | after layout | `backend/finalizer/annotations_left_out.sharp` | W1049: a function with an annotation that was not kept |
-| generation | `backend/finalizer/generation/setup/annotation_parts.sharp` | the body of `platform.annotation_init`: for every kept class, field and function, one call of `annotation_lists.put` per annotation |
+| generation | `backend/finalizer/generation/setup/annotation_parts.sharp` | the body of `platform.annotation_init`: for every kept class, field and function, and every parameter of a kept function or constructor, one call of `annotation_lists.put` per annotation (a parameter: kind 16, the function's number, its place). What an annotation carries is put on the annotation's OWN class (kind 1) |
 
 What is found where: `sharp_file.annotations[node]` holds the uses in front of the declaration at
-that tree node (`annotations_of` in `backend/types/program/annotation_use.sharp`). A class of a
+that tree node (`annotations_of` in `backend/types/program/annotation_use.sharp`; a parameter's
+by the parameter's own node, `annotations_of_parameter`). A class of a
 generic instance, a member of one and an instance of a generic function are asked through the
 declaration they were made from (`as_written`), so every instance has the annotations of its
 blueprint.
@@ -120,19 +126,43 @@ An executable holds what the program uses, and an annotation is not a use.
 - The class of an annotation is kept when any use of it was written, also when every such use
   was dropped.
 
+## 5a. Carried annotations while the program runs
+
+A list in the VM holds what was PUT ON a declaration - written in the source, or handed to
+`annotate` - and nothing else. What those carry is never copied in: every read follows it
+(`annotation_lists.spread`), from the list of the carrier's own class, where the start-up code put
+it. That one decision gives the rest:
+
+| | |
+|---|---|
+| `has<t>()`, `find<t>()`, `annotations()` | the ones put on, then what they carry, then what those carry; each annotation once |
+| `remove<carrier>()` | takes what it carried with it - unless another one still there carries it too, or it was also put on by itself. Nothing is counted: what is left is followed again |
+| `remove<carried>()` | when it is there only through a carrier: an `illegal_state_exception` naming the carrier. It goes with its carrier, not alone |
+| `annotate(new carrier())` | brings what it carries, as `@carrier` does |
+| `annotate(note)`, the annotation already there | with the same values (`same_as`): nothing changes when it was put on, and it is put on beside its carrier when it was only carried (so it stays when the carrier goes). With other values - its own, or of one it carries: an `illegal_state_exception` |
+| a circle | cannot be made: it does not compile (`E0990`), and `annotate` on an annotation's class is refused. `spread` ends where it meets an annotation a second time all the same |
+| `note.carries()` | what one annotation carries, as written |
+| std.testing | a test's and a group's annotations are such a list of their own, read with the same functions (`find_among`, `fits`, `take_from`): `@slow_network` on a test makes it flaky through the `flaky(2)` it carries |
+
 ## 6. Tests
 
 | | |
 |---|---|
 | `compiler/tests/parse/pass/annotations.sharp`, `trees/annotations.*`, `fail/annotation_misplaced.sharp` | the parser |
 | `compiler/tests/backend/pass/annotations.sharp`, `fail/annotations.sharp` | the checks, one line per code |
+| `compiler/tests/backend/fail/annotations_params.sharp` | parameters, array values and aliases: what is refused |
+| `compiler/tests/backend/fail/annotations_carried.sharp` | what an annotation carries, circles, twice with other values |
 | `tests/suite/library/annotations.sharp` (group `suite.library.annotations`) | reading, generic classes, inherited fields, changing at run time |
 | `tests/stress/annotations` | thousands of classes: compile time, start-up time, memory |
 
 ## 7. Not built
 
-- Annotations on parameters, constructors, local variables and variables of a module.
-- An annotation value that is an array or another annotation.
+- Annotations on constructors themselves (their parameters take them), local variables and
+  variables of a module.
+- The NAME of a parameter at run time: `parameter_info` has the place and the type.
+- An annotation value that is another annotation, or an array of arrays.
+- Changing what an annotation carries while the program runs.
+- A carrier that hands its own values on to what it carries (`annotation retried(n) = @flaky(n)`).
 - The compiler generating code from annotations (a JSON reader without reflection).
 - The start-up code is run for every annotation of the program; nothing is put off until a class
   is first asked.

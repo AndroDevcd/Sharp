@@ -1,0 +1,384 @@
+mod suite.library.testing.flaky;
+
+import ( std.io, std.testing, std.reflect, std.system, platform, suite.helpers )
+
+/**
+ * std.testing: annotations on tests and on groups - `@flaky`, a test's own
+ * annotations read back through current_test(), a group's through
+ * current_group().
+ *
+ * Inside the suite: tests that are flaky for real (a random yes or no decides
+ * whether they fail; either way the suite passes), and tests that read what
+ * is written in front of them. What a run SAYS about a flaky test that fails
+ * - its line, the tries, the summary, the exit code - is read from the child
+ * suite.isolated.testing_flaky, whose flaky tests fail on purpose.
+ */
+annotation slow on test
+annotation issue(number: _int64, who: string = "nobody") on test
+annotation anywhere(text: string)
+annotation for_fields on field
+@slow @flaky(1)
+annotation slow_and_flaky on test
+
+random := new seeded_random();
+set_ups : _int64 = 0;               // how often the group's before_each ran
+tried_twice : _int64 = 0;
+carried_tries : _int64 = 0;
+marked_tries : _int64 = 0;
+
+/** the child, with these arguments: what it printed, and how it ended */
+class flaky_child {
+    said : string = "";
+    code : _int64 = 0;
+}
+
+def flaky_child_run(arguments: string[]) : flaky_child {
+    child := subprocess.run(isolated_program("testing_flaky"), arguments, true);
+    ran := new flaky_child();
+    ran.said = io_strings.replace_text(child.read_all_text(), "\r\n", "\n");     // (on Windows the lines end with "\r\n")
+    ran.code = child.wait();
+    child.close();
+    return ran;
+}
+
+/** how many times `piece` stands in `words` */
+def times_in(words: string, piece: string) : _int64 {
+    count : _int64 = 0;
+    for(at : _int64 = 0; at + piece.size() <= words.size(); at++) {
+        if(words.substring(at, at + piece.size()) == piece) { count++; }
+    }
+    return count;
+}
+
+tests "suite.library.testing.flaky" {
+    before_each { set_ups++; }
+
+    // ---- flaky for real: these fail about every second run, and the suite passes all the same
+
+    @flaky
+    test "a random yes is expected: now and then it is a no" {
+        expect(random.next_bool());
+    }
+
+    @flaky
+    test "a random no throws: nobody catches it but the run" {
+        if(!random.next_bool()) { throw new illegal_state_exception("the coin fell the other way"); }
+    }
+
+    @flaky(5)
+    test "a random yes, tried up to six times" {
+        expect(random.next_bool());
+    }
+
+    // ---- what a test knows about itself
+
+    test "an ordinary test: its name, group and place, and no annotations" {
+        here := current_test();
+        expect(here.name).should_be("an ordinary test: its name, group and place, and no annotations");
+        expect(here.group).should_be("suite.library.testing.flaky");
+        expect(here.full_name()).should_be("suite.library.testing.flaky > an ordinary test: its name, group and place, and no annotations");
+        expect(here.file).should_contain("flaky.sharp");
+        expect(here.line).should_be_above(0);
+        expect(here.annotations().size()).should_be(0);
+        expect_false(here.has<flaky>());
+        expect(here.find<flaky>() == null);
+    }
+
+    @slow @issue(412)
+    test "its annotations, read with the words of std.reflect" {
+        here := current_test();
+        expect(here.has<slow>());
+        expect(here.has<issue>());
+        expect_false(here.has<flaky>());
+        expect(here.find<issue>()!!.number).should_be(412);
+        expect(here.find<issue>()!!.who).should_be("nobody");
+        expect(here.annotations().size()).should_be(2);
+        expect(here.annotations().at(0) is slow);
+        expect(here.annotations().at(1) is issue);
+    }
+
+    test "the test after an annotated one has none" {
+        expect(current_test().annotations().size()).should_be(0);
+    }
+
+    @issue(who: "mara", number: 9) @anywhere("an annotation without `on` goes on a test too")
+    test "values by name, and an annotation that goes everywhere" {
+        expect(current_test().find<issue>()!!.who).should_be("mara");
+        expect(current_test().find<issue>()!!.number).should_be(9);
+        expect(current_test().find<anywhere>()!!.text).should_contain("goes on a test");
+    }
+
+    @flaky(4)
+    test "`@flaky(4)` is an annotation like the others: its value can be read" {
+        expect(current_test().find<flaky>()!!.retries).should_be(4);
+    }
+
+    @flaky
+    test "`@flaky` alone: no more tries" {
+        expect(current_test().find<flaky>()!!.retries).should_be(0);
+    }
+
+    for(i : _int64 = 1; i <= 2; i++) {
+        @issue(100)
+        test "a test made in a loop has them on every pass: $i" {
+            expect(current_test().find<issue>()!!.number).should_be(100);
+            expect(current_test().name.ends_with("" + i));
+        }
+    }
+
+    // ---- a group's annotations are the group's
+
+    @slow @issue(30)
+    tests "annotated_group" {
+        test "the group has them; the test in it has not" {
+            expect(current_group().has<slow>());
+            expect(current_group().find<issue>()!!.number).should_be(30);
+            expect(current_group().annotations().size()).should_be(2);
+            expect_false(current_test().has<slow>());
+            expect(current_test().annotations().size()).should_be(0);
+        }
+
+        test "a group says where it is and what it is in" {
+            here := current_group();
+            expect(here.name).should_be("annotated_group");
+            expect(here.full_name()).should_be("suite.library.testing.flaky.annotated_group");
+            expect(here.file).should_contain("flaky.sharp");
+            expect(here.line).should_be_above(0);
+            expect(here.parent()!!.name).should_be("flaky");
+            expect_false(here.parent()!!.has<slow>());
+        }
+
+        tests "inner" {
+            test "a group inside it has none of its own" {
+                expect(current_group().annotations().size()).should_be(0);
+                expect(current_group().parent()!!.has<slow>());
+            }
+        }
+    }
+
+    @flaky
+    tests "flaky_for_real" {
+        test "a random yes in a flaky group" {
+            expect(random.next_bool());
+            expect_false(current_test().has<flaky>());
+        }
+    }
+
+    // ---- put on and taken off while the tests run
+
+    test "annotate puts one on the running test; remove takes it off" {
+        here := current_test();
+        here.annotate(new issue(77, "ana"));
+        expect(here.has<issue>());
+        expect(here.find<issue>()!!.who).should_be("ana");
+        expect(here.remove<issue>());
+        expect_false(here.has<issue>());
+        expect_false(here.remove<issue>());
+    }
+
+    test "the same annotation with other values is refused, and so is one that does not go on a test" {
+        here := current_test();
+        here.annotate(new slow());
+        here.annotate(new slow());                      // the same one again: nothing changes
+        here.annotate(new issue(3, "ana"));
+        expect_throws<illegal_state_exception>() { current_test().annotate(new issue(4, "ana")); };
+        expect_throws<illegal_state_exception>() { current_test().annotate(new for_fields()); };
+        expect(here.annotations().size()).should_be(2);
+    }
+
+    carried_tries = 0;
+    @slow_and_flaky
+    test "an annotation brings what it carries: flaky is read through it" {
+        here := current_test();
+        expect(here.has<slow_and_flaky>() && here.has<slow>() && here.has<flaky>());
+        expect(here.find<flaky>()!!.retries).should_be(1);
+        expect(here.annotations().size()).should_be(3);
+        carried_tries++;
+        expect(carried_tries).should_be(2);             // fails the first time: the carried `flaky(1)` tries again
+    }
+
+    @slow_and_flaky
+    test "taking the carrier off takes what it carried; a carried one is not taken off alone" {
+        here := current_test();
+        expect_throws<illegal_state_exception>() { current_test().remove<flaky>(); };
+        expect(here.remove<slow_and_flaky>());
+        expect(here.annotations().size()).should_be(0);
+        here.annotate(new slow_and_flaky());
+        expect(here.has<slow>());
+        expect_throws<illegal_state_exception>() { current_test().annotate(new flaky(5)); };
+    }
+
+    @slow_and_flaky
+    tests "a_group_that_carries" {
+        test "the group has them" {
+            expect(current_group().has<slow>() && current_group().find<flaky>()!!.retries == 1);
+            expect_false(current_test().has<slow>());
+        }
+    }
+
+    @slow
+    test "one that was written can be taken off" {
+        expect(current_test().remove<slow>());
+        expect(current_test().annotations().size()).should_be(0);
+    }
+
+    tests "marked_while_running" {
+        current_group().annotate(new slow());           // a line of the group itself
+        before_each {
+            // (before_each runs again for the second try: the test is the same one, and has it by then)
+            if(current_test().name.starts_with("lucky") && !current_test().has<flaky>()) { current_test().annotate(new flaky(1)); }
+        }
+
+        test "a group can be marked by its own lines" {
+            expect(current_group().has<slow>());
+            expect_false(current_test().has<flaky>());
+        }
+
+        test "lucky the second time: flaky was put on by before_each" {
+            marked_tries++;
+            expect(marked_tries).should_be(2);
+        }
+
+        test "... and it was tried again for it" {
+            expect(marked_tries).should_be(2);
+        }
+    }
+
+    // ---- any group and any test, found by name
+
+    tests "found_by_name" {
+        test "a group by its full name, before it ran - and a test of it" {
+            later := find_group("suite.library.testing.flaky.found_by_name.runs_later");
+            expect(later != null);
+            expect(later!!.name).should_be("runs_later");
+            expect(later!!.has<slow>());
+            expect(later!!.file).should_contain("flaky.sharp");
+            marked := later!!.find_test("was marked before it ran");
+            expect(marked != null);
+            expect(marked!!.find<issue>()!!.number).should_be(60);
+            expect(marked!!.full_name()).should_be("suite.library.testing.flaky.found_by_name.runs_later > was marked before it ran");
+            marked!!.annotate(new anywhere("put on early"));
+        }
+
+        test "only the full name finds a group; a test needs its exact sentence" {
+            expect(find_group("found_by_name") == null);
+            expect(find_group("flaky.found_by_name") == null);
+            expect(find_group("suite.library.testing.flaky.found_by_name") != null);
+            expect(current_group().find_test("only the full name finds a group") == null);
+            expect(current_group().find_test("no such test") == null);
+            expect(current_group().find_group("no_such_group") == null);
+        }
+
+        test "one step at a time: the group inside, its tests, the group around" {
+            here := current_group();
+            expect(here.groups().size()).should_be(1);
+            expect(here.groups().at(0).name).should_be("runs_later");
+            expect(here.find_group("runs_later")!!.tests().size()).should_be(1);
+            expect(here.find_group("runs_later")!!.parent()!!.full_name()).should_be(here.full_name());
+            expect(here.parent()!!.name).should_be("flaky");
+            expect(here.tests().at(0).name).should_start_with("a group by its full name");
+        }
+
+        test "what is found is the running test itself" {
+            found := current_group().find_test("what is found is the running test itself")!!;
+            found.annotate(new slow());
+            expect(current_test().has<slow>());
+            expect(found.line).should_be(current_test().line);
+        }
+
+        for(i : _int64 = 1; i <= 2; i++) {
+            test "made in a loop $i" { expect(true); }
+        }
+        test "a test made in a loop is known once it was reached" {
+            expect(current_group().find_test("made in a loop 2") != null);
+            expect(current_group().find_test("made in a loop 3") == null);
+        }
+
+        @slow
+        tests "runs_later" {
+            @issue(60)
+            test "was marked before it ran" {
+                expect(current_test().find<anywhere>()!!.text).should_be("put on early");
+                expect(current_test().find<issue>()!!.number).should_be(60);
+            }
+        }
+    }
+
+    set_ups = 0;
+    @flaky(1)
+    test "a flaky test that fails once is tried again, with before_each around each try" {
+        tried_twice++;
+        expect(tried_twice).should_be(2);
+    }
+    test "... and both tries ran the group's before_each" {
+        expect(tried_twice).should_be(2);
+        expect(set_ups).should_be(3);            // two tries, and this test
+    }
+
+    // ---- what a run says: the child, whose flaky tests fail on purpose
+
+    test "a flaky test that fails is said, listed and counted apart - and the run passes" {
+        ran := flaky_child_run(new string[0]);
+        expect(ran.said).should_contain("  ok    an ordinary test\n");
+        expect(ran.said).should_contain("  ok    the server answers   (flaky)\n");
+        expect(ran.said).should_contain("  flaky the clock agrees   (failed: not counted)\n");
+        expect(ran.said).should_contain("expected 2\n");
+        expect(ran.said).should_contain("  flaky the download completes   (failed: not counted)\n");
+        expect(ran.said).should_contain("illegal_state_exception: the network is down");
+        expect(ran.said).should_contain("  skip  left out today   (issue 7)");
+        expect(ran.said).should_contain("flaky tests that failed (not counted as failures):\n  flaky_child > the clock agrees\n  flaky_child > the download completes\n  flaky_child > never passes\n  flaky_group > fails in a flaky group\n  flaky_group.attached > fails in a group that names a flaky parent\n");
+        expect(ran.said).should_contain("all 6 tests passed, 1 skipped, 5 flaky failed");
+        expect(ran.said).should_contain("(6 tests, 5 flaky failed)");
+        expect(ran.said).should_contain("RESULT PASS ");
+        expect(ran.code).should_be(0);
+    }
+
+    test "`@flaky(3)`: tried until it passes, each try a whole test" {
+        ran := flaky_child_run(new string[0]);
+        expect(ran.said).should_contain("  ok    passes the third time   (flaky: passed on try 3 of 4)\n");
+        expect(ran.said).should_contain("- try 1 of 4 failed: expected 3");
+        expect(ran.said).should_contain("- try 2 of 4 failed: expected 3");
+        expect(times_in(ran.said, "said: before passes the third time\n")).should_be(3);
+    }
+
+    test "`@flaky(retries: 2)`: three tries, and then it is a flaky failure" {
+        ran := flaky_child_run(new string[0]);
+        expect(ran.said).should_contain("  flaky never passes   (failed all 3 tries: not counted)\n");
+        expect(times_in(ran.said, "said: before never passes\n")).should_be(3);
+        expect(times_in(ran.said, "said: before the clock agrees\n")).should_be(1);
+    }
+
+    test "`@flaky(1)` on a group: every test in it is flaky, with the group's number of tries" {
+        ran := flaky_child_run(new string[0]);
+        expect(ran.said).should_contain("  flaky fails in a flaky group   (failed all 2 tries: not counted)\n");
+        expect(ran.said).should_contain("  ok    passes in a flaky group   (flaky)\n");
+        expect(times_in(ran.said, "said: before fails in a flaky group\n")).should_be(2);
+    }
+
+    test "... a test's own `@flaky(3)` decides for that test" {
+        ran := flaky_child_run(new string[0]);
+        expect(ran.said).should_contain("  ok    its own number of tries   (flaky: passed on try 4 of 4)\n");
+    }
+
+    test "... and the groups inside it, and one that names it as its parent, are flaky too" {
+        ran := flaky_child_run(new string[0]);
+        expect(ran.said).should_contain("  ok    second time lucky   (flaky: passed on try 2 of 2)\n");
+        expect(ran.said).should_contain("  flaky fails in a group that names a flaky parent   (failed all 2 tries: not counted)\n");
+    }
+
+    test "-only-failures: a flaky failure is still said, by its full name" {
+        ran := flaky_child_run({ "-only-failures" });
+        expect_false(ran.said.find("  ok    "));
+        expect(ran.said).should_contain("  flaky flaky_child > the clock agrees   (failed: not counted)\n");
+        expect(ran.said).should_contain("  flaky flaky_child > never passes   (failed all 3 tries: not counted)\n");
+        expect(ran.code).should_be(0);
+    }
+
+    test "-ide-tests: a flaky failure is an ignored test for the editor, never a failed one" {
+        ran := flaky_child_run({ "-ide-tests" });
+        expect(ran.said).should_contain("##teamcity[testIgnored name='the clock agrees' message='flaky: expected 2']");
+        expect(ran.said).should_contain("##teamcity[testIgnored name='the download completes' message='flaky: illegal_state_exception: the network is down']");
+        expect_false(ran.said.find("testFailed"));
+        expect(ran.code).should_be(0);
+    }
+}

@@ -67,7 +67,7 @@ and the installers; no debugger, no GUI library, no plugin - made in minutes:
     names - must build these sources (steps/chain.py)
   - it goes to snapshots/ (not in the repository; snapshots/README.md) and BECOMES THE PIN:
     seed.txt names it from then on, and is part of what you commit
-  - from a Windows PC it holds both systems' VMs; made on Linux alone, the Linux one
+  - it ALWAYS holds both systems' VMs: it is made from a Windows PC, and refused on Linux alone
   - nothing else is tested: a snapshot is not a release, and nobody is promised that it works
 
 Take one BEFORE the compiler's own source starts using something the pinned compiler does not

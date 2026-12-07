@@ -153,6 +153,31 @@ interpolation = "$$" | "$" identifier_token | "${" tokens "}" ;
 - `$$` is one `$`.
 - Trap: when a string contains any backslash escape or `$$`, every other lone `$` in it is DROPPED. `"tab\t$5"` prints `tab	5` (ran). (`from_escaped_string`, lines 897-902.)
 
+#### Text blocks (the self-hosted compiler only)
+
+```ebnf
+text_block = "`" { block_char | "\$" | "\`" | interpolation } "`" ;
+```
+
+A string between backticks, over as many lines as it takes: text that is itself code, written as it is.
+
+```
+text := `
+    class ${name} {
+        label : string = "$name";      // "quotes" and \ backslashes are themselves
+    }
+`;                                      // "class point {\n    label : string = \"point\";   ...\n}"
+```
+
+- The same tokens as a string (`T_STRING`, or `T_STRING_BEGIN` ... `T_STRING_END` around its `$name` / `${ }`): the parser and everything after it see a string. The tokenizer notes which tokens are pieces of a block (`token_table.block_tokens`), and `string_value` reads those differently (`block_value`, `frontend/syntax/parser/literals.sharp`).
+- Nothing is an escape but `\$` (a dollar sign) and `` \` `` (a backtick); `$$` is one dollar sign as in every string. `\n` is a backslash and an `n`.
+- The indentation is taken off, as Kotlin's `trimIndent()` does, without a call: the first line is dropped when nothing but spaces follows the opening backtick, the last when nothing but spaces stands before the closing one (each with its line end), and the indentation every other non-blank line shares is taken off each line. Worked out by the tokenizer over all the pieces of the block, from the text as it is WRITTEN: what a `${ }` puts in is put in as it is.
+- A block on ONE line is taken as it is written, the spaces at its start too (`` ` self->x = x;` `` keeps its first space; Kotlin's `trimIndent()` would take it).
+- A line ends with one `\n`, also in a file whose lines end `\r\n`.
+- A value ALONE ON ITS LINE - a `$name` or `${ }` with nothing but spaces in front of it on its line and the line's end behind it - is put in line by line, every line of the value at the place the `${ }` stands; an empty value takes its whole line with it. This goes beyond Kotlin and is what makes a block a template for code (`${fields}` on a line of its own inside a class). The pieces of text around such a value give up the spaces in front and the line's end (`block_hole_indent`, `block_hole_ends_line`), and a `string` value is handed to `std#text_block.lines(value, spaces, ends_line)` when the program runs (`backend/compiler/expressions/literals/string_template.sharp`); a value of another type has one line and gets both back as text. A value with text beside it on its line is put in as it is.
+- The code inside `${ }` may run over lines, and may hold a block of its own.
+- Never closed: `E0115`, at the opening backtick (the block runs to the end of the file).
+
 Interpolation is done entirely in the tokenizer. The parser never sees it; it sees a flat run of tokens joined by `+`:
 
 | Source | Tokens produced |
@@ -416,17 +441,18 @@ obfuscate_element = string_literal | utype [ utype_arg_list_opt ] ;
 ### 2.5.1 Annotations
 
 ```ebnf
-annotation_decl   = "annotation" identifier [ "(" [ annotation_param { "," annotation_param } ] ")" ]
+annotation_decl   = [ annotations ] "annotation" identifier [ "(" [ annotation_param { "," annotation_param } ] ")" ]
                     [ "on" annotation_place { "," annotation_place } ] [ ";" ] ;
 annotation_param  = identifier ":" utype [ "=" expression ] ;
-annotation_place  = "class" | "field" | "function" ;
+annotation_place  = "class" | "field" | "function" | "param" | "test" ;
+utype_arg         = [ annotations ] identifier ":" utype ;      (* a parameter of a declared function *)
 annotations       = annotation_use { annotation_use } ;
 annotation_use    = "@" type_name [ "(" [ annotation_values ] ")" ] ;
 annotation_values = expression { "," expression } | named_value { "," named_value } ;
 named_value       = identifier ":" expression ;
 ```
 
-- `annotations` stand in front of a class, interface, enum, function or variable declaration, before its modifiers. In the tree they are the FIRST child of that declaration (`N_ANNOTATIONS`).
+- `annotations` stand in front of a class, interface, enum, function or variable declaration, before its modifiers. In the tree they are the FIRST child of that declaration (`N_ANNOTATIONS`). In front of a parameter (`def user(@path("id") id: _int64)`), a test, a group of tests or an `annotation` declaration (what that annotation carries) they are its LAST child.
 - `annotation` is a word only in front of an identifier where a declaration starts, `on` only after the declaration's name or `)`. Both stay names everywhere else. `@` inside an expression keeps its meaning (`base@type`).
 - The parser accepts any identifier after `on` and either form of values; a wrong place word and mixed values are reported with the declarations (compiler/doc/annotations.md).
 - Parser errors: `E0123` annotations in front of something that takes none, `E0124` an `annotation` declared inside a class or a function, `E0125` modifiers in front of `annotation`.

@@ -27,6 +27,10 @@ import (
     backend.preprocessor,
     backend.stand_ins,
     backend.annotations,
+    backend.written,
+    backend.written.driver,
+    backend.written.annotated,
+    backend.written.generators,
     backend.compiler.annotations,
     std.io.coroutines,
     backend.types.declarations,
@@ -253,73 +257,39 @@ def exec_runtime(files: list<string>) : int {
         progress("parsed " + units.size() + " file(s), no errors");
     }
 
-    // ---- annotations: every `annotation` declaration is a class, written out by the compiler from
-    //      the syntax tree alone and added as units of their own (backend/annotations)
-    foreach(annotation_unit in write_annotation_classes(units)) {
-        if(!annotation_unit.is_good()) {
-            print_within_limit(annotation_unit.parsed!!.errors, options.max_errors as _int64);
-            println("" + (annotation_unit.problem_count() as _int64) + " error(s)");
-            return 1;
-        }
-        units.add(annotation_unit);
-    }
-
-    // ---- mock<T>() and subject<T>(...): built-ins that need a class written for them, FROM the
-    //      program's declarations. So a program that asks for one is declared a first time here,
-    //      without those classes; they are written out and join the program as units of their own
-    //      (backend/stand_ins/stand_ins.sharp). A program that asks for neither skips all of this.
+    // ---- code the compiler writes: the classes of `annotation` declarations (from the syntax alone)
+    //      and of mock<T>() / subject<T>(...) (from the program's declarations: a program that asks
+    //      for one is declared a first time for it). Each is written as source text and joins the
+    //      program as a unit of its own, through one way in (backend/written/written_code.sharp;
+    //      the generators and their order: backend/written/driver).
     // (the tests written as declarations are part of a build that collects them, and of no other:
     //  project.sharp, collects_test_declarations)
     collects_tests : _int64 = collects_test_declarations() ? 1 : 0;
     library_folders := library_folders_of_build();
-    stand_ins_missing : _int64 = 0;
-    asks := find_stand_in_asks(units, collects_tests, library_folders);
-    if(asks.size() > 0) {
-        first_found := new list<diagnostic>();
-        declared_first := pre_process(units, first_found, collects_tests, library_folders);
-        process_imports(declared_first, first_found);
-        resolve_type_names(declared_first, first_found);
-        check_classes(declared_first, first_found);
-        if(count_errors(first_found) == 0) { resolve_members(declared_first, first_found); }
-
-        if(count_errors(first_found) > 0) {
-            // mistakes in the declarations: the compile proper below reports them, and nothing is written
-            stand_ins_missing = 1;
-        } else {
-            stand_in_units := write_stand_ins(declared_first, asks, first_found);
-            if(count_errors(first_found) > 0) {
-                // (only what could not be written: every warning of this first time is given again below)
-                not_written := new list<diagnostic>();
-                foreach(problem in first_found) {
-                    if(problem.code == "E0717") { not_written.add(problem); }
-                }
-                print_within_limit(not_written, options.max_errors as _int64);
-                println("" + (count_errors(not_written) as _int64) + " error(s)");
-                return 1;
-            }
-            stand_in_problems : decimal = 0;
-            foreach(stand_in_unit in stand_in_units) {
-                if(!stand_in_unit.is_good()) {
-                    stand_in_problems += print_within_limit(stand_in_unit.parsed!!.errors, options.max_errors as _int64);
-                }
-                stand_in_unit.written_by_compiler = 1;
-                units.add(stand_in_unit);
-            }
-            if(stand_in_problems > 0) {
-                println("" + (stand_in_problems as _int64) + " error(s)");
-                return 1;
-            }
-        }
+    // (a project build also puts each written unit in build/generated, to be read: project.sharp)
+    written_code := write_generated_code(units, collects_tests, library_folders, written_code_folder(), generator_runner_of_build());
+    if(written_code.stopped() == 1) {
+        stopped_by : list<diagnostic> = written_code.errors();
+        print_within_limit(stopped_by, options.max_errors as _int64);
+        println("" + (count_errors(stopped_by) as _int64) + " error(s)");
+        return 1;
     }
+    // (1: the first declaration found mistakes - the compile proper below reports them - and what
+    //  needed the declarations was not written)
+    stand_ins_missing : _int64 = written_code.declarations_failed;
 
     // ---- names: what every file declares, and what every type name means
     found := new list<diagnostic>();
     stage_started = now_ms();
+    // (what a generator of the program said about a class without stopping the build: `code.warning`)
+    found.add_all(written_code.problems);
     whole_program := pre_process(units, found, collects_tests, library_folders);
     whole_program.stand_ins_not_written = stand_ins_missing;
     // whose code each file is - the program's, its tests', a library's: which `main` the program
     // starts at (backend/compiler/program/main_function.sharp), which files are test code (coverage)
     whole_program.tests_folder = options.tests_dir;
+    whole_program.main_module = options.main_module;
+    whole_program.runs_generators = options.run_generators ? 1 : 0;
     // a tests build: the compiler writes the entry point that runs the declarations (backend/compiler/testing)
     whole_program.runs_tests = options.tests ? 1 : 0;
     whole_program.project_tests_folder = project_tests_folder();
@@ -340,6 +310,8 @@ def exec_runtime(files: list<string>) : int {
     stage_started = now_ms();
     resolve_type_names(whole_program, found);
     resolve_ms : decimal = now_ms() - stage_started;
+    // (-annotated: what a generator would be given, read from the program as it is declared so far)
+    if(options.show_annotated != "") { print_places_annotated_with(whole_program, options.show_annotated); }
 
     stage_started = now_ms();
     check_classes(whole_program, found);

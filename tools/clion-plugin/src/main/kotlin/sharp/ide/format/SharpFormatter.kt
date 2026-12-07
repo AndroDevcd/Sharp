@@ -104,7 +104,8 @@ object SharpFormatter {
                 )
             }
         }
-        out.append('\n')
+        // (a text block that is not closed yet runs to the end of the file and has its line end already)
+        if (out.isEmpty() || out[out.length - 1] != '\n') out.append('\n')
         return out.toString()
     }
 

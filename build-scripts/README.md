@@ -8,7 +8,7 @@ Three scripts do everything. They are Python: `python3` on Linux and in WSL, `py
 | install what is in the repository now, as a development build (no release) | `build-scripts/build.py install` | Linux / WSL / Raspberry Pi, or Windows | about a minute once everything was built before |
 | install only the standard library of the repository into the Sharp installed here (after a change to the library alone) | `build-scripts/build.py install library` | anywhere | seconds |
 | test it | `test.py` (at the top of the repository) | Windows, or Linux / WSL | quick: a few minutes; `full`: 14 minutes on Linux, 8 more for the Windows half |
-| keep the state between two releases as a snapshot | `build-scripts/build.py snapshot 0.7.1` | Windows, or Linux / WSL | about a minute |
+| keep the state between two releases as a snapshot | `python build-scripts\build.py snapshot 0.7.1` | Windows only: a snapshot holds both VMs, and is refused on Linux alone | a few minutes |
 | make a release | `python build-scripts\release.py 0.7.1` | Windows | 25 minutes |
 
 Each script starts with a text that says what it does, its words, and what it prints
@@ -172,7 +172,7 @@ that exists nowhere else. So that the sources can always be built again from som
   generations (the pin's compiler, then what that built, then what THAT built) and wants the last
   two to be the same bytes. It is test 20 of every test run, and how a machine without a compiler
   gets its first one (a pinned release's zip is downloaded from GitHub Releases when it is not there).
-- **A snapshot** is any version between two releases: `build-scripts/build.py snapshot 0.7.1`
+- **A snapshot** is any version between two releases: `python build-scripts\build.py snapshot 0.7.1` (from Windows: never partial)
   bumps the version, checks the chain, packs a short release (both VMs, the compiler, the
   library, the installers) into `snapshots/` and moves the pin to it. `snapshots/README.md`.
 - **A release** moves the pin to itself.

@@ -42,8 +42,16 @@ def parse_statement(p: parse_state, parent: _int64) {
     if(p.depth > PARSER_NESTING_LIMIT) { throw new stack_overflow_exception("nested deeper than the parser follows"); }
 
     // `@note x := 1;`, `annotation note` in a function: reported, read, and left out of the tree (parse_annotations.sharp)
+    // (`@flaky test "..." { }` and `@flaky tests "..." { }` in a group are the statements that take one)
     if(p.at(P_AT) && p.peek(1) == T_IDENTIFIER) {
-        report_misplaced_annotations(p, parse_annotations(p), ", not on a local variable or a statement");
+        annotations : _int64 = parse_annotations(p);
+        if(test_declaration_follows(p)) {
+            parse_test_declaration(p, parent);
+            p.tree.append(p.tree.last_child!![parent], annotations);
+            p.depth--;
+            return;
+        }
+        report_misplaced_annotations(p, annotations, ", not on a local variable or a statement");
     }
     if(annotation_declaration_follows(p) == 1) {
         report_annotation_declared_inside(p, "a function");

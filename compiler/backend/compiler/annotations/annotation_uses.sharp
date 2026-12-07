@@ -40,24 +40,41 @@ import (
  * VALUES. Written all by position (`@route("/users", "POST")`) or all by
  * name (`@route(method: "POST", path: "/users")`), never mixed; by name is
  * the way to leave out one that has a default and write a later one. A value
- * is text, a number, true / false or a value of an enum, and it is a
+ * is text, a number, true / false or a value of an enum - or an array of
+ * those, written as any array is (`@tags({"slow", "net"})`) - and it is a
  * constant: something the compiler knows, not something the program works
  * out (the same object is made once, before `main`).
  *
  *      E0980   `@name`: the name is a class (or an enum ...), not an annotation
+ *              (an `alias` of an annotation is that annotation: `alias path as part;  @part("id")`)
  *      E0981   the annotation does not go on this kind of declaration (its `on`)
- *      E0982   the same annotation twice in front of one declaration
+ *      E0982   the same annotation twice on one declaration WITH OTHER VALUES - written twice, or
+ *              carried by another one that is there (twice with the same values is one)
  *      E0983   values written by position and by name in one annotation
  *      E0984   a value named that the annotation does not have, or named twice
  *      E0985   more values than the annotation has
  *      E0986   a value without a default is not written
  *      E0987   a value (or a default) that is not a constant
  *      E0988   a declaration: a place after `on` that is none or is repeated, a value declared
- *              twice, a value whose type is not text, a number, bool or an enum
+ *              twice, a value whose type is not text, a number, bool, an enum or an array of those
  *      E0989   an annotation where there is nothing to put it on in the running program (a
  *              variable of a module); a class written by hand below std.reflect#annotation,
  *              or below an annotation
- *      W1048   `on class, field, function`: every place there is - the same as no `on`
+ *      E0990   an annotation that carries itself: directly, or through the ones it carries
+ *      W1048   `on class, field, function, param, test`: every place there is - the same as no `on`
+ *
+ * WHAT AN ANNOTATION CARRIES. `@slow @flaky(2) annotation slow_network on test`:
+ * wherever `@slow_network` is put, `slow` and `flaky(2)` are there too, and
+ * what those carry in turn. The declaration keeps them (`carried`); they are
+ * put on the annotation's own class when the program starts, and std.reflect
+ * follows them from there whenever a declaration is asked about. So the
+ * checks here are about what can never be right:
+ *
+ *   - one that is carried must go everywhere its carrier goes (`slow_network`
+ *     on a test cannot carry an annotation of fields): E0981, at the declaration;
+ *   - no circle: E0990;
+ *   - the same annotation reached twice with other values, anywhere - in
+ *     front of one declaration, or among everything its annotations carry: E0982.
  *
  * A value of the wrong type is the ordinary E0410 of a value that does not
  * fit (`convert`).
@@ -72,6 +89,7 @@ def check_annotations(session: analysis_session) {
         if(file.unit.annotations_of != null) { read_declarations(session, file); }
     }
     check_classes_below_annotation(session);
+    check_circles(session);
 
     // 2. the uses
     for(i : _int64 = 0; i < prog.files.size(); i++) {
@@ -141,6 +159,7 @@ def read_declarations(session: analysis_session, written: sharp_file) {
         made.annotation_info = declaration;
         read_places(context, declaration);
         read_values(context, declaration);
+        read_carried(context, declaration);
         prog.annotation_declarations.add(declaration);
     }
 }
@@ -156,9 +175,9 @@ def read_places(context: analysis_context, declaration: annotation_declaration) 
         bit : _int64 = annotation_place_named(word);
         if(bit == 0) {
             d := problem_at(context, "E0988", "`" + word + "` is no place an annotation can go", place);
-            d.with_label("expected `class`, `field` or `function`");
+            d.with_label("expected `class`, `field`, `function`, `param` or `test`");
             known := new list<string>();
-            known.add("class"); known.add("field"); known.add("function");
+            known.add("class"); known.add("field"); known.add("function"); known.add("param"); known.add("test");
             close := closest_names(word, known, 1);
             if(close.size() > 0) { d.with_help("did you mean `" + close.at(0) + "`?"); }
             report(context, d);
@@ -175,7 +194,7 @@ def read_places(context: analysis_context, declaration: annotation_declaration) 
         p : parse_state = context.state;
         first : _int64 = tree.tokens!![tree.first_child!![places]] - 1;        // the word `on`
         last : _int64 = tree.tokens!![tree.last_child!![places]];
-        d := new_error("W1048", "`on class, field, function` lists every place an annotation can go: it says nothing",
+        d := new_error("W1048", "`on class, field, function, param, test` lists every place an annotation can go: it says nothing",
                        context.unit.file, p.source, p.table, p.start_of(first), p.end_of(last));
         d.with_label("the same as leaving it out");
         d.with_help("remove it: an annotation without `on` goes everywhere");
@@ -183,6 +202,168 @@ def read_places(context: analysis_context, declaration: annotation_declaration) 
         report(context, d);
     }
     if(declaration.places == ANNOTATION_ON_ALL) { declaration.places = 0; }
+}
+
+/**
+ * `@slow @flaky(2) annotation slow_network on test`: what it carries. Each
+ * must go everywhere the carrier goes - where that is decided once, here.
+ */
+def read_carried(context: analysis_context, declaration: annotation_declaration) {
+    tree : syntax_tree = context.tree;
+    list : _int64 = tree.child_of_kind(declaration.node, N_ANNOTATIONS);
+    if(list < 0) { return; }
+    found := uses_in_front_of(context, list, declaration.node, USE_CARRIED);
+
+    goes : _int64 = declaration.places;
+    if(goes == 0) { goes = ANNOTATION_ON_ALL; }
+    for(i : _int64 = 0; i < found.uses.size(); i++) {
+        use := found.uses.at(i);
+        carried : annotation_declaration = use.declaration;
+        if(carried.places != 0 && (goes & carried.places) != goes) {
+            name_node : _int64 = tree.child_of_kind(use.node, N_TYPE_NAME);
+            where : string = "everywhere";
+            if(declaration.places != 0) { where = "`on " + places_text(declaration.places) + "`"; }
+            d := problem_over(context, "E0981", "`" + declaration.name + "` cannot carry the annotation `" + carried.name + "`: it goes "
+                              + where + ", and `" + carried.name + "` does not", name_node);
+            d.with_label("goes `on " + places_text(carried.places) + "` only");
+            d.with_related_place(place_of_node(carried.unit, carried.node, "declared `on " + places_text(carried.places) + "`"));
+            d.with_note("what an annotation carries is put wherever the annotation is: it must be allowed in every such place");
+            report(context, d);
+            continue;
+        }
+        declaration.carried.add(use);
+        if(use.made != null) { context.prog.annotation_uses_made.add(use); }
+    }
+}
+
+/** E0990: an annotation that reaches itself through what it carries */
+def check_circles(session: analysis_session) {
+    prog : sharp_program = session.prog;
+    all : list<annotation_declaration> = prog.annotation_declarations;
+    for(i : _int64 = 0; i < all.size(); i++) {
+        declaration := all.at(i);
+        if(declaration.in_a_circle == 1 || declaration.carried.size() == 0) { continue; }
+        for(j : _int64 = 0; j < declaration.carried.size(); j++) {
+            use := declaration.carried.at(j);
+            way := new list<annotation_declaration>();
+            if(reaches(use.declaration, declaration, way, 0) == 0) { continue; }
+            declaration.in_a_circle = 1;
+            file := prog.file_of(declaration.unit);
+            if(file == null) { continue; }
+            context := annotation_context(session, file!!);
+            path := new string_builder("`" + declaration.name + "`");
+            for(k : _int64 = 0; k < way.size(); k++) { path.append(" carries `" + way.at(k).name + "`"); }
+            d := problem_over(context, "E0990", "the annotation `" + declaration.name + "` carries itself", context.tree.child_of_kind(use.node, N_TYPE_NAME));
+            if(use.declaration == declaration) { d.with_label("its own name"); }
+            else { d.with_label(path.build()); }
+            d.with_note("what an annotation carries is there wherever the annotation is: a circle has no end");
+            report(context, d);
+            break;
+        }
+    }
+}
+
+/** is `wanted` reached from `from` by what is carried? `way`: the annotations passed, `from` first */
+def reaches(from: annotation_declaration, wanted: annotation_declaration, way: list<annotation_declaration>, depth: _int64) : _int64 {
+    way.add(from);
+    if(from == wanted) { return 1; }
+    if(depth > 64) { return 0; }
+    for(i : _int64 = 0; i < way.size() - 1; i++) {
+        if(way.at(i) == from) { return 0; }         // (a circle that does not pass `wanted`: reported for its own members)
+    }
+    for(i : _int64 = 0; i < from.carried.size(); i++) {
+        size : _int64 = way.size();
+        if(reaches(from.carried.at(i).declaration, wanted, way, depth + 1) == 1) { return 1; }
+        while(way.size() > size) { way.remove_at(way.size() - 1); }
+    }
+    return 0;
+}
+
+/**
+ * E0982 among everything `found` brings: an annotation that is reached a
+ * second time - carried by one of them - with other values than the one
+ * already there. (With the same values it is one annotation, reached twice.)
+ */
+def check_brought(context: analysis_context, found: annotation_uses, target: _int64) {
+    there := new list<annotation_use>();
+    for(i : _int64 = 0; i < found.uses.size(); i++) { there.add(found.uses.at(i)); }
+    for(i : _int64 = 0; i < found.uses.size(); i++) {
+        root := found.uses.at(i);
+        // breadth first below this root: `there` grows by what is new, and only what is new is followed
+        from : _int64 = there.size();
+        add_carried(context, root, root, there, target);
+        for(at : _int64 = from; at < there.size(); at++) { add_carried(context, root, there.at(at), there, target); }
+    }
+}
+
+def add_carried(context: analysis_context, root: annotation_use, carrier: annotation_use, there: list<annotation_use>, target: _int64) {
+    carried : list<annotation_use> = carrier.declaration.carried;
+    for(i : _int64 = 0; i < carried.size(); i++) {
+        use := carried.at(i);
+        had : annotation_use? = null;
+        for(j : _int64 = 0; j < there.size() && had == null; j++) {
+            if(there.at(j).declaration == use.declaration) { had = there.at(j); }
+        }
+        if(had == null) {
+            there.add(use);
+            continue;
+        }
+        if(had!!.made == null || use.made == null || same_object(had!!.made!!, use.made!!) == 1) { continue; }
+        name_node : _int64 = context.tree.child_of_kind(root.node, N_TYPE_NAME);
+        what : string = "`" + node_text(context.unit, target) + "`";
+        if(root.target_kind == USE_CARRIED) { what = "the annotation " + what; }
+        d := problem_over(context, "E0982", "`@" + root.declaration.name + "` brings the annotation `" + use.declaration.name
+                          + "` with other values than the one " + what + " already has", name_node);
+        if(carrier == root) { d.with_label("carries `" + use.declaration.name + "`"); }
+        else { d.with_label("carries `" + use.declaration.name + "`, through `" + carrier.declaration.name + "`"); }
+        d.with_related_place(place_of_node(use.unit, use.node, "carried here"));
+        d.with_related_place(place_of_node(had!!.unit, had!!.node, "the one already there"));
+        d.with_note("the same annotation twice is one when the values are the same; with other values there is no saying which holds");
+        report(context, d);
+    }
+}
+
+/** two `new json(...)` of one annotation with the same values */
+def same_object(a: bound_expression, b: bound_expression) : _int64 {
+    if(a.kind != BX_NEW || b.kind != BX_NEW) { return 0; }
+    first := a as bound_new;
+    second := b as bound_new;
+    if(first.class_of != second.class_of || first.arguments.size() != second.arguments.size()) { return 0; }
+    for(i : _int64 = 0; i < first.arguments.size(); i++) {
+        if(same_constant(first.arguments.at(i), second.arguments.at(i)) == 0) { return 0; }
+    }
+    return 1;
+}
+
+/** two constants (is_constant) with the same value */
+def same_constant(a: bound_expression, b: bound_expression) : _int64 {
+    first : bound_expression = a;
+    second : bound_expression = b;
+    while(first.kind == BX_CONVERSION) { first = (first as bound_conversion).operand; }
+    while(second.kind == BX_CONVERSION) { second = (second as bound_conversion).operand; }
+    if(first.kind == BX_ARRAY_LITERAL || second.kind == BX_ARRAY_LITERAL) {
+        if(first.kind != second.kind) { return 0; }
+        items : list<bound_expression> = (first as bound_array_literal).items;
+        others : list<bound_expression> = (second as bound_array_literal).items;
+        if(items.size() != others.size()) { return 0; }
+        for(i : _int64 = 0; i < items.size(); i++) {
+            if(same_constant(items.at(i), others.at(i)) == 0) { return 0; }
+        }
+        return 1;
+    }
+    if(first.kind == BX_ENUM_VALUE || second.kind == BX_ENUM_VALUE) {
+        if(first.kind != second.kind) { return 0; }
+        if((first as bound_enum_value).value == (second as bound_enum_value).value) { return 1; }
+        return 0;
+    }
+    if(first.constant == null || second.constant == null) { return 0; }
+    one : constant_value = first.constant!!;
+    other : constant_value = second.constant!!;
+    if(one.kind != other.kind || one.integer != other.integer || one.number != other.number) { return 0; }
+    if(one.text == null && other.text == null) { return 1; }
+    if(one.text == null || other.text == null) { return 0; }
+    if(one.text!! == other.text!!) { return 1; }
+    return 0;
 }
 
 /** the values: a name each once, a type an annotation can hold, a constant default */
@@ -217,7 +398,8 @@ def read_values(context: analysis_context, declaration: annotation_declaration) 
         if(can_be_a_value(type!!) == 0) {
             d := problem_at(context, "E0988", "a value of an annotation cannot be a `" + type!!.to_text() + "`", tree.first_child!![parameter]);
             d.with_label("the type of `" + name + "`");
-            d.with_note("an annotation holds constants: text (`string`), a number (`_int64`, `decimal` ...), `bool`, or a value of an enum");
+            d.with_note("an annotation holds constants: text (`string`), a number (`_int64`, `decimal` ...), `bool`, a value of an enum, "
+                        + "or an array of those (`string[]`)");
             report(context, d);
             declaration.is_broken = 1;
             continue;
@@ -249,9 +431,10 @@ def value_named(declaration: annotation_declaration, name: string) : _int64 {
     return 0 - 1;
 }
 
-/** text, a plain number, bool or an enum: what an annotation can hold */
+/** text, a plain number, bool or an enum, or an array of those: what an annotation can hold */
 def can_be_a_value(type: resolved_type) : _int64 {
-    if(type.is_array == 1 || type.is_nullable == 1) { return 0; }
+    if(type.is_nullable == 1 || type.has_nullable_items == 1) { return 0; }
+    if(type.is_array == 1) { return can_be_a_value(type.element_type()); }
     if(type.is_number() == 1 || type.is_boolean() == 1) { return 1; }
     declared := type.class_or_null();
     if(declared == null) { return 0; }
@@ -264,12 +447,14 @@ def can_be_a_value(type: resolved_type) : _int64 {
  * (E0987) or does not fit (reported by the analysis or by `convert`).
  */
 def constant_for(context: analysis_context, node: _int64, type: resolved_type, purpose: string) : bound_expression? {
+    if(type.is_array == 1 && context.tree.kinds!![node] == N_ARRAY_LITERAL) { return constant_array_for(context, node, type, purpose); }
     value := analyse_expression(context, node, type);
     if(value.kind == BX_ERROR || value.type.is_error() == 1) { return null; }
     if(is_constant(value) == 0) {
         d := problem_over(context, "E0987", purpose + " is not a constant", node);
         d.with_label("worked out when the program runs");
-        d.with_note("a value of an annotation is written out: text in quotes, a number, `true` / `false`, or a value of an enum");
+        d.with_note("a value of an annotation is written out: text in quotes, a number, `true` / `false`, a value of an enum, "
+                    + "or an array of those in `{ }`");
         report(context, d);
         return null;
     }
@@ -278,10 +463,36 @@ def constant_for(context: analysis_context, node: _int64, type: resolved_type, p
     return converted;
 }
 
-/** a literal, a value of an enum, or anything the compiler knows the value of */
+/**
+ * `{ "slow", "net" }` for a value that is an array: each item a constant of
+ * the type the DECLARATION names. Anywhere else `{ a, b }` is an array of
+ * whatever its first item is; here the annotation said what it holds, so
+ * `{ 1, 2 }` fits an `_int64[]` and `{ }` is an array with no items.
+ */
+def constant_array_for(context: analysis_context, node: _int64, type: resolved_type, purpose: string) : bound_expression? {
+    tree : syntax_tree = context.tree;
+    element : resolved_type = type.element_type();
+    items := new list<bound_expression>();
+    failed : _int64 = 0;
+    for(item : _int64 = tree.first_child!![node]; item >= 0; item = tree.next_sibling!![item]) {
+        fitted := constant_for(context, item, element, "an item of " + purpose);
+        if(fitted == null) { failed = 1; } else { items.add(fitted!!); }
+    }
+    if(failed == 1) { return null; }
+    return new bound_array_literal(context.unit, node, element, items, type);
+}
+
+/** a literal, a value of an enum, anything the compiler knows the value of - or an array written out of those */
 def is_constant(value: bound_expression) : _int64 {
     inner : bound_expression = value;
     while(inner.kind == BX_CONVERSION) { inner = (inner as bound_conversion).operand; }
+    if(inner.kind == BX_ARRAY_LITERAL) {
+        items : list<bound_expression> = (inner as bound_array_literal).items;
+        for(i : _int64 = 0; i < items.size(); i++) {
+            if(is_constant(items.at(i)) == 0) { return 0; }
+        }
+        return 1;
+    }
     return inner.kind == BX_LITERAL || inner.kind == BX_ENUM_VALUE || inner.constant != null;
 }
 
@@ -334,7 +545,13 @@ def check_uses_in_front_of(context: analysis_context, list: _int64, target: _int
 
     kind : _int64 = USE_ON_CLASS;
     target_kind : _int64 = tree.kinds!![target];
+    // `@flaky test "..." { }`, `@flaky tests "..." { }`: checked where the test or the group becomes
+    // its call (annotations_of_test below)
+    if(target_kind == N_TEST || target_kind == N_TESTS) { return; }
+    // `@slow annotation slow_network`: what the annotation carries, read with its declaration (read_carried)
+    if(target_kind == N_ANNOTATION_DECL) { return; }
     if(target_kind == N_FUNCTION) { kind = USE_ON_FUNCTION; }
+    if(target_kind == N_PARAMETER) { kind = USE_ON_PARAM; }
     if(target_kind == N_VARIABLE) {
         kind = USE_ON_FIELD;
         if(tree.kinds!![tree.parents!![target]] != N_MEMBERS) {
@@ -346,46 +563,9 @@ def check_uses_in_front_of(context: analysis_context, list: _int64, target: _int
         }
     }
 
-    found := new annotation_uses();
-    for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
-        if(tree.kinds!![use] != N_ANNOTATION) { continue; }
-        name_node : _int64 = tree.child_of_kind(use, N_TYPE_NAME);
-        if(name_node < 0) { continue; }
-        named := resolve_type_name(prog, file, name_node, null, 1, null);
-        if(named == null) { continue; }             // (no such name: reported with the type names)
-        if(is_annotation_class(named!!) == 0) {
-            d := problem_over(context, "E0980", "`" + named!!.name + "` is " + kind_with_article(named!!.kind) + ", not an annotation", name_node);
-            d.with_label("only an annotation is written after `@`");
-            d.with_related_place(place_of_declaration(named!!, "declared here"));
-            report(context, d);
-            continue;
-        }
-        info : object? = (named!! as sharp_class).annotation_info;
-        if(info == null) { continue; }
-        declaration := info as annotation_declaration;
-
-        if(declaration.places != 0 && (declaration.places & kind) == 0) {
-            d := problem_over(context, "E0981", "the annotation `" + declaration.name + "` does not go on " + place_with_article(kind), name_node);
-            d.with_label("in front of `" + node_text(context.unit, target) + "`");
-            d.with_related_place(place_of_node(declaration.unit, declaration.node, "declared `on " + places_text(declaration.places) + "`"));
-            report(context, d);
-            continue;
-        }
-        twice : _int64 = 0;
-        for(i : _int64 = 0; i < found.uses.size(); i++) {
-            if(found.uses.at(i).declaration == declaration) { twice = 1; }
-        }
-        if(twice == 1) {
-            d := problem_over(context, "E0982", "`" + node_text(context.unit, target) + "` already has the annotation `" + declaration.name + "`", name_node);
-            d.with_label("the same annotation a second time");
-            report(context, d);
-            continue;
-        }
-
-        made := new annotation_use(context.unit, use, target, kind, node_text(context.unit, target), declaration);
-        made.made = object_for(context, use, declaration);
-        found.uses.add(made);
-        if(made.made != null) { prog.annotation_uses_made.add(made); }
+    found := uses_in_front_of(context, list, target, kind);
+    for(i : _int64 = 0; i < found.uses.size(); i++) {
+        if(found.uses.at(i).made != null) { prog.annotation_uses_made.add(found.uses.at(i)); }
     }
     if(found.uses.size() == 0) { return; }
 
@@ -404,6 +584,104 @@ def check_uses_in_front_of(context: analysis_context, list: _int64, target: _int
         }
         file.annotations!![more] = copy;
     }
+}
+
+/**
+ * The annotations in front of a `test "..." { }` or a group `tests "..." { }`,
+ * each as the object it stands for (`new flaky(3)`), checked like any other
+ * use - what it names, whether it goes there (`on test`: a test and a group
+ * of them), none twice, its values. They are not kept for the program's
+ * start-up code: a test is no declaration std.reflect can be asked about.
+ * The call the test or the group becomes hands them to std.testing
+ * (backend/compiler/testing/test_declarations.sharp), where they are read:
+ * `current_test().find<flaky>()`, `current_group().has<slow>()`.
+ *
+ * Asked while the tests are lowered, which is before the pass above: the
+ * declaration of an annotation met here is read then (uses_in_front_of).
+ */
+def annotations_of_test(context: analysis_context, test: _int64) : list<bound_expression> {
+    made := new list<bound_expression>();
+    list : _int64 = context.tree.child_of_kind(test, N_ANNOTATIONS);
+    if(list < 0) { return made; }
+    // (asked twice - where the declaration is lowered, and for the list the entry point says before
+    //  the first test: checked and made once, kept by the declaration's node like any other use)
+    file : sharp_file = context.file;
+    if(file.annotations == null) { file.annotations = new annotation_uses[context.tree.count]; }
+    if(file.annotations!![test] == null) { file.annotations!![test] = uses_in_front_of(context, list, test, USE_ON_TEST); }
+    found : annotation_uses = file.annotations!![test]!!;
+    for(i : _int64 = 0; i < found.uses.size(); i++) {
+        if(found.uses.at(i).made != null) { made.add(found.uses.at(i).made!!); }
+    }
+    return made;
+}
+
+/** every `@name(...)` of `list`, in front of `target` (a place of the kind `kind`): checked, and with its object */
+def uses_in_front_of(context: analysis_context, list: _int64, target: _int64, kind: _int64) : annotation_uses {
+    tree : syntax_tree = context.tree;
+    prog : sharp_program = context.prog;
+    file : sharp_file = context.file;
+
+    found := new annotation_uses();
+    for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+        if(tree.kinds!![use] != N_ANNOTATION) { continue; }
+        name_node : _int64 = tree.child_of_kind(use, N_TYPE_NAME);
+        if(name_node < 0) { continue; }
+        named := resolve_type_name(prog, file, name_node, null, 1, null);
+        if(named == null) { continue; }             // (no such name: reported with the type names)
+        // `alias path as part;`  `@part("id")`: another name for the annotation, which is the one that is put on
+        for(depth : _int64 = 0; depth < 16 && named!!.kind == D_ALIAS; depth++) {
+            stands_for := (named!! as sharp_alias).target;
+            if(stands_for == null || stands_for!!.declaration == null || stands_for!!.is_array == 1 || stands_for!!.is_nullable == 1) { break; }
+            named = stands_for!!.declaration;
+        }
+        if(is_annotation_class(named!!) == 0) {
+            d := problem_over(context, "E0980", "`" + named!!.name + "` is " + kind_with_article(named!!.kind) + ", not an annotation", name_node);
+            d.with_label("only an annotation is written after `@`");
+            d.with_related_place(place_of_declaration(named!!, "declared here"));
+            report(context, d);
+            continue;
+        }
+        info : object? = (named!! as sharp_class).annotation_info;
+        if(info == null) {
+            // (asked before the pass over the declarations - a test's annotations: read it now)
+            declared_in := prog.file_of(named!!.unit);
+            if(declared_in != null) { read_declarations(context.session, declared_in!!); }
+            info = (named!! as sharp_class).annotation_info;
+        }
+        if(info == null) { continue; }
+        declaration := info as annotation_declaration;
+
+        // (carried by an annotation: where it must go is the carrier's `on`, checked by read_carried)
+        if(kind != USE_CARRIED && declaration.places != 0 && (declaration.places & kind) == 0) {
+            d := problem_over(context, "E0981", "the annotation `" + declaration.name + "` does not go on " + place_with_article(kind), name_node);
+            d.with_label("in front of `" + node_text(context.unit, target) + "`");
+            d.with_related_place(place_of_node(declaration.unit, declaration.node, "declared `on " + places_text(declaration.places) + "`"));
+            report(context, d);
+            continue;
+        }
+        made := new annotation_use(context.unit, use, target, kind, node_text(context.unit, target), declaration);
+        made.made = object_for(context, use, declaration);
+
+        // the same annotation a second time: with the same values it is the one that is there already
+        before : annotation_use? = null;
+        for(i : _int64 = 0; i < found.uses.size(); i++) {
+            if(found.uses.at(i).declaration == declaration) { before = found.uses.at(i); }
+        }
+        if(before != null) {
+            if(before!!.made != null && made.made != null && same_object(before!!.made!!, made.made!!) == 0) {
+                d := problem_over(context, "E0982", "`" + node_text(context.unit, target) + "` already has the annotation `" + declaration.name
+                                  + "`, with other values", name_node);
+                d.with_label("a second `" + declaration.name + "` that says something else");
+                d.with_related_place(place_of_node(before!!.unit, before!!.node, "the first one"));
+                d.with_note("the same annotation twice is one when the values are the same; with other values there is no saying which holds");
+                report(context, d);
+            }
+            continue;
+        }
+        found.uses.add(made);
+    }
+    check_brought(context, found, target);
+    return found;
 }
 
 /**
@@ -526,6 +804,8 @@ def values_count_text(count: _int64) : string {
 def place_with_article(kind: _int64) : string {
     if(kind == USE_ON_CLASS) { return "a class"; }
     if(kind == USE_ON_FIELD) { return "a field"; }
+    if(kind == USE_ON_TEST) { return "a test"; }
+    if(kind == USE_ON_PARAM) { return "a parameter"; }
     return "a function";
 }
 
@@ -540,6 +820,14 @@ def places_text(places: _int64) : string {
     if((places & USE_ON_FUNCTION) != 0) {
         if(sizeof(text.build().data) > 0) { text.append(", "); }
         text.append("function");
+    }
+    if((places & USE_ON_PARAM) != 0) {
+        if(sizeof(text.build().data) > 0) { text.append(", "); }
+        text.append("param");
+    }
+    if((places & USE_ON_TEST) != 0) {
+        if(sizeof(text.build().data) > 0) { text.append(", "); }
+        text.append("test");
     }
     return text.build();
 }

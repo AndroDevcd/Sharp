@@ -19,6 +19,7 @@
 //                          that DECLARES the field, so that the field is the same
 //                          one from every class below it
 //      kind 4, a           the function with the number a
+//      kind 16, a, b       the parameter with the place b of the function a
 //
 // The lists are held from C++, outside every object, so the collector is told
 // about them: annotations_mark() is one of its roots (tracing_collector.cpp,
@@ -35,6 +36,7 @@ static std::mutex notes_mut;
 static object *class_notes = nullptr;       // one per class
 static object *function_notes = nullptr;    // one per function
 static object **field_notes = nullptr;      // per class: one per field of it, made when the first is put
+static object **param_notes = nullptr;      // per function: one per parameter of it, made when the first is put
 
 /** where the list of what is named is kept; nullptr when nothing was ever put there and `make` is false */
 static object* note_slot(Int kind, Int a, Int b, bool make) {
@@ -71,6 +73,22 @@ static object* note_slot(Int kind, Int a, Int b, bool make) {
             function_notes = (object*)calloc(vm.mf.methods, sizeof(object));
         }
         return function_notes + a;
+    }
+    if(kind == 16) {
+        if(a < 0 || a >= (Int)vm.mf.methods)
+            throw vm_exception(vm.ill_state_except, "annotations: there is no function number " + std::to_string(a));
+        sharp_function *sf = vm.methods + a;
+        if(b < 0 || b >= sf->paramSize)
+            throw vm_exception(vm.ill_state_except, "annotations: `" + sf->fullName + "` has no parameter number " + std::to_string(b));
+        if(param_notes == nullptr) {
+            if(!make) return nullptr;
+            param_notes = (object**)calloc(vm.mf.methods, sizeof(object*));
+        }
+        if(param_notes[a] == nullptr) {
+            if(!make) return nullptr;
+            param_notes[a] = (object*)calloc(sf->paramSize, sizeof(object));
+        }
+        return param_notes[a] + b;
     }
     throw vm_exception(vm.ill_state_except, "annotations: " + std::to_string(kind) + " names no kind of declaration");
 }
@@ -122,6 +140,15 @@ void annotations_mark(void (*mark)(sharp_object *o)) {
             Int count = vm.classes[i].totalFieldCount;
             for(Int j = 0; j < count; j++)
                 if(fields[j].o) mark(fields[j].o);
+        }
+    }
+    if(param_notes != nullptr) {
+        for(Int i = 0; i < (Int)vm.mf.methods; i++) {
+            object *params = param_notes[i];
+            if(params == nullptr) continue;
+            Int count = vm.methods[i].paramSize;
+            for(Int j = 0; j < count; j++)
+                if(params[j].o) mark(params[j].o);
         }
     }
 }

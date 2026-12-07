@@ -1,0 +1,108 @@
+mod suite.library.generate.generated;
+
+import ( std.testing, std.io, suite.library.generate.json_kit )
+
+/**
+ * Generators (std.generate): `json_generator` in json_kit.sharp was RUN BY
+ * THE COMPILER while this program was built, and wrote the `to_json()` and
+ * `from_json(text)` these tests call. Nobody typed them.
+ */
+
+alias json as as_json;
+
+@json
+class point {
+    x : _int64 = 3;
+    y : _int64 = 4;
+}
+
+@json
+class account {
+    @json("user") name : string = "ana";
+    balance : decimal = 12.5;
+    @json("is_open") open : bool = true;
+    @skip password : string = "hunter2";
+    private visits : _int64 = 7;
+    static made : _int64 = 0;
+
+    def raise(by: decimal) { balance = balance + by; }
+}
+
+@as_json
+class through_an_alias { n : _int64 = 1; }
+
+@stored("items")
+class through_a_carrier { n : _int64 = 2; }
+
+@json
+class no_fields { }
+
+class left_alone { n : _int64 = 9; }
+
+/** nothing on the class: functions of it, and a parameter, have the annotation */
+class api {
+    @listed def users() { }
+    @listed("everyone") static def all() { }
+    def find(@listed id: _int64, name: string) { }
+    def not_listed() { }
+}
+
+// functions outside every class: the module is what the generator is handed
+@listed
+def ping() { }
+
+@listed("health")
+def check(quick: bool) : bool { return quick; }
+
+def plain_function() { }
+
+tests "suite.library.generate.generated" {
+    test "a class is handed to a generator when a function of it has the annotation, or a parameter of one" {
+        expect(api.listed()).should_be("class api: users everyone! find(id: _int64)");
+    }
+
+    test "functions outside every class: their module is handed over, and plain functions are written for it" {
+        // (`!`: static - a function outside every class is a static function of its module)
+        expect(listed_functions()).should_be("module suite.library.generate.generated: ping! health!");
+    }
+
+    test "a class with the annotation has the function the generator wrote" {
+        expect(new point().to_json()).should_be("{\"x\":3,\"y\":4}");
+    }
+
+    test "the generator read the annotations of the fields: a name, and one to leave out" {
+        expect(new account().to_json()).should_be("{\"user\":\"ana\",\"balance\":12.5,\"is_open\":true,\"visits\":7}");
+    }
+
+    test "what was written is a member like any other: it sees private fields and what the program does to the object" {
+        mine := new account();
+        mine.raise(7.5);
+        mine.name = "bo";
+        expect(mine.to_json()).should_contain("\"user\":\"bo\",\"balance\":20");
+    }
+
+    test "a static function was written too" {
+        back := account.from_json("{\"user\":\"cy\",\"balance\":3,\"is_open\":false,\"visits\":41}");
+        expect(back.name).should_be("cy");
+        expect(back.balance == 3 && !back.open);
+        expect(back.to_json()).should_be("{\"user\":\"cy\",\"balance\":3,\"is_open\":false,\"visits\":41}");
+        expect(back.password).should_be("hunter2");         // (left out of the text: what the class starts with)
+    }
+
+    test "there and back" {
+        expect(point.from_json(new point().to_json()).to_json()).should_be("{\"x\":3,\"y\":4}");
+    }
+
+    test "under an alias, and carried by another annotation" {
+        expect(new through_an_alias().to_json()).should_be("{\"n\":1}");
+        expect(new through_a_carrier().to_json()).should_be("{\"n\":2}");
+    }
+
+    test "a class without fields" {
+        expect(new no_fields().to_json()).should_be("{}");
+    }
+
+    test "finish wrote one function about all of them, in the generator's own module" {
+        expect(classes_with_json()).should_be("point, account, through_an_alias, through_a_carrier, no_fields");
+    }
+}

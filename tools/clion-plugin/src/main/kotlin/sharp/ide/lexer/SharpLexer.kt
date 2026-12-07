@@ -30,7 +30,11 @@ import com.intellij.psi.tree.IElementType
  *    Inside `${ }` braces are counted, so the `}` of a lambda does not end it,
  *    and a string inside may have its own `${ }` (the compiler allows 32 levels);
  *  - a line end inside `${ ` ends the interpolation (the compiler's recovery, so
- *    one mistake does not turn the rest of the file into "inside a string").
+ *    one mistake does not turn the rest of the file into "inside a string");
+ *  - a TEXT BLOCK is a string between backticks that runs over as many lines as
+ *    it takes. Nothing in it is an escape but `\$` and `` \` `` (and `$$`); `$name`
+ *    and `${ code }` work as in a string, and the code may run over lines too.
+ *    It is cut into the same pieces as a string, so it is coloured as one.
  *
  * RESTARTING. After an edit the platform does not lex the whole file again: it
  * restarts at an earlier token whose state was 0. `getState()` is therefore 0
@@ -59,8 +63,12 @@ class SharpLexer : LexerBase() {
     // ---- state that carries from one token to the next (see "RESTARTING")
     /** the next characters are string text (inside a string, between pieces) */
     private var inString = false
+    /** ... and that string is a text block: between backticks, over lines */
+    private var inBlock = false
     /** brace depth inside each open `${`; the depth of `${ ... }` counts `{` seen since it opened */
     private val interpolationDepths = IntArray(MAX_INTERPOLATION_LEVELS)
+    /** is the string around each open `${` a text block? (it goes on as one after the `}`) */
+    private val interpolationInBlock = BooleanArray(MAX_INTERPOLATION_LEVELS)
     private var interpolationTop = 0
 
     override fun start(buffer: CharSequence, startOffset: Int, endOffset: Int, initialState: Int) {
@@ -70,6 +78,7 @@ class SharpLexer : LexerBase() {
         // The platform only restarts at state 0 (see "RESTARTING"), so there is
         // never an open string or interpolation to rebuild.
         this.inString = false
+        this.inBlock = false
         this.interpolationTop = 0
         advance()
     }
@@ -95,8 +104,8 @@ class SharpLexer : LexerBase() {
             return
         }
         // a string ends on the line it starts on: a line end in string text is
-        // whitespace again, never part of the string
-        if (inString && buffer[position] == '\n') inString = false
+        // whitespace again, never part of the string (a text block goes on over it)
+        if (inString && !inBlock && buffer[position] == '\n') inString = false
         tokenType = if (inString) scanStringPiece() else scanCode()
         tokenEnd = position
     }
@@ -109,9 +118,10 @@ class SharpLexer : LexerBase() {
             isSpace(c) || c == '\n' -> scanWhitespace()
             isLetter(c) -> scanWord()
             isDigit(c) -> scanNumber()
-            c == '"' -> {
+            c == '"' || c == '`' -> {
                 position++
                 inString = true
+                inBlock = c == '`'
                 scanStringPiece(afterQuote = true)
             }
             c == '\'' -> scanCharacter()
@@ -130,8 +140,9 @@ class SharpLexer : LexerBase() {
             val c = buffer[position]
             if (c == '\n') {
                 // A line end inside `${` ends the interpolation: the string can
-                // not be finished any more (the compiler's recovery).
-                interpolationTop = 0
+                // not be finished any more (the compiler's recovery). The code in
+                // the `${ }` of a text block may run over lines, as the block does.
+                if (interpolationTop > 0 && !interpolationInBlock[interpolationTop - 1]) interpolationTop = 0
             } else if (!isSpace(c)) {
                 break
             }
@@ -214,6 +225,7 @@ class SharpLexer : LexerBase() {
                 if (interpolationDepths[interpolationTop - 1] == 0) {
                     interpolationTop--
                     inString = true             // string text follows
+                    inBlock = interpolationInBlock[interpolationTop]
                     return SharpTokenKinds.INTERP_CLOSE
                 }
                 interpolationDepths[interpolationTop - 1]--
@@ -293,8 +305,8 @@ class SharpLexer : LexerBase() {
         if (!afterQuote) {
             val c = buffer[position]
             val next = if (position + 1 < bufferEnd) buffer[position + 1] else '\u0000'
-            if (c == '\\') {
-                // a backslash takes the next character with it
+            if (c == '\\' && (!inBlock || next == '$' || next == '`')) {
+                // a backslash takes the next character with it (in a text block only `\$` and `` \` ``)
                 position = minOf(position + 2, bufferEnd)
                 return SharpTokenKinds.STRING_ESCAPE
             }
@@ -307,6 +319,7 @@ class SharpLexer : LexerBase() {
                 inString = false
                 if (interpolationTop < MAX_INTERPOLATION_LEVELS) {
                     interpolationDepths[interpolationTop] = 0
+                    interpolationInBlock[interpolationTop] = inBlock
                     interpolationTop++
                 } else {
                     // 32 strings inside each other: the compiler gives up on this one
@@ -321,19 +334,25 @@ class SharpLexer : LexerBase() {
             }
         }
         // plain text, up to whatever ends the piece
+        val closing = if (inBlock) '`' else '"'
         while (position < bufferEnd) {
             val c = buffer[position]
-            if (c == '\n') {
+            if (c == '\n' && !inBlock) {
                 // a string ends on the line it starts on
                 inString = false
                 return SharpTokenKinds.STRING_TEXT
             }
-            if (c == '"') {
+            if (c == closing) {
                 position++
                 inString = false
+                inBlock = false
                 return SharpTokenKinds.STRING_TEXT
             }
-            if (c == '\\') return SharpTokenKinds.STRING_TEXT
+            if (c == '\\') {
+                // (in a text block a backslash is itself, but for `\$` and `` \` ``)
+                val after = if (position + 1 < bufferEnd) buffer[position + 1] else '\u0000'
+                if (!inBlock || after == '$' || after == '`') return SharpTokenKinds.STRING_TEXT
+            }
             if (c == '$') {
                 val next = if (position + 1 < bufferEnd) buffer[position + 1] else '\u0000'
                 if (next == '$' || next == '{' || isLetter(next)) return SharpTokenKinds.STRING_TEXT
@@ -341,6 +360,7 @@ class SharpLexer : LexerBase() {
             position++
         }
         inString = false                            // the file ends inside the string
+        inBlock = false
         return SharpTokenKinds.STRING_TEXT
     }
 

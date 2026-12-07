@@ -103,3 +103,60 @@ network call.
 1. The server side (library only): proves the annotations and the conventions.
 2. `proxy<t>()` in the compiler.
 3. `http.service<t>()` on top of it. `http_service` stays for what the conventions do not cover.
+
+## Where this stands since 6 December 2026 (still an idea: nothing below is built)
+
+Talked through again while the annotations grew. What changed, and what was said:
+
+**What exists now that this needs**
+
+- Annotations on parameters: `on param`, read by place (`function.parameter(0)!!.find<path>()`).
+  Open question 1 above is answered.
+- Values that are arrays (`@headers({ "Accept: text/json", "X-App: shop" })`).
+- An annotation that carries others (`@get("/x") @json annotation json_get`).
+- One way in for code the compiler writes (`compiler/backend/written/`): a generator is a class in
+  a list. `http.service<t>()` would be one more generator, written with text blocks (a string
+  between backticks), so the class it writes can be read in the generator's own source.
+- Every written class is put in the project's `build/generated/`, to be read.
+
+**The direction chosen in the talk** (open question 3): the compiler writes the class, and the class
+is THIN. For each function of the interface it only packs the arguments into a request, by the
+annotations, and hands it to ONE function of the library. Everything else - sending, retries,
+turning the answer into the result type, the hooks - is ordinary library code that can be read
+and stepped through. Nobody has to trust code they cannot see.
+
+```
+interface github {
+    @get("/users/{name}")
+    def user(@path("name") name: string) : user_info;
+
+    @post("/repos/{owner}/{repo}/issues")
+    def open_issue(@path("owner") owner: string, @path("repo") repo: string, @body issue: new_issue) : issue;
+}
+
+api := http.service<github>("https://api.github.com");
+found := api.user("bob");
+```
+
+**Hooks (interceptors), as Retrofit / OkHttp have them** - a list the library walks, no generation:
+
+```
+api.before { request -> request.header("Authorization", token); };      // every call, before it is sent
+api.after  { response -> log(response.status); };                        // every call, after the answer
+```
+
+**To come up with, when this is taken up** - the list of what a request can say and what a
+service can be told:
+
+| | ideas |
+|---|---|
+| the call | `@get`, `@post`, `@put`, `@patch`, `@delete`, `@head`; the path with `{name}` places |
+| a parameter | `@path("name")`, `@query("q")`, `@header("X-Token")`, `@body`, `@field("f")` (a form), `@part` (a file to upload); a whole map of queries or headers |
+| fixed for a function | `@headers({ ... })`, `@timeout(seconds)`, `@retries(n)` |
+| the result | the type the answer is turned into (JSON by default); the raw `http_response`; nothing; a result that says failed instead of throwing |
+| the service | the base address; default headers; the hooks before / after; one hook AROUND a call (it decides whether and how often the call is made: retries, a cache, a token that is renewed); a timeout; a stand-in for tests (no network) |
+| later | calls that do not block (a coroutine per call); streaming a large answer; websockets declared the same way |
+
+**Not decided**: whether the annotations are read by the generator at compile time (fast, the
+compiler knows their names) or by the library at run time from the thin class (the compiler
+knows nothing about HTTP). The second keeps the rule "an annotation is only data".

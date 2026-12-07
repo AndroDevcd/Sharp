@@ -609,7 +609,13 @@ def report_bad_token(p: parse_state) {
     from : _int64 = p.start_of(p.position);
     first : _int64 = p.source[from];
 
-    if(first == '"' || p.kind() != T_ERROR || (p.position > 0 && is_string_piece(p.kinds[p.position - 1]))) {
+    if(first == '`') {
+        p.line_lost = 1;
+        p.report_at(p.position, "E0115", "this text block is never closed", from, from + 1)
+         .with_label("the text that starts at this backtick runs to the end of the file")
+         .with_note("a text block is everything between two backticks, over as many lines as it takes")
+         .with_help("add the closing backtick; a backtick that belongs to the text is written \\`");
+    } else if(first == '"' || p.kind() != T_ERROR || (p.position > 0 && is_string_piece(p.kinds[p.position - 1]))) {
         p.line_lost = 1;
         p.report_at(p.position, "E0115", "this string is never closed", from, from + 1)
          .with_label("the string that starts here has no closing `\"` on this line")

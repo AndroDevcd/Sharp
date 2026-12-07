@@ -1,0 +1,24 @@
+// expect: E0719
+mod app;
+
+/*
+ * A generator (a class that extends std.generate#generator<t>) is made and run by the compiler,
+ * while the program is compiled. The program never makes one.
+ */
+import ( std.io, std.generate )
+
+annotation counted
+
+class counter base generator<counted> {
+    override def write(target: declared, code: generated_code) {
+        code.add(`mutate ${target.name} { def fields() : _int64 { return ${target.fields.size()}; } }`);
+    }
+}
+
+@counted
+class pair { a : _int64 = 0; b : _int64 = 0; }
+
+def start() : _int64 {
+    by_hand := new counter();                           // E0719
+    return 0;
+}

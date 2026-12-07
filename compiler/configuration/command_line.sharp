@@ -248,6 +248,22 @@ def read_command_line(args: string[]) {
         else if(arg == "-analysis-stats") {
             options.show_analysis_stats = true; // print how much was analysed and what later stages still build
         }
+        else if(arg == "-nogenerators") {
+            options.run_generators = false;
+        }
+        else if(arg == "-main-module") {
+            if(i + 1 < sizeof(args)) {
+                i++;
+                options.main_module = args[i];
+            }
+        }
+        else if(arg == "-annotated") {
+            // print where the annotation named next stands (its module in front: std#deprecated)
+            if(i + 1 < sizeof(args)) {
+                i++;
+                options.show_annotated = args[i];
+            }
+        }
         else if(arg == "-ide") {
             // also write the errors and an index of the program into this folder, as files
             // an editor plugin reads (backend/ide)

@@ -22,15 +22,55 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
     # Language
+        * Generators: code that writes code while a program is compiled. A class that extends
+          `generator<t>` (`std.generate`) is run BY THE COMPILER for every class that has the
+          annotation `t` - written in front of it, under an alias, or carried by another annotation.
+          Its `write(target, code)` is handed what the class declares (its fields, functions,
+          constructors and parameters with their types, and the annotations in front of each, read
+          with `has<x>()` / `find<x>()`), and whatever Sharp code it hands to `code.add(...)` - a
+          `mutate` block that adds functions, whole new classes - is compiled with the program as if
+          it stood in a file of it. `finish(all, code)` is called once at the end. A class is handed
+          over when the annotation is on the class or on a field, a function or a parameter of it;
+          a function that has it and stands outside every class brings its module, handed over the
+          same way (`kind` is "module"). A generator never runs in the program and is not part of
+          the executable - `new` of one in a program is an error; what it writes is checked by the
+          rules typed code is checked by; `code.error(target, "...")` is an error at the class. A
+          project build puts everything generators wrote in `build/generated/`, to be read. The
+          generator's module, and the modules it imports, are built on their own for this and must
+          not use the code generators write.
+        * Text blocks: a string between backticks that runs over as many lines as it takes -
+          text := `
+              class ${name} {
+                  label : string = "$name";
+              }
+          `;
+          Quotes and backslashes in it are themselves (only `\$` and `` \` `` are escapes, and `$$` is
+          one dollar sign as in every string), `$name` and `${ }` put values in, and the indentation
+          the block has in the source is taken off without a call: the text above begins with
+          `class` and its second line is indented four spaces. A value that stands alone on its
+          line (`${fields}` between the braces of a class) is put in line by line, each line at the
+          place the value stands, and an empty value leaves no line behind - so a block is a
+          template for text that is itself code.
         * Annotations. `annotation json(name: string = "", optional: bool = false) on field` declares
           one: a name, a few values with optional defaults, and optionally where it may go (`class`,
-          `field`, `function`; nothing after the values means everywhere). `@json("user_name")` in
-          front of a class, a field of a class or a function puts one there. Values are constants -
-          text, numbers, `true` / `false`, a value of an enum - written all by position or all by
+          `field`, `function`, `param`, `test`; nothing after the values means everywhere). `@json("user_name")` in
+          front of a class, a field of a class, a function, a parameter of a function or a constructor
+          (`def user(@path("id") id: _int64)`), a test or a group of tests puts one there
+          (`on test` covers a test and a group). Values are constants -
+          text, numbers, `true` / `false`, a value of an enum, or an array of those written in
+          braces (`annotation tags(names: string[])`, `@tags({ "slow", "net" })`) - written all by position or all by
           name (`@json(optional: true)`); `@module#name` picks between two annotations of the same
           name. An annotation does nothing by itself: the program reads it back through `std.reflect`.
           Declared at the top of a file only. The compiler checks every use: an unknown value, a
-          missing one, the same annotation twice, one in a place its `on` does not list.
+          missing one, one in a place its `on` does not list. The same annotation twice on one
+          declaration is one annotation when both have the same values, and an error when they differ.
+        * An annotation can carry others: what is written in front of its declaration goes wherever
+          it goes. After `@slow @flaky(2) annotation slow_network on test`, a test marked
+          `@slow_network` also has `slow` and `flaky(2)`, exactly as if they were written on it, and
+          what those carry in turn. What is carried must be allowed everywhere its carrier is; an
+          annotation that carries itself, directly or through others, does not compile; one
+          annotation reached twice with different values - through two carriers, or carried and
+          written - is an error.
         * Three annotations of the standard library that the compiler acts on. `@deprecated("use
           full_name()")` in front of a class, a field or a function: every use of it is a warning
           that gives the reason. `@suppress("W1036")` in front of a class or a function: that
@@ -39,7 +79,15 @@ not know the language: what can be done now, or what behaves differently.
     # Compiler
         * A warning when an annotated function is left out of the program because nothing calls it
           (its annotation is then not there to be found at run time), saying how to keep it.
-        * A warning when `on class, field, function` lists every place an annotation can go.
+        * A project build puts the code the compiler writes itself - the classes behind `mock<t>()`,
+          `subject<t>()` and `annotation` declarations - in `build/generated/`, one file each, to be
+          read. The folder is emptied by every build and is never compiled from.
+        * An empty library path (`"extern_lib": [ "" ]` in settings.json, or `-L ""`) is a warning and
+          adds nothing. It used to be read as the folder the compiler runs in, which made the whole
+          project a library ("the program has no `main` of its own").
+        * A warning when `on class, field, function, param, test` lists every place an annotation can go.
+        * An `alias` of an annotation is that annotation under a second name: after
+          `alias path as part;`, `@part("id")` puts a `path` there.
         * Texts written side by side are joined when the program is compiled: `"a" + "b"` is the one
           text "ab" in the program, with no work left for when it runs, and in a chain the texts on
           either side of a value are joined first (`"a" + "b" + name + "c" + "d"` joins twice, not
@@ -49,9 +97,44 @@ not know the language: what can be done now, or what behaves differently.
           on a class, a field and a function read the annotations and change them while the program
           runs (`field.has<ignore>()`, `field.find<json>()?.name`). Putting the same annotation on
           twice, or one where it does not go, throws an `illegal_state_exception`; removing one that
-          is not there answers `false`. The values of an annotation cannot be changed.
+          is not there answers `false`. The values of an annotation cannot be changed. Putting on one
+          that is there already with the same values changes nothing. Carried annotations are read
+          like written ones; removing an annotation removes what it carried, except what another
+          annotation still there carries too or what was also put on by itself; one that is carried
+          cannot be removed alone (an `illegal_state_exception` names its carrier); `annotate(new
+          slow_network())` brings what it carries. `note.same_as(other)` tells whether two say the
+          same thing, `note.carries()` lists what one carries.
+        * `std.reflect`: `function.parameter(0)` gives one parameter of a function or a constructor
+          by its place - its type, and the same five functions for the annotations written in front
+          of it (`user.parameter(0)!!.find<path>()!!.name`). `null` for a place the function has not got.
         * `reflect.of<t>()` works in an obfuscated build (`-obf`): it no longer reads the class out
           of a name.
+        * `std.testing`: flaky tests. `@flaky` in front of a `test "..." { }` marks a test that fails now
+          and then for reasons outside it: when it fails - a check that does not hold, or any
+          exception - the failure is printed on a line of its own (`flaky ... (failed: not counted)`, in a colour of its own), listed and
+          counted apart in the summary ("all 12 tests passed, 1 flaky failed"), and the run still
+          passes with exit code 0.
+          When it passes its line says `(flaky)`. `@flaky(3)` tries the test up to 3 more times while
+          it fails, each try with the group's `before_each` and `after_each` around it; the first
+          try that passes ends it. `@flaky` in front of a group (`@flaky tests "network" { }`) makes
+          every test in it flaky, the groups inside it included; the nearest `@flaky` decides the
+          tries. An editor's test view shows a flaky failure as ignored.
+        * `std.testing`: `current_test()` gives the running test - its `name`, `group`, `file` and
+          `line`, and the annotations written in front of it, read with the words `std.reflect` has:
+          `has<t>()`, `find<t>()`, `annotations()`. It works in the test and in the `before_each` and
+          `after_each` around it, so one block can act on every test's annotations
+          (`if(current_test().has<slow>()) { skip_test("too slow here"); }`). `current_group()` gives
+          the group that is open the same way - its `name`, `file`, `line`, `parent()` and its own
+          annotations. An annotation goes on a test or a group when it is declared `on test` or with
+          no `on`; a group's annotations are the group's alone, the tests in it do not have them.
+          `annotate(note)` and `remove<t>()` put one on and take one off while the tests run, as on
+          a class (`if(cores() < 4) { current_test().annotate(new flaky(2)); }` in a `before_each`).
+        * `std.testing`: any group and any test of the program can be found by name, whether it ran
+          yet or not: `find_group("shop.import")` takes a group's full name, and from there
+          `find_test("a large file")`, `find_group("csv")`, `tests()`, `groups()` and `parent()` lead
+          to the rest. What is found reads and takes annotations like the running test, so one can be
+          put on a test before it starts. A test whose name is made in a loop is known once it is
+          reached.
         * `std.testing`: a mock can run a block when a call is made. `given { pins.write(any_number(),
           any_number()); }.does { levels[it.integer_at(0)] = it.integer_at(1); };` does the work a real
           one would; `.returns_integer { return levels[it.integer_at(0)]; }` (and `returns_decimal`,
@@ -67,7 +150,15 @@ not know the language: what can be done now, or what behaves differently.
           about to look. A function that calls itself, or one compiled earlier, is called at its
           address without asking whether it is compiled. Recursive fib(42): 2.71 s -> 1.59 s with
           -O, 90 -> 61 machine instructions a call. (ARM is as before.)
-    # CLion plugin (0.5.16)
+    # CLion plugin (0.5.17)
+        * Text blocks (a string between backticks, over several lines) are coloured as strings, with
+          their `$name` and `${ }` and the two escapes `\$` and `` \` ``; the formatter leaves what
+          is inside one alone.
+        * What generators wrote is known to the editor after a check: a function a generator added
+          to a class is offered by completion, and calling it is not marked as a mistake.
+        * Annotations in front of a parameter (`def user(@path("id") id: _int64)`) and in front of
+          an `annotation` declaration are coloured; hovering an annotation shows `param` and `test`
+          among the places it goes.
         * Annotations: `annotation`, `on` and the name after `@` are coloured; hovering `@route`
           shows the annotation with its values and defaults, and Ctrl+click goes to its declaration;
           the names of values written by position are shown in front of them (`path: "/users"`);

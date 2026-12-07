@@ -68,7 +68,12 @@ def parse_declaration(p: parse_state, parent: _int64, in_class: _int64) {
         before : _int64 = p.tree.last_child!![parent];
         parse_plain_declaration(p, parent, in_class);
         made : _int64 = p.tree.last_child!![parent];
-        if(made != before && made >= 0 && takes_annotations(p.tree.kinds!![made]) == 1) {
+        if(made != before && made >= 0 && (p.tree.kinds!![made] == N_TEST || p.tree.kinds!![made] == N_TESTS
+                                           || p.tree.kinds!![made] == N_ANNOTATION_DECL)) {
+            // @flaky test "..." { }: after the name and the body.  @slow @flaky(2) annotation slow_network:
+            // what the annotation carries, after its values and its places
+            p.tree.append(made, annotations);
+        } else if(made != before && made >= 0 && takes_annotations(p.tree.kinds!![made]) == 1) {
             p.tree.prepend(made, annotations);
         } else {
             report_misplaced_annotations(p, annotations, "");

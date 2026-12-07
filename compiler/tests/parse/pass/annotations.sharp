@@ -44,6 +44,28 @@ def helper() { }
 @plain interface readable { }
 @plain enum colour { red }
 
+// on a parameter of a function, of a constructor, of a function with no body; values that are arrays
+annotation path(name: string) on param
+annotation tags(names: string[], weights: _int64[] = { 1, 2 }, none: bool[] = { }) on function, param
+
+class api {
+    api(@path("made") with: string, plain: _int64) { }
+    def user(@path("id") id: _int64, quick: bool, @plain @tests.pass#path(name: "t") text: string) : string { return text; }
+    @tags({ "slow", "net" }) def tagged(@tags(names: { }, weights: { 7, }) first: string) { }
+}
+interface reader { def read(@path("from") from: string) : string; }
+def free(@plain first: string, @plain second: string) { }
+
+// in front of an `annotation` declaration: what it carries
+@plain @since("1")
+annotation carrier
+@carrier @tests.pass#json(optional: true) annotation carries_more(text: string = "") on class, field;
+
+// in front of an `annotation` declaration: what it carries
+@plain @since("1")
+annotation carrier
+@carrier @tests.pass#json(optional: true) annotation carries_more(text: string = "") on class, field;
+
 // the two words stay names everywhere else
 def names() {
     annotation := 1;

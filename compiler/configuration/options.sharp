@@ -73,6 +73,16 @@ class options {
     // line, or of the project) - set before the library files are added, which come after it
     static inspected_file : string = "";
     static show_analysis_stats : decimal = false;   // -analysis-stats: what was analysed, what is still pending
+    // -annotated <module#name>: print every declaration that has this annotation - written there, under an
+    // alias, or carried by another one (backend/written/annotated: what a generator is given)
+    static show_annotated : string = "";
+    // -nogenerators: the program's generators (classes that extend std.generate#generator<t>) are not run.
+    // The compiler says this to itself when it builds the program AROUND them
+    // (backend/written/generators/library_generators.sharp); nobody else has a reason to.
+    static run_generators : decimal = true;
+    // -main-module <module>: the program starts at the `main` of this module; any other `main` is an
+    // ordinary function. Also the compiler's own, for the program around generators.
+    static main_module : string = "";
 
     /** -ide <folder>: where to write the files an editor plugin reads (backend/ide); "" when not asked for */
     static ide_folder : string = "";
@@ -266,7 +276,7 @@ class options {
      * installed one of that number is added to the sources when it is there
      * ("target_api" in settings.json; main.sharp, add_library_files).
      */
-    static library_version : string = "0.6.13";
+    static library_version : string = "0.6.18";
 
     /*
      * List of user defined library paths
@@ -395,7 +405,12 @@ supported_versions := new string[] {
     "0.6.10",
     "0.6.11",
     "0.6.12",
-    "0.6.13"
+    "0.6.13",
+    "0.6.14",
+    "0.6.15",
+    "0.6.16",
+    "0.6.17",
+    "0.6.18"
 };
 
 // WARNING SWITCHES

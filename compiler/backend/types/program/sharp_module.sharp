@@ -308,6 +308,14 @@ class sharp_program {
     pending_functions := new list<sharp_function>();    // instances of generic functions, for the body stages
     generic_functions := new list<sharp_function>();    // every generic function as written (the blueprints)
     components := new list<sharp_component>();          // every component of the program
+    // when set: the program starts at the `main` of THIS module, and a `main` anywhere else is an
+    // ordinary function (the program the compiler writes around generators: its module has the entry,
+    // and the generator's own module may well have a `main` - backend/written/generators)
+    main_module : string = "";
+    // 1: this build runs the program's generators (classes that extend std.generate#generator<t>) itself,
+    // while it compiles - so the program does not make one (E0719). 0 in the build of the program
+    // AROUND the generators, which is where they are made and run.
+    runs_generators : _int64 = 0;
     annotation_declarations := new list<annotation_declaration>();  // every `annotation` declared (backend/compiler/annotations)
     annotation_uses_made := new list<annotation_use>();             // every `@name(...)` that stands for an object, in the order met
     annotation_put : sharp_function?;                               // std.reflect#annotation_lists.put: what the start-up code calls for each

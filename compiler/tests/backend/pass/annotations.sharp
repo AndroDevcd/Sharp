@@ -30,6 +30,24 @@ class user {
 @plain
 def helper<t>() { }
 
+@plain @json("carried")
+annotation carrier
+@carrier @graded(level.high, 2.5)
+annotation carries_more on class, field
+@carrier @plain @json("carried") @carries_more class loaded { @carries_more @carries_more held : _int64 = 0; }
+
+annotation path(name: string) on param
+annotation tags(names: string[], weights: _int64[] = { 1, 2 }, levels: level[] = { }, flags: bool[] = { true })
+alias path as part;
+
+class api {
+    api(@path("made") with: string, plain: _int64) { }
+    def user(@path("id") id: _int64, quick: bool, @plain @part("t") text: string) : string { return text; }
+    @tags({ "slow", "net" }) def tagged(@tags(names: { }, levels: { level.high }, weights: { 7 }) first: string) { }
+}
+interface reader { def read(@path("from") from: string) : string; }
+def free<t>(@plain first: t, @path("second") second: string) { }
+
 def main() {
     shape := reflect.of<user>();
     if(shape.has<table>() && shape.find<table>()!!.name == "users") { }
@@ -37,4 +55,15 @@ def main() {
     shape.field("name")!!.annotate(made);
     removed : bool = shape.field("name")!!.remove<json>();
     all : list<annotation> = shape.annotations();
+    brought : list<annotation> = new carrier().carries();
+    same : bool = new json("a", true).same_as(new json("a", true)) && reflect.of<loaded>().has<plain>();
+
+    user := reflect.of<api>().function("user")!!;
+    first : parameter_info = user.parameter(0)!!;
+    if(first.has<path>() && first.find<path>()!!.name == "id" && first.type.name != "") { }
+    first.annotate(new plain());
+    gone : bool = first.remove<plain>();
+    on_it : list<annotation> = first.annotations();
+    names : string[] = reflect.of<api>().function("tagged")!!.find<tags>()!!.names;
+    weights : _int64[] = new tags(names, new _int64[0], new level[0], new bool[0]).weights;
 }

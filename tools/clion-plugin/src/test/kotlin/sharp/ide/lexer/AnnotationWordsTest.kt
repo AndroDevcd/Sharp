@@ -14,6 +14,15 @@ import sharp.ide.hints.Arguments
  */
 class AnnotationWordsTest {
     @Test
+    fun inFrontOfAParameterAndInFrontOfAnAnnotationDeclaration() {
+        val parameters = kinds("def user(@path(\"id\") id: _int64, @body text: string) { }")
+        assertTrue(parameters.toString(), parameters.contains("ANNOTATION_NAME[path]") && parameters.contains("ANNOTATION_NAME[body]"))
+        val carried = kinds("@slow @flaky(2) annotation slow_network on test")
+        assertTrue(carried.toString(), carried.contains("ANNOTATION_NAME[slow]") && carried.contains("ANNOTATION_NAME[flaky]")
+            && carried.contains("CONTEXT_KEYWORD[annotation]") && carried.contains("CONTEXT_KEYWORD[on]"))
+    }
+
+    @Test
     fun theWordAnnotationInFrontOfANameIsAKeyword() {
         assertEquals(listOf("CONTEXT_KEYWORD[annotation]", "IDENTIFIER[ignore]"), kinds("annotation ignore"))
         assertEquals("CONTEXT_KEYWORD[annotation]", kinds("    annotation json(name: string)").first())
