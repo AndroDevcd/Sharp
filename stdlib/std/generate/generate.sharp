@@ -102,8 +102,11 @@ class declared_type {
     is_text : bool;
     /** the class it names, with its module ("shop#order"); "" for a number, a function value, a type parameter */
     class_name : string;
+    /** an enum: `class_name` is the enum, and `enum_values` its values by name, in the order they are declared */
+    is_enum : bool;
+    enum_values : list<string> = new list<string>();
 
-    /** @param marks  1 known, 2 nullable, 4 array, 8 number, 16 bool, 32 text - added up */
+    /** @param marks  1 known, 2 nullable, 4 array, 8 number, 16 bool, 32 text, 64 an enum - added up */
     declared_type(source: string, marks: _int64, class_name: string) {
         self->source = source;
         self->class_name = class_name;
@@ -113,6 +116,18 @@ class declared_type {
         is_number = (marks & 8) != 0;
         is_bool = (marks & 16) != 0;
         is_text = (marks & 32) != 0;
+        is_enum = (marks & 64) != 0;
+    }
+
+    /** (the compiler's) the names of the enum's values, with commas between them */
+    def with_enum_values(names: string) : declared_type {
+        from : _int64 = 0;
+        for(i : _int64 = 0; i <= names.size(); i++) {
+            if(i < names.size() && names.at(i).value != ',') { continue; }
+            if(i > from) { enum_values.add(names.substring(from, i)); }
+            from = i + 1;
+        }
+        return self;
     }
 }
 
@@ -290,6 +305,15 @@ class generated_code {
      */
     def add(text: string) {
         record("code", target_now, text);
+    }
+
+    /**
+     * Code for ONE class, from `finish` - where a generator that had to see
+     * every class first writes for each of them. As `add` in `write`: without
+     * a `mod` line the text goes into that class's module.
+     */
+    def add_for(target: declared, text: string) {
+        record("code", target.index, text);
     }
 
     /**

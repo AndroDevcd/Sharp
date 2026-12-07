@@ -90,6 +90,9 @@ not know the language: what can be done now, or what behaves differently.
           adds nothing. It used to be read as the folder the compiler runs in, which made the whole
           project a library ("the program has no `main` of its own").
         * A warning when `on class, field, function, param, test` lists every place an annotation can go.
+        * An annotation of one imported module and a class of another may share a name: after `@`
+          the annotation is meant, anywhere else the class - `@json class user` and
+          `json.parse(text)` in one file, with `std.json` and `std.data` both imported.
         * An `alias` of an annotation is that annotation under a second name: after
           `alias path as part;`, `@part("id")` puts a `path` there.
         * Texts written side by side are joined when the program is compiled: `"a" + "b"` is the one
@@ -97,6 +100,15 @@ not know the language: what can be done now, or what behaves differently.
           either side of a value are joined first (`"a" + "b" + name + "c" + "d"` joins twice, not
           four times). Nothing a program prints changes.
     # Standard library
+        * `std.json`: JSON for a class. `@json` in front of a class gives it `to_json()`,
+          `to_json_value()`, `from_json(text)` and `from_json_value(value)`, written while the program
+          is compiled - no reflection, nothing done when the program starts, and the same names in
+          an obfuscated build. `@name("user_id")` in front of a field is its name in the text. A
+          field can be text, bool, a number (the number classes too), an enum (by the name of its
+          value), another class with `@json`, a `list<...>` of those, and any of them with `?`
+          (`null`). Reading sets every field the text has and leaves the others as the constructor
+          made them. What cannot be written - a `stable` class, a field of another type, a class
+          that cannot be made without parameters - is an error at the class that names the field.
         * `std.reflect`: `has<t>()`, `find<t>()`, `annotations()`, `annotate(note)` and `remove<t>()`
           on a class, a field and a function read the annotations and change them while the program
           runs (`field.has<ignore>()`, `field.find<json>()?.name`). Putting the same annotation on

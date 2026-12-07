@@ -149,13 +149,28 @@ class library_generators : code_generator {
     /** which classes have the annotation, and what each declares, is what a generator is handed */
     override def needs_declarations() : _int64 { return 1; }
 
-    /** is `generator<` written anywhere but in the library's own file? (a cheap look at the text) */
+    /**
+     * Is there a generator, AND is its annotation written somewhere? Asked in
+     * every build - the library itself brings generators (std.json) - so it
+     * must cost next to nothing in a program that uses none of them: the
+     * text of the files is looked at, and only a file whose text has the
+     * annotation's name gets its syntax tree walked for an `@name`.
+     */
     override def has_work(build: code_generation) : _int64 {
+        names := new list<string>();
         for(i : _int64 = 0; i < build.units.size(); i++) {
             unit := build.units.at(i);
             if(unit.parsed == null || unit.written_by_compiler == 1 || !unit.text.find("generator<")) { continue; }
             if(unit.file.ends_with("generate/generate.sharp") || unit.file.ends_with("generate\\generate.sharp")) { continue; }
-            return 1;
+            annotations_of_generators(unit.text, names);
+        }
+        if(names.size() == 0) { return 0; }
+        for(i : _int64 = 0; i < build.units.size(); i++) {
+            unit := build.units.at(i);
+            if(unit.parsed == null || unit.written_by_compiler == 1) { continue; }
+            for(k : _int64 = 0; k < names.size(); k++) {
+                if(unit.text.find(names.at(k)) && names_annotation(unit, names.at(k)) == 1) { return 1; }
+            }
         }
         return 0;
     }
@@ -415,6 +430,45 @@ def same_path(a: string, b: string) : bool {
     return true;
 }
 
+/**
+ * `class x base generator<json>` / `generator<std.json#json>`: the names of the
+ * annotations the generators written in this text are for, without a module.
+ */
+def annotations_of_generators(text: string, names: list<string>) {
+    marker : string = "generator<";
+    for(i : _int64 = 0; i + marker.size() < text.size(); i++) {
+        same : _int64 = 1;
+        for(k : _int64 = 0; k < marker.size() && same == 1; k++) {
+            if(text.at(i + k).value != marker.at(k).value) { same = 0; }
+        }
+        if(same == 0) { continue; }
+        name := new string_builder("");
+        for(k : _int64 = i + marker.size(); k < text.size(); k++) {
+            c : _int64 = text.at(k).value;
+            if(c == '>' || c == '\n') { break; }
+            if(c == '#' || c == '.') { name = new string_builder(""); }
+            else if(c != ' ') { name.append_char(c); }
+        }
+        found : string = name.build();
+        if(found.size() > 0 && !names.contains(found)) { names.add(found); }
+    }
+}
+
+/** is `@name` written in this file - or an `alias`, which may give the annotation another name? (its syntax tree is walked) */
+def names_annotation(unit: source_unit, name: string) : _int64 {
+    p : parse_state = unit.parsed!!;
+    tree : syntax_tree = p.tree;
+    for(node : _int64 = 0; node < tree.count; node++) {
+        kind : _int64 = tree.kinds!![node];
+        if(kind == N_ALIAS) { return 1; }
+        if(kind != N_ANNOTATION) { continue; }
+        name_node : _int64 = tree.child_of_kind(node, N_TYPE_NAME);
+        if(name_node < 0 || tree.last_child!![name_node] < 0) { continue; }
+        if(token_text(p.source, p.table, tree.tokens!![tree.last_child!![name_node]]) == name) { return 1; }
+    }
+    return 0;
+}
+
 /** the last `most` lines of a text */
 def last_lines(text: string, most: _int64) : string {
     from : _int64 = text.size();
@@ -556,6 +610,16 @@ def type_made(resolved: resolved_type?, written: sharp_type?) : string {
         if(named != null) {
             class_name = named!!.written.full_name();
             if(class_name == "std#string" && known.is_array == 0) { marks += 32; }
+            if(named!!.written.kind == D_ENUM) {
+                // an enum: its values by name, in the order they are declared
+                marks += 64;
+                values := new string_builder("");
+                for(i : _int64 = 0; i < named!!.written.enum_values.size(); i++) {
+                    if(i > 0) { values.append(","); }
+                    values.append(named!!.written.enum_values.at(i).name);
+                }
+                return `new ${GENERATE}declared_type(${quoted(source)}, $marks, ${quoted(class_name)}).with_enum_values(${quoted(values.build())})`;
+            }
         }
     } else if(written != null) {
         if(written!!.is_nullable == 1) { marks += 2; }

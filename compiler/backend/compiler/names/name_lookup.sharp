@@ -195,12 +195,38 @@ def find_in_visible_modules(file: sharp_file, name: string, found: lookup_result
         recall(known!!, found);
         return;
     }
-    for(i : _int64 = 0; i < file.imports.size(); i++) {
+    // An imported module's ANNOTATION of this name stands back for anything else of the name in a
+    // module imported with it: `json.parse(text)` is the class std.data#json also when std.json, with
+    // its annotation `json`, is imported first (after an `@` the annotation is meant - backend/
+    // postprocessor/names/type_names.sharp, find_in_modules). The file's own module is as ever.
+    settled : _int64 = 0;
+    annotation : list<sharp_declaration>? = null;
+    annotation_module : sharp_module? = null;
+    for(i : _int64 = 0; i < file.imports.size() && settled == 0; i++) {
         module := file.imports.at(i);
         same_name := module.declared.find(name);
-        if(same_name != null && classify_module_names(module, same_name!!, found)) { break; }
+        if(same_name == null) { continue; }
+        if(i > 0 && is_an_annotation_alone(same_name!!) == 1) {
+            if(annotation == null) {
+                annotation = same_name;
+                annotation_module = module;
+            }
+            continue;
+        }
+        if(classify_module_names(module, same_name!!, found)) { settled = 1; }
     }
+    if(settled == 0 && annotation != null) { classify_module_names(annotation_module!!, annotation!!, found); }
     file.remembered_globals!!.put(name, remember(found));
+}
+
+/** is everything of this name in a module the class of an `annotation` declaration? */
+def is_an_annotation_alone(same_name: list<sharp_declaration>) : _int64 {
+    for(i : _int64 = 0; i < same_name.size(); i++) {
+        candidate := same_name.at(i);
+        if(candidate.kind != D_CLASS || candidate.owner != null || candidate.unit.annotations_of == null) { return 0; }
+    }
+    if(same_name.size() > 0) { return 1; }
+    return 0;
 }
 
 /** `module#name`: the name in that one module */

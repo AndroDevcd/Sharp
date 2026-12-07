@@ -212,6 +212,8 @@ def annotation_at(prog: sharp_program, file: sharp_file, use: _int64) : sharp_de
         if(stands_for == null || stands_for!!.declaration == null || stands_for!!.is_array == 1 || stands_for!!.is_nullable == 1) { return null; }
         named = stands_for!!.declaration;
     }
+    // (the name is a class of one imported module and an annotation of another: after `@` the annotation)
+    if(named != null && is_annotation(named!!) == 0) { named = annotation_of_that_name(file, name_node); }
     if(named == null || is_annotation(named!!) == 0) { return null; }
     return named;
 }

@@ -1,0 +1,29 @@
+// expect: E0718 E0718 E0718 E0718
+mod app;
+
+/*
+ * std.json: what @json cannot be given to is said by its generator, at the class.
+ */
+import ( std.io, std.json )
+
+class plain { n : _int64 = 0; }
+
+@json
+stable class fixed { n : _int64 = 0; }                  // E0718: nothing can be added to a stable class
+
+@json
+class holds_a_plain_class { inner : plain = new plain(); }      // E0718: a field of a class without @json
+
+@json
+class needs_values {                                    // E0718: no constructor without parameters
+    n : _int64 = 0;
+    needs_values(n: _int64) { self->n = n; }
+}
+
+@json
+class holds_an_array { items : _int64[] = new _int64[2]; }      // E0718: an array, not a list
+
+@json
+class fine { n : _int64 = 0; label : string = ""; }
+
+def main() { }

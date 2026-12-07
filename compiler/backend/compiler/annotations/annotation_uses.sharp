@@ -634,6 +634,11 @@ def uses_in_front_of(context: analysis_context, list: _int64, target: _int64, ki
             if(stands_for == null || stands_for!!.declaration == null || stands_for!!.is_array == 1 || stands_for!!.is_nullable == 1) { break; }
             named = stands_for!!.declaration;
         }
+        // (the name is a class of one imported module and an annotation of another: after `@` the annotation)
+        if(is_annotation_class(named!!) == 0) {
+            other := annotation_of_that_name(file, name_node);
+            if(other != null) { named = other; }
+        }
         if(is_annotation_class(named!!) == 0) {
             d := problem_over(context, "E0980", "`" + named!!.name + "` is " + kind_with_article(named!!.kind) + ", not an annotation", name_node);
             d.with_label("only an annotation is written after `@`");
