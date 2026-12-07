@@ -83,6 +83,32 @@ interface shop {
     def ping() : string;
 }
 
+/** some of it is also sent without waiting */
+@api(base_url: "https://later.example.com")
+interface later {
+    @async @GET("/users/{name}")
+    def user(name: string) : user_info;
+
+    @async @GET("/users/{name}")
+    def find(name: string) : user_info?;
+
+    @async @DELETE("/users/{name}")
+    def remove(name: string);
+
+    @GET("/zen")
+    def zen() : string;
+}
+
+/** all of it */
+@api(base_url: "https://later.example.com") @async
+interface all_later {
+    @GET("/zen")
+    def zen() : string;
+
+    @GET("/users/{name}")
+    def user(name: string) : user_info;
+}
+
 def a_user(login: string) : user_info {
     made := new user_info();
     made.login = login;
@@ -334,5 +360,69 @@ tests "suite.library.net.api" {
         };
         expect_throws<http_status_exception>() { client.user("nobody"); };
         expect(seen).should_be(404);
+    }
+
+    // ---------------------------------------------------------------- @async
+    test "@async: the function waits as before, and `_async` gives a deferred to wait for later" {
+        far := net.server("https://later.example.com");
+        far.GET("/users/{name}") { it.respond.text(a_user(it.request.path("name")).to_json()); };
+        api := new later_api();
+        expect(api.user("ann").login).should_be("ann");
+        first := api.user_async("bob");
+        second := api.user_async("cy");
+        expect(second.await().login).should_be("cy");
+        expect(first.await().login).should_be("bob");
+    }
+
+    test "@async: a result that may be null is null for 404, out of await()" {
+        far := net.server("https://later.example.com");
+        far.GET("/users/{name}") {
+            if(it.request.path("name") == "nobody") { it.respond.status(404).text("no such user"); }
+            else { it.respond.text(a_user(it.request.path("name")).to_json()); }
+        };
+        api := new later_api();
+        expect(api.find_async("nobody").await() == null);
+        expect(api.find_async("ann").await()!!.login).should_be("ann");
+    }
+
+    test "@async: a function that gives nothing gives a job to join" {
+        far := net.server("https://later.example.com");
+        far.DELETE("/users/{name}") { it.respond.status(204).text(""); };
+        api := new later_api();
+        api.remove_async("ann").join();
+        expect(net.last().method()).should_be("DELETE");
+        expect(net.last().path()).should_be("/users/ann");
+    }
+
+    test "@async: what went wrong is thrown by await()" {
+        far := net.server("https://later.example.com");
+        far.GET("/users/{name}") { it.respond.status(500).text("broken"); };
+        api := new later_api();
+        asked := api.user_async("ann");
+        status : _int64 = 0;
+        try { asked.await(); } catch(said: http_status_exception) { status = said.status; }
+        expect(status).should_be(500);
+    }
+
+    test "@async: the client's interceptors see the request" {
+        far := net.server("https://later.example.com");
+        far.GET("/users/{name}") { it.respond.text(a_user("ann").to_json()); };
+        api := new later_api();
+        api.add_interceptor { call ->
+            call.request.header("Authorization", "token 123");
+            return call.proceed();
+        };
+        api.user_async("ann").await();
+        expect(net.last().header("Authorization")).should_be("token 123");
+    }
+
+    test "@async in front of the interface: every function has its `_async`" {
+        far := net.server("https://later.example.com");
+        far.GET("/zen") { it.respond.text("keep it simple"); };
+        far.GET("/users/{name}") { it.respond.text(a_user(it.request.path("name")).to_json()); };
+        api := new all_later_api();
+        expect(api.zen_async().await()).should_be("keep it simple");
+        expect(api.user_async("ann").await().login).should_be("ann");
+        expect(api.zen()).should_be("keep it simple");
     }
 }

@@ -30,7 +30,7 @@ This repository contains the compiler, the VM, the standard library, and the doc
 - **Tests without the outside world:** one line puts the disk, the clock or the network in the test's hands. The code under test doesn't change.
 - **Coverage built-in:** `-coverage` runs the tests and says which lines of your code they reached, with a report other tools can read.
 - **A profiler built-in:** `-profile` runs the program and says where its time went: functions, the call tree, a flame graph, the lines.
-- **A web API is an interface:** put `@api` in front of it and the compiler writes the client. No reflection, no build plug-in, nothing to set up.
+- **A web API is an interface:** put `@api` in front of it and the compiler writes the client; `@server` writes the server. No reflection, no build plug-in, nothing to set up.
 - **JSON by annotation:** `@json` in front of a class gives it `to_json()` and `from_json()`, written while the program is compiled.
 - **Code generation you can write yourself:** both of those are ordinary library classes. Your library can have its own.
 - **GUI apps in about 30 lines:** `std.guikit` is ready when you are. Change the state and the screen follows.
@@ -441,6 +441,27 @@ That is the whole program: no dependency to add, no plug-in in the build, no con
 - Each client is its own: `client.base_url("https://staging.example.com")` points one at another server, and `add_interceptor` adds a token, logs, retries or answers from a cache.
 - `to_json()` and `from_json()` are written while the program is compiled. Nothing is looked up when it runs, and the text is written and read in one pass.
 - In a test, `test_network()` plays the server and the client is not touched ([Test code that touches the outside world](#test-code-that-touches-the-outside-world)).
+- `@async` in front of a function (or of the interface, for all of them) adds `user_async(...)`: the request goes out on a coroutine and you `await()` the answer when you want it. `user(...)` still waits.
+
+The server is the same annotations on a class with bodies:
+
+```javascript
+@server
+class github_server {
+    @GET("/users/{name}")
+    def user(name: string) : user_info? { return users.find(name); }      // null answers 404
+
+    @POST("/users") @status(201)
+    def add(wanted: user_info, @header("Authorization") token: string) : user_info {
+        if(wanted.login == "") { throw new http_error(422, "a user needs a login"); }
+        return users.add(wanted);
+    }
+}
+
+new github_server().serve(8080);
+```
+
+A value that is missing or does not fit is answered 400 before the function is called. Put `@api @server` in front of one interface and both the client (`github_api`) and the server (`github_server`, which asks an object of the interface) are written from it - the two cannot say different things.
 
 `@api` and `@json` are not built into the compiler. Each is a class in the standard library that the compiler runs while it compiles your program - a *generator* - and a library of yours can bring its own: a class below `generator<your_annotation>` is handed every class that carries the annotation and answers with Sharp source. See [std.generate](stdlib/std/generate/generate.sharp), and [std.json](stdlib/std/json/json.sharp) for a whole one.
 
@@ -590,7 +611,8 @@ One machine (Linux under WSL), 5000 calls after 3000 warm-up rounds. `bash bench
 | [Getting Started](GETTING_STARTED.md) | Your first program, classes, generics, null safety, tests and a window |
 | [Examples](examples) | Sample programs, [GUI apps](examples/gui), and [tests and mocks](examples/testing) |
 | [Language by example](tests/suite) | The language's own tests: a small, commented file for each feature, in folders |
-| [Web APIs](stdlib/std/net/api/api.sharp) | `@api`: an interface as a web client - requests, parameters, results, interceptors |
+| [Web APIs](stdlib/std/net/api/api.sharp) | `@api`: an interface as a web client - requests, parameters, results, interceptors, `@async` |
+| [Web servers](stdlib/std/net/api/api_server.sharp) | `@server`: a class as a web server, and one interface for both sides |
 | [JSON for classes](stdlib/std/json/json.sharp) | `@json` and `@key`: what a field can be, and what the written functions do |
 | [Annotations and generators](compiler/doc/annotations.md) | Annotations of your own, and code the compiler writes from them (`std.generate`) |
 | [The GUI guide](doc/gui_guide.md) | Windows, screens, layout, widgets, view models, and how to test a screen |

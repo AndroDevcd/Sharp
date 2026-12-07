@@ -96,6 +96,7 @@ class schannel {
 class tls_socket : connection {
     private static check_certificates : bool = true;
     private static started : bool = false;
+    private static start_guard : object = new _object_();   // two connections may be the first at the same moment, on two threads
     private static openssl_context : pointer = 0;           // OpenSSL: the settings every connection shares
     private static credential : c_memory?;                  // SChannel: the same (with certificates checked) ...
     private static credential_unchecked : c_memory?;        // ... and for trust_everyone
@@ -317,6 +318,12 @@ class tls_socket : connection {
     /** find libssl and libcrypto under the names this system has them, and make the shared settings */
     private static def start_openssl_library() {
         if(started) { return; }
+        lock(start_guard) {
+            if(!started) { open_openssl_library(); }
+        }
+    }
+
+    private static def open_openssl_library() {
         ssl_names := new string[] { "libssl.so.3", "libssl.so.1.1", "libssl.so.1.0.0", "libssl.so" };
         crypto_names := new string[] { "libcrypto.so.3", "libcrypto.so.1.1", "libcrypto.so.1.0.0", "libcrypto.so" };
         found : bool = false;
@@ -402,6 +409,12 @@ class tls_socket : connection {
 
     /** the settings every connection shares: which protocol versions, and whether certificates are checked */
     private static def schannel_credential(check: bool) : c_memory {
+        found : c_memory? = null;
+        lock(start_guard) { found = made_schannel_credential(check); }
+        return found!!;
+    }
+
+    private static def made_schannel_credential(check: bool) : c_memory {
         if(check && credential != null) { return credential!!; }
         if(!check && credential_unchecked != null) { return credential_unchecked!!; }
         socket_system.start();

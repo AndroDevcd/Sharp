@@ -1,0 +1,390 @@
+mod std.net.api;
+
+import ( std.io, std.generate )
+
+/**
+ * Writes the routes for `@server` (api_server.sharp says what the programmer
+ * sees). Each route is THIN: it reads the parameters out of the request as
+ * the annotations say, calls the function, and writes what it gives back.
+ *
+ *      @GET("/users/{name}/repos")
+ *      def repos(name: string, @query("per_page") count: _int64) : list<repo> { ... }
+ *
+ *      into.GET("/users/{name}/repos") {
+ *          sharp_api_0 : std#string = it.path("name");
+ *          sharp_api_1 : _int64 = std.net.api#api_server.number(std.net.api#api_server.query(it, "per_page"), "per_page");
+ *          sharp_api_answer := repos(sharp_api_0, sharp_api_1);
+ *          sharp_api_out := new std.data#json_output();
+ *          ...
+ *      };
+ *
+ * In front of a class the routes and `serve`, `start` ... are added to the
+ * class; in front of an interface a class `<interface>_server` is written
+ * that asks an object of the interface.
+ */
+class server_generator base generator<server> {
+    private static const HOST : string = "std.net.api#api_server";
+
+    override def write(target: declared, code: generated_code) {
+        settings := target.find<server>();
+        if(settings == null) { return; }
+        if(target.kind != "class" && target.kind != "interface") {
+            code.error(target, "@server goes in front of a class or an interface; `" + target.name + "` is a " + target.kind);
+            return;
+        }
+        if(target.type_parameters.size() > 0) {
+            code.error(target, "@server does not go on a " + target.kind + " with type parameters (`" + target.name + "<" + target.type_parameters.at(0) + ">`)");
+            return;
+        }
+        for_interface : bool = target.kind == "interface";
+        callee : string = "";
+        if(for_interface) { callee = "sharp_api_does."; }
+
+        routes := new list<string>();
+        foreach(function in target.functions) {
+            if(function.is_static) { continue; }
+            written := route_written(target, function, callee, for_interface, code);
+            if(written == null) { return; }
+            if(written!! != "") { routes.add(written!!); }
+        }
+        if(routes.size() == 0) {
+            code.error(target, "@server: `" + target.name + "` has no function that is a route - put @GET(\"/route\"), @POST, @PUT, @PATCH, @DELETE or @HEAD in front of one");
+            return;
+        }
+
+        if(for_interface) {
+            class_name : string = settings!!.name;
+            if(class_name == "") { class_name = target.name + "_server"; }
+            code.add(`
+                /** written by std.net.api#server_generator for \`@server interface ${target.name}\`: the server that asks an object of the interface */
+                class $class_name base $HOST {
+                    private sharp_api_does : ${target.full_name};
+
+                    $class_name(does: ${target.full_name}) {
+                        sharp_api_does = does;
+                        routes(server());
+                    }
+
+                    /** the routes of ${target.name}, added to a server */
+                    def routes(into: std.net#http_server) {
+                        ${generated_code.lines(routes)}
+                    }
+                }
+            `);
+            return;
+        }
+
+        if(settings!!.name != "") {
+            code.error(target, "@server(name: ...) names the class written for an interface; `" + target.name + "` is a class, and is the server itself");
+            return;
+        }
+        if(target.is_stable) {
+            code.error(target, "@server adds the routes to the class, and `" + target.name + "` is stable: nothing can be added to it");
+            return;
+        }
+        foreach(taken in new string[] { "routes", "host", "serve", "start", "stop", "before", "after", "sharp_api_host" }) {
+            if(target.has_member(taken)) {
+                code.error(target, "@server writes `" + taken + "` for `" + target.name + "`, which has a `" + taken + "` of its own");
+                return;
+            }
+        }
+        code.add(`
+            /** written by std.net.api#server_generator for \`@server class ${target.name}\` */
+            mutate ${target.name} {
+                private sharp_api_host : $HOST? = null;
+
+                /** the routes of this class, added to a server */
+                def routes(into: std.net#http_server) {
+                    ${generated_code.lines(routes)}
+                }
+
+                /** the server behind this object, with its routes */
+                def host() : $HOST {
+                    if(sharp_api_host == null) {
+                        sharp_api_made := new $HOST();
+                        routes(sharp_api_made.server());
+                        sharp_api_host = sharp_api_made;
+                    }
+                    return sharp_api_host!!;
+                }
+
+                /** serve and wait: returns when stop() is called */
+                def serve(port: _int64) { host().serve(port); }
+                /** serve in the background and return the port (0: any free port) */
+                def start(port: _int64) : _int64 { return host().start(port); }
+                def stop() { host().stop(); }
+                /** runs before every route; when it answers, the function is not called */
+                def before(hook: (std.net#http_exchange)()) { host().before(hook); }
+                /** runs after every route, the answer still open to change */
+                def after(hook: (std.net#http_exchange)()) { host().after(hook); }
+            }
+        `);
+    }
+
+    /** one function as a route; "" for a function of a class that is none; null when it cannot be written (said with code.error) */
+    private def route_written(target: declared, function: declared_function, callee: string, must_be_one: bool, code: generated_code) : string? {
+        where : string = "`" + target.name + "." + function.name + "`";
+
+        // ---- which request
+        method : string = "";
+        route : string = "";
+        verbs : _int64 = 0;
+        of_get := function.find<GET>();
+        if(of_get != null) { method = "GET"; route = of_get!!.route; verbs++; }
+        of_post := function.find<POST>();
+        if(of_post != null) { method = "POST"; route = of_post!!.route; verbs++; }
+        of_put := function.find<PUT>();
+        if(of_put != null) { method = "PUT"; route = of_put!!.route; verbs++; }
+        of_patch := function.find<PATCH>();
+        if(of_patch != null) { method = "PATCH"; route = of_patch!!.route; verbs++; }
+        of_delete := function.find<DELETE>();
+        if(of_delete != null) { method = "DELETE"; route = of_delete!!.route; verbs++; }
+        of_head := function.find<HEAD>();
+        if(of_head != null) { method = "HEAD"; route = of_head!!.route; verbs++; }
+        if(verbs == 0) {
+            if(!must_be_one) { return ""; }
+            code.error(target, where + " does not say which request it is: put @GET(\"/route\"), @POST, @PUT, @PATCH, @DELETE or @HEAD in front of it");
+            return null;
+        }
+        if(verbs > 1) {
+            code.error(target, where + " has more than one of @GET, @POST, @PUT, @PATCH, @DELETE, @HEAD: a function is one request");
+            return null;
+        }
+        if(io_strings.starts_with(route, "http://") || io_strings.starts_with(route, "https://")) {
+            code.error(target, "the route of " + where + " is a whole address (`" + route + "`): a server answers routes of its own, like `/users/{name}`");
+            return null;
+        }
+        in_route : list<string> = api_generator.names_in(route);
+        filled := new list<string>();
+        sends_body : bool = method == "POST" || method == "PUT" || method == "PATCH";
+
+        // ---- the parameters
+        lines := new list<string>();
+        handed := new string_builder("");
+        has_body : bool = false;
+        place : _int64 = 0;
+        foreach(parameter in function.parameters) {
+            what : string = "the parameter `" + parameter.name + "` of " + where;
+            if(!parameter.type.is_known) {
+                code.error(target, what + " has no type");
+                return null;
+            }
+            type : declared_type = parameter.type;
+            held : string = "sharp_api_" + place;
+            place++;
+            if(handed.size() > 0) { handed.append(", "); }
+
+            as_path := parameter.find<path>();
+            as_query := parameter.find<query>();
+            as_header := parameter.find<header>();
+            as_body : bool = parameter.has<body>();
+            said : _int64 = 0;
+            if(as_path != null) { said++; }
+            if(as_query != null) { said++; }
+            if(as_header != null) { said++; }
+            if(as_body) { said++; }
+            if(said > 1) {
+                code.error(target, what + " has more than one of @path, @query, @header, @body: a parameter is read from one place");
+                return null;
+            }
+
+            role : string = "query";
+            named : string = parameter.name;
+            if(as_path != null) { role = "path"; if(as_path!!.name != "") { named = as_path!!.name; } }
+            else if(as_query != null) { if(as_query!!.name != "") { named = as_query!!.name; } }
+            else if(as_header != null) { role = "header"; named = as_header!!.name; }
+            else if(as_body) { role = "body"; }
+            else if(in_route.contains(parameter.name)) { role = "path"; }
+            else if(type.class_name == "std.net#http_exchange" && !type.is_array) { role = "request"; }
+            else if(sends_body && api_generator.is_json_body(type)) { role = "body"; }
+
+            if(role == "request") {
+                handed.append("it");
+                continue;
+            }
+            if(role == "body") {
+                if(has_body) {
+                    code.error(target, where + " has two bodies (`" + parameter.name + "` is the second): a request has one");
+                    return null;
+                }
+                has_body = true;
+                read : string = body_read(type, held);
+                if(read == "") {
+                    code.error(target, what + " is the body and is a `" + type.source + "`: a body is a class with @json (put @json of std.json in front of the class), "
+                                       + "a list of those, string (the body as it came), or a std.data#json_value");
+                    return null;
+                }
+                lines.add(read);
+                if(type.is_text || type.class_name == "std.data#json_value") { handed.append(held); } else { handed.append(held + "!!"); }
+                continue;
+            }
+
+            // ---- a path, query or header value
+            name_text : string = generated_code.literal(named);
+            plain : bool = !type.is_array && (type.is_text || is_number(type) || type.is_bool || type.is_enum);
+            if(!plain || (role == "path" && type.is_bool) || (role == "header" && !type.is_text) || (type.is_bool && type.is_nullable)) {
+                wanted : string = "text, a number (`_int64`, `decimal` ...), bool or an enum";
+                if(role == "path") { wanted = "text, a number (`_int64`, `decimal` ...) or an enum"; }
+                if(role == "header") { wanted = "text"; }
+                hint : string = "";
+                if(said == 0 && role == "query") { hint = " (to read it from the body, put @body in front of it)"; }
+                code.error(target, what + " is a " + role + " value and is a `" + type.source + "`: a " + role + " value is " + wanted + hint);
+                return null;
+            }
+            if(role == "path") {
+                if(type.is_nullable) {
+                    code.error(target, what + " is `{" + named + "}` of the route and may be null (`" + type.source + "`): a part of the route is always there");
+                    return null;
+                }
+                if(!in_route.contains(named)) {
+                    code.error(target, what + " is @path(\"" + named + "\"), and the route `" + route + "` has no `{" + named + "}`");
+                    return null;
+                }
+                filled.add(named);
+            }
+
+            // the text as it stands in the request: there for sure, or null when it is not
+            text : string = `it.path($name_text)`;
+            if(role == "query") {
+                if(type.is_nullable) { text = `it.query($name_text)`; } else { text = `$HOST.query(it, $name_text)`; }
+            } else if(role == "header") {
+                if(type.is_nullable) { text = `it.header($name_text)`; } else { text = `$HOST.header(it, $name_text)`; }
+            }
+
+            if(type.is_text) {
+                lines.add(`$held : ${type.source} = $text;`);
+            } else if(!type.is_nullable) {
+                declared_as : string = type.source;
+                if(type.is_enum) { declared_as = type.class_name + "?"; }
+                lines.add(`$held : $declared_as = ${converted(type, text, name_text, held)}`);
+            } else {
+                lines.add(`
+                    ${held}_text : std#string? = $text;
+                    $held : ${type.source} = null;
+                    if(${held}_text != null) { $held = ${converted(type, held + "_text!!", name_text, held)} }
+                `);
+            }
+            if(type.is_enum && !type.is_nullable) { handed.append(held + "!!"); } else { handed.append(held); }
+        }
+        foreach(part in in_route) {
+            if(!filled.contains(part)) {
+                code.error(target, "the route of " + where + " has `{" + part + "}` and no parameter takes it: name a parameter `" + part + "`, or put @path(\"" + part + "\") in front of one");
+                return null;
+            }
+        }
+
+        // ---- the answer
+        of_status := function.find<status>();
+        if(of_status != null) { lines.add(`it.status(${of_status!!.code});`); }
+        call : string = `$callee${function.name}(${handed.build()})`;
+        if(function.result == null || !function.result!!.is_known) {
+            lines.add(`$call;`);
+        } else {
+            written : string = answer_written(function.result!!);
+            if(written == "") {
+                code.error(target, where + " gives back a `" + function.result!!.source + "`: what a route gives back is a class with @json (put @json of std.json in front of the class), "
+                                   + "a list of those, string, std.data#json_value, or nothing");
+                return null;
+            }
+            lines.add(`sharp_api_answer := $call;`);
+            lines.add(written);
+        }
+
+        return `
+            into.$method(${generated_code.literal(route)}) {
+                ${generated_code.lines(lines)}
+            };
+        `;
+    }
+
+    // ------------------------------------------------------------------ the pieces
+
+    /** a plain number, or one that may be null (`_int64?`, which the compiler does not mark as a number) */
+    private def is_number(type: declared_type) : bool {
+        if(type.is_number) { return true; }
+        if(!type.is_nullable || type.is_array) { return false; }
+        foreach(name in new string[] { "_int8?", "_int16?", "_int32?", "_int64?", "_uint8?", "_uint16?", "_uint32?", "_uint64?", "decimal?", "var?" }) {
+            if(type.source == name) { return true; }
+        }
+        return false;
+    }
+
+    /**
+     * `text` (an expression that is text for sure) as the type, the rest of
+     * the statement that began `held = `: a number, bool, or an enum's value
+     * (400 for a name that is none; a `held` that is not nullable is declared with `?` then).
+     */
+    private def converted(type: declared_type, text: string, name_text: string, held: string) : string {
+        if(is_number(type)) { return `$HOST.number($text, $name_text);`; }
+        if(type.is_bool) { return `$HOST.flag($text, $name_text);`; }
+        // an enum
+        values := new string_builder("");
+        foreach(value in type.enum_values) {
+            if(values.size() > 0) { values.append(", "); }
+            values.append(value);
+        }
+        return `${type.class_name}.from_name($text);
+            if($held == null) { throw $HOST.no_such_value($text, $name_text, ${generated_code.literal(values.build())}); }`;
+    }
+
+    /** the statements that read the body into `held`; "" for a type that cannot be one. But for text and a json_value, `held` is declared with `?`. */
+    private def body_read(type: declared_type, held: string) : string {
+        if(type.is_array) { return ""; }
+        if(type.is_text) { return `$held : std#string = it.body_text();`; }
+        if(type.class_name == "std.data#json_value") { return `$held : std.data#json_value = it.body_json();`; }
+        if(api_generator.has_json(type)) {
+            return `
+                $held : ${type.class_name}? = null;
+                try { $held = ${type.class_name}.from_json(it.body_text()); }
+                catch(sharp_api_bad: std.data#json_exception) { throw $HOST.bad_body(sharp_api_bad); }
+            `;
+        }
+        item := api_generator.item_of(type);
+        if(item == null || !api_generator.has_json(item!!) || item!!.is_nullable) { return ""; }
+        return `
+            $held : std#list<${item!!.class_name}>? = null;
+            try {
+                ${held}_from := new std.data#json_reader(it.body_text());
+                ${held}_items := new std#list<${item!!.class_name}>();
+                ${held}_from.begin_array();
+                while(${held}_from.next_item()) { ${held}_items.add(${item!!.class_name}.read_json(${held}_from)); }
+                ${held}_from.finish();
+                $held = ${held}_items;
+            } catch(sharp_api_bad: std.data#json_exception) { throw $HOST.bad_body(sharp_api_bad); }
+        `;
+    }
+
+    /** the statements that answer with `sharp_api_answer`; "" for a type that cannot be given back */
+    private def answer_written(type: declared_type) : string {
+        if(type.is_array) { return ""; }
+        if(type.is_text && !type.is_nullable) { return `it.text(sharp_api_answer);`; }
+        if(type.class_name == "std.data#json_value" && !type.is_nullable) { return `it.json(sharp_api_answer);`; }
+        if(api_generator.has_json(type)) {
+            if(type.is_nullable) {
+                return `
+                    if(sharp_api_answer == null) { throw $HOST.missing(); }
+                    $HOST.answer_json(it, sharp_api_answer!!.to_json());
+                `;
+            }
+            return `$HOST.answer_json(it, sharp_api_answer.to_json());`;
+        }
+        item := api_generator.item_of(type);
+        if(item == null || type.is_nullable || item!!.is_nullable || item!!.is_array) { return ""; }
+        write : string = "";
+        if(api_generator.has_json(item!!)) { write = `sharp_api_item.write_json(sharp_api_out);`; }
+        else if(item!!.is_text) { write = `sharp_api_out.text(sharp_api_item);`; }
+        else if(item!!.is_number) { write = `sharp_api_out.number(sharp_api_item);`; }
+        else if(item!!.is_bool) { write = `sharp_api_out.flag(sharp_api_item);`; }
+        else { return ""; }
+        return `
+            sharp_api_out := new std.data#json_output();
+            sharp_api_out.begin_array();
+            foreach(sharp_api_item in sharp_api_answer) {
+                sharp_api_out.next_item();
+                $write
+            }
+            sharp_api_out.end_array();
+            $HOST.answer_json(it, sharp_api_out.build());
+        `;
+    }
+}

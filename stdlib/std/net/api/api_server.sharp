@@ -1,0 +1,166 @@
+mod std.net.api;
+
+import ( std.io, std.data, std.net )
+
+/**
+ * A WEB SERVER FROM A CLASS
+ *
+ *      import ( std.json, std.net, std.net.api )
+ *
+ *      @server
+ *      class issue_server {
+ *          @GET("/users/{name}")
+ *          def user(name: string) : user_info? { return store.find(name); }            // null answers 404
+ *
+ *          @GET("/users/{name}/repos")
+ *          def repos(name: string, @query("per_page") count: _int64) : list<repo> { ... }
+ *
+ *          @POST("/repos/{owner}/{repo}/issues") @status(201)
+ *          def open_issue(owner: string, repo: string, @body wanted: new_issue) : issue {
+ *              if(wanted.title == "") { throw new http_error(400, "an issue needs a title"); }
+ *              return store.add(owner, repo, wanted);
+ *          }
+ *
+ *          @DELETE("/issues/{id}")
+ *          def close(id: _int64, @header("Authorization") token: string) { ... }       // nothing answers 204
+ *      }
+ *
+ *      served := new issue_server();
+ *      served.before { if(it.header("Authorization") == null) { it.status(401).text("who are you?"); } };
+ *      served.serve(8080);                                     // runs until stop()
+ *
+ * `@server` in front of a class makes its functions with `@GET`, `@POST`,
+ * `@PUT`, `@PATCH`, `@DELETE` or `@HEAD` the routes of a web server, written
+ * while the program is compiled. The class gets
+ *
+ *      serve(port)             serve and wait
+ *      start(port)             serve in the background; the port (0: any free one)
+ *      stop()
+ *      before { }  after { }   run around every request (std.net#http_server says how)
+ *      routes(into)            add the routes to an http_server of your own
+ *      host()                  the api_server behind it: host().server() is the http_server
+ *                              (files, websockets, how many requests at a time)
+ *
+ * The annotations are the ones a client uses (api.sharp), read the other way
+ * around:
+ *
+ * A PARAMETER
+ *
+ *      @path, @query, @header, @body    where it is read from, as a client's says where it is sent
+ *      no annotation           named like a `{...}` of the route: that part of the route. A class with
+ *                              @json on POST, PUT or PATCH: the body. An http_exchange: the request
+ *                              itself. Anything else: a query value under the parameter's name
+ *
+ *   A path, query or header value is text, a number (`_int64`, `decimal` ...),
+ *   bool or an enum; a query or header value that may be null (`string?`,
+ *   `_int64?`) is null when the request has none. One that may not be null and
+ *   is missing, a number that is none, an enum's name there is not, a body
+ *   that does not fit the class: the request is answered 400 and the function
+ *   is not called.
+ *
+ * WHAT IT GIVES BACK
+ *
+ *      a class with @json      as JSON
+ *      ... with `?`            the same, and 404 when it is null
+ *      list<...> of those      (or of text, numbers, bool) as a JSON array
+ *      string                  as text
+ *      std.data#json_value     as JSON
+ *      nothing                 204, or what the function did with its http_exchange
+ *
+ *   The status is 200; `@status(201)` in front of a function says another.
+ *   `throw new http_error(status, message)` answers with that status.
+ *
+ * ONE INTERFACE, BOTH SIDES. `@server` in front of an INTERFACE writes
+ * `<interface>_server`, a server that asks an object of that interface:
+ *
+ *      @api @server
+ *      interface issues { @GET("/users/{name}") def user(name: string) : user_info?; }
+ *
+ *      class my_issues : issues { override def user(name: string) : user_info? { ... } }
+ *
+ *      served := new issues_server(new my_issues());       // the server
+ *      client := new issues_api();                         // the client: the same functions
+ *
+ * The routes are written once, so the two cannot say different things.
+ */
+
+/** in front of a class: its functions with @GET, @POST ... are the routes of a web server. In front of an interface: `<interface>_server` is written (`name` says another name) */
+annotation server(name: string = "") on class
+
+/** in front of a function of a server: the status of its answer when nothing else is said (200 without it) */
+annotation status(code: _int64) on function
+
+/**
+ * The server behind a class with `@server`: an http_server and what is done
+ * with it. (The static functions are for the written code.)
+ */
+class api_server {
+    private web : http_server = new http_server();
+
+    /** the http_server itself: files(...), socket(...), workers */
+    def server() : http_server { return web; }
+
+    /** runs before every function; when it answers (say 401) the function is not called */
+    def before(hook: (http_exchange)()) { web.before(hook); }
+    /** runs after every function, the answer still open to change */
+    def after(hook: (http_exchange)()) { web.after(hook); }
+
+    /** serve in the background and return the port (0: any free port) */
+    def start(port: _int64) : _int64 { return web.start(port); }
+    /** ... for this machine only (127.0.0.1) */
+    def start(port: _int64, local_only: bool) : _int64 { return web.start(port, local_only); }
+    /** serve and wait: returns when stop() is called */
+    def serve(port: _int64) { web.serve(port); }
+    def stop() { web.stop(); }
+    def port() : _int64 { return web.port(); }
+    def is_running() : bool { return web.is_running(); }
+
+    // ================================================================ for the written code
+
+    /** ?name=... of the request; 400 when it has none */
+    static def query(asked: http_exchange, name: string) : string {
+        found : string? = asked.query(name);
+        if(found == null) { throw new http_error(400, "the request has no `" + name + "` (?" + name + "=...)"); }
+        return found!!;
+    }
+
+    /** the header `name` of the request; 400 when it has none */
+    static def header(asked: http_exchange, name: string) : string {
+        found : string? = asked.header(name);
+        if(found == null) { throw new http_error(400, "the request has no header `" + name + "`"); }
+        return found!!;
+    }
+
+    /** `text` as a number; 400 when it is none */
+    static def number(text: string, name: string) : decimal {
+        if(!io_strings.is_number(text)) { throw new http_error(400, "`" + name + "` is `" + text + "`, which is not a number"); }
+        return io_strings.parse_number(text);
+    }
+
+    /** `text` as true or false; 400 when it is neither */
+    static def flag(text: string, name: string) : bool {
+        if(text == "true") { return true; }
+        if(text == "false") { return false; }
+        throw new http_error(400, "`" + name + "` is `" + text + "`, which is neither true nor false");
+    }
+
+    /** (an enum's name that is none of its values) */
+    static def no_such_value(text: string, name: string, values: string) : http_error {
+        return new http_error(400, "`" + name + "` is `" + text + "`, which is none of " + values);
+    }
+
+    /** (a body that does not fit) */
+    static def bad_body(problem: json_exception) : http_error {
+        return new http_error(400, "the body does not fit: " + problem.get_message());
+    }
+
+    /** JSON written already, as the answer */
+    static def answer_json(asked: http_exchange, text: string) {
+        asked.bytes(text.data, "application/json");
+    }
+
+    /** (a result that is null) */
+    static def missing() : http_error {
+        return new http_error(404, "not found");
+    }
+}

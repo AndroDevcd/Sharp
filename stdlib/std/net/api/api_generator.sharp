@@ -225,10 +225,39 @@ class api_generator base generator<api> {
             }
         }
 
-        return `
+        written : string = `
             override def ${function.name}(${takes.build()})$result {
                 ${generated_code.lines(lines)}
                 $back
+            }
+        `;
+        if(!function.has<async>() && !target.has<async>()) { return written; }
+
+        // ---- @async: the same request, sent by a coroutine; what comes back is waited for when it is wanted
+        later : string = function.name + "_async";
+        if(target.has_member(later)) {
+            code.error(target, where + " is @async, which writes `" + later + "` - and `" + target.name + "` has a `" + later + "` of its own");
+            return "";
+        }
+        if(result == "") {
+            return written + `
+                /** ${function.name}, sent without waiting: \`join()\` waits until it is done */
+                def $later(${takes.build()}) : std.io.coroutines#job {
+                    ${generated_code.lines(lines)}
+                    return std.io.coroutines#launch_on(std.io.coroutines#dispatchers.io(), { ->
+                        $back
+                    });
+                }
+            `;
+        }
+        gives : string = function.result!!.source;
+        return written + `
+            /** ${function.name}, sent without waiting: \`await()\` gives the answer when it is there */
+            def $later(${takes.build()}) : std.io.coroutines#deferred<$gives> {
+                ${generated_code.lines(lines)}
+                return std.io.coroutines#async<$gives>.start_on(std.io.coroutines#dispatchers.io(), { -> ($gives)
+                    $back
+                });
             }
         `;
     }
@@ -236,7 +265,7 @@ class api_generator base generator<api> {
     // ------------------------------------------------------------------ the pieces
 
     /** `{owner}` and `{repo}` of "/repos/{owner}/{repo}": owner, repo */
-    private def names_in(route: string) : list<string> {
+    static def names_in(route: string) : list<string> {
         names := new list<string>();
         open : _int64 = 0 - 1;
         for(i : _int64 = 0; i < route.size(); i++) {
@@ -263,18 +292,18 @@ class api_generator base generator<api> {
         return parts;
     }
 
-    private def has_json(type: declared_type) : bool {
+    static def has_json(type: declared_type) : bool {
         return type.has_annotation(JSON);
     }
 
     /** `list<x>`: x; null for anything else */
-    private def item_of(type: declared_type) : declared_type? {
+    static def item_of(type: declared_type) : declared_type? {
         if(type.class_name != "std#list" || type.arguments.size() != 1) { return null; }
         return type.arguments.at(0);
     }
 
     /** a class with @json, or a list of them: what is a body when nothing says so */
-    private def is_json_body(type: declared_type) : bool {
+    static def is_json_body(type: declared_type) : bool {
         if(has_json(type)) { return true; }
         item := item_of(type);
         return item != null && has_json(item!!);

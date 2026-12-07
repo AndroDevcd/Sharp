@@ -126,6 +126,23 @@ not know the language: what can be done now, or what behaves differently.
           `add_interceptor { call -> ... call.proceed() }`. A body or result that is a class
           without `@json` is an error at the interface that names the parameter.
           `http_service` - a service written by hand, function by function - stays as it is.
+          `@async` in front of a function also writes `<function>_async`, which sends the request
+          on a coroutine and returns at once with a `deferred` to `await()` later (a `job` for a
+          function that gives nothing); in front of the interface, for every function. The
+          function itself still waits.
+        * `std.net.api`: a web server from a class. `@server` in front of a class makes its
+          functions with `@GET`, `@POST` ... the routes of a server, with the client's annotations
+          read the other way around: parameters come from the route, the query, a header or the
+          body (a parameter that is an `http_exchange` gets the request itself), and what the
+          function gives back goes out as JSON (`?` and null: 404; nothing: 204; `@status(201)`
+          for another status). A value that is missing or does not fit answers 400 without calling
+          the function. The class gets `serve(port)`, `start(port)`, `stop()`, `before { }`,
+          `after { }`, `routes(into)` and `host()`. `@server` in front of an interface writes
+          `<interface>_server`, a server that asks an object of the interface - with `@api` on the
+          same interface the client and the server are written from one declaration.
+        * A `deferred<thing?>` gives null from `await()` when that is the answer (it threw before).
+        * Two HTTPS connections started at the same moment on two threads no longer fail with
+          "the library is already open" (Linux).
         * `std.net#http_service`: `request(method, route)`, `send_request(request, strict)` and
           `has_base_url()`, for code that puts a request together itself.
         * `std.generate`: a type tells the annotations of its class (`type.has_annotation("std.json#json")`,

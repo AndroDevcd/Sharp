@@ -86,6 +86,23 @@ import ( std.io, std.data, std.net )
  *   with different headers and interceptors. An interceptor may leave
  *   `proceed()` out (a cache, a stand-in) or call it again (a retry).
  *
+ * WITHOUT WAITING: `@async` in front of a function also writes
+ * `<function>_async`, which sends the request on a coroutine
+ * (dispatchers.io()) and returns at once:
+ *
+ *      @async @GET("/users/{name}")
+ *      def user(name: string) : user_info;
+ *
+ *      one := client.user("octocat");                  // waits, as without @async
+ *      a := client.user_async("octocat");              // a deferred<user_info>
+ *      b := client.user_async("torvalds");
+ *      print(a.await().name + " and " + b.await().name);
+ *
+ *   A function that gives nothing gets a job (`join()`). What went wrong is
+ *   thrown by `await()`. `@async` in front of the interface: every function.
+ *
+ * THE SERVER SIDE: api_server.sharp (`@server`).
+ *
  * IN A TEST the client is not touched: std.testing's test_network() plays the
  * server (std/net/mock_network_hal.sharp).
  */
@@ -110,6 +127,13 @@ annotation header(name: string) on param
 annotation body on param
 /** headers of every request of an interface, or of one function: `@headers({ "Accept: application/json" })` */
 annotation headers(lines: string[]) on class, function
+
+/**
+ * In front of a function: the client also gets `<function>_async`, which sends the request on a
+ * coroutine and returns at once with a std.io.coroutines#deferred (a job for a function that gives
+ * nothing). In front of the interface: every function gets one.
+ */
+annotation async on class, function
 
 /** what an interceptor is given: the request, and the way on */
 class api_call {
