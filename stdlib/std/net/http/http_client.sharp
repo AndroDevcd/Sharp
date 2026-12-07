@@ -332,6 +332,11 @@ class http_line {
         wire.close();
     }
 
+    /** is there something already read from the connection that nobody has taken yet? */
+    def has_waiting() : bool {
+        return at < sizeof(held);
+    }
+
     /** read more from the connection; false when the server has closed it */
     private def more() : bool {
         held = wire.read(16384);

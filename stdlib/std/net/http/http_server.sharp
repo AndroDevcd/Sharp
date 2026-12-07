@@ -1,6 +1,6 @@
 mod std.net;
 
-import ( std.io, std.data, std.reflect )
+import ( std.io, std.data, std.reflect, std.time )
 
 /**
  * AN HTTP SERVER: routes, written the way the client's are
@@ -54,10 +54,20 @@ import ( std.io, std.data, std.reflect )
  *      server.start(8080, true)    ... for this machine only (127.0.0.1)
  *      server.serve(8080)          serve and wait
  *      server.stop()
- *      server.workers = 32;        requests served at the same time (16)
+ *      server.workers = 32;        requests answered at the same time (16)
  *
  * Each request runs on one of the server's threads, several at once: what
  * handlers share has to be guarded (lock, an atomic, a database).
+ *
+ * CONNECTIONS AND THREADS. A thread is busy with a connection only while a
+ * request of it is being answered. A connection that is open and silent - a
+ * browser or a client keeps them open between requests - waits in a list the
+ * system watches (std.net#socket_readiness), and costs no thread: a server
+ * with 16 workers holds thousands of open connections. One of the idle
+ * workers does the watching (it also accepts new connections); when a
+ * connection speaks, that worker takes it, and the next idle worker watches
+ * (the "leader and followers" way). More open connections than
+ * `most_connections` are answered 503 and closed.
  *
  * This is plain HTTP/1.1. For https put a reverse proxy in front (Caddy,
  * nginx), which is how servers are run anyway.
@@ -306,9 +316,24 @@ class http_hook {
     http_hook(run: (http_exchange)()) { self->run = run; }
 }
 
+/** an open connection of the server: its socket, what was read of it, and since when it has been silent */
+class http_guest {
+    socket : tcp_socket;
+    line : http_line;
+    quiet_since : decimal = 0;
+    spoke : bool = false;           // (the watching worker's note: the system said it has something to read)
+
+    http_guest(socket: tcp_socket) {
+        self->socket = socket;
+        line = new http_line(socket, socket, null, "");
+    }
+}
+
 class http_server {
-    /** how many requests are served at the same time */
+    /** how many requests are answered at the same time */
     workers : _int64 = 16;
+    /** how many connections may be open at the same time; one more is answered 503 and closed */
+    most_connections : _int64 = 10000;
     /** milliseconds a connection may stay silent between requests before it is closed */
     idle_wait : _int64 = 5000;
     /** the largest body a request may have, in bytes */
@@ -324,7 +349,19 @@ class http_server {
     private listener : tcp_server?;
     private running : bool = false;
     private threads : list<thread> = new list<thread>();
-    private guests : list<tcp_socket> = new list<tcp_socket>();     // the connections being served (stop() closes them)
+    private guests : list<tcp_socket> = new list<tcp_socket>();     // every open connection (stop() closes them); also the lock
+                                                                    // of `waiting` and `busy`
+    private waiting : list<http_guest> = new list<http_guest>();    // the open connections no request of is being answered
+    private spoken : list<http_guest> = new list<http_guest>();     // ... the ones of them that have something to say: taken
+    private spoken_from : _int64 = 0;                               //     by the workers in turn, from this place on
+    private busy : _int64 = 0;                                      // the workers answering a request
+    private door : object = new _object_();                         // held by the one worker that watches the connections
+    private watched : socket_readiness = new socket_readiness();    // what that worker asks the system (its alone)
+    private at_door : socket_readiness = new socket_readiness();    // ... and "is someone else connecting?"
+    private knock_in : tcp_socket?;                                 // a connection of the server with itself: a byte written
+    private knock_out : open_socket?;                               // to it makes the watching worker look again
+    /** milliseconds a worker stays with a connection after an answer, in case the next request is already on its way */
+    private static const STAYS_BRIEFLY : _int64 = 2;
 
     // ================================================================ routes
 
@@ -379,6 +416,11 @@ class http_server {
     def start(port: _int64, local_only: bool) : _int64 {
         if(running) { throw new illegal_state_exception("the server is running already"); }
         listener = new tcp_server(port, local_only);
+        // the knock: a connection from this machine to itself (not through the program's network, which a test replaces)
+        knocked := new tcp_server(0, true);
+        knock_out = socket_hal.connect("127.0.0.1", knocked.port());
+        knock_in = knocked.accept();
+        knocked.close();
         running = true;
         if(workers < 1) { workers = 1; }
         for(i : _int64 = 0; i < workers; i++) {
@@ -414,137 +456,295 @@ class http_server {
         lock(guests) {
             for(i : _int64 = 0; i < guests.size(); i++) { guests.at(i).close(); }
             guests.clear();
+            waiting.clear();
+            spoken.clear();
+            spoken_from = 0;
         }
+        knock();
+        try { knock_out!!.close(); } catch(gone: throwable) { }
+        try { knock_in!!.close(); } catch(gone: throwable) { }
         threads.clear();
     }
 
-    /** one of the server's threads: connections, one after the other, until the server stops */
-    def accept_loop() {
-        while(running) {
-            guest : tcp_socket? = null;
-            try {
-                guest = listener!!.accept();
-            } catch(closed: socket_exception) {
-                if(!running) { break; }
-                continue;
-            }
-            lock(guests) { guests.add(guest!!); }
-            try {
-                converse(guest!!);
-            } catch(problem: throwable) {
-                // (a connection that broke is its own business: the thread serves the next)
-            }
-            lock(guests) { guests.remove(guest!!); }
-            guest!!.close();
+    /** make the worker that watches the connections look again (a connection was given back, or the server stops) */
+    private def knock() {
+        try {
+            one := new _int8[1];
+            knock_out!!.write(one, 1);
+        } catch(gone: throwable) {
+            // (the server is stopping)
         }
     }
 
-    /** the requests of one connection, until it closes or asks to be closed */
-    private def converse(guest: tcp_socket) {
-        line := new http_line(guest, guest, null, "");
+    private static def now() : decimal {
+        return system_clock.instance.millis();
+    }
+
+    /**
+     * One of the server's threads: a connection that has something to say,
+     * the request answered, and the next - until the server stops.
+     */
+    def accept_loop() {
+        alone := new socket_readiness();
         while(running) {
-            line.set_timeout(idle_wait);
-            first : string? = null;
+            guest : http_guest? = next_guest();
+            if(guest == null) { continue; }
+            lock(guests) { busy++; }
             try {
-                first = line.read_line();
-            } catch(silent: socket_timeout) {
-                return;
+                attend(guest!!, alone);
+            } catch(problem: throwable) {
+                // (a connection that broke is its own business: the thread serves the next)
+                drop(guest!!);
             }
-            if(first == null) { return; }
-            words := io_strings.split(first!!, ' ');
-            if(words.size() < 3 || !io_strings.starts_with(words.at(2), "HTTP/1.")) {
-                reply(line, 400, new http_headers(), error_body("this is not an HTTP request"), false, false);
-                return;
-            }
-            method : string = io_strings.to_upper(words.at(0));
-            target : string = words.at(1);
-            old : bool = words.at(2) == "HTTP/1.0";
-
-            headers := new http_headers();
-            count : _int64 = 0;
-            while(true) {
-                one : string? = line.read_line();
-                if(one == null) { return; }
-                if(sizeof(one!!.data) == 0) { break; }
-                count++;
-                if(count > 500) { reply(line, 400, new http_headers(), error_body("too many headers"), false, false); return; }
-                colon : _int64 = io_strings.index_of(one!!, ':') as _int64;
-                if(colon > 0) { headers.add(io_strings.trim(io_strings.slice(one!!, 0, colon)), io_strings.trim(io_strings.slice_from(one!!, colon + 1))); }
-            }
-
-            said : string = io_strings.to_lower(headers.find_or("Connection", ""));
-            stays : bool = !io_strings.contains(said, "close") && (!old || io_strings.contains(said, "keep-alive"));
-
-            // ---- the body
-            body : _int8[] = new _int8[0];
-            if(io_strings.contains(io_strings.to_lower(headers.find_or("Expect", "")), "100-continue")) {
-                go_on : string = "HTTP/1.1 100 Continue\r\n\r\n";
-                guest.write(go_on.data!!, sizeof(go_on.data));
-            }
-            if(io_strings.contains(io_strings.to_lower(headers.find_or("Transfer-Encoding", "")), "chunked")) {
-                whole := new byte_buffer();
-                while(true) {
-                    head : string? = line.read_line();
-                    if(head == null) { return; }
-                    size : _int64 = 0;
-                    for(i : _int64 = 0; i < sizeof(head!!.data); i++) {
-                        digit : _int64 = character.digit_value(head!!.data!![i], 16);
-                        if(digit < 0) { break; }
-                        size = size * 16 + digit;
-                    }
-                    if(size == 0) { break; }
-                    if(whole.size() + size > most_body) { reply(line, 413, new http_headers(), error_body("the body is too large"), false, false); return; }
-                    whole.put_bytes(line.read_exactly(size));
-                    line.read_line();
-                }
-                while(true) {
-                    after : string? = line.read_line();
-                    if(after == null || sizeof(after!!.data) == 0) { break; }
-                }
-                body = whole.to_array() ?: new _int8[0];
-            } else if(headers.has("Content-Length")) {
-                length : string = io_strings.trim(headers.find_or("Content-Length", "0"));
-                if(!io_strings.is_int(length)) { reply(line, 400, new http_headers(), error_body("Content-Length is not a number"), false, false); return; }
-                size : _int64 = io_strings.parse_int(length) as _int64;
-                if(size > most_body) { reply(line, 413, new http_headers(), error_body("the body is too large"), false, false); return; }
-                if(size > 0) { body = line.read_exactly(size); }
-            }
-
-            // ---- the path and the query
-            query : string = "";
-            mark : _int64 = io_strings.index_of(target, '?') as _int64;
-            if(mark >= 0) {
-                query = io_strings.slice_from(target, mark + 1);
-                target = io_strings.slice(target, 0, mark);
-            }
-            exchange := new http_exchange(method, target, query, headers, body, guest.host());
-
-            // ---- a websocket takes the connection over
-            wanted : http_route? = socket_route(exchange);
-            if(wanted != null && io_strings.contains(io_strings.to_lower(headers.find_or("Upgrade", "")), "websocket")) {
-                key : string? = headers.find("Sec-WebSocket-Key");
-                if(key == null) { reply(line, 400, new http_headers(), error_body("a websocket request without its key"), false, false); return; }
-                agreed : string = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
-                    + web_socket.accept_for(key!!) + "\r\n\r\n";
-                guest.write(agreed.data!!, sizeof(agreed.data));
-                line.set_timeout(0);
-                live := web_socket.of_server(line);
-                run := wanted!!.socket_handler!!;
-                try {
-                    run(live);
-                } catch(problem: throwable) {
-                    report(exchange, problem);
-                }
-                live.close();
-                return;
-            }
-
-            dispatch(exchange);
-            status : _int64 = exchange.answered_status();
-            if(status == 0) { status = 204; }
-            reply(line, status, exchange.answered_headers(), exchange.answered_body(), stays, method == "HEAD");
-            if(!stays) { return; }
+            lock(guests) { busy--; }
         }
+    }
+
+    /**
+     * The next connection that has something to say; null when the server
+     * stops. The system is asked about ALL the waiting connections at once
+     * (`watched`), by one worker at a time (`door`; the others wait behind it
+     * for their turn). Every connection that spoke is noted (`spoken`), and
+     * the workers take them one each - one look serves many. On the way new
+     * connections are accepted (they wait like the rest until they speak) and
+     * the ones silent for longer than `idle_wait` are closed.
+     */
+    private def next_guest() : http_guest? {
+        taken : http_guest? = take_spoken();
+        if(taken != null) { return taken; }
+        lock(door) {
+            while(running) {
+                taken = take_spoken();
+                if(taken != null) { return taken; }
+
+                asked := new list<http_guest>();
+                lock(guests) { asked.add_all(waiting); }
+                watched.clear();
+                watched.add(listener!!.system_handle());
+                watched.add(knock_in!!.system_handle());
+                for(i : _int64 = 0; i < asked.size(); i++) { watched.add(asked.at(i).socket.system_handle()); }
+                ready : _int64 = watched.wait(200);
+                if(!running) { return null; }
+                if(ready > 0) {
+                    if(watched.is_ready(1)) {
+                        try { knock_in!!.read(256); } catch(gone: throwable) { }
+                    }
+                    if(watched.is_ready(0)) {
+                        // everyone who is connecting, not one a turn (a burst of them would wait for many turns)
+                        welcome();
+                        for(more : _int64 = 0; more < 512 && running && at_door.one(listener!!.system_handle(), 0); more++) { welcome(); }
+                    }
+                    for(i : _int64 = 0; i < asked.size(); i++) { asked.at(i).spoke = watched.is_ready(i + 2); }
+                }
+                // the waiting ones, gone through once: the ones that spoke are for the workers, the ones nobody has
+                // heard of for too long (and, after a refusal of the system, the closed ones) are closed
+                time : decimal = now();
+                closing := new list<http_guest>();
+                lock(guests) {
+                    still := new list<http_guest>();
+                    for(i : _int64 = 0; i < waiting.size(); i++) {
+                        one := waiting.at(i);
+                        if(one.spoke) {
+                            one.spoke = false;
+                            spoken.add(one);
+                        } else if(!one.socket.is_open() || time - one.quiet_since > idle_wait) {
+                            closing.add(one);
+                        } else {
+                            still.add(one);
+                        }
+                    }
+                    waiting = still;
+                }
+                for(i : _int64 = 0; i < closing.size(); i++) { drop(closing.at(i)); }
+            }
+        }
+        return null;
+    }
+
+    /** one of the connections noted as having something to say; null when there is none */
+    private def take_spoken() : http_guest? {
+        lock(guests) {
+            if(spoken_from >= spoken.size()) { return null; }
+            found := spoken.at(spoken_from);
+            spoken_from++;
+            if(spoken_from >= spoken.size()) {
+                spoken.clear();
+                spoken_from = 0;
+            }
+            return found;
+        }
+        return null;
+    }
+
+    /** someone is connecting: the connection joins the waiting ones - or is told the server is full */
+    private def welcome() {
+        came : tcp_socket? = null;
+        try {
+            came = listener!!.accept();
+        } catch(closed: socket_exception) {
+            return;
+        }
+        full : bool = false;
+        guest := new http_guest(came!!);
+        guest.quiet_since = now();
+        lock(guests) {
+            full = guests.size() >= most_connections;
+            if(!full) {
+                guests.add(came!!);
+                waiting.add(guest);
+            }
+        }
+        if(full) {
+            try {
+                busy_text : string = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                came!!.write(busy_text.data!!, sizeof(busy_text.data));
+            } catch(gone: throwable) { }
+            came!!.close();
+        }
+    }
+
+    /** a connection is done with: closed, and no longer one of the server's */
+    private def drop(guest: http_guest) {
+        lock(guests) { guests.remove(guest.socket); }
+        guest.socket.close();
+    }
+
+    /**
+     * Answer the request a connection has sent - and the ones right behind
+     * it - then give the connection back to the waiting ones. The worker
+     * stays with it a moment after an answer when other workers are free (the
+     * next request of a busy client is usually on its way already); when every
+     * worker is busy, or a connection is waiting for one, it gives the
+     * connection back at once, so that the connections take turns.
+     */
+    private def attend(guest: http_guest, alone: socket_readiness) {
+        while(running) {
+            if(!answer_one(guest)) {
+                drop(guest);
+                return;
+            }
+            if(guest.line.has_waiting()) { continue; }
+            // (free: a worker is idle AND no connection is waiting for one)
+            others_free : bool = false;
+            lock(guests) { others_free = busy < workers && spoken_from >= spoken.size(); }
+            if(others_free && alone.one(guest.socket.system_handle(), STAYS_BRIEFLY)) { continue; }
+            guest.quiet_since = now();
+            lock(guests) { waiting.add(guest); }
+            knock();
+            return;
+        }
+        drop(guest);
+    }
+
+    /**
+     * One request of a connection, read and answered. False when the
+     * connection is to be closed: it asked for that, it closed, it sent
+     * what is no request, or it became a websocket (which has ended).
+     */
+    private def answer_one(visitor: http_guest) : bool {
+        guest : tcp_socket = visitor.socket;
+        line : http_line = visitor.line;
+        line.set_timeout(idle_wait);
+        first : string? = null;
+        try {
+            first = line.read_line();
+        } catch(silent: socket_timeout) {
+            return false;
+        }
+        if(first == null) { return false; }
+        words := io_strings.split(first!!, ' ');
+        if(words.size() < 3 || !io_strings.starts_with(words.at(2), "HTTP/1.")) {
+            reply(line, 400, new http_headers(), error_body("this is not an HTTP request"), false, false);
+            return false;
+        }
+        method : string = io_strings.to_upper(words.at(0));
+        target : string = words.at(1);
+        old : bool = words.at(2) == "HTTP/1.0";
+
+        headers := new http_headers();
+        count : _int64 = 0;
+        while(true) {
+            one : string? = line.read_line();
+            if(one == null) { return false; }
+            if(sizeof(one!!.data) == 0) { break; }
+            count++;
+            if(count > 500) { reply(line, 400, new http_headers(), error_body("too many headers"), false, false); return false; }
+            colon : _int64 = io_strings.index_of(one!!, ':') as _int64;
+            if(colon > 0) { headers.add(io_strings.trim(io_strings.slice(one!!, 0, colon)), io_strings.trim(io_strings.slice_from(one!!, colon + 1))); }
+        }
+
+        said : string = io_strings.to_lower(headers.find_or("Connection", ""));
+        stays : bool = !io_strings.contains(said, "close") && (!old || io_strings.contains(said, "keep-alive"));
+
+        // ---- the body
+        body : _int8[] = new _int8[0];
+        if(io_strings.contains(io_strings.to_lower(headers.find_or("Expect", "")), "100-continue")) {
+            go_on : string = "HTTP/1.1 100 Continue\r\n\r\n";
+            guest.write(go_on.data!!, sizeof(go_on.data));
+        }
+        if(io_strings.contains(io_strings.to_lower(headers.find_or("Transfer-Encoding", "")), "chunked")) {
+            whole := new byte_buffer();
+            while(true) {
+                head : string? = line.read_line();
+                if(head == null) { return false; }
+                size : _int64 = 0;
+                for(i : _int64 = 0; i < sizeof(head!!.data); i++) {
+                    digit : _int64 = character.digit_value(head!!.data!![i], 16);
+                    if(digit < 0) { break; }
+                    size = size * 16 + digit;
+                }
+                if(size == 0) { break; }
+                if(whole.size() + size > most_body) { reply(line, 413, new http_headers(), error_body("the body is too large"), false, false); return false; }
+                whole.put_bytes(line.read_exactly(size));
+                line.read_line();
+            }
+            while(true) {
+                after : string? = line.read_line();
+                if(after == null || sizeof(after!!.data) == 0) { break; }
+            }
+            body = whole.to_array() ?: new _int8[0];
+        } else if(headers.has("Content-Length")) {
+            length : string = io_strings.trim(headers.find_or("Content-Length", "0"));
+            if(!io_strings.is_int(length)) { reply(line, 400, new http_headers(), error_body("Content-Length is not a number"), false, false); return false; }
+            size : _int64 = io_strings.parse_int(length) as _int64;
+            if(size > most_body) { reply(line, 413, new http_headers(), error_body("the body is too large"), false, false); return false; }
+            if(size > 0) { body = line.read_exactly(size); }
+        }
+
+        // ---- the path and the query
+        query : string = "";
+        mark : _int64 = io_strings.index_of(target, '?') as _int64;
+        if(mark >= 0) {
+            query = io_strings.slice_from(target, mark + 1);
+            target = io_strings.slice(target, 0, mark);
+        }
+        exchange := new http_exchange(method, target, query, headers, body, guest.host());
+
+        // ---- a websocket takes the connection over
+        wanted : http_route? = socket_route(exchange);
+        if(wanted != null && io_strings.contains(io_strings.to_lower(headers.find_or("Upgrade", "")), "websocket")) {
+            key : string? = headers.find("Sec-WebSocket-Key");
+            if(key == null) { reply(line, 400, new http_headers(), error_body("a websocket request without its key"), false, false); return false; }
+            agreed : string = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
+                + web_socket.accept_for(key!!) + "\r\n\r\n";
+            guest.write(agreed.data!!, sizeof(agreed.data));
+            line.set_timeout(0);
+            live := web_socket.of_server(line);
+            run := wanted!!.socket_handler!!;
+            try {
+                run(live);
+            } catch(problem: throwable) {
+                report(exchange, problem);
+            }
+            live.close();
+            return false;
+        }
+
+        dispatch(exchange);
+        status : _int64 = exchange.answered_status();
+        if(status == 0) { status = 204; }
+        reply(line, status, exchange.answered_headers(), exchange.answered_body(), stays, method == "HEAD");
+        return stays;
     }
 
     /** the websocket route the request's path fits; null when there is none */

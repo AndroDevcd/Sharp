@@ -451,6 +451,8 @@ class socket_hal : open_socket {
 }
 
 class tcp_server {
+    /** how many connections the system keeps while nobody has accepted them yet (it refuses the ones beyond) */
+    private static const LISTEN_QUEUE : _int64 = 4096;
     private handle : _int64 = 0 - 1;
     private open : bool = false;
     private listening_on : _int64 = 0;
@@ -478,14 +480,14 @@ class tcp_server {
         result : _int64 = 0;
         if(socket_system.is_windows()) {
             result = windows_sockets.bind(handle, address, 16);
-            if(result == 0) { result = windows_sockets.listen(handle, 64); }
+            if(result == 0) { result = windows_sockets.listen(handle, LISTEN_QUEUE); }
         } else {
             // (a port just used by a program that ended can be taken again at once)
             yes := new _int32[1];
             yes[0] = 1;
             posix_sockets.setsockopt(handle, 1, 2, yes, 4);
             result = posix_sockets.bind(handle, address, 16);
-            if(result == 0) { result = posix_sockets.listen(handle, 64); }
+            if(result == 0) { result = posix_sockets.listen(handle, LISTEN_QUEUE); }
         }
         if(result != 0) {
             why : string = socket_system.last_error();
@@ -505,6 +507,11 @@ class tcp_server {
     /** the port this server listens on */
     def port() : _int64 {
         return listening_on;
+    }
+
+    /** the listening socket as the system knows it (for socket_readiness: "is someone connecting?") */
+    def system_handle() : _int64 {
+        return handle;
     }
 
     def is_open() : bool {

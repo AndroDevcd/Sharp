@@ -1,0 +1,104 @@
+mod std.net;
+
+import ( std.io, std.c )
+
+/**
+ * WHICH OF MANY SOCKETS HAS SOMETHING TO READ
+ *
+ * A thread that reads a socket waits until something arrives on THAT
+ * socket. A server with a thousand open connections cannot give each a
+ * thread of its own to wait on; it asks the system once: "of these sockets,
+ * which have something for me?" - the system's `poll` (Winsock: `WSAPoll`).
+ *
+ *      waiting := new socket_readiness();
+ *      waiting.clear();
+ *      waiting.add(listener.system_handle());          // place 0
+ *      waiting.add(guest.system_handle());             // place 1 ...
+ *      if(waiting.wait(250) > 0) {                     // at most 250 ms; how many are ready
+ *          if(waiting.is_ready(0)) { ... someone is connecting: accept() will not wait ... }
+ *          if(waiting.is_ready(1)) { ... read() will not wait (it may say "closed") ... }
+ *      }
+ *
+ * "Ready" is "a read would not wait": data has arrived, the other side has
+ * closed, the connection broke - or, for a listening socket, someone is
+ * connecting. One object is used by one thread at a time (it keeps the list
+ * it hands the system).
+ *
+ * What the system is handed is an array of small records, one per socket
+ * (`struct pollfd`: the socket, what is asked, what is answered); here they
+ * are written into one `_int8[]`, 8 bytes each on Linux and - a socket being
+ * an address-wide number there - 16 on 64-bit Windows.
+ */
+class socket_readiness {
+    private records : _int8[] = new _int8[16 * 16];
+    private count : _int64 = 0;
+    private size : _int64 = 8;              // bytes a record takes
+    private answered_at : _int64 = 6;       // where in a record the answer is
+
+    socket_readiness() {
+        socket_system.start();
+        if(socket_system.is_windows()) {
+            size = c_memory.pointer_size() + 8;
+            if(c_memory.pointer_size() == 4) { size = 8; }
+            answered_at = c_memory.pointer_size() + 2;
+        }
+    }
+
+    /** forget every socket added */
+    def clear() {
+        count = 0;
+    }
+
+    /** how many sockets are being asked about */
+    def size() : _int64 {
+        return count;
+    }
+
+    /** ask about one more socket (its system handle); returns its place, to ask is_ready with */
+    def add(handle: _int64) : _int64 {
+        if((count + 1) * size > sizeof(records)) {
+            grown := new _int8[sizeof(records) * 2];
+            for(i : _int64 = 0; i < count * size; i++) { grown[i] = records[i]; }
+            records = grown;
+        }
+        at : _int64 = count * size;
+        // the socket: 4 bytes on Linux, as wide as an address on Windows (the lowest byte first)
+        wide : _int64 = 4;
+        if(socket_system.is_windows()) { wide = c_memory.pointer_size(); }
+        for(i : _int64 = 0; i < size; i++) { records[at + i] = 0; }
+        for(i : _int64 = 0; i < wide; i++) { records[at + i] = ((handle >> (8 * i)) & 0xFF) as _int8; }
+        // what is asked: "is there something to read?" - POLLIN (1) on Linux, POLLRDNORM (0x100) on Windows
+        if(socket_system.is_windows()) { records[at + wide + 1] = 1; }
+        else { records[at + wide] = 1; }
+        count++;
+        return count - 1;
+    }
+
+    /**
+     * Wait until one of the sockets is ready, at most `milliseconds` (0:
+     * only look; below 0: as long as it takes). Returns how many are ready -
+     * 0 when the time ran out, below 0 when the system refused (a socket of
+     * the list was closed meanwhile: the caller makes its list anew).
+     */
+    def wait(milliseconds: _int64) : _int64 {
+        if(count == 0) {
+            if(milliseconds > 0) { thread.sleep(milliseconds); }
+            return 0;
+        }
+        if(socket_system.is_windows()) { return windows_sockets.WSAPoll(records, count, milliseconds); }
+        return posix_sockets.poll(records, count, milliseconds);
+    }
+
+    /** after wait(): is the socket at this place ready (something to read, closed, or broken)? */
+    def is_ready(place: _int64) : bool {
+        at : _int64 = place * size + answered_at;
+        return records[at] != 0 || records[at + 1] != 0;
+    }
+
+    /** is this one socket ready within `milliseconds`? */
+    def one(handle: _int64, milliseconds: _int64) : bool {
+        clear();
+        add(handle);
+        return wait(milliseconds) > 0 && is_ready(0);
+    }
+}

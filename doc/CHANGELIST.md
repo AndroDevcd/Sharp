@@ -209,6 +209,18 @@ not know the language: what can be done now, or what behaves differently.
           ISO text. The pattern is tried while the program is compiled: a mistake in it, a letter
           the type has nothing for (hours of a `date`), or a pattern that cannot be read back is
           an error at the class.
+        * `std.net`: the HTTP server no longer keeps a thread busy with a connection that says
+          nothing. A worker was tied to one connection until it closed, so a server with 16
+          workers answered 16 open connections and let the rest wait or fail (browsers and clients
+          keep connections open). Now a worker is busy only while a request is being answered:
+          the open connections wait in a list the system watches, and one look serves every one
+          that spoke. With 16 workers and 1,024 open connections: 943 never answered -> none, at
+          53,000 requests a second (`benchmark/http`). The system holds up to 4,096 connections
+          nobody has accepted yet (64 before); more open connections than `most_connections`
+          (10,000) are answered 503 and closed. Requests sent in one go on one connection are
+          answered in order.
+        * `std.net#socket_readiness`: which of many sockets has something to read (the system's
+          `poll`); `tcp_server.system_handle()`.
         * `json.of(thing)` and reflection write every field of an object. A field that only had
           the value it is declared with (`id : _int64 = 42;`, and no code that names `id`) was
           missing - `json.of(new widget())` gave `{}` - because the compiler leaves a field nothing

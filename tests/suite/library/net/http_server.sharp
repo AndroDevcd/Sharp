@@ -115,6 +115,21 @@ def letters(count: _int64) : string {
     return made.build();
 }
 
+/** one whole answer read from a connection: its lines up to the empty one, and the body its Content-Length says */
+def answer_of(from: tcp_socket) : string {
+    whole := new string_builder("");
+    length : _int64 = 0;
+    while(true) {
+        line : string? = from.read_line();
+        if(line == null) { return whole.build(); }
+        whole.append(line!!).append("\n");
+        if(line!!.to_lower().starts_with("content-length:")) { length = io_strings.parse_int(io_strings.trim(line!!.substring(15, line!!.size()))) as _int64; }
+        if(line!!.size() == 0) { break; }
+    }
+    if(length > 0) { whole.append(new string(from.read_exactly(length))); }
+    return whole.build();
+}
+
 tests "suite.library.net.http_server" {
     // each test: a fresh store, the files, and the server started on a free port; stopped after it
     server : http_server?;
@@ -275,6 +290,63 @@ tests "suite.library.net.http_server" {
     }
     test "websocket: a path that is not one" { expect_throws<web_socket_exception>() { web_socket.connect("ws://127.0.0.1:" + port + "/hello"); }; }
     test "websocket: an address that is not ws://" { expect_throws<illegal_argument_exception>() { web_socket.connect("http://127.0.0.1/"); }; }
+
+    // ---------------------------------------------------------------- more open connections than workers
+    tests "open_connections" {
+        few : http_server?;
+        at : _int64 = 0;
+        before_each {
+            few = new http_server();
+            few!!.workers = 2;
+            few!!.GET("/hello") { it.text("hello"); };
+            at = few!!.start(0, true);
+        }
+        after_each { few!!.stop(); }
+
+        test "twelve connections that stay open, two workers: every one is answered, round after round" {
+            open := new list<tcp_socket>();
+            for(i : _int64 = 0; i < 12; i++) { open.add(tcp_socket.connect("127.0.0.1", at).set_timeout(5000)); }
+            answered : _int64 = 0;
+            for(round : _int64 = 0; round < 3; round++) {
+                for(i : _int64 = 0; i < open.size(); i++) { open.at(i).write_text("GET /hello HTTP/1.1\r\nHost: x\r\n\r\n"); }
+                for(i : _int64 = 0; i < open.size(); i++) {
+                    if(answer_of(open.at(i)).contains("hello")) { answered++; }
+                }
+            }
+            for(i : _int64 = 0; i < open.size(); i++) { open.at(i).close(); }
+            expect(answered).should_be(36);
+        }
+        test "a connection that says nothing keeps no worker from the others" {
+            silent := new list<tcp_socket>();
+            for(i : _int64 = 0; i < 6; i++) { silent.add(tcp_socket.connect("127.0.0.1", at)); }
+            talker := tcp_socket.connect("127.0.0.1", at).set_timeout(5000);
+            talker.write_text("GET /hello HTTP/1.1\r\nHost: x\r\n\r\n");
+            expect_true(answer_of(talker).contains("hello"));
+            talker.close();
+            for(i : _int64 = 0; i < silent.size(); i++) { silent.at(i).close(); }
+        }
+        test "two requests sent in one go on one connection are both answered, in order" {
+            talker := tcp_socket.connect("127.0.0.1", at).set_timeout(5000);
+            talker.write_text("GET /hello HTTP/1.1\r\nHost: x\r\n\r\nGET /nowhere HTTP/1.1\r\nHost: x\r\n\r\n");
+            first : string = answer_of(talker);
+            second : string = answer_of(talker);
+            talker.close();
+            expect_true(first.starts_with("HTTP/1.1 200") && second.starts_with("HTTP/1.1 404"));
+        }
+        test "more connections than most_connections: the one too many is told 503" {
+            few!!.most_connections = 3;
+            held := new list<tcp_socket>();
+            for(i : _int64 = 0; i < 3; i++) {
+                held.add(tcp_socket.connect("127.0.0.1", at).set_timeout(5000));
+                held.at(i).write_text("GET /hello HTTP/1.1\r\nHost: x\r\n\r\n");
+                expect_true(answer_of(held.at(i)).contains("hello"));
+            }
+            extra := tcp_socket.connect("127.0.0.1", at).set_timeout(5000);
+            expect_true(extra.read_text(64).starts_with("HTTP/1.1 503"));
+            extra.close();
+            for(i : _int64 = 0; i < held.size(); i++) { held.at(i).close(); }
+        }
+    }
 
     // ---------------------------------------------------------------- stop
     test "stopped, and nobody answers after stop" {

@@ -52,6 +52,7 @@ class posix_sockets {
         static def gethostbyname(name: string) : pointer;
         static def __errno_location() : pointer;
         static def strerror(code: c_int) : string;
+        static def poll(sockets: _int8[], count: c_size, milliseconds: c_int) : c_int;
     }
 }
 
@@ -72,5 +73,6 @@ class windows_sockets {
         static def getsockname(s: pointer, address: socket_address?, length: _int32[]) : c_int;
         static def getpeername(s: pointer, address: socket_address?, length: _int32[]) : c_int;
         static def gethostbyname(name: string) : pointer;
+        static def WSAPoll(sockets: _int8[], count: c_uint, milliseconds: c_int) : c_int;
     }
 }
