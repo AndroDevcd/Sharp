@@ -1,6 +1,6 @@
 //
 // System interrupt `native_library`: the door between Sharp arrays and the native library
-// (runtime/native_library/sharp_native.h - fingerprints, CRC-32, DEFLATE, regular expressions).
+// (runtime/native_library/sharp_native.h - fingerprints, CRC-32, DEFLATE, regular expressions, JSON).
 //
 // THE ONE FILE THAT KNOWS BOTH SIDES. The native library takes bytes and lengths and knows
 // nothing of the VM; this handler takes the arrays off the fiber's stack, checks them, and
@@ -22,6 +22,8 @@
 //                                           from, whole, capture slots, and the two "touched" numbers, which
 //                                           come back changed), the memory (an _int8[]), the captures, the text,
 //                                           the sets (an _int8[]), arg_b, arg_a, ops (decimal arrays); ebx: 1 found, 0 not
+//      40  JSON, read                       pop: the text; ecx: how deep it may be nested; push: the list of what
+//                                           is in it (a decimal[]; null when it is not JSON); ebx: 1, or -1 then
 //      anything else                        ebx: -1
 //
 // A function given what it cannot use (a state too short, bytes past the end) throws
@@ -176,6 +178,23 @@ void op_native_library(Int interrupt) {
         if(answer < 0)
             throw vm_exception(vm.ill_state_except, "a regular expression's program names a step, a set or a group that is not there");
         registers[EBX].i = answer;
+        return;
+    }
+    if(which == 40) {
+        size_t count;
+        const uint8_t *text = bytes_of(pop_stack_object.o, count);
+        const double *list = nullptr;
+        const long long entries = text == nullptr ? -1 : sn_json_scan(text, count, registers[ECX].i, &list);
+        if(entries < 0) {
+            copy_object(&push_stack_object, (sharp_object*) nullptr);
+            registers[EBX].i = -1;
+            return;
+        }
+        // (the list is the native library's own memory: the text is no longer needed, and memory may be asked of the VM)
+        sharp_object *made = create_object((Int) entries, type_var);
+        memcpy(made->elements<double>(), list, (size_t) entries * sizeof(double));
+        copy_object(&push_stack_object, made);
+        registers[EBX].i = 1;
         return;
     }
     registers[EBX].i = -1;

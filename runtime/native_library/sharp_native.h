@@ -1,8 +1,8 @@
 //
 // THE NATIVE LIBRARY: the heavy loops of the standard library, in C++
 //
-// Fingerprints (SHA-256, SHA-1, MD5), a checksum (CRC-32), DEFLATE both ways, and the search of
-// a regular expression. The standard
+// Fingerprints (SHA-256, SHA-1, MD5), a checksum (CRC-32), DEFLATE both ways, the search of a
+// regular expression, and the reading of JSON. The standard
 // library has every one of them written in Sharp as well (std.crypto, std.compress); these are
 // the same work done by the processor directly - SHA-256 with the processor's own instructions
 // for it where it has them.
@@ -76,6 +76,30 @@ int sn_regex_search(const double *ops, const double *arg_a, const double *arg_b,
                     const uint8_t *text, int64_t n, int64_t from, int whole,
                     double *captures, int64_t slots,
                     uint8_t *tried, int64_t *touched);
+
+// ---- JSON, read (json.cpp). The text is walked once and what is in it is written down as a
+// list of numbers, one entry after another, in the order of the text. An entry is its kind and
+// then what the kind needs:
+enum {
+    SN_JSON_OBJECT = 1,         // members; 1 when every name is a shared one and none comes twice, else 0.  Its members follow: a name, a value, each
+    SN_JSON_ARRAY = 2,          // elements.  Its elements follow
+    SN_JSON_STRING = 3,         // where its characters begin; where they end (no escape in it)
+    SN_JSON_STRING_ESCAPED = 4, // where its opening quote is (it holds escapes: not resolved, not checked)
+    SN_JSON_NUMBER = 5,         // its value
+    SN_JSON_NUMBER_HARD = 6,    // where it begins (too many digits or too large an exponent to work out exactly here)
+    SN_JSON_TRUE = 7, SN_JSON_FALSE = 8, SN_JSON_NULL = 9,
+    SN_JSON_NAME = 10,          // the number of a name met before (names are numbered from 0 as they are first met)
+    SN_JSON_NAME_NEW = 11,      // begin; end: a name met for the first time, which takes the next number
+    SN_JSON_NAME_ALONE = 12,    // begin; end: a name without a number (empty, very long, or one too many)
+    SN_JSON_NAME_ESCAPED = 13   // where its opening quote is
+};
+
+/**
+ * Read the `n` bytes of `text` as one JSON value nested at most `max_depth` deep. Returns how many
+ * numbers the list has and points `*list` at them (they stay until this thread's next call);
+ * -1 when the text is not JSON or is nested deeper - nothing is said about why.
+ */
+long long sn_json_scan(const uint8_t *text, size_t n, int64_t max_depth, const double **list);
 
 }
 

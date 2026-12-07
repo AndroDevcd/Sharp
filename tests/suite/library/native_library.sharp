@@ -1,11 +1,11 @@
 mod suite.library.native_library;
 
-import ( std.testing, std.io, std.crypto, std.compress, std.util, std.text )
+import ( std.testing, std.io, std.crypto, std.compress, std.util, std.text, std.data )
 
 /**
  * The VM's native library (std#native_library; runtime/native_library):
- * fingerprints, CRC-32, DEFLATE and the search of a regular expression done
- * by the processor directly. The
+ * fingerprints, CRC-32, DEFLATE, the search of a regular expression and the
+ * reading of JSON done by the processor directly. The
  * standard library has each written in Sharp too, and the two must agree:
  * every test here does the work both ways - `native_library.use` on, then
  * off - and holds one against the other, and against answers that are known.
@@ -77,6 +77,32 @@ def all_about(pattern: string, ignore_case: bool, text: string) : string {
     pieces := made.split(text);
     for(i : _int64 = 0; i < sizeof(pieces); i++) { out.append("|").append(pieces[i]); }
     return out.build();
+}
+
+/** what reading `text` as JSON gives: the value written out again, or what was said to be wrong with it */
+def read_as_json(text: string) : string {
+    try {
+        return "value " + json_writer.to_compact(json_parser.parse(text));
+    } catch(e: json_exception) {
+        return "refused: " + e.get_message();
+    }
+    return "";
+}
+
+/** the same answer with the native library and without it? "" when so, else both */
+def json_both_ways(text: string) : string {
+    native_library.use = true;
+    by_it := read_as_json(text);
+    native_library.use = false;
+    by_sharp := read_as_json(text);
+    native_library.use = true;
+    if(by_it == by_sharp) { return ""; }
+    return by_it + "  /  " + by_sharp;
+}
+
+/** `text` made long enough to be handed to the native library, by white space JSON allows around a value */
+def padded(text: string) : string {
+    return "                                                                " + text + "\n\t \r\n";
 }
 
 def same_bytes(a: _int8[], b: _int8[]) : bool {
@@ -240,6 +266,100 @@ tests "suite.library.native_library" {
         // a longer text after a shorter one, and back
         expect(new regex("a").count(long_text) as _int64 == 20000);
         expect(new regex("a").count("a") as _int64 == 1);
+    }
+
+    test "JSON: the same value both ways - every kind, escapes, numbers of every size, a name twice" {
+        texts := new string[] {
+            "null", "true", "false", "0", "-0", "-0.0", "12", "-7", "3.25", "1e3", "1E+3", "25e-1", "1e22", "1e23", "1e-22", "1e-23", "0.1", "123456789012345678901234567890",
+            "9007199254740993", "900719925474099", "9007199254740991.5", "1.7976931348623157e308", "5e-324", "0.30000000000000004", "2.5e1000", "\"\"", "\"plain\"",
+            "\"a \\\"quote\\\", a back slash \\\\, a slash \\/, \\b\\f\\n\\r\\t\"", "\"\\u00e9 \\u20ac \\ud83d\\ude00\"", "\"é straight € 😀\"", "[]", "{}", "[ ]", "{ }",
+            "[1,2,3]", "[ 1 , 2 , 3 ]", "[[[[[]]]]]", "[[],{},[{}],{\"a\":[]}]", "{\"a\":1}", "{\"a\":1,\"b\":[true,false,null],\"c\":{\"d\":\"e\"}}",
+            "{\"a\":1,\"a\":2}", "{\"a\":1,\"b\":2,\"a\":3,\"c\":4,\"b\":5}", "{\"\":1,\"\":2}", "{\"with \\\"escape\\\"\":1,\"with \\\"escape\\\"\":2,\"plain\":3}",
+            "{\"a name that is longer than sixty-four characters, so that it is not one of the shared ones\":1,\"b\":2}",
+            "[{\"id\":1,\"name\":\"a\"},{\"id\":2,\"name\":\"b\"},{\"name\":\"c\",\"id\":3},{\"id\":4,\"id\":5}]",
+            "{\"a\":{\"a\":{\"a\":{\"a\":1}}},\"b\":{\"a\":2}}"
+        };
+        for(i : _int64 = 0; i < sizeof(texts); i++) {
+            expect(json_both_ways(padded(texts[i])) == "");
+            expect(json_both_ways(padded("[" + texts[i] + ", " + texts[i] + "]")) == "");
+            expect(json_both_ways(padded("{\"first\":" + texts[i] + ",\"second\":[" + texts[i] + "]}")) == "");
+        }
+        native_library.use = true;
+        expect(read_as_json(padded("{\"a\":1,\"b\":2,\"a\":3}")) == "value {\"a\":3,\"b\":2}");
+        expect(read_as_json(padded("[1, 2.5, \"x\", null, true, {\"k\":[]}]")) == "value [1,2.5,\"x\",null,true,{\"k\":[]}]");
+    }
+
+    test "JSON: what is not JSON is refused both ways, with the same words about what and where" {
+        texts := new string[] {
+            "", " ", "nul", "nulll", "true1", "tru", "falsey", "01", "-", "-a", "1.", "1.e3", "1e", "1e+", ".5", "+1", "0x10", "\"open", "\"bad \\x escape\"",
+            "\"\\u12\"", "\"\\u12G4\"", "\"\\ud83d alone\"", "\"\\ude00 first\"", "\"a tab\there\"", "\"ends in a back slash\\", "[", "[1", "[1,", "[1,]", "[,1]", "[1 2]", "]",
+            "{", "{\"a\"", "{\"a\":", "{\"a\":1", "{\"a\":1,", "{\"a\":1,}", "{a:1}", "{\"a\" 1}", "{\"a\":1 \"b\":2}", "{1:2}", "}", "[1]]", "{} {}", "1 2", "[1}", "{\"a\":1]",
+            "\"\\", "[\"a\", \"b\\q\"]", "{\"k\\q\":1}", "[1e5, 2e, 3]", "nan", "Infinity", "'single'"
+        };
+        for(i : _int64 = 0; i < sizeof(texts); i++) {
+            expect(json_both_ways(padded(texts[i])) == "");
+            expect(json_both_ways(padded("[1, {\"in\": " + texts[i] + "}]")) == "");
+        }
+        native_library.use = true;
+        expect_throws<json_exception>() { json_parser.parse(padded("[1, 2,, 3]")); };
+    }
+
+    test "JSON: nesting to the limit and one beyond it, more names than are numbered, a large text" {
+        deep := new string_builder("");
+        for(i : _int64 = 0; i < 40; i++) { deep.append("[{\"d\":"); }
+        deep.append("1");
+        for(i : _int64 = 0; i < 40; i++) { deep.append("}]"); }
+        for(way : _int64 = 0; way < 2; way++) {
+            native_library.use = way == 0;
+            expect(json_writer.to_compact(new json_parser().set_max_depth(80).parse_text(deep.build())) == deep.build());
+            expect_throws<json_exception>() { new json_parser().set_max_depth(79).parse_text(deep.build()); };
+        }
+        native_library.use = true;
+
+        many := new string_builder("{");
+        for(i : _int64 = 0; i < 6000; i++) {
+            if(i > 0) { many.append(","); }
+            many.append("\"name").append("" + i).append("\":").append("" + i);
+        }
+        many.append(",\"name17\":-1}");
+        expect(json_both_ways(many.build()) == "");
+        value := json_parser.parse(many.build());
+        expect(value.size() == 6000);
+        expect(value.member("name17").as_int() == 0 - 1);
+        expect(value.member("name5999").as_int() == 5999);
+
+        records := new string_builder("[");
+        for(i : _int64 = 0; i < 3000; i++) {
+            if(i > 0) { records.append(",\n  "); }
+            records.append("{\"id\":").append("" + i).append(",\"name\":\"user ").append("" + i).append("\",\"score\":").append("" + i).append(".25,\"tags\":[\"a\",\"b\"],\"note\":\"line\\n")
+                .append("" + i).append("\",\"none\":null,\"on\":").append(i % 2 == 0 ? "true" : "false").append("}");
+        }
+        records.append("]");
+        expect(json_both_ways(records.build()) == "");
+        parsed := json_parser.parse(records.build());
+        expect(parsed.size() == 3000);
+        expect(parsed.at(2999).member("name").as_string() == "user 2999");
+        expect(parsed.at(1234).member("score").as_number() == 1234.25);
+        expect(parsed.at(7).member("note").as_string() == "line\n7");
+        // what was made in one piece can be changed like any other
+        parsed.at(0).put("id", json_value.of_number(99)).put("more", json_value.of_bool(true));
+        parsed.at(0).member("tags").add(json_value.of_string("c"));
+        expect(json_writer.to_compact(parsed.at(0)) == "{\"id\":99,\"name\":\"user 0\",\"score\":0.25,\"tags\":[\"a\",\"b\",\"c\"],\"note\":\"line\\n0\",\"none\":null,\"on\":true,\"more\":true}");
+    }
+
+    test "JSON written: whole numbers, fractions, long and short strings, every escape" {
+        value := json_value.new_array();
+        value.add(json_value.of_number(0)).add(json_value.of_number(7)).add(json_value.of_number(0 - 12)).add(json_value.of_number(1000000))
+            .add(json_value.of_number(999999999999999)).add(json_value.of_number(1000000000000000)).add(json_value.of_number(2.5)).add(json_value.of_number(0 - 0.125))
+            .add(json_value.of_string("")).add(json_value.of_string("short")).add(json_value.of_string("a string that is longer than the few characters copied one by one"))
+            .add(json_value.of_string("quote \" back slash \\ in the middle of a longer piece of text, and a tab\tand the end\n"))
+            .add(json_value.of_string("\"")).add(json_value.of_string("é and € stay as they are"));
+        text := json_writer.to_compact(value);
+        expect(text == "[0,7,-12,1000000,999999999999999," + io_strings.number_to_string(1000000000000000) + ",2.5,-0.125,\"\",\"short\","
+            + "\"a string that is longer than the few characters copied one by one\","
+            + "\"quote \\\" back slash \\\\ in the middle of a longer piece of text, and a tab\\tand the end\\n\",\"\\\"\",\"é and € stay as they are\"]");
+        expect(json_writer.to_compact(json_parser.parse(text)) == text);
+        expect(new json_writer().set_ascii_only(true).write(json_value.of_string("é €")) == "\"\\u00e9 \\u20ac\"");
     }
 
     test "damaged streams are refused both ways" {

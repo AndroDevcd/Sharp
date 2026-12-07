@@ -63,7 +63,7 @@ class char_buffer {
      * Append one character given as its code ('a', 10, ...). Only the low 8
      * bits are kept. Returns this buffer so calls can be chained.
      */
-    def append_char(ch: _int64) : char_buffer {
+    inline def append_char(ch: _int64) : char_buffer {
         if(count >= sizeof(data)) {
             reserve(1);
         }
@@ -86,8 +86,20 @@ class char_buffer {
         }
         n : _int64 = sizeof(text.data);
         if(n > 0) {
-            reserve(n);
-            memcopy(text.data!!, data, count, 0, n);
+            if(count + n > sizeof(data)) {
+                reserve(n);
+            }
+            if(n <= 24) {
+                // a few characters: sooner copied here than handed to the VM
+                from : _int8[] = text.data!!;
+                to : _int8[] = data;
+                at : _int64 = count;
+                for(i : _int64 = 0; i < n; i++) {
+                    to[at + i] = from[i];
+                }
+            } else {
+                memcopy(text.data!!, data, count, 0, n);
+            }
             count += n;
         }
         return self;

@@ -230,6 +230,14 @@ not know the language: what can be done now, or what behaves differently.
           word 170 -> 4; counting and replacing in a text of 1.8 MB 5 to 8 times as fast. The
           pattern is still made ready in Sharp and every answer is the same (the tests hold the two
           against each other, pattern by pattern); a pattern that could take forever still cannot.
+        * `json_parser` reads through the VM's native library, and `json_writer` writes strings in
+          pieces and whole numbers digit by digit: a document of 4.5 MB (20,000 records) is read
+          in 30 ms where it took 50, and written in 24 where it took 41; a document of 700 bytes
+          is read in 3.3 us where it took 5.9. The value, and what is said about a text that is
+          not JSON, are the same. `json_value.of_elements` / `of_members` make an array or an
+          object from what it holds, in one piece.
+        * `char_buffer`: `append_char` is `inline`, and a short text is appended without a call
+          into the VM.
         * The functions of a list that take a block - `filter`, `map`, `fold`, `for_each`, `any`,
           `count`, `sum_of`, `group_by` ... (65 of them) - are `inline`: with `-O` each is a loop in
           the caller. `list<_int64>` through `map`, `filter` and `fold`: 24 -> 9.5 ns an element
@@ -305,7 +313,7 @@ not know the language: what can be done now, or what behaves differently.
           fails the test and says what the call was.
     # Virtual machine
         * A native library inside the VM (`runtime/native_library`): SHA-256, SHA-1 and MD5,
-          CRC-32, DEFLATE both ways, and the search of a regular expression, done by the processor directly - SHA-256 with the
+          CRC-32, DEFLATE both ways, the search of a regular expression, and the reading of JSON, done by the processor directly - SHA-256 with the
           processor's own instructions for it where it has them. The folder stands on its own
           (bytes and lengths in, bytes and numbers out; nothing of the VM), reached through one
           file, so that it can be built as a shared library of its own later.
