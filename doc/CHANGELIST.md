@@ -22,6 +22,15 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
     # Language
+        * `inline def`: a function written with `inline` in front is copied into every place that
+          calls it, instead of being called - `inline def twice(n: _int64) : _int64 { return n * 2; }`,
+          a function of a class, a function of every list (`inline def list<T>.kept(...)`). It is
+          the programmer telling the compiler to do so: any size, loops and throws included. A
+          block handed to such a function is copied in with it, so `items.filter { it > limit }`
+          becomes a plain loop in the caller with no call for each element and no function value
+          made. What a program does is the same either way. It happens in a build with `-O`; a
+          plain build keeps the call. A function that calls itself, or has a `try`, a `lock` or
+          `asm` in it, stays a call. `inline` is a word of the language now (no longer a name).
         * Every enum has `values()` and `from_name(name)`: `car.values()` is an array of all its
           values in the order they are declared, `car.from_name("truck")` the value with that name
           or `null` when there is none. The compiler writes both for every enum - private and
@@ -209,6 +218,10 @@ not know the language: what can be done now, or what behaves differently.
           ISO text. The pattern is tried while the program is compiled: a mistake in it, a letter
           the type has nothing for (hours of a `date`), or a pattern that cannot be read back is
           an error at the class.
+        * The functions of a list that take a block - `filter`, `map`, `fold`, `for_each`, `any`,
+          `count`, `sum_of`, `group_by` ... (65 of them) - are `inline`: with `-O` each is a loop in
+          the caller. `list<_int64>` through `map`, `filter` and `fold`: 24 -> 9.5 ns an element
+          (the three loops written by hand: 4.9).
         * `std.net`: the HTTP server no longer keeps a thread busy with a connection that says
           nothing. A worker was tied to one connection until it closed, so a server with 16
           workers answered 16 open connections and let the rest wait or fail (browsers and clients
