@@ -82,6 +82,7 @@ int initialize_virtual_machine()
      */
     setup_function_values();    // the slots of platform.kernel#function_value
     build_number_slot_maps();   // which slots of each class hold numbers: needed before the first object exists
+    build_class_relations();    // "is an object of this class a that?" as one bit (types/sharp_class.h)
     for(unsigned long i = 0; i < vm.mf.classes; i++) {
         copy_object(vm.staticHeap + i, create_static_object(vm.classes + i));
         tgc_make_permanent(vm.staticHeap[i].o);

@@ -136,6 +136,46 @@ bool are_classes_related(sharp_class *base, sharp_class *reference) {
     return false;
 }
 
+uint8_t *class_relations = nullptr;
+uint32_t class_relation_row_bytes = 0;
+
+void build_class_relations() {
+    const size_t classes = (size_t) vm.mf.classes;
+    if(classes == 0) return;
+    // a row is read 32 bits at a time by machine code: whole words, and one to spare
+    const size_t row = ((classes + 31) / 32) * 4 + 4;
+    if(row * classes > 16u * 1024 * 1024) return;
+    // (are_classes_related compares guids; the table is by a class's place in vm.classes, which is
+    //  what an object's header holds. They are the same number - if a program ever says otherwise,
+    //  no table)
+    for(size_t i = 0; i < classes; i++)
+        if(vm.classes[i].guid != (int32_t) i) return;
+
+    uint8_t *table = (uint8_t*) calloc(row * classes, 1);
+    if(table == nullptr) return;
+
+    // for every class: itself and everything above it - bases, interfaces, and theirs
+    std::vector<uint32_t> seen(classes, 0);
+    std::vector<sharp_class*> waiting;
+    for(size_t of = 0; of < classes; of++) {
+        waiting.clear();
+        waiting.push_back(vm.classes + of);
+        while(!waiting.empty()) {
+            sharp_class *above = waiting.back();
+            waiting.pop_back();
+            if(above == nullptr) continue;
+            const size_t wanted = (size_t)(above - vm.classes);
+            if(wanted >= classes || seen[wanted] == of + 1) continue;
+            seen[wanted] = (uint32_t)(of + 1);
+            table[wanted * row + (of >> 3)] |= (uint8_t)(1u << (of & 7));
+            if(above->base != above) waiting.push_back(above->base);
+            for(Int i = 0; i < above->interfaceCount; i++) waiting.push_back(above->interfaces[i]);
+        }
+    }
+    class_relation_row_bytes = (uint32_t) row;
+    class_relations = table;
+}
+
 thread_local std::hash<std::string> hasher;
 uint32_t get_hash(string &name) {
     return hasher(name);

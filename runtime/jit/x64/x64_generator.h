@@ -247,6 +247,7 @@ private:
     void jump_after_integer_compare(int how, bool when, const asmjit::Label &to);   // after `cmp left, right`
     void jump_after_decimal_compare(int how, bool when, const asmjit::Label &to);   // after `ucomisd`, see slot_jump_decimals
     void slot_object_or_throw(Int slot);                // ptr on the slot, rax = its object
+    void emit_has_class(const asmjit::x86::Gp &header, const asmjit::x86::Gp &scratch, const asmjit::Label &none);  // goes to `none` unless the header is of an object with a class
     void slot_element_or_throw(Int array, Int index);   // ... and rcx = the index, inside the array
 
     // ---- WHAT THE SCRATCH REGISTERS HOLD (register_tracking.cpp, tag [REG-TRACK]) ----

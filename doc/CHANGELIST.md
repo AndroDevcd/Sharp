@@ -279,6 +279,12 @@ not know the language: what can be done now, or what behaves differently.
           its arguments. A place the call does not have, or an argument read as what it is not,
           fails the test and says what the call was.
     # Virtual machine
+        * `x is shape` and a cast (`x as shape`) are answered from one bit. Whether an object of
+          one class is another is worked out for every pair of classes when the program is loaded
+          (a table of bits: 280 KB for 1,500 classes); before, each test walked the class's bases
+          and interfaces, and machine code left for C++ to ask. In machine code on x64 the bit is
+          read in place: one `is` 66 -> 1.2 ns, one cast 11 -> 1.4 ns. A cast that is wrong still
+          raises its exception, with the same message.
         * Three instructions, written by the compiler for choices that are looked up: `jtab_s`
           (the number in a slot picks one of the jumps that follow it), `classof_s` (the number of
           an object's class) and `vtab_s` (the number in a slot picks one of the numbers that
