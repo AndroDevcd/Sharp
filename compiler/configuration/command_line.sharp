@@ -396,6 +396,7 @@ def read_command_line(args: string[]) {
     if(options.run_source)          { runs = "-run"; }
     else if(options.coverage)       { runs = "-coverage"; }
     else if(options.coverage_build) { runs = "-coverage-build"; }
+    else if(options.profile)        { runs = "-profile"; }
     if(stops != "" && runs != "") {
         error_with_help("`$stops` and `$runs` were given together: `$stops` writes no program, and `$runs` needs the program",
                         "take one of the two away");
@@ -417,7 +418,8 @@ def read_command_line(args: string[]) {
 /**
  * `-files <list>`: every line of the text file `list` is the path of a source
  * file, exactly as if it had been written on the command line (spaces and a
- * `` around a line are not part of the path; an empty line is skipped).
+ * `
+` around a line are not part of the path; an empty line is skipped).
  *
  * WHY IT EXISTS. A command line has a length limit - 32,767 characters on
  * Windows - and a program of a few hundred files with long paths passes it.

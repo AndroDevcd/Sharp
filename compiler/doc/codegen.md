@@ -1368,8 +1368,8 @@ the target of a store, the two sides of an operator), an operand whose value
 is a local's own slot - a plain local, but also `(x = 5)`, whose value is `x` -
 is copied into a fresh slot if an operand evaluated AFTER it writes that local
 (an assignment or increment of the same variable anywhere inside it -
-`tree_parts.sharp` lists a tree's expressions). So `(x = 5) + x` is 1 + 5 when
-x was 1 (the right side runs first, 6.0), and `a[i++] = i` stores the old `i`.
+`tree_parts.sharp` lists a tree's expressions). So `x + (x = 5)` is 1 + 5 when
+x was 1 (the left side runs first, 6.0), and `a[i++] = i` stores the old `i`.
 The postfix value of `x++` on a local is always a copy. tests/codegen/cases/
 order.sharp holds every such shape, each line checked against the C++-built
 program. A call cannot write another function's
@@ -1600,13 +1600,14 @@ instruction of each statement is preceded by `line <its line>`.
 The order in which the parts of an expression run shows as soon as they have
 effects (a call that prints, `i++`). It is a rule of the language - the suite
 case `operators_evaluation_order.sharp` states "the operands of a binary
-operator are evaluated RIGHT TO LEFT" - and the typed tree does not record it,
-so the generator must follow this table. Every row was measured on the
-C++-built program (section 12, Q6), each part a call that leaves a digit:
+operator are evaluated LEFT TO RIGHT" (decided 2026-12-08; the C++ compiler
+went right to left, and so did this one until then) - and the typed tree does
+not record it, so the generator must follow this table, each part a call that
+leaves a digit:
 
 | construct | order | measured |
 |---|---|---|
-| a number operator `a op b` (`+ - * / % ** & \| ^ << >>`, `< > <= >=`, `== !=` on numbers) | **`b`, then `a`** | `m(1) < m(2)` gives 21; `-m(1) + m(2) * m(3) - m(4)` gives 4321 |
+| a number operator `a op b` (`+ - * / % ** & \| ^ << >>`, `< > <= >=`, `== !=` on numbers) | **`a`, then `b`** | `m(1) < m(2)` gives 12; `-m(1) + m(2) * m(3) - m(4)` gives 1234 |
 | `a && b`, `a \|\| b`, `c ? x : y`, `a ?: b` | left first; the rest only when needed | 12 |
 | a call `o.f(x, y)`, `f(x, y)`, `new c(x, y)` | the object, then the arguments left to right | 123 |
 | an operator that is a call (`a + b` on objects, `a == b` through `operator==`, text `+`) | as a call: `a`, then `b` | 12, 123 |
@@ -1699,7 +1700,7 @@ ebx; not ebx, ebx`. `-0.0` is false that way, as in the C++-built program
 
 | node | IR | VM |
 |---|---|---|
-| every `bound_binary` on numbers | `%r = right` FIRST, then `%l = left` (6.0), then the row below. A chain `a + b + c + d` gives the same instructions in the same order, written by a loop down its left side instead of one level of recursion per operator (13.3, "chains") | |
+| every `bound_binary` on numbers | `%l = left` first, then `%r = right` (6.0), then the row below. A chain `a + b + c + d` gives the same instructions in the same order, written by a loop down its left side instead of one level of recursion per operator (13.3, "chains") | |
 | `bound_binary`, `OPERANDS_INTEGER`: `+ - * % & \| ^ << >>` | `int_binary op %d, %l, %r` | `loadl ebx, l; loadl ecx, r; add ebx, ecx -> ebx; smovr_2 ebx, d` (`%`: `mod`; `&`: `uand ebx, ecx` then `smovr_2 bmr, d`; `\|`: `or`; `^`: `xor`; `<<`: `shl`; `>>`: `shr`) |
 | `OPERANDS_INTEGER` comparisons `< > <= >=` | `int_compare` | `lt ebx, ecx; smovr_2 cmt, d` (gt, lte, gte) |
 | `OPERANDS_INTEGER` `== !=` | `int_compare eq/ne` | `test ebx, ecx` / `tne`; `smovr_2 bmr, d` |
@@ -2675,7 +2676,7 @@ list.
 | `bound_get_component` | 4 |
 | narrowing at stores, arguments and returns | 2 |
 | conditions from decimals (truth) | 2 |
-| the order of evaluation (6.0): right operand first, value before target; the copy of a local a later operand writes (5.3) | 2 |
+| the order of evaluation (6.0): left operand first, value before target; the copy of a local a later operand writes (5.3) | 2 |
 | `CONV_NONE`, `CONV_ERROR`, `STORE_NONE`, `bound_error`, `bound_pending`, `bound_functions`: `E0970` | 1 |
 
 ### 9.3 Statements

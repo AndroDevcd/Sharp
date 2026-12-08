@@ -15,7 +15,7 @@ import (
 /**
  * OPERATORS THE VM DOES ITSELF (doc/codegen.md 6.4)
  *
- *      a + b, a < b, a == b    bound_binary     the right operand FIRST (6.0), then the left
+ *      a + b, a < b, a == b    bound_binary     the left operand first (6.0), then the right
  *      a && b, a || b          bound_logical    the right only when the left does not decide
  *      c ? a : b               bound_ternary    one of the two, after the condition
  *      -a, !a                  bound_unary
@@ -36,45 +36,43 @@ import (
  */
 
 /**
- * `left op right` done by the VM (6.4): the right operand FIRST (6.0), then
- * the left, then the operation on integers or on decimals as analysis decided
+ * `left op right` done by the VM (6.4): the LEFT operand first (6.0), then
+ * the right, then the operation on integers or on decimals as analysis decided
  * (`operands`). `==` / `!=` on references asks whether they are the same
  * object; against `null`, whether there is one.
  *
  * A CHAIN `a + b + c + d` is the tree `((a + b) + c) + d`: each operator is
  * the left operand of the next. It is followed in a LOOP - down the left
- * side taking each right operand, then back up doing the operations - and
- * not by one call of this function per operator: a sum of some hundred terms
- * is ordinary code, and a level of recursion per term would run the compiler
- * out of stack (backend.md D103). The instructions are the same, in the
- * same order, as the recursion would write:
+ * side to the innermost operator, then back up, each right operand and its
+ * operation in turn - and not by one call of this function per operator: a
+ * sum of some hundred terms is ordinary code, and a level of recursion per
+ * term would run the compiler out of stack (backend.md D103). The
+ * instructions are the same, in the same order, as the recursion would write:
  *
- *      %d = d;  %c = c;  %b = b;  %a = a;          every right operand, outermost first; then the innermost left
- *      %t = %a + %b;  %t = %t + %c;  %t = %t + %d
+ *      %t = a;  %b = b;  %t = %t + %b;  %c = c;  %t = %t + %c;  %d = d;  %t = %t + %d
  */
 def binary_value(g: generator, e: bound_binary) : _int64 {
     if(e.operands == OPERANDS_NULL_TEST) { return null_test_value(g, e); }
     if(!continues_chain(e.left)) {
         // one operator, the usual case: nothing to remember
-        right : _int64 = held_over(g, value_of(g, e.right), e.left);
-        return operation_value(g, e, value_of(g, e.left), right);
+        left : _int64 = held_over(g, value_of(g, e.left), e.right);
+        return operation_value(g, e, left, value_of(g, e.right));
     }
 
-    // down the left side: every operator of the chain, the outermost first, and its right operand's value
+    // down the left side: every operator of the chain, the outermost first
     chain := new list<bound_binary>();
-    rights := new number_list();
     link : bound_binary = e;
     while(true) {
         chain.add(link);
-        rights.add(held_over(g, value_of(g, link.right), link.left));
         if(!continues_chain(link.left)) { break; }
         link = link.left as bound_binary;
     }
 
-    // back up: the innermost left operand, then each operation with the result so far as its left side
+    // back up: the innermost left operand, then each right operand and its operation with the result so far on its left
     value : _int64 = value_of(g, link.left);
     for(i : _int64 = chain.size() - 1; i >= 0; i--) {
-        value = operation_value(g, chain.at(i), value, rights.at(i));
+        value = held_over(g, value, chain.at(i).right);
+        value = operation_value(g, chain.at(i), value, value_of(g, chain.at(i).right));
     }
     return value;
 }

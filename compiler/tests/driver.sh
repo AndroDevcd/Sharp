@@ -258,15 +258,16 @@ refused threads_zeros    "option \`-j\`" src/hello.sharp -L "$LIBRARY" -j 00
 refused errlmt_huge      "above 100000" src/hello.sharp -L "$LIBRARY" -errlmt 99999999999999999999
 refused target_unknown   "the platforms are \`alpha\`" src/hello.sharp -L "$LIBRARY" -target bad
 exits_with empty_argument 1 "" src/hello.sharp -L "$LIBRARY"
-#     ... and options that compete: one of -run / -coverage / -profile, -watch with -run only, none of the runs
-#     with an option that writes no program, -coverage-build not with -coverage, -args only with a run
+#     ... and options that compete: -run or -coverage, -profile not with -coverage (it goes with -run), -watch not
+#     with -coverage, none of them with an option that writes no program, -coverage-build not with -coverage,
+#     -args only with a run
 refused run_and_coverage   "\`-run\` and \`-coverage\` were given together" src/hello.sharp -L "$LIBRARY" -run -coverage
-refused run_and_profile    "\`-run\` and \`-profile\` were given together" src/hello.sharp -L "$LIBRARY" -profile -run
-refused coverage_and_profile "\`-coverage\` and \`-profile\` were given together" src/hello.sharp -L "$LIBRARY" -coverage-min 50 -profile-out there
+refused coverage_and_profile "\`-profile\` and \`-coverage\` were given together" src/hello.sharp -L "$LIBRARY" -coverage -profile
+refused coverage_and_profile_all "\`-profile\` and \`-coverage\` were given together" src/hello.sharp -L "$LIBRARY" -profile all -coverage-min 50
 refused watch_and_coverage "\`-watch\` and \`-coverage\` were given together" src/hello.sharp -L "$LIBRARY" -watch -coverage
-refused watch_and_profile  "\`-watch\` and \`-profile\` were given together" src/hello.sharp -L "$LIBRARY" -profile -watch
 refused only_compile_and_run "\`-c\` writes no program" src/hello.sharp -L "$LIBRARY" -c -run
 refused only_compile_and_profile "\`-c\` writes no program" src/hello.sharp -L "$LIBRARY" -profile -c
+refused only_compile_and_profile_all "\`-c\` writes no program" src/hello.sharp -L "$LIBRARY" -c -profile all
 refused tree_and_run       "\`-parsetree\` writes no program" src/hello.sharp -L "$LIBRARY" -parsetree -run
 refused build_and_coverage "\`-coverage-build\` and \`-coverage\` were given together" src/hello.sharp -L "$LIBRARY" -coverage-build -coverage
 refused arguments_no_run   "\`-args\` was given without" src/hello.sharp -L "$LIBRARY" -args "one two"
@@ -277,8 +278,33 @@ builds_and_prints starter_library "sum 123" -installed-stdlib "$LIBRARY" src/pro
 builds_and_prints starter_library_second "sum 123" -installed-stdlib "no such folder" src/prog.sharp -j 1 -L "my lib" -stdlib "$LIBRARY"
 compile lost_value.txt -installed-stdlib "$LIBRARY" src/prog.sharp -L "my lib" -run -args
 if grep -q "option \`-args\` needs the arguments of the program after it, and nothing follows" lost_value.txt; then pass; else fail "lost_value" "the message is not about -args:" "$(head -2 lost_value.txt)"; fi
-compile lost_folder.txt -installed-stdlib "$LIBRARY" src/prog.sharp -L "my lib" -profile-out
-if grep -q "option \`-profile-out\` needs .* after it, and nothing follows" lost_folder.txt; then pass; else fail "lost_folder" "the message is not about -profile-out:" "$(head -2 lost_folder.txt)"; fi
+compile lost_folder.txt -installed-stdlib "$LIBRARY" src/prog.sharp -L "my lib" -cache
+if grep -q "option \`-cache\` needs .* after it, and nothing follows" lost_folder.txt; then pass; else fail "lost_folder" "the message is not about -cache:" "$(head -2 lost_folder.txt)"; fi
+#     ... `-profile all` wherever it stands on the line: every function is timed, and `all` is not taken for a file
+for place in first middle last; do
+    case $place in
+        first)  compile profile_all_$place.txt -profile all src/hello.sharp -L "$LIBRARY" -o profile_all_$place.exe ;;
+        middle) compile profile_all_$place.txt src/hello.sharp -profile all -L "$LIBRARY" -o profile_all_$place.exe ;;
+        last)   compile profile_all_$place.txt src/hello.sharp -L "$LIBRARY" -o profile_all_$place.exe -profile all ;;
+    esac
+    if [ -f profile_all_$place.exe ] && "$SHARP" profile_all_$place.exe 2>&1 | grep -q "own: the time spent in it"; then pass
+    else fail "profile_all_$place" "the program did not write where its time went:" "$(grep -m1 -A3 "error" profile_all_$place.txt | head -4)"; fi
+done
+#     ... one name in two IMPORTED modules (E0520): a call that fits both is refused whatever the order of the
+#     imports, `module#name(...)` says which, a function that fits better is simply called, and the file's own
+#     module wins over what it imports
+mkdir -p src/two
+printf 'mod first;\ndef nearest(x: decimal) : decimal { return 111; }\ndef widest(x: decimal) : decimal { return 1; }\n' > src/two/first.sharp
+printf 'mod second;\ndef nearest(x: decimal) : decimal { return 222; }\ndef widest(x: string) : decimal { return 2; }\n' > src/two/second.sharp
+printf 'mod main;\nimport ( std.io, std.io.console, first, second )\ndef main() { println("" + nearest(2.5)); }\n' > src/two/plain.sharp
+printf 'mod main;\nimport ( std.io, std.io.console, second, first )\ndef main() { println("" + nearest(2.5)); }\n' > src/two/turned.sharp
+printf 'mod main;\nimport ( std.io, std.io.console, first, second )\ndef main() { println("" + first#nearest(2.5) + " " + second#nearest(2.5) + " " + widest(4) + " " + widest("four")); }\n' > src/two/named.sharp
+printf 'mod main;\nimport ( std.io, std.io.console, first, second )\ndef nearest(x: decimal) : decimal { return 333; }\ndef main() { println("" + nearest(2.5)); }\n' > src/two/own.sharp
+refused same_name_two_imports "E0520" src/two/first.sharp src/two/second.sharp src/two/plain.sharp -L "$LIBRARY"
+if grep -q "first#nearest(...)\` or \`second#nearest(...)" same_name_two_imports.txt; then pass; else fail "same_name_help" "the help does not name both modules:" "$(grep -m1 help same_name_two_imports.txt)"; fi
+refused same_name_imports_turned "E0520" src/two/first.sharp src/two/second.sharp src/two/turned.sharp -L "$LIBRARY"
+builds_and_prints same_name_module_said "111 222 1 2" src/two/first.sharp src/two/second.sharp src/two/named.sharp -L "$LIBRARY"
+builds_and_prints same_name_own_module "333" src/two/first.sharp src/two/second.sharp src/two/own.sharp -L "$LIBRARY"
 # 15. the runtime hands an empty argument to the program as "" (it died with SIGSEGV before main)
 printf 'mod main;\ndef main(args: string[]) { foreach(a in args) { print("[" + a + "]"); } println(""); }\n' > src/args.sharp
 compile args.txt src/args.sharp -j 1 -L "$LIBRARY" -o args.exe

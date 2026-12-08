@@ -22,6 +22,19 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
     # Language
+        * The two sides of an operator are worked out LEFT TO RIGHT, as written: in `first() - second()`
+          `first` is called before `second`, and a chain `a() - b() - c()` calls a, b, c. It was right
+          to left before. It shows only when the sides have effects (a call that prints, `i++`); code
+          that leaned on the old order must be looked at. Every number operator and comparison.
+          Programs written for 0.6.10 are no longer promised to print the same: the programs kept
+          for that promise start again from this version (tests/compatibility/0.6.23).
+        * `condition ? a : b` between a whole number and a decimal is a decimal: `flag ? 0 : 0.5`
+          gives 0.5 (it gave 0: the first value decided the type, and the second was cut to fit).
+          Between two whole numbers it is the wider one.
+        * A call that fits a function of the same name in TWO imported modules is an error (E0520)
+          naming both; write `module#name(...)` to say which. It used to call the one whose module
+          was imported first, silently. A function of the file's own module still wins, and so does
+          a function that fits the arguments better.
         * `inline def`: a function written with `inline` in front is copied into every place that
           calls it, instead of being called - `inline def twice(n: _int64) : _int64 { return n * 2; }`,
           a function of a class, a function of every list (`inline def list<T>.kept(...)`). It is
@@ -100,6 +113,7 @@ not know the language: what can be done now, or what behaves differently.
           warning is not given inside it. `@keep`: the class, field or function stays in the
           program although nothing uses it.
     # Compiler
+        * `-profile` together with `-c` (which writes no program) is refused, as `-run` with `-c` is.
         * `sharpc -profile` builds a program that times itself at full speed: the functions marked
           `@profile` (a class or a field marks all of its functions) are timed, `-profile all`
           times every function. The program prints the table when it ends, however it ends - own
@@ -478,7 +492,8 @@ not know the language: what can be done now, or what behaves differently.
           the VM's own registers in memory, which code built with `-O` hardly uses in a loop.
           A hand-written SHA-256 1.16 times as fast, scanning numbers out of text 1.5 times.
           (`SHARP_X64_SIX_HOMES=0` in the environment: four, to compare.)
-    # CLion plugin (0.5.18)
+    # CLion plugin (0.5.19)
+        * `inline` is coloured and completed as a keyword.
         * Reformat Code lays out an annotation that names several places with `on` on a line of its
           own and one place on a line, the later ones under the first; one place stays on the
           declaration's line. `on` is coloured there too.

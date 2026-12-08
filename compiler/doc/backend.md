@@ -2249,7 +2249,7 @@ Compound assignment `o[i] += v` on an object is always the second form:
 
 | form | rule |
 |---|---|
-| `c ? a : b` (`inline_if_expression.cpp`) | `c` a condition (7.12.1). Type: `a`'s type when `b` converts to it without construction - `flag ? 1 : 2.5` is an `_int32` and gives 1 or 2 (checked); else `b`'s type when `a` converts to it. When the two differ only in `?` (or one is `null`) the result is the nullable type (`flag ? node : null`). A text literal next to a `string` becomes a `string`. Otherwise `E0420` |
+| `c ? a : b` (`inline_if_expression.cpp`) | `c` a condition (7.12.1). Type: for two plain numbers the one that holds both - a decimal when either is one (`flag ? 1 : 2.5` is a decimal and gives 1 or 2.5), else the wider whole number; otherwise `a`'s type when `b` converts to it without construction, else `b`'s type when `a` converts to it. When the two differ only in `?` (or one is `null`) the result is the nullable type (`flag ? node : null`). A text literal next to a `string` becomes a `string`. Otherwise `E0420` |
 | `a ?: b` | 7.11 |
 | `a!!` | 7.11 |
 | `sizeof(e)` (`sizeof_expression.cpp`) | `e` a class value, `object`, an array or a text literal: `_int32`. A plain number or `null`: `E0413` (checked: "cannot get sizeof from expression of type `null`") |
