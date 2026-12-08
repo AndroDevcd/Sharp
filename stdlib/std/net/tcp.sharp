@@ -377,6 +377,14 @@ class socket_hal : open_socket {
 
     socket_hal(handle: _int64) {
         self->handle = handle;
+        // WHAT IS WRITTEN IS SENT AT ONCE (TCP_NODELAY). Left to itself the system holds a small write
+        // back until the other side has confirmed the one before it - and the other side waits with
+        // that, up to 40 thousandths of a second, for something of its own to send along. Two small
+        // writes in a row then take 40 ms: several answers one after the other, a head and its body.
+        yes := new _int32[1];
+        yes[0] = 1;
+        if(socket_system.is_windows()) { windows_sockets.setsockopt(handle, 6, 1, yes, 4); }
+        else { posix_sockets.setsockopt(handle, 6, 1, yes, 4); }
     }
 
     /** a connection to `port` of `host`. Throws socket_exception when the host is unknown or nothing accepts it. */

@@ -314,6 +314,7 @@ class http_line {
     private secure : tls_socket?;
     private held : _int8[] = new _int8[0];
     private at : _int64 = 0;
+    private unsent : byte_buffer?;      // what write_later() took and the connection has not been given yet
 
     http_line(wire: connection, plain: tcp_socket?, secure: tls_socket?, origin: string) {
         self->wire = wire;
@@ -337,8 +338,29 @@ class http_line {
         return at < sizeof(held);
     }
 
+    /**
+     * Write `data` - together with what comes after it: it is kept until
+     * flush(), or until this side waits for the other one to say something
+     * (which never happens with an answer still unsent). Many small answers
+     * to requests that came together leave as one write.
+     */
+    def write_later(data: _int8[]) {
+        if(unsent == null) { unsent = new byte_buffer(); }
+        unsent!!.put_bytes(data);
+        if(unsent!!.size() >= 65536) { flush(); }
+    }
+
+    /** send what write_later() kept */
+    def flush() {
+        if(unsent == null || unsent!!.size() == 0) { return; }
+        bytes : _int8[] = unsent!!.to_array()!!;
+        unsent!!.clear();
+        wire.write(bytes, sizeof(bytes));
+    }
+
     /** read more from the connection; false when the server has closed it */
     private def more() : bool {
+        flush();
         held = wire.read(16384);
         at = 0;
         if(sizeof(held) > 0) { arrived = true; }

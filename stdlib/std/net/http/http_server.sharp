@@ -732,6 +732,7 @@ class http_server {
         body : _int8[] = new _int8[0];
         if(io_strings.contains(io_strings.to_lower(headers.find_or("Expect", "")), "100-continue")) {
             go_on : string = "HTTP/1.1 100 Continue\r\n\r\n";
+            line.flush();
             guest.write(go_on.data!!, sizeof(go_on.data));
         }
         if(io_strings.contains(io_strings.to_lower(headers.find_or("Transfer-Encoding", "")), "chunked")) {
@@ -779,6 +780,7 @@ class http_server {
             if(key == null) { reply(line, 400, new http_headers(), error_body("a websocket request without its key"), false, false); return false; }
             agreed : string = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
                 + web_socket.accept_for(key!!) + "\r\n\r\n";
+            line.flush();
             guest.write(agreed.data!!, sizeof(agreed.data));
             line.set_timeout(0);
             live := web_socket.of_server(line);
@@ -914,8 +916,10 @@ class http_server {
         whole := new byte_buffer();
         whole.put_bytes(out.to_array());
         if(!head_only && sizeof(body) > 0 && status != 204 && status != 304) { whole.put_bytes(body); }
-        bytes : _int8[] = whole.to_array()!!;
-        line.wire.write(bytes, sizeof(bytes));
+        // REQUESTS THAT CAME TOGETHER ARE ANSWERED TOGETHER: with the next request already read, this
+        // answer waits for the one to it (and leaves at the latest when the connection is read again)
+        line.write_later(whole.to_array()!!);
+        if(!stays || !line.has_waiting()) { line.flush(); }
     }
 }
 

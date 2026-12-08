@@ -20,6 +20,7 @@ def main(args: string[]) {
     server := new http_server();
     if(workers > 0) { server.workers = workers; }
     server.show_errors = false;
+    server.most_connections = 100000;       // (Node has no limit: none here that a test could meet)
     server.GET("/hello") { it.text("hello"); };
     server.GET("/json") { it.bytes("{\"name\":\"sharp\",\"kind\":\"language\",\"fast\":true}".data!!, "application/json"); };
     server.GET("/items/{id}") {

@@ -178,6 +178,10 @@ not know the language: what can be done now, or what behaves differently.
         * Reading a `replaceable` definition (every reading of the clock is one) no longer takes a
           lock that all threads shared.
         * A socket's timeout is handed to the system only when it changes.
+        * What is written to a connection is sent at once (TCP_NODELAY on every socket): two small
+          writes in a row no longer wait 40 thousandths of a second for the other side.
+        * The http server answers requests that arrived together (pipelined) with one write: 16
+          requests in one packet went from 23,000 to 950,000 answered a second.
         * `std.net.api`: a web API as an interface. `@api(base_url: "https://...")` in front of an
           interface writes the client class while the program is compiled (`github_api` for
           `interface github`, or `@api(name: "...")`). A function is a request: `@GET("/users/{name}")`,
@@ -398,6 +402,9 @@ not know the language: what can be done now, or what behaves differently.
           what the call gives, like `names.filter({ ... }).` did. The whole call no longer has to be
           put in parentheses first.
     # Tools
+        * `benchmark/node`: Sharp measured at what Node does best - pipelined requests, 10,000
+          quiet connections, a browser's headers, every processor, and JSON, regular expressions,
+          text, timers, maps, SHA-256 and gzip (`bash benchmark/node/run.sh`).
         * `benchmark/http/load.js` counted every reply sent in pieces (Node's) twice and then sent
           two requests for it; it reads such replies whole now. `benchmark/http/server.js` is the
           same server on Node.
