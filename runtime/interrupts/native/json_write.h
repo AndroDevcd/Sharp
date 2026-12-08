@@ -1,0 +1,17 @@
+//
+// JSON written by the VM: the walk over a document's values, and the text of it (json_write.cpp).
+//
+#ifndef SHARP_JSON_WRITE_H
+#define SHARP_JSON_WRITE_H
+
+#include "../interrupt_internal.h"
+#include <string>
+
+/**
+ * The text of the document `root` (a std.data#json_value) into `out`: on one line, or every
+ * level indented by `indent` spaces; with `ascii_only`, nothing but ASCII in it. False when it
+ * could not be written here - json_writer in Sharp then writes it (and says what is wrong).
+ */
+bool json_write_text(sharp_object *root, Int indent, bool ascii_only, std::string &out);
+
+#endif //SHARP_JSON_WRITE_H

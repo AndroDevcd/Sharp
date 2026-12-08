@@ -421,8 +421,14 @@ class job : coroutine_body {
         return ok;
     }
 
-    /** take a finished child out of the list of children */
-    private def remove_child(child: job) {
+    /**
+     * Take a finished child out of the list of children. 1 when this job may
+     * be final now (its body is done and that was its last child) - seen under
+     * the lock, so the caller asks make_final() only then; 0: it cannot be,
+     * and whoever ends the body or takes the last child out will ask.
+     */
+    private def remove_child(child: job) : _int64 {
+        ready : _int64 = 0;
         lock(lk) {
             before := child.prev_sibling;
             after := child.next_sibling;
@@ -437,7 +443,11 @@ class job : coroutine_body {
             child.prev_sibling = null;
             child.next_sibling = null;
             n_children--;
+            if(body_done != 0 && n_children == 0) {
+                ready = 1;
+            }
         }
+        return ready;
     }
 
     /** the children as an array. Hold `lk`. */
@@ -518,37 +528,44 @@ class job : coroutine_body {
     private def make_final() : _int64 {
         finished : _int64 = 0;
         lock(lk) {
-            if(state < 4 && body_done != 0 && n_children == 0 && told == 0 && failed != 0 && quiet == 0 && scoped == 0
-                    && ((attached != 0 && parent != null && parent!!.supervisor != 0) || (attached == 0 && has_body != 0))) {
-                // nobody else will ever see the exception: the caller reports it and comes back (see `told`)
-                told = 1;
-                finished = 2;
-            } else if(state < 4 && body_done != 0 && n_children == 0 && told != 1) {
-                if(state == 3) {
-                    state = 5;
-                } else {
-                    state = 4;
-                }
-                finished = 1;
+            finished = make_final_locked();
+        }
+        return finished;
+    }
 
-                // claim every joiner; they are chained through waiter.next, which is free once a waiter left its queue
-                chain : waiter? = null;
-                if(joiners != null) {
-                    queue := joiners!!;
-                    for( ;; ) {
-                        w := queue.pop_waiting(1);      // waiter.RESUMED
-                        if(w == null) {
-                            break;
-                        }
-                        w!!.next = chain;
-                        chain = w;
-                    }
-                }
-                out_joiners = chain;
-
-                out_handlers = handlers;
-                handlers = null;
+    /** make_final() for a caller that HOLDS `lk` already (finish_body). Takes no lock, throws nothing. */
+    private def make_final_locked() : _int64 {
+        finished : _int64 = 0;
+        if(state < 4 && body_done != 0 && n_children == 0 && told == 0 && failed != 0 && quiet == 0 && scoped == 0
+                && ((attached != 0 && parent != null && parent!!.supervisor != 0) || (attached == 0 && has_body != 0))) {
+            // nobody else will ever see the exception: the caller reports it and comes back (see `told`)
+            told = 1;
+            finished = 2;
+        } else if(state < 4 && body_done != 0 && n_children == 0 && told != 1) {
+            if(state == 3) {
+                state = 5;
+            } else {
+                state = 4;
             }
+            finished = 1;
+
+            // claim every joiner; they are chained through waiter.next, which is free once a waiter left its queue
+            chain : waiter? = null;
+            if(joiners != null) {
+                queue := joiners!!;
+                for( ;; ) {
+                    w := queue.pop_waiting(1);      // waiter.RESUMED
+                    if(w == null) {
+                        break;
+                    }
+                    w!!.next = chain;
+                    chain = w;
+                }
+            }
+            out_joiners = chain;
+
+            out_handlers = handlers;
+            handlers = null;
         }
         return finished;
     }
@@ -576,8 +593,18 @@ class job : coroutine_body {
      * Holds no lock while it calls anything; never suspends by itself.
      */
     protected static def settle(first_final: job?, work: step?) {
+        settle_from(first_final, work, 0 - 1);
+    }
+
+    /**
+     * settle() for a caller that has asked `first_final.make_final()` already,
+     * under the lock it held (finish_body): `first_made` is what it said, and
+     * the question is not asked a second time. -1: it was not asked.
+     */
+    private static def settle_from(first_final: job?, work: step?, first_made: _int64) {
         pending := work;
         current := first_final;
+        asked : _int64 = first_made;
 
         for( ;; ) {
             if(current == null) {
@@ -620,7 +647,11 @@ class job : coroutine_body {
             finished := current!!;
             current = null;
 
-            made : _int64 = finished.make_final();
+            made : _int64 = asked;
+            asked = 0 - 1;
+            if(made < 0) {
+                made = finished.make_final();
+            }
             if(made == 2) {
                 // a coroutine without a parent, or under a supervisor, failed: reported first, final after
                 coroutine_exceptions.report(finished, finished.failure!!);
@@ -649,7 +680,7 @@ class job : coroutine_body {
 
             if(finished.attached != 0) {
                 owner := finished.parent!!;
-                owner.remove_child(finished);
+                ready : _int64 = owner.remove_child(finished);
 
                 // an in-line scope hands its failure to the code that called it instead
                 if(finished.failed != 0 && finished.scoped == 0) {
@@ -672,7 +703,10 @@ class job : coroutine_body {
                     // (under a supervisor the failure goes no further: it was reported above, unless the job is quiet)
                 }
 
-                current = owner;
+                // (a parent whose body still runs, or that has other children, is not final: not asked)
+                if(ready != 0) {
+                    current = owner;
+                }
             }
         }
     }
@@ -799,6 +833,8 @@ class job : coroutine_body {
      */
     protected def finish_body(error: throwable?, cancellation: _int64) {
         kids : job[]? = null;
+        // what make_final() said, when it was asked right here (-1: it was not)
+        made : _int64 = 0 - 1;
 
         lock(lk) {
             body_done = 1;
@@ -822,6 +858,13 @@ class job : coroutine_body {
             } else if(state == 1) {
                 state = 2;
             }
+
+            // NO CHILDREN TO CANCEL: the next thing that happens to this job is the question "is it
+            // final now?" (settle), asked under this same lock a moment later. It is asked here, while
+            // the lock is still held - one taking of the lock for the two, and nothing can come between.
+            if(kids == null) {
+                made = make_final_locked();
+            }
         }
 
         work : step? = null;
@@ -829,14 +872,14 @@ class job : coroutine_body {
             work = push_cancels(null, kids!!, new cancellation_exception("the parent coroutine ended with an exception"));
         }
 
-        // the children on the work stack are cancelled first, then this job is looked at
-        last := new step();
-        last.kind = 2;
-        last.target = self;
         if(work == null) {
-            settle(self, null);
+            settle_from(self, null, made);
         } else {
-            // append `last` at the bottom of the stack
+            // the children on the work stack are cancelled first, then this job is looked at:
+            // `last` goes to the bottom of the stack
+            last := new step();
+            last.kind = 2;
+            last.target = self;
             bottom := work!!;
             while(bottom.next != null) {
                 bottom = bottom.next!!;

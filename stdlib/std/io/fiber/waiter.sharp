@@ -338,10 +338,10 @@ class waiter {
         owner := fib!!;
         deadline : decimal = now_millis() + ms;
         nap : decimal = 1;
+        // (the first round: the clock was read a line ago - all of `ms` is left)
+        remaining : decimal = ms;
 
         while(wake == 0) {
-            remaining : decimal = deadline - now_millis();
-
             if(remaining <= 0) {
                 lock(guard) {
                     if(state == 0) {
@@ -366,6 +366,7 @@ class waiter {
                     }
                 }
                 delay_unless_woken(self, remaining);
+                remaining = deadline - now_millis();
             }
         }
 

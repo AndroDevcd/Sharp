@@ -5,7 +5,7 @@
 // yyjson reads the whole text in one go (it is one of the fastest readers there are); then every
 // value of the document is made as the std.data#json_value the program gets - no list handed
 // back to Sharp, no code of the program run for a value. The layout of a json_value is said in
-// one place, runtime/interrupts/native_library.cpp ("JSON, WRITTEN"); what is set here:
+// one place, json_write.cpp beside this file; what is set here:
 //
 //      0 value_kind   1 number   2 text   3 items   4 names   5 count
 //

@@ -168,6 +168,8 @@ not know the language: what can be done now, or what behaves differently.
           giving back (`x++`, `(?>x)`), `[[:alpha:]]`. Everything that was a pattern before
           still is, with the same answers. (With `native_library.use = false` only the old
           patterns are.)
+        * A coroutine costs less: two takings of a lock fewer for each one, an object fewer, and a
+          `delay` reads the clock once before it sleeps. Nothing behaves differently.
         * `program.on_exit { exit -> ... }` (std.system): one block that runs when the program ends,
           whatever ends it - main returned, `exit()`, an exception nobody caught, Ctrl+C, a kill.
           It is handed the exit code, the reason (`exit_reason`) and the exception. It gets 20

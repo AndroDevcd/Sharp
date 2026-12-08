@@ -1,9 +1,9 @@
 //
 // THE NATIVE LIBRARY: the heavy loops of the standard library, in C++
 //
-// Fingerprints (SHA-256, SHA-1, MD5), a checksum (CRC-32), DEFLATE both ways, and the quoting of
-// a text for JSON. (Regular expressions and the reading of JSON are libraries of others, beside
-// the VM's door to all of this: runtime/interrupts/native/pcre2 and yyjson.) The standard
+// Fingerprints (SHA-256, SHA-1, MD5), a checksum (CRC-32), DEFLATE both ways. (Regular
+// expressions and JSON are not here: runtime/interrupts/native - PCRE2, yyjson, and the VM's
+// own writing of JSON.) The standard
 // library has every one of them written in Sharp as well (std.crypto, std.compress); these are
 // the same work done by the processor directly - SHA-256 with the processor's own instructions
 // for it where it has them.
@@ -55,18 +55,6 @@ size_t sn_deflate(const uint8_t *in, size_t count, uint8_t *out, size_t room, in
  * the bytes of `in` the stream took.
  */
 long long sn_inflate(const uint8_t *in, size_t count, uint8_t *out, size_t room, size_t *used);
-
-// ---- JSON, written (json.cpp). The values of a document are objects of the program, so the walk
-// over them is the VM's (runtime/interrupts/native_library.cpp); what is here is the text of it.
-
-/**
- * `text` (`n` bytes) in double quotes with everything escaped that has to be, as
- * std.data#json_writer writes it: `"` and `\`, the control characters (\n \r \t \b \f, the
- * others and 127 as \u00XX) - and with `ascii_only` every character outside ASCII as \uXXXX
- * (a pair of them above 0xFFFF; a byte that is not UTF-8 as the character with its number).
- * `out` needs room for 6 * n + 2 bytes; returns how many were written.
- */
-size_t sn_json_quote(const uint8_t *text, size_t n, int ascii_only, uint8_t *out);
 
 }
 

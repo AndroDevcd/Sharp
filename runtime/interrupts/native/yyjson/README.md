@@ -12,7 +12,7 @@ What the VM does with it is `../json_yyjson.h` / `../json_yyjson.cpp`; the door 
 (`build-scripts/steps/vm.py`).
 
 Writing JSON does not go through yyjson: the values are objects of the program, and the VM walks
-them itself (`native_library.cpp`, function 41) - a copy into yyjson's own document first would
+them itself (`../json_write.cpp`, function 41) - a copy into yyjson's own document first would
 only cost time.
 
 **A newer version:** copy its `src/yyjson.c` and `src/yyjson.h` over these and run
