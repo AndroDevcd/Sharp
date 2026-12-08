@@ -673,4 +673,4 @@ The compiler is written in Sharp and is built by its own last good build. See [B
 
 ## License
 
-Sharp is open source under the [Apache License 2.0](LICENSE). Code from other projects that ships with it is listed in [NOTICE](doc/NOTICE), with its terms in [THIRD_PARTY_LICENSES.txt](doc/THIRD_PARTY_LICENSES.txt).
+Sharp is open source under the [Apache License 2.0](LICENSE). Code from other projects that ships with it, and its terms, are in [THIRD_PARTY_LICENSES.txt](doc/THIRD_PARTY_LICENSES.txt).

@@ -83,6 +83,12 @@ def _zip(stage, top, target):
 # a development build, or a snapshot
 # ---------------------------------------------------------------------------------------------
 
+def _licences(folder, version):
+    """The licence of Sharp and the licences of everything built into it: a copy goes with every release and every snapshot."""
+    for text in ("LICENSE", "doc/THIRD_PARTY_LICENSES.txt"):
+        _fill(places.REPO / text, folder / text.rsplit("/", 1)[-1], version, True)
+
+
 def development_folder():
     return places.DEVELOPMENT_STAGE / ("sharp-%s" % places.language_version())
 
@@ -124,6 +130,7 @@ def lay_out_development_build(kind, with_sdb, with_gui):
         else:
             say("NOTE: the GUI library did not build - everything but GUI programs works")
 
+    _licences(folder, version)
     _starters_installers_and_example(folder, version)
     what = ("A SNAPSHOT (build-scripts/build.py snapshot): not a release, and not promised to work." if kind == "snapshot"
             else "A DEVELOPMENT BUILD (build-scripts/build.py install): not a release.")
@@ -247,9 +254,7 @@ def pack_release():
 
     # ---- the scripts and texts
     _fill(places.ZIP_CONTENTS / "START-HERE.txt", folder / "START-HERE.txt", version, True)
-    # the licence, and the terms of the code by others that is built in: a copy goes with every release
-    for text in ("LICENSE", "doc/NOTICE", "doc/THIRD_PARTY_LICENSES.txt"):
-        _fill(places.REPO / text, folder / text.rsplit("/", 1)[-1], version, True)
+    _licences(folder, version)
     _starters_installers_and_example(folder, version)
 
     glibc = output_of(["ldd", "--version"]).first_line().split()[-1]

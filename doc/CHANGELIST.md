@@ -431,6 +431,9 @@ not know the language: what can be done now, or what behaves differently.
         * `benchmark/node`: Sharp measured at what Node does best - pipelined requests, 10,000
           quiet connections, a browser's headers, every processor, and JSON, regular expressions,
           text, timers, maps, SHA-256 and gzip (`bash benchmark/node/run.sh`).
+        * The licences of everything built into Sharp are in one file, `THIRD_PARTY_LICENSES.txt`
+          (the old `NOTICE` is folded into it), and it now includes PCRE2, sljit and yyjson. Every
+          release and every snapshot carries it, with `LICENSE`.
         * `benchmark/http/load.js` counted every reply sent in pieces (Node's) twice and then sent
           two requests for it; it reads such replies whole now. `benchmark/http/server.js` is the
           same server on Node.

@@ -6,8 +6,9 @@ on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current devel
 
 ## Done since this list was first written (kept for one release, so it is clear what was decided)
 
-- Licence: Apache License 2.0. `LICENSE` at the top, `doc/NOTICE`, `doc/THIRD_PARTY_LICENSES.txt`;
-  every release zip carries the three.
+- Licence: Apache License 2.0. `LICENSE` at the top and `doc/THIRD_PARTY_LICENSES.txt` (the licences of
+  everything built in: a NEW library goes in there with its licence text); every release zip and every
+  snapshot carries the two.
 - The old compression code (SCZ, under the LGPL) is out of the VM; `legacy/README.md` says what the
   archive still holds.
 - The layout: `runtime/`, `debugger/`, `compiler/`, `stdlib/` at the top; `lib/` is gone.
