@@ -102,6 +102,13 @@ void __usleep(unsigned int usec)
         thread_self->timeSleeping += usec;
 #endif
 
+#ifdef WIN32_
+    // Windows sleeps in whole milliseconds, and MinGW's sleep_for() of less than one returns AT
+    // ONCE: a loop that sleeps 500us between two looks (the collector's helper thread) never
+    // slept at all and used a whole core for as long as the program ran, idle or not.
+    if(usec > 0 && usec < 1000) usec = 1000;
+#endif
+
     std::this_thread::sleep_for(std::chrono::microseconds(usec));
 }
 

@@ -404,6 +404,11 @@ not know the language: what can be done now, or what behaves differently.
           about to look. A function that calls itself, or one compiled earlier, is called at its
           address without asking whether it is compiled. Recursive fib(42): 2.71 s -> 1.59 s with
           -O, 90 -> 61 machine instructions a call. (ARM is as before.)
+        * Windows: a program no longer uses a whole processor core while it does nothing. The
+          collector's helper thread sleeps half a millisecond between two looks, and on Windows
+          that sleep returned at once, so the thread ran without pause for as long as the program
+          lived - an idle server used 3 s of processor time in 3 s. A program that had to share
+          one core with it (a small cloud machine, a container) ran at half speed.
     # CLion plugin (0.5.18)
         * Reformat Code lays out an annotation that names several places with `on` on a line of its
           own and one place on a line, the later ones under the first; one place stays on the
