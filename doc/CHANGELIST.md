@@ -161,6 +161,12 @@ not know the language: what can be done now, or what behaves differently.
           (C: 0.9), the values of an enum 4.5 -> 0.9 ns (0.9), 16 texts 132 -> 22 ns, twelve `is`
           489 -> 1.4 ns (0.8), a table of numbers 1.9 -> 0.6 ns (0.6) - with `-O`, on input where
           the processor can guess the way.
+        * With `-O`, a division by a number written in the program costs no division: `x % 7` is
+          worked out by a multiplication, `x % 8` and `x / 8` by shifts (toward zero, as before,
+          for negative numbers too). `x / 7` is still a division. `x & 0xFFFFFFFF` - how 32-bit
+          arithmetic is written with 64-bit numbers - is one instruction, and a number between
+          2^31 and 2^32 is made in 3 instructions where it took 7. A hand-written SHA-256 runs
+          twice as fast, a loop of `% 2` and `/ 2` 2.2 times.
     # Standard library
         * `regex` reads all of Perl's patterns now: what a group took once more (`(\\w+) \\1`),
           looking ahead and behind (`(?=x)`, `(?!x)`, `(?<=x)`, `(?<!x)`), groups with names
