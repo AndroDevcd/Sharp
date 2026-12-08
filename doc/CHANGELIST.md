@@ -195,6 +195,11 @@ not know the language: what can be done now, or what behaves differently.
           copied into its caller; it must do nothing with the object but read it (a function
           that keeps, changes, passes on or tests it is handed the object as before). A stack
           trace through such a copy names it `draw$$fields_0`.
+        * ... and an object that leaves the function only on some ways - kept in a list when a
+          test holds, returned on one branch - is made only on those: until then its fields
+          are variables, and where it leaves the object is made from them. A round that does
+          not keep it makes no object. Only when the function never looks at the object again
+          after it left.
         * ... and a call with every argument known that gives an OBJECT or an ARRAY becomes
           "make it": `corner(3, 4)` is a new point with its x and y stored, `squares(6)` a new
           array with its six numbers - a new one every time the call runs, as before, without

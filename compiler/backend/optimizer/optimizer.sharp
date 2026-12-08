@@ -691,6 +691,7 @@ def run_local_pass(pass: _int64, analyses: function_analyses, passes: local_pass
         gone : _int64 = eliminate_boxes(analyses, analyses.parameters);
         if(passes.object_variables == 1) {
             gone = gone + replace_object_variables(analyses, analyses.parameters);
+            gone = gone + make_objects_late(analyses, analyses.parameters);
             gone = gone + remove_dead_field_stores(analyses);
         }
         return gone;

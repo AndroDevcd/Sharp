@@ -233,6 +233,61 @@ def handed_twice(a: _int64, b: _int64) : _int64 {
     return spread(made, 7) * 3 + spread(made, 5);
 }
 
+// ---- an object that leaves only on some ways
+def kept_sometimes(rounds: _int64, every: _int64) : _int64 {
+    from_outside.kept.clear();
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        made := new vec(i, i * 2);
+        total += made.x + made.y;
+        if(i % every == 0) { from_outside.kept.add(made); }
+    }
+    return total;
+}
+
+def returned_sometimes(a: _int64, limit: _int64) : vec? {
+    made := new vec(a, a + 1);
+    if(made.sum() > limit) { return made; }
+    return null;
+}
+
+class holder {
+    held : vec?;
+    count : _int64 = 0;
+}
+
+def stored_sometimes(into: holder, a: _int64) : _int64 {
+    made := new vec(a, a * 3);
+    result : _int64 = made.x + made.y;
+    if(a % 2 == 0) {
+        into.held = made;
+        into.count = into.count + 1;
+    }
+    return result;
+}
+
+// ... one that is looked at again after it left: it must be the one object
+def read_after_it_left(a: _int64) : _int64 {
+    from_outside.kept.clear();
+    made := new vec(a, 1);
+    if(a > 0) { from_outside.kept.add(made); }
+    made.x = a * 5;
+    return from_outside.kept.last().x * 10 + made.y;
+}
+
+// ... one that leaves twice: both places hold the same object
+def left_twice(a: _int64) : _int64 {
+    from_outside.kept.clear();
+    made := new vec(a, 2);
+    total : _int64 = made.x;
+    if(a > 0) {
+        from_outside.kept.add(made);
+        from_outside.kept.add(made);
+    }
+    from_outside.kept.at(0).x = 70;
+    return from_outside.kept.at(1).x + total;
+}
+
 tests "suite.language.object_variables" {
     test "a value carried round a loop" { expect(carried(unknown(25))).should_be(carried_by_hand(unknown(25))); }
     test "... no rounds" { expect(carried(unknown(0))).should_be(1); }
@@ -265,5 +320,33 @@ tests "suite.language.object_variables" {
         expect(from_outside.kept.last().x * 10 + from_outside.kept.last().y).should_be(89);
     }
     test "a function that changes the object it is handed" { expect(handed_then_read(unknown(5))).should_be(10004); }
+    test "an object kept only in some rounds" {
+        total : _int64 = kept_sometimes(unknown(20), unknown(7));
+        expect(total).should_be(570);
+        expect(from_outside.kept.size()).should_be(3);
+        expect(from_outside.kept.at(0).x * 10000 + from_outside.kept.at(1).x * 100 + from_outside.kept.at(2).x).should_be(714);
+        expect(from_outside.kept.at(2).y).should_be(28);
+        expect(from_outside.kept.at(0) != from_outside.kept.at(1));
+    }
+    test "... kept in none" {
+        expect(kept_sometimes(unknown(0), unknown(3))).should_be(0);
+        expect(from_outside.kept.size()).should_be(0);
+    }
+    test "an object returned on one way: returned" {
+        back := returned_sometimes(unknown(10), unknown(5));
+        expect(back != null);
+        expect(back!!.x * 100 + back!!.y).should_be(1011);
+    }
+    test "... not returned" { expect(returned_sometimes(unknown(1), unknown(5)) == null); }
+    test "an object stored on one way" {
+        into := new holder();
+        expect(stored_sometimes(into, unknown(3))).should_be(12);
+        expect(into.held == null);
+        expect(stored_sometimes(into, unknown(4))).should_be(16);
+        expect(into.held!!.x * 100 + into.held!!.y).should_be(412);
+        expect(into.count).should_be(1);
+    }
+    test "an object looked at again after it left" { expect(read_after_it_left(unknown(3))).should_be(151); }
+    test "an object that leaves twice is one object" { expect(left_twice(unknown(4))).should_be(74); }
     test "a field stored twice while the object is made" { expect(made_twice(unknown(4))).should_be(43); }
 }
