@@ -48,6 +48,8 @@
 #include "timings.h"
 #include <chrono>
 #include <cstring>
+#include <cstdlib>
+#include <cstdio>
 #include <algorithm>
 #include <unordered_map>
 
@@ -321,6 +323,7 @@ static tally summed(int64_t id) {
 
 struct table_row {
     std::string name;
+    int64_t id;             // the function's address; above the last address: a name (`@profile("the router")`, a timed block)
     int64_t calls;
     double whole, own;      // nanoseconds, the cost of timing taken out
     double waited;
@@ -372,6 +375,7 @@ static void rows_of(std::vector<table_row> &rows, size_t &threads) {
         const tally &sum = sums[(size_t) id];
         if(sum.calls == 0) continue;
         table_row row;
+        row.id = id;
         row.name = name_of(id);
         if(row.name.size() > 1 && row.name[1] == '\x01') continue;      // (the calibration)
         row.calls = sum.calls;
@@ -440,6 +444,62 @@ static std::string table_text() {
     return out;
 }
 
+//
+// THE TABLE AS A FILE, for a program that reads it (the CLion plugin's "Sharp Profile" panel).
+// Written when the program ends, beside the table on the console, when the environment
+// variable SHARP_PROFILE_FILE names a file. Lines of fields with a tab between them:
+//
+//      sharp-profile <tab> 1                                           what this is, and the format's number
+//      clock_ns <tab> N <tab> timed_ns <tab> N <tab> threads <tab> N <tab> call_cost_ns <tab> N
+//               <tab> collections <tab> N <tab> collector_ns <tab> N   the heading of the table, as numbers
+//      own_ns <tab> whole_ns <tab> calls <tab> waited_ns <tab> line <tab> file <tab> name
+//                                                                      a row; the slowest by its own time first
+//
+// `file` and `line` say where the function is written (its first line with code), as the
+// executable knows it - the path the compiler was given. Both are empty / 0 for a row that
+// is a name and no function, and for a function the executable has no place for.
+//
+static void write_table_file(const char *path) {
+    std::vector<table_row> rows;
+    size_t threads = 0;
+    rows_of(rows, threads);
+
+    const double nanos = nanos_a_tick();
+    const int64_t since = counted_since.load();
+    const double on_the_clock = (double)(ticks() - (since == 0 ? first_ticks : since)) * nanos;
+    double all = 0;
+    for(const table_row &row : rows) all += row.own;
+
+    FILE *out = fopen(path, "wb");
+    if(out == nullptr) {
+        fprintf(stderr, "sharp: the profile could not be written to %s\n", path);
+        return;
+    }
+    fprintf(out, "sharp-profile\t1\n");
+    fprintf(out, "clock_ns\t%.0f\ttimed_ns\t%.0f\tthreads\t%zu\tcall_cost_ns\t%.0f\tcollections\t%lld\tcollector_ns\t%.0f\n",
+            on_the_clock, all, threads, cost_known ? (cost_inside + cost_outside) * nanos : 0.0,
+            (long long) tgc_fact(0), (double) tgc_fact(4) * 1000.0);
+    for(const table_row &row : rows) {
+        std::string file;
+        long long line = 0;
+        if(row.id < (int64_t) vm.mf.methods) {
+            sharp_function *function = &vm.methods[row.id];
+            if(function->sourceFile >= 0 && function->sourceFile < (long) vm.mdata.files.size
+               && vm.mdata.files.node_at(function->sourceFile) != nullptr) {
+                file = vm.mdata.files.node_at(function->sourceFile)->data->name;
+                if(function->lineTable.size > 0) line = (long long) function->lineTable.node_at(0)->data.line_number;
+            }
+        }
+        // (a tab or a line end inside a name or a path would break the line: none is written)
+        std::string name = row.name;
+        for(char &ch : name) if(ch == '\t' || ch == '\n' || ch == '\r') ch = ' ';
+        for(char &ch : file) if(ch == '\t' || ch == '\n' || ch == '\r') ch = ' ';
+        fprintf(out, "%.0f\t%.0f\t%lld\t%.0f\t%lld\t%s\t%s\n", row.own, row.whole, (long long) row.calls, row.waited,
+                line, file.c_str(), name.c_str());
+    }
+    fclose(out);
+}
+
 /** every tally back to nothing; what is running now is not counted */
 static void forget_all() {
     counted_since = ticks();
@@ -488,6 +548,12 @@ static void calibrate_here() {
 }
 
 void timings_at_exit() {
+    // (the file is asked for by whoever started the program, whatever the program does with its own table)
+    const char *file = getenv("SHARP_PROFILE_FILE");
+    if(file != nullptr && file[0] != 0 && anything_timed) {
+        calibrate_here();
+        write_table_file(file);
+    }
     if(!anything_timed || table_taken || !shown_at_exit) return;
     calibrate_here();
     std::string text = table_text();

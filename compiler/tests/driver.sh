@@ -290,6 +290,16 @@ for place in first middle last; do
     if [ -f profile_all_$place.exe ] && "$SHARP" profile_all_$place.exe 2>&1 | grep -q "own: the time spent in it"; then pass
     else fail "profile_all_$place" "the program did not write where its time went:" "$(grep -m1 -A3 "error" profile_all_$place.txt | head -4)"; fi
 done
+#     ... and a program built with -profile writes its table as a FILE too when SHARP_PROFILE_FILE names one
+#     (what the CLion plugin's Sharp Profile panel reads): the heading, and a row with the function's file and line
+rm -f profile_table.tsv
+SHARP_PROFILE_FILE="$PWD/profile_table.tsv" "$SHARP" profile_all_first.exe > /dev/null 2>&1
+if [ "$(head -1 profile_table.tsv 2>/dev/null)" = "$(printf 'sharp-profile	1')" ] && grep -q "hello.sharp	main#main$" profile_table.tsv    && [ "$(grep "main#main$" profile_table.tsv | cut -f5)" -gt 0 ]; then pass
+else fail "profile_file" "the profile file is not as the panel reads it:" "$(head -3 profile_table.tsv 2>&1)"; fi
+"$SHARP" profile_all_first.exe > /dev/null 2>&1; rm -f no_table.tsv
+compile plain_build.txt src/hello.sharp -L "$LIBRARY" -o plain_build.exe
+SHARP_PROFILE_FILE="$PWD/no_table.tsv" "$SHARP" plain_build.exe > /dev/null 2>&1
+if [ ! -e no_table.tsv ]; then pass; else fail "profile_file_plain" "a program built without -profile wrote a profile file"; fi
 #     ... one name in two IMPORTED modules (E0520): a call that fits both is refused whatever the order of the
 #     imports, `module#name(...)` says which, a function that fits better is simply called, and the file's own
 #     module wins over what it imports

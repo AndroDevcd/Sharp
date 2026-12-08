@@ -48,6 +48,8 @@ import com.intellij.openapi.util.SystemInfo
 import com.intellij.util.execution.ParametersListUtil
 import sharp.ide.coverage.SharpCoverage
 import sharp.ide.coverage.SharpCoverageService
+import sharp.ide.profile.SharpProfile
+import sharp.ide.profile.SharpProfileService
 import sharp.ide.paths.ProgramFiles
 import sharp.ide.paths.ProgramSettings
 import sharp.ide.project.SharpProjectFiles
@@ -88,6 +90,9 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
     }
 
     override fun startProcess(): ProcessHandler {
+        val profiled = isProfiled(configuration.fields.profile, configuration.fields.coverage, configuration.fields.buildOnly, debugPort = null)
+        // (the table of the run before must not be taken for this run's, should this one write none)
+        if (profiled) SharpProfileService.getInstance(environment.project).runStarts(configuration.programFolderPath())
         val handler = ProcessHandlerFactory.getInstance().createColoredProcessHandler(prepare(debugPort = null))
         ProcessTerminatedListener.attach(handler)      // "Process finished with exit code N" at the end
         if (configuration.fields.coverage && !configuration.fields.buildOnly) {
@@ -97,6 +102,16 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
             handler.addProcessListener(object : ProcessListener {
                 override fun processTerminated(event: ProcessEvent) {
                     if (!project.isDisposed) SharpCoverageService.getInstance(project).runEnded(folder)
+                }
+            })
+        }
+        if (profiled) {
+            // a profiled run: when it has ended the table it wrote is read and shown (sharp.ide.profile)
+            val folder = configuration.programFolderPath()
+            val project = environment.project
+            handler.addProcessListener(object : ProcessListener {
+                override fun processTerminated(event: ProcessEvent) {
+                    if (!project.isDisposed) SharpProfileService.getInstance(project).runEnded(folder)
                 }
             })
         }
@@ -152,6 +167,7 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
             cxxCompiler = app.cxxCompiler,
             debugPort = debugPort,
             coverage = configuration.fields.coverage,
+            profile = configuration.fields.profile,
         )
         write(plan)
         return GeneralCommandLine(plan.command)
@@ -161,6 +177,10 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
     }
 
     companion object {
+        /** Is this run a profiled one? "Profile" is on, and it is a plain run of the program: no coverage, no debugger, not a build alone. */
+        fun isProfiled(profile: Boolean, coverage: Boolean, buildOnly: Boolean, debugPort: Int?): Boolean =
+            profile && !coverage && !buildOnly && debugPort == null
+
         /** The files a plan needs on disk before its command is started: the file list, the script, the new stamp. */
         fun write(plan: RunPlan) {
             try {
@@ -205,6 +225,13 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
              * "build only".
              */
             coverage: Boolean = false,
+            /**
+             * A profiled run (sharp.ide.profile): the program is built with `-profile all` - or as the
+             * options say, when they name `-profile` themselves - and told, through SHARP_PROFILE_FILE,
+             * to write its table to <folder>/build/profile/profile.tsv. Not with coverage (that run is
+             * on the debugger, where no time is real), a debug run or "build only".
+             */
+            profile: Boolean = false,
         ): RunPlan {
             // a debug run is built with -dbg (the names of variables and the source text the debugger
             // shows come from it) and is always run - by sdb, which is told where the IDE listens
@@ -221,8 +248,13 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
                 toolchain.debugger
                     ?: throw ExecutionException("This Sharp installation has no sdb (looked for ${toolchain.home}/bin/sdb), and sdb is what measures coverage")
             }
+            val timed = isProfiled(profile, coverage, buildOnly, debugPort)
             @Suppress("NAME_SHADOWING")
-            val compilerOptions = if (measured && "-coverage-build" !in optionsWithDebug) optionsWithDebug + "-coverage-build" else optionsWithDebug
+            val compilerOptions = when {
+                measured && "-coverage-build" !in optionsWithDebug -> optionsWithDebug + "-coverage-build"
+                timed -> SharpProfile.compilerOptions(optionsWithDebug)
+                else -> optionsWithDebug
+            }
             val folder = ProgramFiles.normalise(programFolder)
             if (folder.isEmpty()) throw ExecutionException("No program folder is set: choose it in Run > Edit Configurations")
             if (!Files.isDirectory(Paths.get(folder))) throw ExecutionException("The program folder does not exist: $folder")
@@ -295,7 +327,8 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
             //  .cpp is a reason to build although no .sharp file changed - and so is another C++ compiler)
             val stampedFiles = if (project != null) files + "$folder/${SharpProjectFiles.FILE_NAME}" + project.nativeSourceFiles() else files
             val cxx = cxxCompiler.trim()
-            val environment = if (cxx.isEmpty()) emptyMap() else mapOf("SHARP_CXX" to cxx)
+            val environment = (if (cxx.isEmpty()) emptyMap<String, String>() else mapOf("SHARP_CXX" to cxx)) +
+                (if (timed) mapOf(SharpProfile.FILE_VARIABLE to SharpProfile.profileFile(folder)) else emptyMap<String, String>())
             val stampText = RunStamp.of(compiler, compileArguments.map { it.text } + "|" + compilerOptions + "|cxx=$cxx", stampedFiles)
             val keptStamp = runFolder.resolve("stamp.txt")
             val newStamp = runFolder.resolve("stamp.new.txt")

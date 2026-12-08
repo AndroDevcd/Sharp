@@ -432,6 +432,9 @@ not know the language: what can be done now, or what behaves differently.
           its arguments. A place the call does not have, or an argument read as what it is not,
           fails the test and says what the call was.
     # Virtual machine
+        * A program built with `-profile` also writes its table to a file when the environment
+          variable `SHARP_PROFILE_FILE` names one: a line a function, with its times, its calls
+          and the file and line it is written at (for tools; the table on the console is as ever).
         * JSON is read by yyjson, built into the VM (runtime/interrupts/native/yyjson, version
           0.13.0), and the document's values are made by the VM itself, straight from what it
           read - no code of the library runs for a value. 200,000 small documents read and
@@ -500,6 +503,13 @@ not know the language: what can be done now, or what behaves differently.
           A hand-written SHA-256 1.16 times as fast, scanning numbers out of text 1.5 times.
           (`SHARP_X64_SIX_HOMES=0` in the environment: four, to compare.)
     # CLion plugin (0.5.19)
+        * A "Sharp Profile" panel: "Run with Sharp Profiler" on a green arrow, or "Profile" in a
+          run configuration, runs the program with every function timed and then lists them -
+          own time, share, whole time, calls, time a call, time waited - slowest first. A click
+          on a column's title sorts by it, a field narrows the names, a check box leaves the
+          library out, and a double click opens the function. It shows the run that just ended,
+          not a live one. Every function is timed (`-profile all`) unless the configuration's
+          compiler options name `-profile` themselves.
         * `inline` is coloured and completed as a keyword.
         * Reformat Code lays out an annotation that names several places with `on` on a line of its
           own and one place on a line, the later ones under the first; one place stays on the
