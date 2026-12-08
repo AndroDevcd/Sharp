@@ -235,6 +235,59 @@ tests "suite.library.native_library" {
         expect(different == 0);
     }
 
+    test "a regular expression: the patterns only the library reads - a group once more, looking ahead and behind, names, never giving back" {
+        native_library.use = true;
+        again := new regex("\\b(\\w+) \\1\\b");
+        expect(again.find("it was the the best of of times")!!.value() == "the the");
+        expect(again.count("it was the the best of of times") == 2);
+        expect(again.replace_all("it was the the best of of times", "\\1") == "it was the best of times");
+        expect(new regex("\\d+(?= dollars)").find("7 euros and 12 dollars")!!.value() == "12");
+        expect(new regex("\\d+(?! dollars)\\b").find("12 dollars and 7 euros")!!.value() == "7");
+        expect(new regex("(?<=\\$)\\d+").find("cost: $45 or 50")!!.value() == "45");
+        expect(new regex("(?<!\\$)\\b\\d+").find("cost: $45 or 50")!!.value() == "50");
+        named := new regex("(?<year>\\d{4})-(?<month>\\d{2})");
+        expect(named.group_count() == 2);
+        expect(named.find("on 2026-12")!!.group(1) == "2026");
+        expect(named.find("on 2026-12")!!.group(2) == "12");
+        expect(new regex("(?i)hello").contains("say HeLLo"));
+        expect(new regex("(?m)^b$").contains("a\nb\nc"));
+        expect(!new regex("^b$").contains("a\nb\nc"));
+        expect(!new regex("a++a").contains("aaaa"));
+        expect(new regex("[[:alpha:]]+").find("12 abc 34")!!.value() == "abc");
+        pieces := new regex("(?<=,)\\s*").split("a,  b,c");
+        expect(sizeof(pieces) == 3);
+        expect(pieces[1] == "b,");
+        // what is no pattern for the library either is refused with this class's words
+        said : string = "";
+        try { new regex("(?<=a"); } catch(problem: parse_exception) { said = problem.get_message(); }
+        expect(said.contains("regex"));
+        // without the library such a pattern is none
+        native_library.use = false;
+        refused : bool = false;
+        try { new regex("(?=x)y"); } catch(problem: parse_exception) { refused = true; }
+        native_library.use = true;
+        expect(refused);
+        // a pattern made with the library, searched after it was switched off: said, not answered wrongly
+        kept := new regex("(a)\\1");
+        native_library.use = false;
+        told : bool = false;
+        try { kept.contains("aa"); } catch(problem: illegal_state_exception) { told = true; }
+        native_library.use = true;
+        expect(told);
+    }
+
+    test "a regular expression: many patterns on one thread (more than the library keeps ready), each still right" {
+        native_library.use = true;
+        wrong : _int64 = 0;
+        for(round : _int64 = 0; round < 3; round++) {
+            for(i : _int64 = 0; i < 150; i++) {
+                made := new regex("x" + i + "y+");
+                if(made.count("x" + i + "yy x" + i + "y x" + (i + 1) + "y") != 2) { wrong++; }
+            }
+        }
+        expect(wrong == 0);
+    }
+
     test "a regular expression: known answers through it" {
         native_library.use = true;
         expect_true(native_library.is_used());

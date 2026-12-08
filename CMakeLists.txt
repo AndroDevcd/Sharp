@@ -84,6 +84,8 @@ file(GLOB runtime_SRC
         "runtime/jit/asmjit/src/asmjit/x86/*.h"
         "runtime/interrupts/native/*.h"
         "runtime/interrupts/native/*.cpp"
+        "runtime/interrupts/native/pcre2/src/*.h"
+        "runtime/interrupts/native/pcre2/src/*.c"
         "runtime/native_library/*.h"
         "runtime/native_library/*.cpp"
         )
@@ -91,6 +93,10 @@ file(GLOB runtime_SRC
 set(SOURCE_FILES runtime/entry/main.cpp ${runtime_SRC}
         )
 add_executable(Sharp ${SOURCE_FILES})
+# PCRE2 (regular expressions), the one library in C: runtime/interrupts/native/pcre2
+enable_language(C)
+target_include_directories(Sharp PRIVATE runtime/interrupts/native/pcre2/src)
+target_compile_definitions(Sharp PRIVATE HAVE_CONFIG_H PCRE2_CODE_UNIT_WIDTH=8 PCRE2_STATIC)
 
 # Link libraries based on platform  
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")

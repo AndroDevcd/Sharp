@@ -25,6 +25,14 @@
 //      31  ... every place it fits         pop: as 30; ecx: at most so many (0: all); push: the places of the groups
 //                                           of every match, one match after the other (a decimal[]; null: none);
 //                                           ebx: how many matches
+//      (32 and 33: native/regex_pcre2.h - the library PCRE2, runtime/interrupts/native/pcre2)
+//      32  a pattern for PCRE2             pop: the pattern (a string); ecx: 1 to ignore case; ebx: its groups, the
+//                                           whole match counted - or -1: no pattern; push: what is wrong then
+//                                           (a string; null for a pattern), ecx: at which character
+//      33  ... searched                    pop: the text, the pattern; ecx: where from, egx: at most so many (0: all),
+//                                           + 1,000,000,000 to ignore case, + 2,000,000,000 for "the whole text";
+//                                           push: the places of the groups of every match (a decimal[]; null: none);
+//                                           ebx: how many matches; -1: no pattern; -2: given up
 //      40  JSON, read                       pop: the text; ecx: how deep it may be nested; push: the list of what
 //                                           is in it (a decimal[]; null when it is not JSON); ebx: 1, or -1 then
 //      41  JSON, written                    pop: the document (a std.data#json_value); ecx: spaces a level is indented
@@ -39,6 +47,7 @@
 //
 #include "interrupt_internal.h"
 #include "../native_library/sharp_native.h"
+#include "native/regex_pcre2.h"
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -327,6 +336,50 @@ void op_native_library(Int interrupt) {
         if(answer < 0)
             throw vm_exception(vm.ill_state_except, "a regular expression's program names a step, a set or a group that is not there");
         registers[EBX].i = answer;
+        return;
+    }
+    if(which == 32) {
+        size_t count;
+        const uint8_t *pattern = bytes_of(pop_stack_object.o, count);
+        char why[256];
+        int64_t where = 0;
+        static const uint8_t nothing = 0;
+        const long long groups = sn_pcre2_groups(pattern == nullptr ? &nothing : pattern, count, registers[ECX].i == 1, why, sizeof(why), &where);
+        if(groups < 0) {
+            copy_object(&push_stack_object, create_string(std::string_view(why)));
+            registers[ECX].i = (Int) where;
+        } else {
+            copy_object(&push_stack_object, (sharp_object*) nullptr);
+        }
+        registers[EBX].i = (Int) groups;
+        return;
+    }
+    if(which == 33) {
+        size_t count, pattern_count;
+        const uint8_t *text = bytes_of(pop_stack_object.o, count);
+        const uint8_t *pattern = bytes_of(pop_stack_object.o, pattern_count);
+        const Int from = registers[ECX].i;
+        Int limit = registers[EGX].i;
+        const bool whole = limit >= 2000000000;
+        if(whole) limit -= 2000000000;
+        const bool ignore_case = limit >= 1000000000;
+        if(ignore_case) limit -= 1000000000;
+        if(from < 0 || (size_t) from > count)
+            throw vm_exception(vm.ill_state_except, "a regular expression is searched from past the end of the text");
+        static const uint8_t nothing = 0;
+        const double *list = nullptr;
+        int64_t slots = 0;
+        const long long matches = sn_pcre2_search(pattern == nullptr ? &nothing : pattern, pattern_count, ignore_case,
+                                                  text, (int64_t) count, from, whole, limit, &list, &slots);
+        // (the list is the native library's own memory: the text is no longer needed, and memory may be asked of the VM)
+        if(matches <= 0) {
+            copy_object(&push_stack_object, (sharp_object*) nullptr);
+        } else {
+            sharp_object *made = create_object((Int) (matches * slots), type_var);
+            memcpy(made->elements<double>(), list, (size_t) (matches * slots) * sizeof(double));
+            copy_object(&push_stack_object, made);
+        }
+        registers[EBX].i = (Int) matches;
         return;
     }
     if(which == 40) {

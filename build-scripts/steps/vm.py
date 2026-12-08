@@ -20,7 +20,8 @@ They return the program's path, or None after saying what went wrong.
 
 THE BUILD IS INCREMENTAL. A file is compiled again when it, or ANY header of the VM, is newer than
 its object file. Change the flags and everything is compiled again. Only the third-party assembler
-library (runtime/jit/asmjit) is left alone when a VM header changes: it includes none of them.
+library (runtime/jit/asmjit) and PCRE2 (runtime/interrupts/native/pcre2, the one library in C) are left
+alone when a VM header changes: they include none of them.
 (A build that mixes old and new objects is worse than a slow one: an object that kept an old
 layout after a header change made the VM crash reading files.)
 
@@ -52,7 +53,12 @@ ALWAYS = ["runtime/*.cpp", "runtime/error/*.cpp", "runtime/interrupts/*.cpp", "r
           "runtime/memory/*.cpp", "runtime/reflect/*.cpp", "runtime/sni/*.cpp", "runtime/cffi/*.cpp",
           "runtime/multitasking/*/*.cpp", "runtime/types/*.cpp", "runtime/jit/*.cpp",
           "runtime/telemetry/*.cpp", "runtime/opcode/*.cpp", "runtime/util/*.cpp",
-          "runtime/interrupts/native/*.cpp", "runtime/native_library/*.cpp"]
+          "runtime/interrupts/native/*.cpp", "runtime/native_library/*.cpp",
+          "runtime/interrupts/native/pcre2/src/*.c"]
+# THE ONE LIBRARY IN C: PCRE2 (regular expressions; runtime/interrupts/native/pcre2, as its authors publish
+# it). A .c file is compiled as C by the same compiler, with these flags in place of the VM's own.
+C_FLAGS = ["-x", "c", "-O2", "-w", "-DHAVE_CONFIG_H", "-DPCRE2_CODE_UNIT_WIDTH=8", "-DPCRE2_STATIC",
+           "-Iruntime/interrupts/native/pcre2/src"]
 ASSEMBLER_LIBRARY = ["runtime/jit/asmjit/src/asmjit/core/*.cpp", "runtime/jit/asmjit/src/asmjit/arm/*.cpp",
                      "runtime/jit/asmjit/src/asmjit/x86/*.cpp"]
 
@@ -115,11 +121,13 @@ def _build(program, main, more_sources, without_jit, sources, out, flags, jobs):
 
     def compile_one(file):
         source, target = sources / file, objects[file]
+        third_party = file.startswith(("runtime/jit/asmjit/", "runtime/interrupts/native/pcre2/"))
         up_to_date = (target.exists() and source.stat().st_mtime <= target.stat().st_mtime
-                      and (file.startswith("runtime/jit/asmjit/") or newest_header <= target.stat().st_mtime))
+                      and (third_party or newest_header <= target.stat().st_mtime))
         if up_to_date:
             return
-        said = output_of([machine.cxx, *compile_flags, "-c", file, "-o", target], cwd=sources)
+        how = [*C_FLAGS, *machine.c_flags] if file.endswith(".c") else compile_flags
+        said = output_of([machine.cxx, *how, "-c", file, "-o", target], cwd=sources)
         Path(str(target) + ".err").write_text(said.text, encoding="utf-8")
         if not said.ok:
             target.unlink(missing_ok=True)
@@ -151,7 +159,7 @@ def _build(program, main, more_sources, without_jit, sources, out, flags, jobs):
 
 
 def _files(sources, patterns):
-    """The .cpp files the patterns name, as paths from the sources' top with / in them."""
+    """The .cpp (and .c) files the patterns name, as paths from the sources' top with / in them."""
     files = []
     for pattern in patterns:
         files += sorted(path.relative_to(sources).as_posix() for path in sources.glob(pattern))
@@ -159,11 +167,11 @@ def _files(sources, patterns):
 
 
 def _newest_header(sources):
-    """When the newest header of the VM or the debugger was changed (not the assembler library's)."""
+    """When the newest header of the VM or the debugger was changed (not the assembler library's, not PCRE2's)."""
     newest = 0.0
     for top in ("runtime", "debugger"):
         for header in (sources / top).rglob("*.h"):
-            if "runtime/jit/asmjit/" not in header.as_posix():
+            if "runtime/jit/asmjit/" not in header.as_posix() and "runtime/interrupts/native/pcre2/" not in header.as_posix():
                 newest = max(newest, header.stat().st_mtime)
     return newest
 
@@ -188,6 +196,7 @@ class _Machine:
         self.program_ending = ""
         self._choose_jit(without_jit)
         self.compile_flags = ["-std=c++17", "-O2", "-w", "-pthread", *self.jit_flags]
+        self.c_flags = ["-pthread"]
         self.link_first = []
         self.link_last = ["-pthread", "-ldl", "-lrt", "-lm", *os.environ.get("LDFLAGS", "").split()]
         # 64-bit numbers shared between threads need a helper library on 32-bit CPUs
@@ -207,6 +216,7 @@ class _Machine:
         # not format every decimal the way Linux does (very large and very small numbers lose their last
         # digits there: the library's json numbers then do not read back as what was written)
         self.compile_flags = ["-std=c++17", "-O3", "-w", "-pthread", *self.jit_flags, "-D__USE_MINGW_ANSI_STDIO=1", *crt]
+        self.c_flags = ["-pthread", "-D__USE_MINGW_ANSI_STDIO=1", *crt]
         # -static: the .exe needs no MinGW DLL beside it, so it can be copied to a machine that has no compiler
         self.link_first = ["-static", *crt]
         # (-lws2_32: sockets, for sdb's machine mode; the VM itself uses none of it)

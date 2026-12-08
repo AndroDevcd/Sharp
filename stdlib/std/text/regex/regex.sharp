@@ -38,9 +38,24 @@ import ( std.io )
  *     (?:x)        a group that only groups and keeps nothing
  *     a|b          a or b (the first alternative that leads to a match wins)
  *
- * Not supported: back-references inside a pattern (\1), look-ahead and
- * look-behind, named groups, Unicode classes. ^ and $ do not match at line
- * breaks inside the text. Characters are single bytes (ASCII).
+ * AND ALL OF PERL'S. The searching is done by PCRE2, the library inside the
+ * VM that PHP, R and nginx use too (runtime/interrupts/native/pcre2), in machine
+ * code made for the pattern. It reads everything above and the rest of what
+ * "a regular expression" means today:
+ *     \1 \2        what group 1, 2 took, once more:  (\w+) \1  finds "the the"
+ *     (?<year>\d+) a group with a name (it has its number too)
+ *     (?=x) (?!x)  only where x follows / does not follow (x is not part of the match)
+ *     (?<=x) (?<!x)    only where x comes before / does not
+ *     (?i) (?s) (?m)   from here on: ignore case / `.` takes a line feed too / ^ and $ at every line
+ *     x*+ x++ (?>x)    take, and never give back
+ *     [[:alpha:]] \h \R \Q...\E   and whatever else `man pcre2pattern` lists
+ * A VM without the native library (native_library.use = false) searches the
+ * patterns of the first list with this class's own code, and refuses the
+ * others.
+ *
+ * ^ and $ do not match at line breaks inside the text (unless the pattern
+ * says (?m)). Characters are single bytes: a letter outside ASCII is the
+ * bytes of its UTF-8, which a pattern holding the letter matches.
  *
  * How it works, and what it costs
  * The pattern is translated once, in the constructor, into a small program;
@@ -151,7 +166,7 @@ class regex {
      */
     regex(pattern: string) {
         source = pattern;
-        compile();
+        make_ready();
     }
 
     /**
@@ -162,7 +177,94 @@ class regex {
     regex(pattern: string, ignore_case: bool) {
         source = pattern;
         self->ignore_case = ignore_case;
-        compile();
+        make_ready();
+    }
+
+    // ================================================================== the library that searches (PCRE2)
+
+    /* does the VM's library have this pattern ready (it then does every search) - and is it the only one that reads it? */
+    private by_library : bool = false;
+    private library_only : bool = false;
+
+    /**
+     * The pattern is read twice: by the VM's library (PCRE2, which then does
+     * the searching, in machine code), and here (the search of a VM without
+     * the library, and of a search the library gives up). A pattern only the
+     * library reads - a look ahead, a group met again - is one all the same,
+     * searched by the library alone; one that neither reads is refused, with
+     * what this class says is wrong with it.
+     */
+    private def make_ready() {
+        groups : _int64 = library_groups();
+        try {
+            compile();
+        } catch(problem: parse_exception) {
+            if(groups < 1) { throw problem; }
+            library_only = true;
+            group_total = groups;
+            caps = new decimal[group_total * 2];
+        }
+        by_library = groups == group_total;
+    }
+
+    /** how many groups the library counts in the pattern (the whole match is one); -1: it is not there, or does not read it */
+    private def library_groups(): _int64 {
+        if(!native_library.is_used()) { return 0 - 1; }
+        pattern : string = source;
+        which : _int64 = 32;
+        either : _int64 = ignore_case as _int64;
+        answer : _int64 = 0;
+        why : object? = null;
+        asm {
+            pushl [pattern]
+            loadl ebx, [which]
+            loadl ecx, [either]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [why]
+            popObj
+        }
+        return answer;
+    }
+
+    /**
+     * The library's search: every match from `from` on, at most `limit`
+     * (0: all) - or, with `whole`, whether the pattern fits all of the text.
+     * The places of every match's groups come back (null: none) and
+     * `all_found` says how many matches; -1 there: the library does not do
+     * this pattern, or gave the search up, and it is done here.
+     */
+    private def library_search(t: _int8[]?, n: decimal, from: decimal, whole: _int64, limit: _int64): decimal[]? {
+        all_found = 0 - 1;
+        if(!by_library || !native_library.is_used()) {
+            if(library_only) { throw new illegal_state_exception("regex \"" + source + "\" is searched by the VM's native library, which is switched off"); }
+            return null;
+        }
+        pattern : string = source;
+        characters : _int8[]? = t;
+        which : _int64 = 33;
+        begin : _int64 = from as _int64;
+        how : _int64 = limit + (ignore_case as _int64) * 1000000000 + whole * 2000000000;
+        answer : _int64 = 0;
+        given : object? = null;
+        asm {
+            pushl [pattern]
+            pushl [characters]
+            loadl ebx, [which]
+            loadl ecx, [begin]
+            loadl egx, [how]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [given]
+            popObj
+        }
+        if(answer < 0) {
+            if(library_only) { throw new illegal_state_exception("regex \"" + source + "\": the search took more steps than are allowed"); }
+            return null;
+        }
+        all_found = answer;
+        if(given == null) { return null; }
+        return given as decimal[];
     }
 
     // ================================================================== translating the pattern
@@ -786,6 +888,12 @@ class regex {
      * search is done here.
      */
     private def search_natively(t: _int8[]?, n: decimal, from: decimal, whole: _int64): _int64 {
+        by_it : decimal[]? = library_search(t, n, from, whole, 1);
+        if(all_found >= 0) {
+            if(all_found == 0) { return 0; }
+            for(k : _int64 = 0; k < group_total * 2; k++) { caps[k] = by_it[k]; }
+            return 1;
+        }
         if(!native_library.is_used()) { return 0 - 1; }
         needed : _int64 = ((((n + 1) * prog_len) as _int64) >> 3) + 1;
         if(handed == null) { handed = new _int64[8]; handed[7] = 0 - 1; }
@@ -838,7 +946,8 @@ class regex {
     private all_found : _int64 = 0;
 
     private def all_natively(t: _int8[]?, n: decimal, from: decimal, limit: _int64): decimal[]? {
-        all_found = 0 - 1;
+        by_it : decimal[]? = library_search(t, n, from, 0, limit);
+        if(all_found >= 0) { return by_it; }
         if(!native_library.is_used()) { return null; }
         needed : _int64 = ((((n + 1) * prog_len) as _int64) >> 3) + 1;
         if(handed == null) { handed = new _int64[8]; handed[7] = 0 - 1; }

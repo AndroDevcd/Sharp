@@ -162,6 +162,12 @@ not know the language: what can be done now, or what behaves differently.
           489 -> 1.4 ns (0.8), a table of numbers 1.9 -> 0.6 ns (0.6) - with `-O`, on input where
           the processor can guess the way.
     # Standard library
+        * `regex` reads all of Perl's patterns now: what a group took once more (`(\\w+) \\1`),
+          looking ahead and behind (`(?=x)`, `(?!x)`, `(?<=x)`, `(?<!x)`), groups with names
+          (`(?<year>\\d+)`), switches inside a pattern (`(?i)`, `(?m)`, `(?s)`), taking without
+          giving back (`x++`, `(?>x)`), `[[:alpha:]]`. Everything that was a pattern before
+          still is, with the same answers. (With `native_library.use = false` only the old
+          patterns are.)
         * `program.on_exit { exit -> ... }` (std.system): one block that runs when the program ends,
           whatever ends it - main returned, `exit()`, an exception nobody caught, Ctrl+C, a kill.
           It is handed the exit code, the reason (`exit_reason`) and the exception. It gets 20
@@ -347,9 +353,11 @@ not know the language: what can be done now, or what behaves differently.
           writes the text - on one line or indented, with or without characters outside ASCII. A
           megabyte of JSON is written in 1.7 ms instead of 3.9. Sorted names are still written
           in Sharp.
-        * The native library finds every match of a regular expression in one call: `count`,
-          `find_all`, `replace_all` and `replace_first` no longer go into the VM once for each
-          match.
+        * Regular expressions are searched by PCRE2, the Perl-compatible library, built into the
+          VM (runtime/interrupts/native/pcre2, version 10.49) - in machine code made for the
+          pattern on x86-64 and ARM. `count`, `find_all`, `replace_all` and `replace_first` are
+          one call into it for all matches. A megabyte of log searched three ways: 17.7 ms ->
+          6.6 ms, level with Node.
         * A thread coming back from a C function no longer takes a lock that the whole program
           shares (it does so only while a collection is running). Threads that each talk to their
           own socket or file no longer wait for each other: the http server at 64 connections
