@@ -247,6 +247,37 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         }
     }
 
+    // ---- across functions: a function called with some arguments known gets a copy made for them,
+    // when that makes it smaller (specialised_copies.sharp; part of compile-time-calls). After
+    // inlining: what is still a call is a function too large to copy in. A copy that came out
+    // small is then taken into its callers after all.
+    if(evaluator != null) {
+        started : _int64 = now();
+        copies := make_specialised_copies(layout, chosen, passes);
+        report.took("specialised-copies", started);
+        report.count("specialised-copies", copies.sites, copies.saved);
+        report.specialised_copies = "" + copies.sites + " call(s) go to " + copies.copies.size() + " cop(ies) of functions made for the arguments that are known ("
+                                    + copies.trials + " tried), together " + copies.saved + " instruction(s) smaller than the functions they are copies of";
+        for(k : _int64 = 0; k < copies.copies.size(); k++) {
+            report.functions++;
+            chosen.add(copies.copies.at(k));
+            kept.add(copies.analyses.at(k));
+            show_trace(passes, copies.copies.at(k).ir!!, "specialised-copies (the copy)");
+            changed.add(1);
+        }
+        choices := new inline_choices(layout);
+        for(k : _int64 = 0; k < copies.callers.count; k++) {
+            at : _int64 = copies.callers.at(k);
+            kept.at(at).changed();
+            changed.replace(at, 1);
+            if(!settings.runs("inline-calls")) { continue; }
+            if(inline_calls(chosen.at(at), choices) > 0) {
+                kept.at(at).changed();
+                run_local_passes(kept.at(at), passes, report);
+            }
+        }
+    }
+
     // ---- across functions: what each function can and cannot do (does it change anything, can it
     // raise, does it come back). A call nobody reads the result of, to a function that does
     // nothing else, is then removed by the removal passes: they run again where there is one.

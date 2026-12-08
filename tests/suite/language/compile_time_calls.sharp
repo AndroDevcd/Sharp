@@ -198,6 +198,43 @@ def never_ends(n: _int64) : _int64 {
     return 1;
 }
 
+// ---- only some arguments known: a copy of the function made for them
+class held_outside {
+    static bytes : _int8[] = new _int8[0];
+}
+
+def scan(text: _int8[], mode: _int64, skip_blank: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < sizeof(text); i++) {
+        if(skip_blank == 1 && text[i] == 32) { continue; }
+        if(mode == 1) { total += text[i]; }
+        else if(mode == 2) { total += text[i] * 2; }
+        else if(mode == 3) { total ^= text[i]; }
+        else { total -= text[i]; }
+    }
+    return total;
+}
+
+def some_bytes() : _int8[] {
+    if(sizeof(held_outside.bytes) == 0) {
+        made := new _int8[500];
+        for(i : _int64 = 0; i < sizeof(made); i++) { made[i] = (i * 7) % 90 + 10; }
+        held_outside.bytes = made;
+    }
+    return held_outside.bytes;
+}
+
+def tally(numbers: _int64[], step: _int64, from: _int64) : _int64 {
+    counted : _int64 = 0;
+    for(i : _int64 = from; i < sizeof(numbers); i += step) {
+        if(step > 1 && numbers[i] % step == 0) { counted += 2; }
+        else if(step == 1) { counted += numbers[i]; }
+        else { counted++; }
+        from_outside.calls = from_outside.calls + 1;
+    }
+    return counted;
+}
+
 tests "suite.language.compile_time_calls" {
     tests "whole_numbers" {
         test "a loop" { expect(greatest(12, 18)).should_be(greatest(unknown(12), unknown(18))); }
@@ -240,6 +277,30 @@ tests "suite.language.compile_time_calls" {
         test "a sieve" { expect(primes_below(1000)).should_be(primes_below(unknown(1000))); }
         test "a sieve finds 168" { expect(primes_below(1000)).should_be(168); }
         test "an array of decimals" { expect(through_decimals(9)).should_be(through_decimals(unknown(9))); }
+    }
+
+    tests "some_arguments_known" {
+        test "mode 1" { expect(scan(some_bytes(), 1, 0)).should_be(scan(some_bytes(), unknown(1), unknown(0))); }
+        test "mode 2" { expect(scan(some_bytes(), 2, 0)).should_be(scan(some_bytes(), unknown(2), unknown(0))); }
+        test "mode 3, blanks left out" { expect(scan(some_bytes(), 3, 1)).should_be(scan(some_bytes(), unknown(3), unknown(1))); }
+        test "a mode the function has no branch for" { expect(scan(some_bytes(), 9, 1)).should_be(scan(some_bytes(), unknown(9), unknown(1))); }
+        test "one argument known, one not" { expect(scan(some_bytes(), 2, unknown(1))).should_be(scan(some_bytes(), unknown(2), unknown(1))); }
+        test "the same copy asked for twice" { expect(scan(some_bytes(), 2, 0)).should_be(scan(some_bytes(), 2, 0)); }
+        test "a copy still changes what the function changes" {
+            numbers := new _int64[] { 3, 6, 9, 12, 15, 18, 21, 24 };
+            from_outside.calls = 0;
+            with_copy : _int64 = tally(numbers, 3, 1);
+            calls_with_copy : _int64 = from_outside.calls;
+            from_outside.calls = 0;
+            without : _int64 = tally(numbers, unknown(3), unknown(1));
+            expect(with_copy).should_be(without);
+            expect(calls_with_copy).should_be(from_outside.calls);
+            expect(calls_with_copy).should_be(3);
+        }
+        test "a step of one" {
+            numbers := new _int64[] { 3, 6, 9, 12 };
+            expect(tally(numbers, 1, 0)).should_be(tally(numbers, unknown(1), unknown(0)));
+        }
     }
 
     tests "left_to_the_program" {

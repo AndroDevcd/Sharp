@@ -1,0 +1,228 @@
+mod backend.optimizer;
+
+import (
+    std.io,
+    backend.types.declarations,
+    backend.finalizer.ir,
+    backend.finalizer.layout,
+    backend.optimizer.analysis,
+    backend.optimizer.passes.calls
+)
+
+/**
+ * SPECIALISED COPIES: a function called with SOME arguments known gets a copy made for them
+ * (part of the optimization `compile-time-calls`, with backend/evaluator)
+ *
+ *      def scan(text: _int8[], mode: _int64) : _int64 {
+ *          for(i := 0; i < sizeof(text); i++) {
+ *              if(mode == 1) { ... } else if(mode == 2) { ... } else { ... }
+ *          }
+ *      }
+ *      ...
+ *      scan(data, 2);              ->      scan$$known_1_2(data, 2);
+ *
+ * `data` is only known when the program runs, so nothing of the call can be
+ * worked out now. But `mode` is 2, in every round of the loop - and the copy
+ * is `scan` with that written into it:
+ *
+ *      int_constant %1, 2          (the first instruction of the copy: the parameter is the number)
+ *      ... the body of scan ...
+ *
+ * from which constant propagation decides every `mode == ...`, and the
+ * removal passes take out the branches that are never taken. The copy's loop
+ * does less in every round, for as long as the data is. The call still hands
+ * over all its arguments, so nothing about calling changes.
+ *
+ * A COPY IS KEPT ONLY IF IT CAME OUT SMALLER. It is made as a trial first and
+ * the local passes run over it; only one that lost a fair part of its
+ * instructions (MUST_SAVE) is added to the program. A parameter the function
+ * only passes on or adds up gives nothing, and no copy is made for it. A
+ * copy that came out small enough is then taken into its caller by the
+ * inliner like any small function.
+ *
+ * WHICH CALLS: a call by name (not virtual, not a function value) of a
+ * function of ordinary size, without `try` or `asm`, that is not timed by
+ * -profile and is not a test - with one or more whole-number arguments that
+ * are written right there: the last thing that wrote the argument's slot in
+ * the same straight run of code is `int_constant`. (After the local passes a
+ * known argument is in that form.)
+ *
+ * THE LIMITS, since a copy is code: MOST_COPIES_OF_ONE per function,
+ * MOST_COPIES in a program, and a function of more than
+ * LARGEST_COPIED instructions is not copied.
+ *
+ * Visible difference: a stack trace through a copy names it `scan$$known_1_2`.
+ *
+ *      C++ comparison: GCC's -fipa-cp-clone, LLVM's function specialization.
+ */
+
+/** a function of fewer instructions than this is the inliner's; one of more is not copied */
+const SMALLEST_COPIED : _int64 = 12;
+const LARGEST_COPIED : _int64 = 600;
+/** copies of one function, and of all functions of a program */
+const MOST_COPIES_OF_ONE : _int64 = 4;
+const MOST_COPIES : _int64 = 400;
+/** a copy must lose this many instructions of every hundred, and at least MUST_SAVE_AT_LEAST, to be kept */
+const MUST_SAVE : _int64 = 15;
+const MUST_SAVE_AT_LEAST : _int64 = 4;
+
+/** what one trial said: the copy (kept), or that the function gains nothing from these numbers */
+class copy_answer {
+    copy : function_layout?;
+}
+
+class specialised_copies_result {
+    copies : list<function_layout>;         // the functions added
+    analyses : list<function_analyses>;     // ... and the analyses of each, as its trial left them
+    callers : number_list;                  // the functions (index in `chosen`) with a call that now goes to a copy
+    sites : _int64 = 0;                     // how many calls now go to a copy
+    trials : _int64 = 0;                    // copies tried
+    saved : _int64 = 0;                     // instructions the kept copies are smaller than their originals, together
+
+    specialised_copies_result() {
+        copies = new list<function_layout>();
+        analyses = new list<function_analyses>();
+        callers = new number_list();
+    }
+}
+
+/** make the copies and send the calls to them; `passes` and the trial report are what a trial's local passes run with */
+def make_specialised_copies(layout: program_layout, chosen: list<function_layout>, passes: local_passes) : specialised_copies_result {
+    result := new specialised_copies_result();
+    answers := new hash_map<string, copy_answer>();
+    copies_of := new _int64[layout.functions.size() + 1];
+    trial_report := new optimizer_report();
+    known_functions : _int64 = layout.functions.size();     // copies are added behind these
+    callers : _int64 = chosen.size();
+    slots := new number_list();
+    values := new number_list();
+    for(c : _int64 = 0; c < callers; c++) {
+        code : ir_function = chosen.at(c).ir!!;
+        redirected : _int64 = 0;
+        total : _int64 = code.instructions.size();
+        for(i : _int64 = 0; i < total; i++) {
+            call := code.instructions.at(i);
+            if(call.kind != IR_CALL || call.number != CALL_HOW_DIRECT || call.declaration == null || call.arguments == null) { continue; }
+            address : _int64 = call.declaration!!.address;
+            if(address < 0 || address >= known_functions || address == chosen.at(c).address) { continue; }
+            callee := layout.functions.at(address);
+            if(!may_be_copied(callee)) { continue; }
+            // ---- which of its arguments are written right here
+            given : number_list = call.arguments!!;
+            if(given.count != (1 - callee.is_static) + callee.parameter_count()) { continue; }
+            slots.count = 0;
+            values.count = 0;
+            key := new string_builder("");
+            key.append("" + address);
+            for(a : _int64 = 0; a < given.count; a++) {
+                if(callee.ir!!.slot_kinds.at(a) != SLOT_INT) { continue; }
+                place : _int64 = constant_written_before(code, i, given.at(a));
+                if(place < 0) { continue; }
+                slots.add(a);
+                values.add(code.instructions.at(place).number);
+                key.append(" " + a + "=" + code.instructions.at(place).number);
+            }
+            if(slots.count == 0) { continue; }
+            name : string = key.build();
+            answer : copy_answer? = answers.at(name);
+            if(answer == null) {
+                answer = new copy_answer();
+                if(copies_of[address] < MOST_COPIES_OF_ONE && result.copies.size() < MOST_COPIES) {
+                    result.trials++;
+                    try_a_copy(layout, callee, slots, values, passes, trial_report, result, answer!!);
+                    if(answer!!.copy != null) { copies_of[address] = copies_of[address] + 1; }
+                }
+                answers.put(name, answer!!);
+            }
+            if(answer!!.copy == null) { continue; }
+            call.declaration = answer!!.copy!!.of;
+            result.sites++;
+            redirected = 1;
+        }
+        if(redirected == 1) { result.callers.add(c); }
+    }
+    return result;
+}
+
+/** may a copy of this function be made at all (the header's rules, except the arguments')? */
+def may_be_copied(callee: function_layout) : _int64 {
+    if(callee.ir == null || callee.profiled != 0 || callee.made_from == MADE_STATIC_INIT) { return 0; }
+    if(callee.of.is_test_declaration == 1 || callee.of.is_tests_entry == 1) { return 0; }
+    code : ir_function = callee.ir!!;
+    size : _int64 = code.instructions.size();
+    if(size < SMALLEST_COPIED || size > LARGEST_COPIED || code.tries.size() > 0) { return 0; }
+    return can_be_optimized(code);
+}
+
+/**
+ * The index of the `int_constant` that gives `slot` its value where instruction `at` runs: the
+ * last write of the slot before it in the same straight run of code. -1 when that is no
+ * constant, or when a label or a jump comes first (the value could come from elsewhere).
+ */
+def constant_written_before(code: ir_function, at: _int64, slot: _int64) : _int64 {
+    for(i : _int64 = at - 1; i >= 0; i--) {
+        made := code.instructions.at(i);
+        if(made.kind == IR_LABEL || jumps_somewhere(made)) { return 0 - 1; }
+        if(slot_written(made) == slot) {
+            if(made.kind == IR_INT_CONSTANT) { return i; }
+            return 0 - 1;
+        }
+    }
+    return 0 - 1;
+}
+
+/**
+ * A copy of `callee` with the parameters `slots` given the numbers `values`, as a trial: the
+ * local passes run over it, and when it came out smaller by enough it is added to the program
+ * (`answer.copy`).
+ */
+def try_a_copy(layout: program_layout, callee: function_layout, slots: number_list, values: number_list, passes: local_passes,
+               trial_report: optimizer_report, result: specialised_copies_result, answer: copy_answer) {
+    original : ir_function = callee.ir!!;
+    name := new string_builder("");
+    name.append(callee.name + "$$known");
+    for(k : _int64 = 0; k < slots.count; k++) { name.append("_" + slots.at(k) + "_" + values.at(k)); }
+    copy_name : string = name.build();
+
+    code := new ir_function(copy_name);
+    code.slot_kinds.add_all(original.slot_kinds);
+    code.fixed_slots = original.fixed_slots;
+    code.label_count = original.label_count;
+    for(k : _int64 = 0; k < slots.count; k++) {
+        known := new ir_instruction(IR_INT_CONSTANT);
+        known.target = slots.at(k);
+        known.number = values.at(k);
+        code.instructions.add(known);
+    }
+    total : _int64 = original.instructions.size();
+    for(i : _int64 = 0; i < total; i++) { code.instructions.add(copy_of_instruction(original.instructions.at(i))); }
+
+    analyses := new function_analyses(code);
+    analyses.parameters = (1 - callee.is_static) + callee.parameter_count();
+    run_local_passes(analyses, passes, trial_report);
+
+    before : _int64 = real_instructions(original);
+    after : _int64 = real_instructions(code);
+    saved : _int64 = before - after;
+    if(saved < MUST_SAVE_AT_LEAST || saved * 100 < before * MUST_SAVE) { return; }
+
+    made := add_copy_of_function(layout, callee, copy_name, callee.of.result_type);
+    made.ir = code;
+    made.record_parameter_slot = callee.record_parameter_slot;
+    made.own_record_slot = callee.own_record_slot;
+    answer.copy = made;
+    result.copies.add(made);
+    result.analyses.add(analyses);
+    result.saved = result.saved + saved;
+}
+
+/** the instructions of a function that do something (not the marks of lines and labels) */
+def real_instructions(code: ir_function) : _int64 {
+    real : _int64 = 0;
+    total : _int64 = code.instructions.size();
+    for(i : _int64 = 0; i < total; i++) {
+        kind : _int64 = code.instructions.at(i).kind;
+        if(kind != IR_LINE && kind != IR_LABEL && kind != IR_NOP) { real++; }
+    }
+    return real;
+}

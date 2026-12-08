@@ -175,6 +175,11 @@ not know the language: what can be done now, or what behaves differently.
           or changes anything else, raises, or takes more than 100,000 steps is simply called
           as before. `-Oreport` says how many calls were worked out; `-ncompile-time-calls`
           leaves it out.
+        * ... and a call with only SOME arguments known - `scan(data, 2)` - goes to a copy of the
+          function made for them: in the copy `mode` is 2, every test of it is decided and the
+          branches never taken are gone, in every round of its loops. A copy is only kept when
+          it came out clearly smaller than the function; at most 4 copies of one function. A
+          stack trace through a copy names it `scan$$known_1_2`. (The same switch leaves it out.)
     # Standard library
         * `regex` reads all of Perl's patterns now: what a group took once more (`(\\w+) \\1`),
           looking ahead and behind (`(?=x)`, `(?!x)`, `(?<=x)`, `(?<!x)`), groups with names
