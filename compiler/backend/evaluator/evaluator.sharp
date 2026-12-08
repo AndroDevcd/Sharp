@@ -90,6 +90,8 @@ class call_evaluator : known_calls {
     functions_worked_out : _int64 = 0;      // how many different functions those were calls of
     was_worked_out : _int8[];       // per function address: 1 once a call of it became its result
     given_up : _int64 = 0;          // evaluations that were given up (a function the machine cannot run, or the limits)
+    stretches_asked : _int64 = 0;   // loops asked about
+    stretches_worked_out : _int64 = 0;      // ... that became their result (counted by who replaced them: the optimizer)
     evaluations : _int64 = 0;       // functions actually run (the rest were answered from what was kept)
     steps : _int64 = 0;             // instructions run
     nanoseconds : _int64 = 0;
@@ -164,10 +166,37 @@ class call_evaluator : known_calls {
         return answer;
     }
 
+    override def stretch_result(code: ir_function, start: _int64, inside: _int8[], wholes: _int64[], reals: decimal[], holds: _int8[]) : _int64 {
+        allowed : _int64 = STEPS_FOR_ONE_CALL;
+        if(steps_left < allowed) { allowed = steps_left; }
+        if(allowed <= 0 || code.tries.size() > 0) { return 0 - 1; }
+        stretches_asked++;
+        started : _int64 = vm.time_in_nanoseconds().value;
+        evaluations++;
+        machine.start(allowed);
+        ended : _int64 = machine.execute(code, machine.label_places_of(code), wholes, reals, holds, start, inside, 0);
+        used : _int64 = allowed - machine.steps_left;
+        if(machine.steps_left < 0) { used = allowed; }
+        steps = steps + used;
+        steps_left = steps_left - used;
+        left : _int64 = 0 - 1;
+        if(ended == ENDED_OUTSIDE) {
+            left = machine.left_at;
+            // an object of the machine cannot leave it: a slot that still names one makes the run useless
+            for(s : _int64 = 0; s < sizeof(holds); s++) {
+                if(holds[s] == HOLDS_OBJECT && wholes[s] != 0) { left = 0 - 1; }
+            }
+        }
+        if(left < 0) { given_up++; }
+        machine.finish();
+        nanoseconds = nanoseconds + (vm.time_in_nanoseconds().value - started);
+        return left;
+    }
+
     /** one line for -Oreport */
     def report_text() : string {
         return "" + worked_out + " calls became their result while compiling (of " + asked + " with every argument known), calls of "
-               + functions_worked_out + " different function(s); " + evaluations + " evaluation(s) ran " + steps + " step(s), "
-               + given_up + " were given up";
+               + functions_worked_out + " different function(s); " + stretches_worked_out + " loop(s) became their result (of "
+               + stretches_asked + " asked about); " + evaluations + " evaluation(s) ran " + steps + " step(s), " + given_up + " were given up";
     }
 }

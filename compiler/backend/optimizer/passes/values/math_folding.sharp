@@ -1,0 +1,61 @@
+mod backend.optimizer.passes.values;
+
+import (
+    std.io,
+    std.math,
+    backend.finalizer.ir
+)
+
+/**
+ * A MATH FUNCTION OF KNOWN NUMBERS, worked out while compiling
+ *
+ *      decimal_constant %3, 0.5
+ *      math sin %4, %3                 ->      decimal_constant %4, 0.479425538604203
+ *
+ * `sin(0.5)` is the same number every time it is asked for. Where its argument
+ * is known - written there, or known to the evaluator while it runs a
+ * function (backend/evaluator) - the compiler asks for it once and the
+ * program holds the answer. The compiler runs on the VM, so it calls the very
+ * functions of std.math the program would call, and gets the VM's answer.
+ *
+ * WHAT THIS GIVES UP. `sqrt`, `floor`, `ceil` and `abs` are defined exactly:
+ * every system gives the same. The others - `sin`, `exp`, `pow` ... - are the
+ * C library's, and two systems' libraries may differ in the last digit of
+ * sixteen. A program is one file for every system: compiled on one and run on
+ * another, a number worked out here is the first system's, a number worked out
+ * when the program runs is the second's. They are the same to fifteen digits.
+ * (Every C compiler folds these the same way. One math library inside the VM
+ * would make them the same everywhere.) This file, and so the rule, belongs to
+ * the optimization `compile-time-calls`: `-ncompile-time-calls` leaves every
+ * math function to the program.
+ *
+ * A result that is not a number, is infinite or is -0.0 is not folded: a
+ * constant cannot hold it (folding.sharp), and the program works it out as
+ * before. So is a function of something that is not a number.
+ */
+def fold_math(which: _int64, a: decimal, b: decimal, out: folded) {
+    if(a != a || b != b) { out.unknown(); return; }
+    result : decimal = 0;
+    if(which == 0x0) { result = sin(a); }
+    else if(which == 0x1) { result = cos(a); }
+    else if(which == 0x2) { result = tan(a); }
+    else if(which == 0x3) { result = sinh(a); }
+    else if(which == 0x4) { result = cosh(a); }
+    else if(which == 0x5) { result = tanh(a); }
+    else if(which == 0x6) { result = asin(a); }
+    else if(which == 0x7) { result = acos(a); }
+    else if(which == 0x8) { result = atan(a); }
+    else if(which == 0x9) { result = atan2(a, b); }
+    else if(which == 0xa) { result = exp(a); }
+    else if(which == 0xb) { result = log(a); }
+    else if(which == 0xc) { result = log10(a); }
+    else if(which == MATH_POW) { result = pow(a, b); }
+    else if(which == MATH_SQRT) { result = sqrt(a); }
+    else if(which == MATH_CEIL) { result = ceil(a); }
+    else if(which == MATH_FLOOR) { result = floor(a); }
+    else if(which == MATH_ABS) { result = abs(a); }
+    else if(which == 0x12) { result = ldexp(a, b); }
+    else if(which == 0x13) { result = fmod(a, b); }
+    else { out.unknown(); return; }
+    out.set_real(result);
+}

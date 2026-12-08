@@ -278,6 +278,25 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         }
     }
 
+    // ---- a loop whose every input is known is run while compiling and becomes what it leaves behind
+    // (passes/values/loop_fragments.sharp; part of compile-time-calls). After the copies: a copy
+    // made for known arguments is where such loops appear. One loop a call, until there is none.
+    if(evaluator != null) {
+        for(i : _int64 = 0; i < chosen.size(); i++) {
+            for(round : _int64 = 0; round < MAX_ROUNDS; round++) {
+                started : _int64 = now();
+                replaced : _int64 = evaluate_loops(kept.at(i), evaluator!!);
+                report.took("loop-fragments", started);
+                if(replaced == 0) { break; }
+                evaluator!!.stretches_worked_out = evaluator!!.stretches_worked_out + 1;
+                report.count("loop-fragments", replaced, 0);
+                show_trace(passes, chosen.at(i).ir!!, "loop-fragments");
+                run_local_passes(kept.at(i), passes, report);
+                changed.replace(i, 1);
+            }
+        }
+    }
+
     // ---- across functions: what each function can and cannot do (does it change anything, can it
     // raise, does it come back). A call nobody reads the result of, to a function that does
     // nothing else, is then removed by the removal passes: they run again where there is one.

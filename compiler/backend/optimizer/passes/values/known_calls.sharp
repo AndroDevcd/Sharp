@@ -28,4 +28,21 @@ interface known_calls {
      * stays as it is.
      */
     def result_of(call: ir_instruction, wholes: _int64[], reals: decimal[], decimals: _int8[], count: _int64, out: folded) : _int64;
+
+    /**
+     * A STRETCH of a function's code - a loop - run from instruction `start` with what is known
+     * of the function's slots there: holds[s] says what slot s is (VALUE_...), wholes[s] /
+     * reals[s] the number. `inside` has a 1 for every instruction of the stretch.
+     *
+     * Answers the index of the first instruction outside the stretch that the code then reaches,
+     * with wholes / reals / holds changed to what the slots hold THERE - or -1: not known,
+     * nothing may be used of the three arrays.
+     */
+    def stretch_result(code: ir_function, start: _int64, inside: _int8[], wholes: _int64[], reals: decimal[], holds: _int8[]) : _int64;
 }
+
+/** what is known of a slot (stretch_result): the numbers of SLOT_INT, SLOT_DEC and SLOT_REF, and 0 for nothing */
+const VALUE_UNKNOWN : _int64 = 0;
+const VALUE_WHOLE   : _int64 = 1;
+const VALUE_DECIMAL : _int64 = 2;
+const VALUE_OBJECT  : _int64 = 3;   // a reference: only null can be said here (the number 0)

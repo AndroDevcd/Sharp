@@ -1,6 +1,6 @@
 mod suite.language.compile_time_calls;
 
-import ( std.testing )
+import ( std.testing, std.math )
 
 /**
  * With -O a call whose arguments are all known numbers is run while compiling
@@ -235,6 +235,72 @@ def tally(numbers: _int64[], step: _int64, from: _int64) : _int64 {
     return counted;
 }
 
+// ---- a loop inside a function that cannot be run as a whole: the loop alone is
+def after_a_loop(rounds: _int64, extra: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 1; i <= rounds; i++) {
+        if(i % 3 == 0) { total += i * i % 7; } else { total -= greatest(i, 12); }
+    }
+    from_outside.calls = from_outside.calls + 1;
+    return total + extra;
+}
+
+def after_a_known_loop(extra: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 1; i <= 1000; i++) {
+        if(i % 3 == 0) { total += i * i % 7; } else { total -= greatest(i, 12); }
+    }
+    from_outside.calls = from_outside.calls + 1;
+    return total + extra;
+}
+
+def counter_after_the_loop(extra: _int64) : _int64 {
+    i : _int64 = 0;
+    found : _int64 = 0;
+    while(i < 500) {
+        if(i * i > 2000) { found = i; break; }
+        i += 3;
+    }
+    from_outside.calls = from_outside.calls + 1;
+    return i * 1000 + found + extra;
+}
+
+def loops_in_loops(extra: _int64) : _int64 {
+    total : _int64 = 0;
+    for(a : _int64 = 0; a < 20; a++) {
+        for(b : _int64 = 0; b < 20; b++) {
+            if((a + b) % 2 == 0) { total += a * b; }
+        }
+    }
+    from_outside.calls = from_outside.calls + 1;
+    return total + extra;
+}
+
+def decimals_in_a_loop(extra: decimal) : decimal {
+    total : decimal = 0;
+    for(i : _int64 = 0; i < 50; i++) { total += sin(i * 0.1) * cos(i * 0.05) + sqrt(i + 1.0); }
+    from_outside.calls = from_outside.calls + 1;
+    return total + extra;
+}
+
+def decimals_by_hand(rounds: _int64, extra: decimal) : decimal {
+    total : decimal = 0;
+    for(i : _int64 = 0; i < rounds; i++) { total += sin(i * 0.1) * cos(i * 0.05) + sqrt(i + 1.0); }
+    return total + extra;
+}
+
+def a_loop_that_raises(extra: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 3; i >= 0; i--) { total += 60 / i; }
+    return total + extra;
+}
+
+def wave(steps: _int64) : decimal {
+    total : decimal = 0;
+    for(i : _int64 = 0; i < steps; i++) { total += sin(i * 0.1) * cos(i * 0.05) + sqrt(i + 1.0); }
+    return total;
+}
+
 tests "suite.language.compile_time_calls" {
     tests "whole_numbers" {
         test "a loop" { expect(greatest(12, 18)).should_be(greatest(unknown(12), unknown(18))); }
@@ -300,6 +366,49 @@ tests "suite.language.compile_time_calls" {
         test "a step of one" {
             numbers := new _int64[] { 3, 6, 9, 12 };
             expect(tally(numbers, 1, 0)).should_be(tally(numbers, unknown(1), unknown(0)));
+        }
+    }
+
+    tests "loops" {
+        test "a loop of a function that also changes something" {
+            from_outside.calls = 0;
+            expect(after_a_known_loop(unknown(5))).should_be(after_a_loop(unknown(1000), unknown(5)));
+            expect(from_outside.calls).should_be(2);
+        }
+        test "the counter after the loop, and a break" {
+            expect(counter_after_the_loop(unknown(0))).should_be(45045);
+        }
+        test "loops inside a loop" {
+            total : _int64 = 0;
+            for(a : _int64 = 0; a < unknown(20); a++) {
+                for(b : _int64 = 0; b < unknown(20); b++) {
+                    if((a + b) % 2 == 0) { total += a * b; }
+                }
+            }
+            expect(loops_in_loops(unknown(7))).should_be(total + 7);
+        }
+        test "decimals and math functions in a loop" {
+            expect(decimals_in_a_loop(unknown_decimal(0.5))).should_be(decimals_by_hand(unknown(50), unknown_decimal(0.5)));
+        }
+        test "a loop that raises still raises" {
+            expect_throws<invalid_operation_exception>() { a_loop_that_raises(unknown(1)); };
+        }
+    }
+
+    tests "math_functions" {
+        test "sin" { expect(sin(0.5)).should_be(sin(unknown_decimal(0.5))); }
+        test "cos" { expect(cos(2.25)).should_be(cos(unknown_decimal(2.25))); }
+        test "tan" { expect(tan(1.0)).should_be(tan(unknown_decimal(1.0))); }
+        test "sqrt" { expect(sqrt(2.0)).should_be(sqrt(unknown_decimal(2.0))); }
+        test "pow" { expect(pow(2.0, 0.5)).should_be(pow(unknown_decimal(2.0), unknown_decimal(0.5))); }
+        test "exp and log" { expect(log(exp(3.0) + 1.0)).should_be(log(exp(unknown_decimal(3.0)) + 1.0)); }
+        test "atan2" { expect(atan2(1.0, -2.0)).should_be(atan2(unknown_decimal(1.0), unknown_decimal(-2.0))); }
+        test "floor and ceil" { expect(floor(-2.5) + ceil(-2.5)).should_be(floor(unknown_decimal(-2.5)) + ceil(unknown_decimal(-2.5))); }
+        test "written together" { expect(sin(0.5) * 2.0 + pow(2.0, 10.0)).should_be(sin(unknown_decimal(0.5)) * 2.0 + pow(unknown_decimal(2.0), 10.0)); }
+        test "a function of them, called with a known number" { expect(wave(50)).should_be(wave(unknown(50))); }
+        test "the root of a negative number is still not a number" {
+            root : decimal = sqrt(-1.0);
+            expect(root != root);
         }
     }
 

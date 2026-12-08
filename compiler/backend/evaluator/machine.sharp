@@ -37,9 +37,12 @@ import (
  * to reach an object that existed before: it is handed numbers only, and it
  * cannot read a static.
  *
+ *      math                                                        a function of std.math (`sin`, `sqrt`, `pow` ...):
+ *                                                                  the VM's own, asked now (math_folding.sharp)
+ *
  * EVERYTHING ELSE GIVES UP - a static, a fiber local, native code, an `asm`
  * instruction, a function value, a virtual call, a lock, a throw, text, a
- * cast, a math function of the C library - and so does an instruction above
+ * cast - and so does an instruction above
  * where the VM would raise (a division by zero, a null object, a position
  * outside an array, a negative length) or that cannot be worked out exactly
  * (a shift by more than 63, a decimal that is not a number). Giving up means
@@ -60,6 +63,7 @@ import (
 const GIVEN_UP              : _int64 = 0;
 const ENDED_WITH_A_VALUE    : _int64 = 1;   // in result_whole / result_real, of the kind result_holds says
 const ENDED_WITHOUT_A_VALUE : _int64 = 2;   // a plain `return`
+const ENDED_OUTSIDE         : _int64 = 3;   // a stretch of code was run, and left: at the instruction `left_at`
 
 /** what a cell holds */
 const HOLDS_NOTHING : _int64 = 0;
@@ -74,6 +78,8 @@ class evaluation_machine {
     result_whole : _int64 = 0;
     result_real : decimal = 0;
     result_holds : _int64 = HOLDS_NOTHING;
+    left_at : _int64 = 0;           // ENDED_OUTSIDE: the first instruction outside the stretch
+    everywhere : _int8[];           // (`inside` for a whole function: no stretch)
     value : folded;
     // where the labels of the functions met in this evaluation are; forgotten when it is over,
     // since the passes change the code between two evaluations
@@ -84,6 +90,7 @@ class evaluation_machine {
     evaluation_machine(layout: program_layout) {
         self->layout = layout;
         value = new folded();
+        everywhere = new _int8[0];
         heap = new machine_heap();
         places = new list<number_list>();
         place_of_function = new _int64[0];
@@ -141,11 +148,42 @@ class evaluation_machine {
             reals[a] = in_reals[a];
             holds[a] = in_holds[a];
         }
-        label_places := places_of(called, code);
+        return execute(code, places_of(called, code), wholes, reals, holds, 0, everywhere, depth);
+    }
+
+    /** the index of every label of `code`, worked out now (for code that is no function of its own: a stretch) */
+    def label_places_of(code: ir_function) : number_list {
+        found := new number_list();
+        for(i : _int64 = 0; i < code.label_count; i++) { found.add(0 - 1); }
+        total : _int64 = code.instructions.size();
+        for(i : _int64 = 0; i < total; i++) {
+            made := code.instructions.at(i);
+            if(made.kind == IR_LABEL) { found.replace(made.number, i); }
+        }
+        return found;
+    }
+
+    /**
+     * Run `code` from instruction `start`, in the frame given (a cell for each slot: holds[s] says
+     * which of wholes[s] / reals[s] it is; the frame is changed as the code runs).
+     *
+     * `inside` empty: a whole function - until it returns (ENDED_WITH_A_VALUE, ENDED_WITHOUT_A_VALUE).
+     * `inside` with a 1 for every instruction of a STRETCH of the code: until the first
+     * instruction that is not of the stretch is reached - ENDED_OUTSIDE, and `left_at` says
+     * which. A `return` inside a stretch gives up (the stretch is a loop: it is left, not the
+     * function).
+     */
+    def execute(code: ir_function, label_places: number_list, wholes: _int64[], reals: decimal[], holds: _int8[], start: _int64,
+                inside: _int8[], depth: _int64) : _int64 {
         instructions := code.instructions;
         total : _int64 = instructions.size();
-        at : _int64 = 0;
+        bounded : _int64 = sizeof(inside) > 0;
+        at : _int64 = start;
         while(at < total) {
+            if(bounded == 1 && inside[at] == 0) {
+                left_at = at;
+                return ENDED_OUTSIDE;
+            }
             steps_left--;
             if(steps_left < 0) { return GIVEN_UP; }
             made := instructions.at(at);
@@ -208,6 +246,7 @@ class evaluation_machine {
                 continue;
             }
             if(kind == IR_RETURN_VALUE) {
+                if(bounded == 1) { return GIVEN_UP; }
                 result_holds = holds[made.first];
                 if(result_holds == HOLDS_NOTHING) { return GIVEN_UP; }
                 result_real = reals[made.first];
@@ -215,7 +254,10 @@ class evaluation_machine {
                 else { result_whole = wholes[made.first]; }
                 return ENDED_WITH_A_VALUE;
             }
-            if(kind == IR_RETURN) { return ENDED_WITHOUT_A_VALUE; }
+            if(kind == IR_RETURN) {
+                if(bounded == 1) { return GIVEN_UP; }
+                return ENDED_WITHOUT_A_VALUE;
+            }
             if(kind == IR_CALL) {
                 if(made.number != CALL_HOW_DIRECT || made.declaration == null || made.arguments == null) { return GIVEN_UP; }
                 address : _int64 = made.declaration!!.address;
@@ -336,6 +378,20 @@ class evaluation_machine {
             if(kind == IR_DECIMAL_BINARY) {
                 if(holds[made.first] != HOLDS_DECIMAL || holds[made.second] != HOLDS_DECIMAL) { return GIVEN_UP; }
                 fold_decimal_operation(made.number, reals[made.first], reals[made.second], value);
+                if(value.known == 0) { return GIVEN_UP; }
+                reals[made.target] = value.real;
+                holds[made.target] = HOLDS_DECIMAL;
+                continue;
+            }
+            if(kind == IR_MATH) {
+                // a function of std.math: what the VM the compiler runs on gives (math_folding.sharp)
+                if(holds[made.first] != HOLDS_DECIMAL) { return GIVEN_UP; }
+                other : decimal = 0;
+                if(made.second >= 0) {
+                    if(holds[made.second] != HOLDS_DECIMAL) { return GIVEN_UP; }
+                    other = reals[made.second];
+                }
+                fold_math(made.number, reals[made.first], other, value);
                 if(value.known == 0) { return GIVEN_UP; }
                 reals[made.target] = value.real;
                 holds[made.target] = HOLDS_DECIMAL;

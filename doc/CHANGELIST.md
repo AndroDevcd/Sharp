@@ -180,6 +180,16 @@ not know the language: what can be done now, or what behaves differently.
           branches never taken are gone, in every round of its loops. A copy is only kept when
           it came out clearly smaller than the function; at most 4 copies of one function. A
           stack trace through a copy names it `scan$$known_1_2`. (The same switch leaves it out.)
+        * ... and a LOOP whose every input is known where it starts is run while compiling, inside
+          a function that cannot be run as a whole (it prints, or takes something only known
+          when the program runs): the loop becomes what it left in its variables. Any loop the
+          evaluator can run within its limits - branches, calls, loops inside it.
+        * ... and a function of `std.math` of known numbers is worked out while compiling:
+          `sin(0.5)` is the number in the program, and a function that calls `sin`, `sqrt`,
+          `pow` ... can be run while compiling like any other. The number is the one the
+          compiling system's math library gives: `sqrt`, `floor`, `ceil` and `abs` are the same
+          everywhere; the others can differ in the last digit of sixteen from what another
+          system would work out when the program runs there.
     # Standard library
         * `regex` reads all of Perl's patterns now: what a group took once more (`(\\w+) \\1`),
           looking ahead and behind (`(?=x)`, `(?!x)`, `(?<=x)`, `(?<!x)`), groups with names
