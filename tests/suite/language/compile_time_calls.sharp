@@ -1,0 +1,273 @@
+mod suite.language.compile_time_calls;
+
+import ( std.testing )
+
+/**
+ * With -O a call whose arguments are all known numbers is run while compiling
+ * and becomes its result (compiler/backend/evaluator). Whatever the compiler
+ * works out must be what the program itself works out: here every function is
+ * called once with written numbers - which the compiler may run - and once
+ * with the same numbers handed over through a static, which it cannot know,
+ * and the two must agree.
+ *
+ * The second half is what must NOT be worked out: a function that changes
+ * something, raises, or never ends still does exactly that, when it runs.
+ */
+
+class from_outside {
+    static zero : _int64 = 0;
+    static calls : _int64 = 0;
+}
+
+/** the same number, by a way the compiler cannot follow */
+def unknown(n: _int64) : _int64 { return n + from_outside.zero; }
+def unknown_decimal(n: decimal) : decimal { return n + from_outside.zero; }
+
+// ---- whole numbers: loops, branches, calls, recursion
+def greatest(a: _int64, b: _int64) : _int64 {
+    while(b != 0) {
+        t : _int64 = a % b;
+        a = b;
+        b = t;
+    }
+    return a;
+}
+
+def factorial(n: _int64) : _int64 {
+    if(n < 2) { return 1; }
+    return n * factorial(n - 1);
+}
+
+def fib(n: _int64) : _int64 {
+    if(n < 2) { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+
+def steps_to_one(n: _int64) : _int64 {
+    steps : _int64 = 0;
+    while(n != 1) {
+        if(n % 2 == 0) { n = n / 2; } else { n = 3 * n + 1; }
+        steps++;
+    }
+    return steps;
+}
+
+def days_in(month: _int64, year: _int64) : _int64 {
+    when(month) {
+        2 -> {
+            if(year % 400 == 0 || (year % 4 == 0 && year % 100 != 0)) { return 29; }
+            return 28;
+        }
+        4, 6, 9, 11 -> { return 30; }
+        else -> { return 31; }
+    }
+    return 0;
+}
+
+def power_mod(of: _int64, to: _int64, by: _int64) : _int64 {
+    result : _int64 = 1;
+    of = of % by;
+    while(to > 0) {
+        if((to & 1) == 1) { result = result * of % by; }
+        of = of * of % by;
+        to = to >> 1;
+    }
+    return result;
+}
+
+def wraps_round(n: _int64) : _int64 {
+    big : _int64 = 9223372036854775807;
+    return big + n;
+}
+
+def as_a_byte(n: _int64) : _int8 {
+    cut : _int8 = n;
+    return cut + 100;
+}
+
+def sum_to(n: _int64) : _int64 {
+    if(n == 0) { return 0; }
+    return n + sum_to(n - 1);
+}
+
+// ---- decimals
+def mean_of_squares(n: _int64) : decimal {
+    total : decimal = 0;
+    for(i : _int64 = 1; i <= n; i++) { total += i * i; }
+    return total / n;
+}
+
+def scaled(x: decimal, by: decimal) : decimal { return x * by + 0.5; }
+def whole_part(x: decimal) : _int64 { return x as _int64; }
+
+// ---- objects and arrays the function makes for itself
+class node {
+    value : _int64 = 0;
+    next : node?;
+
+    node(value: _int64, next: node?) {
+        self->value = value;
+        self->next = next;
+    }
+}
+
+def through_nodes(n: _int64) : _int64 {
+    first : node? = null;
+    for(i : _int64 = 1; i <= n; i++) { first = new node(i * 3, first); }
+    total : _int64 = 0;
+    at : node? = first;
+    while(at != null) {
+        total += at!!.value;
+        at = at!!.next;
+    }
+    return total;
+}
+
+class account {
+    balance : _int64 = 0;
+    moves : _int64 = 0;
+
+    def put(amount: _int64) { balance += amount; moves++; }
+    def take(amount: _int64) { balance -= amount; moves++; }
+}
+
+def through_an_account(start: _int64) : _int64 {
+    held := new account();
+    held.put(start);
+    for(i : _int64 = 0; i < 10; i++) {
+        if(i % 3 == 0) { held.take(i); } else { held.put(i * 2); }
+    }
+    return held.balance * 100 + held.moves;
+}
+
+def through_an_array(n: _int64) : _int64 {
+    numbers := new _int64[n];
+    for(i : _int64 = 0; i < n; i++) { numbers[i] = i * i; }
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < sizeof(numbers); i++) { total += numbers[i]; }
+    return total;
+}
+
+def through_bytes(n: _int64) : _int64 {
+    bytes := new _int8[4];
+    for(i : _int64 = 0; i < 4; i++) { bytes[i] = n + i * 100; }
+    return bytes[0] + bytes[1] * 3 + bytes[2] * 5 + bytes[3] * 7;
+}
+
+def primes_below(n: _int64) : _int64 {
+    crossed := new _int8[n + 1];
+    found : _int64 = 0;
+    for(i : _int64 = 2; i < n; i++) {
+        if(crossed[i] == 0) {
+            found++;
+            for(j : _int64 = i * i; j < n; j += i) { crossed[j] = 1; }
+        }
+    }
+    return found;
+}
+
+def through_decimals(n: _int64) : decimal {
+    values := new decimal[n];
+    for(i : _int64 = 0; i < n; i++) { values[i] = i * 0.25; }
+    total : decimal = 0;
+    for(i : _int64 = 0; i < n; i++) { total += values[i]; }
+    return total;
+}
+
+// ---- what must be left to the program
+def counted(n: _int64) : _int64 {
+    from_outside.calls = from_outside.calls + 1;
+    return n * 2;
+}
+
+def divides(a: _int64, b: _int64) : _int64 { return a / b; }
+
+def reads_past(n: _int64) : _int64 {
+    numbers := new _int64[3];
+    return numbers[n];
+}
+
+def reads_null(n: _int64) : _int64 {
+    none : node? = null;
+    if(n > 0) { return none!!.value; }
+    return 0;
+}
+
+def never_ends(n: _int64) : _int64 {
+    while(n > 0) { n = n + 0; }
+    return 1;
+}
+
+tests "suite.language.compile_time_calls" {
+    tests "whole_numbers" {
+        test "a loop" { expect(greatest(12, 18)).should_be(greatest(unknown(12), unknown(18))); }
+        test "a loop gives 6" { expect(greatest(12, 18)).should_be(6); }
+        test "a function that calls itself" { expect(factorial(10)).should_be(factorial(unknown(10))); }
+        test "factorial(10)" { expect(factorial(10)).should_be(3628800); }
+        test "a small fib" { expect(fib(12)).should_be(fib(unknown(12))); }
+        test "a fib too long to work out stays right" { expect(fib(27)).should_be(196418); }
+        test "branches" { expect(steps_to_one(27)).should_be(steps_to_one(unknown(27))); }
+        test "steps_to_one(27)" { expect(steps_to_one(27)).should_be(111); }
+        test "a when: february of a leap year" { expect(days_in(2, 2024)).should_be(days_in(unknown(2), unknown(2024))); }
+        test "a when: february" { expect(days_in(2, 2023)).should_be(28); }
+        test "a when: april" { expect(days_in(4, 2023)).should_be(days_in(unknown(4), unknown(2023))); }
+        test "a when: december" { expect(days_in(12, 2023)).should_be(31); }
+        test "bits" { expect(power_mod(7, 123456, 1000003)).should_be(power_mod(unknown(7), unknown(123456), unknown(1000003))); }
+        test "the largest number plus one wraps round" { expect(wraps_round(1)).should_be(wraps_round(unknown(1))); }
+        test "a number cut to a byte" { expect(as_a_byte(200)).should_be(as_a_byte(unknown(200))); }
+        test "a number cut to a byte, negative" { expect(as_a_byte(-300)).should_be(as_a_byte(unknown(-300))); }
+        test "calls deeper than the compiler follows" { expect(sum_to(1000)).should_be(500500); }
+        test "negative numbers" { expect(greatest(-12, 18)).should_be(greatest(unknown(-12), unknown(18))); }
+    }
+
+    tests "decimals" {
+        test "a mean" { expect(mean_of_squares(4)).should_be(mean_of_squares(unknown(4))); }
+        test "a mean is 7.5" { expect(mean_of_squares(4)).should_be(7.5); }
+        test "decimal arguments" { expect(scaled(1.5, 4)).should_be(scaled(unknown_decimal(1.5), unknown_decimal(4))); }
+        test "a decimal cut to a whole number" { expect(whole_part(-7.9)).should_be(whole_part(unknown_decimal(-7.9))); }
+    }
+
+    tests "objects_of_its_own" {
+        test "a chain of objects" { expect(through_nodes(20)).should_be(through_nodes(unknown(20))); }
+        test "a chain of objects gives 630" { expect(through_nodes(20)).should_be(630); }
+        test "no objects at all" { expect(through_nodes(0)).should_be(0); }
+        test "an object changed many times" { expect(through_an_account(50)).should_be(through_an_account(unknown(50))); }
+        test "the second evaluation starts afresh" { expect(through_an_account(50)).should_be(through_an_account(50)); }
+        test "an array" { expect(through_an_array(10)).should_be(through_an_array(unknown(10))); }
+        test "an array gives 285" { expect(through_an_array(10)).should_be(285); }
+        test "an empty array" { expect(through_an_array(0)).should_be(0); }
+        test "bytes are cut when they are stored" { expect(through_bytes(50)).should_be(through_bytes(unknown(50))); }
+        test "a sieve" { expect(primes_below(1000)).should_be(primes_below(unknown(1000))); }
+        test "a sieve finds 168" { expect(primes_below(1000)).should_be(168); }
+        test "an array of decimals" { expect(through_decimals(9)).should_be(through_decimals(unknown(9))); }
+    }
+
+    tests "left_to_the_program" {
+        test "a function that changes something runs every time" {
+            from_outside.calls = 0;
+            a := counted(1);
+            b := counted(1);
+            c := counted(1);
+            expect(a + b + c).should_be(6);
+            expect(from_outside.calls).should_be(3);
+        }
+        test "a division by zero still raises" {
+            expect_throws<invalid_operation_exception>() { divides(5, 0); };
+        }
+        test "a division that is fine" { expect(divides(7, 2)).should_be(3); }
+        test "a position outside an array still raises" {
+            expect_throws<out_of_bounds_exception>() { reads_past(3); };
+        }
+        test "a position inside it" { expect(reads_past(2)).should_be(0); }
+        test "a null object still raises" {
+            expect_throws<nullptr_exception>() { reads_null(1); };
+        }
+        test "... and does not when it is not reached" { expect(reads_null(0)).should_be(0); }
+        test "a function that never ends does not stop the compiler" {
+            // (never called: the number that would start it comes from outside, and is 0)
+            total : _int64 = 0;
+            if(unknown(0) == 1) { total = never_ends(1); }
+            expect(total).should_be(0);
+        }
+    }
+}

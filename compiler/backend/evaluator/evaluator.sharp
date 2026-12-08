@@ -1,0 +1,173 @@
+mod backend.evaluator;
+
+import (
+    std.io,
+    platform.kernel,
+    backend.finalizer.ir,
+    backend.finalizer.layout,
+    backend.optimizer.passes.values
+)
+
+/**
+ * THE EVALUATOR: a function run while compiling, when what it is called with is known
+ * (this is the front door of backend/evaluator; the optimization is `compile-time-calls`)
+ *
+ *      def greatest(a: _int64, b: _int64) : _int64 { while(b != 0) { t := a % b; a = b; b = t; } return a; }
+ *      ...
+ *      columns := greatest(12, 18);                ->      columns := 6;
+ *
+ * A call whose arguments are all known numbers, of a function whose result
+ * depends on nothing else, gives the same number every time it runs. So it is
+ * run once, here, on the function's own intermediate code (the IR the rest of
+ * the optimizer works on), and the call becomes its result. Other languages
+ * have this for functions marked for it (C++ `constexpr`, Rust `const fn`) or
+ * for any function that happens to qualify (D); here it is any function.
+ *
+ * The function may do a great deal on the way: loops, calls of other
+ * functions and of itself, objects and arrays it makes, fills and reads
+ * (objects.sharp). What it must give in the end is a number.
+ *
+ * WHAT MAKES IT SAFE is not a list of functions that are allowed but what the
+ * machine can do at all (machine.sharp): it works on the cells of frames and
+ * objects of its own and on nothing else. The moment a function does anything
+ * the machine does not know - reads a static, calls native code, an `asm`
+ * instruction, a throw - or anything the VM would refuse - a division by
+ * zero, a null object - or takes too long, the evaluation is GIVEN UP and the
+ * call stays exactly as it was written. Giving up is never an error and
+ * changes nothing: the program then does at run time what it always did,
+ * exceptions in their places included.
+ *
+ * THE LIMITS (nothing here can hang the compiler, or fill its memory):
+ *
+ *      STEPS_FOR_ONE_CALL      instructions one evaluation may run, calls inside it included
+ *      STEPS_FOR_ONE_BUILD     ... and all evaluations of one build together
+ *      DEEPEST_CALL            how deep the calls inside one evaluation may go
+ *      MOST_OBJECTS, MOST_CELLS    the objects one evaluation may make (objects.sharp)
+ *
+ * Steps are counted, never time: the same source gives the same program on a
+ * fast machine and a slow one.
+ *
+ * The same question is asked again and again (the local passes run in rounds;
+ * a function is copied into several callers): every answer about whole
+ * numbers is kept, the "not known" ones too, under the function and its
+ * arguments. (A call with a decimal among its arguments is run each time: a
+ * decimal has no text that is certain to tell two of them apart.)
+ *
+ * The files of this package (module `backend.evaluator`):
+ *
+ *      evaluator.sharp     this front door: `call_evaluator`, the limits, the answers kept, what -Oreport says
+ *      machine.sharp       the machine: one function's IR run in a frame of its own
+ *      objects.sharp       the machine's heap: the objects and arrays a function makes while it runs here
+ *
+ * Who calls it: constant propagation (optimizer/passes/values), through the
+ * interface `known_calls`, wherever it meets a call with every argument known.
+ */
+
+/** instructions one evaluation may run, the calls inside it included */
+const STEPS_FOR_ONE_CALL : _int64 = 100000;
+/** ... and all the evaluations of one build together */
+const STEPS_FOR_ONE_BUILD : _int64 = 50000000;
+/** how deep the calls inside one evaluation may go */
+const DEEPEST_CALL : _int64 = 200;
+
+/** an answer that is kept: the number, or that there is none */
+class kept_answer {
+    known : _int64 = 0;
+    is_decimal : _int64 = 0;
+    whole : _int64 = 0;
+    real : decimal = 0;
+}
+
+class call_evaluator : known_calls {
+    layout : program_layout;
+    machine : evaluation_machine;
+    answers : hash_map<string, kept_answer>;
+    steps_left : _int64 = STEPS_FOR_ONE_BUILD;
+
+    // ---- for -Oreport
+    asked : _int64 = 0;             // calls with every argument known
+    worked_out : _int64 = 0;        // ... that became their result
+    functions_worked_out : _int64 = 0;      // how many different functions those were calls of
+    was_worked_out : _int8[];       // per function address: 1 once a call of it became its result
+    given_up : _int64 = 0;          // evaluations that were given up (a function the machine cannot run, or the limits)
+    evaluations : _int64 = 0;       // functions actually run (the rest were answered from what was kept)
+    steps : _int64 = 0;             // instructions run
+    nanoseconds : _int64 = 0;
+
+    call_evaluator(layout: program_layout) {
+        self->layout = layout;
+        machine = new evaluation_machine(layout);
+        answers = new hash_map<string, kept_answer>();
+        was_worked_out = new _int8[layout.functions.size() + 1];
+    }
+
+    override def result_of(call: ir_instruction, wholes: _int64[], reals: decimal[], decimals: _int8[], count: _int64, out: folded) : _int64 {
+        if(call.kind != IR_CALL || call.number != CALL_HOW_DIRECT || call.declaration == null) { return 0; }
+        address : _int64 = call.declaration!!.address;
+        if(address < 0 || address >= layout.functions.size()) { return 0; }
+        asked++;
+        started : _int64 = vm.time_in_nanoseconds().value;
+        only_wholes : _int64 = 1;
+        name := new string_builder("");
+        name.append("" + address);
+        for(i : _int64 = 0; i < count; i++) {
+            if(decimals[i] == 1) { only_wholes = 0; }
+            name.append(" " + wholes[i]);
+        }
+        answer : kept_answer? = null;
+        key : string = name.build();
+        if(only_wholes == 1) { answer = answers.at(key); }
+        if(answer == null) {
+            answer = evaluate(layout.functions.at(address), wholes, reals, decimals, count);
+            if(only_wholes == 1) { answers.put(key, answer!!); }
+        }
+        nanoseconds = nanoseconds + (vm.time_in_nanoseconds().value - started);
+        if(answer!!.known == 0) { return 0; }
+        if(answer!!.is_decimal == 1) { out.set_real(answer!!.real); } else { out.set_whole(answer!!.whole); }
+        if(out.known == 1) {
+            worked_out++;
+            if(address < sizeof(was_worked_out) && was_worked_out[address] == 0) {
+                was_worked_out[address] = 1;
+                functions_worked_out++;
+            }
+        }
+        return out.known;
+    }
+
+    /** run the function on these numbers, within the limits: what it gave, or that it was given up */
+    def evaluate(called: function_layout, wholes: _int64[], reals: decimal[], decimals: _int8[], count: _int64) : kept_answer {
+        answer := new kept_answer();
+        allowed : _int64 = STEPS_FOR_ONE_CALL;
+        if(steps_left < allowed) { allowed = steps_left; }
+        if(allowed <= 0) { return answer; }
+        holds := new _int8[count + 1];
+        for(i : _int64 = 0; i < count; i++) {
+            if(decimals[i] == 1) { holds[i] = HOLDS_DECIMAL; } else { holds[i] = HOLDS_WHOLE; }
+        }
+        evaluations++;
+        machine.start(allowed);
+        ended : _int64 = machine.run(called, wholes, reals, holds, count, 0);
+        used : _int64 = allowed - machine.steps_left;
+        if(machine.steps_left < 0) { used = allowed; }
+        steps = steps + used;
+        steps_left = steps_left - used;
+        if(ended == ENDED_WITH_A_VALUE && machine.result_holds == HOLDS_WHOLE) {
+            answer.known = 1;
+            answer.whole = machine.result_whole;
+        } else if(ended == ENDED_WITH_A_VALUE && machine.result_holds == HOLDS_DECIMAL) {
+            answer.known = 1;
+            answer.is_decimal = 1;
+            answer.real = machine.result_real;
+        }
+        if(answer.known == 0) { given_up++; }
+        machine.finish();
+        return answer;
+    }
+
+    /** one line for -Oreport */
+    def report_text() : string {
+        return "" + worked_out + " calls became their result while compiling (of " + asked + " with every argument known), calls of "
+               + functions_worked_out + " different function(s); " + evaluations + " evaluation(s) ran " + steps + " step(s), "
+               + given_up + " were given up";
+    }
+}

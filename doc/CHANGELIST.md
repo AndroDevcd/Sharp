@@ -167,6 +167,14 @@ not know the language: what can be done now, or what behaves differently.
           is written with 64-bit numbers - is one instruction, and a number between 2^31 and
           2^32 is made in 3 instructions where it took 7. A hand-written SHA-256 runs twice as
           fast, a loop of `% 2` and `/ 2` 2.3 times.
+        * With `-O`, a call whose arguments are all known numbers is run while compiling and
+          becomes its result: `greatest(12, 18)` is `6` in the program, `factorial(10)` is
+          `3628800`. Any function qualifies whose result depends on its arguments alone - with
+          loops, calls of other functions and of itself, and objects and arrays it makes for
+          itself on the way - and that gives a whole number or a decimal. A function that reads
+          or changes anything else, raises, or takes more than 100,000 steps is simply called
+          as before. `-Oreport` says how many calls were worked out; `-ncompile-time-calls`
+          leaves it out.
     # Standard library
         * `regex` reads all of Perl's patterns now: what a group took once more (`(\\w+) \\1`),
           looking ahead and behind (`(?=x)`, `(?!x)`, `(?<=x)`, `(?<!x)`), groups with names

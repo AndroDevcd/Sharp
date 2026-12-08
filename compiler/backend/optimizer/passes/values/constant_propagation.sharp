@@ -128,7 +128,7 @@ class constant_tables {
 }
 
 /** run the pass on a function; the number of instructions it changed or removed (`immediates`: 0 when -nimmediates) */
-def propagate_constants(analyses: function_analyses, immediates: _int64) : _int64 {
+def propagate_constants(analyses: function_analyses, immediates: _int64, calls: known_calls?) : _int64 {
     code := analyses.code;
     slots : _int64 = code.slot_count();
     index := new _int64[slots + 1];
@@ -202,6 +202,8 @@ def propagate_constants(analyses: function_analyses, immediates: _int64) : _int6
         for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
             made := code.instructions.at(i);
             outcome : _int64 = rewrite(code, facts, made, i, state, value, immediates);
+            // a call with every argument known: whoever knows what it gives is asked (known_calls.sharp)
+            if(outcome == 0 && calls != null && made.kind == IR_CALL) { outcome = call_becomes_its_result(code, made, state, value, calls!!); }
             if(outcome == 2) { removed.add(i); }
             if(outcome > 0) { changes++; }
             // a jump into a test whose answer is known here goes past it (branch_threading.sharp)
@@ -376,6 +378,40 @@ def rewrite(code: ir_function, facts: label_facts, made: ir_instruction, index: 
         if(kind == IR_INT_BINARY && immediates == 1) { return use_immediate(made, state); }
     }
     return 0;
+}
+
+/**
+ * A call of a function by name whose arguments are all known numbers, and whose result is a
+ * number someone reads: when `calls` knows what it gives, the call becomes that number (1; else
+ * 0 and nothing is changed).
+ */
+def call_becomes_its_result(code: ir_function, made: ir_instruction, state: constant_state, value: folded, calls: known_calls) : _int64 {
+    if(made.number != CALL_HOW_DIRECT || made.declaration == null || made.arguments == null) { return 0; }
+    if(made.target < 0) { return 0; }
+    result_kind : _int64 = code.slot_kinds.at(made.target);
+    if(result_kind != SLOT_INT && result_kind != SLOT_DEC) { return 0; }
+    given : number_list = made.arguments!!;
+    wholes := new _int64[given.count + 1];
+    reals := new decimal[given.count + 1];
+    decimals := new _int8[given.count + 1];
+    for(a : _int64 = 0; a < given.count; a++) {
+        slot : _int64 = given.at(a);
+        if(!state.knows(slot)) { return 0; }
+        if(state.decimal_slot[state.index[slot]] == 1) {
+            reals[a] = state.real_of(slot);
+            decimals[a] = 1;
+        } else {
+            wholes[a] = state.whole_of(slot);
+        }
+    }
+    value.unknown();
+    if(calls.result_of(made, wholes, reals, decimals, given.count, value) == 0 || value.known == 0) { return 0; }
+    if(value.is_decimal == 1 && result_kind != SLOT_DEC) { return 0; }
+    if(value.is_decimal == 0 && result_kind != SLOT_INT) { return 0; }
+    become_constant(made, value);
+    made.declaration = null;
+    made.arguments = null;
+    return 1;
 }
 
 /** the instruction becomes `target = the value` */

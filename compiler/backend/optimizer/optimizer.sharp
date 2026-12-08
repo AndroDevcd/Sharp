@@ -9,7 +9,8 @@ import (
     backend.optimizer.passes.removal,
     backend.optimizer.passes.control,
     backend.optimizer.passes.calls,
-    backend.optimizer.passes.registers
+    backend.optimizer.passes.registers,
+    backend.evaluator
 )
 
 /**
@@ -126,6 +127,13 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         report.count("math-instructions", roots, 0);
     }
     passes := new local_passes(settings);
+    // a call with every argument known is run while compiling (backend/evaluator): constant
+    // propagation asks, in every round of the local passes from here on
+    evaluator : call_evaluator? = null;
+    if(settings.runs("compile-time-calls")) {
+        evaluator = new call_evaluator(layout);
+        passes.calls = evaluator;
+    }
     changed := new number_list();
     kept := new list<function_analyses>();       // per chosen function: its analyses, as the last pass left them
     for(i : _int64 = 0; i < chosen.size(); i++) {
@@ -472,6 +480,13 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     for(i : _int64 = 0; i < changed.count; i++) {
         if(changed.at(i) == 1) { report.changed++; }
     }
+    if(evaluator != null) {
+        tally := report.tally("compile-time-calls");
+        tally.changes = evaluator!!.worked_out;
+        tally.runs = evaluator!!.asked;
+        tally.nanoseconds = evaluator!!.nanoseconds;
+        report.compile_time_calls = evaluator!!.report_text();
+    }
     return report;
 }
 
@@ -503,6 +518,7 @@ class local_passes {
     numbers : _int64 = 0;           // copy propagation of numbers (-ncopy-propagation)
     references : _int64 = 0;        // ... and of references (-nobject-copies)
     immediates : _int64 = 0;        // -nimmediates
+    calls : known_calls?;           // who knows what a call with known arguments gives (-ncompile-time-calls: nobody)
     trace : string;                 // -Otrace: the function shown after each pass that changed it
 
     local_passes(settings: optimizer_settings) {
@@ -575,7 +591,7 @@ def run_local_pass(pass: _int64, analyses: function_analyses, passes: local_pass
     if(pass == PASS_COPIES) { return propagate_copies(analyses, passes.numbers, passes.references); }
     if(pass == PASS_CASTS) { return eliminate_known_casts(analyses); }
     if(pass == PASS_BOXES) { return eliminate_boxes(analyses, analyses.parameters); }
-    if(pass == PASS_CONSTANTS) { return propagate_constants(analyses, passes.immediates); }
+    if(pass == PASS_CONSTANTS) { return propagate_constants(analyses, passes.immediates, passes.calls); }
     if(pass == PASS_COALESCING) { return coalesce_copies(analyses); }
     if(pass == PASS_DEAD_STORES) { return remove_dead_stores(analyses); }
     if(pass == PASS_DEAD_CODE) { return remove_dead_code(analyses); }

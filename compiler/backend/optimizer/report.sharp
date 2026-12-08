@@ -49,6 +49,7 @@ class optimizer_report {
     with_asm : _int64 = 0;          // left alone: they have an asm block
     too_large : _int64 = 0;         // left alone: too large for the tables of the analyses
     pure_functions : string = "";   // what pure function detection found (passes/calls/pure_functions.sharp); "" when it did not run
+    compile_time_calls : string = "";   // what the evaluator did (backend/evaluator); "" when it did not run
 
     native_twins : _int64 = 0;      // functions ADDED: the twins of native returns (passes/calls/native_returns.sharp)
     rare_parts : _int64 = 0;        // functions ADDED: the rare parts of split functions (passes/calls/split_functions.sharp)
@@ -104,6 +105,7 @@ class optimizer_report {
         if(rare_parts > 0) { out.append("functions added     : " + rare_parts + " (the rare parts of split functions: function-splitting)\n"); }
         if(split_needs_locals > 0) { out.append("left whole          : " + split_needs_locals + " (the rare way needs a value that is not a parameter: function-splitting)\n"); }
         if(sizeof(pure_functions.data) > 0) { out.append("function facts      : " + pure_functions + "\n"); }
+        if(sizeof(compile_time_calls.data) > 0) { out.append("compile-time calls  : " + compile_time_calls + "\n"); }
         if(too_large > 0) { out.append("left as they are    : " + too_large + " (too large for the tables of the analyses)\n"); }
         out.append("IR instructions     : " + before + " -> " + after + "\n");
         if(words > 0) { out.append("VM words            : " + words + "\n"); }
