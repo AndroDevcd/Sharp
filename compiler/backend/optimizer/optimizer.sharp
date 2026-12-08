@@ -316,18 +316,24 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         report.field_arguments = "" + handed.sites + " object(s) are handed to a function as their fields, to " + handed.copies.size() + " cop(ies) of functions that take them";
     }
 
-    // ---- a call with every argument known that gives an object becomes "make that object"
-    // (known_objects.sharp; part of compile-time-calls)
+    // ---- a call with every argument known that gives an object becomes "make that object", and one
+    // that is handed a text its result (known_objects.sharp; part of compile-time-calls). In rounds:
+    // the value passes behind a round make more arguments plain (`"total " + count(...)` once the
+    // count is a number), and what one call gave is what the next is handed.
     if(evaluator != null) {
-        started : _int64 = now();
-        with_objects := make_known_objects(layout, chosen, kept, evaluator!!);
-        report.took("known-objects", started);
-        report.count("known-objects", evaluator!!.objects_worked_out, 0);
-        for(k : _int64 = 0; k < with_objects.count; k++) {
-            at : _int64 = with_objects.at(k);
-            show_trace(passes, chosen.at(at).ir!!, "known-objects");
-            run_local_passes(kept.at(at), passes, report);
-            changed.replace(at, 1);
+        for(round : _int64 = 0; round < MAX_ROUNDS; round++) {
+            started : _int64 = now();
+            before : _int64 = evaluator!!.objects_worked_out + evaluator!!.texts_worked_out + evaluator!!.text_facts;
+            with_objects := make_known_objects(layout, chosen, kept, evaluator!!);
+            report.took("known-objects", started);
+            report.count("known-objects", evaluator!!.objects_worked_out + evaluator!!.texts_worked_out + evaluator!!.text_facts - before, 0);
+            if(with_objects.count == 0) { break; }
+            for(k : _int64 = 0; k < with_objects.count; k++) {
+                at : _int64 = with_objects.at(k);
+                show_trace(passes, chosen.at(at).ir!!, "known-objects");
+                run_local_passes(kept.at(at), passes, report);
+                changed.replace(at, 1);
+            }
         }
     }
 

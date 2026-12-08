@@ -1,0 +1,243 @@
+mod suite.language.compile_time_text;
+
+import ( std.testing )
+
+/**
+ * With -O a call that is handed a text written right there is run while
+ * compiling, like one handed numbers (compiler/backend/evaluator, texts.sharp):
+ * `"id-" + 42` is the text "id-42" in the program, `"width".size()` the
+ * number 5. Whatever the compiler works out must be what the program itself
+ * works out: every function here is called once with written texts - which
+ * the compiler may run - and once with the same texts handed over by a way it
+ * cannot follow, and the two must agree.
+ *
+ * The second half is what must NOT be worked out, or not in a way that shows:
+ * a text that was written into before the call, a function that writes into
+ * the text it is handed, a function that hands back the very text it was
+ * given, one that raises.
+ */
+
+class text_from_outside {
+    static empty : string = "";
+    static zero : _int64 = 0;
+    static calls : _int64 = 0;
+}
+
+/** the same text and number, by a way the compiler cannot follow */
+def unknown_text(text: string) : string { return text + text_from_outside.empty; }
+def unknown_whole(n: _int64) : _int64 { return n + text_from_outside.zero; }
+
+class named_width {
+    name : string;
+    width : _int64 = 0;
+
+    named_width(name: string, width: _int64) {
+        self->name = name;
+        self->width = width;
+    }
+}
+
+def vowels_in(text: string) : _int64 {
+    count : _int64 = 0;
+    for(i : _int64 = 0; i < text.size(); i++) {
+        c := text.data[i];
+        if(c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u') { count++; }
+    }
+    return count;
+}
+
+def is_width(key: string) : _int64 {
+    if(key == "width") { return 1; }
+    return 0;
+}
+
+def numbered(prefix: string, n: _int64) : string { return prefix + n; }
+
+def around(a: string, b: string) : string { return a + b + a; }
+
+def initials(full: string) : string {
+    out : string = "";
+    take : _int64 = 1;
+    for(i : _int64 = 0; i < full.size(); i++) {
+        c := full.data[i];
+        if(c == ' ') { take = 1; }
+        else if(take == 1) {
+            out = out + full.substring(i, i + 1);
+            take = 0;
+        }
+    }
+    return out;
+}
+
+def quiet(text: string) : string { return text.to_lower(); }
+
+def has(text: string, part: string) : _int64 {
+    if(text.find(part)) { return 1; }
+    return 0;
+}
+
+def starts(text: string, part: string) : _int64 {
+    if(text.starts_with(part)) { return 1; }
+    return 0;
+}
+
+def ends(text: string, part: string) : _int64 {
+    if(text.ends_with(part)) { return 1; }
+    return 0;
+}
+
+def hashed(text: string) : _int64 { return text.hash_code(); }
+
+def third_character(text: string) : _int64 { return text.at(2).value; }
+
+def made_width(name: string) : named_width { return new named_width(name + "!", name.size() + 1); }
+
+def repeated(piece: string, times: _int64) : string {
+    out : string = "";
+    for(i : _int64 = 0; i < times; i++) { out = out + piece; }
+    return out;
+}
+
+// ---- what must not be worked out in a way that shows
+def first_character(text: _int8[]) : _int64 { return text[0]; }
+
+def stamped(text: _int8[]) : _int64 {
+    text[0] = 'X';
+    return text[0];
+}
+
+def itself(text: string) : string { return text; }
+
+def counted(text: string) : _int64 {
+    text_from_outside.calls++;
+    return text.size();
+}
+
+def cut_past_the_end(text: string) : string { return text.substring(2, 99); }
+
+tests "suite.language.compile_time_text" {
+    test "a number out of a text" {
+        expect(vowels_in("compile time evaluation")).should_be(vowels_in(unknown_text("compile time evaluation")));
+        expect(vowels_in("compile time evaluation")).should_be(11);
+        expect(vowels_in("")).should_be(0);
+        expect("width".size()).should_be(5);
+        expect(third_character("abcdef")).should_be(third_character(unknown_text("abcdef")));
+        expect(third_character("abcdef")).should_be('c');
+    }
+
+    test "texts compared" {
+        expect(is_width("width")).should_be(1);
+        expect(is_width("height")).should_be(0);
+        expect(is_width("")).should_be(0);
+        expect(is_width("widt")).should_be(is_width(unknown_text("widt")));
+        expect(is_width("widths")).should_be(is_width(unknown_text("widths")));
+    }
+
+    test "a text and a whole number joined" {
+        expect(numbered("id-", 42)).should_be("id-42");
+        expect(numbered("n", 0 - 7)).should_be("n-7");
+        expect(numbered("", 0)).should_be("0");
+        expect(numbered("big ", 9223372036854775807)).should_be(numbered(unknown_text("big "), unknown_whole(9223372036854775807)));
+        expect(numbered("small ", 0 - 9223372036854775807 - 1)).should_be(numbered(unknown_text("small "), unknown_whole(0 - 9223372036854775807 - 1)));
+        expect("total " + 3 + " of " + 12).should_be("total 3 of 12");
+    }
+
+    test "texts joined" {
+        expect(around("ab", "-")).should_be("ab-ab");
+        expect(around("", "")).should_be("");
+        expect(around("", "x")).should_be("x");
+        expect(around("x", "")).should_be("xx");
+        expect(repeated("ab", 4)).should_be("abababab");
+        expect(repeated("ab", 0)).should_be("");
+        expect(repeated("ab", 40).size()).should_be(80);
+    }
+
+    test "pieces of a text" {
+        expect(initials("Ada King Lovelace")).should_be("AKL");
+        expect(initials("Ada King Lovelace")).should_be(initials(unknown_text("Ada King Lovelace")));
+        expect(initials("")).should_be("");
+        expect(initials("   ")).should_be("");
+        expect("abcdef".substring(1, 4)).should_be("bcd");
+        expect("abcdef".substring(3, 3)).should_be("");
+    }
+
+    test "case, search, start and end" {
+        expect(quiet("MiXed 123 Ü")).should_be(quiet(unknown_text("MiXed 123 Ü")));
+        expect(quiet("MiXed")).should_be("mixed");
+        expect(has("needle in a haystack", "hay")).should_be(1);
+        expect(has("needle", "x")).should_be(0);
+        expect(has("needle", "")).should_be(has(unknown_text("needle"), unknown_text("")));
+        expect(has("", "x")).should_be(0);
+        expect(has("abc", "abcd")).should_be(0);
+        expect(has("aab", "ab")).should_be(1);
+        expect(starts("prefix-rest", "prefix")).should_be(1);
+        expect(starts("prefix", "rest")).should_be(0);
+        expect(ends("prefix-rest", "rest")).should_be(1);
+        expect(ends("rest", "rest")).should_be(1);
+        expect(ends("rest", "prefix-rest")).should_be(0);
+    }
+
+    test "the hash is the one the program works out" {
+        expect(hashed("width")).should_be(hashed(unknown_text("width")));
+        expect(hashed("")).should_be(hashed(unknown_text("")));
+        expect(hashed("a longer text, with CAPITALS and 0123456789 in it")).should_be(hashed(unknown_text("a longer text, with CAPITALS and 0123456789 in it")));
+        expect(hashed("Ünïcödé bytes above 127")).should_be(hashed(unknown_text("Ünïcödé bytes above 127")));
+    }
+
+    test "an object that holds a text" {
+        made := made_width("ok");
+        expect(made.name).should_be("ok!");
+        expect(made.width).should_be(3);
+        other := made_width("ok");
+        expect((made as object) != (other as object));          // a new object each time
+    }
+
+    test "a text worked out is a new text every time" {
+        total : _int64 = 0;
+        for(round : _int64 = 0; round < 3; round++) {
+            made : _int8[] = numbered("id-", 42).data!!;
+            total += made[0];
+        }
+        expect(total).should_be(3 * 'i');
+        first := numbered("id-", 42);
+        second := numbered("id-", 42);
+        expect(first).should_be(second);
+    }
+
+    // ---- what must not be worked out in a way that shows
+
+    test "a text written into before the call is read as it is then" {
+        buffer : _int8[] = "abc";
+        buffer[0] = 'z';
+        expect(first_character(buffer)).should_be('z');
+    }
+
+    test "a function that writes into the text it is handed still does" {
+        buffer : _int8[] = "abc";
+        expect(stamped(buffer)).should_be('X');
+        expect(buffer[0]).should_be('X');
+    }
+
+    test "a function that hands back the text it was given hands back that very one" {
+        given : string = "the same";
+        back := itself(given);
+        expect((back as object) == (given as object));
+    }
+
+    test "a function that changes something outside is still called" {
+        text_from_outside.calls = 0;
+        expect(counted("four")).should_be(4);
+        expect(counted("four")).should_be(4);
+        expect(text_from_outside.calls).should_be(2);
+    }
+
+    test "a call that raises still raises, when it runs" {
+        raised : _int64 = 0;
+        try {
+            cut_past_the_end("abc");
+        } catch(e: exception) {
+            raised = 1;
+        }
+        expect(raised).should_be(1);
+    }
+}

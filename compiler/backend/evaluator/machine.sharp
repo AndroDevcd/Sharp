@@ -40,8 +40,17 @@ import (
  *      math                                                        a function of std.math (`sin`, `sqrt`, `pow` ...):
  *                                                                  the VM's own, asked now (math_folding.sharp)
  *
+ * TEXT (texts.sharp says more):
+ *
+ *      text                                                        a string of the machine: an array of characters
+ *      call of string's own functions that are VM code             done here as the VM does them: a string out of
+ *                                                                  characters, two joined, compared, searched, its
+ *                                                                  hash, its case, a whole number added
+ *
+ * Everything else of `string` is library code like any other, and is run.
+ *
  * EVERYTHING ELSE GIVES UP - a static, a fiber local, native code, an `asm`
- * instruction, a function value, a virtual call, a lock, a throw, text, a
+ * instruction, a function value, a virtual call, a lock, a throw, a
  * cast - and so does an instruction above
  * where the VM would raise (a division by zero, a null object, a position
  * outside an array, a negative length) or that cannot be worked out exactly
@@ -58,6 +67,23 @@ import (
  *      C++ comparison: the interpreter loop of runtime/virtual_machine.cpp,
  *      for a tenth of its instructions.
  */
+
+/**
+ * Is this static the mark "the static part of this class has run" (`@static_init_flag`) of a
+ * class of the STANDARD LIBRARY? The code that makes an object of a class with a static part
+ * asks it first, and runs the static part when it has not (`new int(...)`: every number that
+ * is boxed). The machine answers "it has": the static part gives its statics their values, and
+ * the machine can read no static - so nothing run here can depend on whether it ran. What is
+ * lost is the MOMENT it runs, when the call it stood in is worked out here: it then runs at the
+ * next place that asks, as it would if the call had never been written. For the library's
+ * classes that moment shows nowhere. A class of the program may print in its static part, and
+ * there the moment does show: for those the machine gives up, as for every other static.
+ */
+def is_library_start_flag(field: sharp_declaration?) : _int64 {
+    if(field == null || field!!.owner == null || field!!.name != "@static_init_flag") { return 0; }
+    module_name : string = field!!.owner!!.module.name;
+    return module_name == "std" || module_name.starts_with("std.") || module_name == "platform" || module_name.starts_with("platform.");
+}
 
 /** how a run ended */
 const GIVEN_UP              : _int64 = 0;
@@ -83,6 +109,7 @@ class evaluation_machine {
     value : folded;
     // where the labels of the functions met in this evaluation are; forgotten when it is over,
     // since the passes change the code between two evaluations
+    text_function : _int8[];        // per function address: which text function of the VM it is (TEXT_FUNCTION_...), + 1; 0: not asked yet
     places : list<number_list>;     // the lists made in this evaluation
     place_of_function : _int64[];   // per function address: which of them is its, + 1 (0: not made yet)
     met : number_list;
@@ -91,6 +118,7 @@ class evaluation_machine {
         self->layout = layout;
         value = new folded();
         everywhere = new _int8[0];
+        text_function = new _int8[0];
         heap = new machine_heap();
         places = new list<number_list>();
         place_of_function = new _int64[0];
@@ -102,6 +130,7 @@ class evaluation_machine {
         steps_left = steps;
         heap.clear();
         if(sizeof(place_of_function) < layout.functions.size()) { place_of_function = new _int64[layout.functions.size() + 64]; }
+        if(sizeof(text_function) < layout.functions.size()) { text_function = new _int8[layout.functions.size() + 64]; }
     }
 
     /** after it: what was learned about the code, and every object made, is forgotten */
@@ -135,6 +164,12 @@ class evaluation_machine {
      */
     def run(called: function_layout, in_wholes: _int64[], in_reals: decimal[], in_holds: _int8[], count: _int64, depth: _int64) : _int64 {
         if(called.ir == null || called.profiled != 0 || depth > DEEPEST_CALL) { return GIVEN_UP; }
+        which : _int64 = text_function[called.address];
+        if(which == 0) {
+            which = text_function_named(called.full_name) + 1;
+            text_function[called.address] = which;
+        }
+        if(which > 1) { return run_text_function(self, which - 1, in_wholes, in_holds, count); }
         code : ir_function = called.ir!!;
         if(code.tries.size() > 0) { return GIVEN_UP; }
         if(count != (1 - called.is_static) + called.parameter_count() || count > code.slot_count()) { return GIVEN_UP; }
@@ -281,6 +316,26 @@ class evaluation_machine {
                     reals[made.target] = result_real;
                     holds[made.target] = result_holds;
                 }
+                continue;
+            }
+
+            // ---- text
+            if(kind == IR_TEXT) {
+                if(made.number < 0 || made.number >= layout.strings.count()) { return GIVEN_UP; }
+                made_text : _int64 = heap.text_from(layout.strings.texts.at(made.number));
+                if(made_text == 0) { return GIVEN_UP; }
+                // the one shared string of a literal that is only read: nobody may write into it
+                if(made.detail == TEXT_SHARED) { heap.objects.at(made_text - 1).locked = 1; }
+                wholes[made.target] = made_text;
+                holds[made.target] = HOLDS_OBJECT;
+                continue;
+            }
+
+            // ---- "has the static part of this class run?", asked before an object of it is made
+            if(kind == IR_GET_STATIC) {
+                if(!is_library_start_flag(made.declaration)) { return GIVEN_UP; }
+                wholes[made.target] = 1;
+                holds[made.target] = HOLDS_WHOLE;
                 continue;
             }
 

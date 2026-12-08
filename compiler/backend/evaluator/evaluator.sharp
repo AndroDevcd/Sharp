@@ -25,7 +25,9 @@ import (
  *
  * The function may do a great deal on the way: loops, calls of other
  * functions and of itself, objects and arrays it makes, fills and reads
- * (objects.sharp). What it must give in the end is a number.
+ * (objects.sharp), texts it reads, joins and compares (texts.sharp). What it
+ * gives in the end is a number - or an object or a text, which the program
+ * then makes where the call was (object_result).
  *
  * WHAT MAKES IT SAFE is not a list of functions that are allowed but what the
  * machine can do at all (machine.sharp): it works on the cells of frames and
@@ -58,6 +60,7 @@ import (
  *      evaluator.sharp     this front door: `call_evaluator`, the limits, the answers kept, what -Oreport says
  *      machine.sharp       the machine: one function's IR run in a frame of its own
  *      objects.sharp       the machine's heap: the objects and arrays a function makes while it runs here
+ *      texts.sharp         text: the functions of `string` that are the VM's own code, done here
  *
  * Who calls it: constant propagation (optimizer/passes/values), through the
  * interface `known_calls`, wherever it meets a call with every argument known.
@@ -73,6 +76,9 @@ const DEEPEST_CALL : _int64 = 200;
 /** a result that is an object may be made of this many objects and arrays, and of this many fields and elements with a value */
 const MOST_RESULT_OBJECTS : _int64 = 16;
 const MOST_RESULT_CELLS : _int64 = 64;
+
+/** an argument that is a text (object_result: `decimals[a]`; 0 is a whole number, 1 a decimal): wholes[a] is its number in the string table */
+const ARGUMENT_TEXT : _int64 = 2;
 
 /** an answer that is kept: the number, or that there is none */
 class kept_answer {
@@ -97,6 +103,9 @@ class call_evaluator : known_calls {
     objects_asked : _int64 = 0;     // calls with known arguments that give an object
     objects_worked_out : _int64 = 0;        // ... that became "make this object"
     math_worked_out : _int64 = 0;   // math functions of known numbers that became their result (written in the code, not inside an evaluation)
+    texts_asked : _int64 = 0;       // calls with a text among their known arguments
+    texts_worked_out : _int64 = 0;  // ... that became their result (a number, a text, an object)
+    text_facts : _int64 = 0;        // lengths of text literals and tests of them for null that became numbers (known_objects.sharp)
     stretches_asked : _int64 = 0;   // loops asked about
     stretches_worked_out : _int64 = 0;      // ... that became their result (counted by who replaced them: the optimizer)
     evaluations : _int64 = 0;       // functions actually run (the rest were answered from what was kept)
@@ -216,6 +225,15 @@ class call_evaluator : known_calls {
      * are stored as the constructor left them. (That the static part of a class need not run
      * first is certain: a constructor that looks at it reads a static, and the machine gives up.)
      *
+     * AN ARGUMENT MAY BE A TEXT (decimals[a] is ARGUMENT_TEXT, wholes[a] the number of the text in
+     * the string table): the function is handed a string of the machine with those characters,
+     * locked - it may read it, and a write gives up. With a text among the arguments the result
+     * may also be a NUMBER, and then the one instruction is that constant.
+     *
+     * A string in the result is a `text` instruction: a new string of those characters every
+     * time, as the function made one. (A text that was HANDED IN cannot be part of the result:
+     * the program has that very object, and may ask whether the two are the same one.)
+     *
      * null: not known, or more than MOST_RESULT_OBJECTS objects / MOST_RESULT_CELLS values.
      */
     def object_result(called: function_layout, wholes: _int64[], reals: decimal[], decimals: _int8[], count: _int64,
@@ -226,21 +244,58 @@ class call_evaluator : known_calls {
         objects_asked++;
         started : _int64 = vm.time_in_nanoseconds().value;
         holds := new _int8[count + 1];
-        for(i : _int64 = 0; i < count; i++) {
-            if(decimals[i] == 1) { holds[i] = HOLDS_DECIMAL; } else { holds[i] = HOLDS_WHOLE; }
-        }
+        handed := new _int64[count + 1];
         evaluations++;
         machine.start(allowed);
-        ended : _int64 = machine.run(called, wholes, reals, holds, count, 0);
+        texts : _int64 = 0;
+        fits : _int64 = 1;
+        for(i : _int64 = 0; i < count; i++) {
+            handed[i] = wholes[i];
+            if(decimals[i] == 1) { holds[i] = HOLDS_DECIMAL; }
+            else if(decimals[i] == ARGUMENT_TEXT) {
+                // (after start: it empties the heap)
+                text : _int64 = 0;
+                if(wholes[i] >= 0 && wholes[i] < layout.strings.count()) { text = machine.heap.text_from(layout.strings.texts.at(wholes[i])); }
+                if(text == 0) { fits = 0; }
+                else {
+                    machine.heap.objects.at(text - 1).locked = 1;
+                    machine.heap.objects.at(text - 1).outside = 1;
+                }
+                handed[i] = text;
+                holds[i] = HOLDS_OBJECT;
+                texts++;
+            }
+            else { holds[i] = HOLDS_WHOLE; }
+        }
+        ended : _int64 = GIVEN_UP;
+        if(fits == 1) { ended = machine.run(called, handed, reals, holds, count, 0); }
         used : _int64 = allowed - machine.steps_left;
         if(machine.steps_left < 0) { used = allowed; }
         steps = steps + used;
         steps_left = steps_left - used;
         made : list<ir_instruction>? = null;
-        if(ended == ENDED_WITH_A_VALUE && machine.result_holds == HOLDS_OBJECT && machine.result_whole != 0) {
+        if(ended == ENDED_WITH_A_VALUE && machine.result_holds == HOLDS_OBJECT && machine.result_whole != 0
+           && code.slot_kinds.at(target) == SLOT_REF) {
             made = made_again(machine.result_whole, code, target);
+        } else if(ended == ENDED_WITH_A_VALUE && texts > 0 && machine.result_holds == HOLDS_WHOLE && code.slot_kinds.at(target) == SLOT_INT) {
+            value := new ir_instruction(IR_INT_CONSTANT);
+            value.target = target;
+            value.number = machine.result_whole;
+            made = new list<ir_instruction>();
+            made!!.add(value);
+        } else if(ended == ENDED_WITH_A_VALUE && texts > 0 && machine.result_holds == HOLDS_DECIMAL && code.slot_kinds.at(target) == SLOT_DEC
+                  && can_be_a_constant(machine.result_real) == 1) {
+            value := new ir_instruction(IR_DECIMAL_CONSTANT);
+            value.target = target;
+            value.real = machine.result_real;
+            made = new list<ir_instruction>();
+            made!!.add(value);
         }
-        if(made == null) { given_up++; } else { objects_worked_out++; }
+        if(texts > 0) {
+            texts_asked++;
+            if(made != null) { texts_worked_out++; }
+        }
+        if(made == null) { given_up++; } else if(texts == 0) { objects_worked_out++; }
         machine.finish();
         nanoseconds = nanoseconds + (vm.time_in_nanoseconds().value - started);
         return made;
@@ -255,6 +310,11 @@ class call_evaluator : known_calls {
         values : _int64 = 0;
         for(r : _int64 = 0; r < reached.count; r++) {
             from := heap.objects.at(reached.at(r) - 1);
+            if(from.outside == 1) { return null; }      // a text of the program's own: it is not ours to make again
+            if(from.text == 1) {                        // a string: one value, however long
+                values++;
+                continue;
+            }
             cells : _int64 = from.length;
             if(from.element < 0) { cells = sizeof(from.holds); }
             for(c : _int64 = 0; c < cells; c++) {
@@ -286,7 +346,15 @@ class call_evaluator : known_calls {
         // ---- first every object is made (they may hold one another, in any order)
         for(r : _int64 = 0; r < reached.count; r++) {
             from := heap.objects.at(reached.at(r) - 1);
-            if(from.element < 0) {
+            if(from.text == 1) {
+                characters : string? = heap.text_of(reached.at(r));
+                if(characters == null) { return null; }
+                made := new ir_instruction(IR_TEXT);
+                made.target = slots.at(r);
+                made.number = layout.strings.number_of(characters!!);
+                made.detail = TEXT_FRESH;
+                out.add(made);
+            } else if(from.element < 0) {
                 if(from.of_class == null) { return null; }
                 made := new ir_instruction(IR_NEW_OBJECT);
                 made.target = slots.at(r);
@@ -308,6 +376,7 @@ class call_evaluator : known_calls {
         // ---- then what each holds
         for(r : _int64 = 0; r < reached.count; r++) {
             from := heap.objects.at(reached.at(r) - 1);
+            if(from.text == 1) { continue; }            // (its characters came with the `text`)
             is_array : _int64 = from.element >= 0;
             cells : _int64 = from.field_cells.count;
             if(is_array == 1) { cells = from.length; }
@@ -373,7 +442,8 @@ class call_evaluator : known_calls {
     def report_text() : string {
         return "" + worked_out + " calls became their result while compiling (of " + asked + " with every argument known), calls of "
                + functions_worked_out + " different function(s); " + objects_worked_out + " call(s) became the object they give (of "
-               + objects_asked + " asked about); " + math_worked_out + " math function(s) of known numbers became their result; "
+               + objects_asked + " asked about); " + texts_worked_out + " call(s) with a text among the arguments became their result (of "
+               + texts_asked + " asked about), " + text_facts + " length(s) and null test(s) of a text literal became numbers; " + math_worked_out + " math function(s) of known numbers became their result; "
                + stretches_worked_out + " loop(s) became their result (of "
                + stretches_asked + " asked about); " + evaluations + " evaluation(s) ran " + steps + " step(s), " + given_up + " were given up";
     }

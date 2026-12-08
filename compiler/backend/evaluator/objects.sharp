@@ -27,6 +27,11 @@ import (
  * negative length. So is what does not fit: an element of the wrong kind, an
  * array of a type this file does not know.
  *
+ * TEXT is an array of characters with a mark (`text`): a string of the program
+ * is one object, its characters, and so it is here. A text the function was
+ * handed, or the one shared string of a literal that is only read, is LOCKED:
+ * a write into it gives up (the program's own text would have been changed).
+ *
  * A whole number written into an array of a smaller type is cut to it
  * (`_int8[]`: mov8 ...), as the VM's store does; a field's cut is in the
  * instruction and made by the machine.
@@ -48,6 +53,9 @@ class machine_object {
     fields : list<sharp_declaration>;   // an object: the fields that were written ...
     field_cells : number_list;          // ... and the cell of each
     length : _int64 = 0;                // an array: its length; an object: the cells in use
+    text : _int64 = 0;                  // an array of characters that is a string (made by a text literal, or out of characters)
+    locked : _int64 = 0;                // 1: a write gives up
+    outside : _int64 = 0;               // 1: handed in from the program - it cannot be part of a result
     wholes : _int64[];
     reals : decimal[];
     holds : _int8[];
@@ -119,6 +127,59 @@ class machine_heap {
         return objects.size();
     }
 
+    /**
+     * A new string of the characters wholes[from .. to - 1] (each cut to a character): its
+     * number, or 0 (too many objects or cells).
+     */
+    def new_text(characters: _int64[], from: _int64, to: _int64) : _int64 {
+        made_at : _int64 = new_array(to - from, VM_TYPE_INT8, 0 - 1);
+        if(made_at == 0) { return 0; }
+        made := objects.at(made_at - 1);
+        made.text = 1;
+        for(i : _int64 = from; i < to; i++) {
+            made.wholes[i - from] = narrowed(characters[i], NARROW_I8);
+            made.holds[i - from] = HOLDS_WHOLE;
+        }
+        return made_at;
+    }
+
+    /** a new string of the characters of `text` (a text of the program's string table) */
+    def text_from(text: string) : _int64 {
+        count : _int64 = text.size();
+        characters := new _int64[count + 1];
+        for(i : _int64 = 0; i < count; i++) { characters[i] = text.data[i]; }
+        return new_text(characters, 0, count);
+    }
+
+    /** the characters of array `number` as a string of the compiler (a result's text); null for what is no array of characters */
+    def text_of(number: _int64) : string? {
+        if(number <= 0 || number > objects.size()) { return null; }
+        from := objects.at(number - 1);
+        if(from.element != VM_TYPE_INT8) { return null; }
+        bytes := new _int8[from.length];
+        for(i : _int64 = 0; i < from.length; i++) { bytes[i] = from.wholes[i]; }
+        return new string(bytes, 0, from.length);
+    }
+
+    /**
+     * The array of whole numbers `number` for a text function: 1, or 0 for what is none. Null
+     * is a text of no characters (`found` null, count 0), as it is to the VM.
+     */
+    found : machine_object?;
+    found_count : _int64 = 0;
+    def characters_of(number: _int64, bytes_only: _int64) : _int64 {
+        found = null;
+        found_count = 0;
+        if(number == 0) { return 1; }
+        if(number < 0 || number > objects.size()) { return 0; }
+        from := objects.at(number - 1);
+        if(from.element < 0 || kind_of_element(from.element) != HOLDS_WHOLE) { return 0; }
+        if(bytes_only == 1 && from.element != VM_TYPE_INT8 && from.element != VM_TYPE_UINT8) { return 0; }
+        found = from;
+        found_count = from.length;
+        return 1;
+    }
+
     /** what an array of this kind holds in each element (HOLDS_...); HOLDS_NOTHING for a kind the machine does not know */
     def kind_of_element(element: _int64) : _int64 {
         if(element == ELEMENT_REFERENCE) { return HOLDS_OBJECT; }
@@ -167,7 +228,7 @@ class machine_heap {
         if(number <= 0 || number > objects.size() || cell < 0) { return 0; }
         into := objects.at(number - 1);
         is_array : _int64 = into.element >= 0;
-        if(is_array != in_array) { return 0; }
+        if(is_array != in_array || into.locked == 1) { return 0; }
         stored : _int64 = whole;
         if(in_array == 1) {
             if(cell >= into.length || kind_of_element(into.element) != what) { return 0; }

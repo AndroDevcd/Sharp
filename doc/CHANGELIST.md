@@ -189,6 +189,13 @@ not know the language: what can be done now, or what behaves differently.
           or changes anything else, raises, or takes more than 100,000 steps is simply called
           as before. `-Oreport` says how many calls were worked out; `-ncompile-time-calls`
           leaves it out.
+        * ... and so is a call that is handed a TEXT written right there: `"id-" + 42` is the text
+          "id-42" in the program, `"width".size()` the number 5, `initials("Ada King Lovelace")`
+          the text "AKL", `key == "width"` on two written texts a plain yes or no. The function
+          may read the text, compare, search, cut and join it, change its case, add whole
+          numbers to it, take its hash, and give back a number, a new text, or an object holding
+          texts. It is not done when the text was looked at by anything else first, when the
+          function writes into it or hands that very text back, or puts a decimal into text.
         * ... and a call with only SOME arguments known - `scan(data, 2)` - goes to a copy of the
           function made for them: in the copy `mode` is 2, every test of it is decided and the
           branches never taken are gone, in every round of its loops. A copy is only kept when

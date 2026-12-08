@@ -34,6 +34,12 @@ import (
  * every argument a number written right there (the last write of its slot in
  * the same straight run of code is a constant).
  *
+ * TEXT. An argument may also be a text literal written right there, handed to
+ * nobody else on the way (`initials("Ada Lovelace")`, `"id-" + 42`): the
+ * evaluator knows text (evaluator/texts.sharp). Such a call may give a number
+ * (`"width".size()` is 5), a text - the call becomes that text - or an object
+ * holding texts.
+ *
  * A result of more than a handful of objects and values is left as a call
  * (the evaluator's limits): the instructions to make it would be longer than
  * the call is worth.
@@ -48,8 +54,30 @@ def make_known_objects(layout: program_layout, chosen: list<function_layout>, ke
             total : _int64 = code.instructions.size();
             for(i : _int64 = 0; i < total; i++) {
                 call := code.instructions.at(i);
+                // the length of a text literal, and whether it is null: plain numbers (the branches of
+                // `a + b` on strings ask both, and stand between one known text and the next)
+                if((call.kind == IR_LENGTH || call.kind == IR_IS_NULL) && call.target >= 0) {
+                    place : _int64 = text_written_before(code, i, call.first);
+                    if(place >= 0) {
+                        number : _int64 = code.instructions.at(place).number;
+                        answer : _int64 = 0;
+                        if(call.kind == IR_LENGTH) {
+                            if(number < 0 || number >= layout.strings.count()) { continue; }
+                            answer = layout.strings.texts.at(number).size();
+                        }
+                        call.kind = IR_INT_CONSTANT;
+                        call.number = answer;
+                        call.first = 0 - 1;
+                        call.second = 0 - 1;
+                        call.detail = 0;
+                        replaced++;
+                        evaluator.text_facts++;
+                    }
+                    continue;
+                }
                 if(call.kind != IR_CALL || call.number != CALL_HOW_DIRECT || call.declaration == null || call.arguments == null) { continue; }
-                if(call.target < 0 || code.slot_kinds.at(call.target) != SLOT_REF) { continue; }
+                if(call.target < 0) { continue; }
+                gives_object : _int64 = code.slot_kinds.at(call.target) == SLOT_REF;
                 address : _int64 = call.declaration!!.address;
                 if(address < 0 || address >= known_functions || address == chosen.at(c).address) { continue; }
                 given : number_list = call.arguments!!;
@@ -57,11 +85,16 @@ def make_known_objects(layout: program_layout, chosen: list<function_layout>, ke
                 reals := new decimal[given.count + 1];
                 decimals := new _int8[given.count + 1];
                 all_known : _int64 = 1;
+                texts : _int64 = 0;
                 for(a : _int64 = 0; a < given.count && all_known == 1; a++) {
                     place : _int64 = number_written_before(code, i, given.at(a));
                     if(place < 0) { all_known = 0; continue; }
                     written := code.instructions.at(place);
-                    if(written.kind == IR_DECIMAL_CONSTANT) {
+                    if(written.kind == IR_TEXT) {
+                        wholes[a] = written.number;
+                        decimals[a] = ARGUMENT_TEXT;
+                        texts++;
+                    } else if(written.kind == IR_DECIMAL_CONSTANT) {
                         reals[a] = written.real;
                         decimals[a] = 1;
                     } else {
@@ -69,6 +102,8 @@ def make_known_objects(layout: program_layout, chosen: list<function_layout>, ke
                     }
                 }
                 if(all_known == 0) { continue; }
+                // (a number out of numbers is constant propagation's: here it is an object, or a text was handed over)
+                if(gives_object == 0 && texts == 0) { continue; }
                 made : list<ir_instruction>? = evaluator.object_result(layout.functions.at(address), wholes, reals, decimals, given.count, code, call.target);
                 if(made == null) { continue; }
                 // ---- the instructions that make the object, in the place of the call
@@ -101,11 +136,33 @@ def make_known_objects(layout: program_layout, chosen: list<function_layout>, ke
  * that is no constant, or when a label or a jump comes first.
  */
 def number_written_before(code: ir_function, at: _int64, slot: _int64) : _int64 {
+    read_between : _int64 = 0;
     for(i : _int64 = at - 1; i >= 0; i--) {
         made := code.instructions.at(i);
         if(made.kind == IR_LABEL || jumps_somewhere(made)) { return 0 - 1; }
         if(slot_written(made) == slot) {
             if(made.kind == IR_INT_CONSTANT || made.kind == IR_DECIMAL_CONSTANT) { return i; }
+            // a text literal, when nothing looked at it since: nobody else has it, so nobody can have written into it
+            if(made.kind == IR_TEXT && read_between == 0) { return i; }
+            return 0 - 1;
+        }
+        if(reads_slot(made, slot)) { read_between = 1; }
+    }
+    return 0 - 1;
+}
+
+/**
+ * The index of the text literal that gives `slot` its value where instruction `at` runs: the
+ * last write of the slot before it in the same straight run of code. -1 when that is no text.
+ * (Whoever read the slot in between does not matter here: what is asked - its length, that it
+ * is an object - stays true whatever is written into it.)
+ */
+def text_written_before(code: ir_function, at: _int64, slot: _int64) : _int64 {
+    for(i : _int64 = at - 1; i >= 0; i--) {
+        made := code.instructions.at(i);
+        if(made.kind == IR_LABEL || jumps_somewhere(made)) { return 0 - 1; }
+        if(slot_written(made) == slot) {
+            if(made.kind == IR_TEXT) { return i; }
             return 0 - 1;
         }
     }
