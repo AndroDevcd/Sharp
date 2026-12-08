@@ -180,6 +180,15 @@ not know the language: what can be done now, or what behaves differently.
           branches never taken are gone, in every round of its loops. A copy is only kept when
           it came out clearly smaller than the function; at most 4 copies of one function. A
           stack trace through a copy names it `scan$$known_1_2`. (The same switch leaves it out.)
+        * With `-O`, an object that only ever lives in variables of one function is not made,
+          also where it is handed from one variable to another: `p = p.plus(step).times(2)` in
+          a loop makes no object at all, the fields of `p` are variables. (Before, a reference
+          copied to a second variable kept the object.) It holds for objects that are filled
+          when they are made and then only read - values, like a vector; one that is changed
+          later through one of two names stays an object. A loop over three-number vectors:
+          1.5 times as fast. `-nobject-variables` leaves it out.
+        * ... and for an object that stays one, a field given its start value and set by the
+          constructor a moment later is stored once.
         * ... and a LOOP whose every input is known where it starts is run while compiling, inside
           a function that cannot be run as a whole (it prints, or takes something only known
           when the program runs): the loop becomes what it left in its variables. Any loop the

@@ -1,0 +1,83 @@
+mod backend.optimizer.passes.calls;
+
+import (
+    std.io,
+    backend.types.declarations,
+    backend.finalizer.ir,
+    backend.finalizer.layout,
+    backend.optimizer.analysis
+)
+
+/**
+ * DEAD FIELD STORES: a field of a new object that is stored twice before anyone can read it is stored once
+ *
+ *      new_object  %4, main#point
+ *      set_field   %4.x, %7        x : _int64 = 0;         the field's start value, written by the class
+ *      set_field   %4.y, %7
+ *      set_field   %4.x, %1        self->x = x;            the constructor, a moment later
+ *      set_field   %4.y, %2
+ *
+ * Every `new` of a class whose fields have start values and whose constructor
+ * then sets them does this: the first store of each field is overwritten
+ * before anything could have looked. With both copied into the caller by the
+ * inliner they stand in one straight run of code, and the first one goes.
+ *
+ * WHAT IS CHECKED, going on from a `new_object` into slot %b in the same
+ * straight run of code: as long as %b is only read as the OBJECT of a
+ * `set_field` (so no reference to the object has gone anywhere, and nothing
+ * has read a field of it) and not written again, a store into a field that
+ * was stored before in this run makes the earlier store dead. Whatever else
+ * stands in between does not matter - it cannot reach the object. (An
+ * exception raised in between leaves the function, and the object with it:
+ * not for a function with a `try`, whose handler could go on with it.)
+ *
+ * (An object that box elimination or object_variables.sharp replaces by slots
+ * needs none of this: its stores become copies, which dead-store removal takes.
+ * This is for the objects that stay.)
+ */
+def remove_dead_field_stores(analyses: function_analyses) : _int64 {
+    code := analyses.code;
+    if(code.tries.size() > 0) { return 0; }
+    count : _int64 = code.instructions.size();
+    any : _int64 = 0;
+    for(i : _int64 = 0; i < count && any == 0; i++) {
+        if(code.instructions.at(i).kind == IR_NEW_OBJECT) { any = 1; }
+    }
+    if(any == 0) { return 0; }
+    graph := analyses.graph();
+    dead := new _int8[count + 1];
+    found : _int64 = 0;
+    fields := new list<sharp_declaration>();
+    stored_at := new number_list();
+    for(i : _int64 = 0; i < count; i++) {
+        made := code.instructions.at(i);
+        if(made.kind != IR_NEW_OBJECT || made.target < 0) { continue; }
+        fresh : _int64 = made.target;
+        fields.clear();
+        stored_at.count = 0;
+        last : _int64 = graph.ends[graph.block_of[i]];
+        for(j : _int64 = i + 1; j < last; j++) {
+            next := code.instructions.at(j);
+            if(slot_written(next) == fresh) { break; }
+            if(next.kind == IR_SET_FIELD && next.first == fresh && next.second != fresh && next.declaration != null) {
+                place : _int64 = place_of_field(fields, next.declaration!!);
+                if(place < 0) {
+                    fields.add(next.declaration!!);
+                    stored_at.add(j);
+                } else {
+                    dead[stored_at.at(place)] = 1;
+                    found++;
+                    stored_at.replace(place, j);
+                }
+                continue;
+            }
+            if(reads_slot(next, fresh)) { break; }
+        }
+    }
+    if(found == 0) { return 0; }
+    removed := new number_list();
+    for(i : _int64 = 0; i < count; i++) { if(dead[i] == 1) { removed.add(i); } }
+    remove_instructions(code, removed);
+    analyses.changed();
+    return found;
+}

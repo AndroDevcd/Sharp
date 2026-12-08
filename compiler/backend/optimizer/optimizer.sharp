@@ -569,6 +569,7 @@ class local_passes {
     references : _int64 = 0;        // ... and of references (-nobject-copies)
     immediates : _int64 = 0;        // -nimmediates
     calls : known_calls?;           // who knows what a call with known arguments gives (-ncompile-time-calls: nobody)
+    object_variables : _int64 = 0;  // -nobject-variables
     trace : string;                 // -Otrace: the function shown after each pass that changed it
 
     local_passes(settings: optimizer_settings) {
@@ -589,6 +590,7 @@ class local_passes {
         references = settings.runs("object-copies");
         on[PASS_COPIES] = numbers == 1 || references == 1;
         immediates = settings.runs("immediates");
+        object_variables = settings.runs("object-variables");
     }
 }
 
@@ -640,7 +642,16 @@ def show_trace(passes: local_passes, code: ir_function, pass: string) {
 def run_local_pass(pass: _int64, analyses: function_analyses, passes: local_passes) : _int64 {
     if(pass == PASS_COPIES) { return propagate_copies(analyses, passes.numbers, passes.references); }
     if(pass == PASS_CASTS) { return eliminate_known_casts(analyses); }
-    if(pass == PASS_BOXES) { return eliminate_boxes(analyses, analyses.parameters); }
+    if(pass == PASS_BOXES) {
+        // box elimination, then the objects it turns down because a reference is copied (object_variables.sharp),
+        // then, for the objects that stay, the stores into them that are overwritten at once
+        gone : _int64 = eliminate_boxes(analyses, analyses.parameters);
+        if(passes.object_variables == 1) {
+            gone = gone + replace_object_variables(analyses, analyses.parameters);
+            gone = gone + remove_dead_field_stores(analyses);
+        }
+        return gone;
+    }
     if(pass == PASS_CONSTANTS) { return propagate_constants(analyses, passes.immediates, passes.calls); }
     if(pass == PASS_COALESCING) { return coalesce_copies(analyses); }
     if(pass == PASS_DEAD_STORES) { return remove_dead_stores(analyses); }
