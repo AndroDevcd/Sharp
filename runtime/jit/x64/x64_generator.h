@@ -122,6 +122,9 @@ const asmjit::x86::Gp HOME_CPU_REGISTER[HOME_COUNT] = { asmjit::x86::rsi, asmjit
 
 // ---- the homes of a function's own numbers (frame slots): four whole numbers, four decimals ----
 const int SLOT_HOME_COUNT = 4;
+// ... and six whole numbers in a function that takes rsi and rdi for its numbers too: its two VM
+// registers then live in the register array ("SIX WHOLE NUMBERS" in x64_generator.cpp)
+const int MOST_WHOLE_HOMES = 6;
 // (decimals have more registers to live in where the system lets a function use them freely: on
 //  Windows xmm6 and up belong to the caller, and saving them would cost every entry and exit)
 #ifdef _WIN32
@@ -310,9 +313,14 @@ private:
     void save_frame_state(bool withCallDepth = true);                               // [LAZY-STATE] task->current / rom / fp / sp (and callFramePtr / calls) = this function's
     void load_vm_registers();                                                     // memory mode -> register mode (and the slot homes)
     void load_vm_registers_only();                                                // ... when the frame is no longer ours (leaving)
+    // [SIX-HOMES] the border with other compiled code, where ebx and cmt are in rsi and rdi whatever this function does inside
+    bool vmRegistersAtHome = true;                                                  // false: rsi and rdi hold two of this function's numbers
+    void load_agreed_registers();                                                   // rsi, rdi = ebx, cmt from the array - always
+    void to_agreed_registers();                                                     // ... only where this function keeps them in the array
+    void from_agreed_registers();                                                   // the array = rsi, rdi, where this function keeps them there
 
     // ---- LOCAL NUMBERS IN CPU REGISTERS: the slot homes (x64_generator.cpp) ----
-    Int wholeHomes[SLOT_HOME_COUNT];        // the slots in r8 .. r11
+    Int wholeHomes[MOST_WHOLE_HOMES];       // the slots in r8 .. r11 (and rsi, rdi: [SIX-HOMES])
     int wholeHomeCount = 0;
     Int decimalHomes[DECIMAL_HOME_COUNT];   // the slots in xmm2 .. xmm5 (.. xmm11 where there are ten)
     int decimalHomeCount = 0;

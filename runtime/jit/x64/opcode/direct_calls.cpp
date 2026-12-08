@@ -131,6 +131,7 @@ void X64Generator::direct_call(Int address) {
         a.add(SP, (int32_t)(callee->frameStackOffset * 16));
 
     // ---- run it      (rcx: its place in the list, which its direct door keeps)
+    to_agreed_registers();   // [SIX-HOMES] (our numbers are in our frame already)
     if(callee == function) {
         a.call(directEntry);                            // ourselves: the door is right here
     } else if(calleeIsCompiled) {
@@ -145,6 +146,7 @@ void X64Generator::direct_call(Int address) {
     // Anything but JIT_OK: sections/dispatch.cpp sorts it out (the fiber holds the state).
     a.test(x86::eax, x86::eax);
     a.jnz(callNotFinished);
+    from_agreed_registers();   // [SIX-HOMES] what the callee left in ebx and cmt (mov: the flags stay)
 
     // THE SHORT WAY BACK. The callee was entered by this direct call, so its RET only took its
     // frame off the VM's call stack (direct_return); what return_method() would restore, we know
@@ -317,12 +319,14 @@ void X64Generator::call_function_in_rax(Int instructionWords, const Label &slowC
     a.add(SP, rdx);
 
     // ---- run it      (rcx: its place in the list, which its direct door keeps)
+    to_agreed_registers();   // [SIX-HOMES]
     a.mov(rcx, machine_frame_slot(FRAME_INDEX));
     a.inc(rcx);
     a.mov(rax, x86::qword_ptr(rax, offsetof(sharp_function, jfunc)));
     a.call(x86::qword_ptr(rax, offsetof(jit_compiled_function, directEntry)));
     a.test(x86::eax, x86::eax);
     a.jnz(callNotFinished);
+    from_agreed_registers();   // [SIX-HOMES]
 
     // ---- the short way back (as in direct_call; the callee's numbers come from its record)
     a.mov(rax, machine_frame_slot(FRAME_CALLEE));
@@ -360,6 +364,7 @@ void X64Generator::call_function_in_rax(Int instructionWords, const Label &slowC
 void X64Generator::direct_return() {
     // the caller reads the result from slot 0 in memory; nothing else of this frame is read again
     flush_slot_home(0);   // [HOMES-OWN]
+    to_agreed_registers();   // [SIX-HOMES]
 
     a.xor_(x86::eax, x86::eax);                         // JIT_OK
     a.jmp(epilogue);

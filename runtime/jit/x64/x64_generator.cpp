@@ -7,6 +7,7 @@
 
 #include "x64_generator.h"
 #include <cstring>
+#include <algorithm>
 
 using namespace asmjit;
 
@@ -153,6 +154,7 @@ bool X64Generator::emit_instruction() {
 // ---------------------------------------------------------------------------------
 
 bool X64Generator::has_cpu_register(Int vmRegister) {
+    if(!vmRegistersAtHome) return false;            // [SIX-HOMES] this function keeps them in the array
     for(int i = 0; i < HOME_COUNT; i++)
         if(HOME_VM_REGISTER[i] == vmRegister) return true;
     return false;
@@ -222,6 +224,7 @@ void X64Generator::store_vm_register_decimal(Int vmRegister, const x86::Xmm &fro
 }
 
 void X64Generator::save_vm_registers() {
+    if(!vmRegistersAtHome) return;                  // [SIX-HOMES] the array is where they are
     for(int i = 0; i < HOME_COUNT; i++)
         a.mov(vm_register_in_memory(HOME_VM_REGISTER[i]), HOME_CPU_REGISTER[i]);
 }
@@ -287,8 +290,52 @@ void X64Generator::load_vm_registers() {
 }
 
 void X64Generator::load_vm_registers_only() {
+    if(!vmRegistersAtHome) return;                  // [SIX-HOMES] the array is where they are
     for(int i = 0; i < HOME_COUNT; i++)
         a.mov(HOME_CPU_REGISTER[i], vm_register_in_memory(HOME_VM_REGISTER[i]));
+}
+
+// ---------------------------------------------------------------------------------
+// SIX WHOLE NUMBERS: a function that takes rsi and rdi for its own numbers (tag [SIX-HOMES])
+//
+// Four registers for a function's whole numbers are not many: the loop of a checksum keeps eight
+// numbers going, a loop over a table in two dimensions six. rsi and rdi hold the VM registers ebx
+// and cmt - which code built with -O hardly uses inside a loop, since its numbers live in slots.
+// So a function whose loops have more than four busy whole numbers (pick_slot_homes decides) keeps
+// ITS ebx and cmt in the register array, like the other eight VM registers, and has six homes:
+//
+//      r8 r9 r10 r11 rsi rdi
+//
+// Every compiled function still agrees on where ebx and cmt are AT THE BORDER between two of
+// them - in rsi and rdi (opcode/direct_calls.cpp: nothing is passed, a result in ebx is simply
+// still there). Such a function therefore
+//
+//      - at its direct door writes rsi and rdi to the array            (from_agreed_registers)
+//      - before a direct call loads them from the array, and writes them back when the callee
+//        returns                                                       (to_ / from_agreed_registers)
+//      - before it returns loads them from the array                   (to_agreed_registers; the
+//        exits that leave in memory mode load them for every function: load_agreed_registers)
+//
+// - two loads or two stores at each, where its numbers are written back and read again anyway.
+// Everything else needs no change: C++ is only ever called in memory mode, with every home
+// written back first, and its arguments are taken from memory - rsi and rdi are free there,
+// as they were when they held VM registers.
+//
+// SHARP_X64_SIX_HOMES=0 in the environment: four homes for every function (to compare).
+// ---------------------------------------------------------------------------------
+void X64Generator::load_agreed_registers() {
+    for(int i = 0; i < HOME_COUNT; i++)
+        a.mov(HOME_CPU_REGISTER[i], vm_register_in_memory(HOME_VM_REGISTER[i]));
+}
+
+void X64Generator::to_agreed_registers() {
+    if(!vmRegistersAtHome) load_agreed_registers();
+}
+
+void X64Generator::from_agreed_registers() {
+    if(vmRegistersAtHome) return;
+    for(int i = 0; i < HOME_COUNT; i++)
+        a.mov(vm_register_in_memory(HOME_VM_REGISTER[i]), HOME_CPU_REGISTER[i]);
 }
 
 // ---------------------------------------------------------------------------------
@@ -354,7 +401,7 @@ void X64Generator::load_vm_registers_only() {
 // SHARP_X64_SLOT_HOMES=0 in the environment: no homes (to compare).
 // ---------------------------------------------------------------------------------
 
-static const x86::Gp WHOLE_HOME[SLOT_HOME_COUNT] = { x86::r8, x86::r9, x86::r10, x86::r11 };
+static const x86::Gp WHOLE_HOME[MOST_WHOLE_HOMES] = { x86::r8, x86::r9, x86::r10, x86::r11, x86::rsi, x86::rdi };
 static const x86::Xmm DECIMAL_HOME[10] = { x86::xmm2, x86::xmm3, x86::xmm4, x86::xmm5, x86::xmm6, x86::xmm7,
                                              x86::xmm8, x86::xmm9, x86::xmm10, x86::xmm11 };
 
@@ -526,6 +573,7 @@ void X64Generator::store_slot_constant(Int slot, uint64_t bits) {
  */
 void X64Generator::pick_slot_homes() {
     wholeHomeCount = decimalHomeCount = 0;
+    vmRegistersAtHome = true;
     static const bool wanted = [] {
         const char *text = getenv("SHARP_X64_SLOT_HOMES");
         return text == nullptr || text[0] != '0';
@@ -551,6 +599,8 @@ void X64Generator::pick_slot_homes() {
     std::vector<weight> weights;
     double now = 1;
     double reloads = 0;         // how often the homes are read again: once per call into the function, and after every call out of it
+    double borders = 1;         // [SIX-HOMES] how often compiled code is entered or left: this call, and every call out of it
+    double throughRegisters = 0;    // [SIX-HOMES] the instructions that are no slot form: they may use ebx or cmt
     auto use = [&](Int slot, int kind) {         // kind 0: either, 1: whole, 2: decimal
         if(slot < 0 || slot > 1000) return;
         if((size_t)slot >= weights.size()) weights.resize((size_t)slot + 1);
@@ -569,6 +619,8 @@ void X64Generator::pick_slot_homes() {
             case Opcode::NEWSTRING: case Opcode::CAST: case Opcode::VARCAST: case Opcode::IS:
             case Opcode::WDIV:
                 reloads += now;
+                if(o == Opcode::CALL || o == Opcode::CALLD || o == Opcode::INVOKE_DELEGATE) borders += now;
+                throughRegisters += now;
                 break;
             // a number written through sp or the fiber's stack could be one of our slots: no homes
             case Opcode::SMOVR: case Opcode::ISADD: case Opcode::DISADD: case Opcode::MOV_ABS:
@@ -630,7 +682,7 @@ void X64Generator::pick_slot_homes() {
                 use(GET_Ba(word), 1); use(GET_Bb(word), 1);
                 break;
             case Opcode::RETURNVAL_S: use(GET_Da(word), 0); break;
-            case Opcode::LOADL: case Opcode::SMOVR_2: use(GET_Cb(word), 0); break;
+            case Opcode::LOADL: case Opcode::SMOVR_2: use(GET_Cb(word), 0); throughRegisters += now; break;
             case Opcode::SMOVR_4: use(GET_Da(word), 0); if(at + 1 < count) use((int32_t)code[at + 1], 0); break;
             case Opcode::IPUSHL: case Opcode::IPOPL: use(GET_Da(word), 0); break;
             case Opcode::ISTOREL: case Opcode::IADDL: case Opcode::ISUBL: case Opcode::IMULL: case Opcode::IMODL:
@@ -642,16 +694,44 @@ void X64Generator::pick_slot_homes() {
             case Opcode::ADDL: case Opcode::SUBL: case Opcode::MULL: case Opcode::MODL:
             case Opcode::ANDL: case Opcode::ORL: case Opcode::XORL:
                 use(GET_Cb(word), 1);
+                throughRegisters += now;
                 break;
             case Opcode::DADDL: case Opcode::DSUBL: case Opcode::DMULL: case Opcode::DDIVL:
                 use(GET_Cb(word), 2);
+                throughRegisters += now;
+                break;
+            case Opcode::NOP: case Opcode::JMP:
                 break;
             default:
+                throughRegisters += now;
                 break;
         }
     }
 
-    for(int round = 0; round < SLOT_HOME_COUNT + DECIMAL_HOME_COUNT; round++) {
+    // [SIX-HOMES] Is a fifth and a sixth whole number in a register worth ebx and cmt in memory?
+    // What is gained: the uses of the fifth and sixth busiest whole numbers. What it costs: an
+    // instruction that works through the VM registers may now go through memory, and every
+    // border with other compiled code is four loads or stores more. Only a clear gain counts.
+    int wholeLimit = SLOT_HOME_COUNT;
+    static const bool sixWanted = [] {
+        const char *text = getenv("SHARP_X64_SIX_HOMES");
+        return text == nullptr || text[0] != '0';
+    }();
+    if(sixWanted) {
+        std::vector<double> wholes;
+        for(const weight &w : weights)
+            if(w.decimal <= w.whole && w.whole + w.either > 1.5 + 0.5 * reloads) wholes.push_back(w.whole + w.decimal + w.either);
+        std::sort(wholes.begin(), wholes.end(), [](double x, double y) { return x > y; });
+        double gained = 0;
+        for(size_t i = SLOT_HOME_COUNT; i < wholes.size() && i < (size_t)MOST_WHOLE_HOMES; i++) gained += wholes[i];
+        const double cost = throughRegisters + 4 * borders + 2 * reloads;
+        if(gained > 2 * cost) {
+            vmRegistersAtHome = false;
+            wholeLimit = MOST_WHOLE_HOMES;
+        }
+    }
+
+    for(int round = 0; round < wholeLimit + DECIMAL_HOME_COUNT; round++) {
         int best = -1;
         // a home saves a read per use and costs one per reload: it must be used clearly more often than
         // it is reloaded (and a slot named once gains nothing)
@@ -660,7 +740,7 @@ void X64Generator::pick_slot_homes() {
             const weight &w = weights[slot];
             double total = w.whole + w.decimal + w.either;
             bool asDecimal = w.decimal > w.whole;
-            if(asDecimal ? decimalHomeCount >= DECIMAL_HOME_COUNT : wholeHomeCount >= SLOT_HOME_COUNT) continue;
+            if(asDecimal ? decimalHomeCount >= DECIMAL_HOME_COUNT : wholeHomeCount >= wholeLimit) continue;
             if(total > bestTotal) { bestTotal = total; best = (int)slot; }
         }
         if(best < 0) break;

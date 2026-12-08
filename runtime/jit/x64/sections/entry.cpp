@@ -150,6 +150,7 @@ void X64Generator::emit_entry() {
     a.bind(directEntry);
     a.sub(x86::rsp, FRAME_SIZE);
     a.mov(machine_frame_slot(FRAME_INDEX), rcx);        // [LAZY-STATE] the caller says how deep this call is
+    from_agreed_registers();            // [SIX-HOMES] the caller's ebx and cmt, before rsi and rdi become our numbers
     load_parameter_homes();             // (a direct call arrives with the caller's slots in these registers)
 }
 

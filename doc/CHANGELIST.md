@@ -418,6 +418,11 @@ not know the language: what can be done now, or what behaves differently.
         * Two instructions for a division by a number written in the program, `idiv_s` and
           `imod_s` (the number is in the instruction): what the compiler writes for `x / 10`
           and `x % 10` with `-O`.
+        * x86-64: a function whose loops keep more than four whole numbers going has six of them
+          in processor registers, where every function had four. Such a function keeps two of
+          the VM's own registers in memory, which code built with `-O` hardly uses in a loop.
+          A hand-written SHA-256 1.16 times as fast, scanning numbers out of text 1.5 times.
+          (`SHARP_X64_SIX_HOMES=0` in the environment: four, to compare.)
     # CLion plugin (0.5.18)
         * Reformat Code lays out an annotation that names several places with `on` on a line of its
           own and one place on a line, the later ones under the first; one place stays on the
