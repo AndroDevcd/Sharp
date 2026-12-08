@@ -154,9 +154,6 @@ class regex {
     private touched_low : decimal = 0;
     private touched_high : decimal = -1;
 
-    /* the same memory for the VM's native library (search_natively): a bit for each pair, and the numbers handed over */
-    private tried : _int8[]? = null;
-    private handed : _int64[]? = null;
 
     /**
      * Translates `pattern`. Capital and small letters are different.
@@ -882,10 +879,9 @@ class regex {
 
     /**
      * search() - or, with `whole`, run() at `from` for the whole text - done by
-     * the VM's native library (runtime/native_library/regex.cpp: this
-     * class's run(), step for step, on the processor). 1: found, the positions
-     * are in `caps`; 0: not found; -1: the VM has no native library, and the
-     * search is done here.
+     * the VM's library (library_search). 1: found, the positions are in
+     * `caps`; 0: not found; -1: the library did not do it, and the search is
+     * done here.
      */
     private def search_natively(t: _int8[]?, n: decimal, from: decimal, whole: _int64): _int64 {
         by_it : decimal[]? = library_search(t, n, from, whole, 1);
@@ -894,104 +890,20 @@ class regex {
             for(k : _int64 = 0; k < group_total * 2; k++) { caps[k] = by_it[k]; }
             return 1;
         }
-        if(!native_library.is_used()) { return 0 - 1; }
-        needed : _int64 = ((((n + 1) * prog_len) as _int64) >> 3) + 1;
-        if(handed == null) { handed = new _int64[8]; handed[7] = 0 - 1; }
-        numbers : _int64[] = handed!!;
-        if(tried == null || sizeof(tried) < needed) {
-            tried = new _int8[needed];
-            numbers[6] = 0;
-            numbers[7] = 0 - 1;
-        }
-        numbers[0] = prog_len as _int64;
-        numbers[1] = ignore_case as _int64;
-        numbers[2] = n as _int64;
-        numbers[3] = from as _int64;
-        numbers[4] = whole;
-        numbers[5] = (group_total * 2) as _int64;
-        program : decimal[] = ops!!;
-        first : decimal[] = arg_a!!;
-        second : decimal[] = arg_b!!;
-        members : _int8[]? = sets;
-        characters : _int8[]? = t;
-        found_at : decimal[] = caps!!;
-        memory : _int8[] = tried!!;
-        which : _int64 = 30;
-        answer : _int64 = 0;
-        asm {
-            pushl [program]
-            pushl [first]
-            pushl [second]
-            pushl [members]
-            pushl [characters]
-            pushl [found_at]
-            pushl [memory]
-            pushl [numbers]
-            loadl ebx, [which]
-            int 0x7a
-            smovr2 [answer], ebx
-        }
-        return answer;
+        return 0 - 1;
     }
 
     /**
-     * EVERY MATCH IN ONE CALL of the native library: the search from `from`
-     * on, again after each match, at most `limit` times (0: all) - what
-     * count, find_all and the replacing do, without a call into the VM for
-     * each match. The places of every match's groups come back, one match
-     * after the other (null: none), and `all_found` says how many matches
-     * there are; -1 there: the VM has no native library, and the caller
-     * searches match by match.
+     * EVERY MATCH IN ONE CALL of the VM's library: what count, find_all and
+     * the replacing do, without a call into the VM for each match. The places
+     * of every match's groups come back, one match after the other (null:
+     * none), and `all_found` says how many matches there are; -1 there: the
+     * library did not do it, and the caller searches match by match.
      */
     private all_found : _int64 = 0;
 
     private def all_natively(t: _int8[]?, n: decimal, from: decimal, limit: _int64): decimal[]? {
-        by_it : decimal[]? = library_search(t, n, from, 0, limit);
-        if(all_found >= 0) { return by_it; }
-        if(!native_library.is_used()) { return null; }
-        needed : _int64 = ((((n + 1) * prog_len) as _int64) >> 3) + 1;
-        if(handed == null) { handed = new _int64[8]; handed[7] = 0 - 1; }
-        numbers : _int64[] = handed!!;
-        if(tried == null || sizeof(tried) < needed) {
-            tried = new _int8[needed];
-            numbers[6] = 0;
-            numbers[7] = 0 - 1;
-        }
-        numbers[0] = prog_len as _int64;
-        numbers[1] = ignore_case as _int64;
-        numbers[2] = n as _int64;
-        numbers[3] = from as _int64;
-        numbers[4] = 0;
-        numbers[5] = (group_total * 2) as _int64;
-        program : decimal[] = ops!!;
-        first : decimal[] = arg_a!!;
-        second : decimal[] = arg_b!!;
-        members : _int8[]? = sets;
-        characters : _int8[]? = t;
-        found_at : decimal[] = caps!!;
-        memory : _int8[] = tried!!;
-        which : _int64 = 31;
-        answer : _int64 = 0;
-        given : object? = null;
-        asm {
-            pushl [program]
-            pushl [first]
-            pushl [second]
-            pushl [members]
-            pushl [characters]
-            pushl [found_at]
-            pushl [memory]
-            pushl [numbers]
-            loadl ebx, [which]
-            loadl ecx, [limit]
-            int 0x7a
-            smovr2 [answer], ebx
-            movl [given]
-            popObj
-        }
-        all_found = answer;
-        if(given == null) { return null; }
-        return given as decimal[];
+        return library_search(t, n, from, 0, limit);
     }
 
     /**

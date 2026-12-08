@@ -20,8 +20,8 @@ They return the program's path, or None after saying what went wrong.
 
 THE BUILD IS INCREMENTAL. A file is compiled again when it, or ANY header of the VM, is newer than
 its object file. Change the flags and everything is compiled again. Only the third-party assembler
-library (runtime/jit/asmjit) and PCRE2 (runtime/interrupts/native/pcre2, the one library in C) are left
-alone when a VM header changes: they include none of them.
+library (runtime/jit/asmjit) and the libraries in C (PCRE2 and yyjson, runtime/interrupts/native) are
+left alone when a VM header changes: they include none of them.
 (A build that mixes old and new objects is worse than a slow one: an object that kept an old
 layout after a header change made the VM crash reading files.)
 
@@ -54,11 +54,14 @@ ALWAYS = ["runtime/*.cpp", "runtime/error/*.cpp", "runtime/interrupts/*.cpp", "r
           "runtime/multitasking/*/*.cpp", "runtime/types/*.cpp", "runtime/jit/*.cpp",
           "runtime/telemetry/*.cpp", "runtime/opcode/*.cpp", "runtime/util/*.cpp",
           "runtime/interrupts/native/*.cpp", "runtime/native_library/*.cpp",
-          "runtime/interrupts/native/pcre2/src/*.c"]
-# THE ONE LIBRARY IN C: PCRE2 (regular expressions; runtime/interrupts/native/pcre2, as its authors publish
-# it). A .c file is compiled as C by the same compiler, with these flags in place of the VM's own.
+          "runtime/interrupts/native/pcre2/src/*.c", "runtime/interrupts/native/yyjson/*.c"]
+# THE LIBRARIES IN C, each as its authors publish it: PCRE2 (regular expressions, runtime/interrupts/native/pcre2)
+# and yyjson (the reading of JSON, runtime/interrupts/native/yyjson). A .c file is compiled as C by the same
+# compiler, with these flags in place of the VM's own (the -D and -I are PCRE2's; yyjson needs none).
 C_FLAGS = ["-x", "c", "-O2", "-w", "-DHAVE_CONFIG_H", "-DPCRE2_CODE_UNIT_WIDTH=8", "-DPCRE2_STATIC",
            "-Iruntime/interrupts/native/pcre2/src"]
+# the libraries of others: none of them includes a header of the VM, so a change of one leaves them alone
+THIRD_PARTY = ("runtime/jit/asmjit/", "runtime/interrupts/native/pcre2/", "runtime/interrupts/native/yyjson/")
 ASSEMBLER_LIBRARY = ["runtime/jit/asmjit/src/asmjit/core/*.cpp", "runtime/jit/asmjit/src/asmjit/arm/*.cpp",
                      "runtime/jit/asmjit/src/asmjit/x86/*.cpp"]
 
@@ -121,7 +124,7 @@ def _build(program, main, more_sources, without_jit, sources, out, flags, jobs):
 
     def compile_one(file):
         source, target = sources / file, objects[file]
-        third_party = file.startswith(("runtime/jit/asmjit/", "runtime/interrupts/native/pcre2/"))
+        third_party = file.startswith(THIRD_PARTY)
         up_to_date = (target.exists() and source.stat().st_mtime <= target.stat().st_mtime
                       and (third_party or newest_header <= target.stat().st_mtime))
         if up_to_date:
@@ -167,11 +170,11 @@ def _files(sources, patterns):
 
 
 def _newest_header(sources):
-    """When the newest header of the VM or the debugger was changed (not the assembler library's, not PCRE2's)."""
+    """When the newest header of the VM or the debugger was changed (not a header of a library of others)."""
     newest = 0.0
     for top in ("runtime", "debugger"):
         for header in (sources / top).rglob("*.h"):
-            if "runtime/jit/asmjit/" not in header.as_posix() and "runtime/interrupts/native/pcre2/" not in header.as_posix():
+            if not any(folder in header.as_posix() for folder in THIRD_PARTY):
                 newest = max(newest, header.stat().st_mtime)
     return newest
 

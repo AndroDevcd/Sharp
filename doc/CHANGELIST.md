@@ -348,6 +348,14 @@ not know the language: what can be done now, or what behaves differently.
           its arguments. A place the call does not have, or an argument read as what it is not,
           fails the test and says what the call was.
     # Virtual machine
+        * JSON is read by yyjson, built into the VM (runtime/interrupts/native/yyjson, version
+          0.13.0), and the document's values are made by the VM itself, straight from what it
+          read - no code of the library runs for a value. 200,000 small documents read and
+          written: 191 ms -> 99 ms (Node: 106); a megabyte: 14.5 -> 9.3 ms. A text that is not
+          JSON, one nested too deep, and an object that names a member twice are read by the
+          parser in Sharp, as before.
+        * The VM's own JSON scanner and its own loop for regular expressions are gone: yyjson and
+          PCRE2 do that work now.
         * The native library writes JSON as well as reading it: `json_writer` (and so
           `to_string()` of a document) hands the whole document to the VM, which walks it and
           writes the text - on one line or indented, with or without characters outside ASCII. A

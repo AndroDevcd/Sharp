@@ -126,32 +126,6 @@ class json_value {
         return v;
     }
 
-    /**
-     * An array that takes `elements` as its own, as they are (a parser's way
-     * in: it knows how many there are before it makes them). Every place
-     * holds a value; the caller keeps no hand on the array given.
-     */
-    static def of_elements(elements: json_value[]) : json_value {
-        v := new json_value(kind_array);
-        v.items = elements;
-        v.count = sizeof(elements);
-        return v;
-    }
-
-    /**
-     * An object that takes `member_names` and `values` as its own, as they
-     * are: member i is member_names[i] with values[i]. The two are as long as
-     * each other, every place is filled, and NO NAME COMES TWICE - that is the
-     * caller's word (put() is the way in when it cannot be given).
-     */
-    static def of_members(member_names: string[], values: json_value[]) : json_value {
-        v := new json_value(kind_object);
-        v.names = member_names;
-        v.items = values;
-        v.count = sizeof(values);
-        return v;
-    }
-
     /** a new, empty array */
     static def new_array() : json_value {
         return new json_value(kind_array);

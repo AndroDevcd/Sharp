@@ -86,6 +86,8 @@ file(GLOB runtime_SRC
         "runtime/interrupts/native/*.cpp"
         "runtime/interrupts/native/pcre2/src/*.h"
         "runtime/interrupts/native/pcre2/src/*.c"
+        "runtime/interrupts/native/yyjson/*.h"
+        "runtime/interrupts/native/yyjson/*.c"
         "runtime/native_library/*.h"
         "runtime/native_library/*.cpp"
         )
@@ -93,7 +95,7 @@ file(GLOB runtime_SRC
 set(SOURCE_FILES runtime/entry/main.cpp ${runtime_SRC}
         )
 add_executable(Sharp ${SOURCE_FILES})
-# PCRE2 (regular expressions), the one library in C: runtime/interrupts/native/pcre2
+# the libraries in C: PCRE2 (regular expressions) and yyjson (JSON), runtime/interrupts/native
 enable_language(C)
 target_include_directories(Sharp PRIVATE runtime/interrupts/native/pcre2/src)
 target_compile_definitions(Sharp PRIVATE HAVE_CONFIG_H PCRE2_CODE_UNIT_WIDTH=8 PCRE2_STATIC)

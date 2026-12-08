@@ -123,18 +123,16 @@ class json_parser {
         count = sizeof(text.data);
         pos = 0;
 
-        // The VM's native library reads the text and this class makes the values from what it
-        // found. A text it refuses - it does not say why - is read here, as on a VM without the
-        // library: what is wrong with it, and where, is said in one place.
-        if(native_library.is_used() && count >= natively_from) {
-            made := made_from_list();
-            if(made != null) {
+        // The VM reads the text and makes the values (made_by_library). A text it does not read - it
+        // does not say why - is read here, as on a VM without the library: what is wrong with it,
+        // and where, is said in one place.
+        if(native_library.is_used()) {
+            whole := made_by_library(text);
+            if(whole != null) {
                 chars = null;
-                return made!!;
+                return whole!!;
             }
-            pos = 0;
         }
-
         open_values = new json_value[16];
         open_names = new string[16];
         depth = 0;
@@ -248,42 +246,24 @@ class json_parser {
         return result!!;
     }
 
-    /* the kinds of entry in the native library's list (runtime/native_library/sharp_native.h) */
-    private static const in_object : _int64 = 1;
-    private static const in_array : _int64 = 2;
-    private static const in_string : _int64 = 3;
-    private static const in_string_escaped : _int64 = 4;
-    private static const in_number : _int64 = 5;
-    private static const in_number_hard : _int64 = 6;
-    private static const in_true : _int64 = 7;
-    private static const in_false : _int64 = 8;
-    private static const in_null : _int64 = 9;
-    private static const in_name : _int64 = 10;
-    private static const in_name_new : _int64 = 11;
-    private static const in_name_alone : _int64 = 12;
-
-    /* a text shorter than this is read here: handing it over costs more than reading it */
-    private static const natively_from : _int64 = 64;
-
     /**
-     * The value of the text in `chars`, made from the list the VM's native
-     * library reads it into: where every string begins and ends, what every
-     * number is worth, how many members an object has - so that an array or an
-     * object is made at its full size, and a member name is made once. Null
-     * when the library refuses the text.
-     *
-     * What the library only measures is read here by the pieces below, at the
-     * place it names: a string with escapes (read_string, which also finds a
-     * wrong one) and a number of many digits (read_number).
+     * The whole document read and made by the VM: its library yyjson reads
+     * the text (runtime/interrupts/native/yyjson), and the values are made
+     * right there, without a line of this class run for any of them. Null
+     * when it was not: the text is not JSON, is nested deeper than the
+     * limit, or names a member twice in one object - the code below then
+     * reads it (and says what is wrong with it).
      */
-    private def made_from_list() : json_value? {
-        text : _int8[]? = chars;
-        which : _int64 = 40;
+    private def made_by_library(text: string) : json_value? {
+        document : string = text;
+        sample : json_value = json_value.of_null();
+        which : _int64 = 42;
         deepest : _int64 = max_depth;
         answer : _int64 = 0;
         given : object? = null;
         asm {
-            pushl [text]
+            pushl [sample]
+            pushl [document]
             loadl ebx, [which]
             loadl ecx, [deepest]
             int 0x7a
@@ -292,143 +272,7 @@ class json_parser {
             popObj
         }
         if(answer != 1 || given == null) { return null; }
-        list := given as decimal[];
-        entries : _int64 = sizeof(list);
-
-        // the arrays and objects that are open, the innermost last: what each holds so far
-        room : _int64 = 16;
-        open_items := new object[room];           // a json_value[] each
-        open_member_names := new object[room];    // a string[] each (an object), null (an array)
-        open_filled := new _int64[room];
-        open_plain := new _int64[room];
-        deep : _int64 = 0;
-        shared := new string[16];                  // the names met, by their number
-        shared_count : _int64 = 0;
-        result : json_value? = null;
-        at : _int64 = 0;
-
-        while(at < entries) {
-            kind : _int64 = list[at] as _int64;
-            value : json_value? = null;
-            if(kind == in_string) {
-                from : _int64 = list[at + 1] as _int64;
-                to : _int64 = list[at + 2] as _int64;
-                value = json_value.of_string(to > from ? new string(chars!!, from, to) : "");
-                at += 3;
-            } else if(kind == in_number) {
-                value = json_value.of_number(list[at + 1]);
-                at += 2;
-            } else if(kind == in_object || kind == in_array) {
-                members : _int64 = list[at + 1] as _int64;
-                if(members == 0) {
-                    value = kind == in_object ? json_value.new_object() : json_value.new_array();
-                } else {
-                    if(deep >= room) {
-                        room = room * 2;
-                        more_items := new object[room];
-                        more_names := new object[room];
-                        more_filled := new _int64[room];
-                        more_plain := new _int64[room];
-                        for(i : _int64 = 0; i < deep; i++) {
-                            more_items[i] = open_items[i];
-                            more_names[i] = open_member_names[i];
-                            more_filled[i] = open_filled[i];
-                            more_plain[i] = open_plain[i];
-                        }
-                        open_items = more_items;
-                        open_member_names = more_names;
-                        open_filled = more_filled;
-                        open_plain = more_plain;
-                    }
-                    open_items[deep] = new json_value[members];
-                    open_member_names[deep] = kind == in_object ? new string[members] : null;
-                    open_filled[deep] = 0;
-                    open_plain[deep] = kind == in_object ? list[at + 2] as _int64 : 0;
-                    deep++;
-                }
-                at += kind == in_object ? 3 : 2;
-            } else if(kind == in_true) {
-                value = json_value.of_bool(true);
-                at++;
-            } else if(kind == in_false) {
-                value = json_value.of_bool(false);
-                at++;
-            } else if(kind == in_null) {
-                value = json_value.of_null();
-                at++;
-            } else if(kind == in_string_escaped) {
-                pos = list[at + 1] as _int64;
-                value = json_value.of_string(read_string());
-                at += 2;
-            } else if(kind == in_number_hard) {
-                pos = list[at + 1] as _int64;
-                value = json_value.of_number(read_number());
-                at += 2;
-            } else {
-                // the name of the member whose value comes next
-                name : string = "";
-                if(kind == in_name) {
-                    name = shared[list[at + 1] as _int64];
-                    at += 2;
-                } else if(kind == in_name_new || kind == in_name_alone) {
-                    from : _int64 = list[at + 1] as _int64;
-                    to : _int64 = list[at + 2] as _int64;
-                    if(to > from) { name = new string(chars!!, from, to); }
-                    if(kind == in_name_new) {
-                        if(shared_count >= sizeof(shared)) {
-                            more := new string[shared_count * 2];
-                            for(i : _int64 = 0; i < shared_count; i++) { more[i] = shared[i]; }
-                            shared = more;
-                        }
-                        shared[shared_count] = name;
-                        shared_count++;
-                    }
-                    at += 3;
-                } else {
-                    pos = list[at + 1] as _int64;
-                    name = read_string();
-                    at += 2;
-                }
-                member_names := open_member_names[deep - 1] as string[];
-                member_names[open_filled[deep - 1]] = name;
-                continue;
-            }
-
-            // a value is complete: it goes where it belongs, and every array and object it completes with it
-            while(value != null) {
-                if(deep == 0) {
-                    result = value;
-                    break;
-                }
-                items := open_items[deep - 1] as json_value[];
-                filled : _int64 = open_filled[deep - 1];
-                items[filled] = value!!;
-                filled++;
-                open_filled[deep - 1] = filled;
-                if(filled < sizeof(items)) {
-                    value = null;
-                    break;
-                }
-                deep--;
-                if(open_member_names[deep] == null) {
-                    value = json_value.of_elements(items);
-                } else if(open_plain[deep] == 1) {
-                    value = json_value.of_members(open_member_names[deep] as string[], items);
-                } else {
-                    // a name may come twice here: put() gives the later one the place of the first
-                    member_names := open_member_names[deep] as string[];
-                    container := json_value.new_object();
-                    for(i : _int64 = 0; i < filled; i++) {
-                        container.put(member_names[i], items[i]);
-                    }
-                    value = container;
-                }
-                excuse nothing : object;
-                open_items[deep] = nothing;
-                open_member_names[deep] = nothing;
-            }
-        }
-        return result;
+        return given as json_value;
     }
 
     /** one more array or object is open */
