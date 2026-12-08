@@ -1,0 +1,320 @@
+mod backend.optimizer;
+
+import (
+    std.io,
+    backend.types.declarations,
+    backend.finalizer.ir,
+    backend.finalizer.layout,
+    backend.optimizer.analysis,
+    backend.optimizer.passes.calls
+)
+
+/**
+ * FIELD ARGUMENTS: an object made only to be handed to a function that reads its fields is not made
+ * (part of the optimization `object-variables`)
+ *
+ *      def draw(at: point, color: _int64) { ... at.x ... at.y ... }       (too large to be copied in)
+ *      ...
+ *      draw(new point(x, y), red);
+ *
+ * Box elimination keeps this `point`: it is handed to a call, and what a
+ * function does with an object it is handed nobody knows. But this function
+ * only READS FIELDS of it - so all it needs is their values, and the call
+ * can hand it those:
+ *
+ *      new_object %5, point                            (the object: only stored into now -
+ *      set_field  %5.x, %1 ; set_field %5.y, %2         box elimination makes it slots)
+ *      get_field  %8, %5.x                             its fields, read where the call is
+ *      get_field  %9, %5.y
+ *      null       %7
+ *      call       -, draw$$fields_0(%7, %3, %8, %9)    a copy of draw that takes them
+ *
+ * The copy has the function's parameters and one more for each field it
+ * reads; where it read `at.x` it reads that parameter. The object's own
+ * parameter stays in its place - handed null, never looked at - so that every
+ * other parameter is where it was.
+ *
+ * WHICH FUNCTIONS: one called by name whose parameter is, in all of its code,
+ * only ever the object of a `get_field` - never written to, stored, passed
+ * on, tested, returned (then somebody else could hold or change the object).
+ * Not a lambda that is handed a record, a function with a `try` or `asm`, a
+ * test, or one timed by -profile. At most MOST_FIELD_ARGUMENTS fields.
+ *
+ * WHICH CALLS: the argument's slot holds an object made by a `new_object` of
+ * this function that nothing else can have seen: from where it is made, every
+ * use of it is a field read or write through it, or such a call. Then no one
+ * can change it while the function it is handed to runs, and the values of
+ * its fields at the call are all that function can ever see.
+ *
+ * Why it is the same program: a field read gives what the field holds; the
+ * field cannot change between the call and the read; so the value handed over
+ * is the value the read would have found. The object cannot be null (it was
+ * just made), so no read of it could have raised.
+ */
+
+const MOST_FIELD_ARGUMENTS : _int64 = 8;
+
+/** what is known of one parameter of one function: may the fields be handed over, and to which copy */
+class field_parameter {
+    fits : _int64 = 0;
+    fields : list<sharp_declaration>;       // the fields the function reads through the parameter
+    copy : function_layout?;                // the copy that takes them (made when first needed; none for no fields at all)
+
+    field_parameter() {
+        fields = new list<sharp_declaration>();
+    }
+}
+
+class field_arguments_result {
+    copies : list<function_layout>;         // the functions added
+    callers : number_list;                  // the functions (index in `chosen`) with a call that changed
+    sites : _int64 = 0;                     // how many arguments are handed over as fields now
+
+    field_arguments_result() {
+        copies = new list<function_layout>();
+        callers = new number_list();
+    }
+}
+
+def hand_over_fields(layout: program_layout, chosen: list<function_layout>, kept: list<function_analyses>) : field_arguments_result {
+    result := new field_arguments_result();
+    known := new hash_map<string, field_parameter>();
+    known_functions : _int64 = layout.functions.size();
+    callers : _int64 = chosen.size();
+    uses := new number_list();
+    found := new number_list();
+    for(c : _int64 = 0; c < callers; c++) {
+        code : ir_function = chosen.at(c).ir!!;
+        if(code.tries.size() > 0) { continue; }
+        changed : _int64 = 0;
+        // (one object a walk: handing it over moves the instructions)
+        again : _int64 = 1;
+        rounds : _int64 = 0;
+        while(again == 1 && rounds < 50) {
+            again = 0;
+            rounds++;
+            graph := build_flow_graph(code);
+            total : _int64 = code.instructions.size();
+            for(i : _int64 = 0; i < total && again == 0; i++) {
+                made := code.instructions.at(i);
+                if(made.kind != IR_NEW_OBJECT || made.target < 0) { continue; }
+                slot : _int64 = made.target;
+                uses.count = 0;
+                if(!only_read_by_calls(layout, known, known_functions, chosen.at(c), code, graph, i, slot, uses)) { continue; }
+                if(uses.count == 0) { continue; }
+                alone : _int64 = 1;
+                for(u : _int64 = 0; u < uses.count && alone == 1; u++) {
+                    found.count = 0;
+                    if(!reaching_definitions(code, graph, uses.at(u), slot, found) || found.count != 1 || found.at(0) != i) { alone = 0; }
+                }
+                if(alone == 0) { continue; }
+                // ---- every such call takes the fields (from the last to the first: the instructions move)
+                for(u : _int64 = 0; u < uses.count; u++) {
+                    for(v : _int64 = u + 1; v < uses.count; v++) {
+                        if(uses.at(v) < uses.at(u)) {
+                            lower : _int64 = uses.at(v);
+                            uses.replace(v, uses.at(u));
+                            uses.replace(u, lower);
+                        }
+                    }
+                }
+                for(u : _int64 = uses.count - 1; u >= 0; u--) {
+                    hand_over_at(layout, known, result, code, uses.at(u), slot);
+                    result.sites++;
+                }
+                changed = 1;
+                again = 1;
+            }
+        }
+        if(changed == 1) {
+            kept.at(c).changed();
+            result.callers.add(c);
+        }
+    }
+    return result;
+}
+
+/**
+ * The object `new_object` at `made_at` puts into `slot`: on every way from there, until the slot
+ * is written again, is it only the object of field reads and writes - and, at least once, an
+ * argument of a call whose function only reads fields of it (`calls` gets those calls)?
+ */
+def only_read_by_calls(layout: program_layout, known: hash_map<string, field_parameter>, known_functions: _int64, caller: function_layout,
+                       code: ir_function, graph: flow_graph, made_at: _int64, slot: _int64, calls: number_list) : _int64 {
+    seen := new _int64[graph.blocks + 1];
+    waiting := new number_list();
+    block : _int64 = graph.block_of[made_at];
+    start : _int64 = made_at + 1;
+    more : _int64 = 1;
+    while(more == 1) {
+        overwritten : _int64 = 0;
+        for(i : _int64 = start; i < graph.ends[block] && overwritten == 0; i++) {
+            made := code.instructions.at(i);
+            if(reads_slot(made, slot)) {
+                as_object : _int64 = (made.kind == IR_GET_FIELD || made.kind == IR_SET_FIELD) && made.first == slot
+                                     && !(made.kind == IR_SET_FIELD && made.second == slot);
+                if(!as_object) {
+                    if(made.kind != IR_CALL || made.number != CALL_HOW_DIRECT || made.declaration == null || made.arguments == null) { return 0; }
+                    address : _int64 = made.declaration!!.address;
+                    if(address < 0 || address >= known_functions || address == caller.address) { return 0; }
+                    given : number_list = made.arguments!!;
+                    at : _int64 = 0 - 1;
+                    times : _int64 = 0;
+                    for(a : _int64 = 0; a < given.count; a++) {
+                        if(given.at(a) == slot) { at = a; times++; }
+                    }
+                    if(times != 1 || made.target == slot) { return 0; }
+                    if(parameter_facts(layout, known, address, at).fits == 0) { return 0; }
+                    calls.add(i);
+                }
+            }
+            if(slot_written(made) == slot) { overwritten = 1; }
+        }
+        if(overwritten == 0) {
+            for(k : _int64 = 0; k < graph.successor_count(block); k++) {
+                next : _int64 = graph.successor(block, k);
+                if(next >= 0 && seen[next] == 0) { seen[next] = 1; waiting.add(next); }
+            }
+        }
+        if(waiting.count == 0) {
+            more = 0;
+        } else {
+            block = waiting.pop_last();
+            start = graph.starts[block];
+        }
+    }
+    return 1;
+}
+
+/** what is known of parameter `at` of the function at `address` (worked out once) */
+def parameter_facts(layout: program_layout, known: hash_map<string, field_parameter>, address: _int64, at: _int64) : field_parameter {
+    key : string = "" + address + ":" + at;
+    facts : field_parameter? = known.at(key);
+    if(facts != null) { return facts!!; }
+    made := new field_parameter();
+    known.put(key, made);
+    callee := layout.functions.at(address);
+    if(callee.ir == null || callee.profiled != 0 || callee.made_from == MADE_STATIC_INIT || callee.of.takes_record == 1) { return made; }
+    if(callee.of.is_test_declaration == 1 || callee.of.is_tests_entry == 1) { return made; }
+    code : ir_function = callee.ir!!;
+    if(code.tries.size() > 0 || !can_be_optimized(code)) { return made; }
+    if(at >= (1 - callee.is_static) + callee.parameter_count() || at >= code.slot_count() || code.slot_kinds.at(at) != SLOT_REF) { return made; }
+    total : _int64 = code.instructions.size();
+    for(i : _int64 = 0; i < total; i++) {
+        instruction := code.instructions.at(i);
+        if(slot_written(instruction) == at) { return made; }
+        if(!reads_slot(instruction, at)) { continue; }
+        if(instruction.kind != IR_GET_FIELD || instruction.first != at || instruction.declaration == null) { return made; }
+        if(instruction.declaration!!.kind != D_FIELD || (instruction.declaration!! as sharp_field).value_type == null) { return made; }
+        if(place_of_field(made.fields, instruction.declaration!!) < 0) { made.fields.add(instruction.declaration!!); }
+    }
+    if(made.fields.size() > MOST_FIELD_ARGUMENTS) { return made; }
+    made.fits = 1;
+    return made;
+}
+
+/** the call at `at` hands over the fields of the object in `slot` instead of the object */
+def hand_over_at(layout: program_layout, known: hash_map<string, field_parameter>, result: field_arguments_result, code: ir_function,
+                 at: _int64, slot: _int64) {
+    call := code.instructions.at(at);
+    given : number_list = call.arguments!!;
+    place : _int64 = 0;
+    for(a : _int64 = 0; a < given.count; a++) { if(given.at(a) == slot) { place = a; } }
+    address : _int64 = call.declaration!!.address;
+    facts := parameter_facts(layout, known, address, place);
+    callee := layout.functions.at(address);
+    if(facts.fields.size() > 0 && facts.copy == null) {
+        facts.copy = copy_that_takes_fields(layout, callee, place, facts.fields);
+        result.copies.add(facts.copy!!);
+    }
+
+    before := new list<ir_instruction>();
+    nothing : _int64 = code.slot_kinds.count;
+    code.slot_kinds.add(SLOT_REF);
+    no_object := new ir_instruction(IR_NULL);
+    no_object.target = nothing;
+    before.add(no_object);
+    given.replace(place, nothing);
+    for(f : _int64 = 0; f < facts.fields.size(); f++) {
+        value : _int64 = code.slot_kinds.count;
+        code.slot_kinds.add(kind_of_field(facts.fields.at(f)));
+        read := new ir_instruction(IR_GET_FIELD);
+        read.target = value;
+        read.first = slot;
+        read.declaration = facts.fields.at(f);
+        before.add(read);
+        given.add(value);
+    }
+    if(facts.copy != null) { call.declaration = facts.copy!!.of; }
+
+    made := new list<ir_instruction>();
+    total : _int64 = code.instructions.size();
+    for(i : _int64 = 0; i < total; i++) {
+        if(i == at) {
+            for(k : _int64 = 0; k < before.size(); k++) { made.add(before.at(k)); }
+        }
+        made.add(code.instructions.at(i));
+    }
+    code.instructions = made;
+}
+
+/**
+ * A copy of `callee` that takes, behind its own parameters, one more for each of `fields`, and
+ * reads those where it read the fields of parameter `place`. Every slot behind the parameters
+ * moves up by the number of fields.
+ */
+def copy_that_takes_fields(layout: program_layout, callee: function_layout, place: _int64, fields: list<sharp_declaration>) : function_layout {
+    original : ir_function = callee.ir!!;
+    own : _int64 = (1 - callee.is_static) + callee.parameter_count();      // self and the parameters: the slots in front
+    more : _int64 = fields.size();
+    name : string = callee.name + "$$fields_" + place;
+
+    made := add_copy_of_function(layout, callee, name, callee.of.result_type);
+    parameters := new list<sharp_parameter>();
+    for(p : _int64 = 0; p < callee.of.parameters.size(); p++) { parameters.add(callee.of.parameters.at(p)); }
+    for(f : _int64 = 0; f < more; f++) {
+        field := fields.at(f);
+        added := new sharp_parameter(field.name, null, 0 - 1);
+        if(field.kind == D_FIELD) { added.value_type = (field as sharp_field).value_type; }
+        parameters.add(added);
+        layout.function_types.note(added.value_type);
+    }
+    made.of.parameters = parameters;
+
+    code := new ir_function(name);
+    for(s : _int64 = 0; s < own; s++) { code.slot_kinds.add(original.slot_kinds.at(s)); }
+    for(f : _int64 = 0; f < more; f++) { code.slot_kinds.add(kind_of_field(fields.at(f))); }
+    for(s : _int64 = own; s < original.slot_count(); s++) { code.slot_kinds.add(original.slot_kinds.at(s)); }
+    code.fixed_slots = original.fixed_slots + more;
+    code.label_count = original.label_count;
+    total : _int64 = original.instructions.size();
+    for(i : _int64 = 0; i < total; i++) {
+        copied := copy_of_instruction(original.instructions.at(i));
+        if(copied.kind == IR_GET_FIELD && copied.first == place) {
+            // the field of the object that is no longer handed over: its parameter
+            from : _int64 = own + place_of_field(fields, copied.declaration!!);
+            copied.kind = IR_COPY;
+            copied.first = from;
+            copied.number = NARROW_NONE;
+            copied.declaration = null;
+            if(copied.target >= own) { copied.target = copied.target + more; }
+            code.instructions.add(copied);
+            continue;
+        }
+        if(copied.target >= own) { copied.target = copied.target + more; }
+        if(copied.first >= own) { copied.first = copied.first + more; }
+        if(copied.second >= own) { copied.second = copied.second + more; }
+        if(copied.kind == IR_SET_ELEMENT && copied.detail >= own) { copied.detail = copied.detail + more; }
+        if((copied.kind == IR_CALL || copied.kind == IR_CALL_VALUE) && copied.arguments != null) {
+            handed : number_list = copied.arguments!!;
+            for(a : _int64 = 0; a < handed.count; a++) {
+                if(handed.at(a) >= own) { handed.replace(a, handed.at(a) + more); }
+            }
+        }
+        code.instructions.add(copied);
+    }
+    made.ir = code;
+    if(callee.own_record_slot >= own) { made.own_record_slot = callee.own_record_slot + more; } else { made.own_record_slot = callee.own_record_slot; }
+    made.record_parameter_slot = callee.record_parameter_slot;
+    return made;
+}

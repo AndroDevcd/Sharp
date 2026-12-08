@@ -142,6 +142,97 @@ def made_twice(n: _int64) : _int64 {
     return made.value * 10 + made.other;
 }
 
+// ---- an object made to be handed to a function that only reads its fields (too large to be copied in)
+def spread(at: vec, rounds: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        if(i % 2 == 0) { total += at.x * i; }
+        else if(i % 3 == 0) { total -= at.y; }
+        else { total += at.x - at.y; }
+        if(total > 100000) { total = total % 1000; }
+    }
+    return total;
+}
+
+def spread_by_hand(x: _int64, y: _int64, rounds: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        if(i % 2 == 0) { total += x * i; }
+        else if(i % 3 == 0) { total -= y; }
+        else { total += x - y; }
+        if(total > 100000) { total = total % 1000; }
+    }
+    return total;
+}
+
+class shape {
+    width : _int64 = 0;
+    height : _int64 = 0;
+    depth : _int64 = 0;
+
+    shape(width: _int64, height: _int64, depth: _int64) {
+        self->width = width;
+        self->height = height;
+        self->depth = depth;
+    }
+
+    // (a function of its own object, too large to be copied in)
+    def measure(rounds: _int64) : _int64 {
+        total : _int64 = 0;
+        for(i : _int64 = 0; i < rounds; i++) {
+            if(i % 2 == 0) { total += width * height; }
+            else if(i % 5 == 0) { total += depth; }
+            else { total -= height; }
+            if(total > 100000) { total = total % 1000; }
+        }
+        return total;
+    }
+}
+
+def measure_by_hand(width: _int64, height: _int64, depth: _int64, rounds: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        if(i % 2 == 0) { total += width * height; }
+        else if(i % 5 == 0) { total += depth; }
+        else { total -= height; }
+        if(total > 100000) { total = total % 1000; }
+    }
+    return total;
+}
+
+// ... one that keeps the object it is handed: the object must stay one
+def keeps(at: vec, rounds: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        if(i % 2 == 0) { total += at.x * i; } else { total -= at.y; }
+        if(total > 100000) { total = total % 1000; }
+    }
+    from_outside.kept.add(at);
+    return total;
+}
+
+// ... one that changes the object it is handed: the change must be seen afterwards
+def doubles(at: vec, rounds: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < rounds; i++) {
+        if(i % 2 == 0) { total += at.x; } else { total -= at.y; }
+        if(total > 100000) { total = total % 1000; }
+    }
+    at.x = at.x * 2;
+    return total;
+}
+
+def handed_then_read(a: _int64) : _int64 {
+    made := new vec(a, 3);
+    first : _int64 = doubles(made, 4);
+    return made.x * 1000 + first;
+}
+
+def handed_twice(a: _int64, b: _int64) : _int64 {
+    made := new vec(a, b);
+    return spread(made, 7) * 3 + spread(made, 5);
+}
+
 tests "suite.language.object_variables" {
     test "a value carried round a loop" { expect(carried(unknown(25))).should_be(carried_by_hand(unknown(25))); }
     test "... no rounds" { expect(carried(unknown(0))).should_be(1); }
@@ -158,5 +249,21 @@ tests "suite.language.object_variables" {
     test "which object a name holds: the first" { expect(the_same_one(unknown(0))).should_be(1); }
     test "which object a name holds: the second" { expect(the_same_one(unknown(1))).should_be(10); }
     test "an object that leaves keeps what is written to it later" { expect(one_that_leaves(unknown(6))).should_be(12); }
+    test "an object handed to a function that reads its fields" {
+        expect(spread(new vec(unknown(6), unknown(4)), unknown(40))).should_be(spread_by_hand(unknown(6), unknown(4), unknown(40)));
+    }
+    test "... handed over twice" {
+        expect(handed_twice(unknown(6), unknown(4))).should_be(spread_by_hand(6, 4, unknown(7)) * 3 + spread_by_hand(6, 4, unknown(5)));
+    }
+    test "an object made to call one of its own functions" {
+        expect(new shape(unknown(3), unknown(5), unknown(7)).measure(unknown(30))).should_be(measure_by_hand(3, 5, 7, unknown(30)));
+    }
+    test "a function that keeps the object it is handed" {
+        before : _int64 = from_outside.kept.size();
+        keeps(new vec(unknown(8), unknown(9)), unknown(6));
+        expect(from_outside.kept.size()).should_be(before + 1);
+        expect(from_outside.kept.last().x * 10 + from_outside.kept.last().y).should_be(89);
+    }
+    test "a function that changes the object it is handed" { expect(handed_then_read(unknown(5))).should_be(10004); }
     test "a field stored twice while the object is made" { expect(made_twice(unknown(4))).should_be(43); }
 }

@@ -278,6 +278,34 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         }
     }
 
+    // ---- an object made only to be handed to a function that reads its fields: the call hands over
+    // the fields, to a copy of the function that takes them, and the object is box elimination's
+    // (field_arguments.sharp; part of object-variables). After inlining: what is still a call stays one.
+    if(passes.object_variables == 1) {
+        started : _int64 = now();
+        handed := hand_over_fields(layout, chosen, kept);
+        report.took("field-arguments", started);
+        report.count("field-arguments", handed.sites, 0);
+        for(k : _int64 = 0; k < handed.copies.size(); k++) {
+            copy_made := handed.copies.at(k);
+            report.functions++;
+            chosen.add(copy_made);
+            analyses := new function_analyses(copy_made.ir!!);
+            analyses.parameters = (1 - copy_made.is_static) + copy_made.parameter_count();
+            kept.add(analyses);
+            run_local_passes(analyses, passes, report);
+            show_trace(passes, copy_made.ir!!, "field-arguments (the copy)");
+            changed.add(1);
+        }
+        for(k : _int64 = 0; k < handed.callers.count; k++) {
+            at : _int64 = handed.callers.at(k);
+            show_trace(passes, chosen.at(at).ir!!, "field-arguments");
+            run_local_passes(kept.at(at), passes, report);
+            changed.replace(at, 1);
+        }
+        report.field_arguments = "" + handed.sites + " object(s) are handed to a function as their fields, to " + handed.copies.size() + " cop(ies) of functions that take them";
+    }
+
     // ---- a loop whose every input is known is run while compiling and becomes what it leaves behind
     // (passes/values/loop_fragments.sharp; part of compile-time-calls). After the copies: a copy
     // made for known arguments is where such loops appear. One loop a call, until there is none.

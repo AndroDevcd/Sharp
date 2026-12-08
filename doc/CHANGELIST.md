@@ -189,6 +189,12 @@ not know the language: what can be done now, or what behaves differently.
           1.5 times as fast. `-nobject-variables` leaves it out.
         * ... and for an object that stays one, a field given its start value and set by the
           constructor a moment later is stored once.
+        * ... and an object made only to be handed to a function that reads its fields is not made
+          either: `draw(new point(x, y), red)` hands `draw` the two numbers - to a copy of the
+          function that takes them where it read the fields. For a function too large to be
+          copied into its caller; it must do nothing with the object but read it (a function
+          that keeps, changes, passes on or tests it is handed the object as before). A stack
+          trace through such a copy names it `draw$$fields_0`.
         * ... and a LOOP whose every input is known where it starts is run while compiling, inside
           a function that cannot be run as a whole (it prints, or takes something only known
           when the program runs): the loop becomes what it left in its variables. Any loop the
