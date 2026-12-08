@@ -43,6 +43,10 @@ row() {                 # row <label> <connections> <path> [load options]
     printf "%-44s  Sharp %-62s\n%-44s  Node  %-62s\n" "$label" "$s" "" "$n"
 }
 
+plain() {
+    echo "== 0. one request, its answer, the next (Sharp $WORKERS workers, Node one thread)"
+    for c in 1 16 64 256 1024; do row "$c connections, /items/7" $c /items/7; done
+}
 pipelined() {
     echo "== 1. pipelined: 16 requests in one write (Sharp $WORKERS workers, Node one thread)"
     for c in 1 64 256; do row "$c connections, /items/7" $c /items/7 pipeline=16; done
@@ -81,4 +85,4 @@ work() {
     grep -v "^[a-z_0-9]* [0-9.e+-]* [0-9]* [0-9.e+-]*$" "$OUT/work_sharp.txt" | head -12
 }
 
-for test in ${@:-pipelined idle headers machine work}; do $test; done
+for test in ${@:-plain pipelined idle headers machine work}; do $test; done
