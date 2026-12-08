@@ -354,6 +354,14 @@ public:
     //                          (signed): so everything that walks a function still sees only instructions,
     //                          and running on from VTAB_S passes over them. No jump is made at all.
     static const uint8_t VTAB_S       = 0xfa;
+    // ---- a division by a number written in the program ------------------------------
+    //      IDIV_S d, a; k      fp[d] = fp[a] / k on whole numbers, toward zero     (k: the second word)
+    //      IMOD_S d, a; k      fp[d] = fp[a] % k
+    //                          What WDIV and MOD give for the same numbers (k of 0 raises, k of -1 is
+    //                          theirs too) - but with k known, machine code needs no division: shifts
+    //                          for a power of two, a multiplication for every other k.
+    static const uint8_t IDIV_S       = 0xfb;
+    static const uint8_t IMOD_S       = 0xfc;
 
     enum instr_class {
         E_CLASS,
@@ -570,6 +578,7 @@ inline int instruction_length(int op) {
         case Opcode::DJLT_K: case Opcode::DJGT_K: case Opcode::DJLE_K: case Opcode::DJGE_K:
         case Opcode::DJEQ_K: case Opcode::DJNE_K:
         case Opcode::CLASSOF_S:
+        case Opcode::IDIV_S: case Opcode::IMOD_S:
             return 2;
         case Opcode::JTAB_S:
             return 3;

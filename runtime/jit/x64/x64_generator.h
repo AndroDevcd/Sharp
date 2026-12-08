@@ -360,6 +360,8 @@ private:
     void divide_for_remainder(const asmjit::Label &zero);     // rdx = rax % rcx the way vm_remainder gives it; to `zero` when rcx is 0
     void divide_for_quotient(const asmjit::Label &zero);        // rax = rax / rcx the way vm_quotient gives it
     bool constant_remainder(int64_t divisor);                 // rdx = rax % divisor; false: not here (0 - the runtime raises)
+    bool constant_quotient(int64_t divisor);                  // rax = rax / divisor; false: not here (0 and -1: the runtime's)
+    void quotient_by_magic(uint64_t d);                       // rdx = rax / d and rcx = rax, for a d that is no power of two
     void prepare_runtime_call();          // set_current_instruction(pc) + save_stack_registers() + save_vm_registers(): what a jit_rt_ helper relies on
     asmjit::Label request_slow_path(slow_kind kind, Int at, asmjit::Label back = asmjit::Label());
     void push_stack_slot();                    // ++sp, growing the stack when it is full

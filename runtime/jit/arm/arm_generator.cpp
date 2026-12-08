@@ -166,6 +166,10 @@ void ArmGenerator::pick_local_homes() {
             case Opcode::IAND_S: case Opcode::IOR_S: case Opcode::IXOR_S: case Opcode::ISHL_S: case Opcode::ISHR_S:
                 use(GET_Ba(word), 1); use(GET_Bb(word), 1);
                 break;
+            case Opcode::IDIV_S: case Opcode::IMOD_S:
+                use(GET_Ba(word), 1); use(GET_Bb(word), 1);
+                reloads += now;
+                break;
             case Opcode::JLT_K: case Opcode::JGT_K: case Opcode::JLE_K: case Opcode::JGE_K:
             case Opcode::JEQ_K: case Opcode::JNE_K:
                 use(GET_Ba(word), 1);

@@ -609,6 +609,7 @@ void X64Generator::pick_slot_homes() {
             case Opcode::AGETOBJ_S: use(GET_Bc(word), 1); break;
             case Opcode::JNZ_S: case Opcode::JZ_S: use(GET_Da(word), 1); break;
             case Opcode::IAND_S: case Opcode::IOR_S: case Opcode::IXOR_S: case Opcode::ISHL_S: case Opcode::ISHR_S:
+            case Opcode::IDIV_S: case Opcode::IMOD_S:
                 use(GET_Ba(word), 1); use(GET_Bb(word), 1);
                 break;
             case Opcode::JLT_K: case Opcode::JGT_K: case Opcode::JLE_K: case Opcode::JGE_K:
@@ -830,6 +831,45 @@ bool X64Generator::constant_remainder(int64_t divisor) {
         return true;
     }
 
+    quotient_by_magic(d);
+    a.imul(rdx, rdx, Imm((int64_t)d));
+    a.mov(rax, rcx);
+    a.sub(rax, rdx);
+    a.mov(rdx, rax);                        // n - q * d
+    return true;
+}
+
+/**
+ * rax = rax / divisor, toward zero. A division by -d is the division by d with the other sign.
+ *
+ *      d a power of two        a shift rounds down, so a negative number first gets d - 1 added:
+ *                                  q = (n + ((n >> 63) & (d - 1))) >> log2(d)
+ *      any other d             the multiplication above
+ */
+bool X64Generator::constant_quotient(int64_t divisor) {
+    if(divisor == 0 || divisor == -1 || divisor == INT64_MIN) return false;
+    if(divisor == 1) return true;
+    uint64_t d = divisor < 0 ? (uint64_t)0 - (uint64_t)divisor : (uint64_t)divisor;
+    if(d > 0x7fffffff) return false;
+
+    if((d & (d - 1)) == 0) {
+        int places = 0;
+        while(((uint64_t)1 << places) < d) places++;
+        a.mov(rdx, rax);
+        a.sar(rdx, 63);
+        a.and_(rdx, Imm((int64_t)(d - 1)));
+        a.add(rax, rdx);
+        a.sar(rax, places);
+    } else {
+        quotient_by_magic(d);
+        a.mov(rax, rdx);
+    }
+    if(divisor < 0) a.neg(rax);
+    return true;
+}
+
+/** rdx = rax / d and rcx = rax (the number divided), for 2 < d < 2^31 that is no power of two */
+void X64Generator::quotient_by_magic(uint64_t d) {
     // the magic number and its shift (Hacker's Delight, figure 10-1, for 64 bits)
     const uint64_t two63 = (uint64_t)1 << 63;
     uint64_t anc = two63 - 1 - two63 % d;
@@ -856,11 +896,6 @@ bool X64Generator::constant_remainder(int64_t divisor) {
     a.mov(rax, rdx);
     a.shr(rax, 63);
     a.add(rdx, rax);                        // q
-    a.imul(rdx, rdx, Imm((int64_t)d));
-    a.mov(rax, rcx);
-    a.sub(rax, rdx);
-    a.mov(rdx, rax);                        // n - q * d
-    return true;
 }
 
 void X64Generator::prepare_runtime_call() {       // jit_runtime.h, rule 2

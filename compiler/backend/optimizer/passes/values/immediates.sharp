@@ -105,14 +105,14 @@ def use_bits_immediate(made: ir_instruction, state: constant_state) : _int64 {
  * (vm_remainder, vm_quotient): both are left as they are. Otherwise nothing can
  * be raised, and:
  *
- *      x % k           the VM's `imod r, k`, which machine code does without a division
- *      x / k           for k a power of two: shifts (selection_numbers.sharp); other k are left
+ *      x % k,  x / k   the VM's `imod_s` and `idiv_s`, with k in the instruction: machine code
+ *                      does them without a division (shifts, or a multiplication)
  *      x % 1,  x / 1   0, and x
  */
 def use_division_immediate(made: ir_instruction, state: constant_state) : _int64 {
     if(!state.knows(made.second)) { return 0; }
     constant : _int64 = state.whole_of(made.second);
-    if(constant == 0 || constant == 0 - 1 || !fits_32_bits(constant)) { return 0; }
+    if(constant == 0 || constant == 0 - 1 || !fits_32_bits(constant) || constant == 0 - 2147483648) { return 0; }
     if(constant == 1) {
         if(made.number == ARITH_REM) {
             made.kind = IR_INT_CONSTANT;
@@ -126,7 +126,6 @@ def use_division_immediate(made: ir_instruction, state: constant_state) : _int64
         made.detail = 0;
         return 1;
     }
-    if(made.number == ARITH_DIV && (constant < 2 || (constant & (constant - 1)) != 0)) { return 0; }
     made.kind = IR_INT_IMMEDIATE;
     made.second = 0 - 1;
     made.detail = constant;

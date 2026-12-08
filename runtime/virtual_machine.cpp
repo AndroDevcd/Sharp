@@ -1291,6 +1291,15 @@ void main_vm_loop(sharp_function *frame)
                 SLOT(single_arg).i = at < entries ? (Int)((int32_t)*(task->pc + 5 + at) >> 8) : (Int)(int32_t)*(task->pc+4);
                 branch_for(5)
             }
+            // fp[a] = fp[b] / <second word>, and the remainder: a division by a number written in the program
+            IDIV_S:
+                TC(TC_ST(task->fp + triple_arg1) = tk_int;)
+                SLOT(triple_arg1).i = vm_quotient((Int)SLOT(triple_arg2).i, (Int)raw_arg2);
+                branch_for(2)
+            IMOD_S:
+                TC(TC_ST(task->fp + triple_arg1) = tk_int;)
+                SLOT(triple_arg1).i = vm_remainder((Int)SLOT(triple_arg2).i, (Int)raw_arg2);
+                branch_for(2)
             // fp[d] = the number of the class of the object in fp[<second word>], -1 when it has none
             CLASSOF_S: {
                 TC(TC_ST(task->fp + single_arg) = tk_int;)

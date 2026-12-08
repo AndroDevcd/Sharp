@@ -457,6 +457,26 @@ emit_result X64Generator::emit_slot_forms() {
             store_slot(triple1, rax);
             return emitted;
         }
+        // ---- fp[a] = fp[b] / <second word>, and the remainder: no division for a number that is known
+        //      (x64_generator.cpp, constant_remainder). 0 raises and -1 is special: those are the runtime's.
+        case Opcode::IDIV_S: case Opcode::IMOD_S: {
+            const bool quotient = op == Opcode::IDIV_S;
+            const int64_t divisor = (int64_t)raw;
+            if(divisor != 0 && divisor != -1) {
+                a.emit(x86::Inst::kIdMov, rax, slot_operand(triple2));
+                if(quotient ? constant_quotient(divisor) : constant_remainder(divisor)) {
+                    store_slot(triple1, quotient ? rax : rdx);
+                    return emitted;
+                }
+            }
+            prepare_runtime_call();
+            a.mov(rdi, local_number(triple2));
+            a.mov(rsi, divisor);
+            call_runtime_checked(reinterpret_cast<void*>(quotient ? jit_rt_quotient : jit_rt_remainder));
+            load_vm_registers();
+            store_slot(triple1, rax);
+            return emitted;
+        }
         // ---- compare with a constant and jump: if((fp[a] ? b) == c) goto <second word>
         case Opcode::JLT_K: case Opcode::JGT_K: case Opcode::JLE_K: case Opcode::JGE_K:
         case Opcode::JEQ_K: case Opcode::JNE_K:

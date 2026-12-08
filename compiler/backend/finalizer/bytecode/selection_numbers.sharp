@@ -184,8 +184,16 @@ def select_int_immediate(out: code_emitter, made: ir_instruction) {
         select_bits_immediate(out, made);
         return;
     }
+    if((operation == ARITH_REM || operation == ARITH_DIV) && slots_in_reach(made.target, made.first, 0) && out.skip_at < 0) {
+        // by a known number that is not 0: nothing to raise, and the VM has the number in the instruction
+        // (`idiv_s d, a; k`), which machine code does without a division
+        if(operation == ARITH_DIV) { out.class_b(OP_IDIV_S, made.target, made.first, 0); }
+        else { out.class_b(OP_IMOD_S, made.target, made.first, 0); }
+        out.raw(made.detail);
+        return;
+    }
     if(operation == ARITH_REM) {
-        // the remainder by a known number that is not 0: nothing to raise, and the VM has the number in the instruction
+        // (slots out of the reach of the form above)
         if(made.target == made.first) {
             out.d_and_raw(OP_IMODL, made.target, made.detail);
             return;
@@ -196,7 +204,15 @@ def select_int_immediate(out: code_emitter, made: ir_instruction) {
         return;
     }
     if(operation == ARITH_DIV) {
-        select_power_of_two_division(out, made);
+        divisor : _int64 = made.detail;
+        if(divisor >= 2 && (divisor & (divisor - 1)) == 0) {
+            select_power_of_two_division(out, made);
+            return;
+        }
+        out.class_c(OP_LOADL, REG_EBX, made.first);
+        out.d_and_raw(OP_MOVI, REG_ECX, divisor);
+        out.class_b(OP_WDIV, REG_EBX, REG_ECX, REG_EBX);
+        out.class_c(OP_SMOVR_2, REG_EBX, made.target);
         return;
     }
     on_slot : _int64 = 0 - 1;
@@ -220,8 +236,8 @@ def select_int_immediate(out: code_emitter, made: ir_instruction) {
 }
 
 /**
- * d = a / k with k a power of two (2, 4, 8 ...; the optimizer's int_immediate): shifts in place
- * of a division. A shift alone rounds down and the division rounds toward zero, so a negative
+ * d = a / k with k a power of two (2, 4, 8 ...; the optimizer's int_immediate), for slots out of the
+ * reach of `idiv_s`: shifts in place of a division. A shift alone rounds down and the division rounds toward zero, so a negative
  * `a` first gets k - 1 added (`a >> 63` is all ones for a negative number, nothing otherwise):
  *
  *      d = (a + ((a >> 63) & (k - 1))) >> log2(k)             -7 / 2:  (-7 + 1) >> 1 = -3

@@ -221,6 +221,12 @@ emit_result ArmGenerator::emit_slot_forms() {
             m.slot_operation_constant(operations[op - Opcode::IAND_S], slot_number(triple1), slot_number(triple2), (int64_t) raw);
             return emitted;
         }
+        case Opcode::IDIV_S: case Opcode::IMOD_S:      // fp[a] = fp[b] / <second word>, and the remainder
+            m.v_load(V0, FP, slot_number(triple2));
+            m.v_constant(V1, (int64_t) raw);
+            if(op == Opcode::IDIV_S) quotient_into_v0(); else remainder_into_v0();
+            m.v_store(V0, FP, slot_number(triple1));
+            return emitted;
         case Opcode::JLT_K: case Opcode::JGT_K: case Opcode::JLE_K: case Opcode::JGE_K:
         case Opcode::JEQ_K: case Opcode::JNE_K:
         case Opcode::DJLT_K: case Opcode::DJGT_K: case Opcode::DJLE_K: case Opcode::DJGE_K:

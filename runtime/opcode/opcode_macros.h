@@ -402,7 +402,9 @@ require( \
             &&WDIV, \
             &&JTAB_S, \
             &&CLASSOF_S, \
-            &&VTAB_S \
+            &&VTAB_S, \
+            &&IDIV_S, \
+            &&IMOD_S \
         };
 
 #endif //SHARP_OPCODE_MACROS_H

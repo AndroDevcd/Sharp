@@ -169,7 +169,9 @@ const OP_WDIV            : _int64 = 0xf7;      // whole numbers divided, toward 
 const OP_JTAB_S          : _int64 = 0xf8;      // a number looked up                      a; then `low`, then `count`; then count jmps
 const OP_CLASSOF_S       : _int64 = 0xf9;      // the class number of an object, -1 for none      d; then a
 const OP_VTAB_S          : _int64 = 0xfa;      // a number looked up in a table of numbers        d; then a, `low`, `count`, `other`; then count nops
-const OP_LAST            : _int64 = 0xfa;
+const OP_IDIV_S          : _int64 = 0xfb;      // a division by a written number           d, a; then the number
+const OP_IMOD_S          : _int64 = 0xfc;      // ... and its remainder                    d, a; then the number
+const OP_LAST            : _int64 = 0xfc;
 const OP_ILL             : _int64 = 0xff;      // only as the opcode of invoke_delegate's second word
 
 // ---- the registers
@@ -245,7 +247,7 @@ def is_two_words(opcode: _int64) : _int64 {
         || opcode == OP_INVOKE_DELEGATE || opcode == 0x66 || opcode == 0x6a || opcode == 0x75 || opcode == OP_SMOVR_4
         || (opcode >= 0x86 && opcode <= 0x89) || (opcode >= 0x8d && opcode <= 0x93) || is_slot_jump(opcode)
         || (opcode >= OP_IADD_S && opcode < OP_PUTOBJ_S) || (opcode >= OP_IAND_S && opcode <= OP_DJNE_K)
-        || opcode == OP_CLASSOF_S;
+        || opcode == OP_CLASSOF_S || opcode == OP_IDIV_S || opcode == OP_IMOD_S;
 }
 
 /** is it one of the slot forms that compare and jump (its second word is the target)? */
