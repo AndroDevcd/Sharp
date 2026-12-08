@@ -47,6 +47,9 @@ class code_emitter {
     value_calls_returning : number_list;    // the pcs of `calld`s whose function returns a value (function_code)
     skip_word : _int64 = 0 - 1;         // a value handed on in its register (bytecode.sharp, `hand_on`): this class-C word,
     skip_at : _int64 = 0 - 1;           // when it is the word made at pc `skip_at`, is the load that is no longer needed
+    timed : _int64 = 0 - 1;             // -profile: the address of the timed function this is the code of; -1: not timed
+    timed_name : _int64 = 0 - 1;        // ... the string of the name it is counted under; -1: under its own
+    timed_out : _int64 = 0;             // ... 1: `@profile(skip: true)` - its time is taken out of the table
 
     code_emitter(label_pcs: number_list) {
         words = new number_list();
@@ -59,6 +62,25 @@ class code_emitter {
     /** where the next word goes */
     def pc() : _int64 {
         return words.count;
+    }
+
+    /**
+     * -profile: the first words of a timed function (`begins` 1), and the words
+     * before each of its `ret`s (0) - the VM is told which function begins or
+     * ends, by its address, or by the name it is counted under (a shared text:
+     * no string is made). Nothing for a function that is not timed.
+     */
+    def timed_mark(begins: _int64) {
+        if(timed < 0) { return; }
+        if(timed_name >= 0) {
+            class_d(OP_NEWSTRING, 0 - (timed_name + 1));
+            d_and_raw(OP_MOVI, REG_EBX, 13 - begins);
+            class_d(OP_INT, 0x7d);
+            return;
+        }
+        // (one whose time is taken out of the table says so by a number below zero)
+        d_and_raw(OP_MOVI, REG_EBX, timed_out == 1 ? 0 - (timed + 1) : timed);
+        class_d(OP_INT, 0x7c - begins);
     }
 
     /** class E: the opcode alone */

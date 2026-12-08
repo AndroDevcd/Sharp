@@ -100,6 +100,16 @@ not know the language: what can be done now, or what behaves differently.
           warning is not given inside it. `@keep`: the class, field or function stays in the
           program although nothing uses it.
     # Compiler
+        * `sharpc -profile` builds a program that times itself at full speed: the functions marked
+          `@profile` (a class or a field marks all of its functions) are timed, `-profile all`
+          times every function. The program prints the table when it ends, however it ends - own
+          time, share, whole time, calls, time for each call, time spent waiting - on every run.
+          `@profile("name")` gives the row a name, `@profile(skip: true)` takes a function and all
+          it calls out of the table, so the shares of the rest grow. Calls of C functions are
+          timed too. A build without `-profile` carries none of it. (`-profile` no longer runs the
+          program on the debugger and writes no files for now; `-profile-out` is gone.)
+        * A warning (W1051) for `@profile` on a field that has no getter or setter: there is
+          nothing to time.
         * A warning when an annotated function is left out of the program because nothing calls it
           (its annotation is then not there to be found at run time), saying how to keep it.
         * A project build puts the code the compiler writes itself - the classes behind `mock<t>()`,
@@ -152,6 +162,22 @@ not know the language: what can be done now, or what behaves differently.
           489 -> 1.4 ns (0.8), a table of numbers 1.9 -> 0.6 ns (0.6) - with `-O`, on input where
           the processor can guess the way.
     # Standard library
+        * `program.on_exit { exit -> ... }` (std.system): one block that runs when the program ends,
+          whatever ends it - main returned, `exit()`, an exception nobody caught, Ctrl+C, a kill.
+          It is handed the exit code, the reason (`exit_reason`) and the exception. It gets 20
+          seconds at most (`program.on_exit(500) { ... }` for less, no less than 100 ms) and is
+          then cut off.
+        * `timed("name") { ... }` (std.time) times a block in a `-profile` build under that name,
+          and `timings` reads the table (`text()`, `calls(name)`, `whole_nanos(name)`, `reset()`).
+          In a build without `-profile` both cost nothing.
+        * The http server answers about twice as many requests: as many workers as the machine has
+          processors unless told otherwise, a worker takes several waiting connections at once,
+          wakes another worker only when one is watching, and stays at its connection for the
+          next request when there are few. A request that takes long gives the rest of its share
+          to the other workers.
+        * Reading a `replaceable` definition (every reading of the clock is one) no longer takes a
+          lock that all threads shared.
+        * A socket's timeout is handed to the system only when it changes.
         * `std.net.api`: a web API as an interface. `@api(base_url: "https://...")` in front of an
           interface writes the client class while the program is compiled (`github_api` for
           `interface github`, or `@api(name: "...")`). A function is a request: `@GET("/users/{name}")`,
@@ -312,6 +338,12 @@ not know the language: what can be done now, or what behaves differently.
           its arguments. A place the call does not have, or an argument read as what it is not,
           fails the test and says what the call was.
     # Virtual machine
+        * A thread coming back from a C function no longer takes a lock that the whole program
+          shares (it does so only while a collection is running). Threads that each talk to their
+          own socket or file no longer wait for each other: the http server at 64 connections
+          went from 52,000 to 102,000 requests a second by this alone.
+        * Three interrupts for the timing of functions (0x7b - 0x7d), asleep unless the program
+          was built with `-profile`.
         * A native library inside the VM (`runtime/native_library`): SHA-256, SHA-1 and MD5,
           CRC-32, DEFLATE both ways, the search of a regular expression, and the reading of JSON, done by the processor directly - SHA-256 with the
           processor's own instructions for it where it has them. The folder stands on its own
@@ -366,6 +398,9 @@ not know the language: what can be done now, or what behaves differently.
           what the call gives, like `names.filter({ ... }).` did. The whole call no longer has to be
           put in parentheses first.
     # Tools
+        * `benchmark/http/load.js` counted every reply sent in pieces (Node's) twice and then sent
+          two requests for it; it reads such replies whole now. `benchmark/http/server.js` is the
+          same server on Node.
         * A stress test of annotations (`python3 test.py only 22`): a generated program of 5000
           classes with 32,500 annotations, each read back; it prints compile time, start-up time
           and memory beside the same program without annotations.

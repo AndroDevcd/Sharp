@@ -124,6 +124,9 @@ enum interrupt_flag
     OP_REFLECT_NOTES = 0x78,         // pop: b, a; top: the kind, replaced by the annotation list of that class / field / function (annotations.cpp)
     OP_REFLECT_NOTE = 0x79,          // pop: a list (or null), b, a, the kind: the annotation list of that class / field / function from now on
     OP_NATIVE_LIBRARY = 0x7a,        // ebx: which function of the native library (fingerprints, CRC-32, DEFLATE); the rest by function (native_library.cpp)
+    OP_TIMED_ENTER = 0x7b,           // ebx: the address of a timed function that begins (timings.cpp)
+    OP_TIMED_LEAVE = 0x7c,           // ebx: the address of the timed function (or the number of the name) that ends
+    OP_TIMINGS = 0x7d,               // ebx: what is asked about the timings - a block under a name begins, the table, forget ... (timings.cpp)
 };
 
 #endif //SHARP_VM_INTERRUPT_FLAG_H

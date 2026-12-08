@@ -8,7 +8,25 @@ import (
 
 class vm {
 
+    /**
+     * What is told that the program is ending, before it does: why (the
+     * ordinal of std.system#exit_reason), the code it ends with, and the
+     * exception nobody caught. Null in a program without an exit hook
+     * (std.system#program.on_exit puts it here).
+     */
+    static ending_hook : (_int64, _int64, object?)()?;
+    private static ended : bool = false;
+
+    /** the program is ending for this reason: the hook is told, once - whatever comes after is no second ending */
+    static def ending(reason: _int64, code: _int64, problem: object?) {
+        told := ending_hook;
+        if(told == null || ended) { return; }
+        ended = true;
+        told!!(reason, code, problem);
+    }
+
     static def exit(value: _int64) {
+        ending(1, value, null);
         asm {
             ipushl [value]
             int 0x1d

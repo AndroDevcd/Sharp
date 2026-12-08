@@ -83,7 +83,8 @@ def verify_function(made: function_layout, layout: program_layout) : string? {
     tries_wrong := check_try_records(words, starts, code, layout);
     if(tries_wrong != null) { return tries_wrong; }
 
-    if(has_asm(made.ir!!) == 0) { return check_stack_heights(words, starts, made, layout); }
+    // (a function timed under a name hands that name to an interrupt, like an asm block: layout/profiled.sharp)
+    if(has_asm(made.ir!!) == 0 && made.profile_name < 0) { return check_stack_heights(words, starts, made, layout); }
     return null;
 }
 

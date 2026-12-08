@@ -373,6 +373,7 @@ interface open_socket {
 class socket_hal : open_socket {
     private handle : _int64 = 0 - 1;
     private chunk := new _int8[8192];
+    private timeout : _int64 = 0 - 1;       // what set_timeout() told the system last; -1: nothing yet
 
     socket_hal(handle: _int64) {
         self->handle = handle;
@@ -398,6 +399,9 @@ class socket_hal : open_socket {
     }
 
     override def set_timeout(milliseconds: _int64) {
+        // (a server sets it before every request, to the same time: the system is told once)
+        if(milliseconds == timeout) { return; }
+        timeout = milliseconds;
         if(socket_system.is_windows()) {
             value := new _int32[1];
             value[0] = milliseconds;

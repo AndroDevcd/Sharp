@@ -16,6 +16,7 @@
 #include "memory/tracing_collector.h"
 #include "memory/function_value.h"
 #include "console_helper.h"
+#include "interrupts/timings.h"
 #include "../debugger/hooks.h"        // what the debugger build (sdb) adds; empty in the plain VM
 
 int initialize_virtual_machine()
@@ -106,6 +107,7 @@ void shutdown() {
     }
 
     if(destroySystem) {
+        timings_at_exit();      // (sharpc -timed: where the time went)
         destroy();
         vm.state = VM_TERMINATED;
     }

@@ -4,6 +4,7 @@
 // See scheduler.h for the overview of how the scheduler works.
 //
 
+#include "../../interrupts/timings.h"
 #include "scheduler.h"
 #include "../../util/time.h"
 #include "../../memory/garbage_collector.h"
@@ -374,6 +375,7 @@ static void detach_current(sharp_thread *thread) {
         fib->delayTime = -1;
     }
 
+    timings_switched_out(fib);      // (-profile: from here on it does not run)
     file_fiber(fib, false);
 }
 
@@ -383,6 +385,7 @@ static void attach(sharp_thread *thread, fiber *fib) {
     thread->state = THREAD_RUNNING;
     enable_context_switch(thread, false);
     set_task_state(thread, fib, FIB_RUNNING, NO_DELAY);
+    timings_switched_in(fib);
     SDB_FIBER_ON_THREAD(fib)
 }
 

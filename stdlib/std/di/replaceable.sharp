@@ -85,6 +85,12 @@ stable class replacements {
 
     /** the stand-in that was put in place for t, or null */
     static def find<t>() : t? {
+        // WITHOUT THE LOCK once the place of t exists: this is asked on every `get` of a replaceable
+        // definition - every reading of the clock - and a lock here made the threads of a program
+        // wait for each other to read the time. A place is made once and never taken away, and
+        // the stand-in is one reference: read whole, whoever writes it meanwhile.
+        known := replacement_of<t>.only;
+        if(known != null) { return known!!.stand_in; }
         found : t? = null;
         lock(guard) {
             found = place<t>().stand_in;
@@ -94,6 +100,12 @@ stable class replacements {
 
     /** the real object that the replaceable single of t numbered `definition` made earlier, or null */
     static def kept_one<t>(definition: _int64) : t? {
+        // (without the lock for the first single of t that made its object - nearly always the only one)
+        known := replacement_of<t>.only;
+        if(known != null) {
+            first := known!!.first_real_of(definition);
+            if(first != null) { return first; }
+        }
         found : t? = null;
         lock(guard) {
             found = place<t>().real_of(definition);
@@ -152,6 +164,17 @@ stable class replacement_of<t> : replacement {
     stand_in : t?;
     private definitions : list<_int64> = new list<_int64>();    // the singles of t that made their object ...
     private reals : list<t> = new list<t>();                    // ... and the object of each, in the same order
+    // the first of them once more, to be read without the lock (replacements.kept_one): the number
+    // is written before the object, so whoever sees the object sees its number
+    private first_definition : _int64 = 0;
+    private first_real : t?;
+
+    /** the object of the first single of t that made one, when `definition` is that single; null otherwise (no lock needed) */
+    def first_real_of(definition: _int64) : t? {
+        first := first_real;
+        if(first != null && first_definition == definition) { return first; }
+        return null;
+    }
 
     /** the object the single numbered `definition` made; null when it made none yet */
     def real_of(definition: _int64) : t? {
@@ -164,11 +187,15 @@ stable class replacement_of<t> : replacement {
     def keep_real(definition: _int64, real: t) {
         definitions.add(definition);
         reals.add(real);
+        if(first_real == null) {
+            first_definition = definition;
+            first_real = real;
+        }
     }
 
     override def has_stand_in() : bool { return stand_in != null; }
     override def drop_stand_in() { stand_in = null; }
-    override def drop_real() { definitions.clear(); reals.clear(); }
+    override def drop_real() { first_real = null; definitions.clear(); reals.clear(); }
 }
 
 /**

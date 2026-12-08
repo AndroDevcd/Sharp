@@ -128,6 +128,8 @@ public:
     held_lock *held;
     Int heldCount;
     Int heldCapacity;
+
+    void *timed;                // the timed functions and blocks it is inside (interrupts/timings.cpp); null: none yet
 };
 
 void init_struct(fiber*);

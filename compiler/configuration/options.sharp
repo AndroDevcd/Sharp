@@ -91,8 +91,8 @@ class options {
      * Execute source code after successful compilation
      */
     static run_source : decimal = false;
-    // -args "<text>": what the program gets on its command line when sharpc runs it (-run, -coverage,
-    // -profile): the text goes onto the command as it is, so it may hold several arguments
+    // -args "<text>": what the program gets on its command line when sharpc runs it (-run, -coverage):
+    // the text goes onto the command as it is, so it may hold several arguments
     static program_arguments : string = "";
 
     /*
@@ -197,10 +197,11 @@ class options {
     static coverage_minimum : string = "";        // -coverage-min <percent>: the run fails under it ("80", "80%"); "": no minimum
     static coverage_folder : string = "";         // -coverage-out <folder>: where the report goes; "": coverage (a project: build/coverage)
     static coverage_build : decimal = false;      // -coverage-build: the build of -coverage without the run (an editor starts sdb itself)
-    // -profile: build the program, run it, and say where its time and its instructions went (project.sharp,
-    // run_program: the run is `sdb -profile`, the debugger measuring instead of stopping)
+    // -profile: the program is built to time itself - what `@profile` stands in front of, or with
+    // `-profile all` every function - and writes where its time went when it ends. It runs as it
+    // always does, compiled by the JIT (backend/finalizer/layout/profiled.sharp)
     static profile : decimal = false;
-    static profile_folder : string = "";          // -profile-out <folder>: where the report goes; "": profile (a project: build/profile)
+    static profile_all : decimal = false;
     // the bodies of the standard library are analysed only when the program needs them
     // (backend/compiler/driver/left_for_later.sharp); -nolazylib / -nlzb: all of them, as in a full check
     static library_on_demand : decimal = true;

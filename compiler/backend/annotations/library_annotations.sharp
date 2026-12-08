@@ -21,6 +21,9 @@ import (
  *      @keep                               it stays in the executable although nothing uses it
  *      def all_users() : string
  *
+ *      @profile("reading")                 it is timed in a program built with -profile
+ *      def read_request() : string         (finalizer/layout/profiled.sharp)
+ *
  * They are ordinary annotations, declared in the standard library (module
  * `std`: stdlib/std/annotations.sharp) and readable at run time like any
  * other. The compiler knows them by module and name, the way it knows the
@@ -37,12 +40,14 @@ import (
 const MARK_DEPRECATED : _int64 = 1;
 const MARK_KEEP       : _int64 = 2;
 const MARK_SUPPRESS   : _int64 = 4;
+const MARK_PROFILE    : _int64 = 8;
 
 /** the mark of a library annotation by its name; 0 for any other name */
 def mark_named(name: string) : _int64 {
     if(name == "deprecated") { return MARK_DEPRECATED; }
     if(name == "keep") { return MARK_KEEP; }
     if(name == "suppress") { return MARK_SUPPRESS; }
+    if(name == "profile") { return MARK_PROFILE; }
     return 0;
 }
 
@@ -144,4 +149,75 @@ def first_text_of(unit: source_unit, use: _int64) : string {
     to : _int64 = p.end_of(token) - 1;
     if(to <= from) { return ""; }
     return new string(p.source, from, to);
+}
+
+/**
+ * Does the `@profile` in front of a declaration say `skip`: `@profile(skip: true)`,
+ * or `true` as its second value (`@profile("", true)`)? 0 when it does not, and
+ * when there is no `@profile`.
+ */
+def profile_says_skip(prog: sharp_program, declared: sharp_declaration) : _int64 {
+    written : sharp_declaration = as_written(declared);
+    list : _int64 = annotations_node_of(written);
+    file := prog.file_of(written.unit);
+    if(list < 0 || file == null) { return 0; }
+    p : parse_state = written.unit.parsed!!;
+    tree : syntax_tree = p.tree;
+    for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+        if(library_mark_at(prog, file!!, use) != MARK_PROFILE) { continue; }
+        arguments : _int64 = tree.child_of_kind(use, N_ARGUMENTS);
+        if(arguments < 0) { return 0; }
+        place : _int64 = 0;
+        for(value : _int64 = tree.first_child!![arguments]; value >= 0; value = tree.next_sibling!![value]) {
+            said : _int64 = value;
+            is_skip : _int64 = place == 1;
+            if(tree.kinds!![value] == N_ANNOTATION_VALUE) {
+                is_skip = node_text(written.unit, value) == "skip";
+                said = tree.first_child!![value];
+            }
+            place++;
+            if(is_skip == 0 || said < 0 || tree.kinds!![said] != N_LITERAL) { continue; }
+            token : _int64 = tree.tokens!![said];
+            if(new string(p.source, p.start_of(token), p.end_of(token)) == "true") { return 1; }
+        }
+        return 0;
+    }
+    return 0;
+}
+
+/**
+ * The name the `@profile` in front of a declaration gives: `@profile("reading")`,
+ * `@profile(name: "reading")`; "" when it gives none.
+ */
+def profile_name_of(prog: sharp_program, declared: sharp_declaration) : string {
+    written : sharp_declaration = as_written(declared);
+    list : _int64 = annotations_node_of(written);
+    file := prog.file_of(written.unit);
+    if(list < 0 || file == null) { return ""; }
+    p : parse_state = written.unit.parsed!!;
+    tree : syntax_tree = p.tree;
+    for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+        if(library_mark_at(prog, file!!, use) != MARK_PROFILE) { continue; }
+        arguments : _int64 = tree.child_of_kind(use, N_ARGUMENTS);
+        if(arguments < 0) { return ""; }
+        place : _int64 = 0;
+        for(value : _int64 = tree.first_child!![arguments]; value >= 0; value = tree.next_sibling!![value]) {
+            said : _int64 = value;
+            is_name : _int64 = place == 0;
+            if(tree.kinds!![value] == N_ANNOTATION_VALUE) {
+                is_name = node_text(written.unit, value) == "name";
+                said = tree.first_child!![value];
+            }
+            place++;
+            if(is_name == 0 || said < 0 || tree.kinds!![said] != N_LITERAL) { continue; }
+            token : _int64 = tree.tokens!![said];
+            if(p.kinds[token] != T_STRING) { continue; }
+            from : _int64 = p.start_of(token) + 1;
+            to : _int64 = p.end_of(token) - 1;
+            if(to <= from) { return ""; }
+            return new string(p.source, from, to);
+        }
+        return "";
+    }
+    return "";
 }

@@ -1,0 +1,126 @@
+mod backend.finalizer.layout;
+
+import (
+    std.io,
+    frontend.diagnostics,
+    backend.annotations,
+    backend.types.declarations,
+    backend.types.program
+)
+
+/**
+ * -profile: WHICH FUNCTIONS ARE TIMED
+ *
+ *      sharpc -profile app.sharp           what `@profile` stands in front of
+ *      sharpc -profile all app.sharp       every function of the program and the library
+ *
+ *      @profile                            this function
+ *      def read_request() : string
+ *
+ *      @profile("the router")              every function of the class, counted together
+ *      class router { ... }                under that name
+ *
+ *      @profile                            its getter and its setter (a field without
+ *      size : _int64 get { ... }           either has nothing to time: W1051)
+ *
+ *      @profile(skip: true)                taken OUT of the table, whatever the build
+ *      def tiny() : _int64                 says; on a class: every function of it
+ *
+ * SKIP ISOLATES. The time spent in what is skipped is in no row - not its
+ * own, and not its caller's - so every share in the table is a share of what
+ * is left: skip the routine that takes 45% and the one that had 10% of the
+ * whole has its share of the rest. For that the skipped function says when it
+ * begins and ends too (`timed` 2), and the VM takes the stretch out of
+ * everything that is open around it. What IT calls is timed as ever. (A
+ * function that is merely not marked, in a plain -profile build, says
+ * nothing: its time is its caller's.)
+ *
+ * C AND C++ are timed too: a native function, and a function of an `extern`
+ * block, is a row like any other (`std.net#posix_sockets.send`). It has no
+ * code to say that it begins and ends, so the VM does it around the call,
+ * told by a flag of the function (always under its own name).
+ *
+ * What stands nearest decides: the function's own `@profile` before its
+ * field's (a getter, a setter), before its class's, before the class around
+ * that one. With none of them, `all` times it and plain -profile does not.
+ *
+ * A timed function begins with `int timed_enter` and has `int timed_leave`
+ * before every `ret` (bytecode/bytecode.sharp, selection.sharp) - put in
+ * AFTER the optimizer, so a function that was inlined is still inlined and
+ * the program is the one that is otherwise run. The VM keeps the times
+ * (runtime/interrupts/timings.cpp) and writes the table when the program
+ * ends. In a build without -profile nothing of this is in the executable:
+ * an `@profile` changes no code, and an asm block that talks to the timings
+ * (std.time: `timed("...") { }`, `timings`) is left out
+ * (generation/statements/assembly.sharp).
+ */
+const PROFILE_OFF    : _int64 = 0;
+const PROFILE_MARKED : _int64 = 1;
+const PROFILE_ALL    : _int64 = 2;
+
+/** what this build was asked for (the finalizer sets it before anything is generated) */
+profile_mode : _int64 = PROFILE_OFF;
+
+/** the interrupts of the timings (runtime/interrupts/vm_interrupt_flag.h) */
+const INT_TIMED_ENTER : _int64 = 0x7b;
+const INT_TIMED_LEAVE : _int64 = 0x7c;
+const INT_TIMINGS     : _int64 = 0x7d;
+
+/** decide for every function of the executable whether it is timed, and under which name */
+def decide_profiled(layout: program_layout, mode: _int64) {
+    profile_mode = mode;
+    if(mode == PROFILE_OFF) { return; }
+    prog : sharp_program = layout.analysed.prog;
+    for(i : _int64 = 0; i < layout.functions.size(); i++) {
+        made := layout.functions.at(i);
+        // a native function and a function of an `extern` block have no code to put it in: the VM
+        // times their calls, told by a flag of the function
+        is_native : _int64 = made.kind == FUNCTION_NATIVE;
+        if(made.made_from != MADE_FROM_BODY && is_native == 0) { continue; }
+        function : sharp_function = made.of;
+        said : sharp_declaration? = null;
+        if(has_library_mark(prog, function, MARK_PROFILE) == 1) { said = function; }
+        if(said == null && function.field != null && has_library_mark(prog, function.field!!, MARK_PROFILE) == 1) { said = function.field; }
+        around : sharp_class? = function.owner;
+        for(depth : _int64 = 0; depth < 64 && said == null && around != null; depth++) {
+            if(has_library_mark(prog, around!!, MARK_PROFILE) == 1) { said = around; }
+            around = around!!.owner;
+        }
+        if(said == null) {
+            if(mode == PROFILE_ALL) { made.profiled = 1; }
+        } else if(profile_says_skip(prog, said!!) == 1) {
+            made.profiled = 2;
+        } else {
+            made.profiled = 1;
+            name : string = profile_name_of(prog, said!!);
+            if(sizeof(name.data) > 0 && is_native == 0) { made.profile_name = layout.strings.number_of(name); }
+        }
+        if(is_native == 1) {
+            if(made.profiled == 1) { made.vm_flags = made.vm_flags | VM_PROFILED; }
+            if(made.profiled == 2) { made.vm_flags = made.vm_flags | VM_PROFILE_SKIPPED; }
+            made.profiled = 0;
+        }
+    }
+}
+
+/** W1051: `@profile` in front of a field that has no getter and no setter - there is nothing to time */
+def warn_profiled_plain_fields(analysed: analysed_program, warnings: list<diagnostic>) {
+    prog : sharp_program = analysed.prog;
+    if(prog.annotation_uses_made.size() == 0) { return; }
+    for(i : _int64 = 0; i < analysed.classes.size(); i++) {
+        made := analysed.classes.at(i);
+        if(made.is_open() || made.unit.written_by_compiler == 1) { continue; }
+        for(j : _int64 = 0; j < made.fields.size(); j++) {
+            field := made.fields.at(j);
+            if(field.getter != null || field.setter != null || field.origin != null) { continue; }
+            if(has_library_mark(prog, field, MARK_PROFILE) == 0) { continue; }
+            d := error_at_node("W1051", "`@profile` on `" + field.name + "` times nothing: the field has no getter and no setter",
+                               field.unit, field.node);
+            d.as_warning();
+            d.with_label("a plain field");
+            d.with_note("reading or writing a plain field runs no function; a field is timed through its `get` and `set` blocks");
+            d.with_help("remove the `@profile`, or put it on the functions that use the field");
+            warnings.add(d);
+        }
+    }
+}

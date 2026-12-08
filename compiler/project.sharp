@@ -311,22 +311,6 @@ def run_program(executable: string) : _int64 {
         if(options.coverage_minimum != "") { command = command + " -coverage-min " + io_strings.shell_quote(options.coverage_minimum); }
         command = command + " " + io_strings.shell_quote(executable);
     }
-    else if(options.profile) {
-        // -profile: the same debugger, measuring where the time goes instead (debugger/profile)
-        debugger : string = runtime_folder() + (build.is_windows() ? "/sdb.exe" : "/sdb");
-        if(!new file(debugger).exists()) {
-            println("sharpc: -profile needs sdb, the debugger, beside the runtime; there is none at " + debugger);
-            return 1;
-        }
-        folder : string = options.profile_folder;
-        command = io_strings.shell_quote(debugger) + " -profile";
-        if(options.compile_mode == compilation_mode.project_mode) {
-            if(folder == "") { folder = options.project_dir + "/build/profile"; }
-            command = command + " -profile-root " + io_strings.shell_quote(options.project_dir);
-        }
-        if(folder != "") { command = command + " -profile-out " + io_strings.shell_quote(folder); }
-        command = command + " " + io_strings.shell_quote(executable);
-    }
     // the tests of a project, started for a person: which of them, when that was said
     if(options.tests) {
         foreach(which in options.tests_only) {

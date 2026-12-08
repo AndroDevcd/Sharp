@@ -213,7 +213,7 @@ def select_instruction(out: code_emitter, made: ir_instruction, context: selecti
         else { out.class_d(OP_JNE, out.label_pc(made.number)); }
         return;
     }
-    if(kind == IR_RETURN) { out.class_d(OP_RET, 0); return; }
+    if(kind == IR_RETURN) { out.timed_mark(0); out.class_d(OP_RET, 0); return; }
     if(kind == IR_RETURN_VALUE) {
         if(context.is_reference(made.first)) {
             out.class_d(OP_RETURNOBJ_S, made.first);
@@ -224,6 +224,7 @@ def select_instruction(out: code_emitter, made: ir_instruction, context: selecti
             narrow(out, REG_EBX, made.number);
             out.class_d(OP_RETURNVAL, REG_EBX);
         }
+        out.timed_mark(0);              // (-profile: after the value is where the caller reads it)
         out.class_d(OP_RET, 0);
         return;
     }

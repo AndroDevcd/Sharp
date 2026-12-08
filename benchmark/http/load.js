@@ -32,8 +32,17 @@ for (let c = 0; c < connections; c++) {
         for (;;) {
             const head = held.indexOf('\r\n\r\n');
             if (head < 0) return;
-            const length = /content-length: *(\d+)/i.exec(held.subarray(0, head).toString('latin1'));
-            const whole = head + 4 + (length ? +length[1] : 0);
+            const lines = held.subarray(0, head).toString('latin1');
+            let whole;
+            if (/transfer-encoding: *chunked/i.test(lines)) {
+                // (a reply in pieces ends with the empty piece; counting it at its head would count it twice)
+                const last = held.indexOf('0\r\n\r\n', head + 4);
+                if (last < 0) return;
+                whole = last + 5;
+            } else {
+                const length = /content-length: *(\d+)/i.exec(lines);
+                whole = head + 4 + (length ? +length[1] : 0);
+            }
             if (held.length < whole) return;
             held = held.subarray(whole);
             done++; answered[c]++;

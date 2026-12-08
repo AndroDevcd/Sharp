@@ -203,4 +203,9 @@ void op_text_joined(Int interrupt);
 // native_library.cpp - the door to runtime/native_library (fingerprints, CRC-32, DEFLATE)
 void op_native_library(Int interrupt);
 
+// timings.cpp - where the time goes: timed functions and blocks (sharpc -timed, std.time#timings)
+void op_timed_enter(Int interrupt);
+void op_timed_leave(Int interrupt);
+void op_timings(Int interrupt);
+
 #endif //SHARP_INTERRUPT_INTERNAL_H

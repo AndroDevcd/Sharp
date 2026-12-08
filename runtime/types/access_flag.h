@@ -30,7 +30,12 @@ enum access_flag {
 
     flag_native = (flag_public << 11),
 
-    flag_global = (flag_public << 12)
+    flag_global = (flag_public << 12),
+
+    // -profile, on a native function or a function of an `extern` block (which has no code of its
+    // own to say that it begins and ends): the VM times the call (interrupts/timings.h)
+    flag_profiled = (flag_public << 13),
+    flag_profile_skipped = (flag_public << 14)      // ... and takes its time out of the table
 };
 
 void set_flag(uInt &flags, access_flag flag, bool enable);

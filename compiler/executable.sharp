@@ -56,6 +56,7 @@ def generate_executable(analysed: analysed_program, files: list<string>, written
     request.debug = options.debug_file ? 1 : 0;
     request.eager = options.keep_everything ? 1 : 0;
     if((options.coverage || options.coverage_build) && request.eager == 0) { request.eager = KEEP_THE_PROGRAMS_OWN; }
+    if(options.profile) { request.profile = options.profile_all ? 2 : 1; }
     request.listing = options.write_listing_file ? 1 : 0;
     request.show_ir = options.show_ir ? 1 : 0;
     request.rename_names = options.obfuscate_names ? 1 : 0;

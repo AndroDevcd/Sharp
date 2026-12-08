@@ -186,6 +186,11 @@ static const interrupt_row interrupt_rows[] = {
 
     // ---- native_library.cpp
     { OP_NATIVE_LIBRARY,        "native_library",       op_native_library },
+
+    // ---- timings.cpp
+    { OP_TIMED_ENTER,           "timed_enter",          op_timed_enter },
+    { OP_TIMED_LEAVE,           "timed_leave",          op_timed_leave },
+    { OP_TIMINGS,               "timings",              op_timings },
 };
 
 //

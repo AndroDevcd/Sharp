@@ -1,6 +1,6 @@
 mod std.net;
 
-import ( std.io, std.data, std.reflect, std.time )
+import ( std.io, std.data, std.reflect, std.time, platform.kernel )
 
 /**
  * AN HTTP SERVER: routes, written the way the client's are
@@ -54,7 +54,7 @@ import ( std.io, std.data, std.reflect, std.time )
  *      server.start(8080, true)    ... for this machine only (127.0.0.1)
  *      server.serve(8080)          serve and wait
  *      server.stop()
- *      server.workers = 32;        requests answered at the same time (16)
+ *      server.workers = 32;        requests answered at the same time (as many as the machine has processors)
  *
  * Each request runs on one of the server's threads, several at once: what
  * handlers share has to be guarded (lock, an atomic, a database).
@@ -63,10 +63,10 @@ import ( std.io, std.data, std.reflect, std.time )
  * request of it is being answered. A connection that is open and silent - a
  * browser or a client keeps them open between requests - waits in a list the
  * system watches (std.net#socket_readiness), and costs no thread: a server
- * with 16 workers holds thousands of open connections. One of the idle
- * workers does the watching (it also accepts new connections); when a
- * connection speaks, that worker takes it, and the next idle worker watches
- * (the "leader and followers" way). More open connections than
+ * with 8 workers holds thousands of open connections. One of the idle
+ * workers does the watching (it also accepts new connections); when
+ * connections speak, that worker takes its share of them, and the next idle
+ * worker takes the next share or watches (the "leader and followers" way). More open connections than
  * `most_connections` are answered 503 and closed.
  *
  * This is plain HTTP/1.1. For https put a reverse proxy in front (Caddy,
@@ -330,8 +330,8 @@ class http_guest {
 }
 
 class http_server {
-    /** how many requests are answered at the same time */
-    workers : _int64 = 16;
+    /** how many requests are answered at the same time: as many as the machine has processors, unless said */
+    workers : _int64 = processors();
     /** how many connections may be open at the same time; one more is answered 503 and closed */
     most_connections : _int64 = 10000;
     /** milliseconds a connection may stay silent between requests before it is closed */
@@ -354,14 +354,27 @@ class http_server {
     private waiting : list<http_guest> = new list<http_guest>();    // the open connections no request of is being answered
     private spoken : list<http_guest> = new list<http_guest>();     // ... the ones of them that have something to say: taken
     private spoken_from : _int64 = 0;                               //     by the workers in turn, from this place on
-    private busy : _int64 = 0;                                      // the workers answering a request
+    private watching : bool = false;                                // a worker is asking the system right now: one that
+                                                                    // gives connections back has to make it look again
     private door : object = new _object_();                         // held by the one worker that watches the connections
     private watched : socket_readiness = new socket_readiness();    // what that worker asks the system (its alone)
     private at_door : socket_readiness = new socket_readiness();    // ... and "is someone else connecting?"
     private knock_in : tcp_socket?;                                 // a connection of the server with itself: a byte written
     private knock_out : open_socket?;                               // to it makes the watching worker look again
-    /** milliseconds a worker stays with a connection after an answer, in case the next request is already on its way */
+    /** the most connections a worker takes as its share at once, when many spoke */
+    private static const SHARE : _int64 = 8;
+    /** a request that took longer than this (a millisecond) gives the rest of its worker's share to the others */
+    private static const SLOW_NANOS : _int64 = 1000000;
+    /** milliseconds a worker waits at a connection for its next request, when there is a worker for every connection */
     private static const STAYS_BRIEFLY : _int64 = 2;
+    /** ... the first of them without sleeping: so many looks (the next request of a client that waited for the answer is there at once) */
+    private static const LOOKS_FIRST : _int64 = 200;
+
+    /** how many processors the machine has (at least 1) */
+    private static def processors() : _int64 {
+        count : _int64 = vm.hardware_concurrency().value;
+        return count < 1 ? 1 : count;
+    }
 
     // ================================================================ routes
 
@@ -485,18 +498,46 @@ class http_server {
      * the request answered, and the next - until the server stops.
      */
     def accept_loop() {
+        mine := new list<http_guest>();         // this worker's share of the connections that spoke
+        back := new list<http_guest>();         // ... the ones of them that stay open: given back together
         alone := new socket_readiness();
         while(running) {
-            guest : http_guest? = next_guest();
-            if(guest == null) { continue; }
-            lock(guests) { busy++; }
-            try {
-                attend(guest!!, alone);
-            } catch(problem: throwable) {
-                // (a connection that broke is its own business: the thread serves the next)
-                drop(guest!!);
+            mine.clear();
+            next_guests(mine);
+            back.clear();
+            for(i : _int64 = 0; i < mine.size(); i++) {
+                guest := mine.at(i);
+                began : _int64 = vm.time_in_nanoseconds().value;
+                try {
+                    if(attend(guest, alone)) { back.add(guest); }
+                } catch(problem: throwable) {
+                    // (a connection that broke is its own business: the thread serves the next)
+                    drop(guest);
+                }
+                // A SHARE IS FOR REQUESTS THAT ARE ANSWERED AT ONCE. One that took long (a handler that
+                // asks a database) must not keep the rest of the share waiting behind it: they go back
+                // to the ones that spoke, for the other workers.
+                if(i + 1 < mine.size() && vm.time_in_nanoseconds().value - began > SLOW_NANOS) {
+                    lock(guests) {
+                        for(j : _int64 = i + 1; j < mine.size(); j++) { spoken.add(mine.at(j)); }
+                    }
+                    knock();
+                    break;
+                }
             }
-            lock(guests) { busy--; }
+            if(back.size() == 0) { continue; }
+            // back among the waiting ones - and the worker that watches is made to look again, when one does
+            // (one that starts watching after this sees them in the list: no knock, no call into the system)
+            time : decimal = now();
+            asking : bool = false;
+            lock(guests) {
+                for(i : _int64 = 0; i < back.size(); i++) {
+                    back.at(i).quiet_since = time;
+                    waiting.add(back.at(i));
+                }
+                asking = watching;
+            }
+            if(asking) { knock(); }
         }
     }
 
@@ -509,22 +550,24 @@ class http_server {
      * connections are accepted (they wait like the rest until they speak) and
      * the ones silent for longer than `idle_wait` are closed.
      */
-    private def next_guest() : http_guest? {
-        taken : http_guest? = take_spoken();
-        if(taken != null) { return taken; }
+    private def next_guests(mine: list<http_guest>) {
+        if(take_spoken(mine)) { return; }
         lock(door) {
             while(running) {
-                taken = take_spoken();
-                if(taken != null) { return taken; }
+                if(take_spoken(mine)) { return; }
 
                 asked := new list<http_guest>();
-                lock(guests) { asked.add_all(waiting); }
+                lock(guests) {
+                    asked.add_all(waiting);
+                    watching = true;
+                }
                 watched.clear();
                 watched.add(listener!!.system_handle());
                 watched.add(knock_in!!.system_handle());
                 for(i : _int64 = 0; i < asked.size(); i++) { watched.add(asked.at(i).socket.system_handle()); }
                 ready : _int64 = watched.wait(200);
-                if(!running) { return null; }
+                lock(guests) { watching = false; }
+                if(!running) { return; }
                 if(ready > 0) {
                     if(watched.is_ready(1)) {
                         try { knock_in!!.read(256); } catch(gone: throwable) { }
@@ -558,22 +601,31 @@ class http_server {
                 for(i : _int64 = 0; i < closing.size(); i++) { drop(closing.at(i)); }
             }
         }
-        return null;
     }
 
-    /** one of the connections noted as having something to say; null when there is none */
-    private def take_spoken() : http_guest? {
+    /**
+     * This worker's share of the connections noted as having something to
+     * say, into `mine`; false when there is none. The share: what is there
+     * divided among the workers, and at least SHARE of them (all, when
+     * fewer spoke) - a request is answered in a few millionths of a second,
+     * and waking another worker for it costs more than answering it. (A
+     * request that takes long gives the rest of the share away: accept_loop.)
+     */
+    private def take_spoken(mine: list<http_guest>) : bool {
         lock(guests) {
-            if(spoken_from >= spoken.size()) { return null; }
-            found := spoken.at(spoken_from);
-            spoken_from++;
+            there : _int64 = spoken.size() - spoken_from;
+            if(there <= 0) { return false; }
+            share : _int64 = (there + workers - 1) / workers;
+            if(share < SHARE) { share = there < SHARE ? there : SHARE; }
+            for(i : _int64 = 0; i < share; i++) { mine.add(spoken.at(spoken_from + i)); }
+            spoken_from = spoken_from + share;
             if(spoken_from >= spoken.size()) {
                 spoken.clear();
                 spoken_from = 0;
             }
-            return found;
+            return true;
         }
-        return null;
+        return false;
     }
 
     /** someone is connecting: the connection joins the waiting ones - or is told the server is full */
@@ -610,30 +662,30 @@ class http_server {
     }
 
     /**
-     * Answer the request a connection has sent - and the ones right behind
-     * it - then give the connection back to the waiting ones. The worker
-     * stays with it a moment after an answer when other workers are free (the
-     * next request of a busy client is usually on its way already); when every
-     * worker is busy, or a connection is waiting for one, it gives the
-     * connection back at once, so that the connections take turns.
+     * Answer the request a connection has sent, and the ones right behind
+     * it. True when the connection stays open: it goes back to the waiting
+     * ones (accept_loop); false when it was closed.
      */
-    private def attend(guest: http_guest, alone: socket_readiness) {
+    private def attend(guest: http_guest, alone: socket_readiness) : bool {
         while(running) {
             if(!answer_one(guest)) {
                 drop(guest);
-                return;
+                return false;
             }
             if(guest.line.has_waiting()) { continue; }
-            // (free: a worker is idle AND no connection is waiting for one)
-            others_free : bool = false;
-            lock(guests) { others_free = busy < workers && spoken_from >= spoken.size(); }
-            if(others_free && alone.one(guest.socket.system_handle(), STAYS_BRIEFLY)) { continue; }
-            guest.quiet_since = now();
-            lock(guests) { waiting.add(guest); }
-            knock();
-            return;
+            // A WORKER FOR EVERY CONNECTION (no more of them open than there are workers): the worker
+            // stays at its connection for the next request - nobody is woken, nothing is handed on.
+            // With more connections than workers a worker that stays is missing elsewhere: back it goes.
+            few : bool = false;
+            lock(guests) { few = guests.size() <= workers && spoken_from >= spoken.size(); }
+            if(!few) { return true; }
+            handle : _int64 = guest.socket.system_handle();
+            came : bool = false;
+            for(look : _int64 = 0; look < LOOKS_FIRST && !came; look++) { came = alone.one(handle, 0); }
+            if(!came && !alone.one(handle, STAYS_BRIEFLY)) { return true; }
         }
         drop(guest);
+        return false;
     }
 
     /**

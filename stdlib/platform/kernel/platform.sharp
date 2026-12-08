@@ -74,13 +74,20 @@ class platform
 
         vm.arguments = user_args;
         result := 0;
-        when {
-            main != null -> result = main(user_args);
-            main2 != null -> main2(user_args);
-            main3 != null -> main3();
-            main4 != null -> result = main4();
-        } // todo: look into main thread uncaught_exception_handler
+        try {
+            when {
+                main != null -> result = main(user_args);
+                main2 != null -> main2(user_args);
+                main3 != null -> main3();
+                main4 != null -> result = main4();
+            } // todo: look into main thread uncaught_exception_handler
+        } catch(problem: throwable) {
+            // nobody caught it: the exit hook is told (std.system#program.on_exit), and it goes on its way
+            vm.ending(2, 1, problem);
+            throw problem;
+        }
 
+        vm.ending(0, result.value, null);
         return result;
     }
 }

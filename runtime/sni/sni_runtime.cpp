@@ -36,6 +36,7 @@
 //      "thread in native" state HotSpot keeps for safepoints.
 //
 
+#include "../interrupts/timings.h"
 #include "../cffi/c_bind.h"
 #include "sni_runtime.h"
 #include "../virtual_machine.h"
@@ -499,6 +500,7 @@ static const sni_api the_api = {
 void sni_call_native(sharp_function *fun, Int argSize) {
     sharp_thread *thread = thread_self;
     fiber *task = thread->task;
+    timed_native_call timed(task, fun);     // (-profile: one look at the function's flags when it is not timed)
     // a function of an `extern` block is a C function: no glue, the VM hands the arguments over itself
     if(fun->externC != nullptr) { c_call_extern(fun, argSize); return; }
     if(fun->nativeGlue == nullptr) sni_link(fun);

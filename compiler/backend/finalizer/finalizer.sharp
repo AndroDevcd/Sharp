@@ -88,6 +88,7 @@ class generation_request {
     c_library_places : list<string>?;   // settings.json "c_libraries": triples of library, system, place (null: none)
     project_folder : string = "";       // the folder of the project being built ("": not a project)
     sni_only_when_native : _int64 = 0;  // 1 (a project's automatic folder): write nothing for a program without native functions
+    profile : _int64 = 0;               // -profile: 1 what `@profile` marks is timed, 2 (-profile all) everything (layout/profiled.sharp)
 
     generation_request() {
         file_order = new list<string>();
@@ -159,6 +160,8 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
     result.functions = layout.functions.size();
     result.classes = layout.classes.size();
     warn_annotated_functions_left_out(analysed, result.warnings);
+    warn_profiled_plain_fields(analysed, result.warnings);
+    decide_profiled(layout, request.profile);
     if(layout.entry == null) {
         result.plain_errors.add("error[E0970]: internal error: the function the VM starts at was not laid out\n");
         return result;

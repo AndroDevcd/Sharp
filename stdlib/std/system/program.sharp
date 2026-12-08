@@ -1,0 +1,151 @@
+mod std.system;
+
+import ( std.io, platform.kernel )
+
+/** why a program ends (see `program.on_exit`) */
+enum exit_reason {
+    /** `main` came to its end */
+    main_returned,
+    /** exit(n) was called, on any thread */
+    exit,
+    /** an exception nobody caught ended the main thread */
+    exception,
+    /** Ctrl+C */
+    interrupt,
+    /** the program was asked to end: `kill`, the system shutting down */
+    terminate
+};
+
+/** how a program ends: what the hook of `program.on_exit` is handed */
+class program_exit {
+    /** why it ends */
+    const reason : exit_reason;
+    /** the code the process ends with */
+    const code : _int64;
+    /** the exception nobody caught, when that is why; null otherwise */
+    const problem : throwable?;
+
+    program_exit(reason: exit_reason, code: _int64, problem: throwable?) {
+        self->reason = reason;
+        self->code = code;
+        self->problem = problem;
+    }
+}
+
+/**
+ * THE END OF THE PROGRAM: one hook that runs however it ends
+ *
+ *      program.on_exit {
+ *          log.info("ending: " + it.reason + ", code " + it.code);
+ *          save_everything();
+ *      };
+ *
+ * Not every program ends at the last line of `main`. The hook runs once, on
+ * whichever of these comes first:
+ *
+ *      exit_reason.main_returned   `main` came to its end
+ *      exit_reason.exit            exit(n), on any thread            it.code: n
+ *      exit_reason.exception       an exception nobody caught        it.problem: the exception
+ *      exit_reason.interrupt       Ctrl+C                            it.code: 130
+ *      exit_reason.terminate       `kill`, the system shutting down  it.code: 143
+ *
+ * and then the program ends, with that code. What no program can be told
+ * about: the VM crashing, `kill -9`, the power going.
+ *
+ * ONE HOOK. on_exit again puts another in its place; forget_exit() takes it
+ * away. (Ctrl+C and `kill` can have hooks of their own that do NOT end the
+ * program: `signals`. With an exit hook set, both end it.)
+ *
+ * IT CANNOT HANG THE PROGRAM. The hook has 20 seconds - or the fewer
+ * milliseconds given: `program.on_exit(5000) { ... }`, 100 at least. When they are over the
+ * program says so in one line and ends anyway, whatever the hook is doing.
+ * For that the hook runs on a thread of its own while the ending thread
+ * waits: what the two share is shared as between any two threads. exit()
+ * inside the hook ends the program there and then; an exception it throws is
+ * printed, and the program ends.
+ *
+ *      Java comparison: Runtime.addShutdownHook. C: atexit(), which is not
+ *      run for a signal. Go: nothing built in (defer does not run on os.Exit).
+ */
+class program {
+    /** the longest a hook may take, and what it gets when nothing is said: 20 seconds */
+    static const longest_exit_millis : _int64 = 20000;
+    /** the shortest a hook can be given: a tenth of a second */
+    static const shortest_exit_millis : _int64 = 100;
+
+    private static hook : (program_exit)()?;
+    private static allowed_millis : _int64 = 20000;
+    private static listening : bool = false;
+    private static told : program_exit?;        // what the hook's thread hands the hook
+
+    /** run `hook` when the program ends, however it ends; it has 20 seconds */
+    static def on_exit(hook: (program_exit)()) {
+        on_exit(longest_exit_millis, hook);
+    }
+
+    /** run `hook` when the program ends; it has `millis` milliseconds (100 at least, 20 seconds at most: less or more is taken as that) */
+    static def on_exit(millis: _int64, hook: (program_exit)()) {
+        allowed_millis = millis < shortest_exit_millis ? shortest_exit_millis : (millis > longest_exit_millis ? longest_exit_millis : millis);
+        program.hook = hook;
+        vm.ending_hook = program_ending.run;
+        if(!listening) {
+            listening = true;
+            signals.on_interrupt({ -> program.end_by(exit_reason.interrupt, 130); });
+            signals.on_terminate({ -> program.end_by(exit_reason.terminate, 143); });
+        }
+    }
+
+    /** take the hook away: the program ends without it */
+    static def forget_exit() {
+        hook = null;
+    }
+
+    /** (the signals) the program ends for this reason, with this code */
+    static def end_by(reason: exit_reason, code: _int64) {
+        vm.ending(reason.ordinal, code, null);
+        vm.exit(code);
+    }
+
+    /** (the hook's thread) the hook; what it throws is printed */
+    static def run_hook(args: object[]) : int {
+        run := hook;
+        try {
+            if(run != null && told != null) { run!!(told!!); }
+        } catch(thrown: throwable) {
+            print("the exit hook failed: " + thrown.get_message() + "\n" + thrown.stack_trace + "\n");
+        }
+        return 0;
+    }
+
+    /** (vm.ending) the program is ending: the hook, on its own thread, for as long as it is allowed */
+    static def ending(reason: _int64, code: _int64, problem: object?) {
+        run := hook;
+        if(run == null) { return; }
+        why : exit_reason = exit_reason.main_returned;
+        if(reason == exit_reason.exit.ordinal) { why = exit_reason.exit; }
+        else if(reason == exit_reason.exception.ordinal) { why = exit_reason.exception; }
+        else if(reason == exit_reason.interrupt.ordinal) { why = exit_reason.interrupt; }
+        else if(reason == exit_reason.terminate.ordinal) { why = exit_reason.terminate; }
+        thrown : throwable? = null;
+        if(problem != null) { thrown = problem as throwable; }
+        told = new program_exit(why, code, thrown);
+
+        work := new thread("exit hook", 1, program.run_hook);
+        work.start();
+        waited : _int64 = 0;
+        while(!work.is_exited() && waited < allowed_millis) {
+            thread.sleep(waited < 20 ? 1 : 5);
+            waited = waited + (waited < 20 ? 1 : 5);
+        }
+        if(!work.is_exited()) {
+            print("the exit hook did not finish in " + allowed_millis + " ms: the program ends without waiting for it\n");
+        }
+    }
+}
+
+/** what the VM's side of the library calls when the program ends (platform.kernel#vm.ending) */
+class program_ending {
+    static def run(reason: _int64, code: _int64, problem: object?) {
+        program.ending(reason, code, problem);
+    }
+}
