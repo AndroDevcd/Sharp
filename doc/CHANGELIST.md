@@ -342,6 +342,14 @@ not know the language: what can be done now, or what behaves differently.
           its arguments. A place the call does not have, or an argument read as what it is not,
           fails the test and says what the call was.
     # Virtual machine
+        * The native library writes JSON as well as reading it: `json_writer` (and so
+          `to_string()` of a document) hands the whole document to the VM, which walks it and
+          writes the text - on one line or indented, with or without characters outside ASCII. A
+          megabyte of JSON is written in 1.7 ms instead of 3.9. Sorted names are still written
+          in Sharp.
+        * The native library finds every match of a regular expression in one call: `count`,
+          `find_all`, `replace_all` and `replace_first` no longer go into the VM once for each
+          match.
         * A thread coming back from a C function no longer takes a lock that the whole program
           shares (it does so only while a collection is running). Threads that each talk to their
           own socket or file no longer wait for each other: the http server at 64 connections

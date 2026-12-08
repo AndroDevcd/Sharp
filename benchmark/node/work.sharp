@@ -15,6 +15,8 @@ import ( std.io, std.math, std.time, std.data, std.text, std.crypto, std.compres
  * work.
  *
  *      <name> <milliseconds per round> <rounds> <the number>
+ *
+ * A piece alone, with where its time goes:  sharpc work.sharp -O -profile all -o work && sharp work timers
  */
 
 // ---------------------------------------------------------------- what the pieces work on, made once
@@ -159,14 +161,17 @@ def timed(name: string, work: ()(decimal)) {
     println(name + " " + (took / rounds) + " " + rounds + " " + result);
 }
 
-def main() {
+/** all pieces - or only the ones named: `sharp work regex timers` */
+def main(args: string[]) {
     prepare();
-    timed("json_large", bench_json_large);
-    timed("json_small", bench_json_small);
-    timed("regex", bench_regex);
-    timed("text", bench_text);
-    timed("timers", bench_timers);
-    timed("maps", bench_maps);
-    timed("sha256", bench_sha256);
-    timed("gzip", bench_gzip);
+    wanted := new list<string>();
+    for(i : _int64 = 0; i < sizeof(args); i++) { wanted.add(args[i]); }
+    if(wanted.size() == 0 || wanted.contains("json_large")) { timed("json_large", bench_json_large); }
+    if(wanted.size() == 0 || wanted.contains("json_small")) { timed("json_small", bench_json_small); }
+    if(wanted.size() == 0 || wanted.contains("regex")) { timed("regex", bench_regex); }
+    if(wanted.size() == 0 || wanted.contains("text")) { timed("text", bench_text); }
+    if(wanted.size() == 0 || wanted.contains("timers")) { timed("timers", bench_timers); }
+    if(wanted.size() == 0 || wanted.contains("maps")) { timed("maps", bench_maps); }
+    if(wanted.size() == 0 || wanted.contains("sha256")) { timed("sha256", bench_sha256); }
+    if(wanted.size() == 0 || wanted.contains("gzip")) { timed("gzip", bench_gzip); }
 }

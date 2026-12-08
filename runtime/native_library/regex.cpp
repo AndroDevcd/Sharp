@@ -312,3 +312,28 @@ int sn_regex_search(const double *ops, const double *arg_a, const double *arg_b,
     }
     return found ? 1 : 0;
 }
+
+long long sn_regex_search_all(const double *ops, const double *arg_a, const double *arg_b, int64_t steps,
+                              const uint8_t *sets, int64_t set_count, int ignore_case,
+                              const uint8_t *text, int64_t n, int64_t from, int64_t limit, int64_t slots,
+                              uint8_t *tried, int64_t *touched, const double **list) {
+    static thread_local std::vector<double> found;
+    static thread_local std::vector<double> one;
+    if(slots < 2) return -1;
+    found.clear();
+    one.assign((size_t) slots, -1);
+    long long matches = 0;
+    while(from <= n && (limit <= 0 || matches < limit)) {
+        const int answer = sn_regex_search(ops, arg_a, arg_b, steps, sets, set_count, ignore_case,
+                                           text, n, from, 0, one.data(), slots, tried, touched);
+        if(answer < 0) return -1;
+        if(answer == 0) break;
+        found.insert(found.end(), one.begin(), one.end());
+        matches++;
+        // (after a match of nothing the search moves on by one character, so it ends)
+        const int64_t begins = (int64_t) one[0], ends = (int64_t) one[1];
+        from = ends > begins ? ends : ends + 1;
+    }
+    *list = found.data();
+    return matches;
+}

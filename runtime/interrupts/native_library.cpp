@@ -22,8 +22,14 @@
 //                                           from, whole, capture slots, and the two "touched" numbers, which
 //                                           come back changed), the memory (an _int8[]), the captures, the text,
 //                                           the sets (an _int8[]), arg_b, arg_a, ops (decimal arrays); ebx: 1 found, 0 not
+//      31  ... every place it fits         pop: as 30; ecx: at most so many (0: all); push: the places of the groups
+//                                           of every match, one match after the other (a decimal[]; null: none);
+//                                           ebx: how many matches
 //      40  JSON, read                       pop: the text; ecx: how deep it may be nested; push: the list of what
 //                                           is in it (a decimal[]; null when it is not JSON); ebx: 1, or -1 then
+//      41  JSON, written                    pop: the document (a std.data#json_value); ecx: spaces a level is indented
+//                                           by (0: all on one line), egx: 1 for nothing but ASCII; push: the text
+//                                           (a string; null when this could not write it); ebx: 1, or -1 then
 //      anything else                        ebx: -1
 //
 // A function given what it cannot use (a state too short, bytes past the end) throws
@@ -35,6 +41,130 @@
 #include "../native_library/sharp_native.h"
 #include <cstdlib>
 #include <cstring>
+#include <string>
+#include <vector>
+
+std::string natural_number(double value);      // console_helper.cpp: the fewest digits that read back the same
+
+//
+// JSON, WRITTEN: the walk over a document's values. THE ONE PLACE OF THE VM THAT KNOWS HOW A
+// std.data#json_value IS LAID OUT - its fields, in the order the class declares them:
+//
+//      0  value_kind   0 null, 1 bool, 2 number, 3 string, 4 array, 5 object
+//      1  number       the number of a number; 1 / 0 for a boolean
+//      2  text         the text of a string
+//      3  items        the elements of an array, the values of an object's members
+//      4  names        the names of an object's members
+//      5  count        how many of them
+//
+// What does not look like that (the class was changed, and this was not) is not written: the
+// answer is "could not", and json_writer writes the document in Sharp, as it does for a number
+// JSON cannot express (which it then says). tests/suite/library/native_library.sharp holds the
+// two against each other, so a change of the class that this misses fails there.
+//
+// Nothing of the VM is made during the walk (no object moves): the text grows in memory of
+// this thread's own, and becomes a string at the end.
+//
+struct json_open { sharp_object *container; Int done; Int total; bool array; };
+
+static inline bool json_value_like(sharp_object *v) {
+    return v != nullptr && v->is_instance() && v->length() >= 6;
+}
+
+static void json_new_line(std::string &out, Int indent, size_t depth) {
+    if(indent > 0) {
+        out.push_back('\n');
+        out.append(depth * (size_t) indent, ' ');
+    }
+}
+
+static void json_quoted(std::string &out, sharp_object *text, bool ascii_only) {
+    const std::string_view characters = text->text();
+    const size_t before = out.size();
+    out.resize(before + characters.size() * 6 + 2);
+    const size_t written = sn_json_quote((const uint8_t*) characters.data(), characters.size(), ascii_only,
+                                         (uint8_t*) out.data() + before);
+    out.resize(before + written);
+}
+
+/** the text of the document `root` into `out`; false when it could not be written here */
+static bool json_written(sharp_object *root, Int indent, bool ascii_only, std::string &out) {
+    static thread_local std::vector<json_open> open;
+    open.clear();
+    sharp_object *current = root;
+    for(;;) {
+        if(current != nullptr) {
+            sharp_object *v = current;
+            current = nullptr;
+            if(!json_value_like(v)) return false;
+            const Int kind = v->number_field(0).i;
+            if(kind == 0) {
+                out.append("null");
+            } else if(kind == 1) {
+                out.append(v->number_field(1).d != 0 ? "true" : "false");
+            } else if(kind == 2) {
+                const double number = v->number_field(1).d;
+                if(number - number != 0) return false;              // (not a number, or endless: Sharp says so)
+                if(number > -1e15 && number < 1e15 && number == (double) (int64_t) number) {
+                    char digits[24];
+                    char *at = digits + sizeof(digits);
+                    int64_t whole = (int64_t) number;
+                    const bool negative = whole < 0;
+                    uint64_t left = negative ? (uint64_t) 0 - (uint64_t) whole : (uint64_t) whole;
+                    do { *--at = (char) ('0' + left % 10); left /= 10; } while(left != 0);
+                    if(negative) *--at = '-';
+                    out.append(at, (size_t) (digits + sizeof(digits) - at));
+                } else {
+                    out.append(natural_number(number));
+                }
+            } else if(kind == 3) {
+                sharp_object *text = v->field_slot(2)->o;
+                if(text == nullptr || !text->is_string()) return false;
+                json_quoted(out, text, ascii_only);
+            } else if(kind == 4 || kind == 5) {
+                const Int total = v->number_field(5).i;
+                if(total == 0) {
+                    out.append(kind == 4 ? "[]" : "{}");
+                } else {
+                    sharp_object *items = v->field_slot(3)->o;
+                    if(total < 0 || items == nullptr || !items->is_object_array() || (Int) items->length() < total) return false;
+                    if(kind == 5) {
+                        sharp_object *names = v->field_slot(4)->o;
+                        if(names == nullptr || !names->is_object_array() || (Int) names->length() < total) return false;
+                    }
+                    out.push_back(kind == 4 ? '[' : '{');
+                    open.push_back({ v, 0, total, kind == 4 });
+                }
+            } else {
+                return false;
+            }
+            continue;
+        }
+        if(open.empty()) return true;
+
+        // on with the innermost open array or object
+        json_open &top = open.back();
+        if(top.done >= top.total) {
+            const bool array = top.array;
+            open.pop_back();
+            json_new_line(out, indent, open.size());
+            out.push_back(array ? ']' : '}');
+            continue;
+        }
+        if(top.done > 0) out.push_back(',');
+        json_new_line(out, indent, open.size());
+        const Int position = top.done++;
+        if(!top.array) {
+            sharp_object *name = top.container->field_slot(4)->o->object_at(position);
+            if(name == nullptr || !name->is_string()) return false;
+            json_quoted(out, name, ascii_only);
+            out.push_back(':');
+            if(indent > 0) out.push_back(' ');
+        }
+        current = top.container->field_slot(3)->o->object_at(position);
+        if(current == nullptr) return false;
+    }
+}
 
 /** the bytes of an array of 1-byte numbers (or a string) and how many (null: none) */
 static const uint8_t* bytes_of(sharp_object *data, size_t &count) {
@@ -142,7 +272,7 @@ void op_native_library(Int interrupt) {
         registers[EBX].i = (Int) used;
         return;
     }
-    if(which == 30) {
+    if(which == 30 || which == 31) {
         sharp_object *numbers = pop_stack_object.o;
         sharp_object *memory = pop_stack_object.o;
         sharp_object *captures = pop_stack_object.o;
@@ -171,6 +301,25 @@ void op_native_library(Int interrupt) {
            || (size_t)(((n + 1) * steps) / 8 + 1) > room
            || about[6] < 0 || about[7] >= (int64_t) room)
             throw vm_exception(vm.ill_state_except, "a regular expression's program, text or memory does not fit together");
+        if(which == 31) {
+            const double *list = nullptr;
+            const long long matches = sn_regex_search_all(ops->elements<double>(), first->elements<double>(), second->elements<double>(), steps,
+                                                          members, (int64_t) set_count, about[1] != 0,
+                                                          characters, n, from, registers[ECX].i, slots,
+                                                          memory->elements<uint8_t>(), about + 6, &list);
+            if(matches < 0)
+                throw vm_exception(vm.ill_state_except, "a regular expression's program names a step, a set or a group that is not there");
+            // (the list is the native library's own memory: the text is no longer needed, and memory may be asked of the VM)
+            if(matches == 0) {
+                copy_object(&push_stack_object, (sharp_object*) nullptr);
+            } else {
+                sharp_object *made = create_object((Int) (matches * slots), type_var);
+                memcpy(made->elements<double>(), list, (size_t) (matches * slots) * sizeof(double));
+                copy_object(&push_stack_object, made);
+            }
+            registers[EBX].i = (Int) matches;
+            return;
+        }
         const int answer = sn_regex_search(ops->elements<double>(), first->elements<double>(), second->elements<double>(), steps,
                                            members, (int64_t) set_count, about[1] != 0,
                                            characters, n, from, about[4] != 0, captures->elements<double>(), slots,
@@ -194,6 +343,21 @@ void op_native_library(Int interrupt) {
         sharp_object *made = create_object((Int) entries, type_var);
         memcpy(made->elements<double>(), list, (size_t) entries * sizeof(double));
         copy_object(&push_stack_object, made);
+        registers[EBX].i = 1;
+        return;
+    }
+    if(which == 41) {
+        static thread_local std::string text;
+        text.clear();
+        sharp_object *root = pop_stack_object.o;
+        const Int indent = registers[ECX].i;
+        if(indent < 0 || indent > 64 || !json_written(root, indent, registers[EGX].i == 1, text)) {
+            copy_object(&push_stack_object, (sharp_object*) nullptr);
+            registers[EBX].i = -1;
+            return;
+        }
+        // (the document is no longer needed: from here on memory may be asked of the VM)
+        copy_object(&push_stack_object, create_string(std::string_view(text)));
         registers[EBX].i = 1;
         return;
     }

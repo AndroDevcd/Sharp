@@ -827,6 +827,65 @@ class regex {
     }
 
     /**
+     * EVERY MATCH IN ONE CALL of the native library: the search from `from`
+     * on, again after each match, at most `limit` times (0: all) - what
+     * count, find_all and the replacing do, without a call into the VM for
+     * each match. The places of every match's groups come back, one match
+     * after the other (null: none), and `all_found` says how many matches
+     * there are; -1 there: the VM has no native library, and the caller
+     * searches match by match.
+     */
+    private all_found : _int64 = 0;
+
+    private def all_natively(t: _int8[]?, n: decimal, from: decimal, limit: _int64): decimal[]? {
+        all_found = 0 - 1;
+        if(!native_library.is_used()) { return null; }
+        needed : _int64 = ((((n + 1) * prog_len) as _int64) >> 3) + 1;
+        if(handed == null) { handed = new _int64[8]; handed[7] = 0 - 1; }
+        numbers : _int64[] = handed!!;
+        if(tried == null || sizeof(tried) < needed) {
+            tried = new _int8[needed];
+            numbers[6] = 0;
+            numbers[7] = 0 - 1;
+        }
+        numbers[0] = prog_len as _int64;
+        numbers[1] = ignore_case as _int64;
+        numbers[2] = n as _int64;
+        numbers[3] = from as _int64;
+        numbers[4] = 0;
+        numbers[5] = (group_total * 2) as _int64;
+        program : decimal[] = ops!!;
+        first : decimal[] = arg_a!!;
+        second : decimal[] = arg_b!!;
+        members : _int8[]? = sets;
+        characters : _int8[]? = t;
+        found_at : decimal[] = caps!!;
+        memory : _int8[] = tried!!;
+        which : _int64 = 31;
+        answer : _int64 = 0;
+        given : object? = null;
+        asm {
+            pushl [program]
+            pushl [first]
+            pushl [second]
+            pushl [members]
+            pushl [characters]
+            pushl [found_at]
+            pushl [memory]
+            pushl [numbers]
+            loadl ebx, [which]
+            loadl ecx, [limit]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [given]
+            popObj
+        }
+        all_found = answer;
+        if(given == null) { return null; }
+        return given as decimal[];
+    }
+
+    /**
      * Looks for the leftmost match that starts at `from` or later. Returns 1
      * with the positions in `caps`, or 0.
      */
@@ -900,6 +959,16 @@ class regex {
      */
     def find_all(text: string): regex_match[] {
         n : decimal = sizeof(text.data);
+        places : decimal[]? = all_natively(text.data, n, 0, 0);
+        if(all_found >= 0) {
+            matches := new regex_match[all_found];
+            slots : _int64 = (group_total * 2) as _int64;
+            for(m : _int64 = 0; m < all_found; m++) {
+                for(k : _int64 = 0; k < slots; k++) { caps[k] = places[m * slots + k]; }
+                matches[m] = new regex_match(text, caps!!, group_total);
+            }
+            return matches;
+        }
         found := new list<regex_match>();
         from : decimal = 0;
         while(from <= n && search(text.data, n, from)) {
@@ -914,6 +983,8 @@ class regex {
     /** How many (non-overlapping) matches the text has. */
     def count(text: string): decimal {
         n : decimal = sizeof(text.data);
+        all_natively(text.data, n, 0, 0);
+        if(all_found >= 0) { return all_found; }
         total : decimal = 0;
         from : decimal = 0;
         while(from <= n && search(text.data, n, from)) {
@@ -961,6 +1032,20 @@ class regex {
         t := text.data;
         n : decimal = sizeof(t);
         out := new char_buffer();
+        places : decimal[]? = all_natively(t, n, 0, limit as _int64);
+        if(all_found >= 0) {
+            slots : _int64 = (group_total * 2) as _int64;
+            taken : _int64 = 0;             // the text before this position is already in `out`
+            for(m : _int64 = 0; m < all_found; m++) {
+                for(k : _int64 = 0; k < slots; k++) { caps[k] = places[m * slots + k]; }
+                begins : _int64 = caps[0] as _int64;
+                if(begins > taken) { out.append_range(t!!, taken, begins); }
+                append_replacement(out, t, replacement);
+                taken = caps[1] as _int64;
+            }
+            if(taken < n) { out.append_range(t!!, taken, n as _int64); }
+            return out.build();
+        }
         copied : decimal = 0;               // the text before this position is already in `out`
         from : decimal = 0;
         done : decimal = 0;

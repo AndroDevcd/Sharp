@@ -103,6 +103,28 @@ class json_writer {
      * Throws json_exception when a number in it is NaN or infinite.
      */
     def write(value: json_value) : string {
+        // by the VM's native library when it is there (runtime/interrupts/native_library.cpp: this loop,
+        // on the processor). It does not sort, and what it cannot write - a number JSON has no way
+        // to express - is written, and complained about, here.
+        if(!sort_keys && indent <= 64 && native_library.is_used()) {
+            document : json_value = value;
+            which : _int64 = 41;
+            spaces : _int64 = indent;
+            plain : _int64 = ascii_only ? 1 : 0;
+            answer : _int64 = 0;
+            given : object? = null;
+            asm {
+                pushl [document]
+                loadl ebx, [which]
+                loadl ecx, [spaces]
+                loadl egx, [plain]
+                int 0x7a
+                smovr2 [answer], ebx
+                movl [given]
+                popObj
+            }
+            if(answer == 1 && given != null) { return given as string; }
+        }
         buf := new char_buffer(256);
 
         /*

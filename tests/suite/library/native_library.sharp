@@ -5,7 +5,7 @@ import ( std.testing, std.io, std.crypto, std.compress, std.util, std.text, std.
 /**
  * The VM's native library (std#native_library; runtime/native_library):
  * fingerprints, CRC-32, DEFLATE, the search of a regular expression and the
- * reading of JSON done by the processor directly. The
+ * reading and writing of JSON done by the processor directly. The
  * standard library has each written in Sharp too, and the two must agree:
  * every test here does the work both ways - `native_library.use` on, then
  * off - and holds one against the other, and against answers that are known.
@@ -74,6 +74,7 @@ def all_about(pattern: string, ignore_case: bool, text: string) : string {
         out.append(found[i].value()).append("]");
     }
     out.append(" ").append(made.replace_all(text, "<\\0>"));
+    out.append(" ").append(made.replace_first(text, "<\\0>"));
     pieces := made.split(text);
     for(i : _int64 = 0; i < sizeof(pieces); i++) { out.append("|").append(pieces[i]); }
     return out.build();
@@ -360,6 +361,63 @@ tests "suite.library.native_library" {
             + "\"quote \\\" back slash \\\\ in the middle of a longer piece of text, and a tab\\tand the end\\n\",\"\\\"\",\"é and € stay as they are\"]");
         expect(json_writer.to_compact(json_parser.parse(text)) == text);
         expect(new json_writer().set_ascii_only(true).write(json_value.of_string("é €")) == "\"\\u00e9 \\u20ac\"");
+    }
+
+    test "JSON written: the same text both ways - on one line, indented, nothing but ASCII; nested, empty, every kind" {
+        texts := new string[] {
+            "null", "true", "false", "0", "-7", "2.5", "1e+30", "\"\"", "\"plain\"", "[]", "{}", "[[]]", "[{}]", "{\"a\":{}}", "{\"a\":[]}",
+            "[1,2,3]", "{\"name\":\"Ada\",\"age\":36,\"tags\":[\"a\",\"b\"],\"more\":{\"deep\":[[1,[2,[3,{\"x\":null}]]]],\"on\":true,\"off\":false}}",
+            "[\"quote \\\" back \\\\ tab \\t line \\n return \\r bell \\u0007 del \\u007f\",\"é € 😀 and plain\"]",
+            "{\"a name with \\\"quotes\\\" and é\":1,\"\":2}", "[0.1,0.30000000000000004,123456789012345680000,1e-7,999999999999999,1000000000000000]"
+        };
+        different : _int64 = 0;
+        first_different : string = "";
+        for(t : _int64 = 0; t < sizeof(texts); t++) {
+            for(way : _int64 = 0; way < 4; way++) {
+                writer := new json_writer();
+                if(way == 1) { writer.set_indent(2); }
+                if(way == 2) { writer.set_ascii_only(true); }
+                if(way == 3) { writer.set_indent(5).set_ascii_only(true); }
+                native_library.use = true;
+                value := json_parser.parse(texts[t]);
+                by_it := writer.write(value);
+                native_library.use = false;
+                by_sharp := writer.write(value);
+                if(by_it != by_sharp) {
+                    if(different == 0) { first_different = texts[t] + ": " + by_it + " / " + by_sharp; }
+                    different++;
+                }
+            }
+        }
+        native_library.use = true;
+        expect(first_different == "");
+        expect(different == 0);
+        // a document made piece by piece, and one changed after it was read
+        made := json_value.new_object();
+        made.put_string("name", "Ada").put_number("age", 36).put_bool("here", true).put_null("nothing");
+        made.put("list", json_value.new_array().add(json_value.of_number(1)).add(json_value.of_string("two")));
+        expect(json_writer.to_compact(made) == "{\"name\":\"Ada\",\"age\":36,\"here\":true,\"nothing\":null,\"list\":[1,\"two\"]}");
+        read := json_parser.parse("{\"a\":1,\"b\":2,\"c\":3}");
+        read.put_number("d", 4);
+        read.put_string("a", "first");
+        expect(json_writer.to_compact(read) == "{\"a\":\"first\",\"b\":2,\"c\":3,\"d\":4}");
+        // sorted names are written in Sharp, with the library there too
+        expect(new json_writer().set_sort_keys(true).write(json_parser.parse("{\"b\":1,\"a\":2}")) == "{\"a\":2,\"b\":1}");
+    }
+
+    test "JSON written: a number JSON cannot express is refused both ways" {
+        for(way : _int64 = 0; way < 2; way++) {
+            native_library.use = way == 0;
+            refused : bool = false;
+            try {
+                zero : decimal = 0;
+                json_writer.to_compact(json_value.new_array().add(json_value.of_number(1)).add(json_value.of_number(zero / zero)));
+            } catch(problem: json_exception) {
+                refused = true;
+            }
+            expect(refused);
+        }
+        native_library.use = true;
     }
 
     test "damaged streams are refused both ways" {

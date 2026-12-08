@@ -2,7 +2,7 @@
 // THE NATIVE LIBRARY: the heavy loops of the standard library, in C++
 //
 // Fingerprints (SHA-256, SHA-1, MD5), a checksum (CRC-32), DEFLATE both ways, the search of a
-// regular expression, and the reading of JSON. The standard
+// regular expression, and the reading and writing of JSON. The standard
 // library has every one of them written in Sharp as well (std.crypto, std.compress); these are
 // the same work done by the processor directly - SHA-256 with the processor's own instructions
 // for it where it has them.
@@ -77,6 +77,18 @@ int sn_regex_search(const double *ops, const double *arg_a, const double *arg_b,
                     double *captures, int64_t slots,
                     uint8_t *tried, int64_t *touched);
 
+/**
+ * Every place the pattern fits, left to right, none inside another: sn_regex_search from `from`
+ * on, again after each match (one character further after a match of nothing), at most `limit`
+ * times (0: as often as it fits). Returns how many were found and points `*list` at the places
+ * of their groups - `slots` numbers for each match, one match after the other (they stay until
+ * this thread's next call); -1 as sn_regex_search does.
+ */
+long long sn_regex_search_all(const double *ops, const double *arg_a, const double *arg_b, int64_t steps,
+                              const uint8_t *sets, int64_t set_count, int ignore_case,
+                              const uint8_t *text, int64_t n, int64_t from, int64_t limit, int64_t slots,
+                              uint8_t *tried, int64_t *touched, const double **list);
+
 // ---- JSON, read (json.cpp). The text is walked once and what is in it is written down as a
 // list of numbers, one entry after another, in the order of the text. An entry is its kind and
 // then what the kind needs:
@@ -100,6 +112,18 @@ enum {
  * -1 when the text is not JSON or is nested deeper - nothing is said about why.
  */
 long long sn_json_scan(const uint8_t *text, size_t n, int64_t max_depth, const double **list);
+
+// ---- JSON, written (json.cpp). The values of a document are objects of the program, so the walk
+// over them is the VM's (runtime/interrupts/native_library.cpp); what is here is the text of it.
+
+/**
+ * `text` (`n` bytes) in double quotes with everything escaped that has to be, as
+ * std.data#json_writer writes it: `"` and `\`, the control characters (\n \r \t \b \f, the
+ * others and 127 as \u00XX) - and with `ascii_only` every character outside ASCII as \uXXXX
+ * (a pair of them above 0xFFFF; a byte that is not UTF-8 as the character with its number).
+ * `out` needs room for 6 * n + 2 bytes; returns how many were written.
+ */
+size_t sn_json_quote(const uint8_t *text, size_t n, int ascii_only, uint8_t *out);
 
 }
 
