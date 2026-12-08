@@ -301,6 +301,74 @@ def wave(steps: _int64) : decimal {
     return total;
 }
 
+// ---- a result that is an object: the call becomes "make that object"
+class spot {
+    x : _int64 = 0;
+    y : _int64 = 0;
+    weight : decimal = 1.5;
+    next : spot?;
+
+    spot(x: _int64, y: _int64) {
+        self->x = x;
+        self->y = y;
+    }
+}
+
+def corner(of: _int64, by: _int64) : spot {
+    grown := new spot(of, by);
+    for(i : _int64 = 0; i < 3; i++) {
+        moved := new spot(grown.x + i, grown.y + by);
+        moved.weight = grown.weight * 2;
+        grown = moved;
+    }
+    return grown;
+}
+
+def chain_of(length: _int64) : spot {
+    first := new spot(0, 0);
+    last := first;
+    for(i : _int64 = 1; i < length; i++) {
+        added := new spot(i, i * i);
+        last.next = added;
+        last = added;
+    }
+    return first;
+}
+
+def squares(count: _int64) : _int64[] {
+    made := new _int64[count];
+    for(i : _int64 = 0; i < count; i++) { made[i] = i * i; }
+    return made;
+}
+
+def bytes_of(count: _int64) : _int8[] {
+    made := new _int8[count];
+    for(i : _int64 = 0; i < count; i++) { made[i] = i * 100; }
+    return made;
+}
+
+def halves(count: _int64) : decimal[] {
+    made := new decimal[count];
+    for(i : _int64 = 0; i < count; i++) { made[i] = i / 2.0; }
+    return made;
+}
+
+def spots(count: _int64) : spot[] {
+    made := new spot[count];
+    for(i : _int64 = 0; i < count; i++) { made[i] = new spot(i, i + 10); }
+    return made;
+}
+
+def chain_text(first: spot) : _int64 {
+    total : _int64 = 0;
+    at : spot? = first;
+    while(at != null) {
+        total = total * 7 + at!!.x + at!!.y;
+        at = at!!.next;
+    }
+    return total;
+}
+
 tests "suite.language.compile_time_calls" {
     tests "whole_numbers" {
         test "a loop" { expect(greatest(12, 18)).should_be(greatest(unknown(12), unknown(18))); }
@@ -409,6 +477,69 @@ tests "suite.language.compile_time_calls" {
         test "the root of a negative number is still not a number" {
             root : decimal = sqrt(-1.0);
             expect(root != root);
+        }
+    }
+
+    tests "objects_as_results" {
+        test "an object" {
+            known := corner(3, 4);
+            other := corner(unknown(3), unknown(4));
+            expect(known.x).should_be(other.x);
+            expect(known.y).should_be(other.y);
+            expect(known.weight).should_be(other.weight);
+        }
+        test "an object: its values" {
+            known := corner(3, 4);
+            expect(known.x * 100 + known.y).should_be(616);
+            expect(known.weight).should_be(12.0);
+        }
+        test "every call gives a new object" {
+            first := corner(3, 4);
+            second := corner(3, 4);
+            first.x = 99;
+            expect(second.x).should_be(6);
+            expect(first != second);
+        }
+        test "a field nobody set keeps its start value" {
+            expect(corner(1, 1).next == null);
+        }
+        test "objects that hold one another" {
+            expect(chain_text(chain_of(5))).should_be(chain_text(chain_of(unknown(5))));
+        }
+        test "an array of whole numbers" {
+            known := squares(6);
+            other := squares(unknown(6));
+            expect(sizeof(known)).should_be(sizeof(other));
+            total : _int64 = 0;
+            for(i : _int64 = 0; i < sizeof(known); i++) { if(known[i] == other[i]) { total++; } }
+            expect(total).should_be(6);
+        }
+        test "an array that is empty" { expect(sizeof(squares(0))).should_be(0); }
+        test "an array of bytes: cut as they were stored" {
+            known := bytes_of(5);
+            other := bytes_of(unknown(5));
+            expect(known[3] * 1000 + known[4]).should_be(other[3] * 1000 + other[4]);
+        }
+        test "an array of decimals" {
+            known := halves(4);
+            expect(known[3]).should_be(1.5);
+            expect(known[0]).should_be(0.0);
+        }
+        test "an array of objects" {
+            known := spots(3);
+            other := spots(unknown(3));
+            expect(known[2].x * 100 + known[2].y).should_be(other[2].x * 100 + other[2].y);
+            expect(known[0] != known[1]);
+        }
+        test "every call gives a new array" {
+            first := squares(4);
+            second := squares(4);
+            first[2] = 77;
+            expect(second[2]).should_be(4);
+        }
+        test "a result too large to write down is still right" {
+            many := squares(200);
+            expect(many[199]).should_be(39601);
         }
     }
 

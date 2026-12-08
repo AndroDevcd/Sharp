@@ -70,6 +70,10 @@ const STEPS_FOR_ONE_BUILD : _int64 = 50000000;
 /** how deep the calls inside one evaluation may go */
 const DEEPEST_CALL : _int64 = 200;
 
+/** a result that is an object may be made of this many objects and arrays, and of this many fields and elements with a value */
+const MOST_RESULT_OBJECTS : _int64 = 16;
+const MOST_RESULT_CELLS : _int64 = 64;
+
 /** an answer that is kept: the number, or that there is none */
 class kept_answer {
     known : _int64 = 0;
@@ -90,6 +94,8 @@ class call_evaluator : known_calls {
     functions_worked_out : _int64 = 0;      // how many different functions those were calls of
     was_worked_out : _int8[];       // per function address: 1 once a call of it became its result
     given_up : _int64 = 0;          // evaluations that were given up (a function the machine cannot run, or the limits)
+    objects_asked : _int64 = 0;     // calls with known arguments that give an object
+    objects_worked_out : _int64 = 0;        // ... that became "make this object"
     stretches_asked : _int64 = 0;   // loops asked about
     stretches_worked_out : _int64 = 0;      // ... that became their result (counted by who replaced them: the optimizer)
     evaluations : _int64 = 0;       // functions actually run (the rest were answered from what was kept)
@@ -193,10 +199,176 @@ class call_evaluator : known_calls {
         return left;
     }
 
+    /**
+     * A RESULT THAT IS AN OBJECT. The function is run as for a number; what it gives is an
+     * object of the machine - with whatever it holds: other objects, arrays - and that cannot
+     * leave the machine. What can is how to MAKE IT AGAIN: the instructions that make the same
+     * objects and store the same values, for `code`, with the result in its slot `target`:
+     *
+     *      call %4, corner(3, 4)       ->      new_object %9, point
+     *                                          int_constant %10, 6 ; set_field %9.x, %10
+     *                                          int_constant %10, 8 ; set_field %9.y, %10
+     *                                          copy %4, %9
+     *
+     * The program then makes the object where the call was - a new one every time, as the
+     * function did - without the work that found its values. No constructor runs: the fields
+     * are stored as the constructor left them. (That the static part of a class need not run
+     * first is certain: a constructor that looks at it reads a static, and the machine gives up.)
+     *
+     * null: not known, or more than MOST_RESULT_OBJECTS objects / MOST_RESULT_CELLS values.
+     */
+    def object_result(called: function_layout, wholes: _int64[], reals: decimal[], decimals: _int8[], count: _int64,
+                      code: ir_function, target: _int64) : list<ir_instruction>? {
+        allowed : _int64 = STEPS_FOR_ONE_CALL;
+        if(steps_left < allowed) { allowed = steps_left; }
+        if(allowed <= 0) { return null; }
+        objects_asked++;
+        started : _int64 = vm.time_in_nanoseconds().value;
+        holds := new _int8[count + 1];
+        for(i : _int64 = 0; i < count; i++) {
+            if(decimals[i] == 1) { holds[i] = HOLDS_DECIMAL; } else { holds[i] = HOLDS_WHOLE; }
+        }
+        evaluations++;
+        machine.start(allowed);
+        ended : _int64 = machine.run(called, wholes, reals, holds, count, 0);
+        used : _int64 = allowed - machine.steps_left;
+        if(machine.steps_left < 0) { used = allowed; }
+        steps = steps + used;
+        steps_left = steps_left - used;
+        made : list<ir_instruction>? = null;
+        if(ended == ENDED_WITH_A_VALUE && machine.result_holds == HOLDS_OBJECT && machine.result_whole != 0) {
+            made = made_again(machine.result_whole, code, target);
+        }
+        if(made == null) { given_up++; } else { objects_worked_out++; }
+        machine.finish();
+        nanoseconds = nanoseconds + (vm.time_in_nanoseconds().value - started);
+        return made;
+    }
+
+    /** the instructions that make object `root` of the machine's heap, and all it holds, again (object_result) */
+    def made_again(root: _int64, code: ir_function, target: _int64) : list<ir_instruction>? {
+        heap := machine.heap;
+        // ---- everything the result reaches
+        reached := new number_list();
+        reached.add(root);
+        values : _int64 = 0;
+        for(r : _int64 = 0; r < reached.count; r++) {
+            from := heap.objects.at(reached.at(r) - 1);
+            cells : _int64 = from.length;
+            if(from.element < 0) { cells = sizeof(from.holds); }
+            for(c : _int64 = 0; c < cells; c++) {
+                if(from.holds[c] == HOLDS_NOTHING) { continue; }
+                values++;
+                if(from.holds[c] != HOLDS_OBJECT || from.wholes[c] == 0) { continue; }
+                known : _int64 = 0;
+                for(k : _int64 = 0; k < reached.count; k++) { if(reached.at(k) == from.wholes[c]) { known = 1; } }
+                if(known == 0) { reached.add(from.wholes[c]); }
+            }
+            if(reached.count > MOST_RESULT_OBJECTS || values > MOST_RESULT_CELLS) { return null; }
+        }
+        // ---- a slot for each, and the slots the values pass through
+        slots := new number_list();
+        for(r : _int64 = 0; r < reached.count; r++) {
+            slots.add(code.slot_kinds.count);
+            code.slot_kinds.add(SLOT_REF);
+        }
+        whole_slot : _int64 = code.slot_kinds.count;
+        code.slot_kinds.add(SLOT_INT);
+        index_slot : _int64 = code.slot_kinds.count;
+        code.slot_kinds.add(SLOT_INT);
+        decimal_slot : _int64 = code.slot_kinds.count;
+        code.slot_kinds.add(SLOT_DEC);
+        null_slot : _int64 = code.slot_kinds.count;
+        code.slot_kinds.add(SLOT_REF);
+
+        out := new list<ir_instruction>();
+        // ---- first every object is made (they may hold one another, in any order)
+        for(r : _int64 = 0; r < reached.count; r++) {
+            from := heap.objects.at(reached.at(r) - 1);
+            if(from.element < 0) {
+                if(from.of_class == null) { return null; }
+                made := new ir_instruction(IR_NEW_OBJECT);
+                made.target = slots.at(r);
+                made.declaration = from.of_class;
+                out.add(made);
+            } else {
+                length := new ir_instruction(IR_INT_CONSTANT);
+                length.target = whole_slot;
+                length.number = from.length;
+                out.add(length);
+                made := new ir_instruction(IR_NEW_ARRAY);
+                made.target = slots.at(r);
+                made.first = whole_slot;
+                made.number = from.element;
+                made.detail = from.element_class;
+                out.add(made);
+            }
+        }
+        // ---- then what each holds
+        for(r : _int64 = 0; r < reached.count; r++) {
+            from := heap.objects.at(reached.at(r) - 1);
+            is_array : _int64 = from.element >= 0;
+            cells : _int64 = from.field_cells.count;
+            if(is_array == 1) { cells = from.length; }
+            for(k : _int64 = 0; k < cells; k++) {
+                cell : _int64 = k;
+                if(is_array == 0) { cell = from.field_cells.at(k); }
+                held : _int64 = from.holds[cell];
+                if(held == HOLDS_NOTHING) { continue; }
+                value_slot : _int64 = whole_slot;
+                if(held == HOLDS_WHOLE) {
+                    value := new ir_instruction(IR_INT_CONSTANT);
+                    value.target = whole_slot;
+                    value.number = from.wholes[cell];
+                    out.add(value);
+                } else if(held == HOLDS_DECIMAL) {
+                    if(can_be_a_constant(from.reals[cell]) == 0) { return null; }
+                    value := new ir_instruction(IR_DECIMAL_CONSTANT);
+                    value.target = decimal_slot;
+                    value.real = from.reals[cell];
+                    out.add(value);
+                    value_slot = decimal_slot;
+                } else if(from.wholes[cell] == 0) {
+                    value := new ir_instruction(IR_NULL);
+                    value.target = null_slot;
+                    out.add(value);
+                    value_slot = null_slot;
+                } else {
+                    for(o : _int64 = 0; o < reached.count; o++) { if(reached.at(o) == from.wholes[cell]) { value_slot = slots.at(o); } }
+                }
+                if(is_array == 1) {
+                    index := new ir_instruction(IR_INT_CONSTANT);
+                    index.target = index_slot;
+                    index.number = cell;
+                    out.add(index);
+                    store := new ir_instruction(IR_SET_ELEMENT);
+                    store.first = slots.at(r);
+                    store.second = index_slot;
+                    store.detail = value_slot;
+                    store.number = from.element;
+                    out.add(store);
+                } else {
+                    store := new ir_instruction(IR_SET_FIELD);
+                    store.first = slots.at(r);
+                    store.second = value_slot;
+                    store.declaration = from.fields.at(k);
+                    store.number = NARROW_NONE;
+                    out.add(store);
+                }
+            }
+        }
+        result := new ir_instruction(IR_COPY);
+        result.target = target;
+        result.first = slots.at(0);
+        out.add(result);
+        return out;
+    }
+
     /** one line for -Oreport */
     def report_text() : string {
         return "" + worked_out + " calls became their result while compiling (of " + asked + " with every argument known), calls of "
-               + functions_worked_out + " different function(s); " + stretches_worked_out + " loop(s) became their result (of "
+               + functions_worked_out + " different function(s); " + objects_worked_out + " call(s) became the object they give (of "
+               + objects_asked + " asked about); " + stretches_worked_out + " loop(s) became their result (of "
                + stretches_asked + " asked about); " + evaluations + " evaluation(s) ran " + steps + " step(s), " + given_up + " were given up";
     }
 }

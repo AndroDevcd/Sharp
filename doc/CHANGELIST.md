@@ -195,6 +195,11 @@ not know the language: what can be done now, or what behaves differently.
           copied into its caller; it must do nothing with the object but read it (a function
           that keeps, changes, passes on or tests it is handed the object as before). A stack
           trace through such a copy names it `draw$$fields_0`.
+        * ... and a call with every argument known that gives an OBJECT or an ARRAY becomes
+          "make it": `corner(3, 4)` is a new point with its x and y stored, `squares(6)` a new
+          array with its six numbers - a new one every time the call runs, as before, without
+          the work that found the values. Objects that hold other objects and arrays too. A
+          result of more than 16 objects or 64 values stays a call.
         * ... and a LOOP whose every input is known where it starts is run while compiling, inside
           a function that cannot be run as a whole (it prints, or takes something only known
           when the program runs): the loop becomes what it left in its variables. Any loop the

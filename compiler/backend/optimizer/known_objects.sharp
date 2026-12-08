@@ -1,0 +1,113 @@
+mod backend.optimizer;
+
+import (
+    std.io,
+    backend.types.declarations,
+    backend.finalizer.ir,
+    backend.finalizer.layout,
+    backend.optimizer.analysis,
+    backend.evaluator
+)
+
+/**
+ * KNOWN OBJECTS: a call with every argument known that gives an OBJECT becomes "make that object"
+ * (part of the optimization `compile-time-calls`; the evaluator does the work: backend/evaluator)
+ *
+ *      def corner(of: _int64, by: _int64) : point {
+ *          grown := new point(of, by);
+ *          for(i := 0; i < 3; i++) { grown = grown.plus(new point(1, 1)); }
+ *          return grown;
+ *      }
+ *      ...
+ *      at := corner(3, 4);         ->      at := (a new point with x = 6, y = 7)
+ *
+ * Constant propagation turns a call into its result when the result is a
+ * number. An object cannot be written into the program like a number - every
+ * run of the call must give a NEW object, which the caller may change or
+ * compare with another. What can be written is how to make it: the evaluator
+ * runs the function, and gives the instructions that make the object it
+ * ended with, and everything that object holds (evaluator.sharp,
+ * object_result). The loop, the calls and the objects made on the way are not
+ * in the program any more.
+ *
+ * WHICH CALLS: a call by name whose result is a reference someone uses, with
+ * every argument a number written right there (the last write of its slot in
+ * the same straight run of code is a constant).
+ *
+ * A result of more than a handful of objects and values is left as a call
+ * (the evaluator's limits): the instructions to make it would be longer than
+ * the call is worth.
+ */
+def make_known_objects(layout: program_layout, chosen: list<function_layout>, kept: list<function_analyses>, evaluator: call_evaluator) : number_list {
+    changed := new number_list();
+    known_functions : _int64 = layout.functions.size();
+    for(c : _int64 = 0; c < chosen.size(); c++) {
+        code : ir_function = chosen.at(c).ir!!;
+        replaced : _int64 = 0;
+        if(code.tries.size() == 0) {
+            total : _int64 = code.instructions.size();
+            for(i : _int64 = 0; i < total; i++) {
+                call := code.instructions.at(i);
+                if(call.kind != IR_CALL || call.number != CALL_HOW_DIRECT || call.declaration == null || call.arguments == null) { continue; }
+                if(call.target < 0 || code.slot_kinds.at(call.target) != SLOT_REF) { continue; }
+                address : _int64 = call.declaration!!.address;
+                if(address < 0 || address >= known_functions || address == chosen.at(c).address) { continue; }
+                given : number_list = call.arguments!!;
+                wholes := new _int64[given.count + 1];
+                reals := new decimal[given.count + 1];
+                decimals := new _int8[given.count + 1];
+                all_known : _int64 = 1;
+                for(a : _int64 = 0; a < given.count && all_known == 1; a++) {
+                    place : _int64 = number_written_before(code, i, given.at(a));
+                    if(place < 0) { all_known = 0; continue; }
+                    written := code.instructions.at(place);
+                    if(written.kind == IR_DECIMAL_CONSTANT) {
+                        reals[a] = written.real;
+                        decimals[a] = 1;
+                    } else {
+                        wholes[a] = written.number;
+                    }
+                }
+                if(all_known == 0) { continue; }
+                made : list<ir_instruction>? = evaluator.object_result(layout.functions.at(address), wholes, reals, decimals, given.count, code, call.target);
+                if(made == null) { continue; }
+                // ---- the instructions that make the object, in the place of the call
+                after := new list<ir_instruction>();
+                for(k : _int64 = 0; k < total; k++) {
+                    if(k == i) {
+                        for(m : _int64 = 0; m < made!!.size(); m++) { after.add(made!!.at(m)); }
+                        continue;
+                    }
+                    after.add(code.instructions.at(k));
+                }
+                code.instructions = after;
+                replaced++;
+                // (on with what stands behind the new instructions)
+                total = after.size();
+                i = i + made!!.size() - 1;
+            }
+        }
+        if(replaced > 0) {
+            kept.at(c).changed();
+            changed.add(c);
+        }
+    }
+    return changed;
+}
+
+/**
+ * The index of the constant - whole or decimal - that gives `slot` its value where instruction
+ * `at` runs: the last write of the slot before it in the same straight run of code. -1 when
+ * that is no constant, or when a label or a jump comes first.
+ */
+def number_written_before(code: ir_function, at: _int64, slot: _int64) : _int64 {
+    for(i : _int64 = at - 1; i >= 0; i--) {
+        made := code.instructions.at(i);
+        if(made.kind == IR_LABEL || jumps_somewhere(made)) { return 0 - 1; }
+        if(slot_written(made) == slot) {
+            if(made.kind == IR_INT_CONSTANT || made.kind == IR_DECIMAL_CONSTANT) { return i; }
+            return 0 - 1;
+        }
+    }
+    return 0 - 1;
+}

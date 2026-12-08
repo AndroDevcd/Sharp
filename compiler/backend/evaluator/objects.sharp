@@ -2,6 +2,7 @@ mod backend.evaluator;
 
 import (
     std.io,
+    backend.types.declarations,
     backend.finalizer.ir,
     backend.finalizer.layout,
     backend.optimizer.passes.values
@@ -41,13 +42,19 @@ const MOST_CELLS : _int64 = 200000;
 
 class machine_object {
     class_address : _int64 = 0 - 1;     // the class of an object; -1 for an array
+    of_class : sharp_declaration?;      // ... and its declaration (to make the object again when it is a result)
     element : _int64 = 0 - 1;           // an array: what it holds (ELEMENT_...: the VM's number type, or references); -1 for an object
+    element_class : _int64 = 0 - 1;     // an array of references: the address of the class it holds, -1 for any object
+    fields : list<sharp_declaration>;   // an object: the fields that were written ...
+    field_cells : number_list;          // ... and the cell of each
     length : _int64 = 0;                // an array: its length; an object: the cells in use
     wholes : _int64[];
     reals : decimal[];
     holds : _int8[];
 
     machine_object(cells: _int64) {
+        fields = new list<sharp_declaration>();
+        field_cells = new number_list();
         wholes = new _int64[cells];
         reals = new decimal[cells];
         holds = new _int8[cells];
@@ -89,21 +96,23 @@ class machine_heap {
     }
 
     /** a new object of the class at `class_address`: its number, or 0 (too many) */
-    def new_object(class_address: _int64) : _int64 {
+    def new_object(of_class: sharp_declaration) : _int64 {
         if(objects.size() >= MOST_OBJECTS || cells + 8 > MOST_CELLS) { return 0; }
         made := new machine_object(8);
-        made.class_address = class_address;
+        made.class_address = of_class.address;
+        made.of_class = of_class;
         cells = cells + 8;
         objects.add(made);
         return objects.size();
     }
 
     /** a new array of `length` elements of the kind `element`: its number, or 0 (a length or a kind the machine refuses) */
-    def new_array(length: _int64, element: _int64) : _int64 {
+    def new_array(length: _int64, element: _int64, element_class: _int64) : _int64 {
         if(length < 0 || objects.size() >= MOST_OBJECTS || cells + length > MOST_CELLS) { return 0; }
         if(kind_of_element(element) == HOLDS_NOTHING) { return 0; }
         made := new machine_object(length + 1);
         made.element = element;
+        made.element_class = element_class;
         made.length = length;
         cells = cells + length;
         objects.add(made);
@@ -176,6 +185,14 @@ class machine_heap {
         into.reals[cell] = real;
         into.holds[cell] = what;
         return 1;
+    }
+
+    /** field `field` of object `number` was written, into `cell` (noted once: what a result is made of again) */
+    def note_field(number: _int64, cell: _int64, field: sharp_declaration) {
+        into := objects.at(number - 1);
+        for(i : _int64 = 0; i < into.field_cells.count; i++) { if(into.field_cells.at(i) == cell) { return; } }
+        into.field_cells.add(cell);
+        into.fields.add(field);
     }
 
     /** the length of array `number` (0 for null); -1 for what is no array */
