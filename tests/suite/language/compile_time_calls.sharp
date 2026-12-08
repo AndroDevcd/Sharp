@@ -369,6 +369,53 @@ def chain_text(first: spot) : _int64 {
     return total;
 }
 
+// ---- a block of code handed to a function that is too large to be copied in
+def weighed(numbers: _int64[], weight: (_int64)(_int64)) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < sizeof(numbers); i++) {
+        if(numbers[i] % 2 == 0) { total += weight(numbers[i]); }
+        else if(numbers[i] % 3 == 0) { total -= weight(numbers[i] + 1); }
+        else { total += numbers[i]; }
+        if(total > 1000000) { total = total % 1000; }
+    }
+    return total;
+}
+
+def weighed_by_hand(numbers: _int64[], times: _int64, plus: _int64) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < sizeof(numbers); i++) {
+        if(numbers[i] % 2 == 0) { total += numbers[i] * times + plus; }
+        else if(numbers[i] % 3 == 0) { total -= (numbers[i] + 1) * times + plus; }
+        else { total += numbers[i]; }
+        if(total > 1000000) { total = total % 1000; }
+    }
+    return total;
+}
+
+def some_numbers() : _int64[] {
+    made := new _int64[40];
+    for(i : _int64 = 0; i < sizeof(made); i++) { made[i] = unknown(i * 7 % 23); }
+    return made;
+}
+
+def triple(n: _int64) : _int64 { return n * 3; }
+def double_of(n: _int64) : _int64 { return n * 2; }
+
+// ... one that keeps the block it is handed: the block must stay a value
+class kept_block {
+    static work : (_int64)(_int64) = double_of;
+}
+
+def keeps_the_block(numbers: _int64[], weight: (_int64)(_int64)) : _int64 {
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < sizeof(numbers); i++) {
+        if(numbers[i] % 2 == 0) { total += weight(numbers[i]); } else { total += numbers[i]; }
+        if(total > 1000000) { total = total % 1000; }
+    }
+    kept_block.work = weight;
+    return total;
+}
+
 tests "suite.language.compile_time_calls" {
     tests "whole_numbers" {
         test "a loop" { expect(greatest(12, 18)).should_be(greatest(unknown(12), unknown(18))); }
@@ -540,6 +587,29 @@ tests "suite.language.compile_time_calls" {
         test "a result too large to write down is still right" {
             many := squares(200);
             expect(many[199]).should_be(39601);
+        }
+    }
+
+    tests "blocks_handed_over" {
+        test "a block that uses nothing around it" {
+            expect(weighed(some_numbers(), { n: _int64 -> (_int64) return n * 5 + 2; })).should_be(weighed_by_hand(some_numbers(), 5, 2));
+        }
+        test "another block, the same function" {
+            expect(weighed(some_numbers(), { n: _int64 -> (_int64) return n * 9; })).should_be(weighed_by_hand(some_numbers(), 9, 0));
+        }
+        test "a block that uses a variable of the function around it" {
+            times : _int64 = unknown(4);
+            expect(weighed(some_numbers(), { n: _int64 -> (_int64) return n * times + 1; })).should_be(weighed_by_hand(some_numbers(), 4, 1));
+        }
+        test "a function by its name" {
+            by_name : (_int64)(_int64) = triple;
+            expect(weighed(some_numbers(), by_name)).should_be(weighed_by_hand(some_numbers(), 3, 0));
+        }
+        test "a function that keeps the block it is handed" {
+            total : _int64 = keeps_the_block(some_numbers(), { n: _int64 -> (_int64) return n * 7; });
+            kept : (_int64)(_int64) = kept_block.work;
+            expect(kept(3)).should_be(21);
+            expect(total).should_be(keeps_the_block(some_numbers(), kept));
         }
     }
 

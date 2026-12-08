@@ -180,6 +180,13 @@ not know the language: what can be done now, or what behaves differently.
           branches never taken are gone, in every round of its loops. A copy is only kept when
           it came out clearly smaller than the function; at most 4 copies of one function. A
           stack trace through a copy names it `scan$$known_1_2`. (The same switch leaves it out.)
+        * ... and a BLOCK OF CODE handed to a function is known the same way: `weighed(numbers,
+          { n -> n * 5 + 2 })` goes to a copy of `weighed` with that block written into it - the
+          copy calls the block by name, its code is copied into the copy's loop, and no function
+          value is made for the call. For a function too large to be copied into its caller
+          (a small one already was), a block that uses no variable of the function around it,
+          and a parameter the function only calls. A loop calling its block for every element:
+          4.3 times as fast. `-Oreport` counts these calls, and the math functions worked out.
         * With `-O`, an object that only ever lives in variables of one function is not made,
           also where it is handed from one variable to another: `p = p.plus(step).times(2)` in
           a loop makes no object at all, the fields of `p` are variables. (Before, a reference

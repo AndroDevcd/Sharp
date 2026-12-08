@@ -257,15 +257,25 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         report.took("specialised-copies", started);
         report.count("specialised-copies", copies.sites, copies.saved);
         report.specialised_copies = "" + copies.sites + " call(s) go to " + copies.copies.size() + " cop(ies) of functions made for the arguments that are known ("
-                                    + copies.trials + " tried), together " + copies.saved + " instruction(s) smaller than the functions they are copies of";
+                                    + copies.trials + " tried), together " + copies.saved + " instruction(s) smaller than the functions they are copies of; "
+                                    + copies.blocks + " of the calls hand over a block of code that is written into the copy";
+        choices := new inline_choices(layout);
         for(k : _int64 = 0; k < copies.copies.size(); k++) {
             report.functions++;
             chosen.add(copies.copies.at(k));
             kept.add(copies.analyses.at(k));
             show_trace(passes, copies.copies.at(k).ir!!, "specialised-copies (the copy)");
             changed.add(1);
+            // a copy with a block written into it: the calls of the block are calls by name now, and
+            // the block's own code is copied in where it is small
+            if(settings.runs("closure-elimination") && eliminate_closure_calls(copies.analyses.at(k), layout) > 0) {
+                run_local_passes(copies.analyses.at(k), passes, report);
+                if(settings.runs("inline-calls") && inline_calls(copies.copies.at(k), choices) > 0) {
+                    copies.analyses.at(k).changed();
+                    run_local_passes(copies.analyses.at(k), passes, report);
+                }
+            }
         }
-        choices := new inline_choices(layout);
         for(k : _int64 = 0; k < copies.callers.count; k++) {
             at : _int64 = copies.callers.at(k);
             kept.at(at).changed();

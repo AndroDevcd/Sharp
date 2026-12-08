@@ -96,6 +96,7 @@ class call_evaluator : known_calls {
     given_up : _int64 = 0;          // evaluations that were given up (a function the machine cannot run, or the limits)
     objects_asked : _int64 = 0;     // calls with known arguments that give an object
     objects_worked_out : _int64 = 0;        // ... that became "make this object"
+    math_worked_out : _int64 = 0;   // math functions of known numbers that became their result (written in the code, not inside an evaluation)
     stretches_asked : _int64 = 0;   // loops asked about
     stretches_worked_out : _int64 = 0;      // ... that became their result (counted by who replaced them: the optimizer)
     evaluations : _int64 = 0;       // functions actually run (the rest were answered from what was kept)
@@ -364,11 +365,16 @@ class call_evaluator : known_calls {
         return out;
     }
 
+    override def math_folded() {
+        math_worked_out++;
+    }
+
     /** one line for -Oreport */
     def report_text() : string {
         return "" + worked_out + " calls became their result while compiling (of " + asked + " with every argument known), calls of "
                + functions_worked_out + " different function(s); " + objects_worked_out + " call(s) became the object they give (of "
-               + objects_asked + " asked about); " + stretches_worked_out + " loop(s) became their result (of "
+               + objects_asked + " asked about); " + math_worked_out + " math function(s) of known numbers became their result; "
+               + stretches_worked_out + " loop(s) became their result (of "
                + stretches_asked + " asked about); " + evaluations + " evaluation(s) ran " + steps + " step(s), " + given_up + " were given up";
     }
 }

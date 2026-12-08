@@ -172,7 +172,9 @@ def propagate_constants(analyses: function_analyses, immediates: _int64, calls: 
         load_state(state, tables, tables.in_kinds, tables.in_wholes, tables.in_reals, b * carried_count);
         for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
             made := code.instructions.at(i);
+            was_math : _int64 = made.kind == IR_MATH;
             outcome : _int64 = rewrite(code, facts, made, i, state, value, immediates);
+            if(was_math == 1 && outcome == 1 && calls != null) { calls!!.math_folded(); }
             // a call with every argument known: whoever knows what it gives is asked (known_calls.sharp)
             if(outcome == 0 && calls != null && made.kind == IR_CALL) { outcome = call_becomes_its_result(code, made, state, value, calls!!); }
             if(outcome == 2) { removed.add(i); }

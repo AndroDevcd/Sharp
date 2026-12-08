@@ -40,6 +40,18 @@ import (
  * copy that came out small enough is then taken into its caller by the
  * inliner like any small function.
  *
+ * A BLOCK OF CODE HANDED OVER is known the same way. `each(numbers, { n -> total += n })`
+ * with a block that uses nothing of the function around it hands `each` a
+ * function value made right there, of one lambda. The copy has that written
+ * into it - its parameter IS a function value of that lambda - so closure
+ * elimination turns every call of the parameter into a call of the lambda by
+ * name, and the inliner copies the lambda's code into the copy's loop. The
+ * call then hands over null where the function value was, and the caller's
+ * function value, which nobody reads any more, is not made. Only for a
+ * parameter the function does nothing with but call it, and a block that
+ * takes no record (it uses no variable of the function it is written in).
+ * Such a copy is kept whatever its size: what it saves is the calls.
+ *
  * WHICH CALLS: a call by name (not virtual, not a function value) of a
  * function of ordinary size, without `try` or `asm`, that is not timed by
  * -profile and is not a test - with one or more whole-number arguments that
@@ -66,6 +78,21 @@ const MOST_COPIES : _int64 = 400;
 const MUST_SAVE : _int64 = 15;
 const MUST_SAVE_AT_LEAST : _int64 = 4;
 
+/** a block of code handed to a call: which parameter it is, and the lambda the function value is of */
+class block_handed {
+    parameter : _int64 = 0;
+    address : _int64 = 0;                   // the lambda's address in the program
+    of_class : sharp_declaration;           // `function_value`, and its field `address`: as the caller's own instructions name them
+    address_field : sharp_declaration;
+
+    block_handed(parameter: _int64, address: _int64, of_class: sharp_declaration, address_field: sharp_declaration) {
+        self->parameter = parameter;
+        self->address = address;
+        self->of_class = of_class;
+        self->address_field = address_field;
+    }
+}
+
 /** what one trial said: the copy (kept), or that the function gains nothing from these numbers */
 class copy_answer {
     copy : function_layout?;
@@ -76,6 +103,7 @@ class specialised_copies_result {
     analyses : list<function_analyses>;     // ... and the analyses of each, as its trial left them
     callers : number_list;                  // the functions (index in `chosen`) with a call that now goes to a copy
     sites : _int64 = 0;                     // how many calls now go to a copy
+    blocks : _int64 = 0;                    // ... of them, with a block of code written into the copy
     trials : _int64 = 0;                    // copies tried
     saved : _int64 = 0;                     // instructions the kept copies are smaller than their originals, together
 
@@ -96,10 +124,14 @@ def make_specialised_copies(layout: program_layout, chosen: list<function_layout
     callers : _int64 = chosen.size();
     slots := new number_list();
     values := new number_list();
+    blocks := new list<block_handed>();
     for(c : _int64 = 0; c < callers; c++) {
         code : ir_function = chosen.at(c).ir!!;
         redirected : _int64 = 0;
         total : _int64 = code.instructions.size();
+        // the calls that hand over null where a block was (the `null` goes in front of each, afterwards)
+        null_before := new number_list();
+        null_slot := new number_list();
         for(i : _int64 = 0; i < total; i++) {
             call := code.instructions.at(i);
             if(call.kind != IR_CALL || call.number != CALL_HOW_DIRECT || call.declaration == null || call.arguments == null) { continue; }
@@ -112,9 +144,18 @@ def make_specialised_copies(layout: program_layout, chosen: list<function_layout
             if(given.count != (1 - callee.is_static) + callee.parameter_count()) { continue; }
             slots.count = 0;
             values.count = 0;
+            blocks.clear();
             key := new string_builder("");
             key.append("" + address);
             for(a : _int64 = 0; a < given.count; a++) {
+                if(callee.ir!!.slot_kinds.at(a) == SLOT_REF && code.tries.size() == 0) {
+                    block : block_handed? = block_made_before(layout, code, i, given.at(a), a);
+                    if(block != null && is_only_called(callee.ir!!, a)) {
+                        blocks.add(block!!);
+                        key.append(" " + a + "=@" + block!!.address);
+                    }
+                    continue;
+                }
                 if(callee.ir!!.slot_kinds.at(a) != SLOT_INT) { continue; }
                 place : _int64 = constant_written_before(code, i, given.at(a));
                 if(place < 0) { continue; }
@@ -122,14 +163,14 @@ def make_specialised_copies(layout: program_layout, chosen: list<function_layout
                 values.add(code.instructions.at(place).number);
                 key.append(" " + a + "=" + code.instructions.at(place).number);
             }
-            if(slots.count == 0) { continue; }
+            if(slots.count == 0 && blocks.size() == 0) { continue; }
             name : string = key.build();
             answer : copy_answer? = answers.at(name);
             if(answer == null) {
                 answer = new copy_answer();
                 if(copies_of[address] < MOST_COPIES_OF_ONE && result.copies.size() < MOST_COPIES) {
                     result.trials++;
-                    try_a_copy(layout, callee, slots, values, passes, trial_report, result, answer!!);
+                    try_a_copy(layout, callee, slots, values, blocks, passes, trial_report, result, answer!!);
                     if(answer!!.copy != null) { copies_of[address] = copies_of[address] + 1; }
                 }
                 answers.put(name, answer!!);
@@ -138,6 +179,29 @@ def make_specialised_copies(layout: program_layout, chosen: list<function_layout
             call.declaration = answer!!.copy!!.of;
             result.sites++;
             redirected = 1;
+            // the copy makes its own function value: the call hands over null, and the caller's is not needed for it
+            for(b : _int64 = 0; b < blocks.size(); b++) {
+                nothing : _int64 = code.slot_kinds.count;
+                code.slot_kinds.add(SLOT_REF);
+                given.replace(blocks.at(b).parameter, nothing);
+                null_before.add(i);
+                null_slot.add(nothing);
+            }
+            if(blocks.size() > 0) { result.blocks++; }
+        }
+        if(null_before.count > 0) {
+            with_nulls := new list<ir_instruction>();
+            next : _int64 = 0;
+            for(i : _int64 = 0; i < total; i++) {
+                while(next < null_before.count && null_before.at(next) == i) {
+                    no_block := new ir_instruction(IR_NULL);
+                    no_block.target = null_slot.at(next);
+                    with_nulls.add(no_block);
+                    next++;
+                }
+                with_nulls.add(code.instructions.at(i));
+            }
+            code.instructions = with_nulls;
         }
         if(redirected == 1) { result.callers.add(c); }
     }
@@ -172,16 +236,71 @@ def constant_written_before(code: ir_function, at: _int64, slot: _int64) : _int6
 }
 
 /**
+ * The block of code handed over in `slot` where the call at `at` is: when the last write of the
+ * slot before it, in the same straight run of code, is `new_object function_value`, followed by
+ * the generator's store of the lambda's address from a constant - and by no store of a record
+ * (a block that uses variables of the function around it is handed those too: not this one).
+ * null: no block, or not one that can be written into a copy.
+ */
+def block_made_before(layout: program_layout, code: ir_function, at: _int64, slot: _int64, parameter: _int64) : block_handed? {
+    made_at : _int64 = 0 - 1;
+    for(i : _int64 = at - 1; i >= 0 && made_at < 0; i--) {
+        made := code.instructions.at(i);
+        if(made.kind == IR_LABEL || jumps_somewhere(made)) { return null; }
+        if(slot_written(made) == slot) {
+            if(made.kind != IR_NEW_OBJECT || made.declaration == null || made.declaration!!.name != "function_value") { return null; }
+            made_at = i;
+        }
+    }
+    if(made_at < 0) { return null; }
+    address : _int64 = 0 - 1;
+    address_field : sharp_declaration? = null;
+    for(j : _int64 = made_at + 1; j < at; j++) {
+        store := code.instructions.at(j);
+        if(store.kind != IR_SET_FIELD || store.first != slot || store.declaration == null) { continue; }
+        if(store.declaration!!.name == "captured") { return null; }
+        if(store.declaration!!.name == "address") {
+            from : _int64 = constant_written_before(code, j, store.second);
+            if(from < 0) { return null; }
+            address = code.instructions.at(from).number;
+            address_field = store.declaration;
+        }
+    }
+    if(address < 0 || address >= layout.functions.size() || address_field == null) { return null; }
+    lambda := layout.functions.at(address);
+    if(lambda.is_static == 0 || lambda.ir == null || lambda.of.takes_record == 1) { return null; }
+    return new block_handed(parameter, address, code.instructions.at(made_at).declaration!!, address_field!!);
+}
+
+/** does the function do nothing with parameter `at` but call it (a function value: `call_value` with it as what is called)? */
+def is_only_called(code: ir_function, at: _int64) : _int64 {
+    calls : _int64 = 0;
+    total : _int64 = code.instructions.size();
+    for(i : _int64 = 0; i < total; i++) {
+        made := code.instructions.at(i);
+        if(slot_written(made) == at) { return 0; }
+        if(!reads_slot(made, at)) { continue; }
+        if(made.kind != IR_CALL_VALUE || made.first != at) { return 0; }
+        if(made.arguments != null) {
+            for(a : _int64 = 0; a < made.arguments!!.count; a++) { if(made.arguments!!.at(a) == at) { return 0; } }
+        }
+        calls++;
+    }
+    return calls > 0;
+}
+
+/**
  * A copy of `callee` with the parameters `slots` given the numbers `values`, as a trial: the
  * local passes run over it, and when it came out smaller by enough it is added to the program
  * (`answer.copy`).
  */
-def try_a_copy(layout: program_layout, callee: function_layout, slots: number_list, values: number_list, passes: local_passes,
-               trial_report: optimizer_report, result: specialised_copies_result, answer: copy_answer) {
+def try_a_copy(layout: program_layout, callee: function_layout, slots: number_list, values: number_list, blocks: list<block_handed>,
+               passes: local_passes, trial_report: optimizer_report, result: specialised_copies_result, answer: copy_answer) {
     original : ir_function = callee.ir!!;
     name := new string_builder("");
     name.append(callee.name + "$$known");
     for(k : _int64 = 0; k < slots.count; k++) { name.append("_" + slots.at(k) + "_" + values.at(k)); }
+    for(k : _int64 = 0; k < blocks.size(); k++) { name.append("_" + blocks.at(k).parameter + "_block" + blocks.at(k).address); }
     copy_name : string = name.build();
 
     code := new ir_function(copy_name);
@@ -194,6 +313,25 @@ def try_a_copy(layout: program_layout, callee: function_layout, slots: number_li
         known.number = values.at(k);
         code.instructions.add(known);
     }
+    // a block that is known: its parameter is a function value of that lambda, made here as the generator makes one
+    for(k : _int64 = 0; k < blocks.size(); k++) {
+        block := blocks.at(k);
+        value := new ir_instruction(IR_NEW_OBJECT);
+        value.target = block.parameter;
+        value.declaration = block.of_class;
+        code.instructions.add(value);
+        address_slot : _int64 = code.slot_kinds.count;
+        code.slot_kinds.add(SLOT_INT);
+        address := new ir_instruction(IR_INT_CONSTANT);
+        address.target = address_slot;
+        address.number = block.address;
+        code.instructions.add(address);
+        store := new ir_instruction(IR_SET_FIELD);
+        store.first = block.parameter;
+        store.second = address_slot;
+        store.declaration = block.address_field;
+        code.instructions.add(store);
+    }
     total : _int64 = original.instructions.size();
     for(i : _int64 = 0; i < total; i++) { code.instructions.add(copy_of_instruction(original.instructions.at(i))); }
 
@@ -204,7 +342,9 @@ def try_a_copy(layout: program_layout, callee: function_layout, slots: number_li
     before : _int64 = real_instructions(original);
     after : _int64 = real_instructions(code);
     saved : _int64 = before - after;
-    if(saved < MUST_SAVE_AT_LEAST || saved * 100 < before * MUST_SAVE) { return; }
+    // (with a block written in, the copy is kept as it is: what it saves is the calls of the block)
+    if(blocks.size() == 0 && (saved < MUST_SAVE_AT_LEAST || saved * 100 < before * MUST_SAVE)) { return; }
+    if(saved < 0) { saved = 0; }
 
     made := add_copy_of_function(layout, callee, copy_name, callee.of.result_type);
     made.ir = code;
