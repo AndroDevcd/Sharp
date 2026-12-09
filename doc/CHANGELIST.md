@@ -453,6 +453,11 @@ not know the language: what can be done now, or what behaves differently.
           as fast. Text, bools, numbers, enums, other such classes and lists of those are done
           this way; a class with a date or a time, a map, type parameters or a class above it
           is written by the code in Sharp, as before, and gives the same text.
+        * `from_json(text)` of a class with `@json` is read by the VM too: it goes through the text and puts
+          every value straight into its field, asking the program only to make objects and lists (so their
+          constructors run) and to check the class's rules. About 2.5x as fast. Read in Sharp as before: date
+          and time, map, `@format`, type parameters, a base class, and any text that is refused - so errors say
+          what they said. Needs the VM and the library of the same state (VM 4.0.38).
         * A program built with `-profile` also writes its table to a file when the environment
           variable `SHARP_PROFILE_FILE` names one: a line a function, with its times, its calls
           and the file and line it is written at (for tools; the table on the console is as ever).

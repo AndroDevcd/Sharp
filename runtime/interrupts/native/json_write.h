@@ -14,4 +14,11 @@
  */
 bool json_write_text(sharp_object *root, Int indent, bool ascii_only, std::string &out);
 
+/**
+ * The text of an object of a class with `@json` into `out`, by the plan std.json's generator
+ * wrote for the class (json_write.cpp, "AN OBJECT OF A CLASS"). False when it could not be
+ * written here - the generated Sharp code then writes it (and says what is wrong).
+ */
+bool json_write_object(sharp_object *root, sharp_object *plan, std::string &out);
+
 #endif //SHARP_JSON_WRITE_H

@@ -114,6 +114,64 @@ def nj_filled() : nj_every {
     return made;
 }
 
+/** every kind the VM reads */
+@json
+class nj_read {
+    @key("user_id") id : _int64 = 1;
+    small : _int8 = 2;
+    wide : _uint32 = 3;
+    price : decimal = 4;
+    on : bool = false;
+    name : string = "n";
+    note : string? = null;
+    maybe : _int64? = null;
+    ratio : decimal? = null;
+    boxed : int = 0;
+    shade : nj_shade = nj_shade.red;
+    other : nj_shade? = null;
+    home : nj_place = new nj_place();
+    away : nj_place? = null;
+    places : list<nj_place> = new list<nj_place>();
+    gaps : list<nj_place?> = new list<nj_place?>();
+    words : list<string> = new list<string>();
+    counts : list<_int64> = new list<_int64>();
+    parts : list<decimal> = new list<decimal>();
+    tiny : list<_int8> = new list<_int8>();
+    flags : list<bool> = new list<bool>();
+    shades : list<nj_shade> = new list<nj_shade>();
+    private secret : string = "s";
+    const kind : string = "read";
+}
+
+@json
+class nj_ruled {
+    @required @max_length(5) title : string = "";
+    @min(1) @max(9) count : _int64 = 1;
+}
+
+@json
+class nj_all_ruled { items : list<nj_ruled> = new list<nj_ruled>(); }
+
+/** what reading gives in Sharp: the object as text, or what it threw */
+def nj_in_sharp(text: string) : string {
+    try {
+        from := new json_reader(text);
+        made := nj_read.read_json(from);
+        from.finish();
+        return made.to_json();
+    } catch(wrong: exception) { return "throws " + wrong.get_message(); }
+}
+
+def nj_read_back(text: string) : string {
+    try { return nj_read.from_json(text).to_json(); }
+    catch(wrong: exception) { return "throws " + wrong.get_message(); }
+}
+
+def nj_rules_say(text: string) : string {
+    try { return nj_all_ruled.from_json(text).to_json(); }
+    catch(wrong: json_exception) { return "throws " + wrong.get_message(); }
+}
+
 /** compressed with the native library and without it; each stream read with it and without it */
 def read_both_ways(data: _int8[]) : bool {
     native_library.use = true;
@@ -590,6 +648,88 @@ tests "suite.library.native_library" {
             expect_throws<json_exception>() { bad.to_json(); };
         }
         native_library.use = true;
+    }
+
+    test "JSON of a class: the VM reads what the code in Sharp reads" {
+        native_library.use = true;
+        texts := new list<string>();
+        texts.add("{}");
+        texts.add("{\"user_id\":-12,\"small\":127,\"wide\":4000000000,\"price\":12.5e-1,\"on\":true,\"name\":\"a \\\"q\\\" \\u00e9 \\ud83d\\ude00 \\n/\",\"note\":\"x\",\"maybe\":7,\"ratio\":0.1,\"boxed\":42,\"shade\":\"blue\",\"other\":\"green\",\"home\":{\"street\":\"s\",\"zip\":9},\"away\":{},\"places\":[{\"zip\":1},{\"zip\":2}],\"gaps\":[null,{\"zip\":3},null],\"words\":[\"a\",\"\",\"c\"],\"counts\":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23],\"parts\":[0.1,-0.0,1e23,123456.789012345678,9007199254740993],\"tiny\":[-128,127],\"flags\":[true,false],\"shades\":[\"red\",\"blue\"],\"kind\":\"no\",\"secret\":\"t\"}");
+        texts.add("  { \"price\" : 3 , \"user_id\":\n2,\t\"words\" : [ ] , \"home\" : { } }  ");
+        texts.add("{\"zzz\":{\"a\":[1,\"}\",{}]},\"user_id\":4,\"y\":[[]],\"x\":null,\"w\":-1.5e+3,\"v\":true}");
+        texts.add("{\"user_id\":null,\"name\":null,\"home\":null,\"maybe\":null,\"words\":null}");
+        texts.add("{\"words\":[\"a\"],\"user_id\":1,\"words\":[\"b\"],\"user_id\":2}");
+        texts.add("{\"shade\":\"pink\",\"user\\u005fid\":77}");
+        foreach(text in texts) {
+            expect(nj_read.sharp_json_read_plan().read(text) != null);
+            expect(nj_read_back(text) == nj_in_sharp(text));
+        }
+    }
+
+    test "JSON of a class: what the VM does not read is read in Sharp, with the same words" {
+        native_library.use = true;
+        texts := new list<string>();
+        texts.add("{\"small\":300}");
+        texts.add("{\"user_id\":2.75}");
+        texts.add("{\"wide\":-1}");
+        texts.add("{\"shades\":[\"pink\"]}");
+        texts.add("{\"words\":[null]}");
+        texts.add("{\"places\":[null]}");
+        texts.add("{\"user_id\":\"1\"}");
+        texts.add("{\"name\":1}");
+        texts.add("{\"words\":{}}");
+        texts.add("[]");
+        texts.add("");
+        texts.add("{\"user_id\":1");
+        texts.add("{\"name\":\"abc");
+        texts.add("{\"user_id\":1,}");
+        texts.add("{\"words\":[\"a\",]}");
+        texts.add("{,\"user_id\":1}");
+        texts.add("{\"user_id\" 1}");
+        texts.add("{} x");
+        texts.add("{\"user_id\":01}");
+        texts.add("{\"on\":truex}");
+        texts.add("{\"name\":\"\\q\"}");
+        texts.add("{\"name\":\"\\udc00\"}");
+        texts.add("{\"name\":\"a\tb\"}");
+        foreach(text in texts) {
+            expect(nj_read.sharp_json_read_plan().read(text) == null);
+            expect(nj_read_back(text) == nj_in_sharp(text));
+        }
+        // deeper than the VM keeps track of
+        deep : string = "{\"label\":\"end\"}";
+        for(i : _int64 = 0; i < 40; i++) { deep = "{\"next\":" + deep + "}"; }
+        expect(nj_node.sharp_json_read_plan().read(deep) == null);
+        expect(nj_node.from_json(deep).to_json().contains("\"end\""));
+    }
+
+    test "JSON of a class: rules are kept when the VM reads" {
+        native_library.use = true;
+        good : string = "{\"items\":[{\"title\":\"ok\",\"count\":3}]}";
+        expect(nj_all_ruled.sharp_json_read_plan().read(good) != null);
+        expect(nj_rules_say(good) == good);
+        expect(nj_rules_say("{\"items\":[{\"title\":\"too long\"}]}").contains("`title` must have at most 5"));
+        expect(nj_rules_say("{\"items\":[{\"title\":\"ok\",\"count\":12}]}").contains("`count` must be at most 9"));
+        expect(nj_rules_say("{\"items\":[{\"count\":2}]}").contains("`title` is required"));
+        expect(nj_rules_say("{\"items\":[{\"title\":null}]}").contains("`title` is required"));
+    }
+
+    test "JSON of a class: many objects read while the collector runs" {
+        native_library.use = true;
+        listed := new string_builder("{\"places\":[");
+        for(i : _int64 = 0; i < 200; i++) {
+            if(i > 0) { listed.append(","); }
+            listed.append("{\"street\":\"street " + i + "\",\"zip\":" + i + "}");
+        }
+        listed.append("],\"words\":[\"a\",\"b\"],\"maybe\":3}");
+        text : string = listed.build();
+        expected : string = nj_in_sharp(text);
+        kept := new list<nj_read>();
+        for(i : _int64 = 0; i < 3000; i++) {
+            one := nj_read.from_json(text);
+            if(i % 250 == 0) { kept.add(one); }
+        }
+        foreach(one in kept) { expect(one.to_json() == expected); }
     }
 
     test "damaged streams are refused both ways" {

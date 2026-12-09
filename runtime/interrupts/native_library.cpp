@@ -35,6 +35,10 @@
 //                                           deep it may be nested; push: the document (a json_value; null when it
 //                                           was not read here); ebx: 1, or -1 then.  (native/json_yyjson.h: the
 //                                           library yyjson reads, and the values are made in the VM)
+//      43  JSON, an object of a class       pop: the plan of its class (a std.data#json_plan), the object;
+//                                           push: the text (a string; null when this could not write it); ebx: 1, or -1 then
+//      44  JSON, an object of a class read  pop: held (object[]), at (decimal[]), the text (a string); ebx: what
+//                                           is needed next - json_read.h says it (0: read, -1: not read here)
 //      anything else                        ebx: -1
 //
 // A function given what it cannot use (a state too short, bytes past the end) throws
@@ -46,6 +50,7 @@
 #include "../native_library/sharp_native.h"
 #include "native/regex_pcre2.h"
 #include "native/json_yyjson.h"
+#include "native/json_read.h"
 #include "native/json_write.h"
 #include <cstdlib>
 #include <cstring>
@@ -223,6 +228,29 @@ void op_native_library(Int interrupt) {
         // (the document is no longer needed: from here on memory may be asked of the VM)
         copy_object(&push_stack_object, create_string(std::string_view(text)));
         registers[EBX].i = 1;
+        return;
+    }
+    if(which == 43) {
+        static thread_local std::string text;
+        text.clear();
+        sharp_object *plan = pop_stack_object.o;
+        sharp_object *root = pop_stack_object.o;
+        if(!json_write_object(root, plan, text)) {
+            copy_object(&push_stack_object, (sharp_object*) nullptr);
+            registers[EBX].i = -1;
+            return;
+        }
+        // (the object is no longer needed: from here on memory may be asked of the VM)
+        copy_object(&push_stack_object, create_string(std::string_view(text)));
+        registers[EBX].i = 1;
+        return;
+    }
+    if(which == 44) {
+        sharp_object *held = pop_stack_object.o;
+        sharp_object *at = pop_stack_object.o;
+        sharp_object *text = pop_stack_object.o;
+        // (the three are the program's own variables too: they stay while this makes objects)
+        registers[EBX].i = json_read_step(text, at, held);
         return;
     }
     registers[EBX].i = -1;
