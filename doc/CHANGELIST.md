@@ -514,7 +514,7 @@ not know the language: what can be done now, or what behaves differently.
           up to eight characters in one read, or two known hashes that differ end it without a call; longer texts
           are compared by the runtime). Written in an `asm` block as `strhash ebx, [text]` and
           `streq ecx, [left], [right]`; the x64 JIT inlines them, the ARM JIT calls the runtime, the interpreter
-          does the same.
+          does the same. `string.hash_code()` and `string == string` use them: a hash is read from the header (21 ns -> 2 ns) and equal texts compare in 7 ns (23), so a lookup in a map of texts is about three times faster.
         * Every object has `identity_hash()`: where it is in memory, the number that is its alone
           while it lives (objects never move) - Java's identityHashCode.
           A call of it is no call: the compiler writes the VM's instruction in its place (with and

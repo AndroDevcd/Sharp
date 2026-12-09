@@ -162,9 +162,7 @@ class io_strings {
         right : _int8[]? = b.data;
         same : _int64 = 0;
         asm {
-            pushl [left]
-            pushl [right]
-            int 0x70
+            streq ecx, [left], [right]
             smovr2 [same], ecx
         }
         return same != 0;

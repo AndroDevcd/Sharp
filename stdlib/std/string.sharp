@@ -204,16 +204,16 @@ class string : loopable<_int8> {
     // a string never changes: it is its own text
     override def to_string() : string? = self;
 
-    // The same characters? The VM compares the two arrays in blocks (runtime
-    // interrupts/text_bytes.cpp); a text of no characters and null are the same.
+    // The same characters? `streq` is an instruction of the VM, compiled into the code: the same object, a
+    // different length, up to eight characters, or two known hashes that differ end the matter without a
+    // call; the rest is compared in blocks (runtime interrupts/text_bytes.cpp). A text of no characters and
+    // null are the same.
     def operator==(str : _int8[]?) : bool {
         left : _int8[]? = data;
         right : _int8[]? = str;
         same : _int64 = 0;
         asm {
-            pushl [left]
-            pushl [right]
-            int 0x70
+            streq ecx, [left], [right]
             smovr2 [same], ecx
         }
         return same != 0;
@@ -224,9 +224,7 @@ class string : loopable<_int8> {
         right : _int8[]? = str?.data;
         same : _int64 = 0;
         asm {
-            pushl [left]
-            pushl [right]
-            int 0x70
+            streq ecx, [left], [right]
             smovr2 [same], ecx
         }
         return same != 0;
@@ -434,8 +432,7 @@ class string : loopable<_int8> {
         text : _int8[]? = data;
         code : _int64 = 0;
         asm {
-            pushl [text]
-            int 0x73
+            strhash ebx, [text]
             smovr2 [code], ebx
         }
         return code;
