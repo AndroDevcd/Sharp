@@ -1,0 +1,179 @@
+mod std.data_class;
+
+import ( std.io, std.generate )
+
+/**
+ * A DATA CLASS, Kotlin style: `@data` in front of a class, and it gets
+ *
+ *      a == b              true when every field is equal (not: when they are the same object)
+ *      a != b
+ *      to_string()         "point(x=1, y=2)" - the class's name and every field
+ *      hash_code()         from to_string(): equal objects give the same number, so they work as keys
+ *      copy()              a new object with the same fields (when the class can be made without arguments)
+ *
+ *      @data
+ *      class point {
+ *          x : _int64 = 0;
+ *          y : _int64 = 0;
+ *      }
+ *
+ * The fields are the class's own, not `static` ones. A field that is another object is compared
+ * with its own `==`: another data class by its fields, any other class by being the same object.
+ *
+ * IMPORT std.data_class to use it (a generator lives in a module of its own: its module must not
+ * need the code it writes).
+ *
+ *      Kotlin: `data class`; Java: `record`; C#: `record`; Python: `@dataclass`.
+ */
+annotation data on class
+
+class data_class_generator base generator<data> {
+    override def write(target: declared, code: generated_code) {
+        if(target.kind != "class") {
+            code.error(target, "@data goes on a class; `" + target.name + "` is " + (target.kind == "interface" ? "an interface" : "an enum"));
+            return;
+        }
+        if(target.is_stable) {
+            code.error(target, "@data adds functions to the class, and `" + target.name + "` is stable: nothing can be added to it");
+            return;
+        }
+        foreach(taken in new string[] { "to_string", "hash_code", "copy" }) {
+            if(target.has_function(taken)) {
+                code.error(target, "@data writes `" + taken + "` for `" + target.name + "`, which has a `" + taken + "` of its own");
+                return;
+            }
+        }
+
+        own : string = target.full_name;
+        same := new list<string>();         // the checks of ==, one per field
+        shown := new list<string>();        // the pieces of to_string(), one per field
+        copied := new list<string>();       // the lines of copy(), one per field it can set
+        foreach(field in target.fields) {
+            if(field.is_static) { continue; }
+            if(!field.type.is_known) {
+                code.error(target, "the field `" + field.name + "` has no written type (`" + field.name + " := ...`): @data needs to know what it is - write `"
+                                   + field.name + " : <type> = ...`");
+                return;
+            }
+            same.add(field_is_same(field));
+            shown.add(field_shown(field, shown.size() == 0));
+            if(!field.is_const) { copied.add(`sharp_data_made.${field.name} = self->${field.name};`); }
+        }
+
+        // copy(): only a class that can be made without arguments
+        plain : bool = target.constructors.size() == 0;
+        foreach(constructor in target.constructors) {
+            if(constructor.parameters.size() == 0) { plain = true; }
+        }
+        copy_text : string = "";
+        if(plain) {
+            copy_text = `
+                /** a new ${target.name} with the same fields (the objects in them are the same objects) */
+                def copy() : $own {
+                    sharp_data_made := new $own();
+                    ${generated_code.lines(copied)}
+                    return sharp_data_made;
+                }
+            `;
+        }
+
+        code.add(`
+            /** written by std.data_class#data_class_generator for \`@data class ${target.name}\` */
+            mutate ${target.name} {
+                /** true when \`other\` is a ${target.name} whose every field is equal to this one's */
+                def operator==(other: $own?) : bool {
+                    if((other as object) == null) { return false; }
+                    if((self as object) == (other as object)) { return true; }
+                    sharp_data_other : $own = other!!;
+                    ${generated_code.lines(same)}
+                    return true;
+                }
+
+                def operator!=(other: $own?) : bool { return !operator==(other); }
+
+                /** "${target.name}(field=value, ...)" */
+                override def to_string() : std#string? {
+                    sharp_data_text := new std#string_builder(${generated_code.literal(target.name + "(")});
+                    ${generated_code.lines(shown)}
+                    sharp_data_text.append(")");
+                    return sharp_data_text.build();
+                }
+
+                /** from to_string(): two equal ${target.name}s give the same number */
+                override def hash_code() : _int64 {
+                    return to_string()!!.hash_code();
+                }
+
+                $copy_text
+            }
+        `);
+    }
+
+    /** the check of one field for ==: `return false` when it differs */
+    private def field_is_same(field: declared_field) : string {
+        mine : string = "self->" + field.name;
+        theirs : string = "sharp_data_other." + field.name;
+        type : declared_type = field.type;
+        if(type.is_array) {
+            // an array: as many elements, and each the same
+            return `
+                if(sizeof($mine) != sizeof($theirs)) { return false; }
+                for(sharp_data_at : _int64 = 0; sharp_data_at < sizeof($mine); sharp_data_at++) {
+                    if(!($mine[sharp_data_at] == $theirs[sharp_data_at])) { return false; }
+                }
+            `;
+        }
+        if(!type.is_nullable && (type.is_number || type.is_bool || type.is_enum)) {
+            return `if($mine != $theirs) { return false; }`;
+        }
+        // an object, or something that may be null: both null, or the first one's == says so
+        return `
+            if(($mine as object) == null || ($theirs as object) == null) {
+                if(($mine as object) != ($theirs as object)) { return false; }
+            } else if(!($mine!! == $theirs!!)) { return false; }
+        `;
+    }
+
+    /** the piece of to_string() for one field: `x=1`, with `, ` in front of all but the first */
+    private def field_shown(field: declared_field, first: bool) : string {
+        name : string = field.name + "=";
+        if(!first) { name = ", " + name; }
+        value : string = "self->" + field.name;
+        if(field.type.is_array) {
+            // an array: its elements between [ ]
+            return `
+                sharp_data_text.append(${generated_code.literal(name + "[")});
+                for(sharp_data_at : _int64 = 0; sharp_data_at < sizeof($value); sharp_data_at++) {
+                    if(sharp_data_at > 0) { sharp_data_text.append(", "); }
+                    sharp_data_text.append("" + $value[sharp_data_at]);
+                }
+                sharp_data_text.append("]");
+            `;
+        }
+        type : declared_type = field.type;
+        if(type.is_text || ((type.is_number || type.is_bool || type.is_enum) && !type.is_nullable)) {
+            return `sharp_data_text.append(${generated_code.literal(name)} + $value);`;
+        }
+        // an object: its own text - or, for one that has none (a class that is not @data), its class
+        // and where it is: `point@1b6d3586`, as Kotlin and Java show it
+        short_name : string = type.class_name;
+        for(i : _int64 = 0; i < short_name.size(); i++) {
+            if(short_name.at(i).value == '#') { short_name = short_name.substring(i + 1, short_name.size()); i = 0 - 1; }
+        }
+        // (the object itself, once it is known not to be null)
+        held : string = value;
+        if(type.is_nullable) { held = value + "!!"; }
+        return `
+            sharp_data_text.append(${generated_code.literal(name)});
+            if(($value as object) == null) { sharp_data_text.append("null"); }
+            else {
+                sharp_data_shown : std#string? = ($held).to_string();
+                if((sharp_data_shown as object) != null) { sharp_data_text.append(sharp_data_shown!!); }
+                else {
+                    sharp_data_text.append(${generated_code.literal(short_name + "@")});
+                    sharp_data_text.append(std.io#io_strings.int_to_hex(($held).identity_hash() & 0xFFFFFFFF, 8));
+                }
+            }
+        `;
+    }
+}

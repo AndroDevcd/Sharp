@@ -258,6 +258,10 @@ not know the language: what can be done now, or what behaves differently.
           everywhere; the others can differ in the last digit of sixteen from what another
           system would work out when the program runs there.
     # Standard library
+        * `@data` (import std.data_class): a Kotlin-style data class. In front of a class it writes
+          `==` / `!=` by the fields (not by the object), `to_string()` - `point(x=1, y=2)`, an
+          object that is not `@data` shown as `point@1b6d3586` - a `hash_code()` that equal
+          objects share (so they work as keys of a map), and `copy()`.
         * std.generate: `declared.has_function(name)` - is a FUNCTION of the class called this (its fields
           left out): what a generator asks before it writes a function of that name.
         * A server written with `@server` (std.net.api) can say more:
