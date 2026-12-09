@@ -63,6 +63,10 @@ class dao_checks {
             return 1;
         }
         found_tables(checker, marks, item);
+        if(item.observable && item.tables_read.size() == 0) {
+            code.error(owner.dao, "`" + function.name + "`: a flow needs a query that reads at least one table to watch, and `" + parsed.sql + "` reads none");
+            return 1;
+        }
         if(parsed.kind != "select") { return 0; }
         names := new list<string>();
         for(i : _int64 = 0; i < sizeof(columns); i++) { names.add(columns[i]); }

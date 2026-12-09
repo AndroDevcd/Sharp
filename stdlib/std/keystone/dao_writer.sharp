@@ -336,39 +336,64 @@ class dao_writer {
             $body
             $notified
         `;
-        if(item.in_transaction) {
-            // the whole function as one transaction: the work is a function of its own, called inside the block
-            plain : string = "sharp_ks_plain_" + function.name;
+        if(item.in_transaction || item.observable) {
+            // the work is a function of its own (`R` is what the query gives: for a flow, what the flow holds)
+            core : string = "sharp_ks_core_" + function.name;
             parts := new list<string>();
             foreach(parameter in function.parameters) { parts.add(parameter.name + ": " + parameter.type.source); }
             names := new list<string>();
             foreach(parameter in function.parameters) { names.add(parameter.name); }
+            answer : declared_type? = function.result;
+            if(item.observable) { answer = function.result!!.arguments.at(0); }
             result : string = "";
-            if(function.result != null) { result = " : " + function.result!!.source; }
-            call : string = plain + "(" + io_strings.join(names, ", ") + ")";
-            carried : string = `sharp_ks_db.transaction { $call; };`;
-            if(function.result != null) {
+            if(answer != null) { result = " : " + answer!!.source; }
+            call : string = core + "(" + io_strings.join(names, ", ") + ")";
+            // ... called inside a transaction when the function says so
+            carried : string = "";
+            if(!item.in_transaction) {
+                if(answer == null) { carried = `$call;`; } else { carried = `return $call;`; }
+            } else if(answer == null) {
+                carried = `sharp_ks_db.transaction { $call; };`;
+            } else if(answer!!.is_nullable) {
                 carried = `
-                    sharp_ks_given : ${function.result!!.source}? = null;
+                    sharp_ks_given : ${answer!!.source} = null;
+                    sharp_ks_db.transaction { sharp_ks_given = $call; };
+                    return sharp_ks_given;
+                `;
+            } else {
+                carried = `
+                    sharp_ks_given : ${answer!!.source}? = null;
                     sharp_ks_db.transaction { sharp_ks_given = $call; };
                     return sharp_ks_given!!;
                 `;
-                if(function.result!!.is_nullable) {
-                    carried = `
-                        sharp_ks_given : ${function.result!!.source} = null;
-                        sharp_ks_db.transaction { sharp_ks_given = $call; };
-                        return sharp_ks_given;
-                    `;
-                }
             }
-            return `
-                private def $plain(${io_strings.join(parts, ", ")})$result {
+            core_def : string = `
+                private def $core(${io_strings.join(parts, ", ")})$result {
                     $inside
                     $returning
                 }
+            `;
+            if(!item.observable) {
+                return `
+                    $core_def
+
+                    $signature {
+                        $carried
+                    }
+                `;
+            }
+            load : string = "sharp_ks_load_" + function.name;
+            reads := new list<string>();
+            foreach(one in item.tables_read) { reads.add(generated_code.literal(one)); }
+            return `
+                $core_def
+
+                private def $load(${io_strings.join(parts, ", ")})$result {
+                    $carried
+                }
 
                 $signature {
-                    $carried
+                    return new ${function.result!!.source}(sharp_ks_db, new std#string[] { ${io_strings.join(reads, ", ")} }, { -> (${answer!!.source}) return $load(${io_strings.join(names, ", ")}); });
                 }
             `;
         }
@@ -466,23 +491,39 @@ class dao_writer {
         if(!item.optional) { empty = `throw new std.keystone#keystone_exception(${generated_code.literal("The query result was empty, but expected a single row to return of type " + item.row!!.entity.name + " in " + item.function.name)});`; }
         decl : string = shown;
         if(item.optional) { decl = shown + "?"; }
+        loading : string = "";
+        if(item.row!!.relations.size() > 0) {
+            loading = `
+                if(sharp_ks_row != null) {
+                    sharp_ks_parent_rows := new std#list<std.data#sql_row>();
+                    sharp_ks_parent_rows.add(sharp_ks_row!!);
+                    sharp_ks_parents := new std#list<$shown>();
+                    sharp_ks_parents.add(sharp_ks_result!!);
+                    $mapping.load_$number(sharp_ks_c, sharp_ks_parent_rows, sharp_ks_parents);
+                }
+            `;
+        }
         return `
             sharp_ks_row : std.data#sql_row? = sharp_ks_s.first_row();
             sharp_ks_result : $decl;
             if(sharp_ks_row == null) { $empty }
             else { sharp_ks_result = $mapping.read_$number(sharp_ks_row!!); }
+            $loading
         `;
     }
 
     private static def row_many(item: dao_function, rows: list<entity_model>, mapping: string) : string {
         number : _int64 = row_number(item.row!!, rows);
         shown : string = item.row!!.entity.full_name;
+        loading : string = "";
+        if(item.row!!.relations.size() > 0) { loading = `$mapping.load_$number(sharp_ks_c, sharp_ks_rows, sharp_ks_result);`; }
         return `
             sharp_ks_rows := sharp_ks_s.rows();
             sharp_ks_result := new std#list<$shown>();
             for(sharp_ks_at : _int64 = 0; sharp_ks_at < sharp_ks_rows.size(); sharp_ks_at++) {
                 sharp_ks_result.add($mapping.read_$number(sharp_ks_rows.at(sharp_ks_at)));
             }
+            $loading
         `;
     }
 }

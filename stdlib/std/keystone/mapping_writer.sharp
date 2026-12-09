@@ -39,11 +39,17 @@ class mapping_writer {
         return target.name + "_mapping";
     }
 
+    /** the class the generated functions are in, as the generated code of one database names it (set by code()) */
+    private static current : string = "";
+    private static def name_of_mapping() : string { return current; }
+
     static def code(target: declared, rows: list<entity_model>) : string {
+        current = name_of(target);
         functions := new list<string>();
         for(i : _int64 = 0; i < rows.size(); i++) {
             model := rows.at(i);
             functions.add(read_function(model, i));
+            if(model.relations.size() > 0) { functions.add(load_function(model, i, rows)); }
             if(!model.is_result) {
                 functions.add(bind_function(model, i, "all", model.columns, true));
                 non_key := new list<stored_column>();
@@ -71,6 +77,8 @@ class mapping_writer {
 
     private static def read_function(model: entity_model, number: _int64) : string {
         lines := new list<string>();
+        // (an embedded object is made before its fields are set)
+        foreach(held in model.embedded) { lines.add(`sharp_ks_made.${held.path} = new ${held.class_name}();`); }
         foreach(one in model.columns) { lines.add(read_column(one)); }
         full : string = model.entity.full_name;
         return `
@@ -108,6 +116,88 @@ class mapping_writer {
         }
         if(one.nullable) { return `if(row.has($name)) { if(row.is_null($name)) { $into = null; } else { $into = $value; } }`; }
         return `if(row.has($name)) { $into = $value; }`;
+    }
+
+    // ------------------------------------------------------------------------ relations
+
+    /** what a column's value is as the text that keys a group: the parent's and the child's agree whatever the kind */
+    private static def key_bind(column: stored_column, row: string, name: string) : string {
+        if(column.kind == "int") { return `s.with($row.whole($name));`; }
+        if(column.kind == "real") { return `s.with($row.number($name));`; }
+        return `s.with($row.text($name));`;
+    }
+
+    /**
+     * load_N(connection, rows, made): for every relation of the class, one query for all the parents - `where child in (...)`, 500 at a time -
+     * and each parent's field filled with the children whose key is its own. `rows` are the rows the parents were made from.
+     */
+    private static def load_function(model: entity_model, number: _int64, all: list<entity_model>) : string {
+        parts := new list<string>();
+        full : string = model.entity.full_name;
+        for(n : _int64 = 0; n < model.relations.size(); n++) {
+            relation := model.relations.at(n);
+            parent_column : stored_column? = model.column_named(relation.parent_column);
+            child_name : string = relation.child.full_name;
+            child_number : _int64 = row_set.index_of(all, child_name);
+            pcol : string = generated_code.literal(relation.parent_column);
+            head : string = "";
+            child_key : string = "";
+            if(relation.link == null) {
+                head = "select * from `" + relation.child_model!!.table.name + "` where `" + relation.child_column + "` in (";
+                child_key = generated_code.literal(relation.child_column);
+            } else {
+                head = "select `" + relation.child_model!!.table.name + "`.*, `" + relation.link_model!!.table.name + "`.`" + relation.link_parent + "` as `sharp_ks_parent` from `"
+                       + relation.link_model!!.table.name + "` inner join `" + relation.child_model!!.table.name + "` on `" + relation.link_model!!.table.name + "`.`" + relation.link_child
+                       + "` = `" + relation.child_model!!.table.name + "`.`" + relation.child_column + "` where `" + relation.link_model!!.table.name + "`.`" + relation.link_parent + "` in (";
+                child_key = "\"sharp_ks_parent\"";
+            }
+            head_literal : string = generated_code.literal(head);
+            fill : string = "";
+            if(relation.many) { fill = `foreach(sharp_ks_x_$n in sharp_ks_hit_$n!!) { made.at(sharp_ks_i).${relation.field_name}.add(sharp_ks_x_$n); }`; }
+            else { fill = `made.at(sharp_ks_i).${relation.field_name} = sharp_ks_hit_$n!!.at(0);`; }
+            bind : string = key_bind(parent_column!!, `sharp_ks_distinct_$n.at(sharp_ks_j)`, pcol);
+            parts.add(`
+                sharp_ks_seen_$n := new std#hash_map<std#string, _int64>();
+                sharp_ks_distinct_$n := new std#list<std.data#sql_row>();
+                for(sharp_ks_i : _int64 = 0; sharp_ks_i < rows.size(); sharp_ks_i++) {
+                    sharp_ks_r := rows.at(sharp_ks_i);
+                    if(!sharp_ks_r.has($pcol) || sharp_ks_r.is_null($pcol)) { continue; }
+                    if(sharp_ks_seen_$n.contains_key(sharp_ks_r.text($pcol))) { continue; }
+                    sharp_ks_seen_$n.put(sharp_ks_r.text($pcol), 1);
+                    sharp_ks_distinct_$n.add(sharp_ks_r);
+                }
+                sharp_ks_found_$n := new std#hash_map<std#string, std#list<$child_name>>();
+                for(sharp_ks_from : _int64 = 0; sharp_ks_from < sharp_ks_distinct_$n.size(); sharp_ks_from = sharp_ks_from + 500) {
+                    sharp_ks_to : _int64 = sharp_ks_from + 500;
+                    if(sharp_ks_to > sharp_ks_distinct_$n.size()) { sharp_ks_to = sharp_ks_distinct_$n.size(); }
+                    s := c.sql($head_literal + std.keystone#keystone_text.marks(sharp_ks_to - sharp_ks_from) + ")");
+                    for(sharp_ks_j : _int64 = sharp_ks_from; sharp_ks_j < sharp_ks_to; sharp_ks_j++) { $bind }
+                    sharp_ks_got := s.rows();
+                    for(sharp_ks_g : _int64 = 0; sharp_ks_g < sharp_ks_got.size(); sharp_ks_g++) {
+                        sharp_ks_child_row := sharp_ks_got.at(sharp_ks_g);
+                        sharp_ks_key := sharp_ks_child_row.text($child_key);
+                        sharp_ks_bucket : std#list<$child_name>? = sharp_ks_found_$n.at(sharp_ks_key);
+                        if(sharp_ks_bucket == null) {
+                            sharp_ks_bucket = new std#list<$child_name>();
+                            sharp_ks_found_$n.put(sharp_ks_key, sharp_ks_bucket!!);
+                        }
+                        sharp_ks_bucket!!.add(${name_of_mapping()}.read_$child_number(sharp_ks_child_row));
+                    }
+                }
+                for(sharp_ks_i : _int64 = 0; sharp_ks_i < rows.size(); sharp_ks_i++) {
+                    sharp_ks_r := rows.at(sharp_ks_i);
+                    if(!sharp_ks_r.has($pcol) || sharp_ks_r.is_null($pcol)) { continue; }
+                    sharp_ks_hit_$n : std#list<$child_name>? = sharp_ks_found_$n.at(sharp_ks_r.text($pcol));
+                    if(sharp_ks_hit_$n == null || sharp_ks_hit_$n!!.size() == 0) { continue; }
+                    $fill
+                }
+            `);
+        }
+        return `
+            static def load_$number(c: std.data#sqlite, rows: std#list<std.data#sql_row>, made: std#list<$full>) {
+                ${generated_code.lines(parts)}
+            }
+        `;
     }
 
     // ------------------------------------------------------------------------ objects into values

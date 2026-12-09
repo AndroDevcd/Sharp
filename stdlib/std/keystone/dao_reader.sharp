@@ -22,6 +22,7 @@ class dao_reader {
         foreach(result in subject.classes_of<dao>("results")) {
             row : entity_model? = entity_reader.read_result(result, code);
             if(row == null) { problems++; continue; }
+            problems = problems + resolve_relations(subject, row!!, models, code);
             made.results.add(row!!);
         }
         foreach(function in subject.functions) {
@@ -32,6 +33,60 @@ class dao_reader {
         }
         if(problems > 0) { return null; }
         return made;
+    }
+
+    /** the entities a relation names, and the columns it joins by, must be there */
+    private static def resolve_relations(subject: declared, row: entity_model, models: list<entity_model>, code: generated_code) : _int64 {
+        problems : _int64 = 0;
+        foreach(relation in row.relations) {
+            relation.child_model = find_entity(relation.child.full_name, models);
+            if(relation.child_model == null) {
+                code.error(subject, "the relation of `" + row.entity.name + "." + relation.field_name + "` names `" + relation.child.name + "`, which is not an entity of the database: add it to `@keystone(entities: ...)`");
+                problems++;
+                continue;
+            }
+            if(row.column_named(relation.parent_column) == null) {
+                code.error(subject, "the relation of `" + row.entity.name + "." + relation.field_name + "` joins by `" + relation.parent_column + "`, which is not a column of `" + row.entity.name + "`. Its columns: " + columns_of(row));
+                problems++;
+            }
+            if(relation.link == null) {
+                if(relation.child_model!!.column_named(relation.child_column) == null) {
+                    code.error(subject, "the relation of `" + row.entity.name + "." + relation.field_name + "` joins by `" + relation.child_column + "`, which is not a column of `" + relation.child.name + "`. Its columns: " + columns_of(relation.child_model!!));
+                    problems++;
+                }
+                continue;
+            }
+            relation.link_model = find_entity(relation.link!!.full_name, models);
+            if(relation.link_model == null) {
+                code.error(subject, "the link of `" + row.entity.name + "." + relation.field_name + "` is `" + relation.link!!.name + "`, which is not an entity of the database: add it to `@keystone(entities: ...)`");
+                problems++;
+                continue;
+            }
+            if(relation.link_model!!.column_named(relation.link_parent) == null) {
+                code.error(subject, "the link `" + relation.link!!.name + "` has no column `" + relation.link_parent + "`. Its columns: " + columns_of(relation.link_model!!));
+                problems++;
+            }
+            if(relation.link_model!!.column_named(relation.link_child) == null) {
+                code.error(subject, "the link `" + relation.link!!.name + "` has no column `" + relation.link_child + "`. Its columns: " + columns_of(relation.link_model!!));
+                problems++;
+            }
+            if(relation.child_model!!.column_named(relation.child_column) == null) {
+                code.error(subject, "the relation of `" + row.entity.name + "." + relation.field_name + "` joins by `" + relation.child_column + "`, which is not a column of `" + relation.child.name + "`. Its columns: " + columns_of(relation.child_model!!));
+                problems++;
+            }
+        }
+        return problems;
+    }
+
+    private static def find_entity(full_name: string, models: list<entity_model>) : entity_model? {
+        foreach(model in models) { if(model.entity.full_name == full_name) { return model; } }
+        return null;
+    }
+
+    private static def columns_of(model: entity_model) : string {
+        names := new list<string>();
+        foreach(one in model.columns) { names.add(one.column_name); }
+        return io_strings.join(names, ", ");
     }
 
     private static def read_function(subject: declared, function: declared_function, models: list<entity_model>, owner: dao_model, code: generated_code) : dao_function? {
@@ -225,6 +280,18 @@ class dao_reader {
         function := item.function;
         result : declared_type? = function.result;
         write : bool = item.query!!.kind != "select";
+        if(result != null && result!!.class_name == "std.keystone#flow") {
+            if(write) {
+                code.error(subject, "`" + function.name + "`: only a select can give a `flow`: a " + item.query!!.kind + " changes tables, it does not observe them");
+                return false;
+            }
+            if(result!!.is_nullable || result!!.arguments.size() != 1) {
+                code.error(subject, "`" + function.name + "`: a flow is `flow<the answer>` - `flow<list<user>>`, `flow<user?>`, `flow<_int64>`");
+                return false;
+            }
+            item.observable = true;
+            result = result!!.arguments.at(0);
+        }
         if(result == null) {
             if(!write) {
                 code.error(subject, "`" + function.name + "`: a select must give its result: the function has none");
@@ -257,6 +324,7 @@ class dao_reader {
             if(row == null) { return unknown_result(subject, item, result!!, code); }
             item.result_kind = "rows";
             item.row = row;
+            if(row!!.relations.size() > 0) { item.in_transaction = true; }
             return true;
         }
         if(column_kinds.of(result!!) != "") {
@@ -268,6 +336,7 @@ class dao_reader {
         if(row == null) { return unknown_result(subject, item, result!!, code); }
         item.result_kind = "row";
         item.row = row;
+        if(row!!.relations.size() > 0) { item.in_transaction = true; }
         return true;
     }
 

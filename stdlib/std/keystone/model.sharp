@@ -93,6 +93,10 @@ class entity_model {
     is_result : bool = false;
     /** the entity's own foreign keys, to resolve once every entity is known: the field, the parent class, the parent column */
     pending_keys : list<pending_key> = new list<pending_key>();
+    /** the fields that hold other classes whose fields are columns too (`@embedded`), outermost first: the object has to be made before its fields are set */
+    embedded : list<embedded_path> = new list<embedded_path>();
+    /** the fields that are filled with rows of other tables (`@relation`) */
+    relations : list<relation_info> = new list<relation_info>();
 
     entity_model(entity: declared, table: table_shape) {
         self->entity = entity;
@@ -127,5 +131,40 @@ class pending_key {
     pending_key(group: string, parent: declared) {
         self->group = group;
         self->parent = parent;
+    }
+}
+
+/** `address` or `home.address`: where an object has to be made before the columns of its class can be set; and its class */
+class embedded_path {
+    path : string = "";
+    class_name : string = "";
+
+    embedded_path(path: string, class_name: string) {
+        self->path = path;
+        self->class_name = class_name;
+    }
+}
+
+/** a field filled by a query of its own: the rows of `child` that belong to the row (and, through `link`, the rows of the link) */
+class relation_info {
+    field_name : string = "";
+    /** the field holds a list of the children, or one child */
+    many : bool = true;
+    /** the field's type may be absent (`post?`) */
+    optional : bool = false;
+    child : declared;
+    parent_column : string = "";
+    child_column : string = "";
+    /** for `@relation_via`: the entity of the links, and its two columns */
+    link : declared? = null;
+    link_parent : string = "";
+    link_child : string = "";
+    /** (resolved by dao_reader) */
+    child_model : entity_model? = null;
+    link_model : entity_model? = null;
+
+    relation_info(field_name: string, child: declared) {
+        self->field_name = field_name;
+        self->child = child;
     }
 }

@@ -1,0 +1,170 @@
+mod suite.library.keystone.flows;
+
+import ( std.testing, std.io, std.data, std.keystone )
+
+/**
+ * Keystone observable queries: a DAO function that gives `flow<t>`; `watch` runs its block at once and again
+ * after every committed write to a table the query reads. Without the SQLite library of the system every test
+ * is skipped.
+ */
+
+@entity
+class item {
+    @primary_key(auto: true) id : _int64 = 0;
+    name : string = "";
+}
+
+@entity
+class other {
+    @primary_key(auto: true) id : _int64 = 0;
+}
+
+@dao
+class item_dao {
+    @insert def add(entry: item) : _int64;
+    @delete def remove(entry: item);
+    @query("select * from item order by id") def everyone() : flow<list<item>>;
+    @query("select count(*) from item") def how_many() : flow<_int64>;
+    @query("select * from item where id = :id") def one(id: _int64) : flow<item?>;
+    @query("select count(*) from item where name = :name") def named(name: string) : flow<_int64>;
+}
+
+@dao
+class other_dao {
+    @insert def add(entry: other) : _int64;
+}
+
+@keystone(version: 1, entities: { item, other }, daos: { item_dao, other_dao }, schema_dir: "")
+class shop base keystone_database {
+    def items() : item_dao;
+    def others() : other_dao;
+}
+
+def sqlite_there() : bool {
+    try {
+        sqlite.version();
+    } catch(none: throwable) {
+        return false;
+    }
+    return true;
+}
+
+def thing(name: string) : item {
+    made := new item();
+    made.name = name;
+    return made;
+}
+
+tests "suite.library.keystone.flows" {
+    data : shop;
+    before_each {
+        if(!sqlite_there()) { skip_test("this machine has no SQLite library: nothing to test"); }
+        data = shop.memory();
+    }
+    after_each {
+        if(data != null) { data.close(); }
+    }
+
+    test "watch runs at once, and again after each write to the table" {
+        seen := new list<_int64>();
+        data.items().everyone().watch { found -> seen.add(found.size()); };
+        expect(seen.size()).should_be(1);
+        expect(seen.at(0)).should_be(0);
+        data.items().add(thing("a"));
+        expect(seen.size()).should_be(2);
+        expect(seen.at(1)).should_be(1);
+        data.items().add(thing("b"));
+        expect(seen.at(2)).should_be(2);
+    }
+
+    test "a write to another table does not wake it" {
+        count : _int64 = 0;
+        data.items().everyone().watch { found -> count = count + 1; };
+        data.others().add(new other());
+        data.others().add(new other());
+        expect(count).should_be(1);
+    }
+
+    test "a delete wakes it too" {
+        mine := thing("a");
+        mine.id = data.items().add(mine);
+        last : _int64 = 99;
+        data.items().how_many().watch { found -> last = found; };
+        expect(last).should_be(1);
+        data.items().remove(mine);
+        expect(last).should_be(0);
+    }
+
+    test "stop ends the watch" {
+        count : _int64 = 0;
+        watching := data.items().how_many().watch { found -> count = count + 1; };
+        data.items().add(thing("a"));
+        expect(count).should_be(2);
+        expect(watching.is_active());
+        watching.stop();
+        expect(!watching.is_active());
+        data.items().add(thing("b"));
+        expect(count).should_be(2);
+    }
+
+    test "a transaction runs it once, when it has committed" {
+        count : _int64 = 0;
+        sizes := new list<_int64>();
+        data.items().everyone().watch { found -> count = count + 1; sizes.add(found.size()); };
+        data.transaction {
+            data.items().add(thing("a"));
+            data.items().add(thing("b"));
+            data.items().add(thing("c"));
+            expect(count).should_be(1);                 // nothing yet: the transaction is not over
+        };
+        expect(count).should_be(2);
+        expect(sizes.at(1)).should_be(3);
+    }
+
+    test "a transaction that is rolled back runs nothing" {
+        count : _int64 = 0;
+        data.items().everyone().watch { found -> count = count + 1; };
+        try {
+            data.transaction {
+                data.items().add(thing("a"));
+                throw new illegal_state_exception("no");
+            };
+        } catch(none: illegal_state_exception) {
+        }
+        expect(count).should_be(1);
+        data.items().add(thing("b"));
+        expect(count).should_be(2);
+    }
+
+    test "first is the answer now" {
+        data.items().add(thing("a"));
+        data.items().add(thing("b"));
+        expect(data.items().everyone().first().size()).should_be(2);
+        expect(data.items().how_many().first()).should_be(2);
+        expect(data.items().one(1).first()!!.name).should_be("a");
+        expect(data.items().one(77).first() == null);
+    }
+
+    test "a flow with a value asks again with the same value" {
+        total : _int64 = 0;
+        data.items().named("a").watch { found -> total = found; };
+        data.items().add(thing("a"));
+        expect(total).should_be(1);
+        data.items().add(thing("b"));
+        expect(total).should_be(1);
+        data.items().add(thing("a"));
+        expect(total).should_be(2);
+    }
+
+    test "the flow knows which tables it reads" {
+        expect(sizeof(data.items().everyone().tables())).should_be(1);
+        expect(data.items().everyone().tables()[0]).should_be("item");
+    }
+
+    test "closing the database ends every watch" {
+        count : _int64 = 0;
+        watching := data.items().how_many().watch { found -> count = count + 1; };
+        data.close();
+        expect(!watching.is_active());
+    }
+}

@@ -45,6 +45,9 @@ class keystone_database {
     private where : string = "";
     private link : sqlite? = null;
     private called : string = "";
+    private watches : list<flow_watch> = new list<flow_watch>();
+    private depth : _int64 = 0;                              // transactions inside transactions: a flow waits until the outermost has committed
+    private pending : list<string> = new list<string>();     // the tables written to inside it
 
     /** which engine the program's databases go through: the real one, or a test's (test_keystone(), std.testing) */
     static def engine() : keystone_engine {
@@ -83,17 +86,63 @@ class keystone_database {
 
     /** everything the block does to the database happens together, or - when it throws - not at all (inside another transaction, it is part of that one) */
     def transaction(work: ()()) {
-        connection().transaction(work);
+        depth++;
+        try {
+            connection().transaction(work);
+        } catch(problem: throwable) {
+            depth--;
+            if(depth == 0) { pending.clear(); }
+            throw problem;
+        }
+        depth--;
+        if(depth == 0 && pending.size() > 0) {
+            changed := new string[pending.size()];
+            for(i : _int64 = 0; i < pending.size(); i++) { changed[i] = pending.at(i); }
+            pending.clear();
+            deliver(changed);
+        }
     }
 
-    /** (written code's) these tables were written to: an observable query that reads one runs again */
+    /** (written code's) these tables were written to: the watches of observable queries that read one run again - when the transaction they are in has committed */
     def tables_changed(names: string[]) {
+        if(depth > 0) {
+            for(i : _int64 = 0; i < sizeof(names); i++) {
+                known : bool = false;
+                for(k : _int64 = 0; k < pending.size(); k++) { if(pending.at(k) == names[i]) { known = true; } }
+                if(!known) { pending.add(names[i]); }
+            }
+            return;
+        }
+        deliver(names);
+    }
+
+    /** (for flow) a watch of an observable query */
+    def add_watch(watching: flow_watch) {
+        lock(self) { watches.add(watching); }
+    }
+
+    private def deliver(changed: string[]) {
+        // (a copy: a watch may stop itself, or start another, while it runs)
+        found := new list<flow_watch>();
+        lock(self) {
+            kept := new list<flow_watch>();
+            for(i : _int64 = 0; i < watches.size(); i++) {
+                if(watches.at(i).is_active()) { kept.add(watches.at(i)); }
+            }
+            watches = kept;
+            for(i : _int64 = 0; i < watches.size(); i++) { found.add(watches.at(i)); }
+        }
+        for(i : _int64 = 0; i < found.size(); i++) {
+            if(found.at(i).wants(changed)) { found.at(i).run(); }
+        }
     }
 
     /** close it; closing twice does nothing. What the database held stays in the file. */
     def close() {
         lock(self) {
             if(link == null) { return; }
+            for(i : _int64 = 0; i < watches.size(); i++) { watches.at(i).stop(); }
+            watches = new list<flow_watch>();
             used!!.release(where, link!!);
             link = null;
         }

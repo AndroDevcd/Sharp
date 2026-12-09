@@ -59,48 +59,8 @@ class entity_reader {
         model.is_result = as_result;
         if(renamed != "") { model.table.renamed(renamed); }
 
-        // ---- the columns
-        foreach(field in subject.fields) {
-            if(field.is_static || field.is_const || field.has<ignore>()) { continue; }
-            if(field.is_private || field.is_protected) {
-                code.error(subject, "the field `" + field.name + "` is not public: Keystone reads and writes it. Make it public, or mark it `@ignore`.");
-                problems++;
-                continue;
-            }
-            kind : string = column_kinds.of(field.type);
-            if(kind == "") {
-                code.error(subject, "cannot figure out how to save the field `" + field.name + "` (`" + shown_type(field.type) + "`) into the database. "
-                                   + "A column holds a number, text, `bool`, an enum, bytes (`_int8[]`) or a date or time of std.time. Use `@ignore` to leave it out.");
-                problems++;
-                continue;
-            }
-            column_name : string = field.name;
-            shape : column_shape = new column_shape(column_name, column_kinds.sql_type(kind), !field.type.is_nullable);
-            if(field.has<column>()) {
-                named := field.find<column>()!!;
-                if(named.name != "") { column_name = named.name; shape.name = column_name; }
-                if(named.default_value != "") { shape.with_default(named.default_value); }
-                if(named.collate != "") { shape.with_collate(named.collate); }
-                if(named.renamed_from != "") { shape.renamed(named.renamed_from); }
-                if(named.default_value != "" && io_strings.to_lower(io_strings.trim(named.default_value)) == "null" && !field.type.is_nullable) {
-                    code.error(subject, "the column `" + column_name + "` is `" + shown_type(field.type) + "`, which cannot be null, and its default is NULL");
-                    problems++;
-                }
-            }
-            if(!valid_name(column_name)) {
-                code.error(subject, "invalid column name `" + column_name + "`: it cannot be blank or hold ` or \"");
-                problems++;
-                continue;
-            }
-            clash : stored_column? = model.column_named(column_name);
-            if(clash != null) {
-                code.error(subject, "several fields have the column name `" + column_name + "`: `" + clash!!.field_name + "` and `" + field.name + "`");
-                problems++;
-                continue;
-            }
-            model.columns.add(new stored_column(column_name, field.name, field.type, kind));
-            model.table.add(shape);
-        }
+        // ---- the columns (and what is embedded in them, and the relations)
+        problems = problems + collect_columns(subject, subject, "", "", model, code, as_result, 0);
 
         if(as_result) {
             if(problems > 0) { return null; }
@@ -233,6 +193,150 @@ class entity_reader {
 
         if(problems > 0) { return null; }
         return model;
+    }
+
+    /**
+     * The columns of `fields_of` into the model: its own fields, and - through `@embedded` - the fields of the classes
+     * they hold, with `path` in front of the field (`home.street`) and `prefix` in front of the column (`home_street`).
+     * `owner` is where mistakes are said. Returns the number of mistakes.
+     */
+    private static def collect_columns(owner: declared, fields_of: declared, path: string, prefix: string, model: entity_model, code: generated_code, as_result: bool, depth: _int64) : _int64 {
+        problems : _int64 = 0;
+        foreach(field in fields_of.fields) {
+            if(field.is_static || field.is_const || field.has<ignore>()) { continue; }
+            if(field.has<relation>() || field.has<relation_via>()) {
+                if(!as_result || depth > 0) {
+                    code.error(owner, "the field `" + field.name + "` has a relation: only a class that rows are made into (`@dao(results: ...)`) has them, not an entity or a class embedded in one");
+                    problems++;
+                    continue;
+                }
+                problems = problems + record_relation(owner, field, model, code);
+                continue;
+            }
+            if(field.is_private || field.is_protected) {
+                code.error(owner, "the field `" + field.name + "` is not public: Keystone reads and writes it. Make it public, or mark it `@ignore`.");
+                problems++;
+                continue;
+            }
+            if(field.has<embedded>()) {
+                problems = problems + collect_embedded(owner, field, path, prefix, model, code, as_result, depth);
+                continue;
+            }
+            kind : string = column_kinds.of(field.type);
+            if(kind == "") {
+                code.error(owner, "cannot figure out how to save the field `" + field.name + "` (`" + shown_type(field.type) + "`) into the database. "
+                                  + "A column holds a number, text, `bool`, an enum, bytes (`_int8[]`) or a date or time of std.time. Use `@ignore` to leave it out.");
+                problems++;
+                continue;
+            }
+            column_name : string = field.name;
+            shape : column_shape = new column_shape(column_name, column_kinds.sql_type(kind), !field.type.is_nullable);
+            if(field.has<column>()) {
+                named := field.find<column>()!!;
+                if(named.name != "") { column_name = named.name; }
+                if(named.default_value != "") { shape.with_default(named.default_value); }
+                if(named.collate != "") { shape.with_collate(named.collate); }
+                if(named.renamed_from != "") { shape.renamed(prefix + named.renamed_from); }
+                if(named.default_value != "" && io_strings.to_lower(io_strings.trim(named.default_value)) == "null" && !field.type.is_nullable) {
+                    code.error(owner, "the column `" + prefix + column_name + "` is `" + shown_type(field.type) + "`, which cannot be null, and its default is NULL");
+                    problems++;
+                }
+            }
+            column_name = prefix + column_name;
+            shape.name = column_name;
+            if(!valid_name(column_name)) {
+                code.error(owner, "invalid column name `" + column_name + "`: it cannot be blank or hold ` or \"");
+                problems++;
+                continue;
+            }
+            clash : stored_column? = model.column_named(column_name);
+            if(clash != null) {
+                code.error(owner, "several fields have the column name `" + column_name + "`: `" + clash!!.field_name + "` and `" + path + field.name + "`");
+                problems++;
+                continue;
+            }
+            model.columns.add(new stored_column(column_name, path + field.name, field.type, kind));
+            model.table.add(shape);
+            if(depth > 0 && (field.has<primary_key>() || field.has<index>() || field.has<foreign_key>())) {
+                code.warning(owner, "the field `" + path + field.name + "` has a key, an index or a foreign key, which an embedded class does not carry over: declare it on the entity");
+            }
+        }
+        return problems;
+    }
+
+    /** `@embedded(of: address) home : address`: the columns of `address` are columns of this table */
+    private static def collect_embedded(owner: declared, field: declared_field, path: string, prefix: string, model: entity_model, code: generated_code, as_result: bool, depth: _int64) : _int64 {
+        written := field.find<embedded>()!!;
+        inner : declared? = field.class_of<embedded>("of");
+        if(inner == null || inner!!.kind != "class") {
+            code.error(owner, "`@embedded` on `" + field.name + "` names no class: `@embedded(of: " + shown_type(field.type) + ")`");
+            return 1;
+        }
+        if(inner!!.full_name != field.type.class_name) {
+            code.error(owner, "`@embedded(of: " + inner!!.name + ")` on `" + field.name + "`, which is a `" + shown_type(field.type) + "`: `of:` is the class of the field");
+            return 1;
+        }
+        if(field.type.is_nullable) {
+            code.error(owner, "the embedded field `" + field.name + "` cannot be nullable: its columns are always there");
+            return 1;
+        }
+        if(depth >= 4) {
+            code.error(owner, "`@embedded` goes more than four deep at `" + field.name + "`: does a class hold itself?");
+            return 1;
+        }
+        plain : bool = inner!!.constructors.size() == 0;
+        foreach(constructor in inner!!.constructors) {
+            if(constructor.parameters.size() == 0) { plain = true; }
+        }
+        if(!plain) {
+            code.error(owner, "the embedded class `" + inner!!.name + "` is made with `new " + inner!!.name + "()` and has its fields set: it needs a constructor without parameters (or none at all)");
+            return 1;
+        }
+        model.embedded.add(new embedded_path(path + field.name, inner!!.full_name));
+        return collect_columns(owner, inner!!, path + field.name + ".", prefix + written.prefix, model, code, as_result, depth + 1);
+    }
+
+    /** a field filled by a query of its own: `@relation` / `@relation_via` */
+    private static def record_relation(owner: declared, field: declared_field, model: entity_model, code: generated_code) : _int64 {
+        if(field.has<relation>() && field.has<relation_via>()) {
+            code.error(owner, "the field `" + field.name + "` has both `@relation` and `@relation_via`: one");
+            return 1;
+        }
+        // the type: a list of the children, or one child (`child?`)
+        many : bool = field.type.class_name == "std#list" && field.type.arguments.size() == 1;
+        held : declared_type = field.type;
+        if(many) { held = field.type.arguments.at(0); }
+        child : declared? = null;
+        if(field.has<relation>()) { child = field.class_of<relation>("entity"); } else { child = field.class_of<relation_via>("entity"); }
+        if(child == null) {
+            code.error(owner, "the relation of `" + field.name + "` names no entity");
+            return 1;
+        }
+        if(child!!.full_name != held.class_name) {
+            code.error(owner, "the relation of `" + field.name + "` names `" + child!!.name + "`, and the field holds `" + shown_type(field.type) + "`: it is a `list<" + child!!.name + ">` (or a `" + child!!.name + "`, for one)");
+            return 1;
+        }
+        info := new relation_info(field.name, child!!);
+        info.many = many;
+        info.optional = !many && field.type.is_nullable;
+        if(field.has<relation>()) {
+            written := field.find<relation>()!!;
+            info.parent_column = written.parent_column;
+            info.child_column = written.child_column;
+        } else {
+            written := field.find<relation_via>()!!;
+            info.parent_column = written.parent_column;
+            info.child_column = written.child_column;
+            info.link = field.class_of<relation_via>("link");
+            info.link_parent = written.link_parent;
+            info.link_child = written.link_child;
+            if(info.link == null) {
+                code.error(owner, "the relation of `" + field.name + "` names no link entity");
+                return 1;
+            }
+        }
+        model.relations.add(info);
+        return 0;
     }
 
     /** a name that can be a table or a column: not blank, no quote that would end the name */

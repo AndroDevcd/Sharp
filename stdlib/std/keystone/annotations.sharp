@@ -73,10 +73,27 @@ annotation foreign_key(parent: class_info, column: string = "", group: string = 
 annotation ignore on field
 
 /**
- * The fields of the class this field holds are columns of this table too: `@embedded address : address`. With
- * `prefix`, their names start with it (two embedded fields of one class need that).
+ * The fields of the class this field holds are columns of this table too: `@embedded(of: address) home : address`
+ * (`of:` repeats the field's class, so that Keystone can see its fields). With `prefix`, their names start with it
+ * (two embedded fields of one class need that). The class is made with `new` and has its fields set; keys, indices and
+ * foreign keys declared inside it are not carried over - declare them on the entity.
  */
-annotation embedded(prefix: string = "") on field
+annotation embedded(of: class_info, prefix: string = "") on field
+
+/**
+ * A RELATION, in a class a query's rows are made into (`@dao(results: ...)`): this field - a `list<post>`, or a `post`
+ * for one - is filled with the rows of the entity `entity` whose `child_column` equals the row's `parent_column`.
+ * The children are read in one more query for all the parents (`where child_column in (...)`), inside one transaction
+ * with the first, however many parents there are.
+ */
+annotation relation(entity: class_info, parent_column: string, child_column: string) on field
+
+/**
+ * A RELATION THROUGH A TABLE OF LINKS (many to many): the rows of `entity` that the entity `link` joins to this row -
+ * `link_parent` is the link's column that holds the row's `parent_column`, `link_child` its column that holds the
+ * `child_column` of the child.
+ */
+annotation relation_via(entity: class_info, parent_column: string, link: class_info, link_parent: string, link_child: string, child_column: string) on field
 
 /**
  * A CLASS THAT ANSWERS FOR A TABLE OR SEVERAL: abstract functions with `@insert`, `@update`, `@delete`, `@upsert`,

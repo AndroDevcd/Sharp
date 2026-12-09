@@ -1,4 +1,4 @@
-// expect: E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718
+// expect: E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718
 mod keystone_rules;
 
 import ( std.io, std.keystone )
@@ -42,6 +42,7 @@ class sql_dao {
     @query("select nope from person") def broken_column() : list<person>;
     @query("select * from persons") def broken_table() : list<person>;
     @query("select id, name from person") def two_columns() : list<string>;
+    @query("select 1") def nothing_to_watch() : flow<_int64>;
 }
 
 @keystone(version: 1, entities: { person }, daos: { sql_dao }, schema_dir: "")
