@@ -55,9 +55,43 @@ def add_annotation_uses(prog: sharp_program, walker: use_walker, bodies: file_bo
                 values : list<bound_expression> = (use.made!! as bound_new).arguments;
                 for(k : _int64 = 0; k < values.size(); k++) {
                     // (a default is the declaration's own text, in another file: only what is written here)
-                    if(values.at(k).unit == bodies.file.unit) { walk_expression(walker, bodies, values.at(k)); }
+                    if(values.at(k).unit == bodies.file.unit) { walk_annotation_value(walker, bodies, values.at(k)); }
                 }
             }
         }
     }
+}
+
+/**
+ * One value of an annotation. A CLASS written as a value (`@database(entities: { user, post })`) is a use
+ * of that class - its declaration is where go-to-definition lands, and its documentation what hover
+ * shows - not of the `reflect.of<T>()` the compiler makes of it. An array is gone through item by item;
+ * anything else is walked as the expression it is.
+ */
+def walk_annotation_value(walker: use_walker, bodies: file_bodies, value: bound_expression) {
+    inner : bound_expression = value;
+    while(inner.kind == BX_CONVERSION) { inner = (inner as bound_conversion).operand; }
+    if(inner.kind == BX_ARRAY_LITERAL) {
+        items : list<bound_expression> = (inner as bound_array_literal).items;
+        for(i : _int64 = 0; i < items.size(); i++) { walk_annotation_value(walker, bodies, items.at(i)); }
+        return;
+    }
+    if(inner.kind == BX_CALL && inner.unit == bodies.file.unit) {
+        call := inner as bound_call;
+        named : sharp_class? = null;
+        if(call.function.name == "of" && call.function.owner != null && call.function.owner!!.written.full_name() == "std.reflect#reflect"
+           && call.function.type_arguments != null && call.function.type_arguments!!.size() == 1) {
+            named = call.function.type_arguments!!.at(0).class_or_null();
+        }
+        if(named != null) {
+            tree : syntax_tree = bodies.file.unit.parsed!!.tree;
+            // the name as written ends in the class: `user`, `shop#user`, `outer.inner`
+            last : _int64 = call.node;
+            while(tree.last_child!![last] >= 0) { last = tree.last_child!![last]; }
+            declared : sharp_declaration = named!!.written;
+            add_use(bodies, tree.tokens!![last], 1, walker.job.files.index_of(declared.unit), declared.node, 0 - 1);
+            return;
+        }
+    }
+    walk_expression(walker, bodies, value);
 }

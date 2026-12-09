@@ -131,6 +131,25 @@ class generator_target {
     }
 }
 
+/**
+ * THE CLASSES NAMED IN ANNOTATIONS (`@database(entities: { user, post })`): a generator reads each as the
+ * whole class - its fields, their types and annotations - so each is DESCRIBED like a class a generator
+ * is written for, once, and the generator is handed its number (`.wrote_class(...)`, std.generate).
+ * The classes they name are described too, until no new one is named.
+ */
+class class_book {
+    classes := new list<sharp_class>();
+
+    /** the number of `found` in the book (its place), adding it when it is new */
+    def number_of(found: sharp_class) : _int64 {
+        for(i : _int64 = 0; i < classes.size(); i++) {
+            if(classes.at(i) == found) { return i; }
+        }
+        classes.add(found);
+        return classes.size() - 1;
+    }
+}
+
 /** one generator class of the program, and what it writes for */
 class found_generator {
     made_by : sharp_class;
@@ -672,7 +691,7 @@ def annotation_names_of(prog: sharp_program, declared: sharp_class) : string {
  * `wrote` gets `.wrote("shop#guard", "check", "signed_in")` for every function written as a value (the top of this file).
  */
 def mirrored_annotations(prog: sharp_program, unit: source_unit, list: _int64, modules: list<sharp_module>, wrote: string_builder,
-                         around: sharp_class?) : string {
+                         around: sharp_class?, book: class_book) : string {
     file := prog.file_of(unit);
     if(list < 0 || file == null) { return ""; }
     p : parse_state = unit.parsed!!;
@@ -691,7 +710,7 @@ def mirrored_annotations(prog: sharp_program, unit: source_unit, list: _int64, m
         text.append("@" + named!!.full_name());
         arguments : _int64 = tree.child_of_kind(use, N_ARGUMENTS);
         if(arguments >= 0 && holds_functions(named!!) == 1) {
-            text.append(values_without_functions(prog, file!!, around, p, arguments, named!!, wrote));
+            text.append(values_without_functions(prog, file!!, around, p, arguments, named!!, wrote, book));
         } else if(arguments >= 0) {
             // the values as they are written, from the `(` to its `)`
             open : _int64 = tree.tokens!![arguments];
@@ -829,6 +848,48 @@ def function_named_by(prog: sharp_program, file: sharp_file, around: sharp_class
     return candidates.at(0);
 }
 
+/** the place in the book of the class a value names (`user`, `shop#user`, `outer.inner`); -1 when it names none (the compile proper reports that) */
+def class_number(prog: sharp_program, file: sharp_file, around: sharp_class?, p: parse_state, node: _int64, book: class_book) : _int64 {
+    found := class_named_by(prog, file, value_as_written(p, node));
+    if(found == null) { return 0 - 1; }
+    return book.number_of(found!!);
+}
+
+/** the class a written name names: `user`, `shop#user` or `outer.inner`, as the file sees it; null when there is none */
+def class_named_by(prog: sharp_program, file: sharp_file, text: string) : sharp_class? {
+    name : string = text;
+    module : sharp_module? = null;
+    hash : _int64 = 0 - 1;
+    for(i : _int64 = 0; i < name.size(); i++) { if(name.at(i).value == '#') { hash = i; } }
+    if(hash >= 0) {
+        module = prog.find_module(name.substring(0, hash));
+        if(module == null) { return null; }
+        name = name.substring(hash + 1, name.size());
+    }
+    // `outer.inner`: the first part by name, the others inside it
+    parts := new list<string>();
+    from : _int64 = 0;
+    for(i : _int64 = 0; i <= name.size(); i++) {
+        if(i < name.size() && name.at(i).value != '.') { continue; }
+        if(i > from) { parts.add(name.substring(from, i)); }
+        from = i + 1;
+    }
+    if(parts.size() == 0) { return null; }
+    first := new lookup_result();
+    if(module != null) { find_in_module(module!!, parts.at(0), first); }
+    else { find_in_visible_modules(file, parts.at(0), first); }
+    if(first.kind != FOUND_TYPE || first.declaration == null) { return null; }
+    current : sharp_declaration = first.declaration!!;
+    for(i : _int64 = 1; i < parts.size(); i++) {
+        if(current.members == null) { return null; }
+        inside := current.members!!.find_type(parts.at(i));
+        if(inside == null) { return null; }
+        current = inside!!;
+    }
+    if(current.kind != D_CLASS && current.kind != D_INTERFACE && current.kind != D_ENUM) { return null; }
+    return current as sharp_class;
+}
+
 /** the constructor an annotation's class was written with; null when it has none */
 def constructor_of_annotation(named: sharp_declaration) : sharp_function? {
     if(named.kind != D_CLASS) { return null; }
@@ -846,12 +907,24 @@ def is_function_value(type: resolved_type?) : _int64 {
     return type!!.kind == RT_FUNCTION;
 }
 
-/** does the annotation have a value that is a function, or an array of functions? */
+/** 1: a class (`std.reflect#class_info`) - or an array of them: a value written as the NAME of a class */
+def is_class_value_type(type: resolved_type?) : _int64 {
+    if(type == null) { return 0; }
+    one : resolved_type = type!!;
+    if(one.is_array == 1) { one = one.element_type(); }
+    if(one.kind != RT_CLASS || one.is_array == 1 || one.is_nullable == 1) { return 0; }
+    named := one.class_or_null();
+    if(named == null) { return 0; }
+    return named!!.full_name() == "std.reflect#class_info";
+}
+
+/** does the annotation have a value that is a function or a class, or an array of them? */
 def holds_functions(named: sharp_declaration) : _int64 {
     constructor := constructor_of_annotation(named);
     if(constructor == null) { return 0; }
     for(i : _int64 = 0; i < constructor!!.parameters.size(); i++) {
-        if(is_function_value(constructor!!.parameters.at(i).value_type) == 1) { return 1; }
+        type := constructor!!.parameters.at(i).value_type;
+        if(is_function_value(type) == 1 || is_class_value_type(type) == 1) { return 1; }
     }
     return 0;
 }
@@ -862,7 +935,7 @@ def holds_functions(named: sharp_declaration) : _int64 {
  * `wrote` (mirrored_annotations).
  */
 def values_without_functions(prog: sharp_program, file: sharp_file, around: sharp_class?, p: parse_state, arguments: _int64,
-                             named: sharp_declaration, wrote: string_builder) : string {
+                             named: sharp_declaration, wrote: string_builder, book: class_book) : string {
     tree : syntax_tree = p.tree;
     constructor : sharp_function = constructor_of_annotation(named)!!;
     text := new string_builder("(");
@@ -885,11 +958,28 @@ def values_without_functions(prog: sharp_program, file: sharp_file, around: shar
         if(written < 0) { continue; }
         type : resolved_type? = null;
         if(index >= 0 && index < constructor.parameters.size()) { type = constructor.parameters.at(index).value_type; }
-        if(is_function_value(type) == 0) {
+        if(is_function_value(type) == 0 && is_class_value_type(type) == 0) {
             text.append(value_as_written(p, written));
             continue;
         }
         value_name : string = constructor.parameters.at(index).name;
+        if(is_class_value_type(type) == 1) {
+            // a class (or classes): the mirror gets a stand-in, the generator the class described (class_book)
+            if(type!!.is_array == 1) {
+                if(tree.kinds!![written] == N_ARRAY_LITERAL) {
+                    for(item : _int64 = tree.first_child!![written]; item >= 0; item = tree.next_sibling!![item]) {
+                        number : _int64 = class_number(prog, file, around, p, item, book);
+                        if(number >= 0) { wrote.append(`.wrote_class(${quoted(named.full_name())}, ${quoted(value_name)}, $number)`); }
+                    }
+                }
+                text.append("{ }");
+                continue;
+            }
+            number : _int64 = class_number(prog, file, around, p, written, book);
+            if(number >= 0) { wrote.append(`.wrote_class(${quoted(named.full_name())}, ${quoted(value_name)}, $number)`); }
+            text.append("std#string");           // (a class that is always there: the mirror holds a class, the generator is told which)
+            continue;
+        }
         if(type!!.is_array == 1) {
             // every function of the array, in its order; the mirror's array is empty
             if(tree.kinds!![written] == N_ARRAY_LITERAL) {
@@ -916,7 +1006,7 @@ def values_without_functions(prog: sharp_program, file: sharp_file, around: shar
 }
 
 /** the class written to carry the annotations of one described class (or module), and the function that makes its description */
-def described_class(prog: sharp_program, about: generator_target, index: _int64, modules: list<sharp_module>) : string {
+def described_class(prog: sharp_program, about: generator_target, index: _int64, modules: list<sharp_module>, book: class_book) : string {
     p : parse_state = about.unit.parsed!!;
     members := new list<string>();          // the mirror's members
     made := new list<string>();             // the statements that describe the real ones
@@ -948,7 +1038,7 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
         if(field.kind != D_FIELD) { continue; }
         of_field : sharp_declaration = field;
         wrote := new string_builder("");
-        notes : string = mirrored_annotations(prog, field.unit, annotations_node_of(of_field), modules, wrote, about.of_class);
+        notes : string = mirrored_annotations(prog, field.unit, annotations_node_of(of_field), modules, wrote, about.of_class, book);
         members.add(`${notes}v$fields : _int64 = 0;`);
         marks = 0;
         if(field.has(FLAG_STATIC)) { marks += 1; }
@@ -971,7 +1061,7 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
             of_function : sharp_declaration = function;
             notes : string = "";
             wrote := new string_builder("");
-            if(pass == 0) { notes = mirrored_annotations(prog, function.unit, annotations_node_of(of_function), modules, wrote, about.of_class); }
+            if(pass == 0) { notes = mirrored_annotations(prog, function.unit, annotations_node_of(of_function), modules, wrote, about.of_class, book); }
 
             parameters := new string_builder("");
             takes := new list<string>();
@@ -981,7 +1071,7 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
                 if(parameter.node >= 0 && function.unit.parsed != null) { list = function.unit.parsed!!.tree.child_of_kind(parameter.node, N_ANNOTATIONS); }
                 if(k > 0) { parameters.append(", "); }
                 wrote_of_parameter := new string_builder("");
-                parameters.append(`${mirrored_annotations(prog, function.unit, list, modules, wrote_of_parameter, about.of_class)}p$k: _int64`);
+                parameters.append(`${mirrored_annotations(prog, function.unit, list, modules, wrote_of_parameter, about.of_class, book)}p$k: _int64`);
                 takes.add(`f$functions.parameters.add(new ${GENERATE}declared_parameter(${quoted(parameter.name)}, ${type_made(prog, parameter.value_type, parameter.type)}, f$functions.mirror!!.parameter($k))${wrote_of_parameter.build()});`);
             }
             members.add(`${notes}def f$functions(${parameters.build()}) { }`);
@@ -1017,7 +1107,7 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
         if(target.kind == D_ENUM) { kind = "enum"; }
         full_name = target.full_name();
         wrote_of_class := new string_builder("");
-        on_itself = mirrored_annotations(prog, target.unit, annotations_node_of(declared), modules, wrote_of_class, target);
+        on_itself = mirrored_annotations(prog, target.unit, annotations_node_of(declared), modules, wrote_of_class, target, book);
         if(wrote_of_class.size() > 0) { made.add("made" + wrote_of_class.build() + ";"); }
         if(target.has(FLAG_STABLE)) { made.add("made.is_stable = true;"); }
         if(target.base_type != null) { made.add(`made.base_class = ${quoted(written_source(target.base_type!!))};`); }
@@ -1049,6 +1139,11 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
 def program_around(prog: sharp_program, generators: list<found_generator>, modules: list<sharp_module>, save_to: string) : string {
     classes := new list<string>();
     runs := new list<string>();
+    prepare := new list<string>();
+    // the classes named in annotations are described after the classes the generators are written for
+    book := new class_book();
+    targets : _int64 = 0;
+    for(g : _int64 = 0; g < generators.size(); g++) { targets = targets + generators.at(g).targets.size(); }
     for(g : _int64 = 0; g < generators.size(); g++) {
         found := generators.at(g);
         if(found.targets.size() == 0) { continue; }
@@ -1056,10 +1151,21 @@ def program_around(prog: sharp_program, generators: list<found_generator>, modul
         runs.add(`all_$g := new std#list<${GENERATE}declared>();`);
         for(k : _int64 = 0; k < found.targets.size(); k++) {
             index : _int64 = found.first_target + k;
-            classes.add(described_class(prog, found.targets.at(k), index, modules));
+            classes.add(described_class(prog, found.targets.at(k), index, modules, book));
             runs.add(`code.writing_for($g, $index); all_$g.add(describe_$index()); maker_$g.write(all_$g.at($k), code);`);
         }
         runs.add(`code.writing_for($g, 0 - 1); maker_$g.finish(all_$g, code);`);
+    }
+    // ... each once, and the ones they name in turn (the book grows while it is gone through)
+    for(at : _int64 = 0; at < book.classes.size(); at++) {
+        named := book.classes.at(at);
+        ensure_members(prog, named);
+        classes.add(described_class(prog, new generator_target(named, null, named.unit, named.node), targets + at, modules, book));
+    }
+    if(book.classes.size() > 0) {
+        prepare.add(`referenced := new std#list<${GENERATE}declared>();`);
+        for(at : _int64 = 0; at < book.classes.size(); at++) { prepare.add(`referenced.add(describe_${targets + at}());`); }
+        prepare.add(`${GENERATE}declared.set_known(referenced);`);
     }
     return `
         mod sharp_generators_run;
@@ -1072,6 +1178,7 @@ def program_around(prog: sharp_program, generators: list<found_generator>, modul
         ${joined_lines(classes)}
         def main() {
             code := new ${GENERATE}generated_code();
+            ${joined_lines(prepare)}
             ${joined_lines(runs)}
             code.save(${quoted(save_to)});
         }

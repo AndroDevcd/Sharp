@@ -22,6 +22,13 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
     # Language
+        * An annotation can hold a CLASS: `annotation database(version: _int64, entities: class_info[])`,
+          written `@database(1, { user, post })` or `@links_to(shop#user)` - the plain name of a
+          class, an interface or an enum, checked where it is written. At run time the value is the
+          `class_info` of that class. A generator is handed the class itself - its fields with their
+          types and annotations, its functions - with `declared.class_of<x>("entities")` /
+          `classes_of<x>(...)`, also for classes that name each other. In the editor the name is a
+          use of the class: hover and go-to-definition work on it.
         * An annotation can hold a FUNCTION: `annotation guard(check: (request)(bool))`, used as
           `@guard(signed_in)`. The value is the name of a function that needs no object (one of a
           module, or a `static` one - of the class the annotation stands in by its plain name), or

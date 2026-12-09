@@ -26,7 +26,8 @@ foreach(field in reflect.of<user>().fields()) {
 |---|---|
 | an annotation is | a name with constant values - and functions, which whoever reads it can call. It does nothing by itself: a program reads it back |
 | declared | at the top of a file only (`E0124` inside a class or a function), without modifiers (`E0125`) |
-| values | `name: type [= default]`. The type is text (`string`), a plain number, `bool`, an enum or a FUNCTION (`check: (request)(bool)`), or an array of one of those (`string[]`, `(request)(bool)[]`; `E0988` for anything else, and for an array that may be null or hold nulls); a default is a constant (`E0987`) |
+| values | `name: type [= default]`. The type is text (`string`), a plain number, `bool`, an enum, a FUNCTION (`check: (request)(bool)`) or a CLASS (`std.reflect#class_info`), or an array of one of those (`string[]`, `(request)(bool)[]`, `class_info[]`; `E0988` for anything else, and for an array that may be null or hold nulls); a default is a constant (`E0987`) |
+| a value that is a class | `@database(entities: { user, post })`, `@links_to(shop#user)`: the plain NAME of a class, an interface or an enum - `name`, `module#name`, `outer.inner` - checked where it is written (`E0400` no such name, `E0987` not a class, `E0354` a generic class without its type arguments). At run time the value is the `class_info` of that class (`std.reflect#reflect.of<T>()` is what the compiler makes of it: `class_for`). A generator is handed the class itself, described like any class it writes for (`declared.class_of<x>("value")`, `classes_of<x>`, 6b) |
 | a value that is a function | `@guard(signed_in)`: the name of a function that needs no object - one of a module, or a `static` one of a class (an instance function: `E0804`) - of exactly the type declared (`E0410`, saying which parameter or the result differs). Or a lambda written there, `@guard({ r -> r.is_local() })`, which can use only its own parameters (an annotation stands in no function that runs). Anything else is `E0987`. In front of a class or of a member of one, a name is looked up as code inside that class finds it, so a `static` function of the class goes by its plain name (`class_around`). Two names of ONE function are the same value (a use written twice is one annotation); a lambda is the same as nothing but itself |
 | a value that is an array | written as any array, in braces: `@tags({ "slow", "net" })`. Its items take the type the DECLARATION names - unlike `{ a, b }` anywhere else, which is an array of whatever its first item is - so `{ 1, 2 }` fits an `_int64[]` and `{ }` is an array with no items. Each item is a constant (`E0987`) of that type (`E0410`). `new t[] { ... }` is not a constant here. The annotation's field is the array itself: the field is `const`, the items of an array never are |
 | `on` | `class`, `field`, `function`, `param`, `test`, any of them. No `on` means everywhere. All five is `W1048` |
@@ -155,6 +156,7 @@ it. That one decision gives the rest:
 | `compiler/tests/backend/fail/annotations_params.sharp` | parameters, array values and aliases: what is refused |
 | `compiler/tests/backend/fail/annotations_carried.sharp` | what an annotation carries, circles, twice with other values |
 | `compiler/tests/backend/fail/annotations_functions.sharp`, `tests/suite/library/annotation_functions.sharp` | a value that is a function: what is refused; read back and called |
+| `compiler/tests/backend/fail/annotations_classes.sharp`, `tests/suite/library/generate/classes.sharp`, `classes_kit.sharp` | a value that is a class: what is refused; read back; a generator handed the classes (also two that name each other) |
 | `tests/suite/library/generate/checked.sharp`, `checked_kit.sharp` | a generator reads every detail of the functions written, and the code it writes calls them |
 | `tests/suite/library/annotations.sharp` (group `suite.library.annotations`) | reading, generic classes, inherited fields, changing at run time |
 | `tests/stress/annotations` | thousands of classes: compile time, start-up time, memory |
@@ -188,6 +190,20 @@ then what the file sees; `module#name`, `class.name`).
 
 A generator puts `reference()` into the code it writes, where a value of the function's type is
 expected - there it is the function again (`std.net.api`'s `@guard`: `server_generator.sharp`).
+
+## 6b. Classes and generators
+
+A class written as a value (`@database(entities: { user, post })`) is handed to a generator as the
+whole class, DESCRIBED as the classes it writes for are: `declared` with its fields (types,
+annotations), functions, base class, where it is written (`library_generators.sharp`, `class_book`).
+In the mirror the value is a stand-in (`std#string`, an empty array) and the compiler hands over the
+class's place in the book beside it, `.wrote_class(...)`; the classes they name are described in
+turn, until no new one is named - two classes may name each other.
+
+| on `declared`, `declared_field`, `declared_function`, `declared_parameter` | |
+|---|---|
+| `class_of<x>("value")` | the `declared` of the class written for that value of the annotation `x`; null when none |
+| `classes_of<x>("value")` | for an array of classes: every one, in order |
 
 ## 7. Not built
 

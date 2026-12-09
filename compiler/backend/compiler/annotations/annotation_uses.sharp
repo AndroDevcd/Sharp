@@ -11,6 +11,9 @@ import (
     backend.types.typed_tree,
     backend.compiler.context,
     backend.compiler.expressions,
+    backend.compiler.expressions.calls,
+    backend.compiler.overloads,
+    backend.compiler.names,
     backend.compiler.conversions,
     backend.postprocessor.names,
     backend.annotations
@@ -351,6 +354,12 @@ def same_constant(a: bound_expression, b: bound_expression) : _int64 {
         }
         return 1;
     }
+    // two names of one class are the same value (the same `reflect.of<T>` instance)
+    if(first.kind == BX_CALL || second.kind == BX_CALL) {
+        if(first.kind != second.kind || is_reflect_of(first as bound_call) == 0 || is_reflect_of(second as bound_call) == 0) { return 0; }
+        if((first as bound_call).function == (second as bound_call).function) { return 1; }
+        return 0;
+    }
     // two names of one function are the same value; a lambda is the same as nothing but itself
     if(first.kind == BX_FUNCTION_REFERENCE || second.kind == BX_FUNCTION_REFERENCE) {
         if(first.kind != second.kind) { return 0; }
@@ -406,7 +415,7 @@ def read_values(context: analysis_context, declaration: annotation_declaration) 
             d := problem_at(context, "E0988", "a value of an annotation cannot be a `" + type!!.to_text() + "`", tree.first_child!![parameter]);
             d.with_label("the type of `" + name + "`");
             d.with_note("an annotation holds constants: text (`string`), a number (`_int64`, `decimal` ...), `bool`, a value of an enum, "
-                        + "a function (`(request)(bool)`), or an array of those (`string[]`)");
+                        + "a function (`(request)(bool)`), a class (`class_info`), or an array of those (`string[]`)");
             report(context, d);
             declaration.is_broken = 1;
             continue;
@@ -438,11 +447,12 @@ def value_named(declaration: annotation_declaration, name: string) : _int64 {
     return 0 - 1;
 }
 
-/** text, a plain number, bool, an enum or a function, or an array of those: what an annotation can hold */
+/** text, a plain number, bool, an enum, a function or a class, or an array of those: what an annotation can hold */
 def can_be_a_value(type: resolved_type) : _int64 {
     if(type.is_nullable == 1 || type.has_nullable_items == 1) { return 0; }
     if(type.is_array == 1) { return can_be_a_value(type.element_type()); }
     if(type.kind == RT_FUNCTION) { return 1; }
+    if(is_class_value(type) == 1) { return 1; }
     if(type.is_number() == 1 || type.is_boolean() == 1) { return 1; }
     declared := type.class_or_null();
     if(declared == null) { return 0; }
@@ -457,6 +467,7 @@ def can_be_a_value(type: resolved_type) : _int64 {
 def constant_for(context: analysis_context, node: _int64, type: resolved_type, purpose: string) : bound_expression? {
     if(type.is_array == 1 && context.tree.kinds!![node] == N_ARRAY_LITERAL) { return constant_array_for(context, node, type, purpose); }
     if(type.kind == RT_FUNCTION && type.is_array == 0) { return function_for(context, node, type, purpose); }
+    if(is_class_value(type) == 1 && type.is_array == 0) { return class_for(context, node, type, purpose); }
     value := analyse_expression(context, node, type);
     if(value.kind == BX_ERROR || value.type.is_error() == 1) { return null; }
     if(is_constant(value) == 0) {
@@ -470,6 +481,72 @@ def constant_for(context: analysis_context, node: _int64, type: resolved_type, p
     converted := convert(context, value, type, purpose);
     if(converted.kind == BX_ERROR) { return null; }
     return converted;
+}
+
+/** `std.reflect#class_info`: the type of an annotation's value that is a CLASS (`entity: class_info`, written `@fk(user)`) */
+def is_class_value(type: resolved_type) : _int64 {
+    if(type.is_array == 1 || type.is_nullable == 1 || type.kind != RT_CLASS) { return 0; }
+    declared := type.class_or_null();
+    if(declared == null) { return 0; }
+    return declared!!.full_name() == "std.reflect#class_info";
+}
+
+/**
+ * A VALUE THAT IS A CLASS (`annotation database(entities: class_info[])`, `@database(entities: { user, post })`):
+ * the NAME of a class - `user`, `shop#user`, `outer.inner` - written as a plain name. It is
+ * the class_info of that class when the program runs - `std.reflect#reflect.of<user>()` is what
+ * the value is made - and a generator is handed the whole class: its fields, their types and
+ * annotations (std.generate, `declared.class_of<x>("value")`). The compiler checks the name
+ * where it is written. A generic class needs its type arguments, which a name cannot say (E0987).
+ * Null when it is no class (reported).
+ */
+def class_for(context: analysis_context, node: _int64, type: resolved_type, purpose: string) : bound_expression? {
+    found := analyse_expression(context, node, null);
+    if(found.kind == BX_ERROR || found.type.is_error() == 1) { return null; }
+    if(found.kind != BX_TYPE_NAME || found.type.is_array == 1) {
+        d := problem_over(context, "E0987", purpose + " is not the name of a class", node);
+        d.with_label("a value of this annotation is a class: write its name");
+        d.with_note("a class in an annotation is written as the plain name of the class, `user` or `shop#user` - not `user.class`, not a text, not a value");
+        report(context, d);
+        return null;
+    }
+    named := found.type.class_or_null();
+    if(named == null) {
+        d := problem_over(context, "E0987", purpose + " is not the name of a class: `" + found.type.to_text() + "` is a number or a built-in type", node);
+        d.with_label("no class of this name");
+        report(context, d);
+        return null;
+    }
+    if(named!!.type_parameters.size() > 0 && named!!.is_instance() == 0) {
+        d := problem_over(context, "E0987", purpose + " names `" + named!!.name + "`, which has type parameters (`" + named!!.name + "<"
+                          + named!!.type_parameters.at(0).name + ">`): a name in an annotation cannot say which instance of it", node);
+        d.with_label("a generic class");
+        d.with_help("name a class without type parameters, for example one that extends `" + named!!.name + "<...>` with its arguments written");
+        report(context, d);
+        return null;
+    }
+    return reflect_of_class(context, node, found.type);
+}
+
+/** `std.reflect#reflect.of<T>()` for the class type `named`, written at `node`; null when the library has no such function (reported) */
+def reflect_of_class(context: analysis_context, node: _int64, named: resolved_type) : bound_expression? {
+    prog : sharp_program = context.prog;
+    module := prog.find_module("std.reflect");
+    reflect : sharp_declaration? = null;
+    if(module != null) { reflect = module!!.declared.find_type("reflect"); }
+    if(reflect == null || reflect!!.kind != D_CLASS) {
+        d := problem_over(context, "E0987", "a class in an annotation needs `std.reflect#reflect`, and the standard library has none", node);
+        report(context, d);
+        return null;
+    }
+    members := new lookup_result();
+    find_class_member(prog, reflect!! as sharp_class, "of", members);
+    if(members.kind != FOUND_FUNCTIONS || members.functions == null) { return null; }
+    given := new list<resolved_type>();
+    given.add(named);
+    made := call_in_scope(context, members.functions!!, new list<call_argument>(), given, null, null, 0, node, node, "of", new call_search());
+    if(made == null || made!!.kind == BX_ERROR) { return null; }
+    return made;
 }
 
 /**
@@ -534,8 +611,16 @@ def is_constant(value: bound_expression) : _int64 {
     }
     // (a function named, or a lambda that captures nothing: function_for let it through)
     if(inner.kind == BX_FUNCTION_REFERENCE) { return 1; }
+    // (a class: class_for made `reflect.of<T>()` of it)
+    if(inner.kind == BX_CALL && is_reflect_of(inner as bound_call) == 1) { return 1; }
     if(inner.kind == BX_LAMBDA && (inner as bound_lambda).record == null) { return 1; }
     return inner.kind == BX_LITERAL || inner.kind == BX_ENUM_VALUE || inner.constant != null;
+}
+
+/** is this call `std.reflect#reflect.of<T>()`, the value class_for makes of a class's name? */
+def is_reflect_of(call: bound_call) : _int64 {
+    if(call.function.name != "of" || call.function.owner == null) { return 0; }
+    return call.function.owner!!.written.full_name() == "std.reflect#reflect";
 }
 
 /** E0989: only an `annotation` declaration makes a class below std.reflect#annotation, and nothing extends one */

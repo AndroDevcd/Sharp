@@ -239,11 +239,45 @@ class written_parameter {
     }
 }
 
-/** the functions written in front of one declaration, by annotation and value (the compiler fills it: wrote(...)) */
+/**
+ * THE CLASSES WRITTEN IN AN ANNOTATION. An annotation may hold a class
+ * (`annotation database(entities: class_info[])`, `@database(entities: { user, post })`):
+ * at run time its value is the class_info of that class; a generator is handed the class
+ * itself, DESCRIBED as every class it is written for is - its fields with their types and
+ * annotations, its functions, its place in the source:
+ *
+ *      entities : list<declared> = target.classes_of<database>("entities");
+ *      foreach(entity in entities) {
+ *          foreach(field in entity.fields) { ... field.name, field.type.source, field.find<column>() ... }
+ *      }
+ *      owner : declared? = field.class_of<foreign_key>("entity");
+ *
+ * The compiler has checked each name, so the classes are there; a name that names no class is
+ * reported by the compile proper, and a generator would only see it missing from the list.
+ */
 class written_values {
     private annotations : list<string> = new list<string>();
     private names : list<string> = new list<string>();
     private made : list<written_function> = new list<written_function>();
+    private class_annotations : list<string> = new list<string>();
+    private class_names : list<string> = new list<string>();
+    private class_numbers : list<_int64> = new list<_int64>();
+
+    /** the class numbered `number` (declared.known) is written for the value `value` of the annotation with this full name */
+    def add_class(annotation: string, value: string, number: _int64) {
+        class_annotations.add(annotation);
+        class_names.add(value);
+        class_numbers.add(number);
+    }
+
+    /** the numbers of the classes written for the value, in order */
+    def numbers_of(annotation: string, value: string) : list<_int64> {
+        found := new list<_int64>();
+        for(i : _int64 = 0; i < class_numbers.size(); i++) {
+            if(class_annotations.at(i) == annotation && class_names.at(i) == value) { found.add(class_numbers.at(i)); }
+        }
+        return found;
+    }
 
     def add(annotation: string, value: string, function: written_function) {
         annotations.add(annotation);
@@ -314,6 +348,26 @@ class declared_parameter {
         foreach(one in functions_of<x>(value)) { texts.add(one.reference()); }
         return texts;
     }
+
+    /** (the compiler's) the class numbered `number` is written as the value `value` of an annotation in front of this */
+    def wrote_class(annotation: string, value: string, number: _int64) : declared_parameter {
+        functions_written.add_class(annotation, value, number);
+        return self;
+    }
+
+    /** the class written for the value `value` of the annotation x, described (a `declared`); null when there is none */
+    def class_of<x>(value: string) : declared? {
+        all := classes_of<x>(value);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** the classes written for the value `value` of the annotation x - an array of them - described, in order */
+    def classes_of<x>(value: string) : list<declared> {
+        found := new list<declared>();
+        foreach(number in functions_written.numbers_of(reflect.of<x>().full_name, value)) { found.add(declared.known_at(number)); }
+        return found;
+    }
 }
 
 /** a function or a constructor of a class */
@@ -379,6 +433,26 @@ class declared_function {
         foreach(one in functions_of<x>(value)) { texts.add(one.reference()); }
         return texts;
     }
+
+    /** (the compiler's) the class numbered `number` is written as the value `value` of an annotation in front of this */
+    def wrote_class(annotation: string, value: string, number: _int64) : declared_function {
+        functions_written.add_class(annotation, value, number);
+        return self;
+    }
+
+    /** the class written for the value `value` of the annotation x, described (a `declared`); null when there is none */
+    def class_of<x>(value: string) : declared? {
+        all := classes_of<x>(value);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** the classes written for the value `value` of the annotation x - an array of them - described, in order */
+    def classes_of<x>(value: string) : list<declared> {
+        found := new list<declared>();
+        foreach(number in functions_written.numbers_of(reflect.of<x>().full_name, value)) { found.add(declared.known_at(number)); }
+        return found;
+    }
 }
 
 /** a field of a class */
@@ -443,6 +517,26 @@ class declared_field {
         foreach(one in functions_of<x>(value)) { texts.add(one.reference()); }
         return texts;
     }
+
+    /** (the compiler's) the class numbered `number` is written as the value `value` of an annotation in front of this */
+    def wrote_class(annotation: string, value: string, number: _int64) : declared_field {
+        functions_written.add_class(annotation, value, number);
+        return self;
+    }
+
+    /** the class written for the value `value` of the annotation x, described (a `declared`); null when there is none */
+    def class_of<x>(value: string) : declared? {
+        all := classes_of<x>(value);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** the classes written for the value `value` of the annotation x - an array of them - described, in order */
+    def classes_of<x>(value: string) : list<declared> {
+        found := new list<declared>();
+        foreach(number in functions_written.numbers_of(reflect.of<x>().full_name, value)) { found.add(declared.known_at(number)); }
+        return found;
+    }
 }
 
 /**
@@ -483,6 +577,11 @@ class declared {
     /** (the compiler's: which of the classes handed over this one is, and where its annotations are read) */
     index : _int64;
     mirror : class_info?;
+
+    // the classes named in annotations, described (class_of / classes_of): the compiler hands them over before the generators run
+    private static known : list<declared> = new list<declared>();
+    static def set_known(all: list<declared>) { known = all; }
+    static def known_at(number: _int64) : declared { return known.at(number); }
     private functions_written : written_values = new written_values();
 
     declared(name: string, full_name: string, module: string, file: string, line: _int64, kind: string, index: _int64) {
@@ -534,6 +633,26 @@ class declared {
         texts := new list<string>();
         foreach(one in functions_of<x>(value)) { texts.add(one.reference()); }
         return texts;
+    }
+
+    /** (the compiler's) the class numbered `number` is written as the value `value` of an annotation in front of this */
+    def wrote_class(annotation: string, value: string, number: _int64) : declared {
+        functions_written.add_class(annotation, value, number);
+        return self;
+    }
+
+    /** the class written for the value `value` of the annotation x, described (a `declared`); null when there is none */
+    def class_of<x>(value: string) : declared? {
+        all := classes_of<x>(value);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** the classes written for the value `value` of the annotation x - an array of them - described, in order */
+    def classes_of<x>(value: string) : list<declared> {
+        found := new list<declared>();
+        foreach(number in functions_written.numbers_of(reflect.of<x>().full_name, value)) { found.add(declared.known_at(number)); }
+        return found;
     }
 
     /** its field with this name, or null */
