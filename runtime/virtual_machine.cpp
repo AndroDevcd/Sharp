@@ -20,6 +20,7 @@
 #include "util/time.h"
 #include "multitasking/fiber/task_controller.h"
 #include "interrupts/native/math_functions.h"
+#include "interrupts/text_support.h"
 #include "interrupts/native/random_numbers.h"
 #include "vm_initializer.h"
 #include "util/File.h"
@@ -901,6 +902,14 @@ void main_vm_loop(sharp_function *frame)
             DABS:
                 TC(TC_REG_DEC(dual_arg2) TC_RT(dual_arg1) = tk_dec;)
                 regs[dual_arg1].d = fabs(regs[dual_arg2].d);
+                branch
+            STRHASH:    // the hash of the text of the object in slot b (a header read, once it is worked out)
+                TC(TC_RT(dual_arg1) = tk_int;)
+                regs[dual_arg1].i = text_hash_of((task->fp + dual_arg2)->obj.o);
+                branch
+            STREQ:      // do the objects of slots b and c hold the same characters?
+                TC(TC_RT(triple_arg1) = tk_int;)
+                regs[triple_arg1].i = text_same_of((task->fp + triple_arg2)->obj.o, (task->fp + triple_arg3)->obj.o) ? 1 : 0;
                 branch
             DMATH_S:
                 TC(TC_ST(task->fp + triple_arg1) = tk_dec;)

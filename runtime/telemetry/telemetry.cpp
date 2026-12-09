@@ -62,7 +62,7 @@ static const char* tm_opcode_names[] = {
     "JNZ_S", "JZ_S", "JNULL_S", "ISNULL_S", "NOT_S", "MOV8_S", "MOV16_S", "MOV32_S", "MOVU8_S", "MOVU16_S", "MOVU32_S", "RETURNVAL_S", "RETURNOBJ_S", "IADD_S", "ISUB_S", "IMUL_S", "PUTOBJ_S", "MOVOBJ_S",
     "IAND_S", "IOR_S", "IXOR_S", "ISHL_S", "ISHR_S", "JLT_K", "JGT_K", "JLE_K", "JGE_K", "JEQ_K", "JNE_K", "DJLT_K", "DJGT_K", "DJLE_K", "DJGE_K", "DJEQ_K", "DJNE_K",
     "DSQRT", "DFLOOR", "DCEIL", "DABS", "DMATH", "DMATH_S", "WDIV", "JTAB_S", "CLASSOF_S", "VTAB_S",
-    "IDIV_S", "IMOD_S"
+    "IDIV_S", "IMOD_S", "STRHASH", "STREQ"
 };
 
 static std::string opcode_name(int op) {

@@ -404,7 +404,9 @@ require( \
             &&CLASSOF_S, \
             &&VTAB_S, \
             &&IDIV_S, \
-            &&IMOD_S \
+            &&IMOD_S, \
+            &&STRHASH, \
+            &&STREQ \
         };
 
 #endif //SHARP_OPCODE_MACROS_H

@@ -20,6 +20,7 @@
 #include "../reflect/reflect_helpers.h"
 #include "../termios.h"
 #include "../interrupts/native/math_functions.h"
+#include "../interrupts/text_support.h"
 #include "../opcode/opcode_macros.h"
 #include "../multitasking/thread_state.h"
 #include "../telemetry/telemetry.h"
@@ -254,6 +255,16 @@ void jit_rt_swap(sharp_thread *thread) {
 
 Int jit_rt_remainder(Int left, Int right) {
     GUARDED( return vm_remainder(left, right); )
+    return 0;
+}
+
+Int jit_rt_text_hash(sharp_object *text) {
+    GUARDED( return text_hash_of(text); )
+    return 0;
+}
+
+Int jit_rt_text_same(sharp_object *left, sharp_object *right) {
+    GUARDED( return text_same_of(left, right) ? 1 : 0; )
     return 0;
 }
 

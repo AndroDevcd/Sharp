@@ -193,6 +193,7 @@ void op_text_plus_decimal(Int interrupt);
 void op_parse_whole(Int interrupt);
 
 // text_bytes.cpp - the bytes of a text compared, searched, hashed, changed in case
+//   (text_hash_of and text_same_of, declared in text_support.h, are what the instructions STRHASH and STREQ use)
 void op_text_same(Int interrupt);
 void op_text_find_char(Int interrupt);
 void op_text_find_text(Int interrupt);

@@ -171,7 +171,9 @@ const OP_CLASSOF_S       : _int64 = 0xf9;      // the class number of an object,
 const OP_VTAB_S          : _int64 = 0xfa;      // a number looked up in a table of numbers        d; then a, `low`, `count`, `other`; then count nops
 const OP_IDIV_S          : _int64 = 0xfb;      // a division by a written number           d, a; then the number
 const OP_IMOD_S          : _int64 = 0xfc;      // ... and its remainder                    d, a; then the number
-const OP_LAST            : _int64 = 0xfc;
+const OP_STRHASH         : _int64 = 0xfd;      // the hash of a string, read from its header    r1 = hash of the object in slot a
+const OP_STREQ           : _int64 = 0xfe;      // do two strings hold the same text              r1 = 1 or 0; the objects of slots a, b
+const OP_LAST            : _int64 = 0xfe;
 const OP_ILL             : _int64 = 0xff;      // only as the opcode of invoke_delegate's second word
 
 // ---- the registers
@@ -208,7 +210,7 @@ def opcode_name(opcode: _int64) : string {
             + "jnz_s jz_s jnull_s isnull_s not_s mov8_s mov16_s mov32_s movu8_s movu16_s movu32_s "
             + "returnval_s returnobj_s iadd_s isub_s imul_s putobj_s movobj_s "
             + "iand_s ior_s ixor_s ishl_s ishr_s jlt_k jgt_k jle_k jge_k jeq_k jne_k "
-            + "djlt_k djgt_k djle_k djge_k djeq_k djne_k dsqrt dfloor dceil dabs dmath dmath_s wdiv jtab_s classof_s vtab_s");
+            + "djlt_k djgt_k djle_k djge_k djeq_k djne_k dsqrt dfloor dceil dabs dmath dmath_s wdiv jtab_s classof_s vtab_s idiv_s imod_s strhash streq");
     }
     if(opcode < 0 || opcode >= sizeof(opcode_names)) { return "ill"; }
     return opcode_names!![opcode];
@@ -284,7 +286,7 @@ def register_number(name: string) : _int64 {
  * I class B and a constant in the second word, T class D and two raw words
  * (jtab_s), V class D and four raw words (vtab_s).
  */
-opcode_forms : string = "EDKDECDCCCCCCCCDBBBBBKKKKKEDDCEEECCCCDDDDDDDDEEDXXDCCEEDDDCDDBBCCCCCCEDEKDCCCCCKKKKKCECCCCCDXCKDEDDDGDKDDDKDCDEEECDCBKDDKBBBCDDCCCCCCCKKKKCCCKKKKXKKDCCCCCCCCCCCCCCCBBBBBBBBBBBBBBJJJJJJJJJJJJBBBBBBBBBBBBBBBBKKJBBBBBBBBDDIIIBBIIIIIJJJJJJJJJJJJCCCCBBBTKV";
+opcode_forms : string = "EDKDECDCCCCCCCCDBBBBBKKKKKEDDCEEECCCCDDDDDDDDEEDXXDCCEEDDDCDDBBCCCCCCEDEKDCCCCCKKKKKCECCCCCDXCKDEDDDGDKDDDKDCDEEECDCBKDDKBBBCDDCCCCCCCKKKKCCCKKKKXKKDCCCCCCCCCCCCCCCBBBBBBBBBBBBBBJJJJJJJJJJJJBBBBBBBBBBBBBBBBKKJBBBBBBBBDDIIIBBIIIIIJJJJJJJJJJJJCCCCBBBTKVIICB";
 
 /** the form letter of an opcode ('?' for one the VM does not have) */
 def opcode_form(opcode: _int64) : _int64 {

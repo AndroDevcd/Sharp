@@ -1,0 +1,169 @@
+mod suite.jit.string_instructions;
+import ( std.testing, std.collections )
+
+/**
+ * `strhash` and `streq`: the hash of a string and the comparison of two, as instructions of the VM
+ * (runtime/opcode/opcode.h) - not interrupts. A string keeps its hash in its header, so `strhash` is one read of
+ * it; `streq` ends at the same object, a different length, up to eight characters in one read, or two known
+ * hashes that differ, and asks the runtime (memcmp) only for the rest. Both must give exactly what int 0x73 and
+ * int 0x70 gave: the same numbers (a map of texts lists its entries in the order its hashes give), and null
+ * equal to the empty text.
+ */
+
+def hash_of(text: _int8[]?) : _int64 {
+    held : _int8[]? = text;
+    code : _int64 = 0;
+    asm { strhash ebx, [held]  smovr2 [code], ebx }
+    return code;
+}
+
+def same_text(left: _int8[]?, right: _int8[]?) : bool {
+    first : _int8[]? = left;
+    second : _int8[]? = right;
+    same : _int64 = 0;
+    asm { streq ecx, [first], [second]  smovr2 [same], ecx }
+    return same != 0;
+}
+
+/** a new string each time: the text of `x` and `y` put together at run time, so two calls never give the same object */
+def made(x: string, y: string) : string {
+    return x + y;
+}
+
+def hash_against_the_library(text: string) {
+    expect(hash_of(text.data)).should_be(text.hash_code());
+    expect(hash_of(text.data)).should_be(text.hash_code());        // (now it is in the header)
+}
+
+/** many comparisons in one loop: long enough for the JIT to take the function over */
+def equal_texts_in_a_loop(count: _int64) : _int64 {
+    left : string = made("sha", "rp language");
+    right : string = made("sharp ", "language");
+    found : _int64 = 0;
+    for(i : _int64 = 0; i < count; i++) {
+        if(same_text(left.data, right.data)) { found++; }
+    }
+    return found;
+}
+
+def hashes_in_a_loop(count: _int64) : _int64 {
+    text : string = made("a text to ", "hash again and again");
+    total : _int64 = 0;
+    for(i : _int64 = 0; i < count; i++) { total += hash_of(text.data) % 1000; }
+    return total;
+}
+
+tests "suite.jit.string_instructions" {
+    test "the hash is the one string.hash_code() gives" {
+        hash_against_the_library("");
+        hash_against_the_library("a");
+        hash_against_the_library("sharp");
+        hash_against_the_library("Sharp Language 0.6 - with punctuation, and numbers 1234567890");
+        hash_against_the_library("café and über and 日本");
+        hash_against_the_library("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz");
+    }
+    test "a hash is worked out the first time and read after" {
+        fresh : string = made("never hashed ", "before");
+        first : _int64 = hash_of(fresh.data);
+        second : _int64 = hash_of(fresh.data);
+        expect(first).should_be(second);
+        expect(first).should_be(fresh.hash_code());
+    }
+    test "the hash of null is the hash of no characters" {
+        nothing : _int8[]? = null;
+        expect(hash_of(nothing)).should_be("".hash_code());
+    }
+    test "the hash of a number array" {
+        bytes := new _int8[3];
+        bytes[0] = 'a';
+        bytes[1] = 'b';
+        bytes[2] = 'c';
+        expect(hash_of(bytes)).should_be("abc".hash_code());
+    }
+    test "the same object is the same text" {
+        text : string = made("one", " object");
+        expect(same_text(text.data, text.data));
+    }
+    test "null is the same text as no characters, and as itself" {
+        nothing : _int8[]? = null;
+        empty : string = "";
+        expect(same_text(nothing, empty.data));
+        expect(same_text(empty.data, nothing));
+        expect(same_text(nothing, nothing));
+        expect(!same_text(nothing, "a".data));
+        expect(!same_text("a".data, nothing));
+    }
+    test "equal texts in two objects" {
+        expect(same_text(made("ab", "cd").data, made("a", "bcd").data));
+        expect(same_text(made("", "").data, "".data));
+        expect(same_text(made("exactly", " 8").data, made("exactl", "y 8").data));
+        expect(same_text(made("nine chars", "").data, made("nine ", "chars").data));
+        expect(same_text(made("a text that is a good deal longer than eight characters, ", "and equal").data,
+                         made("a text that is a good deal longer than eight characters, and ", "equal").data));
+    }
+    test "texts of different lengths" {
+        expect(!same_text("a".data, "ab".data));
+        expect(!same_text("abcdefgh".data, "abcdefghi".data));
+        expect(!same_text("".data, "x".data));
+        expect(!same_text("x".data, "".data));
+    }
+    test "texts of the same length that differ, wherever they differ" {
+        expect(!same_text(made("a", "bcdefgh").data, made("x", "bcdefgh").data));       // the first of eight
+        expect(!same_text(made("abcdefg", "h").data, made("abcdefg", "x").data));       // the last of eight
+        expect(!same_text(made("abc", "def").data, made("abc", "dxf").data));           // in the middle
+        expect(!same_text(made("a", "").data, made("b", "").data));                     // one character
+        expect(!same_text(made("nine cha", "rs").data, made("nine cha", "rz").data));   // past the eight
+        expect(!same_text(made("a longer text of some length, with one differing character: ", "x").data,
+                          made("a longer text of some length, with one differing character: ", "y").data));
+    }
+    test "characters above 127 are characters like the others" {
+        expect(same_text(made("café", "").data, made("caf", "é").data));
+        expect(!same_text(made("café", "").data, made("cafè", "").data));
+    }
+    test "a string against a number array of the same characters" {
+        bytes := new _int8[3];
+        bytes[0] = 'a';
+        bytes[1] = 'b';
+        bytes[2] = 'c';
+        expect(same_text(made("ab", "c").data, bytes));
+        expect(same_text(bytes, made("ab", "c").data));
+        bytes[2] = 'x';
+        expect(!same_text(made("ab", "c").data, bytes));
+    }
+    test "two long texts whose hashes are known and differ are told apart without a look" {
+        left : string = made("a long text, long enough to be more than eight, ", "left");
+        right : string = made("a long text, long enough to be more than eight, ", "rite");
+        expect(left.hash_code() != right.hash_code());
+        expect(!same_text(left.data, right.data));
+        expect(!same_text(right.data, left.data));
+    }
+    test "two long texts, one hashed and one not, are compared by their characters" {
+        left : string = made("another long text, longer than eight, ", "same");
+        right : string = made("another long text, longer than eight, ", "same");
+        left.hash_code();
+        expect(same_text(left.data, right.data));
+        expect(same_text(right.data, left.data));
+    }
+    test "equal strings are equal with the operator too, whatever they are made of" {
+        expect(made("ab", "cd") == made("abc", "d"));
+        expect(made("ab", "cd") != made("abc", "e"));
+    }
+    test "the instructions give the same answers in a loop the JIT takes over" {
+        expect(equal_texts_in_a_loop(20000)).should_be(20000);
+        total : _int64 = hashes_in_a_loop(20000);
+        expect(total).should_be(20000 * (made("a text to ", "hash again and again").hash_code() % 1000));
+    }
+    test "a map of texts keeps listing its entries in the order the hashes give" {
+        names := new hash_map<string, _int64>();
+        names.put("pear", 1);
+        names.put("apple", 2);
+        names.put("fig", 3);
+        names.put("kiwi", 4);
+        names.put("grape", 5);
+        keys := names.keys();
+        expect(keys.size()).should_be(5);
+        expect(names.at(made("ap", "ple"))!!).should_be(2);
+        expect(names.at(made("gr", "ape"))!!).should_be(5);
+        expect(names.at(made("pe", "ar"))!!).should_be(1);
+    }
+}

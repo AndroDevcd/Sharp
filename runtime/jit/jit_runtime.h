@@ -105,6 +105,10 @@ Int  jit_rt_lock(sharp_thread *thread);                     // LOCK: 1 = the fib
 void jit_rt_unlock(sharp_thread *thread);                   // ULOCK
 void jit_rt_swap(sharp_thread *thread);                     // SWAP
 
+// STRHASH and STREQ, when the header does not decide (interrupts/text_bytes.cpp)
+Int jit_rt_text_hash(sharp_object *text);                   // the hash of a text, worked out and kept in its header
+Int jit_rt_text_same(sharp_object *left, sharp_object *right);   // 1 when the two hold the same characters
+
 // ---- numbers ----------------------------------------------------------------------
 Int jit_rt_remainder(Int left, Int right);                  // % : raises on a zero divisor
 Int jit_rt_quotient(Int left, Int right);                   // / on whole numbers: raises on a zero divisor

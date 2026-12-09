@@ -545,6 +545,105 @@ emit_result X64Generator::emit_slot_forms() {
             store_slot(single, rax);
             return emitted;
         }
+        // ---- STRHASH: regs[a] = the hash of the text of the object in slot b (what string.hash_code() gives).
+        //      A string keeps the hash in its header once it is worked out (sharp_object::kept_hash; 0 is "not
+        //      yet"): the header is read here, and the runtime is asked only the first time, for null, and for
+        //      an object that is no string. The 32 bits are the signed number they were.
+        case Opcode::STRHASH: {
+            Label slow = a.newLabel(), done = a.newLabel();
+            a.mov(rax, local_object(dual2));
+            a.test(rax, rax);
+            a.jz(slow);
+            a.mov(x86::edx, x86::dword_ptr(rax, OBJECT_CLASS_OFFSET));
+            a.and_(x86::edx, Imm((int32_t)(OBJECT_KIND_MASK << OBJECT_KIND_SHIFT)));
+            a.cmp(x86::edx, Imm((int32_t)((uint32_t)object_kind::string << OBJECT_KIND_SHIFT)));
+            a.jne(slow);
+            a.movsxd(rcx, x86::dword_ptr(rax, object_layout::hash));
+            a.test(x86::ecx, x86::ecx);
+            a.jz(slow);
+            store_vm_register(dual1, rcx);
+            a.jmp(done);
+            a.bind(slow);
+            prepare_runtime_call();
+            a.mov(rdi, local_object(dual2));
+            call_runtime_checked(reinterpret_cast<void*>(jit_rt_text_hash));
+            load_vm_registers();
+            store_vm_register(dual1, rax);
+            a.bind(done);
+            return emitted;
+        }
+        // ---- STREQ: regs[a] = 1 when the objects of slots b and c hold the same characters.
+        //      In this order, each step ending the matter when it can:
+        //          the same object (or both null)                  -> 1
+        //          a null against a text                           -> the runtime ("" equals null)
+        //          different lengths                               -> 0
+        //          no characters                                   -> 1
+        //          up to 8 characters                              -> one 8-byte read of each (the data starts
+        //                                                             on a multiple of 8 in a block that is a
+        //                                                             multiple of 8), the bytes past the end
+        //                                                             shifted out
+        //          two strings with different hashes, both known   -> 0
+        //          anything else                                   -> the runtime (memcmp)
+        case Opcode::STREQ: {
+            Label same = a.newLabel(), differ = a.newLabel(), slow = a.newLabel(), done = a.newLabel();
+            Label longer = a.newLabel(), store = a.newLabel();
+            a.mov(rax, local_object(triple2));
+            a.mov(rdx, local_object(triple3));
+            a.cmp(rax, rdx);
+            a.je(same);
+            a.test(rax, rax);
+            a.jz(slow);
+            a.test(rdx, rdx);
+            a.jz(slow);
+            a.mov(x86::ecx, x86::dword_ptr(rax, OBJECT_COUNT_OFFSET));
+            a.cmp(x86::ecx, x86::dword_ptr(rdx, OBJECT_COUNT_OFFSET));
+            a.jne(differ);
+            a.test(x86::ecx, x86::ecx);
+            a.jz(same);
+            a.cmp(x86::ecx, 8);
+            a.ja(longer);
+            a.mov(rax, x86::qword_ptr(rax, OBJECT_DATA_OFFSET));
+            a.xor_(rax, x86::qword_ptr(rdx, OBJECT_DATA_OFFSET));
+            a.shl(x86::ecx, 3);                         // 8 * the count of characters ...
+            a.neg(x86::ecx);                            // ... shifted by 64 - that (the processor takes the shift count mod 64)
+            a.shl(rax, x86::cl);
+            a.test(rax, rax);
+            a.jz(same);
+            a.jmp(differ);
+            a.bind(longer);
+            a.mov(x86::ecx, x86::dword_ptr(rax, OBJECT_CLASS_OFFSET));
+            a.and_(x86::ecx, Imm((int32_t)(OBJECT_KIND_MASK << OBJECT_KIND_SHIFT)));
+            a.cmp(x86::ecx, Imm((int32_t)((uint32_t)object_kind::string << OBJECT_KIND_SHIFT)));
+            a.jne(slow);
+            a.mov(x86::ecx, x86::dword_ptr(rdx, OBJECT_CLASS_OFFSET));
+            a.and_(x86::ecx, Imm((int32_t)(OBJECT_KIND_MASK << OBJECT_KIND_SHIFT)));
+            a.cmp(x86::ecx, Imm((int32_t)((uint32_t)object_kind::string << OBJECT_KIND_SHIFT)));
+            a.jne(slow);
+            a.mov(x86::ecx, x86::dword_ptr(rax, object_layout::hash));
+            a.test(x86::ecx, x86::ecx);
+            a.jz(slow);                                 // (not worked out yet: look at the characters)
+            a.cmp(x86::ecx, x86::dword_ptr(rdx, object_layout::hash));
+            a.je(slow);
+            a.cmp(x86::dword_ptr(rdx, object_layout::hash), 0);
+            a.je(slow);
+            a.bind(differ);
+            a.xor_(x86::eax, x86::eax);
+            a.jmp(store);
+            a.bind(same);
+            a.mov(x86::eax, 1);
+            a.bind(store);
+            store_vm_register(triple1, rax);
+            a.jmp(done);
+            a.bind(slow);
+            prepare_runtime_call();
+            a.mov(rdi, local_object(triple2));
+            a.mov(rsi, local_object(triple3));
+            call_runtime_checked(reinterpret_cast<void*>(jit_rt_text_same));
+            load_vm_registers();
+            store_vm_register(triple1, rax);
+            a.bind(done);
+            return emitted;
+        }
         // ---- a number looked up: on to the (fp[a] - low)-th of the `count` jumps that follow, or behind them
         //          rax = fp[a] - low
         //          if(rax >= count) goto behind            (unsigned: a number below `low` is "above" too)

@@ -30,7 +30,9 @@ not gone through. What this document does not say yet (the sources are right):
   that may be null is written as an object type (3.4).
 - **The instructions (4.9, 4.10):** after `f1 dsqrt` come `dfloor` (f2), `dceil` (f3), `dabs` (f4),
   `dmath` (f5), `dmath_s` (f6) and `wdiv` (f7, the division of two whole numbers);
-  `runtime/opcode/opcode.h` has them.
+  `runtime/opcode/opcode.h` has them. `strhash` (fd, class C: a register and the slot of a string) and `streq`
+  (fe, class B: a register and two slots) read the text of strings without an interrupt; they are for `asm`
+  blocks (`strhash ebx, [text]`, `streq ecx, [left], [right]`) and end the list: `OP_LAST` is fe.
 - **Conversions (6.3):** `CONV_BOX`, a plain number to a number that may be null; a cast to a
   type that may be null lets null through.
 - **What is kept (5.5):** a coverage build keeps every function of the program's own files, and

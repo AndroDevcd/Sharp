@@ -362,6 +362,21 @@ public:
     //                          for a power of two, a multiplication for every other k.
     static const uint8_t IDIV_S       = 0xfb;
     static const uint8_t IMOD_S       = 0xfc;
+    // ---- the text of a string, without an interrupt ---------------------------------------
+    //      STRHASH a, b        regs[a] = the hash of the text in the object of frame slot b: what
+    //                          string.hash_code() gives (std/string.sharp). A string keeps its hash in
+    //                          its header once it is worked out, so this is one read of the header;
+    //                          the first time, and for an object that is no string, the runtime works
+    //                          it out (text_hash_of, interrupts/text_bytes.cpp). A null text hashes as
+    //                          a text of no characters (0). Slot b is a number of 18 bits, like LOADL's.
+    //      STREQ a, b, c       regs[a] = 1 when the objects of frame slots b and c hold the same
+    //                          characters, else 0 - what int 0x70 does, and null counts as a text of
+    //                          no characters, so null equals "". The same object, a different length,
+    //                          and (for strings whose hashes are both known) different hashes decide
+    //                          it without looking at a character. The slots are numbers of 7 bits.
+    // (Both are written in an `asm` block: `strhash ebx, [text]`, `streq ebx, [left], [right]`.)
+    static const uint8_t STRHASH      = 0xfd;
+    static const uint8_t STREQ        = 0xfe;
 
     enum instr_class {
         E_CLASS,

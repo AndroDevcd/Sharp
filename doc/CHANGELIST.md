@@ -508,6 +508,13 @@ not know the language: what can be done now, or what behaves differently.
           its arguments. A place the call does not have, or an argument read as what it is not,
           fails the test and says what the call was.
     # Virtual machine
+        * Two instructions for the text of a string, compiled into machine code instead of an interrupt (about 25 ns
+          each): `strhash` (the hash `string.hash_code()` gives, one read of the string's header once it is
+          worked out) and `streq` (do two strings hold the same characters: the same object, a different length,
+          up to eight characters in one read, or two known hashes that differ end it without a call; longer texts
+          are compared by the runtime). Written in an `asm` block as `strhash ebx, [text]` and
+          `streq ecx, [left], [right]`; the x64 JIT inlines them, the ARM JIT calls the runtime, the interpreter
+          does the same.
         * Every object has `identity_hash()`: where it is in memory, the number that is its alone
           while it lives (objects never move) - Java's identityHashCode.
           A call of it is no call: the compiler writes the VM's instruction in its place (with and

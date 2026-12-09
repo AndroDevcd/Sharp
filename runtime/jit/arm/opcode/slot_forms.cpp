@@ -280,6 +280,24 @@ emit_result ArmGenerator::emit_slot_forms() {
             m.result_to_value(V0);
             m.v_store(V0, FP, slot_number(single));
             return emitted;
+        // ---- STRHASH: regs[a] = the hash of the text of the object in slot b; STREQ: regs[a] = 1 when the objects
+        //      of slots b and c hold the same characters. The runtime does both (the header and the characters are
+        //      read there, null and non-strings handled once).
+        case Opcode::STRHASH:
+            m.p_load(PA, FP, slot_object(dual2));
+            prepare_runtime_call();
+            call_checked(reinterpret_cast<void*>(jit_rt_text_hash), { Arg::pointer(PA) });
+            m.result_to_value(V0);
+            store_register(dual1, V0);
+            return emitted;
+        case Opcode::STREQ:
+            m.p_load(PA, FP, slot_object(triple2));
+            m.p_load(PB, FP, slot_object(triple3));
+            prepare_runtime_call();
+            call_checked(reinterpret_cast<void*>(jit_rt_text_same), { Arg::pointer(PA), Arg::pointer(PB) });
+            m.result_to_value(V0);
+            store_register(triple1, V0);
+            return emitted;
         // ---- a number looked up: on to the (fp[a] - low)-th of the `count` jumps that follow, or behind them.
         //      The jumps are instructions, and the function's jump table (sections/dispatch.cpp) already
         //      holds the address of every instruction: one indexed jump through it.

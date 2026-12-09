@@ -126,7 +126,7 @@ void ArmGenerator::pick_local_homes() {
             case Opcode::CALL: case Opcode::CALLD: case Opcode::INVOKE_DELEGATE: case Opcode::INT:
             case Opcode::NEWCLASS: case Opcode::NEWARRAY: case Opcode::NEWOBJARRAY: case Opcode::NEWCLASSARRAY:
             case Opcode::NEWSTRING: case Opcode::CAST: case Opcode::VARCAST: case Opcode::IS:
-            case Opcode::MOD: case Opcode::IMOD: case Opcode::WDIV:
+            case Opcode::MOD: case Opcode::IMOD: case Opcode::WDIV: case Opcode::STRHASH: case Opcode::STREQ:
                 reloads += now;
                 break;
             // a number written through sp or the fiber's stack at a place the instruction names

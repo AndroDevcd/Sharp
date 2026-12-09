@@ -28,6 +28,7 @@
 // See interrupt_internal.h for what a handler is.
 //
 #include "interrupt_internal.h"
+#include "text_support.h"
 #include <cstring>
 
 /** the characters of a text and how many there are (a null text: none); refuses what is not an array of bytes */
@@ -45,10 +46,17 @@ static const char* characters_of(sharp_object *text, size_t &count) {
 //
 void op_text_same(Int interrupt) {
     auto task = thread_self->task;
+    sharp_object *right = pop_stack_object.o;
+    sharp_object *left = pop_stack_object.o;
+    registers[ECX].i = text_same_of(left, right) ? 1 : 0;
+}
+
+/** do two texts hold the same characters? (STREQ, when the header does not say; null is a text of no characters) */
+bool text_same_of(sharp_object *left_text, sharp_object *right_text) {
     size_t right_count, left_count;
-    const char *right = characters_of(pop_stack_object.o, right_count);
-    const char *left = characters_of(pop_stack_object.o, left_count);
-    registers[ECX].i = left_count == right_count && (left_count == 0 || memcmp(left, right, left_count) == 0) ? 1 : 0;
+    const char *right = characters_of(right_text, right_count);
+    const char *left = characters_of(left_text, left_count);
+    return left_count == right_count && (left_count == 0 || memcmp(left, right, left_count) == 0);
 }
 
 //
@@ -106,15 +114,18 @@ void op_text_find_text(Int interrupt) {
 //
 void op_text_hash(Int interrupt) {
     auto task = thread_self->task;
-    size_t count;
     sharp_object *of = pop_stack_object.o;
+    registers[EBX].i = text_hash_of(of);
+}
+
+/** the number string.hash() gives for a text (STRHASH, when the header does not hold it yet) */
+int64_t text_hash_of(sharp_object *of) {
+    size_t count;
     // a string never changes: its hash is worked out once and kept in its header. (The hash is
     // -1000000008 .. 1000000008 - the sum below is cut to 32 bits, and may be negative - so its
     // 32 bits are kept, and read back as the signed number they were.)
-    if(of != nullptr && of->is_string() && of->kept_hash() != 0) {
-        registers[EBX].i = (int32_t) of->kept_hash();
-        return;
-    }
+    if(of != nullptr && of->is_string() && of->kept_hash() != 0)
+        return (int32_t) of->kept_hash();
     const char *text = characters_of(of, count);
 
     int64_t hash = 0, power = 1;
@@ -125,8 +136,8 @@ void op_text_hash(Int interrupt) {
         hash = sum % 1000000009;
         power = (power * 31) % 1000000009;
     }
-    registers[EBX].i = hash;
     if(of != nullptr && of->is_string()) of->keep_hash((uint32_t)(int32_t) hash);
+    return hash;
 }
 
 //
