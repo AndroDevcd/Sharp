@@ -166,8 +166,12 @@ def pack_snapshot():
              "The pin was not moved.")
     target.parent.mkdir(parents=True, exist_ok=True)
     _zip(folder.parent, folder.name, target)
+    # ... and the one copy the repository keeps: the latest, replaced (git LFS: chain.LATEST_SNAPSHOT)
+    chain.LATEST_SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(target, chain.LATEST_SNAPSHOT)
     chain.write_pin("snapshot", version)
     say("snapshot: %s   (%d KB; language %s, VM %s)" % (target, target.stat().st_size // 1024, version, places.vm_version()))
+    say("... and %s, which you commit with the pin (git LFS)" % chain.LATEST_SNAPSHOT)
 
 
 # ---------------------------------------------------------------------------------------------

@@ -27,6 +27,20 @@ python build-scripts\build.py snapshot 0.7.1       # -> snapshots/sharp-snapshot
 python3 build-scripts/build.py toolchains          # every release and snapshot unpacked into build/toolchains/
 ```
 
-The zips are not in the repository (like `releases/`, this folder is ignored but for this file).
-Snapshots are not published anywhere. Keep a backup of the one the pin names: until the next
-release, a machine can only rebuild the compiler from that zip.
+**The latest one is in the repository**, as `snapshots/latest/sharp-snapshot.zip`, kept with
+**git LFS**. Every snapshot replaces that one file and is committed with the pin that names it, so
+every commit carries the snapshot it is built from: check out any commit, and the chain finds its
+compiler there (`build-scripts/steps/chain.py`, `fetch_pin`: the zip is taken when its sha256 is
+the pin's). LFS keeps every version on GitHub's LFS storage, and a clone or checkout downloads only
+the version of the commit it is at - the repository itself holds a small pointer per version.
+
+Getting it on a new machine: install git LFS once (`git lfs install`; git-lfs.com), then clone as
+usual. A clone made without LFS has only the pointer (a few lines of text): `git lfs pull` fetches
+the zip. GitHub's free LFS allowance is 1 GB of storage and 1 GB of downloads a month; each
+snapshot is about 7 MB.
+
+The numbered zips (`sharp-snapshot-<version>.zip`) are not in the repository: they are this
+machine's own, unpacked by `build.py toolchains`. Those made before 2026-12-09 exist only here.
+
+**Commit the snapshot from Windows.** git LFS has to be installed where `git add` runs; the WSL
+side of this machine has none, and would commit the zip as an ordinary file.

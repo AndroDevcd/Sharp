@@ -576,6 +576,10 @@ not know the language: what can be done now, or what behaves differently.
           what the call gives, like `names.filter({ ... }).` did. The whole call no longer has to be
           put in parentheses first.
     # Tools
+        * The latest snapshot is in the repository (snapshots/latest/sharp-snapshot.zip, kept
+          with git LFS): every snapshot replaces it and is committed with its pin, so any commit
+          can rebuild its own compiler - the chain takes the zip from there when the numbered one
+          is not on the machine.
         * `benchmark/node`: Sharp measured at what Node does best - pipelined requests, 10,000
           quiet connections, a browser's headers, every processor, and JSON, regular expressions,
           text, timers, maps, SHA-256 and gzip (`bash benchmark/node/run.sh`).

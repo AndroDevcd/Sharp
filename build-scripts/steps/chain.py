@@ -53,6 +53,12 @@ class Pin:
         self.name = "%s %s" % (kind, version)
 
 
+# THE LATEST SNAPSHOT, in the repository: one file, replaced by every snapshot, kept with git LFS
+# (.gitattributes). Every commit carries the snapshot its pin names - a checkout of any commit can
+# rebuild its own compiler - and a clone downloads only the one of the commit it checks out.
+LATEST_SNAPSHOT = places.SNAPSHOTS / "latest" / "sharp-snapshot.zip"
+
+
 def zip_of(kind, version):
     """Where the zip of a release or a snapshot belongs in the repository's folder."""
     if kind == "release":
@@ -126,11 +132,21 @@ def _download(url, target):
 def fetch_pin(pin):
     """
     Gets the pin's zip when it is not on this machine. A release is downloaded from the project's
-    GitHub Releases page (the tag v<version>). A snapshot is published nowhere: it is kept, and
-    backed up, by whoever made it - so it can only be copied in by hand.
+    GitHub Releases page (the tag v<version>). A snapshot comes out of the repository itself:
+    snapshots/latest/sharp-snapshot.zip of this commit (git LFS), when it is the one the pin names.
     """
     if pin.kind == "snapshot":
-        say("%s is not on this machine, and snapshots are not published: copy it from its backup into %s/"
+        latest = LATEST_SNAPSHOT
+        if latest.exists() and latest.stat().st_size < 1024:
+            # (a file of a few lines: LFS has not put the zip there, only what points to it)
+            say("%s is only git LFS's pointer: get the zip with  git lfs pull  (install git LFS first: git-lfs.com)" % latest)
+            return False
+        if latest.exists() and sha256_of(latest) == pin.sha256:
+            pin.zip.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(latest, pin.zip)
+            say("%s taken from %s (the snapshot this commit carries)" % (pin.zip.name, latest))
+            return True
+        say("%s is not on this machine, and snapshots/latest/ of this commit holds another one: copy it from a backup into %s/"
             % (pin.zip.name, pin.zip.parent))
         return False
     url = "%s/download/v%s/%s" % (PROJECT_RELEASES, pin.version, pin.zip.name)
