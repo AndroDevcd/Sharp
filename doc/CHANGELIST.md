@@ -132,6 +132,10 @@ not know the language: what can be done now, or what behaves differently.
           warning is not given inside it. `@keep`: the class, field or function stays in the
           program although nothing uses it.
     # Compiler
+        * Generators: an enum value written in an annotation (`on_conflict: conflict.replace`) reaches the generators'
+          program with its module (the mirror is a program of its own); an error or a warning a generator says about a
+          class an annotation names (`@keystone(entities: { user })`) is reported at that class, not at the first
+          class the generator was written for.
         * `-profile` together with `-c` (which writes no program) is refused, as `-run` with `-c` is.
         * `sharpc -profile` builds a program that times itself at full speed: every function of
           the program and the library (`-profile all` says the same), or with `-profile marked`
@@ -265,17 +269,32 @@ not know the language: what can be done now, or what behaves differently.
           everywhere; the others can differ in the last digit of sixteen from what another
           system would work out when the program runs there.
     # Standard library
-        * `std.keystone` - a Room-style database layer, built in phases (design: doc/ideas/keystone.md). First the
-          core: `table_shape` / `column_shape` / `index_shape` / `foreign_key_shape` / `schema_shape` describe a
-          database (Room's CREATE TABLE text, an identity hash that does not depend on how the SQL is written, the
-          schema as JSON); `keystone_opening` makes, opens and migrates a database - `@migrate` steps by the shortest
-          chain, then `auto_migrate` for new tables / nullable or defaulted columns / renames / relaxed columns /
-          indices (removed columns and tables are kept, `drop_removed` removes them; what would lose data is an
-          error that says what to write) - and compares the file with the shapes afterwards; `keystone_engine`
-          (replaceable, like `http_engine`) and `mock_keystone_engine` (databases in memory, for tests).
+        * `std.keystone` - **Keystone**, a Room-style database layer on SQLite (manual: doc/KEYSTONE.md; design and Room's
+          source notes: doc/ideas/keystone.md, keystone_room_source_notes.md). Plain classes and annotations - `@entity`,
+          `@primary_key`, `@column`, `@index` (composite by `group`), `@foreign_key`, `@embedded`, `@ignore`; `@dao` with
+          `@insert` / `@update` / `@delete` / `@upsert` / `@query` / `@raw_query`; `@keystone(version, entities, daos, ...)`
+          on the database class - and the compiler writes the SQL plumbing and **checks every query against the tables
+          while the program is compiled** (an in-memory SQLite is made from the entities and each query prepared there:
+          a missing column or table, parameters that do not meet the `:names`, a result that does not fit, a flow over
+          no table ... are errors of the build, in SQLite's words). Results are values, entities, classes of some of the
+          columns (`@dao(results: ...)`), lists, `?`; relations (`@relation`, `@relation_via`: one to many, one to one,
+          many to many, loaded in one more query for all the parents); converters for types no column holds
+          (`@converter`); dates and times of std.time; `flow<t>` observable queries (`watch { }` runs at once and after
+          every committed write to a table the query reads - tables found from SQLite's plan, a transaction delivers
+          once, a rollback not at all). Migrations: `@migrate(from, to)` steps by the shortest chain, `auto_migrate`
+          for what loses nothing (new tables, nullable or defaulted columns, renames, relaxed columns, indices; removed
+          columns are kept, `drop_removed` removes them; a risky change is an error that says what to write),
+          `destructive` for a new start, the schema compared with the entities afterwards, an identity hash that does
+          not depend on how the SQL is written, the schema exported as JSON per version, WAL for files.
+        * `test_keystone()` (std.testing): the program's own `app_data.open("app.db")` gets a database in memory
+          (`keystone_engine` is replaceable, like `http_engine`); `store.database<t>(path)`, `store.queries(path)` (every
+          statement with its values), `fail_writes` / `busy` / `corrupt` / `heal`, `start_at(path, version)` for an older
+          file for the program's own `open` to migrate.
         * `std.data` sqlite: whole numbers are exact to the last digit (`with(_int64)`, `row.whole(...)`; the
           decimal in between lost digits above 2^53), `columns()` and `parameter_names()` of a statement say what a
           text asks without running it.
+        * `std.data` sqlite: an empty text was bound as NULL (a zero-length array reaches C as a null pointer): fixed;
+          `row.bytes_at`, `with_value`, and for tests `record_queries` / `fail_with`.
         * `@data` (import std.data_class): a Kotlin-style data class. In front of a class it writes
           `==` / `!=` by the fields (not by the object), `to_string()` - `point(x=1, y=2)`, an
           object that is not `@data` shown as `point@1b6d3586` - a `hash_code()` that equal

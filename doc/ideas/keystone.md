@@ -1,6 +1,25 @@
-# Keystone: a Room-style SQLite API (design, not built)
+# Keystone: a Room-style SQLite API (the design it was built from)
 
-Written 2026-12-09. Nothing here exists yet; this is the plan the work follows.
+Written 2026-12-09. **BUILT the same day: the manual is `doc/KEYSTONE.md`.** This file is the plan the work followed;
+where the two differ, the manual is right. What changed on the way, and why:
+
+* `@dao` and `@keystone` classes are plain classes (Sharp has no `abstract` keyword); a database extends
+  `keystone_database`, a DAO may extend `keystone_dao` (for `database().transaction { }`).
+* `@transaction` on a function with a body is not possible (only bodiless functions can be overridden); it goes with a `@query`.
+* Foreign key actions and conflicts are enums: `foreign_action.cascade`, `conflict.replace`. A composite key is
+  `@primary_key(place: 1)`, `@primary_key(place: 2)`.
+* A class that rows are made into but that is not an entity is named in `@dao(results: { ... })`; `@embedded` repeats the
+  field's class (`@embedded(of: address)`); both because a generator sees only the classes an annotation names.
+* A `flow` is a callback (`watch { }`), delivered synchronously after the commit - so tests need no sleeping.
+* Tables a query reads and writes come from SQLite's plan (EXPLAIN); Room uses a grammar. Writes by other connections
+  are not seen.
+* The identity hash is a hash of a canonical description (Room's recipe), not of the CREATE text.
+* Schema changed but version not: a warning at compile time, an error at open time (a compile error would fire on
+  every edit during development).
+* Removed columns are kept only when they cannot hurt (nullable or defaulted); migration path is the shortest chain.
+* `test_keystone()` also gives `start_at(path, version)`; `verify_migrations` (replay every exported schema) is not built.
+* Not built: `@transaction` wrappers, views, FTS, `@raw_query` as a `flow`, async variants, partial entities for
+  insert / update (`entity = ...`), `@embedded` primary keys.
 
 **Keystone** is the standard library module `std.keystone`. You describe your data with plain classes and
 annotations - entities, DAOs, a database - and the compiler writes the SQL plumbing and **checks every
