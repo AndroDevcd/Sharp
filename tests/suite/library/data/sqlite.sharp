@@ -255,6 +255,14 @@ tests "suite.library.data.sqlite" {
         expect(db.sql("select id from users where name = 'low'").first_row()!!.text_at(0)).should_be("-9007199254740993");
     }
 
+    test "an empty text is an empty text, not NULL" {
+        db.sql("insert into users (id, name, email) values (1, ?, ?)").with("").with("").run();
+        row := db.sql("select name, email from users where id = 1").first_row()!!;
+        expect(!row.is_null("name"));
+        expect(!row.is_null("email"));
+        expect(row.text("name")).should_be("");
+    }
+
     test "columns and parameter_names say what a text asks, without running it" {
         asked := db.sql("select name, age as years from users where id = :id and age > :least and name = ?");
         columns : string[] = asked.columns();

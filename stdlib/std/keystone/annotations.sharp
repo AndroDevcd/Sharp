@@ -1,0 +1,132 @@
+mod std.keystone;
+
+import ( std.reflect )
+
+/**
+ * THE ANNOTATIONS OF KEYSTONE. Plain classes and annotations describe the data; the compiler writes the
+ * rest and checks every query against the tables while the program is compiled (keystone_generator.sharp).
+ *
+ *      @entity
+ *      class user {
+ *          @primary_key(auto: true) id : _int64 = 0;
+ *          name : string = "";
+ *          @index(unique: true) email : string? = null;
+ *      }
+ *
+ *      @dao
+ *      class user_dao {
+ *          @insert def add(person: user) : _int64;
+ *          @query("select * from user where name like :pattern") def named(pattern: string) : list<user>;
+ *      }
+ *
+ *      @keystone(version: 1, entities: { user }, daos: { user_dao })
+ *      class app_data base keystone_database {
+ *          def users() : user_dao;
+ *      }
+ *
+ *      data := app_data.open("app.db");
+ *
+ * Android's Room is the model (entities, DAOs, queries checked while compiling, a database class,
+ * migrations); what it calls @Database is `@keystone` here - the stone that holds the arch together.
+ */
+
+/** what a foreign key does to this row when the row it points at is deleted or changed */
+enum foreign_action { no_action, restrict, set_null, set_default, cascade }
+
+/** what an insert does when the row is already there (its key, or a unique index, is taken) */
+enum conflict { abort, replace, ignore, fail, rollback }
+
+/**
+ * A CLASS THAT IS A TABLE. The table is named after the class (`table:` to say otherwise); each field is a
+ * column. A class that is an entity is made with `new` and has its fields set, so it needs a constructor that
+ * takes no arguments (or none at all) - and every field that is stored is public.
+ */
+annotation entity(table: string = "", renamed_from: string = "") on class
+
+/**
+ * This field is (part of) the primary key. `auto: true` lets SQLite choose the number (a single `_int64` key
+ * only; a key of 0 is "not given yet"). A key of several fields: each says its place, 1, 2 ...
+ */
+annotation primary_key(auto: bool = false, place: _int64 = 1) on field
+
+/**
+ * The column of this field when it is not the field's name (`name:`), what SQLite says when the column is
+ * left out of an insert (`default_value: "0"`, `"'none'"`, `"CURRENT_TIMESTAMP"`: SQL as it is written), the
+ * collation (`"NOCASE"`), and the column's old name when it was renamed (an automatic migration renames it).
+ */
+annotation column(name: string = "", default_value: string = "", collate: string = "", renamed_from: string = "") on field
+
+/**
+ * An index on this column. Fields that share a `group` make ONE index over all of them together (in the
+ * order they are written); a field alone makes its own. `name:` replaces the name `index_<table>_<columns>`.
+ */
+annotation index(unique: bool = false, group: string = "", name: string = "") on field
+
+/**
+ * This column refers to a column of another entity: `parent:` is that entity, `column:` its column (its
+ * primary key when it is left out). Fields that share a `group` make one key of several columns, in the order
+ * the parent's key has them.
+ */
+annotation foreign_key(parent: class_info, column: string = "", group: string = "", on_delete: foreign_action = foreign_action.no_action, on_update: foreign_action = foreign_action.no_action) on field
+
+/** this field is not stored */
+annotation ignore on field
+
+/**
+ * The fields of the class this field holds are columns of this table too: `@embedded address : address`. With
+ * `prefix`, their names start with it (two embedded fields of one class need that).
+ */
+annotation embedded(prefix: string = "") on field
+
+/**
+ * A CLASS THAT ANSWERS FOR A TABLE OR SEVERAL: abstract functions with `@insert`, `@update`, `@delete`, `@upsert`,
+ * `@query`; the compiler writes them. `results:` names the classes besides the entities that a query's rows are
+ * made into (a class with some of an entity's fields: a column fills the field of its name).
+ */
+annotation dao(results: class_info[] = { }) on class
+
+/** inserts the entity or the entities (a list) it is given; gives nothing, the row's id (`_int64`), or the ids (`list<_int64>`) */
+annotation insert(on_conflict: conflict = conflict.abort) on function
+
+/** updates the row of each entity it is given, by its primary key; gives nothing or how many rows changed */
+annotation update on function
+
+/** deletes the row of each entity it is given, by its primary key; gives nothing or how many rows were deleted */
+annotation delete on function
+
+/** inserts the entity, or updates the row that has its key */
+annotation upsert on function
+
+/**
+ * The SQL of the function. Its values are `:name` - each is a parameter of the function of that name (a
+ * list is expanded for `in (:ids)`). It is checked against the tables while the program is compiled: a column
+ * that is not there, a table that is not there, a parameter that is missing - an error, in SQLite's words.
+ */
+annotation query(sql: string) on function
+
+/** the function's body runs as one transaction; a `@query` without a body is run as one too */
+annotation transaction on function
+
+/** the function is given the SQL when it is called, as a `raw_query`; nothing about it is checked */
+annotation raw_query on function
+
+/** do not check this query against the tables (a table made by hand, SQL the check cannot run) */
+annotation skip_query_check on function
+
+/**
+ * THE DATABASE. On an class that extends keystone_database and has an abstract function for each
+ * DAO it gives out:
+ *
+ *      version         1, 2 ... what the tables look like; raised whenever the entities change
+ *      entities        the classes that are tables
+ *      daos            the classes that answer for them
+ *      auto_migrate    migrate by itself what loses nothing, where no @migrate step covers it
+ *      drop_removed    ... and remove the columns and tables the entities no longer have (they are kept otherwise)
+ *      destructive     when there is no way to migrate: start again from empty tables (the data is lost)
+ *      wal             write-ahead mode for files (on)
+ *      schema_dir      the schema is written there as JSON for each version, to be kept with the program ("" none)
+ */
+annotation keystone(version: _int64, entities: class_info[], daos: class_info[], auto_migrate: bool = false, drop_removed: bool = false, destructive: bool = false, wal: bool = true, schema_dir: string = "schemas") on class
+
+/** a step of a migration: a STATIC function of the database class, given the `migration` to change the file with */
+annotation migrate(from: _int64, to: _int64) on function

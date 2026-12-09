@@ -1,0 +1,488 @@
+mod std.keystone;
+
+import ( std, std.io, std.generate )
+
+/**
+ * THE CODE OF A DAO: a class below it that gives every function with `@insert`, `@update`, `@delete`,
+ * `@upsert`, `@query` its body. The SQL is known when the program is compiled, so it is written as text;
+ * the values go in with `?` (never into the text), and a list for `in (:ids)` makes as many `?` as it holds
+ * when the function is called.
+ */
+class dao_writer {
+    static def impl_name(model: dao_model) : string {
+        return model.dao.name + "_impl";
+    }
+
+    static def code(target: declared, model: dao_model, rows: list<entity_model>, schema: schema_shape) : string {
+        functions := new list<string>();
+        mapping : string = mapping_writer.name_of(target);
+        foreach(item in model.functions) {
+            if(item.kind == "insert") { functions.add(insert_function(item, rows, mapping)); }
+            else if(item.kind == "update") { functions.add(update_function(item, rows, mapping)); }
+            else if(item.kind == "delete") { functions.add(delete_function(item, rows, mapping)); }
+            else if(item.kind == "upsert") { functions.add(upsert_function(item, rows, mapping)); }
+            else if(item.kind == "query") { functions.add(query_function(item, rows, mapping)); }
+        }
+        attach : string = "";
+        if(model.dao.base_class == "std.keystone#keystone_dao") { attach = "attach_database(database);"; }
+        return `
+            /** written by std.keystone#keystone_generator for \`@dao ${model.dao.name}\` */
+            class ${impl_name(model)} base ${model.dao.full_name} {
+                private sharp_ks_db : std.keystone#keystone_database;
+
+                ${impl_name(model)}(database: std.keystone#keystone_database) {
+                    sharp_ks_db = database;
+                    $attach
+                }
+
+                ${generated_code.lines(functions)}
+            }
+        `;
+    }
+
+    // ------------------------------------------------------------------------ signatures
+
+    /** `override def name(a: T, b: U) : R` */
+    private static def signature(item: dao_function) : string {
+        function := item.function;
+        parts := new list<string>();
+        foreach(parameter in function.parameters) { parts.add(parameter.name + ": " + parameter.type.source); }
+        text : string = "override def " + function.name + "(" + io_strings.join(parts, ", ") + ")";
+        if(function.result != null) { text = text + " : " + function.result!!.source; }
+        return text;
+    }
+
+    private static def names_of(columns: list<stored_column>) : string {
+        names := new list<string>();
+        foreach(one in columns) { names.add("`" + one.column_name + "`"); }
+        return io_strings.join(names, ", ");
+    }
+
+    private static def marks(count: _int64) : string {
+        found := new list<string>();
+        for(i : _int64 = 0; i < count; i++) { found.add("?"); }
+        return io_strings.join(found, ", ");
+    }
+
+    private static def row_number(entity: entity_model, rows: list<entity_model>) : _int64 {
+        return row_set.index_of(rows, entity.entity.full_name);
+    }
+
+    private static def tables_changed(item: dao_function) : string {
+        if(item.tables_written.size() == 0) { return ""; }
+        names := new list<string>();
+        foreach(one in item.tables_written) { names.add(generated_code.literal(one)); }
+        return "sharp_ks_db.tables_changed(new std#string[] { " + io_strings.join(names, ", ") + " });";
+    }
+
+    // ------------------------------------------------------------------------ insert, update, delete, upsert
+
+    private static def insert_function(item: dao_function, rows: list<entity_model>, mapping: string) : string {
+        model := item.entity!!;
+        number : _int64 = row_number(model, rows);
+        sql : string = "insert or " + io_strings.to_lower(item.conflict) + " into `" + model.table.name + "` (" + names_of(model.columns) + ") values (" + marks(model.columns.size()) + ")";
+        if(item.conflict == "ABORT") { sql = "insert into `" + model.table.name + "` (" + names_of(model.columns) + ") values (" + marks(model.columns.size()) + ")"; }
+        literal : string = generated_code.literal(sql);
+        given : string = item.function.parameters.at(0).name;
+        signature : string = signature(item);
+        changed : string = tables_changed(item);
+        if(!item.many) {
+            tail : string = "";
+            if(item.result_kind == "count") { tail = "return sharp_ks_c.last_id();"; }
+            return `
+                $signature {
+                    sharp_ks_c := sharp_ks_db.connection();
+                    sharp_ks_s := sharp_ks_c.sql($literal);
+                    $mapping.bind_all_$number(sharp_ks_s, $given);
+                    sharp_ks_s.run();
+                    $changed
+                    $tail
+                }
+            `;
+        }
+        collect : string = "";
+        tail : string = "";
+        if(item.result_kind == "count") {
+            collect = "sharp_ks_ids.add(sharp_ks_c.last_id());";
+            tail = "return sharp_ks_ids;";
+        }
+        return `
+            $signature {
+                sharp_ks_c := sharp_ks_db.connection();
+                sharp_ks_ids := new std#list<_int64>();
+                sharp_ks_db.transaction {
+                    foreach(sharp_ks_e in $given) {
+                        sharp_ks_s := sharp_ks_c.sql($literal);
+                        $mapping.bind_all_$number(sharp_ks_s, sharp_ks_e);
+                        sharp_ks_s.run();
+                        $collect
+                    }
+                };
+                $changed
+                $tail
+            }
+        `;
+    }
+
+    private static def where_key(model: entity_model) : string {
+        parts := new list<string>();
+        foreach(one in model.key) { parts.add("`" + one.column_name + "` = ?"); }
+        return io_strings.join(parts, " and ");
+    }
+
+    private static def update_function(item: dao_function, rows: list<entity_model>, mapping: string) : string {
+        model := item.entity!!;
+        number : _int64 = row_number(model, rows);
+        sets := new list<string>();
+        foreach(one in model.columns) {
+            is_key : bool = false;
+            foreach(key in model.key) { if(key.column_name == one.column_name) { is_key = true; } }
+            if(!is_key) { sets.add("`" + one.column_name + "` = ?"); }
+        }
+        literal : string = generated_code.literal("update `" + model.table.name + "` set " + io_strings.join(sets, ", ") + " where " + where_key(model));
+        given : string = item.function.parameters.at(0).name;
+        return counting_function(item, given, literal, `$mapping.bind_set_$number(sharp_ks_s, SHARP_E); $mapping.bind_key_$number(sharp_ks_s, SHARP_E);`);
+    }
+
+    private static def delete_function(item: dao_function, rows: list<entity_model>, mapping: string) : string {
+        model := item.entity!!;
+        number : _int64 = row_number(model, rows);
+        literal : string = generated_code.literal("delete from `" + model.table.name + "` where " + where_key(model));
+        given : string = item.function.parameters.at(0).name;
+        return counting_function(item, given, literal, `$mapping.bind_key_$number(sharp_ks_s, SHARP_E);`);
+    }
+
+    /** update and delete: for each entity one statement, the rows changed added up */
+    private static def counting_function(item: dao_function, given: string, literal: string, binding: string) : string {
+        signature : string = signature(item);
+        changed : string = tables_changed(item);
+        tail : string = "";
+        if(item.result_kind == "count") { tail = "return sharp_ks_total;"; }
+        if(!item.many) {
+            one_entity : string = io_strings.replace_text(binding, "SHARP_E", given);
+            return `
+                $signature {
+                    sharp_ks_c := sharp_ks_db.connection();
+                    sharp_ks_s := sharp_ks_c.sql($literal);
+                    $one_entity
+                    sharp_ks_total : _int64 = sharp_ks_s.run();
+                    $changed
+                    $tail
+                }
+            `;
+        }
+        each : string = io_strings.replace_text(binding, "SHARP_E", "sharp_ks_e");
+        return `
+            $signature {
+                sharp_ks_c := sharp_ks_db.connection();
+                sharp_ks_total : _int64 = 0;
+                sharp_ks_db.transaction {
+                    foreach(sharp_ks_e in $given) {
+                        sharp_ks_s := sharp_ks_c.sql($literal);
+                        $each
+                        sharp_ks_total = sharp_ks_total + sharp_ks_s.run();
+                    }
+                };
+                $changed
+                $tail
+            }
+        `;
+    }
+
+    /**
+     * Insert, or update when the row is there: the update first (its key), and when it changed nothing, the insert.
+     * What comes back is the id of the row that was inserted, and -1 for a row that was updated.
+     */
+    private static def upsert_function(item: dao_function, rows: list<entity_model>, mapping: string) : string {
+        model := item.entity!!;
+        number : _int64 = row_number(model, rows);
+        non_key := new list<stored_column>();
+        sets := new list<string>();
+        foreach(one in model.columns) {
+            is_key : bool = false;
+            foreach(key in model.key) { if(key.column_name == one.column_name) { is_key = true; } }
+            if(!is_key) { sets.add("`" + one.column_name + "` = ?"); non_key.add(one); }
+        }
+        update_sql : string = "update `" + model.table.name + "` set " + io_strings.join(sets, ", ") + " where " + where_key(model);
+        if(sets.size() == 0) { update_sql = "select 0 where 0"; }
+        update_literal : string = generated_code.literal(update_sql);
+        insert_literal : string = generated_code.literal("insert into `" + model.table.name + "` (" + names_of(model.columns) + ") values (" + marks(model.columns.size()) + ")");
+        given : string = item.function.parameters.at(0).name;
+        signature : string = signature(item);
+        changed : string = tables_changed(item);
+        auto : bool = model.auto_key;
+        // the body for one entity: leaves the id in sharp_ks_id
+        body : string = `
+            sharp_ks_id : _int64 = 0 - 1;
+            sharp_ks_done : bool = false;
+            ${upsert_guard(model, number, mapping, update_literal, sets.size() > 0)}
+            if(!sharp_ks_done) {
+                sharp_ks_i := sharp_ks_c.sql($insert_literal);
+                $mapping.bind_all_$number(sharp_ks_i, SHARP_E);
+                sharp_ks_i.run();
+                sharp_ks_id = sharp_ks_c.last_id();
+            }
+        `;
+        if(!item.many) {
+            one_entity : string = io_strings.replace_text(body, "SHARP_E", given);
+            tail : string = "";
+            if(item.result_kind == "count") { tail = "return sharp_ks_id;"; }
+            return `
+                $signature {
+                    sharp_ks_c := sharp_ks_db.connection();
+                    $one_entity
+                    $changed
+                    $tail
+                }
+            `;
+        }
+        each : string = io_strings.replace_text(body, "SHARP_E", "sharp_ks_e");
+        collect : string = "";
+        tail : string = "";
+        if(item.result_kind == "count") { collect = "sharp_ks_ids.add(sharp_ks_id);"; tail = "return sharp_ks_ids;"; }
+        return `
+            $signature {
+                sharp_ks_c := sharp_ks_db.connection();
+                sharp_ks_ids := new std#list<_int64>();
+                sharp_ks_db.transaction {
+                    foreach(sharp_ks_e in $given) {
+                        $each
+                        $collect
+                    }
+                };
+                $changed
+                $tail
+            }
+        `;
+    }
+
+    /** the update that comes first: not for an automatic key that is 0 (that row is new), and not when every column is in the key (the insert says it all) */
+    private static def upsert_guard(model: entity_model, number: _int64, mapping: string, update_literal: string, has_sets: bool) : string {
+        if(!has_sets) {
+            return `
+                sharp_ks_check := sharp_ks_c.sql(${generated_code.literal("select count(*) from `" + model.table.name + "` where " + where_key(model))});
+                $mapping.bind_key_$number(sharp_ks_check, SHARP_E);
+                if(sharp_ks_check.number() > 0) { sharp_ks_done = true; }
+            `;
+        }
+        guard : string = "true";
+        if(model.auto_key) { guard = "SHARP_E." + model.key.at(0).field_name + " != 0"; }
+        return `
+            if($guard) {
+                sharp_ks_u := sharp_ks_c.sql($update_literal);
+                $mapping.bind_set_$number(sharp_ks_u, SHARP_E);
+                $mapping.bind_key_$number(sharp_ks_u, SHARP_E);
+                if(sharp_ks_u.run() > 0) { sharp_ks_done = true; }
+            }
+        `;
+    }
+
+    // ------------------------------------------------------------------------ query
+
+    private static def query_function(item: dao_function, rows: list<entity_model>, mapping: string) : string {
+        function := item.function;
+        parsed := item.query!!;
+        signature : string = signature(item);
+        // the SQL: a text, or - with a list in it - pieces joined with as many marks as the list holds
+        lists : bool = false;
+        foreach(parameter in function.parameters) { if(dao_reader.is_list(parameter.type)) { lists = true; } }
+        sql_text : string = "";
+        if(!lists) {
+            sql_text = generated_code.literal(parsed.with_marks());
+        } else {
+            built := new list<string>();
+            for(i : _int64 = 0; i < parsed.pieces.size(); i++) {
+                built.add(generated_code.literal(parsed.pieces.at(i)));
+                if(i < parsed.names.size()) {
+                    name : string = parsed.names.at(i);
+                    if(is_list_parameter(function, name)) { built.add("std.keystone#keystone_text.marks(" + name + ".size())"); }
+                    else { built.add("\"?\""); }
+                }
+            }
+            sql_text = io_strings.join(built, " + ");
+        }
+        // the values, in the order the names stand
+        binds := new list<string>();
+        foreach(name in parsed.names) {
+            parameter : declared_parameter? = null;
+            foreach(one in function.parameters) { if(one.name == name) { parameter = one; } }
+            binds.add(bind_value(parameter!!));
+        }
+        notified : string = tables_changed(item);
+        wrap_start : string = "";
+        body : string = "";
+        read : string = "";
+        if(item.result_kind == "none") {
+            body = `sharp_ks_s.run();`;
+        } else if(item.result_kind == "count") {
+            if(parsed.kind == "insert") { body = `sharp_ks_s.run(); sharp_ks_result : _int64 = sharp_ks_c.last_id();`; }
+            else { body = `sharp_ks_result : _int64 = sharp_ks_s.run();`; }
+        } else if(item.result_kind == "scalar") {
+            body = scalar_one(item);
+        } else if(item.result_kind == "scalars") {
+            body = scalar_many(item);
+        } else if(item.result_kind == "row") {
+            body = row_one(item, rows, mapping);
+        } else {
+            body = row_many(item, rows, mapping);
+        }
+        returning : string = "";
+        if(item.result_kind == "count") { returning = "return sharp_ks_result;"; }
+        else if(item.result_kind != "none") { returning = "return sharp_ks_result;"; }
+        inside : string = `
+            sharp_ks_c := sharp_ks_db.connection();
+            sharp_ks_s := sharp_ks_c.sql($sql_text);
+            ${generated_code.lines(binds)}
+            $body
+            $notified
+        `;
+        if(item.in_transaction) {
+            // the whole function as one transaction: the work is a function of its own, called inside the block
+            plain : string = "sharp_ks_plain_" + function.name;
+            parts := new list<string>();
+            foreach(parameter in function.parameters) { parts.add(parameter.name + ": " + parameter.type.source); }
+            names := new list<string>();
+            foreach(parameter in function.parameters) { names.add(parameter.name); }
+            result : string = "";
+            if(function.result != null) { result = " : " + function.result!!.source; }
+            call : string = plain + "(" + io_strings.join(names, ", ") + ")";
+            carried : string = `sharp_ks_db.transaction { $call; };`;
+            if(function.result != null) {
+                carried = `
+                    sharp_ks_given : ${function.result!!.source}? = null;
+                    sharp_ks_db.transaction { sharp_ks_given = $call; };
+                    return sharp_ks_given!!;
+                `;
+                if(function.result!!.is_nullable) {
+                    carried = `
+                        sharp_ks_given : ${function.result!!.source} = null;
+                        sharp_ks_db.transaction { sharp_ks_given = $call; };
+                        return sharp_ks_given;
+                    `;
+                }
+            }
+            return `
+                private def $plain(${io_strings.join(parts, ", ")})$result {
+                    $inside
+                    $returning
+                }
+
+                $signature {
+                    $carried
+                }
+            `;
+        }
+        return `
+            $signature {
+                $inside
+                $returning
+            }
+        `;
+    }
+
+    private static def is_list_parameter(function: declared_function, name: string) : bool {
+        foreach(parameter in function.parameters) {
+            if(parameter.name == name) { return dao_reader.is_list(parameter.type); }
+        }
+        return false;
+    }
+
+    /** the statement given the value of a parameter (a list: each of its values) */
+    private static def bind_value(parameter: declared_parameter) : string {
+        type : declared_type = parameter.type;
+        if(dao_reader.is_list(type)) {
+            inner : declared_type = type.arguments.at(0);
+            return `foreach(sharp_ks_v in ${parameter.name}) { ${bind_scalar(inner, "sharp_ks_v")} }`;
+        }
+        return bind_scalar(type, parameter.name);
+    }
+
+    private static def bind_scalar(type: declared_type, access: string) : string {
+        kind : string = column_kinds.of(type);
+        held : string = access;
+        if(type.is_nullable) { held = access + "!!"; }
+        value : string = "";
+        if(kind == "int") { value = `sharp_ks_s.with($held as _int64);`; }
+        else if(kind == "real" || kind == "text" || kind == "bool") { value = `sharp_ks_s.with($held);`; }
+        else if(kind == "bytes") { value = `sharp_ks_s.with_bytes($held);`; }
+        else { value = `sharp_ks_s.with($held.to_string()!!);`; }
+        if(type.is_nullable) { return `if($access == null) { sharp_ks_s.with_null(); } else { $value }`; }
+        return value;
+    }
+
+    // ------------------------------------------------------------------------ results
+
+    /** how a value is read from the first column of a row: `row.whole_at(0) as _int64` ... */
+    private static def read_cell(type: declared_type) : string {
+        kind : string = column_kinds.of(type);
+        plain : string = column_kinds.without_mark(type.source);
+        if(kind == "int") { return `sharp_ks_row.whole_at(0) as $plain`; }
+        if(kind == "real") { return `sharp_ks_row.number_at(0)`; }
+        if(kind == "text") { return `sharp_ks_row.text_at(0)`; }
+        if(kind == "bool") { return `sharp_ks_row.number_at(0) != 0`; }
+        if(kind == "bytes") { return `(sharp_ks_row.bytes_at(0) ?: new _int8[0])`; }
+        if(kind == "time") { return `${type.class_name}.parse(sharp_ks_row.text_at(0))`; }
+        return `${type.class_name}.from_name(sharp_ks_row.text_at(0))!!`;
+    }
+
+    private static def scalar_one(item: dao_function) : string {
+        type : declared_type = item.scalar!!;
+        value : string = read_cell(type);
+        shown : string = type.source;
+        empty : string = `sharp_ks_result = null;`;
+        if(!type.is_nullable) { empty = `throw new std.keystone#keystone_exception(${generated_code.literal("The query result was empty, but expected a single row to return of type " + entity_reader.shown_type(type) + " in " + item.function.name)});`; }
+        return `
+            sharp_ks_row : std.data#sql_row? = sharp_ks_s.first_row();
+            sharp_ks_result : $shown;
+            if(sharp_ks_row == null) { $empty }
+            else if(sharp_ks_row!!.is_null_at(0)) { ${null_cell(type, item)} }
+            else { sharp_ks_result = ${io_strings.replace_text(value, "sharp_ks_row", "sharp_ks_row!!")}; }
+        `;
+    }
+
+    /** what a NULL first column gives: nothing for `T?`, otherwise the mistake */
+    private static def null_cell(type: declared_type, item: dao_function) : string {
+        if(type.is_nullable) { return `sharp_ks_result = null;`; }
+        return `throw new std.keystone#keystone_exception(${generated_code.literal("The query result of " + item.function.name + " has a NULL where the function gives " + entity_reader.shown_type(type))});`;
+    }
+
+    private static def scalar_many(item: dao_function) : string {
+        type : declared_type = item.scalar!!;
+        value : string = read_cell(type);
+        return `
+            sharp_ks_rows := sharp_ks_s.rows();
+            sharp_ks_result := new std#list<${type.source}>();
+            for(sharp_ks_at : _int64 = 0; sharp_ks_at < sharp_ks_rows.size(); sharp_ks_at++) {
+                sharp_ks_row := sharp_ks_rows.at(sharp_ks_at);
+                sharp_ks_result.add($value);
+            }
+        `;
+    }
+
+    private static def row_one(item: dao_function, rows: list<entity_model>, mapping: string) : string {
+        number : _int64 = row_number(item.row!!, rows);
+        shown : string = item.row!!.entity.full_name;
+        empty : string = `sharp_ks_result = null;`;
+        if(!item.optional) { empty = `throw new std.keystone#keystone_exception(${generated_code.literal("The query result was empty, but expected a single row to return of type " + item.row!!.entity.name + " in " + item.function.name)});`; }
+        decl : string = shown;
+        if(item.optional) { decl = shown + "?"; }
+        return `
+            sharp_ks_row : std.data#sql_row? = sharp_ks_s.first_row();
+            sharp_ks_result : $decl;
+            if(sharp_ks_row == null) { $empty }
+            else { sharp_ks_result = $mapping.read_$number(sharp_ks_row!!); }
+        `;
+    }
+
+    private static def row_many(item: dao_function, rows: list<entity_model>, mapping: string) : string {
+        number : _int64 = row_number(item.row!!, rows);
+        shown : string = item.row!!.entity.full_name;
+        return `
+            sharp_ks_rows := sharp_ks_s.rows();
+            sharp_ks_result := new std#list<$shown>();
+            for(sharp_ks_at : _int64 = 0; sharp_ks_at < sharp_ks_rows.size(); sharp_ks_at++) {
+                sharp_ks_result.add($mapping.read_$number(sharp_ks_rows.at(sharp_ks_at)));
+            }
+        `;
+    }
+}

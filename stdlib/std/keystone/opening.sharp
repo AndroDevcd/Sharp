@@ -264,3 +264,13 @@ class keystone_opening {
         keystone_diff.apply(db, plan.shape, plan.drop_removed);
     }
 }
+
+/** what the code written for a query calls while it runs */
+class keystone_text {
+    /** `?, ?, ?` for a list of three: the places of the values of `in (:ids)`; nothing for an empty list (`in ()` is valid SQL and matches no row) */
+    static def marks(count: _int64) : string {
+        found := new list<string>();
+        for(i : _int64 = 0; i < count; i++) { found.add("?"); }
+        return io_strings.join(found, ", ");
+    }
+}

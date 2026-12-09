@@ -1,0 +1,131 @@
+mod std.keystone;
+
+import ( std, std.io, std.generate )
+
+/**
+ * WHAT THE COMPILER KNOWS OF AN ENTITY while it writes the code for a database: the table made from the
+ * class, and for each column the field it is read into and written from. Used by keystone_generator.sharp;
+ * nothing here is part of a running program.
+ */
+
+/** how a column is read and written */
+class stored_column {
+    column_name : string = "";
+    field_name : string = "";
+    /** the type of the field */
+    type : declared_type;
+    /** int, real, text, bool, bytes, enum or time: what is read from and bound to the column */
+    kind : string = "";
+    nullable : bool = false;
+
+    stored_column(column_name: string, field_name: string, type: declared_type, kind: string) {
+        self->column_name = column_name;
+        self->field_name = field_name;
+        self->type = type;
+        self->kind = kind;
+        nullable = type.is_nullable;
+    }
+}
+
+/** the class a column kind comes from: what SQLite stores */
+class column_kinds {
+    static def without_mark(source: string) : string {
+        if(source.size() > 0 && source.at(source.size() - 1).value == '?') { return source.substring(0, source.size() - 1); }
+        return source;
+    }
+
+    static def is_plain_number(source: string) : bool {
+        return source == "decimal" || source == "_int8" || source == "_int16" || source == "_int32" || source == "_int64"
+            || source == "_uint8" || source == "_uint16" || source == "_uint32" || source == "_uint64";
+    }
+
+    static def is_number_class(name: string) : bool {
+        return name == "std#int" || name == "std#long" || name == "std#short" || name == "std#double" || name == "std#uint"
+            || name == "std#ulong" || name == "std#ushort" || name == "std#byte";
+    }
+
+    static def is_real(source: string) : bool {
+        return source == "decimal" || source == "std#double";
+    }
+
+    static def is_time(name: string) : bool {
+        return name == "std.time#date" || name == "std.time#date_time" || name == "std.time#instant";
+    }
+
+    /** the kind of column a field of this type is stored in; "" when no column can hold it */
+    static def of(type: declared_type) : string {
+        if(!type.is_known) { return ""; }
+        source : string = without_mark(type.source);
+        if(type.is_array) {
+            if(source == "_int8[]" || source == "_uint8[]") { return "bytes"; }
+            return "";
+        }
+        if(type.is_text) { return "text"; }
+        if(type.is_bool) { return "bool"; }
+        if(type.is_enum) { return "enum"; }
+        if(type.is_number || is_plain_number(source)) {
+            if(is_real(source)) { return "real"; }
+            return "int";
+        }
+        if(is_time(type.class_name)) { return "time"; }
+        return "";
+    }
+
+    /** what SQLite stores it as */
+    static def sql_type(kind: string) : string {
+        if(kind == "int" || kind == "bool") { return "INTEGER"; }
+        if(kind == "real") { return "REAL"; }
+        if(kind == "bytes") { return "BLOB"; }
+        return "TEXT";
+    }
+}
+
+/** one entity: its table, and its columns as the code reads and writes them */
+class entity_model {
+    entity : declared;
+    table : table_shape;
+    columns : list<stored_column> = new list<stored_column>();
+    /** the columns of the primary key, in order */
+    key : list<stored_column> = new list<stored_column>();
+    /** is the key a single number that SQLite chooses? */
+    auto_key : bool = false;
+    /** a class that rows are made into but is not a table (named in `@dao(results: ...)`) */
+    is_result : bool = false;
+    /** the entity's own foreign keys, to resolve once every entity is known: the field, the parent class, the parent column */
+    pending_keys : list<pending_key> = new list<pending_key>();
+
+    entity_model(entity: declared, table: table_shape) {
+        self->entity = entity;
+        self->table = table;
+    }
+
+    def column_for_field(field: string) : stored_column? {
+        foreach(one in columns) {
+            if(one.field_name == field) { return one; }
+        }
+        return null;
+    }
+
+    def column_named(name: string) : stored_column? {
+        foreach(one in columns) {
+            if(one.column_name == name) { return one; }
+        }
+        return null;
+    }
+}
+
+/** a foreign key waiting for its parent: the columns of this table (a group), and the parent's class */
+class pending_key {
+    group : string = "";
+    parent : declared;
+    on_delete : foreign_action = foreign_action.no_action;
+    on_update : foreign_action = foreign_action.no_action;
+    /** (column of this table, the named column of the parent or "" for its key) in the order written */
+    from : list<string> = new list<string>();
+    to : list<string> = new list<string>();
+
+    pending_key(group: string, parent: declared) {
+        self->group = group;
+        self->parent = parent;
+    }
+}

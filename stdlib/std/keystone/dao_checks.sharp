@@ -1,0 +1,143 @@
+mod std.keystone;
+
+import ( std, std.io, std.data, std.generate )
+
+/**
+ * THE CHECK OF EVERY QUERY AGAINST THE TABLES, while the program is compiled. The way Room does it: an
+ * in-memory SQLite database is made from the entities (their CREATE TABLE and CREATE INDEX), and each
+ * query is handed to SQLite to be prepared there. A column that is not there, a table that is not there,
+ * a syntax mistake come back in SQLite's own words, as an error of the build. What the query returns is
+ * compared with what the function gives. Which tables a query reads and writes is read from SQLite's own
+ * plan (EXPLAIN): that is what an observable query waits on.
+ *
+ * Without the SQLite library on the build machine nothing can be checked: one warning says so, and the
+ * queries are written as they are.
+ */
+class dao_checks {
+    /** the number of mistakes found (each reported) */
+    static def check(target: declared, schema: schema_shape, models: list<entity_model>, daos: list<dao_model>, code: generated_code) : _int64 {
+        problems : _int64 = 0;
+        checker : sqlite? = null;
+        try {
+            checker = sqlite.memory();
+            statements := schema.create_statements();
+            for(i : _int64 = 0; i < statements.size(); i++) { checker!!.run(statements.at(i)); }
+        } catch(unavailable: sql_exception) {
+            code.warning(target, "Keystone cannot create an SQLite connection to check the queries, so they are NOT checked: " + unavailable.get_message());
+            checker = null;
+        }
+        foreach(owner in daos) {
+            foreach(item in owner.functions) {
+                if(item.kind == "insert" || item.kind == "update" || item.kind == "delete" || item.kind == "upsert") {
+                    item.tables_written.add(item.entity!!.table.name);
+                    continue;
+                }
+                if(item.kind != "query" || item.skip_check || checker == null) { continue; }
+                problems = problems + check_query(owner, item, checker!!, code);
+            }
+        }
+        // a DAO is given out by one function of the database only
+        foreach(owner in daos) {
+            giving := new list<string>();
+            foreach(function in target.functions) {
+                if(!function.is_static && function.parameters.size() == 0 && function.result != null && function.result!!.class_name == owner.dao.full_name) { giving.add(function.name); }
+            }
+            if(giving.size() > 1) {
+                code.error(target, "the functions " + io_strings.join(giving, ", ") + " give the same DAO (`" + owner.dao.name + "`): a database gives out each DAO once, so remove all but one");
+                problems++;
+            }
+        }
+        if(checker != null) { checker!!.close(); }
+        return problems;
+    }
+
+    private static def check_query(owner: dao_model, item: dao_function, checker: sqlite, code: generated_code) : _int64 {
+        function := item.function;
+        parsed := item.query!!;
+        marks : string = parsed.with_marks();
+        columns : string[] = new string[0];
+        try {
+            columns = checker.sql(marks).columns();
+        } catch(wrong: sql_exception) {
+            code.error(owner.dao, "There is a problem with the query of `" + function.name + "`: " + first_line(wrong.get_message()) + "\n    in: " + parsed.sql);
+            return 1;
+        }
+        found_tables(checker, marks, item);
+        if(parsed.kind != "select") { return 0; }
+        names := new list<string>();
+        for(i : _int64 = 0; i < sizeof(columns); i++) { names.add(columns[i]); }
+        if(item.result_kind == "scalar" || item.result_kind == "scalars") {
+            if(names.size() != 1) {
+                code.error(owner.dao, "`" + function.name + "` gives " + (item.result_kind == "scalar" ? "one value" : "a list of values") + ", so its query returns one column: it returns "
+                                      + names.size() + " (" + io_strings.join(names, ", ") + ")");
+                return 1;
+            }
+            return 0;
+        }
+        // rows: each field of the class is filled by the column of its name
+        row := item.row!!;
+        used := new list<string>();
+        unused := new list<string>();
+        foreach(name in names) {
+            if(row.column_named(name) != null) { used.add(name); } else { unused.add(name); }
+        }
+        available := new list<string>();
+        foreach(one in row.columns) { available.add(one.column_name); }
+        if(used.size() == 0) {
+            code.error(owner.dao, "`" + function.name + "`: no column of the query is a field of `" + row.entity.name + "`, so nothing can be made of its rows. Columns returned by the query: "
+                                  + io_strings.join(names, ", ") + ". The columns of `" + row.entity.name + "`: " + io_strings.join(available, ", ") + "\n    in: " + parsed.sql);
+            return 1;
+        }
+        if(unused.size() > 0) {
+            code.warning(owner.dao, "`" + function.name + "`: the query returns some columns (" + io_strings.join(unused, ", ") + ") which are not used by `" + row.entity.name
+                                    + "`. Name only the columns it needs (`select id, name from ...`), or give the class fields for them. Columns returned by the query: " + io_strings.join(names, ", "));
+        }
+        for(i : _int64 = 0; i < names.size(); i++) {
+            for(k : _int64 = i + 1; k < names.size(); k++) {
+                if(names.at(i) == names.at(k) && row.column_named(names.at(i)) != null) {
+                    code.warning(owner.dao, "`" + function.name + "`: the column `" + names.at(i) + "` is in the query result twice (a join of two tables with a `" + names.at(i) + "` each?): "
+                                            + "which one fills `" + row.entity.name + "` is not defined. Give one of them another name with `as`.");
+                }
+            }
+        }
+        return 0;
+    }
+
+    /** the tables the query reads and the ones it writes, from SQLite's plan: the root pages it opens, turned into table names */
+    private static def found_tables(checker: sqlite, text: string, item: dao_function) {
+        try {
+            asked := checker.sql("explain " + text);
+            count : _int64 = sizeof(asked.parameter_names());
+            for(i : _int64 = 0; i < count; i++) { asked.with_null(); }
+            plan := asked.rows();
+            pages := checker.sql("select rootpage, tbl_name from sqlite_master where rootpage > 0").rows();
+            for(i : _int64 = 0; i < plan.size(); i++) {
+                opcode : string = plan.at(i).text("opcode");
+                reading : bool = opcode == "OpenRead";
+                writing : bool = opcode == "OpenWrite";
+                if(!reading && !writing) { continue; }
+                page : _int64 = plan.at(i).whole("p2");
+                for(k : _int64 = 0; k < pages.size(); k++) {
+                    if(pages.at(k).whole_at(0) != page) { continue; }
+                    table : string = pages.at(k).text_at(1);
+                    if(writing) { add_once(item.tables_written, table); }
+                    if(reading) { add_once(item.tables_read, table); }
+                }
+            }
+        } catch(unreadable: sql_exception) {
+            // (the plan could not be read: the query is written without knowing its tables)
+        }
+    }
+
+    private static def add_once(items: list<string>, name: string) {
+        foreach(one in items) { if(one == name) { return; } }
+        items.add(name);
+    }
+
+    private static def first_line(message: string?) : string {
+        shown : string = message ?: "";
+        end : _int64 = io_strings.index_of(shown, '\n');
+        if(end < 0) { return shown; }
+        return io_strings.slice(shown, 0, end);
+    }
+}

@@ -1,0 +1,145 @@
+mod std.keystone;
+
+import ( std, std.io, std.generate )
+
+/** every class rows are made into - the entities, then the result classes the DAOs name - each once */
+class row_set {
+    static def collect(models: list<entity_model>, daos: list<dao_model>) : list<entity_model> {
+        found := new list<entity_model>();
+        foreach(model in models) { found.add(model); }
+        foreach(owner in daos) {
+            foreach(model in owner.results) {
+                if(index_of(found, model.entity.full_name) < 0) { found.add(model); }
+            }
+        }
+        return found;
+    }
+
+    static def index_of(rows: list<entity_model>, full_name: string) : _int64 {
+        for(i : _int64 = 0; i < rows.size(); i++) {
+            if(rows.at(i).entity.full_name == full_name) { return i; }
+        }
+        return 0 - 1;
+    }
+}
+
+/**
+ * THE CODE THAT MOVES A ROW INTO AN OBJECT AND AN OBJECT INTO A STATEMENT, written once per class:
+ *
+ *      read_3(row)                 a new object of the class, each field set from the column of its name
+ *      bind_all_3(s, e)            the values of every column, in the order of the table (an automatic key of 0: NULL)
+ *      bind_set_3(s, e)            ... of the columns that are not in the key (for update)
+ *      bind_key_3(s, e)            ... of the key's columns (for update and delete)
+ *
+ * What a column holds is what the field's type says (column_kinds): a whole number as the exact number
+ * SQLite keeps, text as UTF-8, a bool as 0 or 1, an enum by the name of its value, a date or time as its text.
+ */
+class mapping_writer {
+    static def name_of(target: declared) : string {
+        return target.name + "_mapping";
+    }
+
+    static def code(target: declared, rows: list<entity_model>) : string {
+        functions := new list<string>();
+        for(i : _int64 = 0; i < rows.size(); i++) {
+            model := rows.at(i);
+            functions.add(read_function(model, i));
+            if(!model.is_result) {
+                functions.add(bind_function(model, i, "all", model.columns, true));
+                non_key := new list<stored_column>();
+                foreach(one in model.columns) {
+                    if(!is_key(model, one)) { non_key.add(one); }
+                }
+                functions.add(bind_function(model, i, "set", non_key, false));
+                functions.add(bind_function(model, i, "key", model.key, false));
+            }
+        }
+        return `
+            /** written by std.keystone#keystone_generator: how rows become objects and objects become values */
+            class ${name_of(target)} {
+                ${generated_code.lines(functions)}
+            }
+        `;
+    }
+
+    private static def is_key(model: entity_model, one: stored_column) : bool {
+        foreach(key in model.key) { if(key.column_name == one.column_name) { return true; } }
+        return false;
+    }
+
+    // ------------------------------------------------------------------------ rows into objects
+
+    private static def read_function(model: entity_model, number: _int64) : string {
+        lines := new list<string>();
+        foreach(one in model.columns) { lines.add(read_column(one)); }
+        full : string = model.entity.full_name;
+        return `
+            static def read_$number(row: std.data#sql_row) : $full {
+                sharp_ks_made := new $full();
+                ${generated_code.lines(lines)}
+                return sharp_ks_made;
+            }
+        `;
+    }
+
+    /** the lines that fill one field from its column, when the row has that column */
+    private static def read_column(one: stored_column) : string {
+        name : string = generated_code.literal(one.column_name);
+        into : string = "sharp_ks_made." + one.field_name;
+        plain : string = column_kinds.without_mark(one.type.source);
+        value : string = "";
+        if(one.kind == "int") { value = `row.whole($name) as $plain`; }
+        else if(one.kind == "real") { value = `row.number($name)`; }
+        else if(one.kind == "text") { value = `row.text($name)`; }
+        else if(one.kind == "bool") { value = `row.flag($name)`; }
+        else if(one.kind == "bytes") {
+            if(one.nullable) { value = `row.bytes($name)`; } else { value = `(row.bytes($name) ?: new _int8[0])`; }
+        }
+        else if(one.kind == "time") { value = `${one.type.class_name}.parse(row.text($name))`; }
+        if(one.kind == "enum") {
+            enum_name : string = one.type.class_name;
+            assign : string = `
+                sharp_ks_named := $enum_name.from_name(row.text($name));
+                if(sharp_ks_named != null) { $into = sharp_ks_named!!; }
+                else { throw new std.keystone#keystone_exception("Can't convert the value '" + row.text($name) + "' of a column to the enum ${one.type.class_name}: it has no such value"); }
+            `;
+            if(one.nullable) { return `if(row.has($name)) { if(row.is_null($name)) { $into = null; } else { $assign } }`; }
+            return `if(row.has($name)) { $assign }`;
+        }
+        if(one.nullable) { return `if(row.has($name)) { if(row.is_null($name)) { $into = null; } else { $into = $value; } }`; }
+        return `if(row.has($name)) { $into = $value; }`;
+    }
+
+    // ------------------------------------------------------------------------ objects into values
+
+    private static def bind_function(model: entity_model, number: _int64, which: string, columns: list<stored_column>, whole: bool) : string {
+        lines := new list<string>();
+        foreach(one in columns) {
+            auto : bool = false;
+            if(whole && model.auto_key && model.key.size() == 1 && model.key.at(0).column_name == one.column_name) { auto = true; }
+            lines.add(bind_column(one, auto));
+        }
+        full : string = model.entity.full_name;
+        return `
+            static def bind_${which}_$number(s: std.data#sql_statement, e: $full) {
+                ${generated_code.lines(lines)}
+            }
+        `;
+    }
+
+    private static def bind_column(one: stored_column, auto: bool) : string {
+        access : string = "e." + one.field_name;
+        held : string = access;
+        if(one.nullable) { held = access + "!!"; }
+        value : string = "";
+        if(one.kind == "int") { value = `s.with($held as _int64);`; }
+        else if(one.kind == "real") { value = `s.with($held);`; }
+        else if(one.kind == "text") { value = `s.with($held);`; }
+        else if(one.kind == "bool") { value = `s.with($held);`; }
+        else if(one.kind == "bytes") { value = `s.with_bytes($held);`; }
+        else { value = `s.with($held.to_string()!!);`; }
+        if(auto) { return `if($access == 0) { s.with_null(); } else { $value }`; }
+        if(one.nullable) { return `if($access == null) { s.with_null(); } else { $value }`; }
+        return value;
+    }
+}

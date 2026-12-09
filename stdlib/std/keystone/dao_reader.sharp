@@ -1,0 +1,290 @@
+mod std.keystone;
+
+import ( std, std.io, std.generate )
+
+/**
+ * DAOs: the class that answers for the tables, read from what it declares. Room's rules, in Room's words
+ * where they fit: every function has exactly one of `@insert`, `@update`, `@delete`, `@upsert`, `@query`;
+ * the parameter of a write is an entity or a list of them; every `:name` of a query is a parameter.
+ */
+class dao_reader {
+    static def read(subject: declared, models: list<entity_model>, code: generated_code) : dao_model? {
+        if(subject.kind != "class") {
+            code.error(subject, "a DAO is an abstract class: `" + subject.name + "` is " + (subject.kind == "interface" ? "an interface" : "an enum"));
+            return null;
+        }
+        if(!subject.has<dao>()) {
+            code.error(subject, "`" + subject.name + "` is named as a DAO of the database and does not have `@dao`");
+            return null;
+        }
+        made := new dao_model(subject);
+        problems : _int64 = 0;
+        foreach(result in subject.classes_of<dao>("results")) {
+            row : entity_model? = entity_reader.read_result(result, code);
+            if(row == null) { problems++; continue; }
+            made.results.add(row!!);
+        }
+        foreach(function in subject.functions) {
+            if(function.is_constructor) { continue; }
+            item : dao_function? = read_function(subject, function, models, made, code);
+            if(item == null) { problems++; continue; }
+            made.functions.add(item!!);
+        }
+        if(problems > 0) { return null; }
+        return made;
+    }
+
+    private static def read_function(subject: declared, function: declared_function, models: list<entity_model>, owner: dao_model, code: generated_code) : dao_function? {
+        item := new dao_function(function);
+        operations := new list<string>();
+        if(function.has<insert>()) { operations.add("insert"); }
+        if(function.has<update>()) { operations.add("update"); }
+        if(function.has<delete>()) { operations.add("delete"); }
+        if(function.has<upsert>()) { operations.add("upsert"); }
+        if(function.has<query>()) { operations.add("query"); }
+        if(function.has<raw_query>()) { operations.add("raw_query"); }
+        if(operations.size() > 1) {
+            code.error(subject, "the function `" + function.name + "` of `" + subject.name + "` must have one and only one of @insert, @update, @delete, @upsert, @query - it has " + io_strings.join(operations, ", "));
+            return null;
+        }
+        item.in_transaction = function.has<transaction>();
+        item.skip_check = function.has<skip_query_check>();
+        if(operations.size() == 0) {
+            if(item.in_transaction) {
+                code.error(subject, "`@transaction` on `" + function.name + "`, which Keystone writes nothing for: a function with a body cannot be wrapped. "
+                                    + "Make the transaction yourself in it - `database().transaction { ... }` (the class needs `base keystone_dao`) - or put `@transaction` on a `@query`.");
+                return null;
+            }
+            return item;
+        }
+        item.kind = operations.at(0);
+        if(item.kind == "raw_query") {
+            code.error(subject, "`@raw_query` on `" + function.name + "`: not built yet");
+            return null;
+        }
+        if(function.is_static || function.is_private) {
+            code.error(subject, "`" + function.name + "` has @" + item.kind + ": it cannot be static or private - Keystone writes it in a class below `" + subject.name + "`");
+            return null;
+        }
+        if(function.result != null && function.result!!.is_nullable && item.kind != "query") {
+            code.error(subject, "the result of `" + function.name + "` is `" + function.result!!.source + "`: a write gives a number, not a maybe");
+            return null;
+        }
+        if(item.kind == "query") { return read_query(subject, item, models, owner, code); }
+        return read_write(subject, item, models, code);
+    }
+
+    // ------------------------------------------------------------------------ insert, update, delete, upsert
+
+    private static def read_write(subject: declared, item: dao_function, models: list<entity_model>, code: generated_code) : dao_function? {
+        function := item.function;
+        word : string = "@" + item.kind;
+        if(function.parameters.size() == 0) {
+            code.error(subject, "`" + function.name + "` has " + word + " but no parameter to " + item.kind + ": give it an entity or a list of them");
+            return null;
+        }
+        if(function.parameters.size() > 1) {
+            code.error(subject, "`" + function.name + "` has " + word + " and " + function.parameters.size() + " parameters: it takes one - an entity, or a list of entities");
+            return null;
+        }
+        type : declared_type = function.parameters.at(0).type;
+        if(type.is_nullable) {
+            code.error(subject, "`" + function.name + "`: the parameter `" + function.parameters.at(0).name + "` of " + word + " cannot be nullable");
+            return null;
+        }
+        class_name : string = type.class_name;
+        if(class_name == "std#list" && type.arguments.size() == 1) {
+            item.many = true;
+            class_name = type.arguments.at(0).class_name;
+            if(type.arguments.at(0).is_nullable) {
+                code.error(subject, "`" + function.name + "`: the list of " + word + " cannot hold null");
+                return null;
+            }
+        }
+        foreach(model in models) {
+            if(model.entity.full_name == class_name) { item.entity = model; }
+        }
+        if(item.entity == null) {
+            code.error(subject, "the parameter `" + function.parameters.at(0).name + "` of `" + function.name + "` (" + word + ") is `" + entity_reader.shown_type(type)
+                                + "`: its type must be an entity of the database - a class with `@entity` that is listed in `@keystone(entities: ...)` - or a list of them");
+            return null;
+        }
+        if(item.kind == "insert") {
+            conflict_value := function.find<insert>()!!.on_conflict;
+            item.conflict = conflict_sql(conflict_value);
+        }
+        if((item.kind == "update" || item.kind == "delete") && item.entity!!.key.size() == 0) {
+            code.error(subject, "the entity `" + item.entity!!.entity.name + "` has no primary key to find its rows by");
+            return null;
+        }
+        if(item.kind == "update" && item.entity!!.columns.size() == item.entity!!.key.size()) {
+            code.error(subject, "`" + function.name + "`: every column of `" + item.entity!!.entity.name + "` is in the primary key, so an update has nothing to set");
+            return null;
+        }
+        // what it gives
+        result : declared_type? = function.result;
+        if(result == null) { item.result_kind = "none"; return item; }
+        wanted_list : bool = result!!.class_name == "std#list";
+        if(item.kind == "insert" || item.kind == "upsert") {
+            if(item.many && !wanted_list) {
+                code.error(subject, "`" + function.name + "` (" + word + ") takes a list of entities, so its result is nothing or the list of ids (`list<_int64>`), not `" + entity_reader.shown_type(result!!) + "`");
+                return null;
+            }
+            if(!item.many && wanted_list) {
+                code.error(subject, "`" + function.name + "` (" + word + ") takes one entity, so its result is nothing or its id (`_int64`), not a list");
+                return null;
+            }
+            inner : declared_type = result!!;
+            if(wanted_list && result!!.arguments.size() == 1) { inner = result!!.arguments.at(0); }
+            if(column_kinds.without_mark(inner.source) != "_int64") {
+                code.error(subject, "`" + function.name + "` (" + word + "): its result is nothing, the row's id (`_int64`) or the ids (`list<_int64>`) - not `" + entity_reader.shown_type(result!!) + "`");
+                return null;
+            }
+            item.result_kind = "count";
+            return item;
+        }
+        if(wanted_list || column_kinds.without_mark(result!!.source) != "_int64") {
+            code.error(subject, "`" + function.name + "` (" + word + "): its result is nothing, or how many rows changed (`_int64`) - not `" + entity_reader.shown_type(result!!) + "`");
+            return null;
+        }
+        item.result_kind = "count";
+        return item;
+    }
+
+    private static def conflict_sql(value: conflict) : string {
+        if(value == conflict.replace) { return "REPLACE"; }
+        if(value == conflict.ignore) { return "IGNORE"; }
+        if(value == conflict.fail) { return "FAIL"; }
+        if(value == conflict.rollback) { return "ROLLBACK"; }
+        return "ABORT";
+    }
+
+    // ------------------------------------------------------------------------ query
+
+    private static def read_query(subject: declared, item: dao_function, models: list<entity_model>, owner: dao_model, code: generated_code) : dao_function? {
+        function := item.function;
+        sql : string = function.find<query>()!!.sql;
+        parsed := parsed_query.parse(sql);
+        item.query = parsed;
+        failed : bool = false;
+        foreach(problem in parsed.problems) {
+            code.error(subject, "`" + function.name + "`: " + problem + "\n    in: " + sql);
+            failed = true;
+        }
+        if(parsed.kind == "other") {
+            code.error(subject, "`" + function.name + "`: the query is not a select, insert, update or delete: the first word of `" + sql + "` is not one of them");
+            failed = true;
+        }
+        // the parameters
+        foreach(parameter in function.parameters) {
+            if(io_strings.starts_with(parameter.name, "_")) {
+                code.error(subject, "`" + function.name + "`: parameters of a @query cannot start with an underscore: `" + parameter.name + "`");
+                failed = true;
+            }
+            if(!parsed.has_name(parameter.name)) {
+                code.error(subject, "`" + function.name + "`: unused parameter `" + parameter.name + "`: it is not in the query as `:" + parameter.name + "`");
+                failed = true;
+                continue;
+            }
+            if(!bindable(parameter.type)) {
+                code.error(subject, "`" + function.name + "`: the parameter `" + parameter.name + "` is `" + entity_reader.shown_type(parameter.type)
+                                    + "`: a query parameter is a type a column holds (a number, text, bool, an enum, bytes, a date or time) or a list of them");
+                failed = true;
+            }
+        }
+        missing := new list<string>();
+        foreach(name in parsed.distinct_names()) {
+            found : bool = false;
+            foreach(parameter in function.parameters) { if(parameter.name == name) { found = true; } }
+            if(!found) { missing.add(":" + name); }
+        }
+        if(missing.size() > 0) {
+            code.error(subject, "`" + function.name + "`: each bind variable in the query must have a matching function parameter. Cannot find function parameters for " + io_strings.join(missing, ", ") + ".");
+            failed = true;
+        }
+        if(failed) { return null; }
+        // what it gives
+        if(!classify_result(subject, item, models, owner, code)) { return null; }
+        return item;
+    }
+
+    /** a type that can be bound: one value of a column kind, or a list of them */
+    static def bindable(type: declared_type) : bool {
+        if(column_kinds.of(type) != "" && !type.is_array) { return true; }
+        if(type.class_name == "std#list" && type.arguments.size() == 1 && !type.is_nullable) {
+            return column_kinds.of(type.arguments.at(0)) != "" && !type.arguments.at(0).is_array;
+        }
+        return type.is_array && column_kinds.of(type) == "bytes";
+    }
+
+    static def is_list(type: declared_type) : bool {
+        return type.class_name == "std#list" && type.arguments.size() == 1;
+    }
+
+    private static def classify_result(subject: declared, item: dao_function, models: list<entity_model>, owner: dao_model, code: generated_code) : bool {
+        function := item.function;
+        result : declared_type? = function.result;
+        write : bool = item.query!!.kind != "select";
+        if(result == null) {
+            if(!write) {
+                code.error(subject, "`" + function.name + "`: a select must give its result: the function has none");
+                return false;
+            }
+            item.result_kind = "none";
+            return true;
+        }
+        if(write) {
+            if(column_kinds.without_mark(result!!.source) != "_int64" || result!!.is_nullable) {
+                code.error(subject, "`" + function.name + "`: " + item.query!!.kind + " query functions must either give nothing or `_int64` (" + count_words(item.query!!.kind) + ") - not `" + entity_reader.shown_type(result!!) + "`");
+                return false;
+            }
+            item.result_kind = "count";
+            return true;
+        }
+        item.optional = result!!.is_nullable;
+        if(is_list(result!!)) {
+            if(result!!.is_nullable) {
+                code.error(subject, "`" + function.name + "`: a list result cannot be `?`: the list is empty when no row matches");
+                return false;
+            }
+            inner : declared_type = result!!.arguments.at(0);
+            if(inner.is_nullable) {
+                code.error(subject, "`" + function.name + "`: a list of `" + entity_reader.shown_type(inner) + "` is meaningless: a row never holds nothing");
+                return false;
+            }
+            if(column_kinds.of(inner) != "" && !inner.is_array) { item.result_kind = "scalars"; item.scalar = inner; return true; }
+            row : entity_model? = find_row(inner.class_name, models, owner);
+            if(row == null) { return unknown_result(subject, item, result!!, code); }
+            item.result_kind = "rows";
+            item.row = row;
+            return true;
+        }
+        if(column_kinds.of(result!!) != "") {
+            item.result_kind = "scalar";
+            item.scalar = result;
+            return true;
+        }
+        row : entity_model? = find_row(result!!.class_name, models, owner);
+        if(row == null) { return unknown_result(subject, item, result!!, code); }
+        item.result_kind = "row";
+        item.row = row;
+        return true;
+    }
+
+    private static def count_words(kind: string) : string {
+        if(kind == "insert") { return "the id of the row"; }
+        return "the number of rows changed";
+    }
+
+    private static def find_row(class_name: string, models: list<entity_model>, owner: dao_model) : entity_model? {
+        foreach(model in models) { if(model.entity.full_name == class_name) { return model; } }
+        foreach(model in owner.results) { if(model.entity.full_name == class_name) { return model; } }
+        return null;
+    }
+
+    private static def unknown_result(subject: declared, item: dao_function, result: declared_type, code: generated_code) : bool {
+        code.error(subject, "`" + item.function.name + "`: not sure how to convert the query result to `" + entity_reader.shown_type(result) + "`. A result is one value (a number, text, bool ...), "
+                            + "an entity of the database, or a class listed in `@dao(results: { ... })` - or a list of them (`?` for no row at all).");
+        return false;
+    }
+}

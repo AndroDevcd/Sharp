@@ -48,7 +48,7 @@ class post {
 }
 
 @dao
-abstract class user_dao {
+class user_dao {
     @insert(on_conflict: replace) def add(person: user) : _int64;
     @insert def add_all(people: list<user>) : list<_int64>;
     @update def change(person: user) : _int64;
@@ -76,7 +76,7 @@ abstract class user_dao {
 }
 
 @keystone(version: 3, entities: { user, post }, auto_migrate: true)
-abstract class app_data {
+class app_data {
     def users() : user_dao;
     def posts() : post_dao;
 }
@@ -164,7 +164,7 @@ class user_with_posts {
     @relation(parent: "id", child: "owner_id") posts : list<post> = new list<post>();
 }
 
-@dao abstract class user_dao {
+@dao class user_dao {
     @transaction @query("select * from user")
     def with_posts() : list<user_with_posts>;
 }

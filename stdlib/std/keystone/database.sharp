@@ -1,0 +1,93 @@
+mod std.keystone;
+
+import ( std, std.io, std.data, std.di )
+
+/**
+ * THE BASE OF A KEYSTONE DATABASE: `class app_data base keystone_database`. The compiler writes the
+ * rest (`app_data.open(path)`, the DAOs it gives out). What every database does is here.
+ *
+ *      data := app_data.open("app.db");
+ *      data.transaction {                      // all of it, or - when it throws - none of it
+ *          data.users().add(ana);
+ *          data.posts().add(first_post);
+ *      };
+ *      data.close();
+ */
+/**
+ * THE BASE OF A DAO THAT NEEDS ITS DATABASE: `class user_dao base keystone_dao`. Only the functions Keystone writes
+ * (`@insert`, `@query` ...) have no body; a function you write yourself can ask for the database - to run
+ * several of the others as one transaction:
+ *
+ *      @dao
+ *      class user_dao base keystone_dao {
+ *          @update def change(person: user) : _int64;
+ *          def rename_both(a: user, b: user) {
+ *              database().transaction { change(a); change(b); };
+ *          }
+ *      }
+ */
+class keystone_dao {
+    private owner : keystone_database? = null;
+
+    /** (written code's) the database this DAO was given out by */
+    def attach_database(database: keystone_database) {
+        owner = database;
+    }
+
+    /** the database this DAO belongs to */
+    def database() : keystone_database {
+        return owner!!;
+    }
+}
+
+class keystone_database {
+    private used : keystone_engine? = null;
+    private where : string = "";
+    private link : sqlite? = null;
+    private called : string = "";
+
+    /** which engine the program's databases go through: the real one, or a test's (test_keystone(), std.testing) */
+    static def engine() : keystone_engine {
+        return get<keystone_engine>();
+    }
+
+    /** (written code's) the open connection, and where it came from */
+    def attach(engine: keystone_engine, path: string, connection: sqlite, name: string) {
+        used = engine;
+        where = path;
+        link = connection;
+        called = name;
+    }
+
+    /** the file it is in (or `:memory:`) */
+    def path() : string { return where; }
+
+    /** the name of the database class */
+    def name() : string { return called; }
+
+    def is_open() : bool { return link != null; }
+
+    /** the connection, to ask SQLite anything: data.connection().sql("select ...") */
+    def connection() : sqlite {
+        if(link == null) { throw new keystone_exception("the database `" + called + "` at `" + where + "` is closed"); }
+        return link!!;
+    }
+
+    /** everything the block does to the database happens together, or - when it throws - not at all (inside another transaction, it is part of that one) */
+    def transaction(work: ()()) {
+        connection().transaction(work);
+    }
+
+    /** (written code's) these tables were written to: an observable query that reads one runs again */
+    def tables_changed(names: string[]) {
+    }
+
+    /** close it; closing twice does nothing. What the database held stays in the file. */
+    def close() {
+        lock(self) {
+            if(link == null) { return; }
+            used!!.release(where, link!!);
+            link = null;
+        }
+    }
+}

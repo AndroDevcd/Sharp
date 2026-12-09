@@ -1,0 +1,341 @@
+mod std.keystone;
+
+import ( std, std.io, std.data, std.generate )
+
+/**
+ * THE CODE KEYSTONE WRITES for every class with `@keystone`: the tables as shapes, the schema as JSON, the
+ * class that opens the database and gives out the DAOs, and (dao_writer.sharp) the DAOs themselves. It runs
+ * while the program is compiled; every mistake in an entity, a DAO or a query is an error of that build.
+ */
+class keystone_generator base generator<keystone> {
+    override def write(target: declared, code: generated_code) {
+        if(target.kind != "class") {
+            code.error(target, "@keystone goes on a class: `" + target.name + "` is " + (target.kind == "interface" ? "an interface" : "an enum"));
+            return;
+        }
+        if(!extends_database(target)) {
+            code.error(target, "a @keystone class extends `keystone_database`: `class " + target.name + " base keystone_database { ... }`");
+            return;
+        }
+        settings := target.find<keystone>()!!;
+        problems : _int64 = 0;
+        if(settings.version < 1) {
+            code.error(target, "the version of the database `" + target.name + "` is " + settings.version + ": versions start at 1");
+            return;
+        }
+
+        // ---- the entities
+        entities := target.classes_of<keystone>("entities");
+        if(entities.size() == 0) {
+            code.error(target, "@keystone must name the entities of the database: `@keystone(version: 1, entities: { user }, daos: { ... })`");
+            return;
+        }
+        models := new list<entity_model>();
+        foreach(listed in entities) {
+            model : entity_model? = entity_reader.read(listed, code);
+            if(model == null) { problems++; continue; }
+            models.add(model!!);
+        }
+        for(i : _int64 = 0; i < models.size(); i++) {
+            for(k : _int64 = i + 1; k < models.size(); k++) {
+                if(models.at(i).table.name == models.at(k).table.name) {
+                    code.error(target, "the name `" + models.at(i).table.name + "` is used by several entities: `" + models.at(i).entity.name + "` and `" + models.at(k).entity.name + "`");
+                    problems++;
+                }
+            }
+        }
+        problems = problems + resolve_foreign_keys(target, models, code);
+        if(problems > 0) { return; }
+
+        schema := new schema_shape();
+        foreach(model in models) { schema.add(model.table); }
+
+        // ---- the DAOs
+        daos := new list<dao_model>();
+        foreach(listed_dao in target.classes_of<keystone>("daos")) {
+            made : dao_model? = dao_reader.read(listed_dao, models, code);
+            if(made == null) { problems++; continue; }
+            daos.add(made!!);
+        }
+        if(problems > 0) { return; }
+        problems = problems + dao_checks.check(target, schema, models, daos, code);
+
+        // ---- the steps of a migration
+        steps := new list<string>();
+        foreach(function in target.functions) {
+            if(!function.has<migrate>()) { continue; }
+            written := function.find<migrate>()!!;
+            if(!function.is_static || function.parameters.size() != 1 || function.parameters.at(0).type.class_name != "std.keystone#migration") {
+                code.error(target, "`" + function.name + "` has `@migrate`: it must be a static function that takes one `migration` - `@migrate(from: " + written.from + ", to: " + written.to + ") static def " + function.name + "(db: migration) { ... }`");
+                problems++;
+                continue;
+            }
+            if(written.from < 0 || written.to <= written.from || written.to > settings.version) {
+                code.error(target, "`@migrate(from: " + written.from + ", to: " + written.to + ")` on `" + function.name + "` is not a step up to a version of this database (1 to " + settings.version + ")");
+                problems++;
+                continue;
+            }
+            steps.add(`.step(${written.from}, ${written.to}, { sharp_ks_m: std.keystone#migration -> ${target.full_name}.${function.name}(sharp_ks_m); })`);
+        }
+        if(problems > 0) { return; }
+
+        export_schema(target, settings, schema, code);
+
+        // ---- what is written
+        own : string = target.full_name;
+        shape_lines : list<string> = shape_writer.lines(schema);
+        getters := new list<string>();
+        made_daos := new list<string>();
+        foreach(function in target.functions) {
+            if(function.is_static || function.parameters.size() > 0 || function.result == null) { continue; }
+            for(i : _int64 = 0; i < daos.size(); i++) {
+                if(function.result!!.class_name == daos.at(i).dao.full_name && !function.result!!.is_nullable) {
+                    getters.add(`override def ${function.name}() : ${daos.at(i).dao.full_name} { return sharp_ks_dao_$i!!; }`);
+                }
+            }
+        }
+        for(i : _int64 = 0; i < daos.size(); i++) {
+            made_daos.add(`sharp_ks_dao_$i = new ${dao_writer.impl_name(daos.at(i))}(self);`);
+        }
+        dao_fields := new list<string>();
+        for(i : _int64 = 0; i < daos.size(); i++) { dao_fields.add(`private sharp_ks_dao_$i : ${dao_writer.impl_name(daos.at(i))}? = null;`); }
+        step_text : string = generated_code.lines(steps);
+        rows : list<entity_model> = row_set.collect(models, daos);
+        mapping : string = mapping_writer.code(target, rows);
+        dao_code := new list<string>();
+        for(i : _int64 = 0; i < daos.size(); i++) { dao_code.add(dao_writer.code(target, daos.at(i), rows, schema)); }
+
+        code.add(`
+            /** written by std.keystone#keystone_generator for \`@keystone ${target.name}\` */
+            class ${target.name}_impl base $own {
+                ${generated_code.lines(dao_fields)}
+
+                static def sharp_ks_plan() : std.keystone#keystone_plan {
+                    ${generated_code.lines(shape_lines)}
+                    sharp_ks_p := new std.keystone#keystone_plan(${generated_code.literal(target.name)}, ${settings.version}, sharp_ks_shape);
+                    sharp_ks_p.migrating(${settings.auto_migrate}, ${settings.drop_removed}, ${settings.destructive}, ${settings.wal});
+                    return sharp_ks_p$step_text;
+                }
+
+                static def sharp_ks_start(engine: std.keystone#keystone_engine, path: std#string) : $own {
+                    sharp_ks_p := ${target.name}_impl.sharp_ks_plan();
+                    sharp_ks_connection := std.keystone#keystone_opening.open(engine, path, sharp_ks_p);
+                    sharp_ks_made := new ${target.name}_impl();
+                    sharp_ks_made.attach(engine, path, sharp_ks_connection, ${generated_code.literal(target.name)});
+                    sharp_ks_made.sharp_ks_daos();
+                    return sharp_ks_made;
+                }
+
+                def sharp_ks_daos() {
+                    ${generated_code.lines(made_daos)}
+                }
+
+                ${generated_code.lines(getters)}
+            }
+
+            $mapping
+
+            ${generated_code.lines(dao_code)}
+
+            mutate ${target.name} {
+                /** the database at \`path\`: made when it is not there, migrated when it is older. In a test (test_keystone()) it is in memory. */
+                static def open(path: std#string) : $own {
+                    return ${target.name}_impl.sharp_ks_start(std.keystone#keystone_database.engine(), path);
+                }
+
+                /** a database in memory, gone when it is closed (a new one every time) */
+                static def memory() : $own {
+                    return ${target.name}_impl.sharp_ks_start(new std.keystone#keystone_hal(), ":memory:");
+                }
+            }
+        `);
+    }
+
+    /** does the class extend keystone_database (directly: `base keystone_database`)? */
+    private def extends_database(target: declared) : bool {
+        return target.base_class == "std.keystone#keystone_database";
+    }
+
+    /** the parents of the foreign keys: they must be entities of this database; the columns they refer to unique */
+    private def resolve_foreign_keys(target: declared, models: list<entity_model>, code: generated_code) : _int64 {
+        problems : _int64 = 0;
+        foreach(model in models) {
+            foreach(pending in model.pending_keys) {
+                parent : entity_model? = null;
+                foreach(other in models) {
+                    if(other.entity.full_name == pending.parent.full_name) { parent = other; }
+                }
+                if(parent == null) {
+                    code.error(model.entity, "the table `" + pending.parent.name + "` referenced in the foreign keys of `" + model.entity.name + "` is not in the database: add `" + pending.parent.name + "` to the entities of @keystone");
+                    problems++;
+                    continue;
+                }
+                to_names := new list<string>();
+                bad : bool = false;
+                for(i : _int64 = 0; i < pending.from.size(); i++) {
+                    named : string = pending.to.at(i);
+                    if(named == "") {
+                        if(parent!!.key.size() != pending.from.size()) {
+                            code.error(model.entity, "the foreign key to `" + parent!!.entity.name + "` has " + pending.from.size() + " column(s), and the primary key of `" + parent!!.entity.name + "` has " + parent!!.key.size()
+                                                     + ": say the columns with `column:`");
+                            bad = true;
+                            break;
+                        }
+                        named = parent!!.key.at(i).column_name;
+                    }
+                    if(parent!!.column_named(named) == null) {
+                        code.error(model.entity, "the column `" + named + "` referenced in the foreign key of `" + model.entity.name + "` does not exist in `" + parent!!.entity.name + "`. Its columns: " + column_list(parent!!));
+                        bad = true;
+                        break;
+                    }
+                    to_names.add(named);
+                }
+                if(bad) { problems++; continue; }
+                if(!is_unique(parent!!, to_names)) {
+                    code.error(model.entity, "`" + model.entity.name + "` has a foreign key (" + io_strings.join(pending.from, ", ") + ") that refers to `" + parent!!.entity.name + "` (" + io_strings.join(to_names, ", ")
+                                             + "), but `" + parent!!.entity.name + "` has neither a primary key nor a unique index on those columns. SQLite needs one: add `@index(unique: true)` there.");
+                    problems++;
+                    continue;
+                }
+                key := new foreign_key_shape(parent!!.table.name);
+                for(i : _int64 = 0; i < pending.from.size(); i++) { key.from(pending.from.at(i), to_names.at(i)); }
+                key.actions(action_sql(pending.on_delete), action_sql(pending.on_update));
+                model.table.add(key);
+                if(!covered_by_index(model, pending.from)) {
+                    code.warning(model.entity, "the column(s) " + io_strings.join(pending.from, ", ") + " of `" + model.entity.name + "` refer to `" + parent!!.entity.name
+                                               + "` but are not part of an index: every change of `" + parent!!.entity.name + "` may scan the whole table. Add `@index` to the field.");
+                }
+            }
+        }
+        return problems;
+    }
+
+    private def column_list(model: entity_model) : string {
+        names := new list<string>();
+        foreach(one in model.columns) { names.add(one.column_name); }
+        return io_strings.join(names, ", ");
+    }
+
+    /** the columns are the primary key, or exactly the columns of a unique index */
+    private def is_unique(model: entity_model, names: list<string>) : bool {
+        if(same_set(names, key_names(model))) { return true; }
+        foreach(one_index in model.table.indices) {
+            if(one_index.unique && same_set(names, one_index.columns)) { return true; }
+        }
+        return false;
+    }
+
+    private def key_names(model: entity_model) : list<string> {
+        names := new list<string>();
+        foreach(one in model.key) { names.add(one.column_name); }
+        return names;
+    }
+
+    private def same_set(first: list<string>, second: list<string>) : bool {
+        if(first.size() != second.size()) { return false; }
+        foreach(one in first) {
+            found : bool = false;
+            foreach(other in second) { if(other == one) { found = true; } }
+            if(!found) { return false; }
+        }
+        return true;
+    }
+
+    /** are the columns the beginning of the primary key or of an index? */
+    private def covered_by_index(model: entity_model, names: list<string>) : bool {
+        if(starts_with_all(key_names(model), names)) { return true; }
+        foreach(one_index in model.table.indices) {
+            if(starts_with_all(one_index.columns, names)) { return true; }
+        }
+        return false;
+    }
+
+    private def starts_with_all(list_of: list<string>, names: list<string>) : bool {
+        if(names.size() > list_of.size()) { return false; }
+        for(i : _int64 = 0; i < names.size(); i++) {
+            found : bool = false;
+            for(k : _int64 = 0; k < names.size(); k++) { if(list_of.at(k) == names.at(i)) { found = true; } }
+            if(!found) { return false; }
+        }
+        return true;
+    }
+
+    private def action_sql(action: foreign_action) : string {
+        if(action == foreign_action.restrict) { return "RESTRICT"; }
+        if(action == foreign_action.set_null) { return "SET NULL"; }
+        if(action == foreign_action.set_default) { return "SET DEFAULT"; }
+        if(action == foreign_action.cascade) { return "CASCADE"; }
+        return "NO ACTION";
+    }
+
+    /**
+     * The schema of this version as JSON, next to the source file (`schema_dir/<database>/<version>.json`), written when it
+     * differs from what is there. A file of this version that has another identity means the entities changed and the
+     * version did not: a warning (the file is rewritten; a database made at this version will refuse to open - the run says so).
+     */
+    private def export_schema(target: declared, settings: keystone, schema: schema_shape, code: generated_code) {
+        if(settings.schema_dir == "") { return; }
+        base_dir : string = folder_of(target.file);
+        folder : string = base_dir + "/" + settings.schema_dir + "/" + target.name;
+        place : string = folder + "/" + settings.version + ".json";
+        text : string = schema.to_json(target.name, settings.version);
+        existing := new file(place);
+        if(existing.exists()) {
+            if(existing.read_text() == text) { return; }
+            if(!same_identity(existing.read_text(), schema.identity())) {
+                code.warning(target, "the schema of version " + settings.version + " of `" + target.name + "` is not what `" + place + "` says: the entities were changed and the version was not. "
+                                     + "If version " + settings.version + " was released, raise the version and write a migration. The file was rewritten.");
+            }
+        } else {
+            new file(folder).mkdirs();
+        }
+        existing.write_text(text);
+    }
+
+    private def same_identity(json: string, identity: string) : bool {
+        return io_strings.contains(json, "\"identity\": \"" + identity + "\"");
+    }
+
+    private def folder_of(path: string) : string {
+        last : _int64 = io_strings.last_index_of(path, '/');
+        other : _int64 = io_strings.last_index_of(path, '\\');
+        if(other > last) { last = other; }
+        if(last < 0) { return "."; }
+        return io_strings.slice(path, 0, last);
+    }
+}
+
+/** the lines that build a schema_shape again when the program runs */
+class shape_writer {
+    static def lines(schema: schema_shape) : list<string> {
+        found := new list<string>();
+        for(i : _int64 = 0; i < schema.tables.size(); i++) {
+            table := schema.tables.at(i);
+            found.add(`sharp_ks_table_$i := new std.keystone#table_shape(${generated_code.literal(table.name)});`);
+            if(table.renamed_from != null) { found.add(`sharp_ks_table_$i.renamed(${generated_code.literal(table.renamed_from!!)});`); }
+            foreach(column in table.columns) {
+                chain : string = "";
+                if(column.key_place > 0) { chain = chain + `.key(${column.key_place}, ${column.auto})`; }
+                if(column.default_value != null) { chain = chain + `.with_default(${generated_code.literal(column.default_value!!)})`; }
+                if(column.collate != null) { chain = chain + `.with_collate(${generated_code.literal(column.collate!!)})`; }
+                if(column.renamed_from != null) { chain = chain + `.renamed(${generated_code.literal(column.renamed_from!!)})`; }
+                found.add(`sharp_ks_table_$i.add(new std.keystone#column_shape(${generated_code.literal(column.name)}, ${generated_code.literal(column.sql_type)}, ${column.not_null})$chain);`);
+            }
+            foreach(one_index in table.indices) {
+                chain : string = "";
+                foreach(name in one_index.columns) { chain = chain + `.on(${generated_code.literal(name)})`; }
+                found.add(`sharp_ks_table_$i.add(new std.keystone#index_shape(${generated_code.literal(one_index.name)}, ${one_index.unique})$chain);`);
+            }
+            foreach(key in table.foreign_keys) {
+                chain : string = "";
+                for(k : _int64 = 0; k < key.columns.size(); k++) {
+                    chain = chain + `.from(${generated_code.literal(key.columns.at(k))}, ${generated_code.literal(key.parent_columns.at(k))})`;
+                }
+                found.add(`sharp_ks_table_$i.add(new std.keystone#foreign_key_shape(${generated_code.literal(key.parent)})$chain.actions(${generated_code.literal(key.on_delete)}, ${generated_code.literal(key.on_update)}));`);
+            }
+        }
+        found.add("sharp_ks_shape := new std.keystone#schema_shape();");
+        for(i : _int64 = 0; i < schema.tables.size(); i++) { found.add(`sharp_ks_shape.add(sharp_ks_table_$i);`); }
+        return found;
+    }
+}

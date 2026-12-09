@@ -747,6 +747,47 @@ def value_as_written(p: parse_state, node: _int64) : string {
     return new string(p.source, p.start_of(first), p.end_of(last));
 }
 
+/** the enum an annotation's value type is (or the enum its array holds); null for any other type */
+def enum_class_of(type: resolved_type) : sharp_class? {
+    held : resolved_type = type;
+    if(type.is_array == 1) { held = type.element_type(); }
+    named := held.class_or_null();
+    if(named != null && named!!.is_enum() == 1) { return named; }
+    return null;
+}
+
+/**
+ * A value of an enum type as the mirror can read it: `foreign_action.cascade` written in a file that
+ * imports the enum's module becomes `std.keystone#foreign_action.cascade` - the mirror is a program of its
+ * own, which does not import what the file imports. An array of them is each item the same way.
+ */
+def enum_value_as_written(p: parse_state, node: _int64, type: resolved_type) : string {
+    prefix : string = enum_class_of(type)!!.full_name() + ".";
+    if(type.is_array == 0) { return enum_member_as_written(p, node, prefix); }
+    tree : syntax_tree = p.tree;
+    if(tree.kinds!![node] != N_ARRAY_LITERAL) { return value_as_written(p, node); }
+    text := new string_builder("{ ");
+    at : _int64 = 0;
+    for(item : _int64 = tree.first_child!![node]; item >= 0; item = tree.next_sibling!![item]) {
+        if(at > 0) { text.append(", "); }
+        text.append(enum_member_as_written(p, item, prefix));
+        at++;
+    }
+    text.append(" }");
+    return text.build();
+}
+
+/** `x.y` or `y` written for a value of the enum `prefix` names: the enum's full name, then the value's name */
+def enum_member_as_written(p: parse_state, node: _int64, prefix: string) : string {
+    written : string = value_as_written(p, node);
+    dot : _int64 = 0 - 1;
+    for(i : _int64 = 0; i < written.size(); i++) {
+        if(written.at(i).value == '.') { dot = i; }
+    }
+    if(dot < 0) { return written; }
+    return prefix + written.substring(dot + 1, written.size());
+}
+
 /**
  * A function written as a value of an annotation, described for the generators' program:
  * `new std.generate#written_function(text, full name, is a lambda, file, line).with_result(...)
@@ -918,13 +959,13 @@ def is_class_value_type(type: resolved_type?) : _int64 {
     return named!!.full_name() == "std.reflect#class_info";
 }
 
-/** does the annotation have a value that is a function or a class, or an array of them? */
+/** does the annotation have a value that needs writing for the mirror - a function, a class, or an enum value (its module is not the mirror's), or an array of them? */
 def holds_functions(named: sharp_declaration) : _int64 {
     constructor := constructor_of_annotation(named);
     if(constructor == null) { return 0; }
     for(i : _int64 = 0; i < constructor!!.parameters.size(); i++) {
         type := constructor!!.parameters.at(i).value_type;
-        if(is_function_value(type) == 1 || is_class_value_type(type) == 1) { return 1; }
+        if(is_function_value(type) == 1 || is_class_value_type(type) == 1 || (type != null && enum_class_of(type!!) != null)) { return 1; }
     }
     return 0;
 }
@@ -959,6 +1000,10 @@ def values_without_functions(prog: sharp_program, file: sharp_file, around: shar
         type : resolved_type? = null;
         if(index >= 0 && index < constructor.parameters.size()) { type = constructor.parameters.at(index).value_type; }
         if(is_function_value(type) == 0 && is_class_value_type(type) == 0) {
+            if(type != null && enum_class_of(type!!) != null) {
+                text.append(enum_value_as_written(p, written, type!!));
+                continue;
+            }
             text.append(value_as_written(p, written));
             continue;
         }
