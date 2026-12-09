@@ -94,6 +94,8 @@ class http_exchange {
     private names : list<string> = new list<string>();      // the route's parts in braces ...
     private values : list<string> = new list<string>();     // ... and what stood there
 
+    private read_form : http_form? = null;             // the body as a form, read the first time one is asked for
+
     private code : _int64 = 0;                          // 0: nothing was answered yet
     private out_headers : http_headers = new http_headers();
     private out_body : _int8[] = new _int8[0];
@@ -145,6 +147,27 @@ class http_exchange {
 
     def query_or(name: string, fallback: string) : string {
         return url_codec.query_value(asked, name) ?: fallback;
+    }
+
+    /**
+     * The field `name` of the form the request carries (a web form, sent
+     * either way a browser sends one: http_form.sharp); null when the form
+     * has no such field, and for a request that carries no form.
+     * Throws http_error 400 for a form that cannot be read.
+     */
+    def form(name: string) : string? {
+        return whole_form().value(name);
+    }
+
+    /** the file sent under `name` with the form; null when there is none */
+    def upload(name: string) : upload? {
+        return whole_form().sent_file(name);
+    }
+
+    /** the request's form, all of it (a request without one: a form with nothing in it) */
+    def whole_form() : http_form {
+        if(read_form == null) { read_form = http_form.read(sent_headers.find_or("Content-Type", ""), sent_body); }
+        return read_form!!;
     }
 
     def body_bytes() : _int8[] { return sent_body; }

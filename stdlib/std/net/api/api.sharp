@@ -67,6 +67,14 @@ import ( std.io, std.data, std.net )
  *   std.net#http_exception. JSON that does not fit the class throws
  *   std.data#json_exception.
  *
+ * A WEB FORM: `@form` in front of a parameter sends it as a field of a form,
+ * the way a browser does; a std.net#upload is a file of the form.
+ *
+ *      @POST("/profile")
+ *      def save(@form name: string, @form("photo") picture: upload) : profile;
+ *
+ *      client.save("Ada", new upload(new file("me.png"), "image/png"));
+ *
  * FOR EVERY REQUEST: `@headers({ "Accept: application/json" })` in front of
  * the interface, or of one function for that function.
  *
@@ -125,6 +133,12 @@ annotation query(name: string = "") on param
 annotation header(name: string) on param
 /** this parameter is the body of the request, as JSON */
 annotation body on param
+/**
+ * This parameter is the field `name` of a web form (without a name: the parameter's own): text, a
+ * number, bool or an enum - or a std.net#upload, a file sent with the form. A request with an
+ * upload goes out in parts (multipart/form-data), one without as name=value&name=value.
+ */
+annotation form(name: string = "") on param
 /** headers of every request of an interface, or of one function: `@headers({ "Accept: application/json" })` */
 annotation headers(lines: string[]) on class, function
 

@@ -1,0 +1,58 @@
+mod std.data;
+
+/**
+ * WHAT THE VM NEEDS TO WRITE AN OBJECT OF A CLASS AS JSON BY ITSELF
+ *
+ * Made by the code `@json` (std.json) writes for a class, once, and handed to
+ * the VM's native library with every object: the walk over the object and the
+ * text are then done there, in one call (runtime/interrupts/native/json_write.cpp,
+ * "AN OBJECT OF A CLASS", which reads the four fields below by their places).
+ *
+ * Not written by hand.
+ */
+@keep
+class json_plan {
+    /* for every field, in order, what goes in front of its value: `{"id":`, `,"name":` */
+    @keep private names : string[];
+    /* for every field, what it is ("n", "b", "s", "e", "o", "xn", "xb"; "l" in front: a list of them) */
+    @keep private kinds : string[];
+    /* for every field, the plan of the class of the objects in it, when it has any */
+    @keep private plans : json_plan[];
+    /* what ends the object */
+    @keep private end : string;
+
+    json_plan(names: string[], kinds: string[], end: string) {
+        self->names = names;
+        self->kinds = kinds;
+        self->end = end;
+        plans = new json_plan[sizeof(names)];
+    }
+
+    /** the plan of the class of the objects in field number `field` */
+    def of(field: _int64, plan: json_plan) {
+        plans[field] = plan;
+    }
+
+    /**
+     * `value` as JSON text, written by the VM; null when the VM did not write it
+     * (no native library, or something in the object it does not write): the
+     * caller then writes it itself.
+     */
+    def write(value: object) : string? {
+        if(!native_library.is_used()) { return null; }
+        written : object = value;
+        plan : json_plan = self;
+        which : _int64 = 43;
+        given : object? = null;
+        asm {
+            pushl [written]
+            pushl [plan]
+            loadl ebx, [which]
+            int 0x7a
+            movl [given]
+            popObj
+        }
+        if(given == null) { return null; }
+        return given as string;
+    }
+}

@@ -125,8 +125,14 @@ class api_generator base generator<api> {
         }
 
         // ---- the parameters
+        // (a form with a file in it goes out in parts, and then every field of it is a part)
+        in_parts : bool = false;
+        foreach(parameter in function.parameters) {
+            if(parameter.type.is_known && parameter.type.class_name == "std.net#upload" && !parameter.type.is_array) { in_parts = true; }
+        }
         takes := new string_builder("");
         has_body : bool = false;
+        has_form : bool = false;
         foreach(parameter in function.parameters) {
             what : string = "the parameter `" + parameter.name + "` of " + where;
             if(!parameter.type.is_known) {
@@ -140,15 +146,18 @@ class api_generator base generator<api> {
             as_query := parameter.find<query>();
             as_header := parameter.find<header>();
             as_body : bool = parameter.has<body>();
+            as_form := parameter.find<form>();
             said : _int64 = 0;
             if(as_path != null) { said++; }
             if(as_query != null) { said++; }
             if(as_header != null) { said++; }
             if(as_body) { said++; }
+            if(as_form != null) { said++; }
             if(said > 1) {
-                code.error(target, what + " has more than one of @path, @query, @header, @body: a parameter goes to one place");
+                code.error(target, what + " has more than one of @path, @query, @header, @body, @form: a parameter goes to one place");
                 return "";
             }
+            is_upload : bool = parameter.type.class_name == "std.net#upload" && !parameter.type.is_array;
 
             // what it is when nothing says so
             role : string = "query";
@@ -157,13 +166,36 @@ class api_generator base generator<api> {
             else if(as_query != null) { if(as_query!!.name != "") { named = as_query!!.name; } }
             else if(as_header != null) { role = "header"; named = as_header!!.name; }
             else if(as_body) { role = "body"; }
+            else if(as_form != null) { role = "form"; if(as_form!!.name != "") { named = as_form!!.name; } }
             else if(in_route.contains(parameter.name)) { role = "path"; }
+            else if(is_upload) { role = "form"; }
             else if(sends_body && is_json_body(parameter.type)) { role = "body"; }
 
             value : string = parameter.name;
             if(parameter.type.is_nullable) { value = value + "!!"; }
             line : string = "";
-            if(role == "body") {
+            if(role == "form") {
+                if(!sends_body) {
+                    code.error(target, what + " is a field of a form, and " + where + " is a " + method + ": a form is the body of a @POST, @PUT or @PATCH");
+                    return "";
+                }
+                has_form = true;
+            }
+            if(is_upload) {
+                if(role != "form") {
+                    code.error(target, what + " is a std.net#upload - a file sent with a form - and goes as a " + role + " value: put @form in front of it");
+                    return "";
+                }
+                line = `sharp_api_request.part(${generated_code.literal(named)}, $value);`;
+            } else if(role == "form") {
+                text : string = form_value(parameter.type, value, in_parts);
+                if(text == "") {
+                    code.error(target, what + " is a field of a form and is a `" + parameter.type.source + "`: a field is text, a number, bool or an enum - or a std.net#upload, a file");
+                    return "";
+                }
+                if(in_parts) { line = `sharp_api_request.part(${generated_code.literal(named)}, $text);`; }
+                else { line = `sharp_api_request.form(${generated_code.literal(named)}, $text);`; }
+            } else if(role == "body") {
                 if(has_body) {
                     code.error(target, where + " has two bodies (`" + parameter.name + "` is the second): a request has one");
                     return "";
@@ -201,6 +233,10 @@ class api_generator base generator<api> {
             }
             if(parameter.type.is_nullable) { line = `if(${parameter.name} != null) { $line }`; }
             lines.add(line);
+        }
+        if(has_body && has_form) {
+            code.error(target, where + " sends a body and the fields of a form: a form IS the body of its request, so it is one or the other");
+            return "";
         }
         foreach(part in in_route) {
             if(!filled.contains(part)) {
@@ -326,6 +362,26 @@ class api_generator base generator<api> {
         if(type.is_array) { return ""; }
         if(type.is_text || type.is_number || type.is_bool) { return value; }
         if(is_number_class(type.class_name)) { return value + ".value"; }
+        if(type.is_enum) { return value + ".to_string()"; }
+        return "";
+    }
+
+    /**
+     * `value` as the text of a form's field; "" for a type that is none of text, number, bool,
+     * enum. In parts every field is text; a plain form takes a number as it is.
+     */
+    private def form_value(type: declared_type, value: string, in_parts: bool) : string {
+        if(type.is_array) { return ""; }
+        if(type.is_text) { return value; }
+        if(type.is_bool) { return `std.net#http_text.of_bool($value)`; }
+        if(type.is_number) {
+            if(in_parts) { return `std.net#http_text.of_number($value)`; }
+            return value;
+        }
+        if(is_number_class(type.class_name)) {
+            if(in_parts) { return `std.net#http_text.of_number($value.value)`; }
+            return value + ".value";
+        }
         if(type.is_enum) { return value + ".to_string()"; }
         return "";
     }

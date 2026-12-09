@@ -70,6 +70,43 @@ import ( std.io, std.data, std.net )
  *   The status is 200; `@status(201)` in front of a function says another.
  *   `throw new http_error(status, message)` answers with that status.
  *
+ * A PREFIX FOR EVERY ROUTE: `@server("/api/v1")` - the function above then
+ * answers `/api/v1/users/{name}`. (A client written from the same interface
+ * knows nothing of it: its base_url carries the prefix.)
+ *
+ * A GUARD is asked before the route's function, and decides whether it runs:
+ *
+ *      @server("/api/v1")
+ *      class shop_server {
+ *          def signed_in(asked: http_exchange) : bool {
+ *              return asked.header("Authorization") == "Bearer " + secret;     // false: 403
+ *          }
+ *          def is_admin(asked: http_exchange) : bool {
+ *              if(asked.header("X-Role") != "admin") { asked.status(401).text("admins only"); return false; }
+ *              return true;
+ *          }
+ *
+ *          @GET("/orders") @guard("signed_in")
+ *          def orders() : list<order> { ... }
+ *
+ *          @DELETE("/orders/{id}") @guards({ "signed_in", "is_admin" })
+ *          def remove(id: _int64) { ... }
+ *      }
+ *
+ *   `@guard` in front of the CLASS guards every route; a route's own guards
+ *   are asked after it. The function is one of the class, or any function in
+ *   reach by that name (for an interface it is always the second: every
+ *   function OF the interface is a request). It
+ *   runs before anything of the request is read, so a request that is turned
+ *   away costs nothing more.
+ *
+ * A WEB FORM: `@form` in front of a parameter reads a field of the form the
+ * request carries, sent either way a browser sends one; a std.net#upload is
+ * a file that came with it (`upload?`: null when none was sent).
+ *
+ *      @POST("/profile")
+ *      def save(@form name: string, @form("photo") picture: upload?) : profile { ... }
+ *
  * ONE INTERFACE, BOTH SIDES. `@server` in front of an INTERFACE writes
  * `<interface>_server`, a server that asks an object of that interface:
  *
@@ -84,8 +121,22 @@ import ( std.io, std.data, std.net )
  * The routes are written once, so the two cannot say different things.
  */
 
-/** in front of a class: its functions with @GET, @POST ... are the routes of a web server. In front of an interface: `<interface>_server` is written (`name` says another name) */
-annotation server(name: string = "") on class
+/**
+ * In front of a class: its functions with @GET, @POST ... are the routes of a web server. In front
+ * of an interface: `<interface>_server` is written (`name` says another name). `prefix` stands in
+ * front of every route: `@server("/api/v1")`.
+ */
+annotation server(prefix: string = "", name: string = "") on class
+
+/**
+ * In front of a route, or of the whole server: `check` names a function that is asked first -
+ * `def signed_in(asked: http_exchange) : bool` - and the route's function runs only when it
+ * says true. It may answer the request itself (`asked.status(401).text("who are you?")`); when
+ * it says false without answering, the answer is 403. Several: `@guards({ "signed_in", "is_admin" })`.
+ */
+annotation guard(check: string) on class, function
+/** several guards, asked in this order: the first that says false stops the request */
+annotation guards(checks: string[]) on class, function
 
 /** in front of a function of a server: the status of its answer when nothing else is said (200 without it) */
 annotation status(code: _int64) on function
@@ -129,6 +180,25 @@ class api_server {
         found : string? = asked.header(name);
         if(found == null) { throw new http_error(400, "the request has no header `" + name + "`"); }
         return found!!;
+    }
+
+    /** the field `name` of the request's form; 400 when it has none */
+    static def form(asked: http_exchange, name: string) : string {
+        found : string? = asked.form(name);
+        if(found == null) { throw new http_error(400, "the form has no field `" + name + "`"); }
+        return found!!;
+    }
+
+    /** the file sent under `name` with the request's form; 400 when there is none */
+    static def upload(asked: http_exchange, name: string) : upload {
+        found : upload? = asked.upload(name);
+        if(found == null) { throw new http_error(400, "the form has no file `" + name + "`"); }
+        return found!!;
+    }
+
+    /** a guard said false: 403, unless the guard answered the request itself */
+    static def refuse(asked: http_exchange, guard: string) {
+        if(!asked.is_answered()) { throw new http_error(403, "not allowed (" + guard + ")"); }
     }
 
     /** `text` as a number; 400 when it is none */

@@ -1,10 +1,10 @@
 mod suite.library.native_library;
 
-import ( std.testing, std.io, std.crypto, std.compress, std.util, std.text, std.data )
+import ( std.testing, std.io, std.crypto, std.compress, std.util, std.text, std.data, std.json, std.time )
 
 /**
  * The VM's native library (std#native_library; runtime/native_library):
- * fingerprints, CRC-32, DEFLATE, the search of a regular expression and the
+ * fingerprints, CRC-32, DEFLATE, the search of a regular expression, the
  * reading and writing of JSON done by the processor directly. The
  * standard library has each written in Sharp too, and the two must agree:
  * every test here does the work both ways - `native_library.use` on, then
@@ -39,6 +39,79 @@ def log_text(lines: _int64) : _int8[] {
         out.append("2026-12-07 ").append(words[(seed >> 16) % 8]).append(" ").append(words[(seed >> 8) % 8]).append(" ").append("" + (seed % 1000)).append("\n");
     }
     return out.build().data!!;
+}
+
+// ---- objects of classes with @json, written by the VM (std.data#json_plan)
+
+enum nj_shade { red, green, blue }
+
+@json
+class nj_place { street : string = "1 \"Main\" Street\n\ttab \\ é ü 日本"; zip : _int64 = -90210; }
+
+@json
+class nj_every {
+    @key("user_id") id : _int64 = 7;
+    name : string = "a\bz\r\n";
+    small : _int8 = -5;
+    wide : _uint64 = 4000000000000;
+    ratio : decimal = 0.1;
+    whole : decimal = 3;
+    huge : decimal = 12345678901234567890.5;
+    yes : bool = true;
+    no : bool = false;
+    maybe : _int64? = 5;
+    none : _int64? = null;
+    part : decimal? = 2.5;
+    boxed : int = 42;
+    boxed_part : double = 1.25;
+    missing : long? = null;
+    shade : nj_shade = nj_shade.green;
+    unshaded : nj_shade? = null;
+    home : nj_place = new nj_place();
+    work : nj_place? = null;
+    tags : list<string> = new list<string>();
+    empty : list<string> = new list<string>();
+    counts : list<_int64> = new list<_int64>();
+    parts : list<decimal> = new list<decimal>();
+    flags : list<bool> = new list<bool>();
+    places : list<nj_place> = new list<nj_place>();
+    gaps : list<nj_place?> = new list<nj_place?>();
+    shades : list<nj_shade> = new list<nj_shade>();
+    deep : list<list<_int64>> = new list<list<_int64>>();
+    boxes : list<int> = new list<int>();
+    words : list<string?> = new list<string?>();
+    private secret : string = "s";
+}
+
+@json
+class nj_node { label : string = "n"; below : list<nj_node> = new list<nj_node>(); next : nj_node? = null; }
+
+@json
+class nj_nothing { }
+
+/** has a date: written in Sharp */
+@json
+class nj_dated { day : date = date.of(2026, 12, 8); place : nj_place = new nj_place(); }
+
+@json
+class nj_parent { a : _int64 = 1; }
+
+/** a class below one with @json, with a field of its own */
+class nj_child base nj_parent { b : _int64 = 2; }
+
+def nj_filled() : nj_every {
+    made := new nj_every();
+    made.tags.add("a"); made.tags.add("b\r");
+    made.counts.add(1); made.counts.add(-200000);
+    made.parts.add(1.5); made.parts.add(2);
+    made.flags.add(true); made.flags.add(false);
+    made.places.add(new nj_place()); made.places.add(new nj_place());
+    made.gaps.add(null); made.gaps.add(new nj_place());
+    made.shades.add(nj_shade.blue);
+    one := new list<_int64>(); one.add(9); made.deep.add(one); made.deep.add(new list<_int64>());
+    made.boxes.add(new int(3));
+    made.words.add("w"); made.words.add(null);
+    return made;
 }
 
 /** compressed with the native library and without it; each stream read with it and without it */
@@ -469,6 +542,52 @@ tests "suite.library.native_library" {
                 refused = true;
             }
             expect(refused);
+        }
+        native_library.use = true;
+    }
+
+    test "JSON of a class: the VM writes the same text as the code in Sharp" {
+        made := nj_filled();
+        chain := new nj_node();
+        chain.below.add(new nj_node());
+        chain.next = new nj_node();
+        native_library.use = true;
+        by_it := nj_every.sharp_json_plan().write(made);
+        chained := nj_node.sharp_json_plan().write(chain);
+        empty := nj_nothing.sharp_json_plan().write(new nj_nothing());
+        whole := made.to_json();
+        native_library.use = false;
+        plain := made.to_json();
+        expect(by_it != null);
+        expect(by_it!! == plain);
+        expect(whole == plain);
+        expect(chained != null && chained!! == chain.to_json());
+        expect(empty != null && empty!! == "{}");
+        native_library.use = true;
+    }
+
+    test "JSON of a class: what the VM does not write is written in Sharp" {
+        native_library.use = true;
+        // a class below, with more fields than the plan knows
+        expect(nj_parent.sharp_json_plan().write(new nj_child()) == null);
+        expect(new nj_child().to_json() == "{\"a\":1}");
+        // a date
+        expect(new nj_dated().to_json().starts_with("{\"day\":\"2026-12-08\",\"place\":{"));
+        // deeper than the VM walks
+        top := new nj_node();
+        at : nj_node = top;
+        for(i : _int64 = 0; i < 500; i++) { below := new nj_node(); at.next = below; at = below; }
+        expect(nj_node.sharp_json_plan().write(top) == null);
+        deep := top.to_json();
+        native_library.use = false;
+        expect(deep == top.to_json());
+        // a number JSON cannot express is refused both ways
+        for(way : _int64 = 0; way < 2; way++) {
+            native_library.use = way == 0;
+            zero : decimal = 0;
+            bad := new nj_every();
+            bad.ratio = zero / zero;
+            expect_throws<json_exception>() { bad.to_json(); };
         }
         native_library.use = true;
     }

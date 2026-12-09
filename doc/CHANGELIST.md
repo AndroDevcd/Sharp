@@ -244,6 +244,22 @@ not know the language: what can be done now, or what behaves differently.
           everywhere; the others can differ in the last digit of sixteen from what another
           system would work out when the program runs there.
     # Standard library
+        * A server written with `@server` (std.net.api) can say more:
+          `@server("/api/v1")` puts a prefix in front of every route;
+          `@guard("signed_in")` in front of a route, or of the whole class, names a function
+          `def signed_in(asked: http_exchange) : bool` that is asked first - the route runs only
+          when it says true (false: 403, or whatever the guard answered); `@guards({ ... })` names
+          several; `@form` in front of a parameter reads a field of a web form, and a parameter
+          of the new class `upload` is a file sent with the form. A client written with `@api`
+          sends them the same way.
+        * A request on a server reads forms: `it.form("name")`, `it.upload("photo")` - sent either
+          way a browser sends them. `upload` has the file's name, what it is, its bytes, `save(to)`
+          and `safe_name()` (the sender's name made fit for a file here). A client sends one with
+          `request.part("photo", new upload(new file("me.png"), "image/png"))`.
+        * Rules for a class with `@json`: `@required`, `@min(n)`, `@max(n)`, `@min_length(n)`,
+          `@max_length(n)` in front of a field. Text that breaks one is refused when it is read
+          (`from_json` throws, naming the field and the rule), a server answers such a body with
+          400, and `validate()` checks an object made any other way.
         * `regex` reads all of Perl's patterns now: what a group took once more (`(\\w+) \\1`),
           looking ahead and behind (`(?=x)`, `(?!x)`, `(?<=x)`, `(?<!x)`), groups with names
           (`(?<year>\\d+)`), switches inside a pattern (`(?i)`, `(?m)`, `(?s)`), taking without
@@ -432,6 +448,11 @@ not know the language: what can be done now, or what behaves differently.
           its arguments. A place the call does not have, or an argument read as what it is not,
           fails the test and says what the call was.
     # Virtual machine
+        * `to_json()` of a class with `@json` is written by the VM itself, in one call: it walks
+          the object and writes the text. An order with five lines is written about three times
+          as fast. Text, bools, numbers, enums, other such classes and lists of those are done
+          this way; a class with a date or a time, a map, type parameters or a class above it
+          is written by the code in Sharp, as before, and gives the same text.
         * A program built with `-profile` also writes its table to a file when the environment
           variable `SHARP_PROFILE_FILE` names one: a line a function, with its times, its calls
           and the file and line it is written at (for tools; the table on the console is as ever).

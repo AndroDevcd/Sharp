@@ -74,6 +74,31 @@ import ( std.io, std.data, std.generate, std.time )
  *   mistake, one that asks for what the type has not (hours of a `date`), or
  *   one that cannot be read back (no year) is an error at the class.
  *
+ * RULES FOR WHAT IS READ
+ *
+ *      @json
+ *      class new_order {
+ *          @required @max_length(80) title : string = "";      // the text must have it, and not longer than 80
+ *          @min(1) @max(99) count : _int64 = 1;                // 1 to 99
+ *          @min_length(1) items : list<string> = new list<string>();      // at least one
+ *          @required who : address? = null;                    // must be there, and not null
+ *      }
+ *
+ *   A rule in front of a field is checked when an object is READ: a text that
+ *   breaks one throws std.data#json_exception, naming the field and the rule
+ *   (`count` must be at most 99: it is 120). A server written with @server
+ *   answers such a body with 400 and that message, without calling the route.
+ *
+ *      @required                   the text has the field, and it is not null
+ *      @min(n)  @max(n)            a number is at least / at most n
+ *      @min_length(n)              a text has at least n characters, a list or map n entries
+ *      @max_length(n)              ... at most n
+ *
+ *   The class also gets `validate()`, which checks the same rules on an
+ *   object made any other way (all but @required, which is about the text).
+ *   A field that is null is not measured: `@min(1) count : int? = null` lets
+ *   null through, and `@required` is what forbids it.
+ *
  * A CLASS WITH TYPE PARAMETERS
  *
  *      @json
@@ -110,6 +135,17 @@ annotation key(text: string) on field
 /** the pattern a field's date or time is written and read with: `@format("dd/MM/yyyy")` (without it: the ISO text) */
 annotation format(pattern: string) on field
 
+/** JSON text that is read must have this field, and not as null (json_exception otherwise) */
+annotation required on field
+/** a number that is read must be at least this */
+annotation min(least: decimal) on field
+/** a number that is read must be at most this */
+annotation max(most: decimal) on field
+/** a text that is read must have at least this many characters; a list or a map this many entries */
+annotation min_length(least: _int64) on field
+/** a text that is read must have at most this many characters; a list or a map this many entries */
+annotation max_length(most: _int64) on field
+
 class json_generator base generator<json> {
     /* of the class being written: every class with @json, its type parameters, and the number of the last local made */
     private classes : list<declared> = new list<declared>();
@@ -123,7 +159,80 @@ class json_generator base generator<json> {
     override def write(target: declared, code: generated_code) { }
 
     override def finish(all: list<declared>, code: generated_code) {
+        find_native(all);
         foreach(target in all) { write_class(target, all, code); }
+    }
+
+    // ------------------------------------------------------------------ what the VM writes by itself
+
+    /* the classes whose objects the VM can write (std.data#json_plan), by their full names */
+    private by_the_vm : list<string> = new list<string>();
+
+    /**
+     * A class is one of them when every field of it is something the VM writes:
+     * text, bool, a number, an enum, such a class, or a list of those. Not: a
+     * date or a time, a map, a class with a class above it or with type
+     * parameters. Classes may hold each other, so every candidate starts as
+     * one, and those with a field that does not fit are taken out until no
+     * more are.
+     */
+    private def find_native(all: list<declared>) {
+        by_the_vm = new list<string>();
+        classes = all;
+        foreach(target in all) {
+            if(target.kind == "class" && target.base_class == "" && target.type_parameters.size() == 0) { by_the_vm.add(target.full_name); }
+        }
+        changed : bool = true;
+        while(changed) {
+            changed = false;
+            kept := new list<string>();
+            foreach(target in all) {
+                if(!by_the_vm.contains(target.full_name)) { continue; }
+                fits : bool = true;
+                foreach(field in target.fields) {
+                    if(field.is_static) { continue; }
+                    if(!field.type.is_known || field.find<format>() != null || native_kind(field.type) == "") { fits = false; }
+                }
+                if(fits) { kept.add(target.full_name); }
+                else { changed = true; }
+            }
+            by_the_vm = kept;
+        }
+    }
+
+    /** the letters json_plan has for a type; "" for one the VM does not write */
+    private def native_kind(type: declared_type) : string {
+        if(type.is_array) { return ""; }
+        source : string = without_mark(type.source);
+        if(type.is_text) { return "s"; }
+        if(type.is_bool) { return type.is_nullable ? "xb" : "b"; }
+        if(type.is_number || is_plain_number(source)) { return type.is_nullable ? "xn" : "n"; }
+        if(is_number_class(type.class_name)) { return "xn"; }
+        if(type.is_enum) { return "e"; }
+        if(by_the_vm.contains(type.class_name)) { return "o"; }
+        if(type.class_name == "std#list" && type.arguments.size() == 1) {
+            item : string = native_kind(type.arguments.at(0));
+            if(item == "") { return ""; }
+            return "l" + item;
+        }
+        return "";
+    }
+
+    /** the class of the objects an "o" in this type stands for */
+    private def object_class(type: declared_type) : string {
+        if(type.class_name == "std#list" && type.arguments.size() == 1) { return object_class(type.arguments.at(0)); }
+        return type.class_name;
+    }
+
+    /** a `{ "a", "b" }` of these literals, or an empty array */
+    private def text_array(literals: list<string>) : string {
+        if(literals.size() == 0) { return "new std#string[0]"; }
+        listed := new string_builder("");
+        foreach(one in literals) {
+            if(listed.size() > 0) { listed.append(", "); }
+            listed.append(one);
+        }
+        return "{ " + listed.build() + " }";
     }
 
     private def write_class(target: declared, all: list<declared>, code: generated_code) {
@@ -167,9 +276,16 @@ class json_generator base generator<json> {
 
         writes := new list<string>();
         reads := new list<string>();
+        seen := new list<string>();         // a flag for every @required field: was it in the text?
+        needed := new list<string>();       // ... and the check of each, behind the reading
+        rules := new list<string>();        // the checks of validate(): @min, @max, @min_length, @max_length
         formatters := new list<string>();   // a static for every field with @format
         names := new list<string>();        // the name of every field in the text, as a literal, in order
         count : _int64 = 0;
+        by_vm : bool = by_the_vm.contains(target.full_name);
+        pieces := new list<string>();       // for json_plan: what stands in front of every field ...
+        kinds := new list<string>();        // ... what every field is ...
+        inner_plans := new list<string>();  // ... and the plans of the classes in them
         foreach(field in target.fields) {
             if(field.is_static) { continue; }
             entry : string = field.name;
@@ -193,6 +309,14 @@ class json_generator base generator<json> {
             name_piece : string = generated_code.literal(opening + json_writer.quote(entry) + ":");
             names.add(generated_code.literal(entry));
             count++;
+            if(by_vm) {
+                letters : string = native_kind(field.type);
+                pieces.add(name_piece);
+                kinds.add(generated_code.literal(letters));
+                if(letters.ends_with("o")) {
+                    inner_plans.add(`sharp_json_made.of($number, ${object_class(field.type)}.sharp_json_plan());`);
+                }
+            }
 
             formatter = "";
             formatted = new list<string>();
@@ -251,17 +375,51 @@ class json_generator base generator<json> {
                     $write
                 `);
             }
+            // ---- the rules of the field (RULES FOR WHAT IS READ)
+            // (the field's name as the messages say it: with its marks, as a literal)
+            entry_text : string = generated_code.literal("`" + entry + "`");
+            is_needed : bool = field.has<required>();
+            if(is_needed && field.is_const) {
+                code.error(target, "@required of the field `" + field.name + "`: a `const` field is written but never read, so the text cannot be asked to have it");
+                return;
+            }
+            checks : string? = rules_of(field, entry_text, target, code);
+            if(checks == null) { return; }
+            if(checks!! != "") { rules.add(checks!!); }
+            mark : string = "";
+            if(is_needed) {
+                seen.add(`sharp_json_seen_$number : bool = false;`);
+                needed.add(`if(!sharp_json_seen_$number) { throw new std.data#json_exception($entry_text + " is required: the text does not have it, or has it as null"); }`);
+                mark = `sharp_json_seen_$number = true;`;
+            }
+
             if(!field.is_const) {
                 // (a `null` in the text leaves the field as the constructor made it)
                 reads.add(`
                     if(sharp_json_at == $number) {
                         if(!sharp_json_from.take_null()) {
                             $read
+                            $mark
                         }
                         continue;
                     }
                 `);
             }
+        }
+        if(rules.size() > 0 && target.has_member("validate")) {
+            code.error(target, "the rules of `" + target.name + "` (@min, @max, @min_length, @max_length) are checked by a function `validate()` that @json writes, and the class has a `validate` of its own");
+            return;
+        }
+        checked : string = "";
+        validating : string = "";
+        if(rules.size() > 0) {
+            checked = "sharp_json_made.validate();";
+            validating = `
+                /** checks the rules in front of the fields (@min, @max, @min_length, @max_length); throws std.data#json_exception for the first that is broken */
+                def validate() {
+                    ${generated_code.lines(rules)}
+                }
+            `;
         }
         all_names : string = "new std#string[0]";
         if(names.size() > 0) {
@@ -275,15 +433,39 @@ class json_generator base generator<json> {
         closing : string = "\"}\"";
         if(count == 0) { closing = "\"{}\""; }
 
+        native_members : string = "";
+        native_try : string = "";
+        if(by_vm) {
+            native_members = `
+                private static sharp_json_planned : std.data#json_plan? = null;
+
+                /** how the VM writes an object of this class (std.data#json_plan) */
+                static def sharp_json_plan() : std.data#json_plan {
+                    if(sharp_json_planned != null) { return sharp_json_planned!!; }
+                    sharp_json_made := new std.data#json_plan(${text_array(pieces)}, ${text_array(kinds)}, $closing);
+                    sharp_json_planned = sharp_json_made;
+                    ${generated_code.lines(inner_plans)}
+                    return sharp_json_made;
+                }
+            `;
+            native_try = `
+                // by the VM's native library in one call; what it cannot write is written below
+                sharp_json_text := sharp_json_plan().write(self);
+                if(sharp_json_text != null) { return sharp_json_text!!; }
+            `;
+        }
+
         code.add_for(target, `
             /** written by std.json#json_generator for \`@json class ${target.name}\` */
             mutate ${target.name} {
                 /** the names of the fields in the text, in the order of the fields */
                 private static sharp_json_names : std#string[] = $all_names;
                 ${generated_code.lines(formatters)}
+                $native_members
 
                 /** this object as JSON text */
                 def to_json() : std#string {
+                    $native_try
                     sharp_json_out := new std.data#json_output();
                     write_json(sharp_json_out);
                     return sharp_json_out.build();
@@ -315,14 +497,18 @@ class json_generator base generator<json> {
                     // which member of sharp_json_names the text is at: asked for with the one after
                     // the last as the guess, so text in the order of the fields is found at once
                     sharp_json_at : _int64 = -1;
+                    ${generated_code.lines(seen)}
                     while(true) {
                         sharp_json_at = sharp_json_from.next_member_among(sharp_json_names, sharp_json_at + 1);
                         if(sharp_json_at == -2) { break; }
                         ${generated_code.lines(reads)}
                         sharp_json_from.skip();
                     }
+                    ${generated_code.lines(needed)}
+                    $checked
                     return sharp_json_made;
                 }
+                $validating
 
                 /** an object from a JSON value */
                 static def from_json_value(sharp_json_value: std.data#json_value) : $own {
@@ -330,6 +516,83 @@ class json_generator base generator<json> {
                 }
             }
         `);
+    }
+
+    // ------------------------------------------------------------------ the rules of a field
+
+    /**
+     * The statements that check @min, @max, @min_length and @max_length of one field on `self`
+     * ("" when it has none of them); null when a rule does not fit the field's type, or two
+     * rules cannot both hold (said with code.error).
+     */
+    private def rules_of(field: declared_field, entry_text: string, target: declared, code: generated_code) : string? {
+        least := field.find<min>();
+        most := field.find<max>();
+        shortest := field.find<min_length>();
+        longest := field.find<max_length>();
+        if(least == null && most == null && shortest == null && longest == null) { return ""; }
+        type : declared_type = field.type;
+        what : string = "the field `" + field.name + "` of `" + target.name + "`";
+
+        value : string = "self->" + field.name;
+        if(type.is_nullable) { value = value + "!!"; }
+        lines := new list<string>();
+
+        if(least != null || most != null) {
+            plain : bool = !type.is_array && (type.is_number || is_plain_number(without_mark(type.source)));
+            boxed : bool = !type.is_array && is_number_class(type.class_name);
+            if(!plain && !boxed) {
+                code.error(target, "@min and @max are for a number: " + what + " is a `" + type.source + "` (for a text or a list: @min_length, @max_length)");
+                return null;
+            }
+            if(least != null && most != null && least!!.least > most!!.most) {
+                code.error(target, what + " has @min(" + least!!.least + ") and @max(" + most!!.most + "): no number is both");
+                return null;
+            }
+            number : string = value;
+            if(boxed) { number = value + ".value"; }
+            if(least != null) {
+                lines.add(`if($number < ${least!!.least}) { throw new std.data#json_exception($entry_text + " must be at least ${least!!.least}: it is " + $number); }`);
+            }
+            if(most != null) {
+                lines.add(`if($number > ${most!!.most}) { throw new std.data#json_exception($entry_text + " must be at most ${most!!.most}: it is " + $number); }`);
+            }
+        }
+        if(shortest != null || longest != null) {
+            is_list : bool = type.class_name == "std#list" || is_map(type.class_name);
+            if(type.is_array || (!type.is_text && !is_list)) {
+                code.error(target, "@min_length and @max_length are for a text, a list or a map: " + what + " is a `" + type.source + "` (for a number: @min, @max)");
+                return null;
+            }
+            if(shortest != null && shortest!!.least < 0) {
+                code.error(target, what + " has @min_length(" + shortest!!.least + "): a length is never below 0");
+                return null;
+            }
+            if(longest != null && longest!!.most < 0) {
+                code.error(target, what + " has @max_length(" + longest!!.most + "): a length is never below 0");
+                return null;
+            }
+            if(shortest != null && longest != null && shortest!!.least > longest!!.most) {
+                code.error(target, what + " has @min_length(" + shortest!!.least + ") and @max_length(" + longest!!.most + "): no length is both");
+                return null;
+            }
+            counted : string = "characters";
+            if(is_list) { counted = "entries"; }
+            if(shortest != null) {
+                lines.add(`if($value.size() < ${shortest!!.least}) { throw new std.data#json_exception($entry_text + " must have at least ${shortest!!.least} $counted: it has " + $value.size()); }`);
+            }
+            if(longest != null) {
+                lines.add(`if($value.size() > ${longest!!.most}) { throw new std.data#json_exception($entry_text + " must have at most ${longest!!.most} $counted: it has " + $value.size()); }`);
+            }
+        }
+        if(type.is_nullable) {
+            return `
+                if(self->${field.name} != null) {
+                    ${generated_code.lines(lines)}
+                }
+            `;
+        }
+        return generated_code.lines(lines);
     }
 
     // ------------------------------------------------------------------ writing and reading a value

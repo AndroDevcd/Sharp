@@ -40,10 +40,26 @@ class server_generator base generator<server> {
         callee : string = "";
         if(for_interface) { callee = "sharp_api_does."; }
 
+        // ---- what stands in front of every route
+        prefix : string = settings!!.prefix;
+        if(prefix != "") {
+            problem : string = "";
+            if(!prefix.starts_with("/")) { problem = "begins with `/`"; }
+            else if(prefix.ends_with("/")) { problem = "does not end with `/` (the routes begin with one)"; }
+            else if(api_generator.names_in(prefix).size() > 0) { problem = "has no `{...}` (a part that changes belongs to the routes)"; }
+            if(problem != "") {
+                code.error(target, "@server(\"" + prefix + "\") of `" + target.name + "`: the prefix of the routes " + problem + ", like `/api/v1`");
+                return;
+            }
+        }
+        // ---- the guards of every route
+        for_all : list<string>? = guards_of(target.find<guard>(), target.find<guards>(), "`" + target.name + "`", target, code);
+        if(for_all == null) { return; }
+
         routes := new list<string>();
         foreach(function in target.functions) {
             if(function.is_static) { continue; }
-            written := route_written(target, function, callee, for_interface, code);
+            written := route_written(target, function, callee, for_interface, prefix, for_all!!, code);
             if(written == null) { return; }
             if(written!! != "") { routes.add(written!!); }
         }
@@ -122,7 +138,8 @@ class server_generator base generator<server> {
     }
 
     /** one function as a route; "" for a function of a class that is none; null when it cannot be written (said with code.error) */
-    private def route_written(target: declared, function: declared_function, callee: string, must_be_one: bool, code: generated_code) : string? {
+    private def route_written(target: declared, function: declared_function, callee: string, must_be_one: bool, prefix: string,
+                              for_all: list<string>, code: generated_code) : string? {
         where : string = "`" + target.name + "." + function.name + "`";
 
         // ---- which request
@@ -158,10 +175,28 @@ class server_generator base generator<server> {
         filled := new list<string>();
         sends_body : bool = method == "POST" || method == "PUT" || method == "PATCH";
 
-        // ---- the parameters
+        // ---- the guards: the server's, then the route's own; before anything of the request is read
         lines := new list<string>();
+        own : list<string>? = guards_of(function.find<guard>(), function.find<guards>(), where, target, code);
+        if(own == null) { return null; }
+        asked := new list<string>();
+        foreach(name in for_all) { asked.add(name); }
+        foreach(name in own!!) { if(!asked.contains(name)) { asked.add(name); } }
+        foreach(name in asked) {
+            if(name == function.name) {
+                code.error(target, where + " is guarded by itself: a guard is another function, `def " + name + "(asked: std.net#http_exchange) : bool`");
+                return null;
+            }
+            // (a function of the class - for an interface, one it declares - or whatever of that name is in reach)
+            check : string = name;
+            if(callee != "" && target.has_member(name)) { check = callee + name; }
+            lines.add(`if(!$check(it)) { $HOST.refuse(it, ${generated_code.literal(name)}); return; }`);
+        }
+
+        // ---- the parameters
         handed := new string_builder("");
         has_body : bool = false;
+        has_form : bool = false;
         place : _int64 = 0;
         foreach(parameter in function.parameters) {
             what : string = "the parameter `" + parameter.name + "` of " + where;
@@ -178,15 +213,18 @@ class server_generator base generator<server> {
             as_query := parameter.find<query>();
             as_header := parameter.find<header>();
             as_body : bool = parameter.has<body>();
+            as_form := parameter.find<form>();
             said : _int64 = 0;
             if(as_path != null) { said++; }
             if(as_query != null) { said++; }
             if(as_header != null) { said++; }
             if(as_body) { said++; }
+            if(as_form != null) { said++; }
             if(said > 1) {
-                code.error(target, what + " has more than one of @path, @query, @header, @body: a parameter is read from one place");
+                code.error(target, what + " has more than one of @path, @query, @header, @body, @form: a parameter is read from one place");
                 return null;
             }
+            is_upload : bool = type.class_name == "std.net#upload" && !type.is_array;
 
             role : string = "query";
             named : string = parameter.name;
@@ -194,12 +232,33 @@ class server_generator base generator<server> {
             else if(as_query != null) { if(as_query!!.name != "") { named = as_query!!.name; } }
             else if(as_header != null) { role = "header"; named = as_header!!.name; }
             else if(as_body) { role = "body"; }
+            else if(as_form != null) { role = "form"; if(as_form!!.name != "") { named = as_form!!.name; } }
             else if(in_route.contains(parameter.name)) { role = "path"; }
             else if(type.class_name == "std.net#http_exchange" && !type.is_array) { role = "request"; }
+            else if(is_upload) { role = "form"; }
             else if(sends_body && api_generator.is_json_body(type)) { role = "body"; }
 
             if(role == "request") {
                 handed.append("it");
+                continue;
+            }
+            if(role == "form") {
+                if(!sends_body) {
+                    code.error(target, what + " is a field of a form, and " + where + " is a " + method + ": a form is the body of a @POST, @PUT or @PATCH");
+                    return null;
+                }
+                has_form = true;
+            }
+            if(is_upload) {
+                if(role != "form") {
+                    code.error(target, what + " is a std.net#upload - a file sent with a form - and is read as a " + role + " value: put @form in front of it");
+                    return null;
+                }
+                // a file of the form: there for sure, or null when none was sent
+                name_of_file : string = generated_code.literal(named);
+                if(type.is_nullable) { lines.add(`$held : std.net#upload? = it.upload($name_of_file);`); }
+                else { lines.add(`$held : std.net#upload = $HOST.upload(it, $name_of_file);`); }
+                handed.append(held);
                 continue;
             }
             if(role == "body") {
@@ -247,6 +306,8 @@ class server_generator base generator<server> {
             text : string = `it.path($name_text)`;
             if(role == "query") {
                 if(type.is_nullable) { text = `it.query($name_text)`; } else { text = `$HOST.query(it, $name_text)`; }
+            } else if(role == "form") {
+                if(type.is_nullable) { text = `it.form($name_text)`; } else { text = `$HOST.form(it, $name_text)`; }
             } else if(role == "header") {
                 if(type.is_nullable) { text = `it.header($name_text)`; } else { text = `$HOST.header(it, $name_text)`; }
             }
@@ -265,6 +326,10 @@ class server_generator base generator<server> {
                 `);
             }
             if(type.is_enum && !type.is_nullable) { handed.append(held + "!!"); } else { handed.append(held); }
+        }
+        if(has_body && has_form) {
+            code.error(target, where + " reads a body and the fields of a form: a form IS the body of its request, so it is one or the other");
+            return null;
         }
         foreach(part in in_route) {
             if(!filled.contains(part)) {
@@ -291,10 +356,36 @@ class server_generator base generator<server> {
         }
 
         return `
-            into.$method(${generated_code.literal(route)}) {
+            into.$method(${generated_code.literal(prefix + route)}) {
                 ${generated_code.lines(lines)}
             };
         `;
+    }
+
+    /**
+     * The guards one place names - `@guard("a")`, then those of `@guards({ ... })` - each once;
+     * null when a name is no name of a function (said with code.error).
+     */
+    private def guards_of(one: guard?, several: guards?, where: string, target: declared, code: generated_code) : list<string>? {
+        names := new list<string>();
+        if(one != null) { names.add(one!!.check); }
+        if(several != null) {
+            foreach(name in several!!.checks) { if(!names.contains(name)) { names.add(name); } }
+        }
+        foreach(name in names) {
+            fits : bool = name.size() > 0;
+            for(i : _int64 = 0; i < name.size() && fits; i++) {
+                ch : _int64 = name.data[i];
+                letter : bool = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_';
+                digit : bool = ch >= '0' && ch <= '9';
+                if(!letter && !(digit && i > 0)) { fits = false; }
+            }
+            if(!fits) {
+                code.error(target, "@guard of " + where + " names `" + name + "`, which is no name of a function: a guard is `def signed_in(asked: std.net#http_exchange) : bool`, named \"signed_in\"");
+                return null;
+            }
+        }
+        return names;
     }
 
     // ------------------------------------------------------------------ the pieces
