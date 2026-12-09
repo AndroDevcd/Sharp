@@ -175,6 +175,13 @@ def select_instruction(out: code_emitter, made: ir_instruction, context: selecti
     }
     if(kind == IR_JUMP) { out.class_d(OP_JMP, out.label_pc(made.number)); return; }
     if(kind == IR_CLASS_OF) { out.d_and_raw(OP_CLASSOF_S, made.target, made.first); return; }
+    if(kind == IR_IDENTITY) {
+        // the object onto the stack, the VM's `identity` (runtime/interrupts/reflection.cpp), the number from ebx
+        out.class_d(OP_PUSHL, made.first);
+        out.class_d(OP_INT, INT_IDENTITY);
+        out.class_c(OP_SMOVR_2, REG_EBX, made.target);
+        return;
+    }
     if(kind == IR_VALUE_TABLE) {
         // vtab_s and its numbers: a `nop` for each, the number in the 24 bits a nop does not use (runtime/opcode/opcode.h)
         numbers := made.arguments!!;

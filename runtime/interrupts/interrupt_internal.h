@@ -181,6 +181,7 @@ void op_reflect_box(Int interrupt);
 // annotations.cpp - the annotation lists of classes, fields and functions
 void op_reflect_notes(Int interrupt);
 void op_reflect_note(Int interrupt);
+void op_identity(Int interrupt);
 
 // atomics.cpp - one value read and changed by many threads without a lock
 void op_atomic_number(Int interrupt);

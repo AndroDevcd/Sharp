@@ -464,6 +464,10 @@ not know the language: what can be done now, or what behaves differently.
           its arguments. A place the call does not have, or an argument read as what it is not,
           fails the test and says what the call was.
     # Virtual machine
+        * Every object has `identity_hash()`: where it is in memory, the number that is its alone
+          while it lives (objects never move) - Java's identityHashCode.
+          A call of it is no call: the compiler writes the VM's instruction in its place (with and
+          without -O, in the interpreter and in machine code).
         * `to_json()` of a class with `@json` is written by the VM itself, in one call: it walks
           the object and writes the text. An order with five lines is written about three times
           as fast. Text, bools, numbers, enums, other such classes and lists of those are done

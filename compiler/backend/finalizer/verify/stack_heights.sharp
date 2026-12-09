@@ -115,6 +115,9 @@ def stack_effect(words: number_list, pc: _int64, made: function_layout, layout: 
         return 0 - 1;
     }
     if(opcode == OP_ITEST) { return 0 - 2; }
+    // `int` of the VM's identity takes the object it was handed (IR_IDENTITY); an `int` written in an
+    // asm block is never checked here (a function with one is left alone: verify.sharp)
+    if(opcode == OP_INT && field_d(word) == INT_IDENTITY) { return 0 - 1; }
     if(opcode == OP_CALL) { return call_effect(layout.functions.at(field_d(word))); }
     if(opcode == OP_CALLD) {
         // the function value and the arguments are taken; the result, if the function has one, is left

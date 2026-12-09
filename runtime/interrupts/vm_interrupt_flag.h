@@ -127,6 +127,7 @@ enum interrupt_flag
     OP_TIMED_ENTER = 0x7b,           // ebx: the address of a timed function that begins (timings.cpp)
     OP_TIMED_LEAVE = 0x7c,           // ebx: the address of the timed function (or the number of the name) that ends
     OP_TIMINGS = 0x7d,               // ebx: what is asked about the timings - a block under a name begins, the table, forget ... (timings.cpp)
+    OP_IDENTITY = 0x7e,              // pop: an object; ebx: where it is in memory - its identity while it lives (0 for null; reflection.cpp)
 };
 
 #endif //SHARP_VM_INTERRUPT_FLAG_H

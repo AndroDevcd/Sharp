@@ -116,8 +116,19 @@ def one_call(g: generator, e: bound_call, used: _int64, object_value: _int64) : 
     target : _int64 = 0 - 1;
     if(used == 1 && !e.type.is_nil()) { target = g.temp_for(e.type); }
     g.line_of_node(e.unit, e.node);
+    // `x.identity_hash()` of every object is the VM's answer itself, not a call: one instruction
+    if(is_identity_hash(function) == 1 && arguments.count == 1) {
+        if(target >= 0) { g.b.identity(target, arguments.at(0)); }
+        return target;
+    }
     emit_call(g, target, function, arguments, dispatch, e);
     return target;
+}
+
+/** is this `identity_hash()` of std#_object_ - what every object has, and no class can replace? */
+def is_identity_hash(function: sharp_function) : _int64 {
+    if(function.name != "identity_hash" || function.owner == null || function.parameters.size() != 0) { return 0; }
+    return function.owner!!.full_name() == "std#_object_";
 }
 
 /**

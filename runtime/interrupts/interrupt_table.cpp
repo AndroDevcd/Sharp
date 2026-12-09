@@ -161,6 +161,7 @@ static const interrupt_row interrupt_rows[] = {
     { OP_REFLECT_PUT,           "reflect_put",          op_reflect_put },
     { OP_REFLECT_SPREAD,        "reflect_spread",       op_reflect_spread },
     { OP_REFLECT_BOX,           "reflect_box",          op_reflect_box },
+    { OP_IDENTITY,              "identity",             op_identity },
 
     // ---- annotations.cpp
     { OP_REFLECT_NOTES,         "reflect_notes",        op_reflect_notes },

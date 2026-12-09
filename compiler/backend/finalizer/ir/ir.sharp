@@ -120,6 +120,9 @@ const IR_CLASS_OF         : _int64 = 45;    // d = the number of the class of th
                                             // -1 for null and for an object without one (a number array, an object[]).
                                             // The VM's classof_s: a chain of `x is a` ... looks the class up with it
 
+const IR_IDENTITY         : _int64 = 47;    // d = where the object in a is in memory: its identity while it lives (0 for null).
+                                            // A call of `identity_hash()` of std#_object_, made this one instruction
+                                            // (generation/calls): pushl a; int 0x7e; smovr2 d, ebx
 const IR_VALUE_TABLE      : _int64 = 46;    // d = the number `arguments[a - number]` when a is one of `number`, `number` + 1, ...
                                             // (a number for each, in order), else `detail`. The VM's vtab_s: a `when`
                                             // whose clauses each only give a number (number_when.sharp)

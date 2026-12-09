@@ -177,6 +177,13 @@ class ir_builder {
         made.first = holder;
     }
 
+    /** target = where the object in `holder` is in memory (its identity; 0 for null) */
+    def identity(target: _int64, holder: _int64) {
+        made := emit(IR_IDENTITY);
+        made.target = target;
+        made.first = holder;
+    }
+
     /** raise the exception object in `slot` */
     def throw_value(slot: _int64) {
         emit(IR_THROW).first = slot;

@@ -128,7 +128,8 @@ def arguments_kept_in(code: ir_function, arguments: _int64, kept: _int64[], func
 def stays_in_as(made: ir_instruction, k: _int64) : _int64 {
     kind : _int64 = made.kind;
     if(kind == IR_GET_FIELD || kind == IR_GET_ELEMENT || kind == IR_LENGTH || kind == IR_IS_NULL || kind == IR_SAME_OBJECT
-       || kind == IR_IS || kind == IR_CLASS_OF || kind == IR_CAST || kind == IR_LOCK || kind == IR_UNLOCK || kind == IR_NOT_NULL) {
+       || kind == IR_IS || kind == IR_CLASS_OF || kind == IR_CAST || kind == IR_LOCK || kind == IR_UNLOCK || kind == IR_NOT_NULL
+       || kind == IR_IDENTITY) {
         return 1;
     }
     // through it, not it: `set_field %a.f, %v` keeps a reference to %v, `set_element %a[%i], %v` too
