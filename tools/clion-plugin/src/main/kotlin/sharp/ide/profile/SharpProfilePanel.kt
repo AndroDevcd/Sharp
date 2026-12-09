@@ -141,7 +141,11 @@ class SharpProfilePanel(private val project: Project) : SimpleToolWindowPanel(fa
         rows.data = data
         summary.text = when {
             data != null -> data.summary
-            service.file != null -> "The run wrote no profile (looked for ${service.file}). It needs a Sharp whose VM is 4.0.37 or newer, and a program that ran to its end."
+            service.file != null -> "<html>The run wrote no profile (looked for ${service.file}).<br>" +
+                "The table is written when the program ENDS: one that was stopped with the Stop button, or is still running, has written none - " +
+                "close the program itself (its window, its own way out) and the table appears.<br>" +
+                "If it did end by itself: the Sharp that ran it is older than this panel needs (VM 4.0.37; <code>sharp -V</code> says which is installed) - " +
+                "install the newer one and run again.</html>"
             else -> "No profiled run yet"
         }
         summary.icon = if (data == null && service.file != null) AllIcons.General.Warning else null
