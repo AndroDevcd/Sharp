@@ -137,13 +137,27 @@ annotation skip_query_check on function
  *      version         1, 2 ... what the tables look like; raised whenever the entities change
  *      entities        the classes that are tables
  *      daos            the classes that answer for them
+ *      converters      classes with `@converter` functions: how a type no column holds is stored (see `converter`)
  *      auto_migrate    migrate by itself what loses nothing, where no @migrate step covers it
  *      drop_removed    ... and remove the columns and tables the entities no longer have (they are kept otherwise)
  *      destructive     when there is no way to migrate: start again from empty tables (the data is lost)
  *      wal             write-ahead mode for files (on)
  *      schema_dir      the schema is written there as JSON for each version, to be kept with the program ("" none)
  */
-annotation keystone(version: _int64, entities: class_info[], daos: class_info[], auto_migrate: bool = false, drop_removed: bool = false, destructive: bool = false, wal: bool = true, schema_dir: string = "schemas") on class
+annotation keystone(version: _int64, entities: class_info[], daos: class_info[], converters: class_info[] = { }, auto_migrate: bool = false, drop_removed: bool = false, destructive: bool = false, wal: bool = true, schema_dir: string = "schemas") on class
+
+/**
+ * A function of a class named in `@keystone(converters: ...)` that turns a value of a type no column holds into one a
+ * column holds, or back. Static, one parameter, a result - written in pairs for each type:
+ *
+ *      class money_converter {
+ *          @converter static def to_cents(value: money) : _int64 { return value.cents; }
+ *          @converter static def from_cents(value: _int64) : money { return new money(value); }
+ *      }
+ *
+ * A field of the type `money` is then stored as a whole number; a `money` can be a parameter of a query, too.
+ */
+annotation converter on function
 
 /** a step of a migration: a STATIC function of the database class, given the `migration` to change the file with */
 annotation migrate(from: _int64, to: _int64) on function

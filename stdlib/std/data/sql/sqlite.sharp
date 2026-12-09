@@ -323,6 +323,8 @@ class sql_statement {
     }
     def with_bytes(value: _int8[]?) : sql_statement { values.add(sql_value.of_bytes(value)); return self; }
     def with_null() : sql_statement { values.add(new sql_value()); return self; }
+    /** a value made by sql_value (for code that holds the values of a statement before it has one) */
+    def with_value(value: sql_value) : sql_statement { values.add(value); return self; }
 
     /** the statement made ready by SQLite, its values bound. The caller finalizes it. */
     private def prepared() : pointer {

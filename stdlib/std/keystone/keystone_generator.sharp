@@ -24,6 +24,9 @@ class keystone_generator base generator<keystone> {
             return;
         }
 
+        // ---- the converters of types no column holds
+        if(converter_table.load(target, target.classes_of<keystone>("converters"), code) > 0) { return; }
+
         // ---- the entities
         entities := target.classes_of<keystone>("entities");
         if(entities.size() == 0) {
@@ -95,10 +98,10 @@ class keystone_generator base generator<keystone> {
             }
         }
         for(i : _int64 = 0; i < daos.size(); i++) {
-            made_daos.add(`sharp_ks_dao_$i = new ${dao_writer.impl_name(daos.at(i))}(self);`);
+            made_daos.add(`sharp_ks_dao_$i = new ${dao_writer.impl_name(target, daos.at(i))}(self);`);
         }
         dao_fields := new list<string>();
-        for(i : _int64 = 0; i < daos.size(); i++) { dao_fields.add(`private sharp_ks_dao_$i : ${dao_writer.impl_name(daos.at(i))}? = null;`); }
+        for(i : _int64 = 0; i < daos.size(); i++) { dao_fields.add(`private sharp_ks_dao_$i : ${dao_writer.impl_name(target, daos.at(i))}? = null;`); }
         step_text : string = generated_code.lines(steps);
         rows : list<entity_model> = row_set.collect(models, daos);
         mapping : string = mapping_writer.code(target, rows);

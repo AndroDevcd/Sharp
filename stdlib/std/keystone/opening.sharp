@@ -274,3 +274,34 @@ class keystone_text {
         return io_strings.join(found, ", ");
     }
 }
+
+/**
+ * SQL that is not known until the program runs, with its values: what a `@raw_query` function is given (`raw_sql`).
+ * Nothing about it is checked while compiling (the rows are made into the class the function gives, by the names of the columns).
+ *
+ *      @raw_query def find(asked: raw_sql) : list<user>;
+ *
+ *      people := data.users().find(new raw_sql("select * from user where age > ? and name like ?").with(18).with("a%"));
+ */
+class raw_sql {
+    private text : string;
+    private values : list<sql_value> = new list<sql_value>();
+
+    raw_sql(text: string) { self->text = text; }
+
+    def with(value: string) : self { values.add(sql_value.of_text(value)); return self; }
+    def with(value: decimal) : self { values.add(sql_value.of_number(value)); return self; }
+    def with(value: _int64) : self { values.add(sql_value.of_whole(value)); return self; }
+    def with(value: bool) : self {
+        if(value) { values.add(sql_value.of_whole(1)); } else { values.add(sql_value.of_whole(0)); }
+        return self;
+    }
+    def with_null() : self { values.add(new sql_value()); return self; }
+
+    def sql() : string { return text; }
+
+    /** (for the written code) give the statement the values, in order */
+    def bind(statement: sql_statement) {
+        for(i : _int64 = 0; i < values.size(); i++) { statement.with_value(values.at(i)); }
+    }
+}

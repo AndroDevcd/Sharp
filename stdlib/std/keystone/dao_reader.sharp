@@ -113,10 +113,6 @@ class dao_reader {
             return item;
         }
         item.kind = operations.at(0);
-        if(item.kind == "raw_query") {
-            code.error(subject, "`@raw_query` on `" + function.name + "`: not built yet");
-            return null;
-        }
         if(function.is_static || function.is_private) {
             code.error(subject, "`" + function.name + "` has @" + item.kind + ": it cannot be static or private - Keystone writes it in a class below `" + subject.name + "`");
             return null;
@@ -126,6 +122,7 @@ class dao_reader {
             return null;
         }
         if(item.kind == "query") { return read_query(subject, item, models, owner, code); }
+        if(item.kind == "raw_query") { return read_raw(subject, item, models, owner, code); }
         return read_write(subject, item, models, code);
     }
 
@@ -260,6 +257,24 @@ class dao_reader {
         if(failed) { return null; }
         // what it gives
         if(!classify_result(subject, item, models, owner, code)) { return null; }
+        return item;
+    }
+
+    /** `@raw_query def find(asked: raw_query) : list<user>`: the SQL is given when it is called, and nothing about it is checked */
+    private static def read_raw(subject: declared, item: dao_function, models: list<entity_model>, owner: dao_model, code: generated_code) : dao_function? {
+        function := item.function;
+        if(function.parameters.size() != 1 || function.parameters.at(0).type.class_name != "std.keystone#raw_sql" || function.parameters.at(0).type.is_nullable) {
+            code.error(subject, "`" + function.name + "` has @raw_query: it takes one `raw_sql` - `def " + function.name + "(asked: raw_sql) : list<user>`");
+            return null;
+        }
+        parsed := new parsed_query();
+        parsed.kind = "select";
+        item.query = parsed;
+        if(!classify_result(subject, item, models, owner, code)) { return null; }
+        if(item.observable) {
+            code.error(subject, "`" + function.name + "`: a raw query cannot be a `flow`: the tables it reads are not known when the program is compiled");
+            return null;
+        }
         return item;
     }
 

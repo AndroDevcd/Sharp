@@ -9,8 +9,9 @@ import ( std, std.io, std.generate )
  * when the function is called.
  */
 class dao_writer {
-    static def impl_name(model: dao_model) : string {
-        return model.dao.name + "_impl";
+    /** the class written for a DAO in one database (a DAO may be given out by several databases of one module) */
+    static def impl_name(target: declared, model: dao_model) : string {
+        return model.dao.name + "_in_" + target.name;
     }
 
     static def code(target: declared, model: dao_model, rows: list<entity_model>, schema: schema_shape) : string {
@@ -21,16 +22,16 @@ class dao_writer {
             else if(item.kind == "update") { functions.add(update_function(item, rows, mapping)); }
             else if(item.kind == "delete") { functions.add(delete_function(item, rows, mapping)); }
             else if(item.kind == "upsert") { functions.add(upsert_function(item, rows, mapping)); }
-            else if(item.kind == "query") { functions.add(query_function(item, rows, mapping)); }
+            else if(item.kind == "query" || item.kind == "raw_query") { functions.add(query_function(item, rows, mapping)); }
         }
         attach : string = "";
         if(model.dao.base_class == "std.keystone#keystone_dao") { attach = "attach_database(database);"; }
         return `
             /** written by std.keystone#keystone_generator for \`@dao ${model.dao.name}\` */
-            class ${impl_name(model)} base ${model.dao.full_name} {
+            class ${impl_name(target, model)} base ${model.dao.full_name} {
                 private sharp_ks_db : std.keystone#keystone_database;
 
-                ${impl_name(model)}(database: std.keystone#keystone_database) {
+                ${impl_name(target, model)}(database: std.keystone#keystone_database) {
                     sharp_ks_db = database;
                     $attach
                 }
@@ -287,7 +288,10 @@ class dao_writer {
         lists : bool = false;
         foreach(parameter in function.parameters) { if(dao_reader.is_list(parameter.type)) { lists = true; } }
         sql_text : string = "";
-        if(!lists) {
+        raw : bool = item.kind == "raw_query";
+        if(raw) {
+            sql_text = function.parameters.at(0).name + ".sql()";
+        } else if(!lists) {
             sql_text = generated_code.literal(parsed.with_marks());
         } else {
             built := new list<string>();
@@ -303,6 +307,7 @@ class dao_writer {
         }
         // the values, in the order the names stand
         binds := new list<string>();
+        if(raw) { binds.add(function.parameters.at(0).name + ".bind(sharp_ks_s);"); }
         foreach(name in parsed.names) {
             parameter : declared_parameter? = null;
             foreach(one in function.parameters) { if(one.name == name) { parameter = one; } }
@@ -426,6 +431,8 @@ class dao_writer {
         kind : string = column_kinds.of(type);
         held : string = access;
         if(type.is_nullable) { held = access + "!!"; }
+        converting : converter_pair? = converter_table.find(type);
+        if(converting != null) { held = `${converting!!.to_fn}($held)`; }
         value : string = "";
         if(kind == "int") { value = `sharp_ks_s.with($held as _int64);`; }
         else if(kind == "real" || kind == "text" || kind == "bool") { value = `sharp_ks_s.with($held);`; }
@@ -439,7 +446,15 @@ class dao_writer {
 
     /** how a value is read from the first column of a row: `row.whole_at(0) as _int64` ... */
     private static def read_cell(type: declared_type) : string {
-        kind : string = column_kinds.of(type);
+        converting : converter_pair? = converter_table.find(type);
+        if(converting != null) {
+            inner : string = read_cell_of(converting!!.db_type, converting!!.db_kind);
+            return `${converting!!.from_fn}($inner)`;
+        }
+        return read_cell_of(type, column_kinds.of(type));
+    }
+
+    private static def read_cell_of(type: declared_type, kind: string) : string {
         plain : string = column_kinds.without_mark(type.source);
         if(kind == "int") { return `sharp_ks_row.whole_at(0) as $plain`; }
         if(kind == "real") { return `sharp_ks_row.number_at(0)`; }

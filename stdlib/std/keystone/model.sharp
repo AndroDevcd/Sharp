@@ -52,8 +52,17 @@ class column_kinds {
         return name == "std.time#date" || name == "std.time#date_time" || name == "std.time#instant";
     }
 
-    /** the kind of column a field of this type is stored in; "" when no column can hold it */
+    /** the kind of column a field of this type is stored in - through a converter, when it has one; "" when no column can hold it */
     static def of(type: declared_type) : string {
+        built : string = builtin(type);
+        if(built != "") { return built; }
+        found : converter_pair? = converter_table.find(type);
+        if(found != null) { return found!!.db_kind; }
+        return "";
+    }
+
+    /** the kind of column a type is stored in as it is: a number, text, bool, enum, bytes, a date or time; "" for any other */
+    static def builtin(type: declared_type) : string {
         if(!type.is_known) { return ""; }
         source : string = without_mark(type.source);
         if(type.is_array) {
@@ -166,5 +175,108 @@ class relation_info {
     relation_info(field_name: string, child: declared) {
         self->field_name = field_name;
         self->child = child;
+    }
+}
+
+/** how one type that no column holds is stored: the function that makes a column's value of it, the one that makes it from the column's value */
+class converter_pair {
+    /** the type that is converted, with its module: "shop#money" */
+    type_name : string = "";
+    to_fn : string = "";
+    from_fn : string = "";
+    /** what the column holds */
+    db_type : declared_type;
+    db_kind : string = "";
+
+    converter_pair(type_name: string, db_type: declared_type, db_kind: string) {
+        self->type_name = type_name;
+        self->db_type = db_type;
+        self->db_kind = db_kind;
+    }
+}
+
+/** the converters of the database being written: set by the generator before it reads the entities */
+class converter_table {
+    private static pairs : list<converter_pair> = new list<converter_pair>();
+
+    static def clear() { pairs = new list<converter_pair>(); }
+
+    /** the converter of this type (a nullable `money?` is converted as `money`); null for a type that has none */
+    static def find(type: declared_type) : converter_pair? {
+        if(type.is_array) { return null; }
+        foreach(one in pairs) {
+            if(one.type_name == type.class_name) { return one; }
+        }
+        return null;
+    }
+
+    /** read the `@converter` functions of these classes; the number of mistakes (each said at the database class) */
+    static def load(target: declared, classes: list<declared>, code: generated_code) : _int64 {
+        clear();
+        problems : _int64 = 0;
+        tos := new list<converter_pair>();
+        foreach(holder in classes) {
+            foreach(function in holder.functions) {
+                if(!function.has<converter>()) { continue; }
+                if(!function.is_static || function.parameters.size() != 1 || function.result == null) {
+                    code.error(target, "the converter `" + holder.name + "." + function.name + "` must be static, take one parameter and give a result");
+                    problems++;
+                    continue;
+                }
+                given : declared_type = function.parameters.at(0).type;
+                made : declared_type = function.result!!;
+                if(given.is_nullable || made.is_nullable) {
+                    code.error(target, "the converter `" + holder.name + "." + function.name + "` converts values that are there: neither its parameter nor its result is nullable");
+                    problems++;
+                    continue;
+                }
+                given_kind : string = builtin_kind(given);
+                made_kind : string = builtin_kind(made);
+                reference : string = holder.full_name + "." + function.name;
+                if(given_kind == "" && made_kind != "") {
+                    // to the column: the type is the parameter
+                    pair := pair_of(given.class_name, made, made_kind);
+                    if(pair.to_fn != "") {
+                        code.error(target, "multiple converter functions turn `" + entity_reader.shown_type(given) + "` into a column's value: `" + pair.to_fn + "` and `" + reference + "`");
+                        problems++;
+                        continue;
+                    }
+                    pair.to_fn = reference;
+                } else if(given_kind != "" && made_kind == "") {
+                    pair := pair_of(made.class_name, given, given_kind);
+                    if(pair.from_fn != "") {
+                        code.error(target, "multiple converter functions make `" + entity_reader.shown_type(made) + "` from a column's value: `" + pair.from_fn + "` and `" + reference + "`");
+                        problems++;
+                        continue;
+                    }
+                    pair.from_fn = reference;
+                } else {
+                    code.error(target, "the converter `" + holder.name + "." + function.name + "` turns a type a column holds into another, or a type no column holds into another: "
+                                       + "one side is a number, text, bool, an enum, bytes or a date or time, and the other is your own type");
+                    problems++;
+                }
+            }
+        }
+        foreach(one in pairs) {
+            if(one.to_fn == "" || one.from_fn == "") {
+                code.error(target, "the type `" + one.type_name + "` has a converter " + (one.to_fn == "" ? "from a column's value, and none to it" : "to a column's value, and none from it") + ": a type is converted both ways");
+                problems++;
+            }
+        }
+        return problems;
+    }
+
+    private static def pair_of(type_name: string, db_type: declared_type, db_kind: string) : converter_pair {
+        foreach(one in pairs) {
+            if(one.type_name == type_name) { return one; }
+        }
+        made := new converter_pair(type_name, db_type, db_kind);
+        pairs.add(made);
+        return made;
+    }
+
+    /** what a column holds of this type without a converter ("" for a type that needs one) */
+    private static def builtin_kind(type: declared_type) : string {
+        return column_kinds.builtin(type);
     }
 }

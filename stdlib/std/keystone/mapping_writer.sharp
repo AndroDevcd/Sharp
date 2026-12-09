@@ -95,6 +95,8 @@ class mapping_writer {
         name : string = generated_code.literal(one.column_name);
         into : string = "sharp_ks_made." + one.field_name;
         plain : string = column_kinds.without_mark(one.type.source);
+        converting : converter_pair? = converter_table.find(one.type);
+        if(converting != null) { plain = column_kinds.without_mark(converting!!.db_type.source); }
         value : string = "";
         if(one.kind == "int") { value = `row.whole($name) as $plain`; }
         else if(one.kind == "real") { value = `row.number($name)`; }
@@ -103,8 +105,9 @@ class mapping_writer {
         else if(one.kind == "bytes") {
             if(one.nullable) { value = `row.bytes($name)`; } else { value = `(row.bytes($name) ?: new _int8[0])`; }
         }
-        else if(one.kind == "time") { value = `${one.type.class_name}.parse(row.text($name))`; }
-        if(one.kind == "enum") {
+        else if(one.kind == "time") { value = `${column_kinds.without_mark(converting == null ? one.type.class_name : converting!!.db_type.class_name)}.parse(row.text($name))`; }
+        if(converting != null) { value = `${converting!!.from_fn}($value)`; }
+        if(one.kind == "enum" && converting == null) {
             enum_name : string = one.type.class_name;
             assign : string = `
                 sharp_ks_named := $enum_name.from_name(row.text($name));
@@ -221,6 +224,8 @@ class mapping_writer {
         access : string = "e." + one.field_name;
         held : string = access;
         if(one.nullable) { held = access + "!!"; }
+        converting : converter_pair? = converter_table.find(one.type);
+        if(converting != null) { held = `${converting!!.to_fn}($held)`; }
         value : string = "";
         if(one.kind == "int") { value = `s.with($held as _int64);`; }
         else if(one.kind == "real") { value = `s.with($held);`; }
