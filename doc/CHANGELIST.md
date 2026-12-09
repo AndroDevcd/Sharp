@@ -258,6 +258,8 @@ not know the language: what can be done now, or what behaves differently.
           everywhere; the others can differ in the last digit of sixteen from what another
           system would work out when the program runs there.
     # Standard library
+        * std.generate: `declared.has_function(name)` - is a FUNCTION of the class called this (its fields
+          left out): what a generator asks before it writes a function of that name.
         * A server written with `@server` (std.net.api) can say more:
           `@server("/api/v1")` puts a prefix in front of every route;
           `@guard(signed_in)` in front of a route, or of the whole class, names a function

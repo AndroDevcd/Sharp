@@ -546,7 +546,14 @@ class declared {
 
     /** is a field or a function of it called this? */
     def has_member(name: string) : bool {
-        if(field(name) != null) { return true; }
+        return field(name) != null || has_function(name);
+    }
+
+    /**
+     * Is a function of it called this? (Its own functions, not its fields: what a generator asks
+     * before it writes a function of that name - a field of the same name does not stand in the way.)
+     */
+    def has_function(name: string) : bool {
         for(i : _int64 = 0; i < functions.size(); i++) {
             if(functions.at(i).name == name) { return true; }
         }
