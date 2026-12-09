@@ -11,7 +11,7 @@ where the two differ, the manual is right. What changed on the way, and why:
 * A class that rows are made into but that is not an entity is named in `@dao(results: { ... })`; `@embedded` repeats the
   field's class (`@embedded(of: address)`); both because a generator sees only the classes an annotation names.
 * A `flow` is a callback (`watch { }`), delivered synchronously after the commit - so tests need no sleeping.
-* Tables a query reads and writes come from SQLite's plan (EXPLAIN); Room uses a grammar. Writes by other connections
+* Tables a query reads and writes come from SQLite's plan (EXPLAIN); Room uses a grammar. Writes by other programs
   are not seen.
 * The identity hash is a hash of a canonical description (Room's recipe), not of the CREATE text.
 * Schema changed but version not: a warning at compile time, an error at open time (a compile error would fire on

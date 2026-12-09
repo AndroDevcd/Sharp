@@ -12,10 +12,11 @@ import ( std, std.io )
  *      watching.stop();
  *
  * `watch` runs the block at once with the query's answer, and again with the new answer after every write that touches
- * a table the query reads - through this database, by anything that writes (a DAO function, `data.transaction { }`).
+ * a table the query reads - through this database or any other handle on the same file in this program, by anything that
+ * writes (a DAO function, `data.transaction { }`).
  * Inside a transaction the block waits until the transaction has been committed, and runs once for all it did; a
  * transaction that is rolled back runs nothing. The block runs on the thread that wrote, before the write returns, so
- * a test can look at what it was given on the next line. A write by another program or another connection is not seen.
+ * a test can look at what it was given on the next line. A write by another program is not seen.
  *
  *      first()         the answer now, without watching
  *

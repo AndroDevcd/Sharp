@@ -205,7 +205,7 @@ watching.stop();
 `watch` runs the block at once and again after every committed write to a table the query reads (found while
 compiling, from SQLite's plan). In a transaction it waits for the commit and runs once; a rollback runs nothing. The
 block runs on the thread that wrote, before the write returns - so a test can look at the result on the next line.
-Writes by another connection are not seen. `first()` is the answer now.
+A write through any handle on the same file in this program wakes the watches of the others; a write by another program is not seen. `first()` is the answer now.
 
 ## Relations
 

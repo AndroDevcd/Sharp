@@ -40,12 +40,26 @@ class keystone_dao {
     }
 }
 
+/** a watch and the file it listens to */
+class scoped_watch {
+    scope : string;
+    watching : flow_watch;
+
+    scoped_watch(scope: string, watching: flow_watch) {
+        self->scope = scope;
+        self->watching = watching;
+    }
+}
+
 class keystone_database {
     private used : keystone_engine? = null;
     private where : string = "";
     private link : sqlite? = null;
     private called : string = "";
     private watches : list<flow_watch> = new list<flow_watch>();
+    /** every watch of every database of this program, by the file it is on: a write through one handle wakes the watches of another handle on the same file */
+    private static everywhere : list<scoped_watch> = new list<scoped_watch>();
+    private static everywhere_guard : object = new _object_();
     private depth : _int64 = 0;                              // transactions inside transactions: a flow waits until the outermost has committed
     private pending : list<string> = new list<string>();     // the tables written to inside it
 
@@ -116,21 +130,31 @@ class keystone_database {
         deliver(names);
     }
 
+    /** the file this database is on - or, for a database in memory, itself: two of those are two databases */
+    private def scope() : string {
+        if(where == ":memory:") { return ":memory:#" + identity_hash(); }
+        return where;
+    }
+
     /** (for flow) a watch of an observable query */
     def add_watch(watching: flow_watch) {
         lock(self) { watches.add(watching); }
+        lock(everywhere_guard) { everywhere.add(new scoped_watch(scope(), watching)); }
     }
 
     private def deliver(changed: string[]) {
         // (a copy: a watch may stop itself, or start another, while it runs)
         found := new list<flow_watch>();
-        lock(self) {
-            kept := new list<flow_watch>();
-            for(i : _int64 = 0; i < watches.size(); i++) {
-                if(watches.at(i).is_active()) { kept.add(watches.at(i)); }
+        mine : string = scope();
+        lock(everywhere_guard) {
+            kept := new list<scoped_watch>();
+            for(i : _int64 = 0; i < everywhere.size(); i++) {
+                if(everywhere.at(i).watching.is_active()) { kept.add(everywhere.at(i)); }
             }
-            watches = kept;
-            for(i : _int64 = 0; i < watches.size(); i++) { found.add(watches.at(i)); }
+            everywhere = kept;
+            for(i : _int64 = 0; i < everywhere.size(); i++) {
+                if(everywhere.at(i).scope == mine) { found.add(everywhere.at(i).watching); }
+            }
         }
         for(i : _int64 = 0; i < found.size(); i++) {
             if(found.at(i).wants(changed)) { found.at(i).run(); }

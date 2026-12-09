@@ -161,6 +161,29 @@ tests "suite.library.keystone.flows" {
         expect(data.items().everyone().tables()[0]).should_be("item");
     }
 
+    test "a write through another handle on the same file wakes the watch; another file does not" {
+        store := test_keystone();
+        reader := shop.open("a.db");
+        writer := shop.open("a.db");
+        elsewhere := shop.open("b.db");
+        count : _int64 = -1;
+        reader.items().how_many().watch { found -> count = found; };
+        expect(count).should_be(0);
+        writer.items().add(thing("x"));
+        expect(count).should_be(1);
+        elsewhere.items().add(thing("y"));
+        expect(count).should_be(1);
+    }
+
+    test "two databases in memory are two databases" {
+        other := shop.memory();
+        count : _int64 = -1;
+        data.items().how_many().watch { found -> count = found; };
+        other.items().add(thing("x"));
+        expect(count).should_be(0);
+        other.close();
+    }
+
     test "closing the database ends every watch" {
         count : _int64 = 0;
         watching := data.items().how_many().watch { found -> count = count + 1; };
