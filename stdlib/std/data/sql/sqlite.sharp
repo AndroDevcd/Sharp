@@ -102,6 +102,9 @@ class sqlite {
     private handle : pointer = 0;
     private where : string = "";
     private depth : _int64 = 0;             // transactions inside transactions
+    private recorded : list<string>? = null;
+    private failure : string? = null;
+    private failing_reads : bool = false;
 
     private sqlite(handle: pointer, where: string) {
         self->handle = handle;
@@ -154,6 +157,44 @@ class sqlite {
         return handle;
     }
 
+    /**
+     * (for tests) every statement this connection runs is written to `into`, with its values:
+     * `select * from users where id = ?  [3]`. null stops it.
+     */
+    def record_queries(into: list<string>?) {
+        recorded = into;
+    }
+
+    /**
+     * (for tests) every statement that writes - or, with `reads_too`, every one - fails with this message, as a
+     * full disk or a locked file would (`sql_exception`). null puts it right.
+     */
+    def fail_with(message: string?, reads_too: bool) {
+        failure = message;
+        failing_reads = reads_too;
+    }
+
+    /** (for sql_statement and run) the failure a test asked for, if this text is one it applies to */
+    def check_failure(text: string) {
+        if(failure == null) { return; }
+        shown : string = io_strings.to_lower(io_strings.trim(text));
+        reads : bool = io_strings.starts_with(shown, "select") || io_strings.starts_with(shown, "pragma") || io_strings.starts_with(shown, "explain") || io_strings.starts_with(shown, "with");
+        if(reads && !failing_reads) { return; }
+        throw new sql_exception(failure!! + "\n    in: " + text);
+    }
+
+    /** (for sql_statement and run) one statement is about to run */
+    def note(text: string, values: list<sql_value>?) {
+        if(recorded == null) { return; }
+        line : string = io_strings.trim(text);
+        if(values != null && values!!.size() > 0) {
+            shown := new list<string>();
+            for(i : _int64 = 0; i < values!!.size(); i++) { shown.add(values!!.at(i).shown()); }
+            line = line + "  [" + io_strings.join(shown, ", ") + "]";
+        }
+        recorded!!.add(line);
+    }
+
     /** SQLite's words for what went wrong last */
     def last_error() : string {
         return sqlite_library.sqlite3_errmsg(system_handle());
@@ -171,6 +212,8 @@ class sqlite {
      */
     def run(text: string) : _int64 {
         lock(self) {
+            check_failure(text);
+            note(text, null);
             rest : _int8[]? = text.data;
             while(sizeof(rest) > 0) {
                 place := new _int64[1];
@@ -284,6 +327,8 @@ class sql_statement {
     /** the statement made ready by SQLite, its values bound. The caller finalizes it. */
     private def prepared() : pointer {
         handle : pointer = database.system_handle();
+        database.check_failure(asked);
+        database.note(asked, values);
         place := new _int64[1];
         after := new _int64[1];
         source : _int8[] = asked.data ?: new _int8[1];
@@ -499,6 +544,15 @@ class sql_value {
         if(whole == value) { made.kind = WHOLE; made.whole = whole; } else { made.kind = NUMBER; }
         made.number = value;
         return made;
+    }
+
+    /** as a test's query log shows it */
+    def shown() : string {
+        if(kind == WHOLE) { return "" + whole; }
+        if(kind == NUMBER) { return io_strings.number_to_string(number); }
+        if(kind == TEXT) { return "'" + new string(bytes ?: new _int8[0], 0, sizeof(bytes)) + "'"; }
+        if(kind == BYTES) { return "<" + sizeof(bytes) + " bytes>"; }
+        return "null";
     }
 
     static def of_whole(value: _int64) : sql_value {

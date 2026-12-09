@@ -7,7 +7,8 @@ import (
     std.io.fiber,
     std.io.coroutines,
     std.net,
-    std.system
+    std.system,
+    std.keystone
 )
 
 /**
@@ -25,6 +26,7 @@ import (
  *      programs := test_programs();        commands answer without being run       mock_process_hal
  *      keys := test_signals();             Ctrl+C when the test says so            mock_signal_hal
  *      net := test_network();              servers answer what the test says       mock_network_hal
+ *      store := test_keystone();           Keystone databases live in memory       mock_keystone_engine
  *
  * Each is a provide<...>() of the library's own stand-in (std.di): it ends
  * with the test like any other, and the real thing is back for the next test
@@ -209,6 +211,34 @@ def test_network() : mock_network_hal {
     provide<http_engine>() { return net as http_engine; };
     provide<network_system>() { return net as network_system; };
     return net;
+}
+
+/**
+ * From here to the end of this test, every Keystone database the program opens (`app_data.open("app.db")`) is
+ * a SQLite database in memory: nothing is read from the disk or left on it. What comes back is those databases,
+ * to look at and to break:
+ *
+ *      test "a signed-up user is in the database" {
+ *          store := test_keystone();
+ *
+ *          signup := new signup_service();                 // the program's own code, unchanged
+ *          signup.register("Ana", "ana@example.com");
+ *
+ *          data := store.database<app_data>("app.db");     // the very database the code opened
+ *          expect(data.users().how_many()).should_be(1);
+ *          expect(store.queries("app.db").size()).should_be(3);        // no more than it needed
+ *      }
+ *
+ *      store.fail_writes("app.db", "database or disk is full");    // does the code survive it?
+ *      old := store.start_at("app.db", 1);                         // a file as an older version made it
+ *
+ * A path is a name: opening "app.db" twice gives the same data, as a disk would. (More: std.keystone, mock_keystone_engine.)
+ */
+def test_keystone() : mock_keystone_engine {
+    only_in_a_test("test_keystone()");
+    store := new mock_keystone_engine();
+    provide<keystone_engine>() { return store as keystone_engine; };
+    return store;
 }
 
 /**

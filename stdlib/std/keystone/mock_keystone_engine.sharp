@@ -18,15 +18,19 @@ import ( std, std.io, std.data )
 class mock_keystone_engine : keystone_engine {
     private paths : list<string> = new list<string>();
     private connections : list<sqlite> = new list<sqlite>();
-    private log : list<string> = new list<string>();
+    private opened_databases : list<keystone_database> = new list<keystone_database>();
+    private logs : list<list<string>> = new list<list<string>>();
 
     override def connect(path: string) : sqlite {
         lock(self) {
             at : _int64 = index_of(path);
             if(at >= 0) { return connections.at(at); }
             made := sqlite.memory();
+            log := new list<string>();
+            made.record_queries(log);
             paths.add(path);
             connections.add(made);
+            logs.add(log);
             return made;
         }
     }
@@ -40,6 +44,81 @@ class mock_keystone_engine : keystone_engine {
             if(paths.at(i) == path) { return i; }
         }
         return 0 - 1;
+    }
+
+    /** (written code's) the program opened a database at this path: the log starts here, with what the program does next */
+    def opened(path: string, made: keystone_database) {
+        lock(self) {
+            at : _int64 = index_of(path);
+            if(at >= 0) { logs.at(at).clear(); }
+            opened_databases.add(made);
+        }
+    }
+
+    /**
+     * The database the program opened at that path (the last one, when it opened it more than once), as its own class:
+     * `store.database<app_data>("app.db")`. When the program closed it, it is open again here, with what it held.
+     */
+    def database<t>(path: string) : t {
+        lock(self) {
+            for(i : _int64 = opened_databases.size() - 1; i >= 0; i--) {
+                if(opened_databases.at(i).path() == path && opened_databases.at(i) is t) {
+                    opened_databases.at(i).reopen();            // (the program closed it: what it held is still here)
+                    return opened_databases.at(i) as t;
+                }
+            }
+        }
+        throw new keystone_exception("no database of that kind was opened at `" + path + "` in this test (opened: " + io_strings.join(paths, ", ") + ")");
+    }
+
+    /**
+     * Every statement run on the database at that path since the program opened it, with its values:
+     * `select * from user where id = ?  [3]`. A test can say "no N+1": `expect(store.queries("app.db").size()).should_be(2)`.
+     */
+    def queries(path: string) : list<string> {
+        at : _int64 = index_of(path);
+        if(at < 0) { throw new keystone_exception("no database was opened at `" + path + "` in this test (opened: " + io_strings.join(paths, ", ") + ")"); }
+        return logs.at(at);
+    }
+
+    /** start the log again from here */
+    def forget_queries(path: string) {
+        queries(path).clear();
+    }
+
+    /** every statement that writes fails with this message (`database or disk is full`), until heal(): does the program survive it? */
+    def fail_writes(path: string, message: string) {
+        connection(path).fail_with(message, false);
+    }
+
+    /** every statement fails: a file another program has locked */
+    def busy(path: string) {
+        connection(path).fail_with("database is locked", true);
+    }
+
+    /** a file that is not a database any more */
+    def corrupt(path: string) {
+        connection(path).fail_with("database disk image is malformed", true);
+    }
+
+    /** the failures stop */
+    def heal(path: string) {
+        connection(path).fail_with(null, false);
+    }
+
+    /**
+     * The database at that path as it was at an earlier version, for the program's own `open` to migrate: the connection comes
+     * back with `user_version` set and nothing else in it - make the old tables with it (`db.run("create table ...")`).
+     *
+     *      old := store.start_at("app.db", 1);
+     *      old.run("create table user (id integer primary key autoincrement not null, name text not null)");
+     *      old.run("insert into user (name) values ('ann')");
+     *      data := app_data.open("app.db");        // the program's code: migrates version 1 to the current one
+     */
+    def start_at(path: string, version: _int64) : sqlite {
+        old := connect(path);
+        old.run("pragma user_version = " + version);
+        return old;
     }
 
     /** has a database been opened at this path? */
@@ -78,6 +157,8 @@ class mock_keystone_engine : keystone_engine {
             for(i : _int64 = 0; i < connections.size(); i++) { connections.at(i).close(); }
             paths = new list<string>();
             connections = new list<sqlite>();
+            logs = new list<list<string>>();
+            opened_databases = new list<keystone_database>();
         }
     }
 }

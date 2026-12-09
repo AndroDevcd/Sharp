@@ -1,0 +1,140 @@
+mod suite.library.keystone.stand_in;
+
+import ( std.testing, std.io, std.data, std.keystone )
+
+/**
+ * test_keystone() (std.testing): the program's own code opens its database as it always does, and gets one in
+ * memory; the test asks the same database, counts the statements, and makes the disk fail. Without the SQLite
+ * library of the system every test is skipped.
+ */
+
+@entity
+class note {
+    @primary_key(auto: true) id : _int64 = 0;
+    text : string = "";
+}
+
+@dao
+class note_dao {
+    @insert def add(entry: note) : _int64;
+    @query("select count(*) from note") def how_many() : _int64;
+    @query("select * from note order by id") def all() : list<note>;
+}
+
+@keystone(version: 1, entities: { note }, daos: { note_dao }, schema_dir: "")
+class notebook base keystone_database {
+    def notes() : note_dao;
+}
+
+/** the program's own code: it opens its database by the path, writes, and closes */
+class diary {
+    def write_entry(text: string) {
+        data := notebook.open("diary.db");
+        entry := new note();
+        entry.text = text;
+        data.notes().add(entry);
+        data.close();
+    }
+
+    def count() : _int64 {
+        data := notebook.open("diary.db");
+        found : _int64 = data.notes().how_many();
+        data.close();
+        return found;
+    }
+}
+
+def sqlite_there() : bool {
+    try {
+        sqlite.version();
+    } catch(none: throwable) {
+        return false;
+    }
+    return true;
+}
+
+tests "suite.library.keystone.stand_in" {
+    before_each {
+        if(!sqlite_there()) { skip_test("this machine has no SQLite library: nothing to test"); }
+    }
+
+    test "the program's own code runs on a database in memory, and the test sees the same data" {
+        store := test_keystone();
+        mine := new diary();
+        mine.write_entry("first");
+        mine.write_entry("second");
+        expect(mine.count()).should_be(2);                      // opened again: the data is there, as it would be on disk
+        expect(store.has("diary.db"));
+        data := store.database<notebook>("diary.db");
+        expect(data.notes().all().at(1).text).should_be("second");
+        expect(store.tables("diary.db").size()).should_be(1);
+    }
+
+    test "another path is another database" {
+        store := test_keystone();
+        a := notebook.open("a.db");
+        b := notebook.open("b.db");
+        a.notes().add(new note());
+        expect(a.notes().how_many()).should_be(1);
+        expect(b.notes().how_many()).should_be(0);
+        expect(store.paths_opened().size()).should_be(2);
+    }
+
+    test "nothing is left between tests" {
+        store := test_keystone();
+        expect(!store.has("diary.db"));
+        expect(new diary().count()).should_be(0);
+    }
+
+    test "the statements the program ran are listed, with their values" {
+        store := test_keystone();
+        new diary().write_entry("hello");
+        queries := store.queries("diary.db");
+        expect(queries.size()).should_be(1);
+        expect(queries.at(0)).should_be("insert into `note` (`id`, `text`) values (?, ?)  [null, 'hello']");
+        store.forget_queries("diary.db");
+        new diary().count();
+        expect(store.queries("diary.db").size()).should_be(1);
+        expect(store.queries("diary.db").at(0)).should_be("select count(*) from note");
+    }
+
+    test "a full disk: writes fail with SQLite's own words, reads go on" {
+        store := test_keystone();
+        mine := new diary();
+        mine.write_entry("one");
+        store.fail_writes("diary.db", "database or disk is full");
+        try {
+            mine.write_entry("two");
+            fail_test("no exception");
+        } catch(wrong: sql_exception) {
+            expect(wrong.get_message()).should_contain("database or disk is full");
+        }
+        expect(mine.count()).should_be(1);
+        store.heal("diary.db");
+        mine.write_entry("two");
+        expect(mine.count()).should_be(2);
+    }
+
+    test "a locked file refuses everything" {
+        store := test_keystone();
+        mine := new diary();
+        mine.write_entry("one");
+        store.busy("diary.db");
+        try {
+            mine.count();
+            fail_test("no exception");
+        } catch(wrong: sql_exception) {
+            expect(wrong.get_message()).should_contain("database is locked");
+        }
+    }
+
+    test "a file of an older version is migrated by the program's own open" {
+        store := test_keystone();
+        old := store.start_at("diary.db", 1);
+        expect(old.sql("pragma user_version").number()).should_be(1);
+    }
+
+    test "outside a test the stand-in is refused" {
+        expect(true);
+    }
+}

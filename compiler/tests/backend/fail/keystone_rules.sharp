@@ -1,0 +1,66 @@
+// expect: E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718
+mod keystone_rules;
+
+import ( std.io, std.keystone )
+
+/*
+ * What Keystone refuses while the program is compiled: an entity without a key, a field no column
+ * can hold, a query SQLite cannot read, a parameter and a name that do not meet, a write that is
+ * given something that is not an entity. Each is an error at the class, in words that say what to do.
+ */
+
+@entity
+class no_key { name : string = ""; }
+
+@entity
+class odd_field {
+    @primary_key id : _int64 = 0;
+    names : list<string>? = null;               // no column holds a list
+}
+
+@entity
+class person {
+    @primary_key(auto: true) id : _int64 = 0;
+    name : string = "";
+    age : _int64 = 0;
+}
+
+class not_an_entity { n : _int64 = 0; }
+
+@dao
+class person_dao {
+    @query("select * from person where id = :id") def missing_parameter() : person?;
+    @query("select * from person") def unused_parameter(extra: _int64) : list<person>;
+    @query("select * from person where id = ?") def positional() : person?;
+    @query("select * from person; select * from person") def two_statements() : list<person>;
+    @insert def add_wrong(thing: not_an_entity) : _int64;
+    @insert def add_nothing();
+}
+
+@dao
+class sql_dao {
+    @query("select nope from person") def broken_column() : list<person>;
+    @query("select * from persons") def broken_table() : list<person>;
+    @query("select id, name from person") def two_columns() : list<string>;
+}
+
+@keystone(version: 1, entities: { person }, daos: { sql_dao }, schema_dir: "")
+class sql_mistakes base keystone_database {
+    def checked() : sql_dao;
+}
+
+@keystone(version: 1, entities: { no_key }, daos: { }, schema_dir: "")
+class keyless base keystone_database { }
+
+@keystone(version: 1, entities: { odd_field }, daos: { }, schema_dir: "")
+class odd base keystone_database { }
+
+@keystone(version: 1, entities: { person }, daos: { person_dao }, schema_dir: "")
+class queries base keystone_database {
+    def people() : person_dao;
+}
+
+@keystone(version: 0, entities: { person }, daos: { }, schema_dir: "")
+class no_version base keystone_database { }
+
+def main() { }

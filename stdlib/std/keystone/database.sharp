@@ -57,6 +57,14 @@ class keystone_database {
         where = path;
         link = connection;
         called = name;
+        if(engine is mock_keystone_engine) { (engine as mock_keystone_engine).opened(path, self); }
+    }
+
+    /** (for tests) a database the program closed, open again on the same connection the engine has for its path */
+    def reopen() {
+        lock(self) {
+            if(link == null && used != null) { link = used!!.connect(where); }
+        }
     }
 
     /** the file it is in (or `:memory:`) */

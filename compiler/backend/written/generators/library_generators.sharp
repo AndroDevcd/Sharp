@@ -243,7 +243,13 @@ class library_generators : code_generator {
         }
         if(runner.compiler_path != "") { depends.add(runner.compiler_path); }
 
-        main_text : string = program_around(prog, generators, modules, runner.work_folder + "/generators_out.txt");
+        book := new class_book();
+        main_text : string = program_around(prog, generators, modules, runner.work_folder + "/generators_out.txt", book);
+        // the classes that annotations name were described too: what a generator says about one of them is said at that class
+        for(k : _int64 = 0; k < book.classes.size(); k++) {
+            named := book.classes.at(k);
+            described.add(new generator_target(named, null, named.unit, named.node));
+        }
         saved := run_generators(main_text, files, depends);
         if(saved == null) {
             report_failure(build, generators);
@@ -1181,12 +1187,11 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
 }
 
 /** the whole program: the described classes, and a `main` that runs every generator over its own and saves what they hand back */
-def program_around(prog: sharp_program, generators: list<found_generator>, modules: list<sharp_module>, save_to: string) : string {
+def program_around(prog: sharp_program, generators: list<found_generator>, modules: list<sharp_module>, save_to: string, book: class_book) : string {
     classes := new list<string>();
     runs := new list<string>();
     prepare := new list<string>();
     // the classes named in annotations are described after the classes the generators are written for
-    book := new class_book();
     targets : _int64 = 0;
     for(g : _int64 = 0; g < generators.size(); g++) { targets = targets + generators.at(g).targets.size(); }
     for(g : _int64 = 0; g < generators.size(); g++) {
