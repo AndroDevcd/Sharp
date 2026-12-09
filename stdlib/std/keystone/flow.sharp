@@ -41,6 +41,11 @@ class flow<t> {
         return load();
     }
 
+    /** the answer now, asked on another thread: `await()` gives it when it is there */
+    def background() : std.io.coroutines#deferred<t> {
+        return std.io.coroutines#async<t>.start_on(std.io.coroutines#dispatchers.io(), { -> (t) return load(); });
+    }
+
     /** the tables the query reads */
     def tables() : string[] {
         return reads;

@@ -390,6 +390,8 @@ class dao_writer {
             load : string = "sharp_ks_load_" + function.name;
             reads := new list<string>();
             foreach(one in item.tables_read) { reads.add(generated_code.literal(one)); }
+            watched : string = "new std#string[] { " + io_strings.join(reads, ", ") + " }";
+            if(raw) { watched = function.parameters.at(0).name + ".tables(sharp_ks_db.connection())"; }
             return `
                 $core_def
 
@@ -398,7 +400,7 @@ class dao_writer {
                 }
 
                 $signature {
-                    return new ${function.result!!.source}(sharp_ks_db, new std#string[] { ${io_strings.join(reads, ", ")} }, { -> (${answer!!.source}) return $load(${io_strings.join(names, ", ")}); });
+                    return new ${function.result!!.source}(sharp_ks_db, $watched, { -> (${answer!!.source}) return $load(${io_strings.join(names, ", ")}); });
                 }
             `;
         }

@@ -100,21 +100,61 @@ class keystone_database {
 
     /** everything the block does to the database happens together, or - when it throws - not at all (inside another transaction, it is part of that one) */
     def transaction(work: ()()) {
-        depth++;
-        try {
-            connection().transaction(work);
-        } catch(problem: throwable) {
+        changed : string[] = new string[0];
+        lock(self) {
+            depth++;
+            try {
+                connection().transaction(work);
+            } catch(problem: throwable) {
+                depth--;
+                if(depth == 0) { pending.clear(); }
+                throw problem;
+            }
             depth--;
-            if(depth == 0) { pending.clear(); }
-            throw problem;
+            if(depth == 0 && pending.size() > 0) {
+                changed = new string[pending.size()];
+                for(i : _int64 = 0; i < pending.size(); i++) { changed[i] = pending.at(i); }
+                pending.clear();
+            }
         }
-        depth--;
-        if(depth == 0 && pending.size() > 0) {
-            changed := new string[pending.size()];
-            for(i : _int64 = 0; i < pending.size(); i++) { changed[i] = pending.at(i); }
-            pending.clear();
-            deliver(changed);
-        }
+        // (the watches run after the lock is let go: one of them may write too)
+        if(sizeof(changed) > 0) { deliver(changed); }
+    }
+
+    // ------------------------------------------------------------------------------------ without waiting
+
+    /**
+     * Run the block on another thread (`dispatchers.io()`) and give the answer when it is asked for:
+     *
+     *      people := data.background<list<user>>({ -> data.users().everyone() });      // goes on at once
+     *      ...
+     *      show(people.await());                                                       // waits here, if it is not done
+     *
+     * The block takes the database's turn: background blocks, transactions and each other do not interleave. What goes wrong is
+     * thrown by `await()`. (`t` is an object type, as for any `deferred`: a class, a list, a string - not a plain number: give `list<_int64>` or a class)
+     */
+    def background<t>(work: ()(t)) : std.io.coroutines#deferred<t> {
+        return std.io.coroutines#async<t>.start_on(std.io.coroutines#dispatchers.io(), { -> (t)
+            result : t? = null;
+            lock(self) { result = work(); }
+            return result!!;
+        });
+    }
+
+    /** `background` for a block that gives nothing: a job, `join()` waits until it is done */
+    def background_job(work: ()()) : std.io.coroutines#job {
+        return std.io.coroutines#launch_on(std.io.coroutines#dispatchers.io(), { ->
+            lock(self) { work(); }
+        });
+    }
+
+    /** `background`, with everything the block does one transaction: all of it, or - when it throws - none of it */
+    def background_transaction<t>(work: ()(t)) : std.io.coroutines#deferred<t> {
+        return background<t>({ -> (t)
+            result : t? = null;
+            transaction { result = work(); };
+            return result!!;
+        });
     }
 
     /** (written code's) these tables were written to: the watches of observable queries that read one run again - when the transaction they are in has committed */

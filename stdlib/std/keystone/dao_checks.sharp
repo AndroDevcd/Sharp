@@ -62,7 +62,10 @@ class dao_checks {
             code.error(owner.dao, "There is a problem with the query of `" + function.name + "`: " + first_line(wrong.get_message()) + "\n    in: " + parsed.sql);
             return 1;
         }
-        found_tables(checker, marks, item);
+        keystone_text.plan_tables(checker, marks, { statement ->
+            count : _int64 = sizeof(statement.parameter_names());
+            for(i : _int64 = 0; i < count; i++) { statement.with_null(); }
+        }, item.tables_read, item.tables_written);
         if(item.observable && item.tables_read.size() == 0) {
             code.error(owner.dao, "`" + function.name + "`: a flow needs a query that reads at least one table to watch, and `" + parsed.sql + "` reads none");
             return 1;
@@ -105,37 +108,6 @@ class dao_checks {
             }
         }
         return 0;
-    }
-
-    /** the tables the query reads and the ones it writes, from SQLite's plan: the root pages it opens, turned into table names */
-    private static def found_tables(checker: sqlite, text: string, item: dao_function) {
-        try {
-            asked := checker.sql("explain " + text);
-            count : _int64 = sizeof(asked.parameter_names());
-            for(i : _int64 = 0; i < count; i++) { asked.with_null(); }
-            plan := asked.rows();
-            pages := checker.sql("select rootpage, tbl_name from sqlite_master where rootpage > 0").rows();
-            for(i : _int64 = 0; i < plan.size(); i++) {
-                opcode : string = plan.at(i).text("opcode");
-                reading : bool = opcode == "OpenRead";
-                writing : bool = opcode == "OpenWrite";
-                if(!reading && !writing) { continue; }
-                page : _int64 = plan.at(i).whole("p2");
-                for(k : _int64 = 0; k < pages.size(); k++) {
-                    if(pages.at(k).whole_at(0) != page) { continue; }
-                    table : string = pages.at(k).text_at(1);
-                    if(writing) { add_once(item.tables_written, table); }
-                    if(reading) { add_once(item.tables_read, table); }
-                }
-            }
-        } catch(unreadable: sql_exception) {
-            // (the plan could not be read: the query is written without knowing its tables)
-        }
-    }
-
-    private static def add_once(items: list<string>, name: string) {
-        foreach(one in items) { if(one == name) { return; } }
-        items.add(name);
     }
 
     private static def first_line(message: string?) : string {

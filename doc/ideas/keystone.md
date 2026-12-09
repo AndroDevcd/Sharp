@@ -18,7 +18,7 @@ where the two differ, the manual is right. What changed on the way, and why:
   every edit during development).
 * Removed columns are kept only when they cannot hurt (nullable or defaulted); migration path is the shortest chain.
 * `test_keystone()` also gives `start_at(path, version)`; `verify_migrations` (replay every exported schema) is not built.
-* Not built: `@transaction` wrappers, views, FTS, `@raw_query` as a `flow`, async variants, partial entities for
+* Not built: `@transaction` wrappers, views, FTS, partial entities for
   insert / update (`entity = ...`), `@embedded` primary keys.
 
 **Keystone** is the standard library module `std.keystone`. You describe your data with plain classes and

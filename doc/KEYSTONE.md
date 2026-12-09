@@ -207,6 +207,38 @@ compiling, from SQLite's plan). In a transaction it waits for the commit and run
 block runs on the thread that wrote, before the write returns - so a test can look at the result on the next line.
 A write through any handle on the same file in this program wakes the watches of the others; a write by another program is not seen. `first()` is the answer now.
 
+A `@raw_query` may give a `flow` too. The SQL is not known while compiling, so the tables it reads are found when the
+function is called - from SQLite's plan of the text - or named by you with `reading`, which wins (use it for a view, which
+hides its table):
+
+```
+@raw_query def search(asked: raw_sql) : flow<list<user>>;
+
+data.users().search(new raw_sql("select * from user where age > ?").with(18)).watch { adults -> show(adults); };
+data.users().search(new raw_sql("select * from adult_view").reading("user")).watch { ... };
+```
+
+A raw flow over SQL that reads no table is a `keystone_exception` when the flow is made.
+
+## Without waiting
+
+`database.background<t>({ ... })` runs the block on another thread (`dispatchers.io()`) and gives a `deferred<t>`;
+`await()` gives the answer, or throws what went wrong. `background_job { }` is the same for a block that gives nothing
+(a `job`: `join()`). `background_transaction<t>({ })` makes everything the block does one transaction. `flow.background()`
+asks a flow for its answer now, on another thread.
+
+```
+people := data.background<list<user> >({ -> (list<user>) return data.users().everyone(); });
+...
+show(people.await());
+
+data.background_job({ -> data.users().add(ana); }).join();
+```
+
+The block takes the database's turn (a lock): background blocks, and transactions, do not interleave. A plain DAO call from
+another thread outside any `background` is not guarded: it shares the connection and so a transaction another thread has
+open. `t` is an object type, as for any `deferred` - a class, a list, a string, not a bare number.
+
 ## Relations
 
 A class that rows are made into (`@dao(results: ...)`) can have fields filled with rows of other tables, in one more
@@ -283,7 +315,8 @@ replaceable, the logic in the middle is not.
 ## Left out on purpose
 
 Android's `Context`, LiveData and Paging, `createFromAsset`, multi-process invalidation, views (`@DatabaseView`), FTS
-tables, `WITHOUT ROWID`. A `flow` is a callback you `watch`, not a coroutine channel (yet). The checks of an
+tables, `WITHOUT ROWID`. A `flow` is a callback you `watch`, not a coroutine channel (yet). The async helpers are on the
+database (`background`), not one extra `_async` function written per DAO function. The checks of an
 `@embedded` class's own keys and indices are a warning, not carried over. `@transaction` on a function that has a
 body cannot be done (only functions without a body can be overridden): `database().transaction { }`.
 

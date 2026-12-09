@@ -273,6 +273,39 @@ class keystone_text {
         for(i : _int64 = 0; i < count; i++) { found.add("?"); }
         return io_strings.join(found, ", ");
     }
+
+    /**
+     * The tables a statement reads and the ones it writes, from SQLite's own plan (EXPLAIN): the root pages it opens, turned into
+     * table names. `give` hands the statement its values. When the plan cannot be read the lists stay as they are.
+     */
+    static def plan_tables(db: sqlite, text: string, give: (sql_statement)(), reading: list<string>, writing: list<string>) {
+        try {
+            asked := db.sql("explain " + text);
+            give(asked);
+            plan := asked.rows();
+            pages := db.sql("select rootpage, tbl_name from sqlite_master where rootpage > 0").rows();
+            for(i : _int64 = 0; i < plan.size(); i++) {
+                opcode : string = plan.at(i).text("opcode");
+                is_read : bool = opcode == "OpenRead";
+                is_write : bool = opcode == "OpenWrite";
+                if(!is_read && !is_write) { continue; }
+                page : _int64 = plan.at(i).whole("p2");
+                for(k : _int64 = 0; k < pages.size(); k++) {
+                    if(pages.at(k).whole_at(0) != page) { continue; }
+                    table : string = pages.at(k).text_at(1);
+                    if(is_write) { add_once(writing, table); }
+                    if(is_read) { add_once(reading, table); }
+                }
+            }
+        } catch(unreadable: sql_exception) {
+            // (the plan could not be read: the caller goes on without knowing the tables)
+        }
+    }
+
+    static def add_once(items: list<string>, name: string) {
+        foreach(one in items) { if(one == name) { return; } }
+        items.add(name);
+    }
 }
 
 /**
@@ -282,10 +315,18 @@ class keystone_text {
  *      @raw_query def find(asked: raw_sql) : list<user>;
  *
  *      people := data.users().find(new raw_sql("select * from user where age > ? and name like ?").with(18).with("a%"));
+ *
+ * A raw query may give a `flow` too: `@raw_query def watch_find(asked: raw_sql) : flow<list<user>>`. The tables it reads are
+ * not known while compiling, so they are found when the function is called - from SQLite's plan of the text - or named with
+ * `reading`, which wins:
+ *
+ *      new raw_sql("select * from user where age > ?").with(18)                    // the tables come from the plan
+ *      new raw_sql("select * from user_view").reading("user")                       // a view: say which table it stands on
  */
 class raw_sql {
     private text : string;
     private values : list<sql_value> = new list<sql_value>();
+    private named : list<string> = new list<string>();
 
     raw_sql(text: string) { self->text = text; }
 
@@ -298,7 +339,25 @@ class raw_sql {
     }
     def with_null() : self { values.add(new sql_value()); return self; }
 
+    /** the table this SQL reads, for a `flow` (say it once for each; without any the tables are found from SQLite's plan) */
+    def reading(table: string) : self { keystone_text.add_once(named, table); return self; }
+
     def sql() : string { return text; }
+
+    /** (for the written code) the tables a flow of this SQL waits on: the named ones, or those of the plan */
+    def tables(db: sqlite) : string[] {
+        found := new list<string>();
+        foreach(one in named) { found.add(one); }
+        if(found.size() == 0) {
+            keystone_text.plan_tables(db, text, { statement -> bind(statement); }, found, new list<string>());
+        }
+        if(found.size() == 0) {
+            throw new keystone_exception("a flow needs a query that reads at least one table to watch, and `" + text + "` reads none (a view? name its table with `reading(\"table\")`)");
+        }
+        names := new string[found.size()];
+        for(i : _int64 = 0; i < found.size(); i++) { names[i] = found.at(i); }
+        return names;
+    }
 
     /** (for the written code) give the statement the values, in order */
     def bind(statement: sql_statement) {

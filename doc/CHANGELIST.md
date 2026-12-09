@@ -290,6 +290,9 @@ not know the language: what can be done now, or what behaves differently.
           (`keystone_engine` is replaceable, like `http_engine`); `store.database<t>(path)`, `store.queries(path)` (every
           statement with its values), `fail_writes` / `busy` / `corrupt` / `heal`, `start_at(path, version)` for an older
           file for the program's own `open` to migrate.
+        * `std.keystone`: `@raw_query` may give a `flow` (the tables come from SQLite's plan when it is called, or from
+          `raw_sql.reading("table")`), and the database has async helpers - `background<t>` (a `deferred`),
+          `background_job`, `background_transaction<t>`, `flow.background()`; a transaction now takes the database's lock.
         * `std.data` sqlite: whole numbers are exact to the last digit (`with(_int64)`, `row.whole(...)`; the
           decimal in between lost digits above 2^53), `columns()` and `parameter_names()` of a statement say what a
           text asks without running it.
