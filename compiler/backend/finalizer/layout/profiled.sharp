@@ -11,8 +11,8 @@ import (
 /**
  * -profile: WHICH FUNCTIONS ARE TIMED
  *
- *      sharpc -profile app.sharp           what `@profile` stands in front of
- *      sharpc -profile all app.sharp       every function of the program and the library
+ *      sharpc -profile app.sharp           every function of the program and the library (also: -profile all)
+ *      sharpc -profile marked app.sharp    only what `@profile` stands in front of
  *
  *      @profile                            this function
  *      def read_request() : string
@@ -32,7 +32,7 @@ import (
  * whole has its share of the rest. For that the skipped function says when it
  * begins and ends too (`timed` 2), and the VM takes the stretch out of
  * everything that is open around it. What IT calls is timed as ever. (A
- * function that is merely not marked, in a plain -profile build, says
+ * function that is merely not marked, in a `-profile marked` build, says
  * nothing: its time is its caller's.)
  *
  * C AND C++ are timed too: a native function, and a function of an `extern`
@@ -42,7 +42,7 @@ import (
  *
  * What stands nearest decides: the function's own `@profile` before its
  * field's (a getter, a setter), before its class's, before the class around
- * that one. With none of them, `all` times it and plain -profile does not.
+ * that one. With none of them, `-profile` times it and `-profile marked` does not.
  *
  * A timed function begins with `int timed_enter` and has `int timed_leave`
  * before every `ret` (bytecode/bytecode.sharp, selection.sharp) - put in

@@ -164,11 +164,109 @@ class declared_type {
     }
 }
 
+/**
+ * A FUNCTION WRITTEN IN AN ANNOTATION. An annotation may hold a function
+ * (`annotation guard(check: (request)(bool))`, `@guard(signed_in)`,
+ * `@guard({ r -> r.is_local() })`). That function is code of the program
+ * being compiled: a generator cannot call it - `find<guard>()!!.check` is a
+ * stand-in that throws, and an array of functions is empty. What a generator
+ * gets instead is this description of it:
+ *
+ *      check := function.function_of<guard>("check")!!;
+ *      check.text              "signed_in" - as it is written; a lambda whole: "{ r -> r.is_local() }"
+ *      check.full_name         "shop#shop_server.signed_in" ("" for a lambda)
+ *      check.is_lambda         false
+ *      check.reference()       what names it from ANY place: the full name, or the lambda's text
+ *      check.parameters        each with its `name` and `type` (a declared_type): `asked`, std.net#http_exchange
+ *      check.result            its result type; null for a function that gives nothing
+ *      check.file, check.line  where it is written (for a lambda: where the annotation is)
+ *
+ *      code.add(`... sharp_check : (std.net#http_exchange)(bool) = ${check.reference()}; ...`);
+ *
+ * `functions_of<guards>("checks")` gives every function of an array, in
+ * order. Put where a value of the function's type is expected, the text is
+ * that function again.
+ */
+class written_function {
+    /** the value as it is written: a name ("signed_in", "rules.even") or a whole lambda */
+    text : string;
+    /** the function's name with its module and class ("shop#rules.even"); "" for a lambda, and for a name the compiler will report */
+    full_name : string;
+    is_lambda : bool;
+    /** its parameters: for a named function as it declares them, for a lambda as it is written (the types the annotation declares) */
+    parameters : list<written_parameter> = new list<written_parameter>();
+    /** what it gives; null when it gives nothing */
+    result : declared_type?;
+    /** where it is written: the function's declaration - or, for a lambda, the annotation - file and line */
+    file : string;
+    line : _int64;
+
+    written_function(text: string, full_name: string, is_lambda: bool, file: string, line: _int64) {
+        self->text = text;
+        self->full_name = full_name;
+        self->is_lambda = is_lambda;
+        self->file = file;
+        self->line = line;
+    }
+
+    /** the source that names this function from any place in the program: its full name - or, for a lambda, the lambda */
+    def reference() : string {
+        if(is_lambda || full_name == "") { return text; }
+        return full_name;
+    }
+
+    /** (the compiler's) one more parameter */
+    def with_parameter(name: string, type: declared_type) : written_function {
+        parameters.add(new written_parameter(name, type));
+        return self;
+    }
+
+    /** (the compiler's) its result */
+    def with_result(type: declared_type) : written_function {
+        result = type;
+        return self;
+    }
+}
+
+/** a parameter of a written_function */
+class written_parameter {
+    name : string;
+    type : declared_type;
+
+    written_parameter(name: string, type: declared_type) {
+        self->name = name;
+        self->type = type;
+    }
+}
+
+/** the functions written in front of one declaration, by annotation and value (the compiler fills it: wrote(...)) */
+class written_values {
+    private annotations : list<string> = new list<string>();
+    private names : list<string> = new list<string>();
+    private made : list<written_function> = new list<written_function>();
+
+    def add(annotation: string, value: string, function: written_function) {
+        annotations.add(annotation);
+        names.add(value);
+        made.add(function);
+    }
+
+    /** every function written for the value `value` of the annotation with this full name, in order */
+    def all_of(annotation: string, value: string) : list<written_function> {
+        found := new list<written_function>();
+        for(i : _int64 = 0; i < made.size(); i++) {
+            if(annotations.at(i) == annotation && names.at(i) == value) { found.add(made.at(i)); }
+        }
+        return found;
+    }
+}
+
 /** a parameter of a function or a constructor */
 class declared_parameter {
     name : string;
     type : declared_type;
     private mirror : parameter_info?;
+    private functions_written : written_values = new written_values();
 
     declared_parameter(name: string, type: declared_type, mirror: parameter_info?) {
         self->name = name;
@@ -184,6 +282,38 @@ class declared_parameter {
         if(mirror == null) { return null; }
         return mirror!!.find<x>();
     }
+
+    /** (the compiler's) a function written as the value `value` of an annotation in front of this */
+    def wrote(annotation: string, value: string, function: written_function) : declared_parameter {
+        functions_written.add(annotation, value, function);
+        return self;
+    }
+
+    /** the function written for the value `value` of the annotation x (written_function); null when none is */
+    def function_of<x>(value: string) : written_function? {
+        all := functions_of<x>(value);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** the functions written for the value `value` of the annotation x - an array of them - in order */
+    def functions_of<x>(value: string) : list<written_function> {
+        return functions_written.all_of(reflect.of<x>().full_name, value);
+    }
+
+    /** the function written for the value `value` of the annotation x as source that names it (written_function.reference); "" when none is */
+    def written<x>(value: string) : string {
+        found := function_of<x>(value);
+        if(found == null) { return ""; }
+        return found!!.reference();
+    }
+
+    /** ... for an array of them: each as source that names it, in order */
+    def written_all<x>(value: string) : list<string> {
+        texts := new list<string>();
+        foreach(one in functions_of<x>(value)) { texts.add(one.reference()); }
+        return texts;
+    }
 }
 
 /** a function or a constructor of a class */
@@ -198,6 +328,7 @@ class declared_function {
     is_constructor : bool;
     /** (the compiler's: where its annotations are read) */
     mirror : function_info?;
+    private functions_written : written_values = new written_values();
 
     /** @param marks  1 static, 2 private, 4 protected, 8 a constructor - added up */
     declared_function(name: string, result: declared_type?, marks: _int64, mirror: function_info?) {
@@ -216,6 +347,38 @@ class declared_function {
         if(mirror == null) { return null; }
         return mirror!!.find<x>();
     }
+
+    /** (the compiler's) a function written as the value `value` of an annotation in front of this */
+    def wrote(annotation: string, value: string, function: written_function) : declared_function {
+        functions_written.add(annotation, value, function);
+        return self;
+    }
+
+    /** the function written for the value `value` of the annotation x (written_function); null when none is */
+    def function_of<x>(value: string) : written_function? {
+        all := functions_of<x>(value);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** the functions written for the value `value` of the annotation x - an array of them - in order */
+    def functions_of<x>(value: string) : list<written_function> {
+        return functions_written.all_of(reflect.of<x>().full_name, value);
+    }
+
+    /** the function written for the value `value` of the annotation x as source that names it (written_function.reference); "" when none is */
+    def written<x>(value: string) : string {
+        found := function_of<x>(value);
+        if(found == null) { return ""; }
+        return found!!.reference();
+    }
+
+    /** ... for an array of them: each as source that names it, in order */
+    def written_all<x>(value: string) : list<string> {
+        texts := new list<string>();
+        foreach(one in functions_of<x>(value)) { texts.add(one.reference()); }
+        return texts;
+    }
 }
 
 /** a field of a class */
@@ -227,6 +390,7 @@ class declared_field {
     is_protected : bool;
     is_const : bool;
     private mirror : field_info?;
+    private functions_written : written_values = new written_values();
 
     /** @param marks  1 static, 2 private, 4 protected, 8 const - added up */
     declared_field(name: string, type: declared_type, marks: _int64, mirror: field_info?) {
@@ -246,6 +410,38 @@ class declared_field {
     def find<x>() : x? {
         if(mirror == null) { return null; }
         return mirror!!.find<x>();
+    }
+
+    /** (the compiler's) a function written as the value `value` of an annotation in front of this */
+    def wrote(annotation: string, value: string, function: written_function) : declared_field {
+        functions_written.add(annotation, value, function);
+        return self;
+    }
+
+    /** the function written for the value `value` of the annotation x (written_function); null when none is */
+    def function_of<x>(value: string) : written_function? {
+        all := functions_of<x>(value);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** the functions written for the value `value` of the annotation x - an array of them - in order */
+    def functions_of<x>(value: string) : list<written_function> {
+        return functions_written.all_of(reflect.of<x>().full_name, value);
+    }
+
+    /** the function written for the value `value` of the annotation x as source that names it (written_function.reference); "" when none is */
+    def written<x>(value: string) : string {
+        found := function_of<x>(value);
+        if(found == null) { return ""; }
+        return found!!.reference();
+    }
+
+    /** ... for an array of them: each as source that names it, in order */
+    def written_all<x>(value: string) : list<string> {
+        texts := new list<string>();
+        foreach(one in functions_of<x>(value)) { texts.add(one.reference()); }
+        return texts;
     }
 }
 
@@ -287,6 +483,7 @@ class declared {
     /** (the compiler's: which of the classes handed over this one is, and where its annotations are read) */
     index : _int64;
     mirror : class_info?;
+    private functions_written : written_values = new written_values();
 
     declared(name: string, full_name: string, module: string, file: string, line: _int64, kind: string, index: _int64) {
         self->name = name;
@@ -305,6 +502,38 @@ class declared {
     def find<x>() : x? {
         if(mirror == null) { return null; }
         return mirror!!.find<x>();
+    }
+
+    /** (the compiler's) a function written as the value `value` of an annotation in front of this */
+    def wrote(annotation: string, value: string, function: written_function) : declared {
+        functions_written.add(annotation, value, function);
+        return self;
+    }
+
+    /** the function written for the value `value` of the annotation x (written_function); null when none is */
+    def function_of<x>(value: string) : written_function? {
+        all := functions_of<x>(value);
+        if(all.size() == 0) { return null; }
+        return all.at(0);
+    }
+
+    /** the functions written for the value `value` of the annotation x - an array of them - in order */
+    def functions_of<x>(value: string) : list<written_function> {
+        return functions_written.all_of(reflect.of<x>().full_name, value);
+    }
+
+    /** the function written for the value `value` of the annotation x as source that names it (written_function.reference); "" when none is */
+    def written<x>(value: string) : string {
+        found := function_of<x>(value);
+        if(found == null) { return ""; }
+        return found!!.reference();
+    }
+
+    /** ... for an array of them: each as source that names it, in order */
+    def written_all<x>(value: string) : list<string> {
+        texts := new list<string>();
+        foreach(one in functions_of<x>(value)) { texts.add(one.reference()); }
+        return texts;
     }
 
     /** its field with this name, or null */

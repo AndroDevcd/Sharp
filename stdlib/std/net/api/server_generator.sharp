@@ -53,13 +53,12 @@ class server_generator base generator<server> {
             }
         }
         // ---- the guards of every route
-        for_all : list<string>? = guards_of(target.find<guard>(), target.find<guards>(), "`" + target.name + "`", target, code);
-        if(for_all == null) { return; }
+        for_all : list<written_function> = guards_written(target.function_of<guard>("check"), target.functions_of<guards>("checks"));
 
         routes := new list<string>();
         foreach(function in target.functions) {
             if(function.is_static) { continue; }
-            written := route_written(target, function, callee, for_interface, prefix, for_all!!, code);
+            written := route_written(target, function, callee, for_interface, prefix, for_all, code);
             if(written == null) { return; }
             if(written!! != "") { routes.add(written!!); }
         }
@@ -139,7 +138,7 @@ class server_generator base generator<server> {
 
     /** one function as a route; "" for a function of a class that is none; null when it cannot be written (said with code.error) */
     private def route_written(target: declared, function: declared_function, callee: string, must_be_one: bool, prefix: string,
-                              for_all: list<string>, code: generated_code) : string? {
+                              for_all: list<written_function>, code: generated_code) : string? {
         where : string = "`" + target.name + "." + function.name + "`";
 
         // ---- which request
@@ -175,22 +174,23 @@ class server_generator base generator<server> {
         filled := new list<string>();
         sends_body : bool = method == "POST" || method == "PUT" || method == "PATCH";
 
-        // ---- the guards: the server's, then the route's own; before anything of the request is read
+        // ---- the guards: the server's, then the route's own; before anything of the request is read.
+        // Each is what was written in the annotation - a name, a lambda - put where a function of a
+        // guard's type is expected: there it is that function again (std.generate, written_values)
         lines := new list<string>();
-        own : list<string>? = guards_of(function.find<guard>(), function.find<guards>(), where, target, code);
-        if(own == null) { return null; }
-        asked := new list<string>();
-        foreach(name in for_all) { asked.add(name); }
-        foreach(name in own!!) { if(!asked.contains(name)) { asked.add(name); } }
-        foreach(name in asked) {
-            if(name == function.name) {
-                code.error(target, where + " is guarded by itself: a guard is another function, `def " + name + "(asked: std.net#http_exchange) : bool`");
-                return null;
-            }
-            // (a function of the class - for an interface, one it declares - or whatever of that name is in reach)
-            check : string = name;
-            if(callee != "" && target.has_member(name)) { check = callee + name; }
-            lines.add(`if(!$check(it)) { $HOST.refuse(it, ${generated_code.literal(name)}); return; }`);
+        asked := guards_written(null, for_all);
+        foreach(one in guards_written(function.function_of<guard>("check"), function.functions_of<guards>("checks"))) {
+            if(!is_among(one, asked)) { asked.add(one); }
+        }
+        place_of_guard : _int64 = 0;
+        foreach(one in asked) {
+            held_guard : string = "sharp_api_guard_" + place_of_guard;
+            place_of_guard++;
+            // (the full name, so that it is found from any class the code is written into; the message says it as written)
+            lines.add(`
+                $held_guard : (std.net#http_exchange)(bool) = ${one.reference()};
+                if(!$held_guard(it)) { $HOST.refuse(it, ${generated_code.literal(one.text)}); return; }
+            `);
         }
 
         // ---- the parameters
@@ -362,30 +362,18 @@ class server_generator base generator<server> {
         `;
     }
 
-    /**
-     * The guards one place names - `@guard("a")`, then those of `@guards({ ... })` - each once;
-     * null when a name is no name of a function (said with code.error).
-     */
-    private def guards_of(one: guard?, several: guards?, where: string, target: declared, code: generated_code) : list<string>? {
-        names := new list<string>();
-        if(one != null) { names.add(one!!.check); }
-        if(several != null) {
-            foreach(name in several!!.checks) { if(!names.contains(name)) { names.add(name); } }
-        }
-        foreach(name in names) {
-            fits : bool = name.size() > 0;
-            for(i : _int64 = 0; i < name.size() && fits; i++) {
-                ch : _int64 = name.data[i];
-                letter : bool = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_';
-                digit : bool = ch >= '0' && ch <= '9';
-                if(!letter && !(digit && i > 0)) { fits = false; }
-            }
-            if(!fits) {
-                code.error(target, "@guard of " + where + " names `" + name + "`, which is no name of a function: a guard is `def signed_in(asked: std.net#http_exchange) : bool`, named \"signed_in\"");
-                return null;
-            }
-        }
-        return names;
+    /** the guards one place names: `@guard(a)`, then those of `@guards({ ... })`; each once */
+    private def guards_written(one: written_function?, several: list<written_function>) : list<written_function> {
+        found := new list<written_function>();
+        if(one != null) { found.add(one!!); }
+        foreach(more in several) { if(!is_among(more, found)) { found.add(more); } }
+        return found;
+    }
+
+    /** is this function among them already - the same named function, or a lambda written the same? */
+    private def is_among(one: written_function, all: list<written_function>) : bool {
+        foreach(other in all) { if(other.reference() == one.reference()) { return true; } }
+        return false;
     }
 
     // ------------------------------------------------------------------ the pieces

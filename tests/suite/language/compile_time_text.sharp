@@ -98,6 +98,16 @@ def repeated(piece: string, times: _int64) : string {
     return out;
 }
 
+/** as the VM has it: `new T[0]` is null; `"".data` is not */
+def nothing_made(n: _int64) : _int64 {
+    seen : _int64 = 0;
+    made := new _int64[n];
+    if(made == null) { seen += 1; }
+    empty := new string("");
+    if(empty.data == null) { seen += 10; }
+    return seen;
+}
+
 // ---- what must not be worked out in a way that shows
 def first_character(text: _int8[]) : _int64 { return text[0]; }
 
@@ -205,6 +215,12 @@ tests "suite.language.compile_time_text" {
     }
 
     // ---- what must not be worked out in a way that shows
+
+    test "an array of no elements is null, a text of no characters is not" {
+        expect(nothing_made(0)).should_be(1);
+        expect(nothing_made(2)).should_be(0);
+        expect(nothing_made(0)).should_be(nothing_made(unknown_whole(0)));
+    }
 
     test "a text written into before the call is read as it is then" {
         buffer : _int8[] = "abc";

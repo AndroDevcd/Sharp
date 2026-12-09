@@ -1,8 +1,8 @@
-// expect: E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718
+// expect: E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718 E0718
 mod app;
 
 /*
- * std.net.api and std.json: what a prefix, a guard, a form and the rules of a @json class cannot be
+ * std.net.api and std.json: what a prefix, a form and the rules of a @json class cannot be
  * is said by their generators, at the class.
  */
 import ( std.io, std.json, std.net, std.net.api )
@@ -24,23 +24,6 @@ class prefix_with_end {                                 // E0718: does not end w
 @server("/users/{id}")
 class prefix_with_braces {                              // E0718: no `{...}`
     @GET("/a") def a() : fine { return new fine(); }
-}
-
-// ---- guards
-@server
-class guard_no_name {                                   // E0718: `signed in` is no name of a function
-    @GET("/a") @guard("signed in") def a() : fine { return new fine(); }
-}
-
-@server
-@guard("")
-class guard_empty {                                     // E0718: nor is ``
-    @GET("/a") def a() : fine { return new fine(); }
-}
-
-@server
-class guard_itself {                                    // E0718: guarded by itself
-    @GET("/a") @guard("a") def a() : fine { return new fine(); }
 }
 
 // ---- a form

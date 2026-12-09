@@ -1613,7 +1613,7 @@ leaves a digit:
 | an operator that is a call (`a + b` on objects, `a == b` through `operator==`, text `+`) | as a call: `a`, then `b` | 12, 123 |
 | a string template, an array literal, a dictionary | the pieces left to right | 123 |
 | `a[i]` read | `a`, then `i` | 12 |
-| `target = value`, `target op= value` | **`value` first**, then the parts of the target left to right (the object of a field; the array, then the index), then - for `op=` - the target's old value | `a(1)[m(2)] = m(3)` gives 312; `g(1).f += m(2)` gives 21 |
+| `target = value`, `target op= value` | the parts of the target left to right (the object of a field; the array, then the index), then - for `op=` - the target's old value, then **`value` last** (decided 2026-12-08; it was value first, as the C++ compiler had it) | `a[i] = i = 2` stores at the old `i`; `x += (x = 5)` with x = 10 gives 15 |
 | `target++`, `target--` | the parts of the target left to right | 12 |
 | a cast, a conversion, a unary operator | its operand | - |
 
@@ -1734,7 +1734,7 @@ op=         %v = value; parts of the target; %old = read; %r = %old op %v (opera
             %r = store-conversion(%r) (assign.store); store %r; value: %r
 ```
 
-The right side runs BEFORE the parts of the target (6.0; measured, Q6). A
+The parts of the target run BEFORE the right side (6.0). A
 storage kind `STORE_NONE` never reaches the generator (`E0970`).
 
 ### 6.5 Null safety: `?.` and `!!`
@@ -2676,7 +2676,7 @@ list.
 | `bound_get_component` | 4 |
 | narrowing at stores, arguments and returns | 2 |
 | conditions from decimals (truth) | 2 |
-| the order of evaluation (6.0): left operand first, value before target; the copy of a local a later operand writes (5.3) | 2 |
+| the order of evaluation (6.0): left operand first, target before value; the copy of a local a later operand writes (5.3) | 2 |
 | `CONV_NONE`, `CONV_ERROR`, `STORE_NONE`, `bound_error`, `bound_pending`, `bound_functions`: `E0970` | 1 |
 
 ### 9.3 Statements

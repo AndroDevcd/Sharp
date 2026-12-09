@@ -47,12 +47,25 @@ class source_unit {
     // ... and the name of the file its text is put in for reading, in the project's build/generated
     // ("mock_note_store__store.sharp"; written_code.sharp)
     written_name : string = "";
+    // ... and that file's whole path once it was written there ("": it was not - a build of single
+    // files keeps none). The executable names THIS file for the unit's functions, so that a stack
+    // trace, the profile and the debugger lead to the code as it can be read (shown_file)
+    read_at : string = "";
     // on a unit the compiler wrote for the `annotation` declarations of a file: that file. The classes
     // in it are the annotations' classes (backend/annotations/annotation_classes.sharp)
     annotations_of : source_unit?;
 
     source_unit(file: string) {
         self->file = file;
+    }
+
+    /**
+     * The file the executable names for what this unit declares: the unit's own, or - for a unit
+     * the compiler or a generator wrote, when its text was put in a file to be read - that file.
+     */
+    def shown_file() : string {
+        if(sizeof(read_at.data) > 0) { return read_at; }
+        return file;
     }
 
     /** 1 when the file was read and has no syntax error */

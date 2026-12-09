@@ -280,6 +280,14 @@ compile lost_value.txt -installed-stdlib "$LIBRARY" src/prog.sharp -L "my lib" -
 if grep -q "option \`-args\` needs the arguments of the program after it, and nothing follows" lost_value.txt; then pass; else fail "lost_value" "the message is not about -args:" "$(head -2 lost_value.txt)"; fi
 compile lost_folder.txt -installed-stdlib "$LIBRARY" src/prog.sharp -L "my lib" -cache
 if grep -q "option \`-cache\` needs .* after it, and nothing follows" lost_folder.txt; then pass; else fail "lost_folder" "the message is not about -cache:" "$(head -2 lost_folder.txt)"; fi
+#     ... plain `-profile` times every function, and `-profile marked` only what `@profile` marks (hello has none:
+#     nothing is timed, and no table is written)
+compile profile_plain.txt src/hello.sharp -L "$LIBRARY" -o profile_plain.exe -profile
+if [ -f profile_plain.exe ] && "$SHARP" profile_plain.exe 2>&1 | grep -q "main#main"; then pass
+else fail "profile_plain" "plain -profile did not time every function:" "$(grep -m1 -A3 "error" profile_plain.txt | head -4)"; fi
+compile profile_marked.txt src/hello.sharp -L "$LIBRARY" -o profile_marked.exe -profile marked
+if [ -f profile_marked.exe ] && ! "$SHARP" profile_marked.exe 2>&1 | grep -q "own: the time spent in it"; then pass
+else fail "profile_marked" "-profile marked timed a program without any @profile:" "$(grep -m1 -A3 "error" profile_marked.txt | head -4)"; fi
 #     ... `-profile all` wherever it stands on the line: every function is timed, and `all` is not taken for a file
 for place in first middle last; do
     case $place in

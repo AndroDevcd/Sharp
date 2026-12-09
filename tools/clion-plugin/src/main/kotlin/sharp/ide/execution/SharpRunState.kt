@@ -90,7 +90,10 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
     }
 
     override fun startProcess(): ProcessHandler {
-        val profiled = isProfiled(configuration.fields.profile, configuration.fields.coverage, configuration.fields.buildOnly, debugPort = null)
+        // (timed: the "Profile" tick, `-profile` in the options, or "profile" in the project's settings.json)
+        val mode = SharpProfile.modeOf(ParametersListUtil.parse(configuration.fields.compilerOptions ?: ""), configuration.fields.profile,
+            SharpProjectFiles.read(configuration.programFolderPath())?.profile)
+        val profiled = isProfiled(mode != SharpProfile.Mode.NONE, configuration.fields.coverage, configuration.fields.buildOnly, debugPort = null)
         // (the table of the run before must not be taken for this run's, should this one write none)
         if (profiled) SharpProfileService.getInstance(environment.project).runStarts(configuration.programFolderPath())
         val handler = ProcessHandlerFactory.getInstance().createColoredProcessHandler(prepare(debugPort = null))
@@ -107,11 +110,12 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
         }
         if (profiled) {
             // a profiled run: when it has ended the table it wrote is read and shown (sharp.ide.profile)
+            val marksOnly = mode == SharpProfile.Mode.MARKED
             val folder = configuration.programFolderPath()
             val project = environment.project
             handler.addProcessListener(object : ProcessListener {
                 override fun processTerminated(event: ProcessEvent) {
-                    if (!project.isDisposed) SharpProfileService.getInstance(project).runEnded(folder)
+                    if (!project.isDisposed) SharpProfileService.getInstance(project).runEnded(folder, marksOnly)
                 }
             })
         }
@@ -248,11 +252,14 @@ class SharpRunState(environment: ExecutionEnvironment, private val configuration
                 toolchain.debugger
                     ?: throw ExecutionException("This Sharp installation has no sdb (looked for ${toolchain.home}/bin/sdb), and sdb is what measures coverage")
             }
-            val timed = isProfiled(profile, coverage, buildOnly, debugPort)
+            // (settings.json may ask for it too: then the compiler adds `-profile` by itself, and the run only has to
+            //  say where the table goes)
+            val folderOfSettings = SharpProjectFiles.read(ProgramFiles.normalise(programFolder))?.profile
+            val timed = isProfiled(SharpProfile.modeOf(optionsWithDebug, profile, folderOfSettings) != SharpProfile.Mode.NONE, coverage, buildOnly, debugPort)
             @Suppress("NAME_SHADOWING")
             val compilerOptions = when {
                 measured && "-coverage-build" !in optionsWithDebug -> optionsWithDebug + "-coverage-build"
-                timed -> SharpProfile.compilerOptions(optionsWithDebug)
+                profile && isProfiled(true, coverage, buildOnly, debugPort) -> SharpProfile.compilerOptions(optionsWithDebug)
                 else -> optionsWithDebug
             }
             val folder = ProgramFiles.normalise(programFolder)

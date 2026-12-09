@@ -22,10 +22,22 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
     # Language
+        * An annotation can hold a FUNCTION: `annotation guard(check: (request)(bool))`, used as
+          `@guard(signed_in)`. The value is the name of a function that needs no object (one of a
+          module, or a `static` one - of the class the annotation stands in by its plain name), or
+          a lambda written right there, `@guard({ r -> r.is_local() })`; an array of them is
+          `@guards({ signed_in, is_admin })`. The compiler checks the name and the type where it
+          is written, and whoever reads the annotation back can call the function. A generator
+          is handed a description of it - `function_of<x>("check")`: what was written, its full
+          name, whether it is a lambda, its parameters' names and types, its result, its file and
+          line - and puts `reference()` into the code it writes, where it is the function again.
         * The two sides of an operator are worked out LEFT TO RIGHT, as written: in `first() - second()`
           `first` is called before `second`, and a chain `a() - b() - c()` calls a, b, c. It was right
           to left before. It shows only when the sides have effects (a call that prints, `i++`); code
           that leaned on the old order must be looked at. Every number operator and comparison.
+          An assignment goes the same way: the parts of its target first (the object of a field;
+          the array, then the index), the value last - `cells[i] = i = 2` stores at the old `i`,
+          and `x += (x = 5)` adds 5 to the x of before. It was the value first.
           Programs written for 0.6.10 are no longer promised to print the same: the programs kept
           for that promise start again from this version (tests/compatibility/0.6.23).
         * `condition ? a : b` between a whole number and a decimal is a decimal: `flag ? 0 : 0.5`
@@ -114,9 +126,11 @@ not know the language: what can be done now, or what behaves differently.
           program although nothing uses it.
     # Compiler
         * `-profile` together with `-c` (which writes no program) is refused, as `-run` with `-c` is.
-        * `sharpc -profile` builds a program that times itself at full speed: the functions marked
-          `@profile` (a class or a field marks all of its functions) are timed, `-profile all`
-          times every function. The program prints the table when it ends, however it ends - own
+        * `sharpc -profile` builds a program that times itself at full speed: every function of
+          the program and the library (`-profile all` says the same), or with `-profile marked`
+          only the functions marked `@profile` (a class or a field marks all of its functions).
+          A project says it in settings.json - `"profile": "all"`, `"marked"` or `"off"` - and
+          every build of it is then timed; the command line has the last word. The program prints the table when it ends, however it ends - own
           time, share, whole time, calls, time for each call, time spent waiting - on every run.
           `@profile("name")` gives the row a name, `@profile(skip: true)` takes a function and all
           it calls out of the table, so the shares of the rest grow. Calls of C functions are
@@ -246,10 +260,10 @@ not know the language: what can be done now, or what behaves differently.
     # Standard library
         * A server written with `@server` (std.net.api) can say more:
           `@server("/api/v1")` puts a prefix in front of every route;
-          `@guard("signed_in")` in front of a route, or of the whole class, names a function
-          `def signed_in(asked: http_exchange) : bool` that is asked first - the route runs only
-          when it says true (false: 403, or whatever the guard answered); `@guards({ ... })` names
-          several; `@form` in front of a parameter reads a field of a web form, and a parameter
+          `@guard(signed_in)` in front of a route, or of the whole class, names a function
+          `static def signed_in(asked: http_exchange) : bool` that is asked first - the route runs
+          only when it says true (false: 403, or whatever the guard answered) -, or is a lambda
+          written right there; `@guards({ ... })` names several; `@form` in front of a parameter reads a field of a web form, and a parameter
           of the new class `upload` is a file sent with the form. A client written with `@api`
           sends them the same way.
         * A request on a server reads forms: `it.form("name")`, `it.upload("photo")` - sent either
@@ -529,6 +543,8 @@ not know the language: what can be done now, or what behaves differently.
           A hand-written SHA-256 1.16 times as fast, scanning numbers out of text 1.5 times.
           (`SHARP_X64_SIX_HOMES=0` in the environment: four, to compare.)
     # CLion plugin (0.5.19)
+        * The Sharp Profile panel also shows the table of a plain Run when the project's
+          settings.json says `"profile"`; and when nothing was timed it says why.
         * A "Sharp Profile" panel: "Run with Sharp Profiler" on a green arrow, or "Profile" in a
           run configuration, runs the program with every function timed and then lists them -
           own time, share, whole time, calls, time a call, time waited - slowest first. A click

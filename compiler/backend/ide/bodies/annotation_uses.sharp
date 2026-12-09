@@ -6,7 +6,8 @@ import (
     backend.ide.files,
     backend.ide.types,
     backend.types.declarations,
-    backend.types.program
+    backend.types.program,
+    backend.types.typed_tree
 )
 
 /**
@@ -24,8 +25,16 @@ import (
  * The uses come from `sharp_file.annotations` (backend/compiler/annotations):
  * every `@name` that named an annotation, also when its values were wrong. A
  * name that is no annotation has no use here.
+ *
+ * WHAT IS NAMED IN THE VALUES is a use too: `@guard(signed_in)` names the
+ * function `signed_in`, `@level(colour.red)` an enum's value - the typed
+ * values of the use are walked like any expression, so hover and
+ * go-to-definition work on them. (A lambda written as a value is a function
+ * of the program like every lambda: its body is walked with the functions,
+ * and completion inside it knows its parameters.)
  */
-def add_annotation_uses(prog: sharp_program, job: bodies_job, bodies: file_bodies) {
+def add_annotation_uses(prog: sharp_program, walker: use_walker, bodies: file_bodies) {
+    job : bodies_job = walker.job;
     declared := prog.file_of(bodies.file.unit);
     if(declared == null || declared!!.annotations == null) { return; }
     tree : syntax_tree = bodies.file.unit.parsed!!.tree;
@@ -42,6 +51,13 @@ def add_annotation_uses(prog: sharp_program, job: bodies_job, bodies: file_bodie
             token : _int64 = type_name_token(tree, name_node);
             if(token < 0) { continue; }
             add_use(bodies, token, 1, job.files.index_of(use.declaration.unit), use.declaration.node, 0 - 1);
+            if(use.made != null && use.made!!.kind == BX_NEW) {
+                values : list<bound_expression> = (use.made!! as bound_new).arguments;
+                for(k : _int64 = 0; k < values.size(); k++) {
+                    // (a default is the declaration's own text, in another file: only what is written here)
+                    if(values.at(k).unit == bodies.file.unit) { walk_expression(walker, bodies, values.at(k)); }
+                }
+            }
         }
     }
 }

@@ -389,6 +389,13 @@ class evaluation_machine {
             }
             if(kind == IR_NEW_ARRAY) {
                 if(holds[made.first] != HOLDS_WHOLE) { return GIVEN_UP; }
+                // an array of no elements IS null on this VM (`new _int64[0] == null`); a string of no
+                // characters is not (it is made by `text`, not here)
+                if(wholes[made.first] == 0) {
+                    wholes[made.target] = 0;
+                    holds[made.target] = HOLDS_OBJECT;
+                    continue;
+                }
                 made_array : _int64 = heap.new_array(wholes[made.first], made.number, made.detail);
                 if(made_array == 0) { return GIVEN_UP; }
                 wholes[made.target] = made_array;

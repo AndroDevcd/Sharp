@@ -39,6 +39,20 @@ class ProfileRow(
 
     /** The file's name alone, with the line: `devices.sharp:42` ("" without a place). */
     val placeText: String get() = if (hasPlace) file.substringAfterLast('/').substringAfterLast('\\') + ":" + line else ""
+
+    companion object {
+        private const val WRITTEN_FOR = " written for "
+
+        /**
+         * The source file that code was WRITTEN FOR, when `file` is not a file but the compiler's word
+         * for code it or a generator wrote (`json_generator for user written for C:/shop/src/user.sharp`);
+         * null for a real file.
+         */
+        fun writtenFor(file: String): String? {
+            val at = file.indexOf(WRITTEN_FOR)
+            return if (at < 0) null else file.substring(at + WRITTEN_FOR.length).trim().ifEmpty { null }
+        }
+    }
 }
 
 class ProfileData(

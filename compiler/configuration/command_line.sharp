@@ -306,12 +306,16 @@ def read_command_line(args: string[]) {
             i++;
         }
         else if(arg == "-profile") {
-            // the program times what `@profile` marks, and writes the table when it ends;
-            // `-profile all`: every function of the program and the library
+            // the program times its functions and writes the table when it ends: every function of
+            // the program and the library - `-profile`, `-profile all` - or, with `-profile marked`,
+            // only what `@profile` stands in front of
             options.profile = true;
+            options.profile_all = true;
             at : _int64 = i.value;
             if(at + 1 < sizeof(args) && args[at + 1] == "all") {
-                options.profile_all = true;
+                i++;
+            } else if(at + 1 < sizeof(args) && args[at + 1] == "marked") {
+                options.profile_all = false;
                 i++;
             }
         }
@@ -541,8 +545,8 @@ def help() {
     println(              "    -coverage-min <n> ... and fail when less than n percent of them ran (80 or 80%)" );
     println(              "    -coverage-out <dir> where the report goes (default: coverage; in a project: build/coverage)" );
     println(              "    -coverage-build   only build for a coverage run; run it later with  sdb -coverage <program>" );
-    println(              "    -profile          time what `@profile` marks: the program writes where its time went when it ends" );
-    println(              "    -profile all      time every function of the program and the library" );
+    println(              "    -profile          time every function of the program and the library: the program writes where its time went when it ends (also: -profile all)" );
+    println(              "    -profile marked   time only what `@profile` stands in front of" );
     println(              "    -obf              obfuscate the names in the executable (map: <output>.names)" );
     println(              "    -O                optimize the generated code (every optimization; -O1 .. -O3 mean the same)" );
     println(              "    -O0               do not optimize (the default)"                             );

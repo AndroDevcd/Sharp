@@ -351,6 +351,13 @@ def same_constant(a: bound_expression, b: bound_expression) : _int64 {
         }
         return 1;
     }
+    // two names of one function are the same value; a lambda is the same as nothing but itself
+    if(first.kind == BX_FUNCTION_REFERENCE || second.kind == BX_FUNCTION_REFERENCE) {
+        if(first.kind != second.kind) { return 0; }
+        if((first as bound_function_reference).function == (second as bound_function_reference).function) { return 1; }
+        return 0;
+    }
+    if(first.kind == BX_LAMBDA || second.kind == BX_LAMBDA) { return 0; }
     if(first.kind == BX_ENUM_VALUE || second.kind == BX_ENUM_VALUE) {
         if(first.kind != second.kind) { return 0; }
         if((first as bound_enum_value).value == (second as bound_enum_value).value) { return 1; }
@@ -399,7 +406,7 @@ def read_values(context: analysis_context, declaration: annotation_declaration) 
             d := problem_at(context, "E0988", "a value of an annotation cannot be a `" + type!!.to_text() + "`", tree.first_child!![parameter]);
             d.with_label("the type of `" + name + "`");
             d.with_note("an annotation holds constants: text (`string`), a number (`_int64`, `decimal` ...), `bool`, a value of an enum, "
-                        + "or an array of those (`string[]`)");
+                        + "a function (`(request)(bool)`), or an array of those (`string[]`)");
             report(context, d);
             declaration.is_broken = 1;
             continue;
@@ -431,10 +438,11 @@ def value_named(declaration: annotation_declaration, name: string) : _int64 {
     return 0 - 1;
 }
 
-/** text, a plain number, bool or an enum, or an array of those: what an annotation can hold */
+/** text, a plain number, bool, an enum or a function, or an array of those: what an annotation can hold */
 def can_be_a_value(type: resolved_type) : _int64 {
     if(type.is_nullable == 1 || type.has_nullable_items == 1) { return 0; }
     if(type.is_array == 1) { return can_be_a_value(type.element_type()); }
+    if(type.kind == RT_FUNCTION) { return 1; }
     if(type.is_number() == 1 || type.is_boolean() == 1) { return 1; }
     declared := type.class_or_null();
     if(declared == null) { return 0; }
@@ -448,6 +456,7 @@ def can_be_a_value(type: resolved_type) : _int64 {
  */
 def constant_for(context: analysis_context, node: _int64, type: resolved_type, purpose: string) : bound_expression? {
     if(type.is_array == 1 && context.tree.kinds!![node] == N_ARRAY_LITERAL) { return constant_array_for(context, node, type, purpose); }
+    if(type.kind == RT_FUNCTION && type.is_array == 0) { return function_for(context, node, type, purpose); }
     value := analyse_expression(context, node, type);
     if(value.kind == BX_ERROR || value.type.is_error() == 1) { return null; }
     if(is_constant(value) == 0) {
@@ -455,6 +464,36 @@ def constant_for(context: analysis_context, node: _int64, type: resolved_type, p
         d.with_label("worked out when the program runs");
         d.with_note("a value of an annotation is written out: text in quotes, a number, `true` / `false`, a value of an enum, "
                     + "or an array of those in `{ }`");
+        report(context, d);
+        return null;
+    }
+    converted := convert(context, value, type, purpose);
+    if(converted.kind == BX_ERROR) { return null; }
+    return converted;
+}
+
+/**
+ * A VALUE THAT IS A FUNCTION (`annotation guard(check: (request)(bool))`, `@guard(signed_in)`):
+ * the name of a function that needs no object - one of a module, or a `static` one of a class -
+ * or a lambda written right there, which can use nothing around it (an annotation stands in no
+ * function that runs). Whoever reads the annotation can call it. The function must be OF THE
+ * TYPE the annotation declares; null when it is not, or is no such function (reported).
+ */
+def function_for(context: analysis_context, node: _int64, type: resolved_type, purpose: string) : bound_expression? {
+    // (analyse_value: a name that names functions becomes the one of them that is of this type)
+    value := analyse_value(context, node, type);
+    if(value.kind == BX_ERROR || value.type.is_error() == 1) { return null; }
+    inner : bound_expression = value;
+    while(inner.kind == BX_CONVERSION) { inner = (inner as bound_conversion).operand; }
+    fits : _int64 = inner.kind == BX_FUNCTION_REFERENCE;
+    if(inner.kind == BX_LAMBDA && (inner as bound_lambda).record == null) { fits = 1; }
+    if(fits == 0) {
+        d := problem_over(context, "E0987", purpose + " is not a function that can be named here", node);
+        if(inner.kind == BX_LAMBDA) { d.with_label("this lambda uses something around it"); }
+        else if(inner.kind == BX_LITERAL || inner.constant != null) { d.with_label("this is no function"); }
+        else { d.with_label("worked out when the program runs"); }
+        d.with_note("a function in an annotation is the name of a function that needs no object - one of a module, or a `static` one - "
+                    + "or a lambda written right there that uses only its own parameters");
         report(context, d);
         return null;
     }
@@ -493,6 +532,9 @@ def is_constant(value: bound_expression) : _int64 {
         }
         return 1;
     }
+    // (a function named, or a lambda that captures nothing: function_for let it through)
+    if(inner.kind == BX_FUNCTION_REFERENCE) { return 1; }
+    if(inner.kind == BX_LAMBDA && (inner as bound_lambda).record == null) { return 1; }
     return inner.kind == BX_LITERAL || inner.kind == BX_ENUM_VALUE || inner.constant != null;
 }
 
@@ -537,6 +579,29 @@ def check_uses_of_file(session: analysis_session, file: sharp_file) {
     }
 }
 
+/**
+ * The class the declaration at `node` is, or is written in: a class of the file's module that
+ * stands in no other class (null for anything else - a function of a module, a class inside a
+ * class: what is named in a value there is found as the file finds it).
+ */
+def class_around(context: analysis_context, node: _int64) : sharp_class? {
+    tree : syntax_tree = context.tree;
+    outermost : _int64 = 0 - 1;
+    depth : _int64 = 0;
+    for(at : _int64 = node; at >= 0; at = tree.parents!![at]) {
+        kind : _int64 = tree.kinds!![at];
+        if(kind == N_CLASS || kind == N_INTERFACE || kind == N_ENUM) {
+            outermost = at;
+            depth++;
+        }
+    }
+    if(outermost < 0 || depth != 1 || tree.kinds!![outermost] != N_CLASS) { return null; }
+    found := context.file.module.declared.find_type(node_text(context.unit, outermost));
+    if(found == null || found!!.kind != D_CLASS || found!!.unit != context.unit) { return null; }
+    declared : sharp_declaration = found!!;
+    return declared as sharp_class;
+}
+
 /** the annotations (`list`) in front of the declaration at `target` */
 def check_uses_in_front_of(context: analysis_context, list: _int64, target: _int64) {
     tree : syntax_tree = context.tree;
@@ -563,7 +628,11 @@ def check_uses_in_front_of(context: analysis_context, list: _int64, target: _int
         }
     }
 
+    // a function named in a value is looked for as code written INSIDE the class would find it:
+    // `@guard(signed_in)` in front of a class, or of a member of it, names its `static def signed_in`
+    context.class_of = class_around(context, target);
     found := uses_in_front_of(context, list, target, kind);
+    context.class_of = null;
     for(i : _int64 = 0; i < found.uses.size(); i++) {
         if(found.uses.at(i).made != null) { prog.annotation_uses_made.add(found.uses.at(i)); }
     }

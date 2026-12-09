@@ -6,7 +6,7 @@ import ( std.testing, std.io, std.json, std.net, std.net.api, std.data )
  * std.net.api, what a real service needs next to its routes:
  *
  *      @server("/api/v1")              a prefix in front of every route
- *      @guard, @guards                 a function asked before a route's own: may it run?
+ *      @guard, @guards                 a function asked before a route's own: may it run? Named, or a lambda
  *      @form                           the fields of a web form, and the files sent with it
  *      @required, @min, @max ...       rules of a @json class: a body that breaks one is 400
  *
@@ -42,16 +42,16 @@ class visits {
 }
 
 @server("/api/v1")
-@guard("known")
+@guard(known)
 class shop_server {
     /** every route: the request says who it is */
-    def known(asked: http_exchange) : bool {
+    static def known(asked: http_exchange) : bool {
         visits.guards = visits.guards + "k";
         return asked.header("X-Who") != null;                     // false, and nothing answered: 403
     }
 
     /** some routes: an admin, or the guard answers itself */
-    def is_admin(asked: http_exchange) : bool {
+    static def is_admin(asked: http_exchange) : bool {
         visits.guards = visits.guards + "a";
         if(asked.header("X-Role") != "admin") {
             asked.status(401).text("admins only");
@@ -60,7 +60,7 @@ class shop_server {
         return true;
     }
 
-    def never(asked: http_exchange) : bool {
+    static def never(asked: http_exchange) : bool {
         visits.guards = visits.guards + "n";
         throw new http_error(418, "the guard threw");
     }
@@ -77,14 +77,20 @@ class shop_server {
         return made;
     }
 
-    @DELETE("/orders/{id}") @guard("is_admin")
+    @DELETE("/orders/{id}") @guard(is_admin)
     def remove(id: _int64) : string { return "removed " + id; }
 
-    @GET("/audit") @guards({ "is_admin", "never" })
+    @GET("/audit") @guards({ is_admin, never })
     def audit() : string { return "audit"; }
 
-    @GET("/twice") @guards({ "known", "is_admin" })
+    @GET("/twice") @guards({ known, is_admin })
     def twice() : string { return "twice"; }
+
+    @GET("/local") @guard({ asked -> asked.header("X-Door") == "side" })
+    def side_door() : string { return "local"; }
+
+    @GET("/both") @guards({ shop_server.is_admin, { asked -> asked.query("ok") == "yes" } })
+    def both() : string { return "both"; }
 
     @POST("/profile")
     def profile(@form name: string, @form("years") age: _int64, @form kind: shirt, @form nick: string?, @form shown: bool) : saved {
@@ -110,7 +116,7 @@ interface gallery {
     @POST("/notes")
     def note(@form text: string, @form loud: bool) : saved;
 
-    @GET("/secret") @guard("gallery_allowed")
+    @GET("/secret") @guard(gallery_allowed)
     def secret() : saved;
 }
 
@@ -190,6 +196,15 @@ tests "suite.library.net.api_server_more" {
         thrown := http.GET(root + "/audit") { it.header("X-Who", "ann"); it.header("X-Role", "admin"); };
         expect(thrown.status).should_be(418);
         expect(visits.guards).should_be("kan");
+    }
+    test "a guard written as a lambda, right in the annotation" {
+        expect(http.GET(root + "/local") { it.header("X-Who", "ann"); }.status).should_be(403);
+        expect(http.GET(root + "/local") { it.header("X-Who", "ann"); it.header("X-Door", "side"); }.text()).should_be("local");
+    }
+    test "a named function and a lambda together, in their order" {
+        expect(http.GET(root + "/both?ok=yes") { it.header("X-Who", "ann"); }.status).should_be(401);        // is_admin answered
+        expect(http.GET(root + "/both?ok=no") { it.header("X-Who", "ann"); it.header("X-Role", "admin"); }.status).should_be(403);
+        expect(http.GET(root + "/both?ok=yes") { it.header("X-Who", "ann"); it.header("X-Role", "admin"); }.text()).should_be("both");
     }
     test "a guard named for the class and for the route is asked once" {
         expect(http.GET(root + "/twice") { it.header("X-Who", "ann"); it.header("X-Role", "admin"); }.text()).should_be("twice");

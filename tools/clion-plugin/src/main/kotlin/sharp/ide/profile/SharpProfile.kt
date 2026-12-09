@@ -15,8 +15,8 @@
  * It is a view of a run that is OVER, not a live one: the numbers are those of the last profiled run,
  * until the next one replaces them.
  *
- * WHICH FUNCTIONS. `-profile all` unless the configuration's own compiler options already say
- * `-profile`: then they are taken as written - plain `-profile` times only what `@profile` marks.
+ * WHICH FUNCTIONS. Every one, unless the configuration's own compiler options say `-profile marked`
+ * (only what `@profile` stands in front of) - or the project's settings.json says "profile": "marked".
  */
 package sharp.ide.profile
 
@@ -59,6 +59,37 @@ object SharpProfile {
      * the configuration already say `-profile` (they are then the user's own choice of what is timed).
      */
     fun compilerOptions(written: List<String>): List<String> = if ("-profile" in written) written else written + listOf("-profile", "all")
+
+    /**
+     * Do the options written in the configuration ask for `-profile marked` - only what `@profile`
+     * marks is timed? (A program with no such mark then times nothing, and writes no table.)
+     * Plain `-profile` and `-profile all` time every function.
+     */
+    fun timesMarksOnly(written: List<String>): Boolean {
+        val at = written.indexOf("-profile")
+        return at >= 0 && written.getOrNull(at + 1) == "marked"
+    }
+
+    /**
+     * WHAT A RUN TIMES, from the three places that can say so - the first that does decides:
+     *
+     *     the configuration's compiler options     `-profile`, `-profile all`: ALL; `-profile marked`: MARKED
+     *     its "Profile" tick (or "Run with Sharp Profiler")    ALL
+     *     the project's settings.json              "profile": "all" / "marked"
+     *
+     * NONE: the run is not timed, and the panel is left as it is.
+     */
+    fun modeOf(writtenOptions: List<String>, ticked: Boolean, ofProject: String?): Mode {
+        if ("-profile" in writtenOptions) return if (timesMarksOnly(writtenOptions)) Mode.MARKED else Mode.ALL
+        if (ticked) return Mode.ALL
+        return when (ofProject) {
+            "all" -> Mode.ALL
+            "marked" -> Mode.MARKED
+            else -> Mode.NONE
+        }
+    }
+
+    enum class Mode { NONE, MARKED, ALL }
 }
 
 @Service(Service.Level.PROJECT)
@@ -78,6 +109,11 @@ class SharpProfileService(private val project: Project) {
     var programFolder: String? = null
         private set
 
+    /** The last run timed only what `@profile` marks (`-profile marked` in the options, or "profile": "marked" in settings.json). */
+    @Volatile
+    var marksOnly: Boolean = false
+        private set
+
     /** A profiled run is about to start: the table of the run before must not be taken for this one's. */
     fun runStarts(programFolder: String) {
         try {
@@ -90,7 +126,8 @@ class SharpProfileService(private val project: Project) {
     }
 
     /** A profiled run of the program in `programFolder` ended: read its table, show it. */
-    fun runEnded(programFolder: String) {
+    fun runEnded(programFolder: String, marksOnly: Boolean = false) {
+        this.marksOnly = marksOnly
         val written = SharpProfile.profileFile(programFolder)
         val path = Paths.get(written)
         data = try {

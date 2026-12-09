@@ -86,6 +86,29 @@ class SharpProfileDataTest {
     }
 
     @Test
+    fun onlyProfileMarkedInTheOptionsTimesMarksOnly() {
+        assertTrue(SharpProfile.timesMarksOnly(listOf("-p", "-profile", "marked")))
+        assertFalse(SharpProfile.timesMarksOnly(listOf("-p", "-profile")))
+        assertFalse(SharpProfile.timesMarksOnly(listOf("-profile", "-O")))
+        assertFalse(SharpProfile.timesMarksOnly(listOf("-profile", "all")))
+        assertFalse(SharpProfile.timesMarksOnly(listOf("-O")))
+    }
+
+    @Test
+    fun whatARunTimesIsDecidedByTheOptionsThenTheTickThenTheProject() {
+        assertEquals(SharpProfile.Mode.NONE, SharpProfile.modeOf(listOf("-O"), false, null))
+        assertEquals(SharpProfile.Mode.ALL, SharpProfile.modeOf(listOf("-O"), true, null))
+        assertEquals(SharpProfile.Mode.ALL, SharpProfile.modeOf(emptyList(), false, "all"))
+        assertEquals(SharpProfile.Mode.MARKED, SharpProfile.modeOf(emptyList(), false, "marked"))
+        assertEquals(SharpProfile.Mode.NONE, SharpProfile.modeOf(emptyList(), false, "off"))
+        // the tick over the project's "marked"; the options over both
+        assertEquals(SharpProfile.Mode.ALL, SharpProfile.modeOf(emptyList(), true, "marked"))
+        assertEquals(SharpProfile.Mode.MARKED, SharpProfile.modeOf(listOf("-profile", "marked"), true, "all"))
+        assertEquals(SharpProfile.Mode.ALL, SharpProfile.modeOf(listOf("-profile"), false, "marked"))
+        assertEquals(SharpProfile.Mode.ALL, SharpProfile.modeOf(listOf("-profile", "all"), false, "marked"))
+    }
+
+    @Test
     fun profileAllUnlessTheOptionsSayProfileThemselves() {
         assertEquals(listOf("-O", "-profile", "all"), SharpProfile.compilerOptions(listOf("-O")))
         assertEquals(listOf("-profile", "-O"), SharpProfile.compilerOptions(listOf("-profile", "-O")))

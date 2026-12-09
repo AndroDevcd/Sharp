@@ -24,9 +24,10 @@ foreach(field in reflect.of<user>().fields()) {
 
 | | |
 |---|---|
-| an annotation is | a name with constant values. It does nothing by itself: a program reads it back |
+| an annotation is | a name with constant values - and functions, which whoever reads it can call. It does nothing by itself: a program reads it back |
 | declared | at the top of a file only (`E0124` inside a class or a function), without modifiers (`E0125`) |
-| values | `name: type [= default]`. The type is text (`string`), a plain number, `bool` or an enum, or an array of one of those (`string[]`; `E0988` for anything else, and for an array that may be null or hold nulls); a default is a constant (`E0987`) |
+| values | `name: type [= default]`. The type is text (`string`), a plain number, `bool`, an enum or a FUNCTION (`check: (request)(bool)`), or an array of one of those (`string[]`, `(request)(bool)[]`; `E0988` for anything else, and for an array that may be null or hold nulls); a default is a constant (`E0987`) |
+| a value that is a function | `@guard(signed_in)`: the name of a function that needs no object - one of a module, or a `static` one of a class (an instance function: `E0804`) - of exactly the type declared (`E0410`, saying which parameter or the result differs). Or a lambda written there, `@guard({ r -> r.is_local() })`, which can use only its own parameters (an annotation stands in no function that runs). Anything else is `E0987`. In front of a class or of a member of one, a name is looked up as code inside that class finds it, so a `static` function of the class goes by its plain name (`class_around`). Two names of ONE function are the same value (a use written twice is one annotation); a lambda is the same as nothing but itself |
 | a value that is an array | written as any array, in braces: `@tags({ "slow", "net" })`. Its items take the type the DECLARATION names - unlike `{ a, b }` anywhere else, which is an array of whatever its first item is - so `{ 1, 2 }` fits an `_int64[]` and `{ }` is an array with no items. Each item is a constant (`E0987`) of that type (`E0410`). `new t[] { ... }` is not a constant here. The annotation's field is the array itself: the field is `const`, the items of an array never are |
 | `on` | `class`, `field`, `function`, `param`, `test`, any of them. No `on` means everywhere. All five is `W1048` |
 | used | in front of a class, an interface, an enum, a field of a class, a function, a parameter, an `annotation` declaration (what it carries, below), a `test "..." { }` or a group `tests "..." { }`. Anything else is `E0123` (the parser: a local variable, a `before_each` block, the `...` of a C function ...) or `E0989` (a variable of a module) |
@@ -153,8 +154,40 @@ it. That one decision gives the rest:
 | `compiler/tests/backend/pass/annotations.sharp`, `fail/annotations.sharp` | the checks, one line per code |
 | `compiler/tests/backend/fail/annotations_params.sharp` | parameters, array values and aliases: what is refused |
 | `compiler/tests/backend/fail/annotations_carried.sharp` | what an annotation carries, circles, twice with other values |
+| `compiler/tests/backend/fail/annotations_functions.sharp`, `tests/suite/library/annotation_functions.sharp` | a value that is a function: what is refused; read back and called |
+| `tests/suite/library/generate/checked.sharp`, `checked_kit.sharp` | a generator reads every detail of the functions written, and the code it writes calls them |
 | `tests/suite/library/annotations.sharp` (group `suite.library.annotations`) | reading, generic classes, inherited fields, changing at run time |
 | `tests/stress/annotations` | thousands of classes: compile time, start-up time, memory |
+
+## 6a. Functions and generators
+
+A generator (std.generate) runs while the program is being compiled, in a program of its own that
+does not have the program's functions - and could not call them if it had. So in the MIRROR a
+generator reads annotations from (`backend/written/generators/library_generators.sharp`), a value
+that is a function is replaced by a stand-in: a lambda of as many parameters that throws, and an
+empty array for an array of functions (`values_without_functions`). Beside it the compiler hands
+over a DESCRIPTION of each function written (`function_described`, one `.wrote(...)` each): the
+name is looked up as the compiler looks it up there (`function_named_by`: the annotated class,
+then what the file sees; `module#name`, `class.name`).
+
+| on `declared`, `declared_field`, `declared_function`, `declared_parameter` | |
+|---|---|
+| `function_of<x>("value")` | the `written_function` of that value of the annotation `x`; null when none |
+| `functions_of<x>("value")` | for an array of functions: every item, in order |
+| `written<x>("value")`, `written_all<x>("value")` | the same, as source that names it (`reference()`) |
+
+| `written_function` | |
+|---|---|
+| `text` | the value as written: `signed_in`, `rules.even`, or the whole lambda |
+| `full_name` | `shop#shop_server.signed_in`; `""` for a lambda (and for a name that does not exist: the compile reports it) |
+| `is_lambda` | |
+| `parameters` | each with `name` and `type` (`declared_type`): a named function's as it declares them, a lambda's names as written with the types the annotation declares |
+| `result` | a `declared_type`; null for a function that gives nothing |
+| `file`, `line` | the function's declaration; for a lambda, where it is written |
+| `reference()` | the full name, or the lambda's text: source that names the function from ANY place |
+
+A generator puts `reference()` into the code it writes, where a value of the function's type is
+expected - there it is the function again (`std.net.api`'s `@guard`: `server_generator.sharp`).
 
 ## 7. Not built
 

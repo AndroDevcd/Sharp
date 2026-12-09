@@ -141,6 +141,10 @@ class SharpProfilePanel(private val project: Project) : SimpleToolWindowPanel(fa
         rows.data = data
         summary.text = when {
             data != null -> data.summary
+            service.file != null && service.marksOnly -> "<html><b>Nothing was timed.</b> Only the functions marked <code>@profile</code> are timed " +
+                "(<code>-profile marked</code> in the configuration's compiler options, or <code>\"profile\": \"marked\"</code> in settings.json) - and the program ran none.<br>" +
+                "For every function: write <code>-profile</code> in the options, or <code>\"profile\": \"all\"</code> in settings.json. " +
+                "Or put <code>@profile</code> in front of the functions to time.</html>"
             service.file != null -> "<html>The run wrote no profile (looked for ${service.file}).<br>" +
                 "The table is written when the program ENDS: one that was stopped with the Stop button, or is still running, has written none - " +
                 "close the program itself (its window, its own way out) and the table appears.<br>" +
@@ -178,8 +182,17 @@ class SharpProfilePanel(private val project: Project) : SimpleToolWindowPanel(fa
         if (at < 0) return
         val row = rows.shown.getOrNull(table.convertRowIndexToModel(at)) ?: return
         if (!row.hasPlace) return
-        val found = fileOf(row) ?: return
-        OpenFileDescriptor(project, found, (row.line - 1).coerceAtLeast(0), 0).navigate(true)
+        val found = fileOf(row)
+        if (found != null) {
+            OpenFileDescriptor(project, found, (row.line - 1).coerceAtLeast(0), 0).navigate(true)
+            return
+        }
+        // code the compiler or a generator WROTE, by a program that has no file of it (a build of single
+        // files keeps none; a project's is in build/generated and is found above): the file it was written
+        // FOR is opened instead - its line there is not known
+        val about = ProfileRow.writtenFor(row.file) ?: return
+        val source = LocalFileSystem.getInstance().findFileByPath(about) ?: return
+        OpenFileDescriptor(project, source, 0, 0).navigate(true)
     }
 
     /** The file a row names: as written, else below the program folder, else below the project. */

@@ -1,0 +1,53 @@
+mod suite.library.generate.checked_kit;
+
+import ( std.io, std.generate )
+
+/**
+ * A generator that reads the FUNCTIONS written in annotations (std.generate, written_function):
+ * for each class with @checked it writes `describe_checks()`, which says everything it was told
+ * about each function, and `run_checks(n)`, which calls them - the code it writes names each one
+ * by `reference()`.
+ */
+
+/** in front of a class: its functions with @check_with are described and called by written code */
+annotation checked on class
+
+/** a function asked about a number */
+annotation check_with(check: (_int64)(bool)) on function
+
+/** several of them */
+annotation checks_with(checks: (_int64)(bool)[]) on function
+
+class checked_generator base generator<checked> {
+    override def write(target: declared, code: generated_code) {
+        told := new string_builder("");
+        calls := new list<string>();
+        foreach(function in target.functions) {
+            all := new list<written_function>();
+            one := function.function_of<check_with>("check");
+            if(one != null) { all.add(one!!); }
+            foreach(more in function.functions_of<checks_with>("checks")) { all.add(more); }
+            foreach(check in all) {
+                told.append(function.name + ": text=" + check.text + " full=" + check.full_name + " lambda=" + check.is_lambda
+                            + " file=" + check.file.substring(check.file.size() - 15, check.file.size()) + " line=" + check.line);
+                foreach(parameter in check.parameters) { told.append(" param " + parameter.name + ":" + parameter.type.source); }
+                if(check.result != null) { told.append(" gives " + check.result!!.source); }
+                told.append("|");
+                calls.add(`
+                    sharp_check_${calls.size()} : (_int64)(bool) = ${check.reference()};
+                    if(sharp_check_${calls.size()}(n)) { passed++; }
+                `);
+            }
+        }
+        code.add(`
+            mutate ${target.name} {
+                static def describe_checks() : std#string { return ${generated_code.literal(told.build())}; }
+                static def run_checks(n: _int64) : _int64 {
+                    passed : _int64 = 0;
+                    ${generated_code.lines(calls)}
+                    return passed;
+                }
+            }
+        `);
+    }
+}

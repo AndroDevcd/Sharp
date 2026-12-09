@@ -154,6 +154,7 @@ def write_annotation_class(p: parse_state, declaration: _int64, text: string_bui
             fields.add(`const $value : $written_type;`);
             parameters.append(`$value : $written_type`);
             stores.append(" " + `self->$value = $value;`);
+            // (a function: the same function value - `==` between two functions asks that)
             if(written_type.ends_with("]")) {
                 // an array: as many items, and each the same
                 same.add(`if(sizeof(self->$value) != sizeof($that.$value)) { return false; }`);

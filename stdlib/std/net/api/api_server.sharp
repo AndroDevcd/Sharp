@@ -78,27 +78,35 @@ import ( std.io, std.data, std.net )
  *
  *      @server("/api/v1")
  *      class shop_server {
- *          def signed_in(asked: http_exchange) : bool {
- *              return asked.header("Authorization") == "Bearer " + secret;     // false: 403
+ *          static def signed_in(asked: http_exchange) : bool {
+ *              return asked.header("Authorization") == "Bearer " + secrets.token;      // false: 403
  *          }
- *          def is_admin(asked: http_exchange) : bool {
+ *          static def is_admin(asked: http_exchange) : bool {
  *              if(asked.header("X-Role") != "admin") { asked.status(401).text("admins only"); return false; }
  *              return true;
  *          }
  *
- *          @GET("/orders") @guard("signed_in")
+ *          @GET("/orders") @guard(signed_in)
  *          def orders() : list<order> { ... }
  *
- *          @DELETE("/orders/{id}") @guards({ "signed_in", "is_admin" })
+ *          @DELETE("/orders/{id}") @guards({ signed_in, is_admin })
  *          def remove(id: _int64) { ... }
+ *
+ *          @GET("/health") @guard({ asked -> asked.remote().starts_with("127.") })
+ *          def health() : string { return "ok"; }
  *      }
  *
+ *   A guard is a function of the type `(http_exchange)(bool)` that needs no
+ *   object: a `static` function of the class, a function of a module, or a
+ *   lambda written in the annotation (it can use only its parameter). The
+ *   compiler checks it where it is written - its name, what it takes, what it
+ *   gives. What a guard needs to know it reads from statics, or from the
+ *   program's components (`get<sessions>()`).
+ *
  *   `@guard` in front of the CLASS guards every route; a route's own guards
- *   are asked after it. The function is one of the class, or any function in
- *   reach by that name (for an interface it is always the second: every
- *   function OF the interface is a request). It
- *   runs before anything of the request is read, so a request that is turned
- *   away costs nothing more.
+ *   are asked after it, one that is named twice only once. A guard runs
+ *   before anything of the request is read, so a request that is turned away
+ *   costs nothing more.
  *
  * A WEB FORM: `@form` in front of a parameter reads a field of the form the
  * request carries, sent either way a browser sends one; a std.net#upload is
@@ -129,14 +137,15 @@ import ( std.io, std.data, std.net )
 annotation server(prefix: string = "", name: string = "") on class
 
 /**
- * In front of a route, or of the whole server: `check` names a function that is asked first -
- * `def signed_in(asked: http_exchange) : bool` - and the route's function runs only when it
- * says true. It may answer the request itself (`asked.status(401).text("who are you?")`); when
- * it says false without answering, the answer is 403. Several: `@guards({ "signed_in", "is_admin" })`.
+ * In front of a route, or of the whole server: a function that is asked first, and the route's
+ * function runs only when it says true. It may answer the request itself
+ * (`asked.status(401).text("who are you?")`); when it says false without answering, the answer
+ * is 403. The function is one that needs no object - a `static` one of the class, one of a
+ * module - or a lambda written right there: `@guard(signed_in)`, `@guard({ asked -> asked.is_local() })`.
  */
-annotation guard(check: string) on class, function
-/** several guards, asked in this order: the first that says false stops the request */
-annotation guards(checks: string[]) on class, function
+annotation guard(check: (http_exchange)(bool)) on class, function
+/** several guards, asked in this order: the first that says false stops the request - `@guards({ signed_in, is_admin })` */
+annotation guards(checks: (http_exchange)(bool)[]) on class, function
 
 /** in front of a function of a server: the status of its answer when nothing else is said (200 without it) */
 annotation status(code: _int64) on function

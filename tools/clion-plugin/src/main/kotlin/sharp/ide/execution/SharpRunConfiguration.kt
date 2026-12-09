@@ -165,7 +165,7 @@ class SharpRunSettingsEditor(private val project: Project) : SettingsEditor<Shar
     private val projectTests = JBCheckBox("Run the tests (tests \"group\" { } in the folder's files, its tests folder too) instead of the program")
     private val testFilter = JBTextField()
     private val coverage = JBCheckBox("Measure coverage: which lines of the program's own files ran (shown in the Sharp Coverage panel)")
-    private val profile = JBCheckBox("Profile: time every function (shown in the Sharp Profile panel); `-profile` in the compiler options is taken as written")
+    private val profile = JBCheckBox("Profile: time every function (shown in the Sharp Profile panel); `-profile marked` in the compiler options: only what @profile marks")
 
     override fun createEditor(): JComponent {
         programFolder.addBrowseFolderListener(project, FileChooserDescriptorFactory.createSingleFolderDescriptor().withTitle("Sharp Program Folder"))

@@ -10,6 +10,10 @@ import ( std.testing )
  *   which operand is worked out first: `f() - g() * h()` still calls f, g, h.
  *   Same result in all four configurations ({no -O, -O} x {JIT, -nojit}).
  *
+ * AN ASSIGNMENT `target = value` goes the same way: the parts of the target
+ *   (the object of a field; the array, then the index), for `op=` the
+ *   target's old value, and the value last.
+ *
  * A CHOICE `c ? a : b` between two plain numbers is the number that holds
  * both: a decimal when either is one, else the wider whole number.
  */
@@ -26,6 +30,11 @@ def mark_whole(digit: _int64): _int64 {
     trace = trace * 10 + digit;
     return digit;
 }
+
+class order_box { n : _int64 = 0; }
+
+def marked_box(digit: decimal, of: order_box) : order_box { trace = trace * 10 + digit; return of; }
+def marked_cells(digit: decimal, of: _int64[]) : _int64[] { trace = trace * 10 + digit; return of; }
 
 def yes() : bool { return true; }
 def no() : bool { return false; }
@@ -111,6 +120,50 @@ tests "suite.language.operators_evaluation_order" {
         k : _int64 = 2;
         z : _int64 = k + k++ + k++ + k;
         expect(z).should_be(2 + 2 + 3 + 4);
+    }
+
+    test "an assignment works out its target before its value" {
+        held := new order_box();
+        marked_box(1, held).n = mark_whole(2);
+        expect(trace).should_be(12);
+        expect(held.n).should_be(2);
+        trace = 0;
+        cells := new _int64[4];
+        marked_cells(1, cells)[mark_whole(2)] = mark_whole(3);
+        expect(trace).should_be(123);
+        expect(cells[2]).should_be(3);
+        trace = 0;
+        marked_cells(1, cells)[mark_whole(2)] += mark_whole(4);
+        expect(trace).should_be(124);
+        expect(cells[2]).should_be(7);
+    }
+
+    test "what the target was made of is not changed by the value" {
+        cells := new _int64[4];
+        i : _int64 = 0;
+        cells[i] = i = 2;                       // stores at the old i
+        expect(cells[0]).should_be(2);
+        expect(cells[2]).should_be(0);
+        j : _int64 = 1;
+        cells[j++] = j;                         // the index is 1, the value the new j
+        expect(cells[1]).should_be(2);
+        k : _int64 = 3;
+        cells[k] += (k = 0);                    // the old value of cells[3], and still cells[3]
+        expect(cells[3]).should_be(0);
+        expect(cells[0]).should_be(2);
+    }
+
+    test "`op=` reads the old value before the value runs" {
+        x : _int64 = 10;
+        x += (x = 5);
+        expect(x).should_be(15);
+        y : decimal = 1.5;
+        y *= (y = 4);
+        expect(y).should_be(6);
+        held := new order_box();
+        held.n = 3;
+        held.n += (held.n = 20);
+        expect(held.n).should_be(23);
     }
 
     test "a choice between a whole number and a decimal is a decimal" {
