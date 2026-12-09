@@ -580,6 +580,10 @@ not know the language: what can be done now, or what behaves differently.
           with git LFS): every snapshot replaces it and is committed with its pin, so any commit
           can rebuild its own compiler - the chain takes the zip from there when the numbered one
           is not on the machine.
+        * Every build of the compiler starts from that pinned snapshot - it compiles the sources,
+          and what it makes compiles them again - and never from a compiler left on one machine.
+          A new language feature used by the compiler or the library therefore needs a snapshot
+          first; the build says so when the pinned compiler cannot read the sources.
         * `benchmark/node`: Sharp measured at what Node does best - pipelined requests, 10,000
           quiet connections, a browser's headers, every processor, and JSON, regular expressions,
           text, timers, maps, SHA-256 and gzip (`bash benchmark/node/run.sh`).

@@ -1,9 +1,9 @@
 """
 THE CHAIN: which published compiler builds the compiler.   (README.md, "The chain")
 
-Sharp's compiler is written in Sharp, so only a Sharp compiler can build it. Day to day that is the
-last good build on this machine (compiler.py, THE SEED) - a file that exists nowhere else. So that
-the sources can always be built again from something published:
+Sharp's compiler is written in Sharp, so only a Sharp compiler can build it. EVERY build starts from
+the pin - the latest snapshot, committed with the sources (compiler.py): never from a compiler that
+exists on one machine only. So the sources can always be built again, at every commit:
 
 THE PIN. build-scripts/seed.txt names the ONE published compiler that builds these sources - a
 release (releases/sharp-<version>.zip) or a snapshot (snapshots/sharp-snapshot-<version>.zip) - and
@@ -16,8 +16,8 @@ else would, in three generations:
     2  generation 1 compiles the sources
     3  generation 2 compiles the sources                 2 and 3 must be the same bytes
 
-It is test 20, the first seed of a machine that has none, and the check a snapshot makes before it
-moves the pin.
+It is test 20, and the check a snapshot makes before it moves the pin. (The day-to-day build,
+compiler.py, is generations 1 and 2 of it.)
 
 WHEN IT FAILS at generation 1 or 2, the compiler's own source (or the library it is compiled with)
 uses something the pinned compiler does not know. Either take that use out for now, or move the pin
@@ -225,21 +225,24 @@ def unpack_every_toolchain():
 # the check
 # ---------------------------------------------------------------------------------------------
 
-def check():
-    """
-    Builds the compiler from the pin in three generations (the top of this file). Must end
-    "the chain: OK". Returns HOLDS, BROKEN or NOT_CHECKED.
-    """
-    if not places.VM.exists():
-        fail("no Linux VM at %s: run  python3 build-scripts/build.py  first" % places.VM)
-    if not (places.WORK / "src" / "compiler").is_dir():
-        sources.copy_sources()
+class Pinned:
+    """The pin's compiler, unpacked and ready to run: `vm` runs `compiler`."""
 
+    def __init__(self, pin, vm, compiler):
+        self.pin, self.vm, self.compiler = pin, vm, compiler
+
+
+def pinned():
+    """
+    The pinned compiler, ready to run - or HOLDS is not what it is: NOT_CHECKED when its zip cannot
+    be had here, BROKEN when the zip is not the one the pin names (said why, both). Returns a Pinned,
+    or one of those two numbers.
+    """
     pin = read_pin()
     if pin is None:
         return NOT_CHECKED
     if not pin.zip.exists() and not fetch_pin(pin):
-        say("the chain was NOT checked: the pin is %s, and its zip is not here" % pin.name)
+        say("the pin is %s, and its zip is not here" % pin.name)
         return NOT_CHECKED
     if sha256_of(pin.zip) != pin.sha256:
         say("%s IS NOT THE FILE THE PIN NAMES (another sha256 than build-scripts/seed.txt says): damaged, "
@@ -255,6 +258,25 @@ def check():
     pinned_vm = toolchain / "linux" / "sharp"
     if not version_line(pinned_vm).startswith("sharp"):
         pinned_vm = places.VM
+    return Pinned(pin, pinned_vm, pinned_compiler)
+
+
+def check():
+    """
+    Builds the compiler from the pin in three generations (the top of this file). Must end
+    "the chain: OK". Returns HOLDS, BROKEN or NOT_CHECKED.
+    """
+    if not places.VM.exists():
+        fail("no Linux VM at %s: run  python3 build-scripts/build.py  first" % places.VM)
+    if not (places.WORK / "src" / "compiler").is_dir():
+        sources.copy_sources()
+
+    found = pinned()
+    if not isinstance(found, Pinned):
+        if found == NOT_CHECKED:
+            say("the chain was NOT checked")
+        return found
+    pin, pinned_vm, pinned_compiler = found.pin, found.vm, found.compiler
 
     out = places.WORK / "out" / "bootstrap"
     shutil.rmtree(out, ignore_errors=True)

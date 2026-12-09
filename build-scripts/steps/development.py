@@ -308,8 +308,7 @@ def make_snapshot_ready(version):
     The Linux half of a snapshot, up to the laid-out folder:
       - it takes a NEW version number (written into the sources), and never replaces a zip
       - it REFUSES unless the chain holds: the pin must build these sources (chain.py). The
-        snapshot's compiler is then built by the compiler that came out of the chain, not by this
-        machine's seed
+        snapshot's compiler is then built from the pin, as every build is (compiler.py)
     """
     if not version:
         fail("build.py snapshot: give the snapshot's version, the next one after %s:  build.py snapshot <version>" % places.language_version())
@@ -323,5 +322,4 @@ def make_snapshot_ready(version):
         raise SystemExit(1)
     if chain.check() != chain.HOLDS:
         fail("NO SNAPSHOT WAS MADE: the chain does not hold (above). The sources say %s now." % places.language_version())
-    compiler.use_as_seed(chain.BUILT_COMPILER)
     make_ready("snapshot")

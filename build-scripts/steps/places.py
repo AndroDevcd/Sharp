@@ -15,7 +15,6 @@ it again (the first build is then a full one).
     WORK/sharp_dev   the Linux VM and its object files
     WORK/sdb_dev     the Linux debugger and its object files
     WORK/out/boot    the compiler: sharpc_boot
-    WORK/out/seed    the compiler that builds the next one  (compiler.py explains)
     WORK/out/...     what the tests and the release steps write
 
 (The folder names inside are historical - "sharp_dev", "boot" - and are kept because the test
@@ -36,7 +35,6 @@ WORK = Path(os.environ.get("SHARP_WORK") or Path.home() / "sharp_work")
 VM = WORK / "sharp_dev" / "sharp"               # the Linux VM the scripts build and use
 SDB = WORK / "sdb_dev" / "sdb"                  # the Linux debugger
 COMPILER = WORK / "out" / "boot" / "sharpc_boot"    # the compiler (a Sharp program: run as  VM COMPILER ...)
-SEED = WORK / "out" / "seed" / "sharpc_boot"    # the compiler that compiles the compiler
 STDLIB = WORK / "stdlib"                        # the copy of the standard library the compiles read
 SUITE = WORK / "suite"                          # the copy of tests/suite the tests build and run
 LINUX_GUI_LIBRARY = WORK / "out" / "gui_lib" / "sharpgui.so"

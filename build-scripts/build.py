@@ -39,7 +39,9 @@ Compile and run a program with them:
 The first run compiles every C++ file of the VM (several minutes). After that only what changed is
 redone (seconds).    JOBS=<n>   C++ files compiled at once (default: by cores and memory)
 
-THE COMPILER COMPILES ITSELF: it is built by its own last good build, THE SEED (steps/compiler.py).
+THE COMPILER COMPILES ITSELF: every build starts from the pinned snapshot, committed with the
+sources (build-scripts/seed.txt, snapshots/latest/), never from a compiler of this machine only
+(steps/compiler.py).
 The compiler step prints  errors: N ; built: 1  and the first errors. Exit code 1 when anything failed.
 
 INSTALL: what is in the repository NOW, on this machine, as a DEVELOPMENT BUILD - for the time

@@ -31,7 +31,7 @@ build-scripts/
     sources.py                 copying the sources into the work folder; writing the version into them; git
     vm.py                      the VM and the debugger, from their C++ (Linux, Windows, ARM)
     mingw.py                   Windows: finding the MinGW g++
-    compiler.py                the compiler compiles itself: the seed, the day-to-day build
+    compiler.py                the compiler compiles itself: from the pin, the day-to-day build
     chain.py                   the pin, the three-generation check, toolchains
     release_compilers.py       the three compilers a release ships, and the checks on them
     gui_library.py             sharpgui.so / sharpgui.dll
@@ -160,14 +160,20 @@ The tests themselves are in `tests/suite/` (the language and the library, one pr
 
 ## The chain: which compiler builds the compiler
 
-The compiler is written in Sharp, so every version of it is built by an earlier one. Day to day
-that is the last good build on your machine (`steps/compiler.py`, "THE SEED") - quick, but a file
-that exists nowhere else. So that the sources can always be built again from something published:
+The compiler is written in Sharp, so every version of it is built by an earlier one - and EVERY
+build starts from the same one: the pin, the latest snapshot, committed with the sources. Never a
+compiler that exists on one machine only. So every commit can build itself again:
+
+- **Every build.** `steps/compiler.py`: the pinned compiler compiles the sources, and what that
+  makes compiles them again (about 2 seconds each); the second is what is tested and installed.
+  The pin's zip comes from `snapshots/latest/sharp-snapshot.zip` of the commit (git LFS) when the
+  numbered one is not on the machine. Without it nothing is built (`git lfs pull`).
 
 - **The pin.** `build-scripts/seed.txt` names ONE published compiler that builds the sources as
   they are: a release (`releases/sharp-<version>.zip`) or a snapshot
-  (`snapshots/sharp-snapshot-<version>.zip`), with the sha256 of its zip. It is written by
-  `build.py snapshot` and by `release.py`, never by hand, and is committed.
+  (`snapshots/sharp-snapshot-<version>.zip`, and the copy in `snapshots/latest/`), with the sha256
+  of its zip. It is written by `build.py snapshot` and by `release.py`, never by hand, and is
+  committed - a snapshot's together with `snapshots/latest/sharp-snapshot.zip`.
 - **The check.** `build.py chain` (`steps/chain.py`) builds the compiler from the pin in three
   generations (the pin's compiler, then what that built, then what THAT built) and wants the last
   two to be the same bytes. It is test 20 of every test run, and how a machine without a compiler
@@ -177,7 +183,7 @@ that exists nowhere else. So that the sources can always be built again from som
   library, the installers) into `snapshots/` and moves the pin to it. `snapshots/README.md`.
 - **A release** moves the pin to itself.
 
-**When test 20 fails**, the compiler's own source - or the library it is compiled with - uses
+**When a build says the pinned compiler cannot compile the sources** (or test 20 fails), the compiler's own source - or the library it is compiled with - uses
 something the pinned compiler does not know. Do not go on: either take that use out for now, or
 set the change aside, take a snapshot of the sources that still pass, and put the change back.
 A new feature therefore goes in two steps: first the compiler learns it (and a snapshot is

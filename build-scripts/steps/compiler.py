@@ -1,23 +1,25 @@
 """
 THE COMPILER COMPILES ITSELF. It is a Sharp program (compiler/), so a Sharp compiler has to compile
-it: the last good build of itself, called THE SEED.
+it - and that is ALWAYS THE PIN: the latest snapshot (or release) build-scripts/seed.txt names,
+committed with the sources (snapshots/latest/, git LFS; chain.py). Never a compiler that exists on
+one machine only: every commit builds from the compiler it carries, so it can always be built again.
 
-    WORK/out/seed/sharpc_boot             the compiler that compiles the next one
-    WORK/out/seed/sharpc_boot.previous    the seed before it (to go back to by hand)
+    1  the pinned compiler compiles the sources         WORK/out/boot/from_pin/sharpc_boot
+                                                        (the new compiler, in the pinned one's code)
+    2  that compiles the sources again                  WORK/out/boot/sharpc_boot
+                                                        (the new compiler in its own code: what is used)
 
-  - After a build with NO errors, the new compiler becomes the seed.
+About 2 seconds each. Generation 2 is what the tests run and what is installed.
+
   - A build WITH errors changes nothing: fix the error and run again.
-  - No seed yet (a fresh machine, or the work folder was deleted): the first seed is built up from
-    THE PIN, the published release or snapshot build-scripts/seed.txt names (chain.py; its zip is
-    downloaded from the project's GitHub Releases page when it is not on the machine, and checked
-    against the pin's sha256).
-    Only when that zip cannot be had: the compiler of the release in releases/ that has the
-    sources' version; else the compiler of the Sharp installed on this machine (~/.sharp); else
-    the compiler of the newest release in releases/, downloaded when there is none.
-  - A change that USES a new language feature inside the compiler's own source needs two builds:
-    first add the feature (the seed can compile that), then use it.
+  - The pin's zip not on the machine: chain.py takes it from snapshots/latest/ of this commit (or
+    downloads a release). Without it nothing is built: `git lfs pull`.
+  - USING A NEW LANGUAGE FEATURE in the compiler's own source - or in the standard library, which
+    the pinned compiler reads with it - takes two steps, and this build enforces them: first add the
+    feature without using it there, take a snapshot (`build.py snapshot <next>`: the pin moves to
+    it), then use it. Until then generation 1 says what the pinned compiler cannot read.
 
-    build()                 the day-to-day build:  seed + sources  ->  WORK/out/boot/sharpc_boot
+    build()                 the day-to-day build:  pin + sources  ->  1  ->  2  =  WORK/out/boot/sharpc_boot
     build_for_install()     the compiler a development build or a snapshot installs
     (the three compilers of a release: release_compilers.py)
 """
@@ -77,17 +79,45 @@ def compile_itself(vm, compiler, output, log, vm_options=None):
 
 def build():
     """
-    The day-to-day build: the seed compiles the sources. Prints  errors: N ; built: 1  and the
-    first errors. Returns True when the new compiler was built (it is then the seed).
+    The day-to-day build: the pinned compiler compiles the sources, and the compiler that makes
+    compiles them again (the top of this file). Prints  errors: N ; built: 1  and the first errors.
+    Returns True when the new compiler was built.
     """
-    if not places.SEED.exists():
-        _first_seed()
+    from . import chain         # (here, not at the top: chain.py itself compiles with this file)
+    found = chain.pinned()
+    if not isinstance(found, chain.Pinned):
+        fail("NOTHING WAS BUILT: every build starts from the pinned snapshot (build-scripts/seed.txt), and it cannot be had (above)")
     out = places.COMPILER.parent
-    out.mkdir(parents=True, exist_ok=True)
+    first_folder = out / "from_pin"
+    first_folder.mkdir(parents=True, exist_ok=True)
+    first = first_folder / "sharpc_boot"
+    first.unlink(missing_ok=True)
+
+    # 1. the pinned compiler (on its own VM) - written under the name every generation has, then moved
+    first_log = first_folder / "c.txt"
+    if not compile_itself(found.vm, found.compiler, places.COMPILER, first_log):
+        said = read(first_log)
+        say("NOT BUILT: the pinned compiler (%s) cannot compile these sources   (whole output: %s)" % (found.pin.name, first_log))
+        show_errors(said)
+        if errors_in(said) == 0:
+            show_last_lines(said, 5, 190)
+        else:
+            say("    a mistake in the sources - or they USE something newer than %s: add it first, take a snapshot" % found.pin.name,
+                "    (build.py snapshot <next>), then use it (build-scripts/steps/compiler.py says why)")
+        say_if_out_of_memory(said)
+        places.COMPILER.unlink(missing_ok=True)
+        return False
+    places.COMPILER.rename(first)
+
+    # 2. the new compiler, compiled by itself: what is used from here on (on the VM of the sources; the
+    #    pin's when that one cannot run what the pinned compiler wrote)
     log = out / "c.txt"
-    built = compile_itself(places.VM, places.SEED, places.COMPILER, log)
+    built = compile_itself(places.VM, first, places.COMPILER, log)
+    if not built and errors_in(read(log)) == 0:
+        built = compile_itself(found.vm, first, places.COMPILER, log)
     said = read(log)
-    say("errors: %d ; built: %d   (the compiler: %s; whole output: %s)" % (errors_in(said), places.COMPILER.exists(), places.COMPILER, log))
+    say("errors: %d ; built: %d   (from %s; the compiler: %s; whole output: %s)"
+        % (errors_in(said), places.COMPILER.exists(), found.pin.name, places.COMPILER, log))
     show_errors(said)
     if not built:
         if errors_in(said) == 0:
@@ -95,52 +125,8 @@ def build():
         say_if_out_of_memory(said)
         places.COMPILER.unlink(missing_ok=True)
         return False
-    shutil.copyfile(places.SEED, str(places.SEED) + ".previous")
-    shutil.copyfile(places.COMPILER, places.SEED)
     say("built: Sharp %s (VM %s)" % (places.language_version(), places.vm_version()))
     return True
-
-
-def use_as_seed(compiler):
-    """This compiler compiles the next one (the seed that was there is kept as .previous)."""
-    places.SEED.parent.mkdir(parents=True, exist_ok=True)
-    if places.SEED.exists():
-        shutil.copyfile(places.SEED, str(places.SEED) + ".previous")
-    shutil.copyfile(compiler, places.SEED)
-
-
-def _first_seed():
-    """No seed yet: build it up from the pin, or take it from what else is on the machine (the top of this file)."""
-    from . import chain         # (here, not at the top: chain.py itself compiles with this file)
-    result = chain.check()
-    if result == chain.HOLDS:
-        use_as_seed(chain.BUILT_COMPILER)
-        say("first seed: built up from the pin")
-        return
-    if result != chain.NOT_CHECKED:
-        fail("no first seed: the pin cannot build these sources (above)")
-    say("... so the first seed is looked for the old way: a release in releases/, or the Sharp installed here")
-
-    places.SEED.parent.mkdir(parents=True, exist_ok=True)
-    # the release of the version the sources say - not simply the highest number: an abandoned higher
-    # number (0.7.0, when the sources went back to the 0.4 line) must not win over the current one
-    release = places.RELEASES / ("sharp-%s.zip" % places.language_version())
-    # ... else the compiler of the Sharp installed here (a machine that pulled the repository has no
-    # releases/): sharpc-v<version>, the standard one (not the -unoptimized or -debug one)
-    installed = newest(places.installed_folder().glob("compiler/sharpc-v*"))
-    if not release.exists() and installed:
-        shutil.copyfile(installed, places.SEED)
-        say("first seed: the installed compiler (%s)" % installed)
-        return
-    if not release.exists():
-        # the newest release here - or, on a machine with nothing at all (a fresh clone), downloaded
-        release = newest(places.RELEASES.glob("sharp-*.zip")) or chain.fetch_newest_release()
-    with zipfile.ZipFile(release) as archive:
-        standard = [name for name in archive.namelist() if "/shared/compiler/sharpc-v" in name]
-        if not standard:
-            fail("no compiler (shared/compiler/sharpc-v...) in %s" % release.name)
-        places.SEED.write_bytes(archive.read(standard[0]))
-    say("first seed: the compiler of %s" % release.name)
 
 
 # ---------------------------------------------------------------------------------------------
