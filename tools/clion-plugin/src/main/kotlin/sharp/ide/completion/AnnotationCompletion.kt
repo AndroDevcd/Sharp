@@ -13,6 +13,10 @@
  *                      to write a value by name and be sure of the spelling. Nothing is offered once a
  *                      value was written by position (an annotation takes them all one way).
  *
+ *     a place          `annotation route(path: string) on |` and `on class, |` list the places an
+ *                      annotation can go - class, field, function, param, test - that are not
+ *                      written yet, each with what it means. Read off the text alone: needs no index.
+ *
  *   The annotations come from the loaded index (declarations.json, kind `annotation`); the place is
  *   read off the text alone, so it works in a line the compiler has not seen yet.
  */
@@ -27,12 +31,28 @@ object AnnotationCompletion {
 
     class Answer(val prefix: String, val offers: List<Offer>)
 
-    /** What to offer at `caret`; null when the caret is in neither place (then the other completion answers). */
+    /** The words after `on`, in the order the compiler lists them, each with what it means. */
+    val PLACES = listOf(
+        "class" to "a class, an interface or an enum",
+        "field" to "a field of a class",
+        "function" to "a function or a constructor",
+        "param" to "a parameter of a function",
+        "test" to "a test, or a group of tests",
+    )
+
+    /** What to offer at `caret`; null when the caret is in none of the places (then the other completion answers). */
     fun at(index: RunIndex?, text: String, caret: Int): Answer? {
-        if (index == null || caret > text.length) return null
+        if (caret > text.length) return null
         var start = caret
         while (start > 0 && isNameChar(text[start - 1])) start--
         val prefix = text.substring(start, caret)
+
+        // ---- a place after `on` in an `annotation` declaration (the text alone says it: no index needed)
+        placesAt(text, start)?.let { written ->
+            val offers = PLACES.filter { it.first !in written }.map { Offer(it.first, "  " + it.second, "place", it.first) }
+            return Answer(prefix, offers)
+        }
+        if (index == null) return null
 
         // ---- the name after `@` (with or without `module.path#` in front)
         var at = start - 1
@@ -69,6 +89,32 @@ object AnnotationCompletion {
         }
         return Answer(prefix, offers)
     }
+
+    /**
+     * Is `start` where a place of an `annotation` declaration goes - right after `on`, or after a `,`
+     * of the places? Then the places written already (none right after `on`); else null. The
+     * declaration is read from the start of its statement, with what stands between brackets left
+     * out (a value's type may be a function type, `(request)(bool)`).
+     */
+    fun placesAt(text: String, start: Int): Set<String>? {
+        var from = start
+        while (from > 0 && text[from - 1] != ';' && text[from - 1] != '{' && text[from - 1] != '}') from--
+        val plain = StringBuilder()
+        var depth = 0
+        for (i in from until start) {
+            val c = text[i]
+            if (c == '(' || c == '[') { if (depth == 0) plain.append(c); depth++; continue }
+            if (c == ')' || c == ']') { depth--; if (depth == 0) plain.append(c); continue }
+            if (depth == 0) plain.append(c)
+        }
+        if (depth != 0) return null
+        val found = DECLARATION_BEFORE_PLACES.find(plain) ?: return null
+        return found.groupValues[1].split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+
+    /** `@a(...) annotation name(...) on class, ` up to the caret (brackets emptied): the places written so far are group 1 */
+    private val DECLARATION_BEFORE_PLACES =
+        Regex("^\\s*(?:@[\\w.#]+\\s*(?:\\(\\))?\\s*)*annotation\\s+\\w+\\s*(?:\\(\\))?\\s+on\\s+((?:\\w+\\s*,\\s*)*)$")
 
     /** `(path: string, method: string = "GET") on function`, after the name in the list. */
     private fun tailOf(c: ClassInfo): String = c.annotationText().removePrefix("annotation " + c.name)

@@ -543,6 +543,8 @@ not know the language: what can be done now, or what behaves differently.
           A hand-written SHA-256 1.16 times as fast, scanning numbers out of text 1.5 times.
           (`SHARP_X64_SIX_HOMES=0` in the environment: four, to compare.)
     # CLion plugin (0.5.19)
+        * Typing the places of an `annotation` declaration - after `on`, and after each `,` - lists
+          the ones not written yet (class, field, function, param, test), each with what it means.
         * The Sharp Profile panel also shows the table of a plain Run when the project's
           settings.json says `"profile"`; and when nothing was timed it says why.
         * A "Sharp Profile" panel: "Run with Sharp Profiler" on a green arrow, or "Profile" in a

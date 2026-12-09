@@ -80,6 +80,24 @@ class AnnotationsInEditorTest {
     }
 
     @Test
+    fun afterOnThePlacesAreOffered() {
+        fun offered(typed: String): List<String>? = AnnotationCompletion.at(null, typed, typed.length)?.offers?.map { it.shown }
+        val every = listOf("class", "field", "function", "param", "test")
+        assertEquals(every, offered("annotation route(path: string) on "))
+        assertEquals(every, offered("annotation slow on "))
+        assertEquals(every, offered("mod app;\n\nannotation route(path: string) on fu"))
+        // what is written already is not offered again
+        assertEquals(listOf("field", "param", "test"), offered("annotation route(path: string) on class, function, "))
+        // a value that is a function type, and annotations in front of the declaration
+        assertEquals(every, offered("annotation guard(check: (request)(bool), more: (int)(bool)[]) on "))
+        assertEquals(listOf("class", "function", "param", "test"), offered("@slow @flaky(2) annotation slow_network on field, "))
+        // not after `on` anywhere else, and not while `on` itself is typed
+        assertNull(offered("def f() { x := on "))
+        assertNull(offered("annotation route(path: string) o"))
+        assertNull(offered("annotation route(path: string) on class "))
+    }
+
+    @Test
     fun afterAnAtSignEveryAnnotationIsOffered() {
         val text = saved.replace("    @json(\"user_name\")", "    @")
         val caret = text.indexOf("    @\n") + 5
