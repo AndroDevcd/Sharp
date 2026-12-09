@@ -265,6 +265,17 @@ not know the language: what can be done now, or what behaves differently.
           everywhere; the others can differ in the last digit of sixteen from what another
           system would work out when the program runs there.
     # Standard library
+        * `std.keystone` - a Room-style database layer, built in phases (design: doc/ideas/keystone.md). First the
+          core: `table_shape` / `column_shape` / `index_shape` / `foreign_key_shape` / `schema_shape` describe a
+          database (Room's CREATE TABLE text, an identity hash that does not depend on how the SQL is written, the
+          schema as JSON); `keystone_opening` makes, opens and migrates a database - `@migrate` steps by the shortest
+          chain, then `auto_migrate` for new tables / nullable or defaulted columns / renames / relaxed columns /
+          indices (removed columns and tables are kept, `drop_removed` removes them; what would lose data is an
+          error that says what to write) - and compares the file with the shapes afterwards; `keystone_engine`
+          (replaceable, like `http_engine`) and `mock_keystone_engine` (databases in memory, for tests).
+        * `std.data` sqlite: whole numbers are exact to the last digit (`with(_int64)`, `row.whole(...)`; the
+          decimal in between lost digits above 2^53), `columns()` and `parameter_names()` of a statement say what a
+          text asks without running it.
         * `@data` (import std.data_class): a Kotlin-style data class. In front of a class it writes
           `==` / `!=` by the fields (not by the object), `to_string()` - `point(x=1, y=2)`, an
           object that is not `@data` shown as `point@1b6d3586` - a `hash_code()` that equal

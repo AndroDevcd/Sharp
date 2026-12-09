@@ -67,6 +67,7 @@ class sqlite_library {
         static def sqlite3_bind_int64(statement: pointer, place: c_int, value: c_longlong) : c_int;
         static def sqlite3_bind_null(statement: pointer, place: c_int) : c_int;
         static def sqlite3_bind_parameter_count(statement: pointer) : c_int;
+        static def sqlite3_bind_parameter_name(statement: pointer, place: c_int) : string;
         static def sqlite3_column_count(statement: pointer) : c_int;
         static def sqlite3_column_name(statement: pointer, column: c_int) : string;
         static def sqlite3_column_type(statement: pointer, column: c_int) : c_int;
@@ -271,8 +272,10 @@ class sql_statement {
 
     def with(value: string) : sql_statement { values.add(sql_value.of_text(value)); return self; }
     def with(value: decimal) : sql_statement { values.add(sql_value.of_number(value)); return self; }
+    /** a whole number as it is, to the last digit (a decimal keeps 15 or so) */
+    def with(value: _int64) : sql_statement { values.add(sql_value.of_whole(value)); return self; }
     def with(value: bool) : sql_statement {
-        if(value) { values.add(sql_value.of_number(1)); } else { values.add(sql_value.of_number(0)); }
+        if(value) { values.add(sql_value.of_whole(1)); } else { values.add(sql_value.of_whole(0)); }
         return self;
     }
     def with_bytes(value: _int8[]?) : sql_statement { values.add(sql_value.of_bytes(value)); return self; }
@@ -298,7 +301,7 @@ class sql_statement {
             // -1 (every bit set): SQLite makes its own copy of the bytes
             if(value.kind == sql_value.TEXT) { status = sqlite_library.sqlite3_bind_text(statement, i + 1, value.bytes ?: empty, sizeof(value.bytes), 0 - 1); }
             else if(value.kind == sql_value.BYTES) { status = sqlite_library.sqlite3_bind_blob(statement, i + 1, value.bytes ?: empty, sizeof(value.bytes), 0 - 1); }
-            else if(value.kind == sql_value.WHOLE) { status = sqlite_library.sqlite3_bind_int64(statement, i + 1, value.number); }
+            else if(value.kind == sql_value.WHOLE) { status = sqlite_library.sqlite3_bind_int64(statement, i + 1, value.whole); }
             else if(value.kind == sql_value.NUMBER) { status = sqlite_library.sqlite3_bind_double(statement, i + 1, value.number); }
             else { status = sqlite_library.sqlite3_bind_null(statement, i + 1); }
             if(status != 0) {
@@ -325,7 +328,7 @@ class sql_statement {
         for(i : _int64 = 0; i < count; i++) {
             cell := new sql_value();
             kind : _int64 = sqlite_library.sqlite3_column_type(statement, i);
-            if(kind == 1) { cell.kind = sql_value.WHOLE; cell.number = sqlite_library.sqlite3_column_int64(statement, i); }
+            if(kind == 1) { cell.kind = sql_value.WHOLE; cell.whole = sqlite_library.sqlite3_column_int64(statement, i); cell.number = cell.whole; }
             else if(kind == 2) { cell.kind = sql_value.NUMBER; cell.number = sqlite_library.sqlite3_column_double(statement, i); }
             else if(kind == 3 || kind == 4) {
                 if(kind == 3) { cell.kind = sql_value.TEXT; } else { cell.kind = sql_value.BYTES; }
@@ -346,6 +349,44 @@ class sql_statement {
         said : string = database.last_error();
         sqlite_library.sqlite3_finalize(statement);
         throw new sql_exception(said + "\n    in: " + asked);
+    }
+
+    /**
+     * What SQLite makes of this text, without running it: the names of the columns it would give, and
+     * the names of its parameters (`:name`, `@name`, `$name`; a plain `?` has the name ""). A mistake in
+     * the SQL is the sql_exception of running it. std.keystone checks every query this way while it is compiled.
+     */
+    def columns() : string[] {
+        lock(database) {
+            statement : pointer = prepared_for_inspection();
+            names : string[] = names_of(statement);
+            sqlite_library.sqlite3_finalize(statement);
+            return names;
+        }
+    }
+
+    def parameter_names() : string[] {
+        lock(database) {
+            statement : pointer = prepared_for_inspection();
+            count : _int64 = sqlite_library.sqlite3_bind_parameter_count(statement);
+            names := new string[count];
+            for(i : _int64 = 0; i < count; i++) {
+                found : string? = sqlite_library.sqlite3_bind_parameter_name(statement, i + 1);
+                if(found != null) { names[i] = found!!; } else { names[i] = ""; }
+            }
+            sqlite_library.sqlite3_finalize(statement);
+            return names;
+        }
+    }
+
+    /** the statement made ready, nothing bound (it is not run) */
+    private def prepared_for_inspection() : pointer {
+        place := new _int64[1];
+        after := new _int64[1];
+        source : _int8[] = asked.data ?: new _int8[1];
+        status : _int64 = sqlite_library.sqlite3_prepare_v2(database.system_handle(), source, sizeof(asked.data), place, after);
+        if(status != 0 || place[0] == 0) { throw new sql_exception(database.last_error() + "\n    in: " + asked); }
+        return place[0];
     }
 
     def run() : _int64 {
@@ -439,6 +480,7 @@ class sql_value {
 
     kind : _int64 = 0;
     number : decimal = 0;
+    whole : _int64 = 0;                 // exact, when kind is WHOLE (number holds it as a decimal too)
     bytes : _int8[]?;
 
     static def of_text(value: string) : sql_value {
@@ -451,7 +493,15 @@ class sql_value {
     static def of_number(value: decimal) : sql_value {
         made := new sql_value();
         whole : _int64 = value as _int64;
-        if(whole == value) { made.kind = WHOLE; } else { made.kind = NUMBER; }
+        if(whole == value) { made.kind = WHOLE; made.whole = whole; } else { made.kind = NUMBER; }
+        made.number = value;
+        return made;
+    }
+
+    static def of_whole(value: _int64) : sql_value {
+        made := new sql_value();
+        made.kind = WHOLE;
+        made.whole = value;
         made.number = value;
         return made;
     }
@@ -509,6 +559,8 @@ class sql_row {
     def is_null_at(index: _int64) : bool { return cell(index).kind == sql_value.NOTHING; }
     def text(name: string) : string { return text_at(find(name)); }
     def number(name: string) : decimal { return number_at(find(name)); }
+    /** a whole number, exact to the last digit (what `number` gives is a decimal) */
+    def whole(name: string) : _int64 { return whole_at(find(name)); }
     def flag(name: string) : bool { return number_at(find(name)) != 0; }
     def bytes(name: string) : _int8[]? { return cells[find(name)].bytes; }
 
@@ -518,9 +570,20 @@ class sql_row {
             if(sizeof(value.bytes) == 0) { return ""; }
             return new string(value.bytes!!, 0, sizeof(value.bytes));
         }
-        if(value.kind == sql_value.WHOLE) { return "" + (value.number as _int64); }
+        if(value.kind == sql_value.WHOLE) { return "" + value.whole; }
         if(value.kind == sql_value.NUMBER) { return io_strings.number_to_string(value.number); }
         return "";
+    }
+
+    def whole_at(index: _int64) : _int64 {
+        value := cell(index);
+        if(value.kind == sql_value.WHOLE) { return value.whole; }
+        if(value.kind == sql_value.NUMBER) { return value.number as _int64; }
+        if(value.kind == sql_value.TEXT && sizeof(value.bytes) > 0) {
+            text : string = io_strings.trim(new string(value.bytes!!, 0, sizeof(value.bytes)));
+            if(io_strings.is_number(text)) { return io_strings.parse_number(text) as _int64; }
+        }
+        return 0;
     }
 
     def number_at(index: _int64) : decimal {
@@ -538,7 +601,7 @@ class sql_row {
         made := json_value.new_object();
         for(i : _int64 = 0; i < sizeof(names); i++) {
             value := cells[i];
-            if(value.kind == sql_value.WHOLE || value.kind == sql_value.NUMBER) { made.put_number(names[i], value.number); }
+            if(value.kind == sql_value.WHOLE || value.kind == sql_value.NUMBER) { made.put_number(names[i], value.number); }   // (a json number is a decimal)
             else if(value.kind == sql_value.TEXT) { made.put_string(names[i], text_at(i)); }
             else if(value.kind == sql_value.BYTES) { made.put_string(names[i], base64.encode_bytes(value.bytes)); }
             else { made.put_null(names[i]); }

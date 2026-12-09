@@ -1,0 +1,83 @@
+mod std.keystone;
+
+import ( std, std.io, std.data )
+
+/**
+ * THE DATABASES OF A TEST: every `open` of a Keystone database gets a SQLite database in memory instead of a
+ * file. test_keystone() (std.testing) puts one of these in place for the length of a test.
+ *
+ *      store := test_keystone();
+ *      data := app_data.open("app.db");           // the program's own code, unchanged
+ *      ...
+ *      store.database<app_data>("app.db")         // the very database the program opened
+ *
+ * A path is a name: opening "app.db" twice gives the same data, as a disk would, even when it was closed
+ * in between; another path is another database. Nothing is read from the disk or left on it. What the
+ * databases hold is gone with the test.
+ */
+class mock_keystone_engine : keystone_engine {
+    private paths : list<string> = new list<string>();
+    private connections : list<sqlite> = new list<sqlite>();
+    private log : list<string> = new list<string>();
+
+    override def connect(path: string) : sqlite {
+        lock(self) {
+            at : _int64 = index_of(path);
+            if(at >= 0) { return connections.at(at); }
+            made := sqlite.memory();
+            paths.add(path);
+            connections.add(made);
+            return made;
+        }
+    }
+
+    /** the data stays (a file would keep it) until forget() or the end of the test */
+    override def release(path: string, connection: sqlite) {
+    }
+
+    private def index_of(path: string) : _int64 {
+        for(i : _int64 = 0; i < paths.size(); i++) {
+            if(paths.at(i) == path) { return i; }
+        }
+        return 0 - 1;
+    }
+
+    /** has a database been opened at this path? */
+    def has(path: string) : bool {
+        return index_of(path) >= 0;
+    }
+
+    /** the paths opened so far, in order */
+    def paths_opened() : list<string> {
+        return paths;
+    }
+
+    /** the connection of the database at that path, to ask it anything: store.connection("app.db").sql("select ...") */
+    def connection(path: string) : sqlite {
+        at : _int64 = index_of(path);
+        if(at < 0) { throw new keystone_exception("no database was opened at `" + path + "` in this test (opened: " + io_strings.join(paths, ", ") + ")"); }
+        return connections.at(at);
+    }
+
+    /** one statement against the database at that path (not through a DAO): store.sql("app.db", "select count(*) from user").number() */
+    def sql(path: string, text: string) : sql_statement {
+        return connection(path).sql(text);
+    }
+
+    /** the names of the tables in it (not SQLite's own, not the master table) */
+    def tables(path: string) : list<string> {
+        names := new list<string>();
+        rows := connection(path).sql("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name != '" + keystone_opening.MASTER + "' order by name").rows();
+        for(i : _int64 = 0; i < rows.size(); i++) { names.add(rows.at(i).text_at(0)); }
+        return names;
+    }
+
+    /** close every database: the data is gone */
+    def forget() {
+        lock(self) {
+            for(i : _int64 = 0; i < connections.size(); i++) { connections.at(i).close(); }
+            paths = new list<string>();
+            connections = new list<sqlite>();
+        }
+    }
+}

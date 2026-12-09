@@ -1,0 +1,341 @@
+mod std.keystone;
+
+import ( std, std.io, std.crypto )
+
+/**
+ * THE SHAPE OF A DATABASE: its tables, their columns, keys, indices and foreign keys, as
+ * plain objects. The compiler builds them from your entities while it compiles (`@entity`
+ * classes) and writes the code that builds them again when the program runs, so the same
+ * description makes the tables, checks every query against them, is compared with the file
+ * that is opened, and is exported as JSON (`schemas/<name>/<version>.json`).
+ *
+ *      table := new table_shape("user");
+ *      table.add(new column_shape("id", "INTEGER", true).key(1, true));
+ *      table.add(new column_shape("name", "TEXT", true));
+ *      table.create_sql()      CREATE TABLE IF NOT EXISTS `user` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL)
+ */
+
+/** the SQL name of something, quoted so that a word like `order` or `group` is safe as a name */
+def quoted_name(name: string) : string {
+    return "`" + name + "`";
+}
+
+/** true / false as text */
+def flag_text(value: bool) : string {
+    if(value) { return "true"; }
+    return "false";
+}
+
+/** one column of a table */
+class column_shape {
+    name : string = "";
+    /** INTEGER, TEXT, REAL or BLOB: what SQLite stores it as */
+    sql_type : string = "TEXT";
+    not_null : bool = false;
+    /** 0: not part of the key; 1, 2 ...: its place in the primary key */
+    key_place : _int64 = 0;
+    /** the key is made by SQLite (`AUTOINCREMENT`): only for a single INTEGER key */
+    auto : bool = false;
+    /** the SQL of the default: `0`, `'none'`, `CURRENT_TIMESTAMP`; null for none */
+    default_value : string? = null;
+    collate : string? = null;
+    /** the name this column had before: an automatic migration renames instead of adding a new one */
+    renamed_from : string? = null;
+
+    column_shape(name: string, sql_type: string, not_null: bool) {
+        self->name = name;
+        self->sql_type = sql_type;
+        self->not_null = not_null;
+    }
+
+    def key(place: _int64, auto: bool) : self {
+        key_place = place;
+        self->auto = auto;
+        return self;
+    }
+
+    def with_default(sql: string?) : self { default_value = sql; return self; }
+    def with_collate(name: string?) : self { collate = name; return self; }
+    def renamed(old: string?) : self { renamed_from = old; return self; }
+
+    /** `name` TYPE ... as it is written inside CREATE TABLE */
+    def definition(inline_key: bool) : string {
+        text : string = quoted_name(name) + " " + sql_type;
+        if(inline_key) {
+            text = text + " PRIMARY KEY";
+            if(auto) { text = text + " AUTOINCREMENT"; }
+        }
+        if(not_null) { text = text + " NOT NULL"; }
+        if(collate != null) { text = text + " COLLATE " + collate!!; }
+        if(default_value != null) { text = text + " DEFAULT " + default_value!!; }
+        return text;
+    }
+}
+
+/** an index over one column or several together (`group` in `@index`) */
+class index_shape {
+    name : string = "";
+    unique : bool = false;
+    columns : list<string> = new list<string>();
+
+    index_shape(name: string, unique: bool) {
+        self->name = name;
+        self->unique = unique;
+    }
+
+    def on(column: string) : self { columns.add(column); return self; }
+
+    def create_sql(table: string) : string {
+        text : string = "CREATE ";
+        if(unique) { text = text + "UNIQUE "; }
+        names := new list<string>();
+        for(i : _int64 = 0; i < columns.size(); i++) { names.add(quoted_name(columns.at(i))); }
+        return text + "INDEX IF NOT EXISTS " + quoted_name(name) + " ON " + quoted_name(table) + " (" + io_strings.join(names, ", ") + ")";
+    }
+}
+
+/** a reference from columns of this table to columns of another (`@foreign_key`) */
+class foreign_key_shape {
+    parent : string = "";
+    columns : list<string> = new list<string>();
+    parent_columns : list<string> = new list<string>();
+    /** NO ACTION, RESTRICT, SET NULL, SET DEFAULT or CASCADE */
+    on_delete : string = "NO ACTION";
+    on_update : string = "NO ACTION";
+
+    foreign_key_shape(parent: string) { self->parent = parent; }
+
+    def from(column: string, parent_column: string) : self {
+        columns.add(column);
+        parent_columns.add(parent_column);
+        return self;
+    }
+
+    def actions(on_delete: string, on_update: string) : self {
+        self->on_delete = on_delete;
+        self->on_update = on_update;
+        return self;
+    }
+
+    def clause() : string {
+        mine := new list<string>();
+        theirs := new list<string>();
+        for(i : _int64 = 0; i < columns.size(); i++) {
+            mine.add(quoted_name(columns.at(i)));
+            theirs.add(quoted_name(parent_columns.at(i)));
+        }
+        return "FOREIGN KEY(" + io_strings.join(mine, ", ") + ") REFERENCES " + quoted_name(parent) + "(" + io_strings.join(theirs, ", ")
+               + ") ON UPDATE " + on_update + " ON DELETE " + on_delete;
+    }
+}
+
+/** one table */
+class table_shape {
+    name : string = "";
+    columns : list<column_shape> = new list<column_shape>();
+    indices : list<index_shape> = new list<index_shape>();
+    foreign_keys : list<foreign_key_shape> = new list<foreign_key_shape>();
+    renamed_from : string? = null;
+
+    table_shape(name: string) { self->name = name; }
+
+    def add(column: column_shape) : self { columns.add(column); return self; }
+    def add(index: index_shape) : self { indices.add(index); return self; }
+    def add(foreign_key: foreign_key_shape) : self { foreign_keys.add(foreign_key); return self; }
+    def renamed(old: string?) : self { renamed_from = old; return self; }
+
+    def column_named(wanted: string) : column_shape? {
+        for(i : _int64 = 0; i < columns.size(); i++) {
+            if(columns.at(i).name == wanted) { return columns.at(i); }
+        }
+        return null;
+    }
+
+    /** the columns of the primary key, in the order of the key */
+    def key_columns() : list<column_shape> {
+        found := new list<column_shape>();
+        for(place : _int64 = 1; place <= columns.size(); place++) {
+            for(i : _int64 = 0; i < columns.size(); i++) {
+                if(columns.at(i).key_place == place) { found.add(columns.at(i)); }
+            }
+        }
+        return found;
+    }
+
+    /** CREATE TABLE ...: a single automatic key is written on its column, any other key as PRIMARY KEY(...) */
+    def create_sql() : string {
+        key := key_columns();
+        inline_key : bool = key.size() == 1 && key.at(0).auto;
+        parts := new list<string>();
+        for(i : _int64 = 0; i < columns.size(); i++) {
+            parts.add(columns.at(i).definition(inline_key && columns.at(i).key_place == 1));
+        }
+        if(key.size() > 0 && !inline_key) {
+            names := new list<string>();
+            for(i : _int64 = 0; i < key.size(); i++) { names.add(quoted_name(key.at(i).name)); }
+            parts.add("PRIMARY KEY(" + io_strings.join(names, ", ") + ")");
+        }
+        for(i : _int64 = 0; i < foreign_keys.size(); i++) { parts.add(foreign_keys.at(i).clause()); }
+        return "CREATE TABLE IF NOT EXISTS " + quoted_name(name) + " (" + io_strings.join(parts, ", ") + ")";
+    }
+
+    /** this table described the same way every time, whatever the order things were written in (for the identity) */
+    def canonical() : string {
+        key := key_columns();
+        key_names := new list<string>();
+        for(i : _int64 = 0; i < key.size(); i++) { key_names.add(key.at(i).name); }
+        text : string = name + "|key=" + io_strings.join(key_names, ",");
+        if(key.size() == 1 && key.at(0).auto) { text = text + "|auto"; }
+        cols := new list<string>();
+        for(i : _int64 = 0; i < columns.size(); i++) {
+            column := columns.at(i);
+            line : string = column.name + "-" + column.sql_type + "-" + flag_text(column.not_null);
+            if(column.default_value != null) { line = line + "-default=" + column.default_value!!; }
+            cols.add(line);
+        }
+        io_strings.sort(cols);
+        text = text + "|columns=" + io_strings.join(cols, ",");
+        idx := new list<string>();
+        for(i : _int64 = 0; i < indices.size(); i++) {
+            index := indices.at(i);
+            idx.add(flag_text(index.unique) + "-" + index.name + "-" + io_strings.join(index.columns, ","));
+        }
+        io_strings.sort(idx);
+        text = text + "|indices=" + io_strings.join(idx, ";");
+        fks := new list<string>();
+        for(i : _int64 = 0; i < foreign_keys.size(); i++) {
+            fk := foreign_keys.at(i);
+            fks.add(fk.parent + "-" + io_strings.join(fk.parent_columns, ",") + "-" + io_strings.join(fk.columns, ",") + "-" + fk.on_delete + "-" + fk.on_update);
+        }
+        io_strings.sort(fks);
+        return text + "|foreign_keys=" + io_strings.join(fks, ";");
+    }
+
+    def index_named(wanted: string) : index_shape? {
+        for(i : _int64 = 0; i < indices.size(); i++) {
+            if(indices.at(i).name == wanted) { return indices.at(i); }
+        }
+        return null;
+    }
+}
+
+/** all the tables of a database */
+class schema_shape {
+    tables : list<table_shape> = new list<table_shape>();
+
+    def add(table: table_shape) : self { tables.add(table); return self; }
+
+    def table_named(wanted: string) : table_shape? {
+        for(i : _int64 = 0; i < tables.size(); i++) {
+            if(tables.at(i).name == wanted) { return tables.at(i); }
+        }
+        return null;
+    }
+
+    /** every statement that makes the database: the tables, then their indices */
+    def create_statements() : list<string> {
+        found := new list<string>();
+        for(i : _int64 = 0; i < tables.size(); i++) { found.add(tables.at(i).create_sql()); }
+        for(i : _int64 = 0; i < tables.size(); i++) {
+            table := tables.at(i);
+            for(k : _int64 = 0; k < table.indices.size(); k++) { found.add(table.indices.at(k).create_sql(table.name)); }
+        }
+        return found;
+    }
+
+    /**
+     * What identifies this schema: the SHA-256 of a canonical description of it (hash version 1) - for each table, in
+     * the order of the names: its name, its key, its columns (name, what SQLite stores, NOT NULL, default) in the order
+     * of their names, its indices and its foreign keys. Not the text of CREATE TABLE, so how the SQL is written can
+     * change without making every database another one; nor collations, which a file cannot report.
+     * A file made from another schema has another identity: written in it when it was made, asked on opening.
+     */
+    def identity() : string {
+        names := new list<string>();
+        for(i : _int64 = 0; i < tables.size(); i++) { names.add(tables.at(i).name); }
+        io_strings.sort(names);
+        parts := new list<string>();
+        for(i : _int64 = 0; i < names.size(); i++) { parts.add(table_named(names.at(i))!!.canonical()); }
+        return sha256.hex("1?:?" + io_strings.join(parts, "?:?"));
+    }
+
+    /**
+     * The schema as JSON, to be kept with the program (`schemas/<name>/<version>.json`): every table with its
+     * columns, key, indices and foreign keys, and the statements that make it.
+     */
+    def to_json(name: string, version: _int64) : string {
+        text := new string_builder();
+        text.append("{\n  \"format\": 1,\n  \"database\": {\n    \"name\": ").append(json_text(name));
+        text.append(",\n    \"version\": ").append("" + version);
+        text.append(",\n    \"identity\": ").append(json_text(identity()));
+        text.append(",\n    \"tables\": [");
+        for(i : _int64 = 0; i < tables.size(); i++) {
+            if(i > 0) { text.append(","); }
+            table_json(text, tables.at(i));
+        }
+        text.append("\n    ]\n  }\n}\n");
+        return text.to_string()!!;
+    }
+
+    private static def json_text(value: string) : string {
+        text := new string_builder();
+        text.append("\"");
+        for(i : _int64 = 0; i < sizeof(value.data); i++) {
+            ch : _int64 = value.data!![i];
+            if(ch == '"') { text.append("\\\""); }
+            else if(ch == '\\') { text.append("\\\\"); }
+            else if(ch == '\n') { text.append("\\n"); }
+            else { text.append(ch as _int8); }
+        }
+        text.append("\"");
+        return text.to_string()!!;
+    }
+
+    private static def names_json(names: list<string>) : string {
+        parts := new list<string>();
+        for(i : _int64 = 0; i < names.size(); i++) { parts.add(json_text(names.at(i))); }
+        return "[" + io_strings.join(parts, ", ") + "]";
+    }
+
+    private static def table_json(text: string_builder, table: table_shape) {
+        text.append("\n      {\n        \"name\": ").append(json_text(table.name));
+        text.append(",\n        \"create_sql\": ").append(json_text(table.create_sql()));
+        text.append(",\n        \"columns\": [");
+        for(i : _int64 = 0; i < table.columns.size(); i++) {
+            column := table.columns.at(i);
+            if(i > 0) { text.append(","); }
+            text.append("\n          { \"name\": ").append(json_text(column.name));
+            text.append(", \"type\": ").append(json_text(column.sql_type));
+            text.append(", \"not_null\": ").append(bool_text(column.not_null));
+            text.append(", \"key_place\": ").append("" + column.key_place);
+            text.append(", \"auto\": ").append(bool_text(column.auto));
+            if(column.default_value != null) { text.append(", \"default\": ").append(json_text(column.default_value!!)); }
+            text.append(" }");
+        }
+        text.append("\n        ],\n        \"indices\": [");
+        for(i : _int64 = 0; i < table.indices.size(); i++) {
+            index := table.indices.at(i);
+            if(i > 0) { text.append(","); }
+            text.append("\n          { \"name\": ").append(json_text(index.name));
+            text.append(", \"unique\": ").append(bool_text(index.unique));
+            text.append(", \"columns\": ").append(names_json(index.columns));
+            text.append(", \"create_sql\": ").append(json_text(index.create_sql(table.name))).append(" }");
+        }
+        text.append("\n        ],\n        \"foreign_keys\": [");
+        for(i : _int64 = 0; i < table.foreign_keys.size(); i++) {
+            key := table.foreign_keys.at(i);
+            if(i > 0) { text.append(","); }
+            text.append("\n          { \"parent\": ").append(json_text(key.parent));
+            text.append(", \"columns\": ").append(names_json(key.columns));
+            text.append(", \"parent_columns\": ").append(names_json(key.parent_columns));
+            text.append(", \"on_delete\": ").append(json_text(key.on_delete));
+            text.append(", \"on_update\": ").append(json_text(key.on_update)).append(" }");
+        }
+        text.append("\n        ]\n      }");
+    }
+
+    private static def bool_text(value: bool) : string {
+        if(value) { return "true"; }
+        return "false";
+    }
+}

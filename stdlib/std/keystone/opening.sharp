@@ -1,0 +1,266 @@
+mod std.keystone;
+
+import ( std, std.io, std.data )
+
+/**
+ * HOW A DATABASE IS OPENED, MADE AND MIGRATED. Written in code by the compiler from your
+ * `@keystone` class; this file is what that code calls.
+ *
+ * What a file says about itself: SQLite's `user_version` (the version of the schema it was made
+ * for) and the table `keystone_master` (one row: the identity of that schema, schema_shape.identity()).
+ *
+ *      no file, or an empty one      made from the shapes; version and identity written
+ *      same version, same identity   used as it is (nothing else is checked: the identity is the check)
+ *      same version, other identity  an error: the entities changed and the version did not
+ *      older version                 migrated: the steps you wrote (the shortest chain of `@migrate`s),
+ *                                    then - with `auto_migrate` - what the entities say beyond them;
+ *                                    the schema found afterwards is compared with the shapes
+ *      newer version                 an error (a program older than its file); `destructive` rebuilds instead
+ *
+ * Everything a migration does is one transaction, with foreign keys off, and a check of them at its end.
+ */
+
+/** what a `@migrate(from: 1, to: 2)` function is handed: the database, to change */
+class migration {
+    private connection : sqlite;
+
+    migration(connection: sqlite) { self->connection = connection; }
+
+    /** SQL that gives no rows: "alter table ...", "update ...". Several statements are run one after the other. */
+    def run(text: string) : _int64 { return connection.run(text); }
+
+    /** a statement with values: migration.sql("update user set name = ? where id = ?").with("x").with(1).run() */
+    def sql(text: string) : sql_statement { return connection.sql(text); }
+
+    def has_table(name: string) : bool { return connection.has_table(name); }
+}
+
+/** one hand-written step */
+class migration_step {
+    from : _int64 = 0;
+    to : _int64 = 0;
+    work : (migration)();
+
+    migration_step(from: _int64, to: _int64, work: (migration)()) {
+        self->from = from;
+        self->to = to;
+        self->work = work;
+    }
+}
+
+/** everything the opening needs to know, as the compiler writes it */
+class keystone_plan {
+    name : string = "";
+    version : _int64 = 1;
+    shape : schema_shape = new schema_shape();
+    steps : list<migration_step> = new list<migration_step>();
+    /** migrate what no step covers: new tables, columns and indices, renames, relaxed columns */
+    auto_migrate : bool = false;
+    /** an automatic migration removes the columns and tables the entities no longer have (they are kept otherwise) */
+    drop_removed : bool = false;
+    /** when no migration is possible: start again from empty tables (the data is lost) */
+    destructive : bool = false;
+    /** write-ahead mode for files */
+    wal : bool = true;
+
+    keystone_plan(name: string, version: _int64, shape: schema_shape) {
+        self->name = name;
+        self->version = version;
+        self->shape = shape;
+    }
+
+    def step(from: _int64, to: _int64, work: (migration)()) : self {
+        steps.add(new migration_step(from, to, work));
+        return self;
+    }
+
+    def migrating(automatic: bool, drop_removed: bool, destructive: bool, wal: bool) : self {
+        auto_migrate = automatic;
+        self->drop_removed = drop_removed;
+        self->destructive = destructive;
+        self->wal = wal;
+        return self;
+    }
+}
+
+class keystone_opening {
+    static const MASTER : string = "keystone_master";
+
+    /** a connection to `path` made ready for this plan: the tables there, migrated, checked */
+    static def open(engine: keystone_engine, path: string, plan: keystone_plan) : sqlite {
+        if(plan.version < 1) { throw new keystone_exception("the database `" + plan.name + "` has version " + plan.version + ": versions start at 1"); }
+        db := engine.connect(path);
+        try {
+            make_ready(db, path, plan);
+        } catch(problem: throwable) {
+            engine.release(path, db);
+            throw problem;
+        }
+        return db;
+    }
+
+    private static def make_ready(db: sqlite, path: string, plan: keystone_plan) {
+        db.run("pragma foreign_keys = off");                    // (not while a transaction is open: so it is said here)
+        if(plan.wal && path != ":memory:") { db.run("pragma journal_mode = wal"); }
+        stored_version : _int64 = db.sql("pragma user_version").first_row()!!.whole_at(0);
+        stored_identity : string? = read_identity(db);
+        tables : _int64 = db.sql("select count(*) from sqlite_master where type = 'table' and name not like 'sqlite_%' and name != '" + MASTER + "'").first_row()!!.whole_at(0);
+        identity : string = plan.shape.identity();
+        if(stored_version == 0 && stored_identity == null && tables == 0) {
+            create(db, plan, identity);
+        } else if(stored_version == plan.version) {
+            if(stored_identity == null || stored_identity!! != identity) {
+                throw new keystone_exception("the database `" + plan.name + "` at version " + plan.version + " was made from another schema than the entities now describe: "
+                    + "the entities were changed and the version was not. Raise the version of @keystone (and write a @migrate step, or use auto_migrate) - "
+                    + "or, if nothing was released yet, start from a new file.\n    the file: " + (stored_identity ?: "(no identity)") + "\n    the entities: " + identity);
+            }
+        } else if(stored_version > plan.version) {
+            if(!plan.destructive) {
+                throw new keystone_exception("the database `" + plan.name + "` is at version " + stored_version + ", and this program knows version " + plan.version
+                    + ": it is older than its file. Update the program (or, to throw the data away, use `destructive`).");
+            }
+            rebuild(db, plan, identity);
+        } else {
+            migrate(db, plan, stored_version, identity);
+        }
+        db.run("pragma foreign_keys = on");
+    }
+
+    private static def read_identity(db: sqlite) : string? {
+        if(!db.has_table(MASTER)) { return null; }
+        row : sql_row? = db.sql("select identity_hash from " + MASTER + " where id = 42").first_row();
+        if(row == null) { return null; }
+        return row!!.text_at(0);
+    }
+
+    /** the tables and indices of the shapes, and what says which schema they are */
+    private static def create(db: sqlite, plan: keystone_plan, identity: string) {
+        db.transaction {
+            statements := plan.shape.create_statements();
+            for(i : _int64 = 0; i < statements.size(); i++) { db.run(statements.at(i)); }
+            stamp(db, plan.version, identity);
+        };
+    }
+
+    private static def stamp(db: sqlite, version: _int64, identity: string) {
+        db.run("create table if not exists " + MASTER + " (id integer primary key, identity_hash text)");
+        db.sql("insert or replace into " + MASTER + " (id, identity_hash) values (42, ?)").with(identity).run();
+        db.run("pragma user_version = " + version);
+    }
+
+    /** every table of the file but SQLite's own and the master table, then a new start */
+    private static def rebuild(db: sqlite, plan: keystone_plan, identity: string) {
+        db.transaction {
+            names := user_tables(db);
+            for(i : _int64 = 0; i < names.size(); i++) { db.run("drop table " + quoted_name(names.at(i))); }
+            statements := plan.shape.create_statements();
+            for(i : _int64 = 0; i < statements.size(); i++) { db.run(statements.at(i)); }
+            stamp(db, plan.version, identity);
+        };
+    }
+
+    private static def user_tables(db: sqlite) : list<string> {
+        names := new list<string>();
+        rows := db.sql("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name != '" + MASTER + "'").rows();
+        for(i : _int64 = 0; i < rows.size(); i++) { names.add(rows.at(i).text_at(0)); }
+        return names;
+    }
+
+    // ------------------------------------------------------------------------------------ migrating
+
+    private static def migrate(db: sqlite, plan: keystone_plan, from: _int64, identity: string) {
+        target : _int64 = plan.version;
+        route : list<migration_step>? = shortest_route(plan.steps, from, target);
+        reached : _int64 = from;
+        if(route == null) {
+            // no chain of steps ends at the version: how far do the steps go?
+            reached = furthest(plan.steps, from, target);
+            if(reached == from && !plan.auto_migrate) { reached = from; }
+            route = shortest_route(plan.steps, from, reached);
+            if(!plan.auto_migrate) {
+                if(plan.destructive) { rebuild(db, plan, identity); return; }
+                throw new keystone_exception("a migration of the database `" + plan.name + "` from version " + from + " to version " + target + " was required but not found: "
+                    + describe_steps(plan.steps, from, reached, target));
+            }
+        } else {
+            reached = target;
+        }
+        done : list<migration_step> = route ?: new list<migration_step>();
+        db.transaction {
+            for(i : _int64 = 0; i < done.size(); i++) {
+                done.at(i).work(new migration(db));
+            }
+            if(reached < target) { automatic(db, plan); }
+            problems := keystone_checks.differences(db, plan.shape);
+            if(problems.size() > 0) {
+                throw new keystone_exception("the migration of the database `" + plan.name + "` from version " + from + " to version " + target + " did not leave the schema the entities describe:\n    "
+                    + io_strings.join(problems, "\n    "));
+            }
+            stamp(db, target, identity);
+            broken : list<sql_row> = db.sql("pragma foreign_key_check").rows();
+            if(broken.size() > 0) {
+                throw new keystone_exception("after the migration of the database `" + plan.name + "` rows of table `" + broken.at(0).text("table") + "` point at rows that are not there (foreign key check)");
+            }
+        };
+    }
+
+    /** the fewest steps from version `from` to version `to` (breadth first); null when there is no chain */
+    static def shortest_route(steps: list<migration_step>, from: _int64, to: _int64) : list<migration_step>? {
+        if(from == to) { return new list<migration_step>(); }
+        seen := new list<_int64>();
+        came_by := new list<migration_step>();         // came_by[i]: the step that reached seen[i]
+        parents := new list<_int64>();                 // the index in seen of where that step started
+        seen.add(from);
+        parents.add(0 - 1);
+        came_by.add(new migration_step(from, from, { m: migration -> }));
+        at : _int64 = 0;
+        while(at < seen.size()) {
+            here : _int64 = seen.at(at);
+            for(i : _int64 = 0; i < steps.size(); i++) {
+                step := steps.at(i);
+                if(step.from != here || step.to <= here || step.to > to) { continue; }
+                known : bool = false;
+                for(k : _int64 = 0; k < seen.size(); k++) { if(seen.at(k) == step.to) { known = true; } }
+                if(known) { continue; }
+                seen.add(step.to);
+                parents.add(at);
+                came_by.add(step);
+                if(step.to == to) {
+                    path := new list<migration_step>();
+                    walk : _int64 = seen.size() - 1;
+                    while(parents.at(walk) >= 0) {
+                        path.insert(0, came_by.at(walk));
+                        walk = parents.at(walk);
+                    }
+                    return path;
+                }
+            }
+            at++;
+        }
+        return null;
+    }
+
+    /** the highest version the steps reach from `from` without going past `limit` */
+    private static def furthest(steps: list<migration_step>, from: _int64, limit: _int64) : _int64 {
+        best : _int64 = from;
+        for(v : _int64 = from + 1; v <= limit; v++) {
+            if(shortest_route(steps, from, v) != null) { best = v; }
+        }
+        return best;
+    }
+
+    private static def describe_steps(steps: list<migration_step>, from: _int64, reached: _int64, target: _int64) : string {
+        if(steps.size() == 0) {
+            return "there is no @migrate step at all. Write `@migrate(from: " + from + ", to: " + target + ")`, or use `auto_migrate: true`.";
+        }
+        return "the steps written take it from " + from + " as far as " + reached + ", and nothing goes on from there to " + target + ". "
+            + "Write `@migrate(from: " + reached + ", to: " + target + ")`, or use `auto_migrate: true`.";
+    }
+
+    // ------------------------------------------------------------------------------------ automatic migration
+
+    /** make the live schema what the shapes say, in the ways that lose nothing (see keystone_diff) */
+    private static def automatic(db: sqlite, plan: keystone_plan) {
+        keystone_diff.apply(db, plan.shape, plan.drop_removed);
+    }
+}

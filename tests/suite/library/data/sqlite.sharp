@@ -244,6 +244,39 @@ tests "suite.library.data.sqlite" {
         }
     }
 
+    // ---------------------------------------------------------------- exact whole numbers, and what a text asks
+    test "a whole number is kept to the last digit" {
+        big : _int64 = 9223372036854775807;
+        db.sql("insert into users (id, name) values (?, ?)").with(big).with("max").run();
+        expect(db.sql("select id from users where name = 'max'").first_row()!!.whole("id")).should_be(big);
+        low : _int64 = 0 - 9007199254740993;                // one past what a decimal holds exactly
+        db.sql("insert into users (id, name) values (?, ?)").with(low).with("low").run();
+        expect(db.sql("select id from users where name = 'low'").first_row()!!.whole_at(0)).should_be(low);
+        expect(db.sql("select id from users where name = 'low'").first_row()!!.text_at(0)).should_be("-9007199254740993");
+    }
+
+    test "columns and parameter_names say what a text asks, without running it" {
+        asked := db.sql("select name, age as years from users where id = :id and age > :least and name = ?");
+        columns : string[] = asked.columns();
+        expect(sizeof(columns)).should_be(2);
+        expect(columns[0]).should_be("name");
+        expect(columns[1]).should_be("years");
+        names : string[] = asked.parameter_names();
+        expect(sizeof(names)).should_be(3);
+        expect(names[0]).should_be(":id");
+        expect(names[1]).should_be(":least");
+        expect(names[2]).should_be("");
+    }
+
+    test "a mistake is found by columns() as it is by running" {
+        try {
+            db.sql("select nope from users").columns();
+            fail_test("no exception");
+        } catch(wrong: sql_exception) {
+            expect(wrong.get_message()).should_contain("no such column: nope");
+        }
+    }
+
     // ---------------------------------------------------------------- a file
     tests "file" {
         place : string = "sqlite_case_test.db";

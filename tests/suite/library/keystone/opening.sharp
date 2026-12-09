@@ -1,0 +1,419 @@
+mod suite.library.keystone.opening;
+
+import ( std.testing, std.io, std.data, std.keystone )
+
+/**
+ * std.keystone, the runtime core (shapes.sharp, opening.sharp, schema_checks.sharp): a database made from
+ * shapes, opened again, migrated by steps and by itself, and the mistakes that are told. Every database
+ * here lives in memory (mock_keystone_engine). It needs the SQLite library of the system; without it every
+ * test is skipped.
+ */
+
+def sqlite_there() : bool {
+    try {
+        sqlite.version();
+    } catch(none: throwable) {
+        return false;
+    }
+    return true;
+}
+
+/** user(id, name) */
+def users_v1() : schema_shape {
+    table := new table_shape("user");
+    table.add(new column_shape("id", "INTEGER", true).key(1, true));
+    table.add(new column_shape("name", "TEXT", true));
+    return new schema_shape().add(table);
+}
+
+/** user(id, name, email) - the email may be missing */
+def users_v2() : schema_shape {
+    table := new table_shape("user");
+    table.add(new column_shape("id", "INTEGER", true).key(1, true));
+    table.add(new column_shape("name", "TEXT", true));
+    table.add(new column_shape("email", "TEXT", false));
+    return new schema_shape().add(table);
+}
+
+def plan_of(version: _int64, shape: schema_shape) : keystone_plan {
+    return new keystone_plan("app", version, shape);
+}
+
+def version_of(db: sqlite) : _int64 {
+    return db.sql("pragma user_version").first_row()!!.whole_at(0);
+}
+
+tests "suite.library.keystone.opening" {
+    engine : mock_keystone_engine;
+    before_each {
+        if(!sqlite_there()) { skip_test("this machine has no SQLite library: nothing to test"); }
+        engine = new mock_keystone_engine();
+    }
+    after_each {
+        if(engine != null) { engine.forget(); }
+    }
+
+    tests "new_database" {
+        test "is made from the shapes, with its version and identity" {
+            plan := plan_of(1, users_v1());
+            db := keystone_opening.open(engine, "app.db", plan);
+            expect(engine.tables("app.db").size()).should_be(1);
+            expect(engine.tables("app.db").at(0)).should_be("user");
+            expect(version_of(db)).should_be(1);
+            expect(db.sql("select identity_hash from keystone_master where id = 42").text()).should_be(plan.shape.identity());
+        }
+
+        test "the SQL of a table is Room's: quoted names, an automatic key on its column" {
+            expect(users_v1().tables.at(0).create_sql()).should_be("CREATE TABLE IF NOT EXISTS `user` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL)");
+        }
+
+        test "a composite key, a default, a foreign key and an index" {
+            owner := new table_shape("owner");
+            owner.add(new column_shape("a", "INTEGER", true).key(1, false));
+            owner.add(new column_shape("b", "TEXT", true).key(2, false));
+            child := new table_shape("child");
+            child.add(new column_shape("id", "INTEGER", true).key(1, true));
+            child.add(new column_shape("owner_a", "INTEGER", true).with_default("0"));
+            child.add(new column_shape("owner_b", "TEXT", true).with_default("'x'"));
+            child.add(new foreign_key_shape("owner").from("owner_a", "a").from("owner_b", "b").actions("CASCADE", "NO ACTION"));
+            child.add(new index_shape("index_child_owner", false).on("owner_a").on("owner_b"));
+            shape := new schema_shape().add(owner).add(child);
+            expect(owner.create_sql()).should_be("CREATE TABLE IF NOT EXISTS `owner` (`a` INTEGER NOT NULL, `b` TEXT NOT NULL, PRIMARY KEY(`a`, `b`))");
+            expect(child.create_sql()).should_contain("`owner_a` INTEGER NOT NULL DEFAULT 0");
+            expect(child.create_sql()).should_contain("FOREIGN KEY(`owner_a`, `owner_b`) REFERENCES `owner`(`a`, `b`) ON UPDATE NO ACTION ON DELETE CASCADE");
+            db := keystone_opening.open(engine, "app.db", plan_of(1, shape));
+            db.run("insert into owner (a, b) values (1, 'k')");
+            db.run("insert into child (owner_a, owner_b) values (1, 'k')");
+            db.run("delete from owner");                                // cascades: foreign keys are ON
+            expect(db.sql("select count(*) from child").number()).should_be(0);
+        }
+
+        test "foreign keys are on once it is open" {
+            db := keystone_opening.open(engine, "app.db", plan_of(1, users_v1()));
+            expect(db.sql("pragma foreign_keys").number()).should_be(1);
+        }
+
+        test "version 0 is refused" {
+            try {
+                keystone_opening.open(engine, "app.db", plan_of(0, users_v1()));
+                fail_test("no exception");
+            } catch(wrong: keystone_exception) {
+                expect(wrong.get_message()).should_contain("versions start at 1");
+            }
+        }
+    }
+
+    tests "reopening" {
+        test "keeps the data" {
+            plan := plan_of(1, users_v1());
+            keystone_opening.open(engine, "app.db", plan).run("insert into user (name) values ('ann')");
+            db := keystone_opening.open(engine, "app.db", plan);
+            expect(db.sql("select name from user").text()).should_be("ann");
+        }
+
+        test "with other entities at the same version is an error that says what was forgotten" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1()));
+            try {
+                keystone_opening.open(engine, "app.db", plan_of(1, users_v2()));
+                fail_test("no exception");
+            } catch(wrong: keystone_exception) {
+                expect(wrong.get_message()).should_contain("the entities were changed and the version was not");
+            }
+        }
+
+        test "a file of a newer version than the program is an error" {
+            keystone_opening.open(engine, "app.db", plan_of(2, users_v2()));
+            try {
+                keystone_opening.open(engine, "app.db", plan_of(1, users_v1()));
+                fail_test("no exception");
+            } catch(wrong: keystone_exception) {
+                expect(wrong.get_message()).should_contain("older than its file");
+            }
+        }
+
+        test "a file of a newer version is rebuilt when destructive is on" {
+            keystone_opening.open(engine, "app.db", plan_of(2, users_v2())).run("insert into user (name) values ('ann')");
+            plan := plan_of(1, users_v1()).migrating(false, false, true, true);
+            db := keystone_opening.open(engine, "app.db", plan);
+            expect(version_of(db)).should_be(1);
+            expect(db.sql("select count(*) from user").number()).should_be(0);
+        }
+    }
+
+    tests "steps" {
+        test "runs the step, and the data stays" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1())).run("insert into user (name) values ('ann')");
+            plan := plan_of(2, users_v2()).step(1, 2, { m: migration -> m.run("alter table user add column email TEXT"); });
+            db := keystone_opening.open(engine, "app.db", plan);
+            expect(version_of(db)).should_be(2);
+            expect(db.sql("select name from user").text()).should_be("ann");
+            db.run("insert into user (name, email) values ('bob', 'b@x')");
+        }
+
+        test "a step that fails leaves the file as it was" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1())).run("insert into user (name) values ('ann')");
+            plan := plan_of(2, users_v2()).step(1, 2, { m: migration ->
+                m.run("alter table user add column email TEXT");
+                m.run("this is not sql");
+            });
+            try {
+                keystone_opening.open(engine, "app.db", plan);
+                fail_test("no exception");
+            } catch(wrong: sql_exception) {
+                expect(wrong.get_message()).should_contain("syntax error");
+            }
+            db := engine.connection("app.db");
+            expect(version_of(db)).should_be(1);
+            expect(sizeof(db.sql("select * from user").columns())).should_be(2);       // no email: the step was undone
+        }
+
+        test "a step that leaves another schema than the entities is told, in words" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1()));
+            plan := plan_of(2, users_v2()).step(1, 2, { m: migration -> m.run("select 1"); });
+            try {
+                keystone_opening.open(engine, "app.db", plan);
+                fail_test("no exception");
+            } catch(wrong: keystone_exception) {
+                expect(wrong.get_message()).should_contain("did not leave the schema the entities describe");
+                expect(wrong.get_message()).should_contain("table `user` has no column `email`");
+            }
+        }
+
+        test "the shortest chain is taken" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1()));
+            ran := new list<string>();
+            plan := plan_of(3, users_v2())
+                .step(1, 2, { m: migration -> ran.add("1-2"); })
+                .step(2, 3, { m: migration -> ran.add("2-3"); })
+                .step(1, 3, { m: migration -> ran.add("1-3"); m.run("alter table user add column email TEXT"); });
+            keystone_opening.open(engine, "app.db", plan);
+            expect(ran.size()).should_be(1);
+            expect(ran.at(0)).should_be("1-3");
+        }
+
+        test "a gap is named" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1()));
+            plan := plan_of(3, users_v2()).step(1, 2, { m: migration -> m.run("select 1"); });
+            try {
+                keystone_opening.open(engine, "app.db", plan);
+                fail_test("no exception");
+            } catch(wrong: keystone_exception) {
+                expect(wrong.get_message()).should_contain("from version 1 to version 3 was required but not found");
+                expect(wrong.get_message()).should_contain("@migrate(from: 2, to: 3)");
+            }
+        }
+
+        test "no step at all is said so" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1()));
+            try {
+                keystone_opening.open(engine, "app.db", plan_of(2, users_v2()));
+                fail_test("no exception");
+            } catch(wrong: keystone_exception) {
+                expect(wrong.get_message()).should_contain("there is no @migrate step at all");
+            }
+        }
+
+        test "no step, but destructive: a new start" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1())).run("insert into user (name) values ('ann')");
+            db := keystone_opening.open(engine, "app.db", plan_of(2, users_v2()).migrating(false, false, true, true));
+            expect(version_of(db)).should_be(2);
+            expect(db.sql("select count(*) from user").number()).should_be(0);
+        }
+    }
+
+    tests "automatic" {
+        test "adds a nullable column and keeps the rows" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1())).run("insert into user (name) values ('ann')");
+            db := keystone_opening.open(engine, "app.db", plan_of(2, users_v2()).migrating(true, false, false, true));
+            expect(version_of(db)).should_be(2);
+            expect(db.sql("select name from user").text()).should_be("ann");
+            expect(db.sql("select email from user").first_row()!!.is_null("email"));
+        }
+
+        test "a new table is made" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1()));
+            shape := users_v1();
+            post := new table_shape("post");
+            post.add(new column_shape("id", "INTEGER", true).key(1, true));
+            post.add(new column_shape("title", "TEXT", true));
+            shape.add(post);
+            db := keystone_opening.open(engine, "app.db", plan_of(2, shape).migrating(true, false, false, true));
+            expect(engine.tables("app.db").size()).should_be(2);
+        }
+
+        test "a NOT NULL column without a default is refused, and nothing changed" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1())).run("insert into user (name) values ('ann')");
+            shape := users_v1();
+            shape.tables.at(0).add(new column_shape("age", "INTEGER", true));
+            try {
+                keystone_opening.open(engine, "app.db", plan_of(2, shape).migrating(true, false, false, true));
+                fail_test("no exception");
+            } catch(wrong: keystone_exception) {
+                expect(wrong.get_message()).should_contain("is NOT NULL and has no default");
+            }
+            expect(version_of(engine.connection("app.db"))).should_be(1);
+        }
+
+        test "a NOT NULL column with a default is added, the rows get the default" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1())).run("insert into user (name) values ('ann')");
+            shape := users_v1();
+            shape.tables.at(0).add(new column_shape("age", "INTEGER", true).with_default("18"));
+            db := keystone_opening.open(engine, "app.db", plan_of(2, shape).migrating(true, false, false, true));
+            expect(db.sql("select age from user").number()).should_be(18);
+        }
+
+        test "a renamed column keeps its values" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1())).run("insert into user (name) values ('ann')");
+            table := new table_shape("user");
+            table.add(new column_shape("id", "INTEGER", true).key(1, true));
+            table.add(new column_shape("full_name", "TEXT", true).renamed("name"));
+            db := keystone_opening.open(engine, "app.db", plan_of(2, new schema_shape().add(table)).migrating(true, false, false, true));
+            expect(db.sql("select full_name from user").text()).should_be("ann");
+        }
+
+        test "a renamed table keeps its rows" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1())).run("insert into user (name) values ('ann')");
+            table := new table_shape("person").renamed("user");
+            table.add(new column_shape("id", "INTEGER", true).key(1, true));
+            table.add(new column_shape("name", "TEXT", true));
+            db := keystone_opening.open(engine, "app.db", plan_of(2, new schema_shape().add(table)).migrating(true, false, false, true));
+            expect(db.sql("select name from person").text()).should_be("ann");
+            expect(engine.tables("app.db").size()).should_be(1);
+        }
+
+        test "a column made nullable: the table is rebuilt, the rows stay" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1())).run("insert into user (name) values ('ann')");
+            table := new table_shape("user");
+            table.add(new column_shape("id", "INTEGER", true).key(1, true));
+            table.add(new column_shape("name", "TEXT", false));
+            db := keystone_opening.open(engine, "app.db", plan_of(2, new schema_shape().add(table)).migrating(true, false, false, true));
+            db.run("insert into user (name) values (null)");
+            expect(db.sql("select count(*) from user").number()).should_be(2);
+            expect(db.sql("select name from user where id = 1").text()).should_be("ann");
+        }
+
+        test "a column made NOT NULL is refused" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v2()));
+            table := new table_shape("user");
+            table.add(new column_shape("id", "INTEGER", true).key(1, true));
+            table.add(new column_shape("name", "TEXT", true));
+            table.add(new column_shape("email", "TEXT", true));
+            try {
+                keystone_opening.open(engine, "app.db", plan_of(2, new schema_shape().add(table)).migrating(true, false, false, true));
+                fail_test("no exception");
+            } catch(wrong: keystone_exception) {
+                expect(wrong.get_message()).should_contain("became NOT NULL");
+            }
+        }
+
+        test "another type is refused" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1()));
+            table := new table_shape("user");
+            table.add(new column_shape("id", "INTEGER", true).key(1, true));
+            table.add(new column_shape("name", "INTEGER", true));
+            try {
+                keystone_opening.open(engine, "app.db", plan_of(2, new schema_shape().add(table)).migrating(true, false, false, true));
+                fail_test("no exception");
+            } catch(wrong: keystone_exception) {
+                expect(wrong.get_message()).should_contain("changed its type from TEXT to INTEGER");
+            }
+        }
+
+        test "a removed column is kept when it cannot hurt" {
+            keystone_opening.open(engine, "app.db", plan_of(2, users_v2())).run("insert into user (name, email) values ('ann', 'a@x')");
+            db := keystone_opening.open(engine, "app.db", plan_of(3, users_v1()).migrating(true, false, false, true));
+            expect(version_of(db)).should_be(3);
+            expect(db.sql("select email from user").text()).should_be("a@x");
+            db.run("insert into user (name) values ('bob')");
+        }
+
+        test "a removed NOT NULL column without a default would stop inserts: told" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1()));
+            table := new table_shape("user");
+            table.add(new column_shape("id", "INTEGER", true).key(1, true));
+            try {
+                keystone_opening.open(engine, "app.db", plan_of(2, new schema_shape().add(table)).migrating(true, false, false, true));
+                fail_test("no exception");
+            } catch(wrong: keystone_exception) {
+                expect(wrong.get_message()).should_contain("kept, it would stop every insert");
+            }
+        }
+
+        test "drop_removed removes the column and the table" {
+            shape := users_v2();
+            gone := new table_shape("gone");
+            gone.add(new column_shape("id", "INTEGER", true).key(1, true));
+            shape.add(gone);
+            keystone_opening.open(engine, "app.db", plan_of(1, shape)).run("insert into user (name, email) values ('ann', 'a@x')");
+            db := keystone_opening.open(engine, "app.db", plan_of(2, users_v1()).migrating(true, true, false, true));
+            expect(sizeof(db.sql("select * from user").columns())).should_be(2);
+            expect(db.sql("select name from user").text()).should_be("ann");
+            expect(engine.tables("app.db").size()).should_be(1);
+        }
+
+        test "indices are made, and remade when they change" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v2()));
+            shape := users_v2();
+            shape.tables.at(0).add(new index_shape("index_user_name", false).on("name"));
+            db := keystone_opening.open(engine, "app.db", plan_of(2, shape).migrating(true, false, false, true));
+            expect(live_schema.indices_of(db, "user").size()).should_be(1);
+            changed := users_v2();
+            changed.tables.at(0).add(new index_shape("index_user_name", true).on("name").on("email"));
+            db = keystone_opening.open(engine, "app.db", plan_of(3, changed).migrating(true, false, false, true));
+            indices := live_schema.indices_of(db, "user");
+            expect(indices.size()).should_be(1);
+            expect(indices.at(0).unique);
+            expect(indices.at(0).columns.size()).should_be(2);
+        }
+
+        test "steps first, then the rest by itself" {
+            keystone_opening.open(engine, "app.db", plan_of(1, users_v1()));
+            shape := users_v2();
+            shape.tables.at(0).add(new column_shape("age", "INTEGER", false));
+            plan := plan_of(3, shape).migrating(true, false, false, true)
+                .step(1, 2, { m: migration -> m.run("alter table user add column email TEXT"); });
+            db := keystone_opening.open(engine, "app.db", plan);
+            expect(version_of(db)).should_be(3);
+            expect(sizeof(db.sql("select * from user").columns())).should_be(4);
+        }
+    }
+
+    tests "identity" {
+        test "does not depend on the order things were written in" {
+            a := new table_shape("t");
+            a.add(new column_shape("id", "INTEGER", true).key(1, true));
+            a.add(new column_shape("x", "TEXT", false));
+            a.add(new column_shape("y", "TEXT", false));
+            b := new table_shape("t");
+            b.add(new column_shape("id", "INTEGER", true).key(1, true));
+            b.add(new column_shape("y", "TEXT", false));
+            b.add(new column_shape("x", "TEXT", false));
+            expect(new schema_shape().add(a).identity()).should_be(new schema_shape().add(b).identity());
+        }
+
+        test "changes with a column, a type, NOT NULL, an index" {
+            first := users_v1().identity();
+            expect(users_v2().identity() != first);
+            other_type := new table_shape("user");
+            other_type.add(new column_shape("id", "INTEGER", true).key(1, true));
+            other_type.add(new column_shape("name", "BLOB", true));
+            expect(new schema_shape().add(other_type).identity() != first);
+            loose := new table_shape("user");
+            loose.add(new column_shape("id", "INTEGER", true).key(1, true));
+            loose.add(new column_shape("name", "TEXT", false));
+            expect(new schema_shape().add(loose).identity() != first);
+            indexed := users_v1();
+            indexed.tables.at(0).add(new index_shape("i", false).on("name"));
+            expect(indexed.identity() != first);
+        }
+
+        test "is written as JSON with the tables" {
+            json : string = users_v2().to_json("app", 2);
+            expect(json).should_contain("\"name\": \"app\"");
+            expect(json).should_contain("\"version\": 2");
+            expect(json).should_contain("\"identity\": \"" + users_v2().identity() + "\"");
+            expect(json).should_contain("CREATE TABLE IF NOT EXISTS `user`");
+            expect(json).should_contain("\"not_null\": false");
+        }
+    }
+}
