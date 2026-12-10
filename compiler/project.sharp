@@ -126,6 +126,23 @@ def written_code_folder() : string {
 }
 
 /**
+ * `--clean`: what the generators left in the project's build folder is removed too - the program built around them and what
+ * they saved (build/generators, which a build keeps and does not check against the library's files, so that a changed
+ * generator would not run) and the code they wrote (build/generated). A build outside a project has none.
+ */
+def flush_generators() {
+    if(options.compile_mode != compilation_mode.project_mode) { return; }
+    foreach(folder in new string[] { "/build/generators", "/build/generated" }) {
+        try {
+            left := new file(options.project_dir + folder);
+            if(left.exists()) { left.delete_recursively(); }
+        } catch(e: throwable) {
+            // (what is left is written over)
+        }
+    }
+}
+
+/**
  * What running the program's own generators takes (backend/written/generators): this compiler on
  * this runtime, started again as a program of its own; the library folders of this build; and a
  * folder to work in - the project's build/generators, which keeps what the last run gave, or for

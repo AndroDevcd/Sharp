@@ -113,6 +113,7 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         code : ir_function = made.ir!!;
         report.functions++;
         report.before = report.before + code.instructions.size();
+        if(code.left_alone == 1) { report.unoptimized++; continue; }
         if(!can_be_optimized(code)) { report.with_asm++; continue; }
         if(code.instructions.size() > MAX_OPTIMIZED_INSTRUCTIONS) { report.too_large++; continue; }
         chosen.add(made);

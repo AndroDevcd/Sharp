@@ -288,6 +288,13 @@ else fail "profile_plain" "plain -profile did not time every function:" "$(grep 
 compile profile_marked.txt src/hello.sharp -L "$LIBRARY" -o profile_marked.exe -profile marked
 if [ -f profile_marked.exe ] && ! "$SHARP" profile_marked.exe 2>&1 | grep -q "own: the time spent in it"; then pass
 else fail "profile_marked" "-profile marked timed a program without any @profile:" "$(grep -m1 -A3 "error" profile_marked.txt | head -4)"; fi
+#     ... `-profile locks` and `-profile marked,locks` are taken (and not for a file); `locks` alone times no function
+for words in locks marked,locks locks,marked; do
+    tag=$(echo "$words" | tr ',' '_')
+    compile profile_$tag.txt -profile $words src/hello.sharp -L "$LIBRARY" -o profile_$tag.exe
+    if [ -f profile_$tag.exe ] && ! "$SHARP" profile_$tag.exe 2>&1 | grep -q "own: the time spent in it"; then pass
+    else fail "profile_$tag" "-profile $words was not taken, or timed a function:" "$(grep -m1 -A3 "error" profile_$tag.txt | head -4)"; fi
+done
 #     ... `-profile all` wherever it stands on the line: every function is timed, and `all` is not taken for a file
 for place in first middle last; do
     case $place in
@@ -297,6 +304,53 @@ for place in first middle last; do
     esac
     if [ -f profile_all_$place.exe ] && "$SHARP" profile_all_$place.exe 2>&1 | grep -q "own: the time spent in it"; then pass
     else fail "profile_all_$place" "the program did not write where its time went:" "$(grep -m1 -A3 "error" profile_all_$place.txt | head -4)"; fi
+done
+#     ... the locks (runtime/memory/lock_watch.h): three threads share one lock and the table counts every entry; two threads
+#     that take two locks in opposite order are named as a deadlock, with where each waits, and again when the program ends
+printf 'mod main;
+import ( std.io )
+class box { n : decimal = 0; }
+first := new box();
+second := new box();
+def counts(args: object[]) : int {
+    for(i : decimal = 0; i < 30; i++) { lock(first) { thread.sleep(1); first.n++; } }
+    return 0;
+}
+def one_way(args: object[]) : int { lock(first) { thread.sleep(150); lock(second) { first.n++; } } return 0; }
+def other_way(args: object[]) : int { lock(second) { thread.sleep(150); lock(first) { second.n++; } } return 0; }
+def main(args: string[]) {
+    none := new object[0];
+    if(sizeof(args) > 0 && args[0] == "deadlock") {
+        a := new thread("a", one_way); b := new thread("b", other_way);
+        a.start(none); b.start(none);
+        thread.sleep(1200);
+        println("gave up");
+        exit(0);
+    }
+    a := new thread("a", counts); b := new thread("b", counts); c := new thread("c", counts);
+    a.start(none); b.start(none); c.start(none);
+    while(!a.is_exited() || !b.is_exited() || !c.is_exited()) { thread.yield(); }
+    println("count " + first.n);
+}
+' > src/locks.sharp
+for words in "" all locks marked,locks; do
+    tag=$(echo "x$words" | tr ',' '_')
+    if [ -z "$words" ]; then given="-profile"; else given="-profile $words"; fi
+    compile locks_$tag.txt src/locks.sharp -L "$LIBRARY" -o locks_$tag.exe $given
+    counted=$("$SHARP" locks_$tag.exe 2>&1)
+    if echo "$counted" | grep -q "count 90" && echo "$counted" | grep -q "^locks: .*block(s) entered" && echo "$counted" | grep -Eq "^ +90 +[0-9]+ .*main#.*counts, line"; then pass
+    else fail "locks_table_$tag" "$given: the table of the locks is wrong or missing:" "$(echo "$counted" | grep -v '^Executed\|^vm exiting' | head -5 | tr '\n' '|')"; fi
+    told=$("$SHARP" locks_$tag.exe deadlock 2>&1)
+    if echo "$told" | grep -q "^deadlock: 2 fiber(s) wait for each other" && echo "$told" | grep -q "^still waiting for a lock when the program ended:" && echo "$told" | grep -q "waits at main#.*one_way, line"; then pass
+    else fail "locks_deadlock_$tag" "$given: the deadlock was not reported:" "$(echo "$told" | grep -v '^Executed\|^vm exiting' | head -5 | tr '\n' '|')"; fi
+done
+#     ... without the locks in the build (`marked`, no -profile) nothing about locks is written
+for given in "-profile marked" ""; do
+    tag=$(echo "x$given" | tr -d ' -')
+    compile locks_off_$tag.txt src/locks.sharp -L "$LIBRARY" -o locks_off_$tag.exe $given
+    quiet=$("$SHARP" locks_off_$tag.exe deadlock 2>&1)
+    if echo "$quiet" | grep -q "gave up" && ! echo "$quiet" | grep -q "deadlock:\|^locks:"; then pass
+    else fail "locks_off_$tag" "a build that does not watch the locks wrote about them:" "$(echo "$quiet" | head -3 | tr '\n' '|')"; fi
 done
 #     ... and a program built with -profile writes its table as a FILE too when SHARP_PROFILE_FILE names one
 #     (what the CLion plugin's Sharp Profile panel reads): the heading, and a row with the function's file and line

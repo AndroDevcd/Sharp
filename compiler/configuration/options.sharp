@@ -197,11 +197,20 @@ class options {
     static coverage_minimum : string = "";        // -coverage-min <percent>: the run fails under it ("80", "80%"); "": no minimum
     static coverage_folder : string = "";         // -coverage-out <folder>: where the report goes; "": coverage (a project: build/coverage)
     static coverage_build : decimal = false;      // -coverage-build: the build of -coverage without the run (an editor starts sdb itself)
-    // -profile: the program is built to time itself - what `@profile` stands in front of, or with
-    // `-profile` (or `-profile all`) every function, `-profile marked` only those - and writes where its time went when it ends. It runs as it
-    // always does, compiled by the JIT (backend/finalizer/layout/profiled.sharp)
+    // -profile: the program is built to measure itself and writes what it found when it ends (also when it is
+    // asked to stop). It runs as it always does, compiled by the JIT (backend/finalizer/layout/profiled.sharp)
+    //
+    //      -profile, -profile all      time every function and watch every lock
+    //      -profile marked             time only what `@profile` stands in front of
+    //      -profile locks              watch every lock: who waited, for how long, who holds what
+    //      -profile marked,locks       both of those
+    //
+    // `profile`: one of them is asked for. `profile_time`: functions are timed; `profile_all`: every function, not
+    // only the marked ones; `profile_locks`: the locks are watched.
     static profile : decimal = false;
+    static profile_time : decimal = false;
     static profile_all : decimal = false;
+    static profile_locks : decimal = false;
     // the bodies of the standard library are analysed only when the program needs them
     // (backend/compiler/driver/left_for_later.sharp); -nolazylib / -nlzb: all of them, as in a full check
     static library_on_demand : decimal = true;
@@ -277,7 +286,7 @@ class options {
      * installed one of that number is added to the sources when it is there
      * ("target_api" in settings.json; main.sharp, add_library_files).
      */
-    static library_version : string = "0.6.28";
+    static library_version : string = "0.6.29";
 
     /*
      * List of user defined library paths
@@ -421,7 +430,8 @@ supported_versions := new string[] {
     "0.6.25",
     "0.6.26",
     "0.6.27",
-    "0.6.28"
+    "0.6.28",
+    "0.6.29"
 };
 
 // WARNING SWITCHES
@@ -485,3 +495,28 @@ enum compilation_mode {
     */
     project_mode
 };
+
+/**
+ * The words that say what `-profile` (and the "profile" of settings.json) measures: "all", "marked", "locks" and
+ * "marked,locks". Sets what options.profile_... say and gives true; for any other text gives false and changes nothing.
+ * Nothing said means "all" (`-profile` alone), which the caller has set before asking.
+ */
+def take_profile_words(text: string) : bool {
+    if(text == "all") {
+        options.profile_time = true; options.profile_all = true; options.profile_locks = true;
+        return true;
+    }
+    if(text == "marked") {
+        options.profile_time = true; options.profile_all = false; options.profile_locks = false;
+        return true;
+    }
+    if(text == "locks") {
+        options.profile_time = false; options.profile_all = false; options.profile_locks = true;
+        return true;
+    }
+    if(text == "marked,locks" || text == "locks,marked") {
+        options.profile_time = true; options.profile_all = false; options.profile_locks = true;
+        return true;
+    }
+    return false;
+}

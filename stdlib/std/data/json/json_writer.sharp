@@ -1,8 +1,6 @@
 mod std.data;
 
-import ( std.io )
-
-/**
+import (std.io, platform.kernel)/**
  * Turns a json_value into JSON text.
  *
  *     json_writer.to_compact(doc)        {"name":"Ada","tags":["a","b"]}
@@ -107,23 +105,8 @@ class json_writer {
         // on the processor). It does not sort, and what it cannot write - a number JSON has no way
         // to express - is written, and complained about, here.
         if(!sort_keys && indent <= 64 && native_library.is_used()) {
-            document : json_value = value;
-            which : _int64 = 41;
-            spaces : _int64 = indent;
-            plain : _int64 = ascii_only ? 1 : 0;
-            answer : _int64 = 0;
-            given : object? = null;
-            asm {
-                pushl [document]
-                loadl ebx, [which]
-                loadl ecx, [spaces]
-                loadl egx, [plain]
-                int 0x7a
-                smovr2 [answer], ebx
-                movl [given]
-                popObj
-            }
-            if(answer == 1 && given != null) { return given as string; }
+            written : native_answer = native_door.json_write_document(value, indent, ascii_only ? 1 : 0);
+            if(written.answer == 1 && written.made != null) { return written.made as string; }
         }
         buf := new char_buffer(256);
 

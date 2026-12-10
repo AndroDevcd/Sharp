@@ -3,6 +3,7 @@
 //
 
 #include "data_processor.h"
+#include "../memory/lock_watch.h"
 #include "exe_processor.h"
 #include "exe_macros.h"
 #include "../virtual_machine.h"
@@ -35,6 +36,7 @@ void process_function_data(KeyPair<int, string> &result) {
             sf->stackSize = next_int32();
             sf->bytecodeSize = next_int32();
             sf->flags = next_int32();
+            if((sf->flags & flag_watches_locks) != 0) lock_watch_enable();
             sf->nativeFunc = check_flag(sf->flags, flag_native);
             sf->delegateAddress = next_int32();
             sf->fpOffset = next_int32();

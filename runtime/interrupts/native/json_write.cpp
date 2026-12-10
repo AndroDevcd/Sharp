@@ -21,7 +21,7 @@
 #include <cstring>
 #include <vector>
 
-std::string natural_number(double value);      // console_helper.cpp: the fewest digits that read back the same
+#include "../../console_helper.h"            // natural_number_chars: the fewest digits that read back the same
 
 // ---- a text in its quotes, with everything escaped that has to be, as std.data#json_writer writes
 // it: `"` and `\`, the control characters (\n \r \t \b \f, the others and 127 as \u00XX) - and with
@@ -111,8 +111,40 @@ static void json_new_line(std::string &out, Int indent, size_t depth) {
     }
 }
 
+/** do these 8 bytes need no escaping? (a byte below 32, a quote, a backslash, 127 - and with `ascii_only` one above 127) */
+static inline bool json_plain8(uint64_t x, bool ascii_only) {
+    const uint64_t ones = 0x0101010101010101ULL, highs = 0x8080808080808080ULL;
+    const uint64_t quote = x ^ (ones * '"'), slash = x ^ (ones * '\\'), del = x ^ (ones * 127);
+    const uint64_t found = ((x - ones * 32) & ~x)                 // a byte below 32
+                         | ((quote - ones) & ~quote)
+                         | ((slash - ones) & ~slash)
+                         | ((del - ones) & ~del);
+    return ((found & highs) | (ascii_only ? (x & highs) : 0)) == 0;
+}
+
+/** how many of the first bytes of the text go out as they are (all of them: the text is plain) */
+static inline size_t json_plain_run(const uint8_t *text, size_t n, bool ascii_only) {
+    size_t i = 0;
+    for(; i + 8 <= n; i += 8) {
+        uint64_t x;
+        memcpy(&x, text + i, 8);
+        if(!json_plain8(x, ascii_only)) break;
+    }
+    for(; i < n; i++) {
+        const uint8_t c = text[i];
+        if(c < 32 || c == '"' || c == '\\' || c == 127 || (c >= 128 && ascii_only)) break;
+    }
+    return i;
+}
+
 static void json_quoted(std::string &out, sharp_object *text, bool ascii_only) {
     const std::string_view characters = text->text();
+    if(json_plain_run((const uint8_t*) characters.data(), characters.size(), ascii_only) == characters.size()) {
+        out.push_back('"');
+        out.append(characters.data(), characters.size());
+        out.push_back('"');
+        return;
+    }
     const size_t before = out.size();
     out.resize(before + characters.size() * 6 + 2);
     const size_t written = json_quote((const uint8_t*) characters.data(), characters.size(), ascii_only,
@@ -137,18 +169,8 @@ bool json_write_text(sharp_object *root, Int indent, bool ascii_only, std::strin
             } else if(kind == 2) {
                 const double number = v->number_field(1).d;
                 if(number - number != 0) return false;              // (not a number, or endless: Sharp says so)
-                if(number > -1e15 && number < 1e15 && number == (double) (int64_t) number) {
-                    char digits[24];
-                    char *at = digits + sizeof(digits);
-                    int64_t whole = (int64_t) number;
-                    const bool negative = whole < 0;
-                    uint64_t left = negative ? (uint64_t) 0 - (uint64_t) whole : (uint64_t) whole;
-                    do { *--at = (char) ('0' + left % 10); left /= 10; } while(left != 0);
-                    if(negative) *--at = '-';
-                    out.append(at, (size_t) (digits + sizeof(digits) - at));
-                } else {
-                    out.append(natural_number(number));
-                }
+                char digits[48];
+                out.append(digits, natural_number_chars(number, digits));
             } else if(kind == 3) {
                 sharp_object *text = v->field_slot(2)->o;
                 if(text == nullptr || !text->is_string()) return false;
@@ -230,18 +252,8 @@ bool json_write_text(sharp_object *root, Int indent, bool ascii_only, std::strin
 static const int JSON_DEEPEST = 200;    // (objects within objects: past this, Sharp writes it - or finds the cycle)
 
 static void json_number(std::string &out, double number) {
-    if(number > -1e15 && number < 1e15 && number == (double) (int64_t) number) {
-        char digits[24];
-        char *at = digits + sizeof(digits);
-        int64_t whole = (int64_t) number;
-        const bool negative = whole < 0;
-        uint64_t left = negative ? (uint64_t) 0 - (uint64_t) whole : (uint64_t) whole;
-        do { *--at = (char) ('0' + left % 10); left /= 10; } while(left != 0);
-        if(negative) *--at = '-';
-        out.append(at, (size_t) (digits + sizeof(digits) - at));
-    } else {
-        out.append(natural_number(number));
-    }
+    char digits[48];
+    out.append(digits, natural_number_chars(number, digits));
 }
 
 /** a number or a bool in a cell of this type; false for a number JSON cannot express (Sharp says so) */
@@ -320,7 +332,10 @@ static bool json_reference(sharp_object *v, std::string_view type, sharp_object 
     } else {
         if(!items->is_object_array()) return false;
         sharp_class *of = items->has_class() ? vm.classes + items->class_id() : nullptr;
+        // (the elements are asked of memory a few ahead of the one that is written: see json_object_into)
+        for(Int i = 0; i < count && i < 8; i++) __builtin_prefetch(items->object_at(i));
         for(Int i = 0; i < count; i++) {
+            if(i + 8 < count) __builtin_prefetch(items->object_at(i + 8));
             if(i > 0) out.push_back(',');
             if(!json_reference(items->object_at(i), type.substr(1), plan, of, out, depth + 1)) return false;
         }
@@ -344,6 +359,17 @@ static bool json_object_into(sharp_object *v, sharp_object *plan, sharp_class *d
     if(declared != nullptr && sc != declared) return false;
     // (a class below the one the plan is of has more slots, and may write more)
     if(sc->instanceFields != count || (Int) v->length() != count) return false;
+
+    // THE OBJECTS THIS ONE POINTS TO are asked of memory all together, before the first of them is read. A server
+    // writes pages of objects that nothing has touched for a while (a store of many thousands of them): they are not in the
+    // processor's cache, and read one after the other each waits for its own trip to memory - about 40% of the time
+    // of a page of users, measured. Asked together, the trips overlap.
+    for(Int i = 0; i < count; i++) {
+        const sharp_field &field = sc->fields[i];
+        if(field.type != nullptr && !field.isArray && (field.type->type == type_class || field.type->type == type_object)) {
+            __builtin_prefetch(v->field_slot(i)->o);
+        }
+    }
 
     for(Int i = 0; i < count; i++) {
         sharp_object *name = names->object_at(i), *type = types->object_at(i);
@@ -369,4 +395,10 @@ static bool json_object_into(sharp_object *v, sharp_object *plan, sharp_class *d
 
 bool json_write_object(sharp_object *root, sharp_object *plan, std::string &out) {
     return json_object_into(root, plan, nullptr, out, 0);
+}
+
+bool json_write_list(sharp_object *root, sharp_object *plan, std::string &out) {
+    // (a list of objects, the way a field of that type is written: "lo")
+    if(root == nullptr) return false;
+    return json_reference(root, "lo", plan, nullptr, out, 0);
 }

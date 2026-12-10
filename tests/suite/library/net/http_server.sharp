@@ -1,6 +1,6 @@
 mod suite.library.net.http_server;
 
-import ( std.testing, std.io, std.net, std.data )
+import ( std.testing, std.io, std.net, std.data, std.time )
 
 /**
  * std.net: http_server and web_socket - a server inside this program on
@@ -128,6 +128,18 @@ def answer_of(from: tcp_socket) : string {
     }
     if(length > 0) { whole.append(new string(from.read_exactly(length))); }
     return whole.build();
+}
+
+/** eight connections, each answered once, so each belongs to one of the server's workers */
+def owned_connections(at: _int64, hello: string) : list<tcp_socket> {
+    open := new list<tcp_socket>();
+    for(i : _int64 = 0; i < 8; i++) {
+        one := tcp_socket.connect("127.0.0.1", at).set_timeout(5000);
+        one.write_text(hello);
+        expect_true(answer_of(one).contains("hello"));
+        open.add(one);
+    }
+    return open;
 }
 
 tests "suite.library.net.http_server" {
@@ -345,6 +357,81 @@ tests "suite.library.net.http_server" {
             expect_true(extra.read_text(64).starts_with("HTTP/1.1 503"));
             extra.close();
             for(i : _int64 = 0; i < held.size(); i++) { held.at(i).close(); }
+        }
+    }
+
+    // ---------------------------------------------------------------- handlers that wait or compute for long
+    tests "slow_handlers" {
+        slow : http_server?;
+        at : _int64 = 0;
+        hello : string = "GET /hello HTTP/1.1\r\nHost: x\r\n\r\n";
+        before_each {
+            slow = new http_server();
+            slow!!.workers = 2;
+            slow!!.GET("/hello") { it.text("hello"); };
+            slow!!.GET("/wait") { thread.sleep(3000); it.text("waited"); };
+            slow!!.GET("/spin") {
+                // (the clock is read every 262,144 turns, not every turn: each reading makes an object, and a collector that
+                //  is made to collect after every few objects would then stop the whole program all the time)
+                until : decimal = nano_time().value + 3000 * 1000000;
+                turns : _int64 = 0;
+                while(true) {
+                    turns++;
+                    if((turns & 262143) == 0 && nano_time().value >= until) { break; }
+                }
+                it.text("spun");
+            };
+            at = slow!!.start(0, true);
+        }
+        after_each { slow!!.stop(); }
+
+        test "four handlers that wait, two workers: the other connections are answered meanwhile, not after" {
+            open : list<tcp_socket> = owned_connections(at, hello);
+            for(i : _int64 = 0; i < 4; i++) { open.at(i).write_text("GET /wait HTTP/1.1\r\nHost: x\r\n\r\n"); }
+            thread.sleep(60);
+            began : decimal = nano_time().value;
+            for(i : _int64 = 4; i < 8; i++) {
+                open.at(i).write_text(hello);
+                expect_true(answer_of(open.at(i)).contains("hello"));
+            }
+            took : decimal = (nano_time().value - began) / 1000000;
+            expect_true(took < 2000);                                       // (the waits last 3000)
+            for(i : _int64 = 0; i < 4; i++) { expect_true(answer_of(open.at(i)).contains("waited")); }
+            for(i : _int64 = 0; i < open.size(); i++) { open.at(i).close(); }
+        }
+        test "handlers that compute for long, on both workers: the other connections are answered meanwhile" {
+            open : list<tcp_socket> = owned_connections(at, hello);
+            for(i : _int64 = 0; i < 3; i++) { open.at(i).write_text("GET /spin HTTP/1.1\r\nHost: x\r\n\r\n"); }
+            thread.sleep(60);
+            began : decimal = nano_time().value;
+            for(i : _int64 = 3; i < 8; i++) {
+                open.at(i).write_text(hello);
+                expect_true(answer_of(open.at(i)).contains("hello"));
+            }
+            took : decimal = (nano_time().value - began) / 1000000;
+            expect_true(took < 2000);
+            for(i : _int64 = 0; i < 3; i++) { expect_true(answer_of(open.at(i)).contains("spun")); }
+            for(i : _int64 = 0; i < open.size(); i++) { open.at(i).close(); }
+        }
+        test "a new connection is answered while every worker waits" {
+            open : list<tcp_socket> = owned_connections(at, hello);
+            for(i : _int64 = 0; i < 4; i++) { open.at(i).write_text("GET /wait HTTP/1.1\r\nHost: x\r\n\r\n"); }
+            thread.sleep(60);
+            began : decimal = nano_time().value;
+            fresh := tcp_socket.connect("127.0.0.1", at).set_timeout(5000);
+            fresh.write_text(hello);
+            expect_true(answer_of(fresh).contains("hello"));
+            expect_true((nano_time().value - began) / 1000000 < 2000);
+            fresh.close();
+            for(i : _int64 = 0; i < open.size(); i++) { open.at(i).close(); }
+        }
+        test "the server stops while handlers are waiting" {
+            open : list<tcp_socket> = owned_connections(at, hello);
+            for(i : _int64 = 0; i < 4; i++) { open.at(i).write_text("GET /wait HTTP/1.1\r\nHost: x\r\n\r\n"); }
+            thread.sleep(60);
+            slow!!.stop();
+            expect_false(slow!!.is_running());
+            for(i : _int64 = 0; i < open.size(); i++) { open.at(i).close(); }
         }
     }
 

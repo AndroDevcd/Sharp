@@ -130,11 +130,7 @@ class gc {
 
     /** the mode the collector is in now */
     static def mode() : gc_mode {
-        state : _int64 = 0;
-        asm {
-            int 0x9
-            smovr2 [state], cmt
-        }
+        state : _int64 = collector_state();
         if(state == 1) { return gc_mode.manual; }
         return gc_mode.normal;
     }
@@ -163,19 +159,8 @@ class gc {
         leave(mode);
     }
 
-    /** collect now, looking at everything */
-    static def collect() {
-        asm {
-            int 0x3
-        }
-    }
+// (collect, collect_young: platform/kernel/system/gc.sharp)
 
-    /** collect now, looking only at what was made since the last collection */
-    static def collect_young() {
-        asm {
-            int 0x66
-        }
-    }
 
     /**
      * Run `hook` when the program runs out of memory, before anything is
@@ -218,36 +203,8 @@ class gc {
         return 0;
     }
 
-    private static def memory_hook(command: _int64, millis: _int64) : _int64 {
-        answer : _int64 = 0;
-        asm {
-            loadl ebx, [command]
-            loadl ecx, [millis]
-            int 0x68
-            smovr2 [answer], ebx
-        }
-        return answer;
-    }
+// (memory_hook, memory_in_use, memory_limit: platform/kernel/system/gc.sharp)
 
-    /** bytes of memory the program's objects take now */
-    static def memory_in_use() : _int64 {
-        bytes : _int64 = 0;
-        asm {
-            int 0x1f
-            smovr2 [bytes], cmt
-        }
-        return bytes;
-    }
-
-    /** the most bytes they may take: a `new` past this is out of memory */
-    static def memory_limit() : _int64 {
-        bytes : _int64 = 0;
-        asm {
-            int 0x1e
-            smovr2 [bytes], cmt
-        }
-        return bytes;
-    }
 
     /** how full memory is: 0 is empty, 1 is at the limit */
     static def pressure() : decimal {
@@ -323,26 +280,12 @@ class gc {
         if(manual_blocks > 0) { wanted = gc_mode.manual; }
         else if(normal_blocks > 0) { wanted = gc_mode.normal; }
 
-        if(wanted == gc_mode.manual) {
-            asm {
-                int 0x6
-            }
-        } else {
-            asm {
-                int 0x7
-            }
-        }
+        if(wanted == gc_mode.manual) { collector_manual(); }
+        else { collector_normal(); }
     }
 
-    private static def fact(which: _int64) : _int64 {
-        number : _int64 = 0;
-        asm {
-            loadl ebx, [which]
-            int 0x67
-            smovr2 [number], ebx
-        }
-        return number;
-    }
+// (fact: platform/kernel/system/gc.sharp)
+
 }
 
 /** one hook of `gc` (a function value cannot be the element of a list by itself) */

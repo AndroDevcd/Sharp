@@ -1,0 +1,150 @@
+mod platform.kernel;
+
+import (
+    std.io,
+    platform
+)
+
+class platform
+{
+    private static excuse main : (string[])(int);
+    private static excuse main2 : (string[])();
+    private static excuse main3 : ()();
+    private static excuse main4 : ()(int);
+
+    // ---- HOOKS: FOR THE STANDARD LIBRARY'S OWN USE. A program should not need these: for "do this when my program
+    // ends" there is std.system#program.on_exit, which also hears Ctrl+C and `kill` and cannot hang the program. The
+    // post hooks do neither by themselves: without an on_exit hook, Ctrl+C and `kill` do not run them, and nothing
+    // limits how long one takes. Add only what is short and what the program can do without.
+    // A hook is taken away by handing in the same function value that was added. (The lists are made when first added
+    // to: a hook may be added while static setup is still running.)
+    private static pre_start_hooks : list<()()>?;
+    private static post_hooks : list<()()>?;
+
+    /**
+     * Run just before `main`, in the order added; to be added while the program's static setup runs. A hook that does not
+     * come back takes the place of `main` (a worker of a std.ipc pool).
+     */
+    static def add_pre_start_hook(hook: ()()) {
+        if(pre_start_hooks == null) { pre_start_hooks = new list<()()>(); }
+        pre_start_hooks!!.add(hook);
+    }
+
+    static def remove_pre_start_hook(hook: ()()) { remove_from(pre_start_hooks, hook); }
+
+    /**
+     * Run when the program ends - `main` returning, exit() or an exception nobody caught - after the program's own
+     * std.system#program.on_exit hook, in the order added. What one throws is dropped and the next still runs.
+     */
+    static def add_post_hook(hook: ()()) {
+        if(post_hooks == null) { post_hooks = new list<()()>(); }
+        post_hooks!!.add(hook);
+    }
+
+    static def remove_post_hook(hook: ()()) { remove_from(post_hooks, hook); }
+
+    private static def remove_from(hooks: list<()()>?, hook: ()()) {
+        if(hooks == null) { return; }
+        at : _int64 = hooks!!.index_of(hook);
+        if(at >= 0) { hooks!!.remove_at(at); }
+    }
+
+    static def has_post_hooks() : bool { return post_hooks != null && post_hooks!!.size() > 0; }
+
+    /** (vm.ending) each once: a hook that takes itself away, or another, does not disturb the round */
+    static def run_post_hooks() {
+        if(post_hooks == null) { return; }
+        running := post_hooks!!;
+        post_hooks = null;
+        for(i : _int64 = 0; i < running.size(); i++) {
+            try { running.at(i)(); }
+            catch(thrown: throwable) { }
+        }
+    }
+
+    static def tls_init() {}
+    private static def static_init() {}
+    // every annotation written in the source is put on its class, field or function here:
+    // the compiler fills this in (std/reflect/annotation.sharp)
+    private static def annotation_init() {}
+
+    // (the VM hands over strings: the name, version, target and system of the build, then the thread,
+    //  then the program's own arguments - runtime multitasking/thread/stack_limits.cpp)
+    private static def setup_build_config(args: object[]) {
+        build.app_name = args[0] as string;
+        build.version = args[1] as string;
+        build.platform = args[2] as string;
+        build.os = args[3] as string;
+    }
+
+    private static def srt_init(args: object[]) : int {
+        setup_build_config(args);
+        static_init();
+        setup_build_config(args); // build config gets overridden on static init
+        tls_init();
+        annotation_init();
+        // (The old coroutine package started a scheduler thread here in every
+        //  program. std.io.coroutines starts its worker threads the first time
+        //  a coroutine is launched on the default pool, and not before.)
+
+
+        main_thread := args[4] as thread;
+        vm.set_thread(main_thread);
+
+        priority := max_priority;
+        thread_group.main_group.add(main_thread);
+
+        set_seed((utc_mills() >> 4).to_int());
+
+        // THE `asm` BLOCK STAYS IN THIS FUNCTION. The optimizer leaves a function that holds `asm` alone; with the block
+        // taken out into a function of its own, `-O` optimizes srt_init, and a program that ends with `exit(3)` then ends
+        // with the code 0 (found moving the library's asm into platform/kernel: tests/suite, `-O`, isolated/print_is_seen).
+        // The start-up function is not something to hand to the optimizer until that is understood.
+        asm {
+            movg $thread_group
+            movn $thread_group[main_group]
+
+            pushObj
+
+            movl [main_thread]
+            movn $thread[parent_group]
+            popObj
+
+            movl [priority]
+            pushObj
+
+            movl [main_thread]
+            movn $thread[priority]
+            popObj
+        }
+
+        const min_args : _int64 = 5;
+        user_args := new string[sizeof(args) - min_args];
+        iter : _int64 = 0;
+
+        for(i := min_args; i < sizeof(args); i++) {
+            user_args[iter++] = args[i] as string;
+        }
+
+        vm.arguments = user_args;
+        result := 0;
+        try {
+            if(pre_start_hooks != null) {
+                for(i : _int64 = 0; i < pre_start_hooks!!.size(); i++) { pre_start_hooks!!.at(i)(); }
+            }
+            when {
+                main != null -> result = main(user_args);
+                main2 != null -> main2(user_args);
+                main3 != null -> main3();
+                main4 != null -> result = main4();
+            } // todo: look into main thread uncaught_exception_handler
+        } catch(problem: throwable) {
+            // nobody caught it: the exit hook is told (std.system#program.on_exit), and it goes on its way
+            vm.ending(2, 1, problem);
+            throw problem;
+        }
+
+        vm.ending(0, result.value, null);
+        return result;
+    }
+}

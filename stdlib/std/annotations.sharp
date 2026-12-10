@@ -3,7 +3,7 @@ mod std;
 /**
  * THE ANNOTATIONS THE COMPILER ACTS ON
  *
- * Four annotations the compiler itself reads (compiler: backend/annotations/
+ * Five annotations the compiler itself reads (compiler: backend/annotations/
  * library_annotations.sharp). They are ordinary annotations otherwise: a
  * program can ask for them through std.reflect like for any other
  * (`function.find<deprecated>()?.reason`).
@@ -41,8 +41,22 @@ mod std;
  *          marks OUT of the table in both: its time is in no row, and the
  *          shares are of what is left. Without -profile it does nothing.
  *
+ *      @unoptimized("startup: the optimizer lost the exit code")
+ *      def srt_init() { ... }
+ *
+ *          in a build with -O the optimizer leaves it exactly as written:
+ *          no pass changes it, nothing is copied into it, it is not copied
+ *          into its callers, no specialised copy or twin is made of it, and
+ *          a call of it is never worked out while compiling. A call of it is
+ *          still a call. On a class: every function written in it, lambdas
+ *          included (not the functions of a subclass); on a field, its getter and
+ *          its setter. The reason is for the
+ *          reader. Without -O it does nothing; the VM's JIT is not affected.
+ *          `inline def` and `@unoptimized` contradict each other: the
+ *          `inline` is ignored and W1052 says so.
+ *
  * None of them changes the code of what it stands in front of (`@profile`: in a
- * build without -profile).
+ * build without -profile; `@unoptimized`: in a build without -O).
  */
 
 /** marks a class, a field or a function that should no longer be used; `reason` says what to use instead */
@@ -56,3 +70,6 @@ annotation keep
 
 /** times a function, the functions of a class, or the getter and setter of a field in a program built with -profile; `skip`: its time is taken out of the table */
 annotation profile(name: string = "", skip: bool = false) on class, field, function
+
+/** in a build with -O the optimizer leaves a function, every function of a class, or the getter and setter of a field, exactly as written; `reason` is for the reader */
+annotation unoptimized(reason: string = "") on class, field, function

@@ -194,6 +194,8 @@ def can_be_inlined(callee: function_layout) : _int64 {
     // (a lambda that is handed a record can only be called by name once closure elimination has
     // made its `call_value` a `call`, with the record as the last argument: closure_calls.sharp)
     if(callee.ir == null) { return 0; }
+    // `@unoptimized`: left as written, so it is not copied into its callers either
+    if(callee.ir!!.left_alone == 1) { return INLINE_NOTHING; }
     // The static part of a class (static_init<C>) stays a call. Every constructor of the class
     // begins with "flag set? else call static_init<C>": with the static part copied in, the
     // constructor of a number box (`int`: one field store) grew from 4 instructions to 15 and

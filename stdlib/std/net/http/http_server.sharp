@@ -59,15 +59,16 @@ import ( std.io, std.data, std.reflect, std.time, platform.kernel )
  * Each request runs on one of the server's threads, several at once: what
  * handlers share has to be guarded (lock, an atomic, a database).
  *
- * CONNECTIONS AND THREADS. A thread is busy with a connection only while a
- * request of it is being answered. A connection that is open and silent - a
- * browser or a client keeps them open between requests - waits in a list the
- * system watches (std.net#socket_readiness), and costs no thread: a server
- * with 8 workers holds thousands of open connections. One of the idle
- * workers does the watching (it also accepts new connections); when
- * connections speak, that worker takes its share of them, and the next idle
- * worker takes the next share or watches (the "leader and followers" way). More open connections than
+ * CONNECTIONS AND THREADS. Each worker (a thread) owns some of the connections: it asks the system about them,
+ * answers the ones that speak, and they stay with it - a connection that is open and silent costs no thread of its
+ * own, so a server with 8 workers holds thousands of open connections. More open connections than
  * `most_connections` are answered 503 and closed.
+ *
+ * A HANDLER THAT WAITS OR COMPUTES (a database, another server, a file, a long calculation) holds its worker while it
+ * does. The server watches for that: when a request has taken more than 2 milliseconds, the other connections of its
+ * worker are handed to workers that are free, and when fewer than `workers` are free a worker is started
+ * (up to `most_workers`, 16 times `workers` unless said). So handlers that wait do not stop the server answering
+ * the others, and how many may wait at once is not `workers` but `most_workers`.
  *
  * This is plain HTTP/1.1. For https put a reverse proxy in front (Caddy,
  * nginx), which is how servers are run anyway.
@@ -136,6 +137,7 @@ class http_exchange {
     /** {name} of the route as a number; http_error 400 when it is not one */
     def number(name: string) : decimal {
         text : string = path(name);
+        if(io_strings.is_int(text)) { return io_strings.parse_int(text); }
         if(!io_strings.is_number(text)) { throw new http_error(400, "`" + text + "` is not a number"); }
         return io_strings.parse_number(text);
     }
@@ -339,12 +341,19 @@ class http_hook {
     http_hook(run: (http_exchange)()) { self->run = run; }
 }
 
-/** an open connection of the server: its socket, what was read of it, and since when it has been silent */
+/**
+ * An open connection of the server: its socket, what was read of it, and since when it has been silent.
+ * `owner` says which worker looks after it: that worker's number while it waits for the next request, BUSY while
+ * a worker answers one. A worker takes a connection to answer with compare_and_set(its number, BUSY), so a
+ * connection handed to another worker (http_server.rescue) cannot be answered by both.
+ */
 class http_guest {
+    static const BUSY : _int64 = 0 - 1;
+
     socket : tcp_socket;
     line : http_line;
     quiet_since : decimal = 0;
-    spoke : bool = false;           // (the watching worker's note: the system said it has something to read)
+    owner : atomic_int = new atomic_int(0);
 
     http_guest(socket: tcp_socket) {
         self->socket = socket;
@@ -353,8 +362,27 @@ class http_guest {
 }
 
 class http_server {
-    /** how many requests are answered at the same time: as many as the machine has processors, unless said */
-    workers : _int64 = processors();
+    /**
+     * How many PROCESSES serve the port: 1 (this program alone), a number, or 0 for one per processor. More
+     * than one: the server is clustered - http_cluster.sharp says how it behaves.
+     */
+    processes : _int64 = 1;
+    /**
+     * How many workers (threads) answer requests, IN EACH process. 0, unless said: as many as the machine has
+     * processors, shared out between the processes (at least 1). More are started when handlers wait, see below.
+     */
+    workers : _int64 = 0;
+    /**
+     * The most workers there ever are: 0 says 16 times `workers`, and at least 64. Beyond `workers` they are started only while
+     * handlers are stuck - waiting for a database, another server, a file, or computing for long - and keep the others answering.
+     */
+    most_workers : _int64 = 0;
+    /**
+     * Milliseconds after which a request that is still being answered is a handler that waits or computes: its worker's
+     * other connections are handed to workers that are free (2). A longer time costs less on a machine that is busy
+     * with fast requests and gives a handler that waits that much longer before the others are looked after.
+     */
+    slow_after : _int64 = 2;
     /** how many connections may be open at the same time; one more is answered 503 and closed */
     most_connections : _int64 = 10000;
     /** milliseconds a connection may stay silent between requests before it is closed */
@@ -369,29 +397,28 @@ class http_server {
     private folders : list<string> = new list<string>();
     private before_hooks : list<http_hook> = new list<http_hook>();
     private after_hooks : list<http_hook> = new list<http_hook>();
-    private listener : tcp_server?;
+    private listener : tcp_server?;             // null: not running, or (Windows) a copy that is handed its connections
+    private cluster : http_cluster?;            // the main program's side of a clustered server
+    private ask_all_to_stop : ()()?;            // in a copy: tells the main program that stop() was called here
     private running : bool = false;
     private threads : list<thread> = new list<thread>();
     private guests : list<tcp_socket> = new list<tcp_socket>();     // every open connection (stop() closes them); also the lock
-                                                                    // of `waiting` and `busy`
-    private waiting : list<http_guest> = new list<http_guest>();    // the open connections no request of is being answered
-    private spoken : list<http_guest> = new list<http_guest>();     // ... the ones of them that have something to say: taken
-    private spoken_from : _int64 = 0;                               //     by the workers in turn, from this place on
-    private watching : bool = false;                                // a worker is asking the system right now: one that
-                                                                    // gives connections back has to make it look again
-    private door : object = new _object_();                         // held by the one worker that watches the connections
-    private watched : socket_readiness = new socket_readiness();    // what that worker asks the system (its alone)
+                                                                    // of everything below that says "(under guests)"
+    private door : object = new _object_();                         // held by the one worker that accepts connections right now
     private at_door : socket_readiness = new socket_readiness();    // ... and "is someone else connecting?"
-    private knock_in : tcp_socket?;                                 // a connection of the server with itself: a byte written
-    private knock_out : open_socket?;                               // to it makes the watching worker look again
-    /** the most connections a worker takes as its share at once, when many spoke */
-    private static const SHARE : _int64 = 8;
-    /** a request that took longer than this (a millisecond) gives the rest of its worker's share to the others */
-    private static const SLOW_NANOS : _int64 = 1000000;
-    /** milliseconds a worker waits at a connection for its next request, when there is a worker for every connection */
-    private static const STAYS_BRIEFLY : _int64 = 2;
-    /** ... the first of them without sleeping: so many looks (the next request of a client that waited for the answer is there at once) */
-    private static const LOOKS_FIRST : _int64 = 200;
+    // ---- the workers, by number. Arrays of the size most_workers is, filled as workers start.
+    private slots_made : _int64 = 0;                                // (under guests) workers started
+    private loads : _int64[] = new _int64[1];                       // (under guests) how many connections each worker owns
+    private busy_since : _int64[] = new _int64[1];                  // when the request a worker is answering began (nanoseconds); 0: none
+    private published : object[] = new object[1];                   // the list of connections each worker works with (a list<http_guest>)
+    private inboxes : object[] = new object[1];                     // (under guests) connections handed to a worker, not yet taken (list<http_guest>)
+    private handed : _int64[] = new _int64[1];                      // 1 for a worker that has something in its inbox (it looks only then)
+    private wake_in : object[] = new object[1];                     // the end of a worker's wake-up connection it listens to (tcp_socket)
+    private wake_out : object[] = new object[1];                    // ... and the end others write a byte to (open_socket)
+    /** ... and one that has taken longer than this (25 milliseconds) has stopped a worker for good: another one is started in its place if too few are left
+     *  - at once when fewer than half of the workers can answer. (A busy machine holds a thread back for a time slice or two, and more
+     *  threads would not help it.) */
+    private static const STUCK_NANOS : _int64 = 25000000;
 
     /** how many processors the machine has (at least 1) */
     private static def processors() : _int64 {
@@ -451,30 +478,102 @@ class http_server {
 
     def start(port: _int64, local_only: bool) : _int64 {
         if(running) { throw new illegal_state_exception("the server is running already"); }
+        if(processes != 1) { return start_cluster(port, local_only); }
+        // (a copy of a clustered program serves that server alone: any other it starts on the way there is not its job)
+        if(http_cluster.is_copy()) { return port; }
         listener = new tcp_server(port, local_only);
-        // the knock: a connection from this machine to itself (not through the program's network, which a test replaces)
-        knocked := new tcp_server(0, true);
-        knock_out = socket_hal.connect("127.0.0.1", knocked.port());
-        knock_in = knocked.accept();
-        knocked.close();
         running = true;
-        if(workers < 1) { workers = 1; }
-        for(i : _int64 = 0; i < workers; i++) {
-            worker := new thread("http server " + (i + 1), 1, http_server_worker.work);
-            threads.add(worker);
-            worker.start(new object[] { self });
-        }
+        start_workers(processors());
         return listener!!.port();
+    }
+
+    private def start_cluster(port: _int64, local_only: bool) : _int64 {
+        count : _int64 = processes < 1 ? processors() : processes;
+        which : _int64 = http_cluster.next_server();
+        if(http_cluster.is_copy()) {
+            if(http_cluster.serves(which)) { http_cluster.serve_as_copy(self, local_only); }    // never returns
+            return port;
+        }
+        made := new http_cluster(self);
+        taken : _int64 = made.start(port, local_only, count, which);
+        cluster = made;
+        running = true;
+        watcher := new thread("http cluster", 1, http_server_worker.lead);
+        lock(guests) { threads.add(watcher); }
+        watcher.start(new object[] { made });
+        return taken;
+    }
+
+    /** (for http_cluster) serve in a copy: on `port` shared with the others, or with no port (-1) on what adopt() brings */
+    def start_as_copy(port: _int64, local_only: bool, stop_asked: ()()) {
+        ask_all_to_stop = stop_asked;
+        if(port >= 0) { listener = tcp_server.shared(port, local_only); }
+        running = true;
+        start_workers(processors() / (processes < 1 ? processors() : processes));
+    }
+
+    /** (for http_cluster) the main program's side has ended: stop() was asked for in a copy, or every copy is gone */
+    def cluster_ended() { running = false; }
+
+    /** (for http_cluster, in a copy) a connection the main program accepted: given to the worker with the fewest */
+    def adopt(handle: _int64) {
+        from := new socket_address();
+        length := new _int32[1];
+        length[0] = 16;
+        windows_sockets.getpeername(handle, from, length);
+        came := tcp_socket.of_accepted(handle, socket_system.address_text(from.address), socket_system.network_port(from.port));
+        slot : _int64 = 0;
+        full : bool = false;
+        lock(guests) {
+            full = guests.size() >= most_connections;
+            if(!full) {
+                for(w : _int64 = 1; w < slots_made; w++) { if(loads[w] < loads[slot]) { slot = w; } }
+                guest := new http_guest(came);
+                guest.quiet_since = now();
+                guest.owner.write(slot);
+                guests.add(came);
+                loads[slot] = loads[slot] + 1;
+                (inboxes[slot] as list<http_guest>).add(guest);
+                handed[slot] = 1;
+            }
+        }
+        if(full) { came.close(); } else { wake(slot); }
+    }
+
+    private def start_workers(unless_said: _int64) {
+        if(workers < 1) { workers = unless_said < 1 ? 1 : unless_said; }
+        capacity : _int64 = most_workers > 0 ? most_workers : (workers * 16 < 64 ? 64 : workers * 16);
+        if(capacity < workers) { capacity = workers; }
+        slots_made = 0;
+        loads = new _int64[capacity];
+        busy_since = new _int64[capacity];
+        published = new object[capacity];
+        inboxes = new object[capacity];
+        handed = new _int64[capacity];
+        wake_in = new object[capacity];
+        wake_out = new object[capacity];
+        for(i : _int64 = 0; i < workers; i++) { start_worker(); }
+        watcher := new thread("http server watch", 1, http_server_worker.watch);
+        lock(guests) { threads.add(watcher); }
+        watcher.start(new object[] { self });
     }
 
     /** serve and wait: returns when stop() is called (by a handler, or another thread) */
     def serve(port: _int64) {
         start(port);
-        for(i : _int64 = 0; i < threads.size(); i++) { threads.at(i).join(); }
+        i : _int64 = 0;
+        while(true) {
+            one : thread? = null;
+            lock(guests) { if(i < threads.size()) { one = threads.at(i); } }
+            if(one == null) { break; }
+            one!!.join();
+            i++;
+        }
     }
 
     /** the port being listened on; 0 when the server is not running */
     def port() : _int64 {
+        if(cluster != null) { return cluster!!.port(); }
         if(listener == null || !running) { return 0; }
         return listener!!.port();
     }
@@ -488,25 +587,33 @@ class http_server {
     def stop() {
         if(!running) { return; }
         running = false;
-        listener!!.close();
+        if(cluster != null) {
+            // the main program: its thread closes the port and ends the copies
+            cluster!!.stop();
+            for(i : _int64 = 0; i < threads.size(); i++) { threads.at(i).join(); }
+            threads.clear();
+            return;
+        }
+        // asked for in a copy: the main program stops all of them
+        if(ask_all_to_stop != null) { ask_all_to_stop!!(); }
+        if(listener != null) { listener!!.close(); }
         lock(guests) {
             for(i : _int64 = 0; i < guests.size(); i++) { guests.at(i).close(); }
             guests.clear();
-            waiting.clear();
-            spoken.clear();
-            spoken_from = 0;
         }
-        knock();
-        try { knock_out!!.close(); } catch(gone: throwable) { }
-        try { knock_in!!.close(); } catch(gone: throwable) { }
-        threads.clear();
+        for(i : _int64 = 0; i < slots_made; i++) { wake(i); }
+        for(i : _int64 = 0; i < slots_made; i++) {
+            try { (wake_out[i] as open_socket).close(); } catch(gone: throwable) { }
+            try { (wake_in[i] as tcp_socket).close(); } catch(gone: throwable) { }
+        }
+        lock(guests) { threads.clear(); }
     }
 
-    /** make the worker that watches the connections look again (a connection was given back, or the server stops) */
-    private def knock() {
+    /** a byte to the wake-up connection of worker `slot`: it looks at what was handed to it, and at once */
+    private def wake(slot: _int64) {
         try {
             one := new _int8[1];
-            knock_out!!.write(one, 1);
+            (wake_out[slot] as open_socket).write(one, 1);
         } catch(gone: throwable) {
             // (the server is stopping)
         }
@@ -516,199 +623,252 @@ class http_server {
         return system_clock.instance.millis();
     }
 
-    /**
-     * One of the server's threads: a connection that has something to say,
-     * the request answered, and the next - until the server stops.
-     */
-    def accept_loop() {
-        mine := new list<http_guest>();         // this worker's share of the connections that spoke
-        back := new list<http_guest>();         // ... the ones of them that stay open: given back together
-        alone := new socket_readiness();
-        while(running) {
-            mine.clear();
-            next_guests(mine);
-            back.clear();
-            for(i : _int64 = 0; i < mine.size(); i++) {
-                guest := mine.at(i);
-                began : _int64 = vm.time_in_nanoseconds().value;
-                try {
-                    if(attend(guest, alone)) { back.add(guest); }
-                } catch(problem: throwable) {
-                    // (a connection that broke is its own business: the thread serves the next)
-                    drop(guest);
-                }
-                // A SHARE IS FOR REQUESTS THAT ARE ANSWERED AT ONCE. One that took long (a handler that
-                // asks a database) must not keep the rest of the share waiting behind it: they go back
-                // to the ones that spoke, for the other workers.
-                if(i + 1 < mine.size() && vm.time_in_nanoseconds().value - began > SLOW_NANOS) {
-                    lock(guests) {
-                        for(j : _int64 = i + 1; j < mine.size(); j++) { spoken.add(mine.at(j)); }
-                    }
-                    knock();
-                    break;
-                }
-            }
-            if(back.size() == 0) { continue; }
-            // back among the waiting ones - and the worker that watches is made to look again, when one does
-            // (one that starts watching after this sees them in the list: no knock, no call into the system)
-            time : decimal = now();
-            asking : bool = false;
-            lock(guests) {
-                for(i : _int64 = 0; i < back.size(); i++) {
-                    back.at(i).quiet_since = time;
-                    waiting.add(back.at(i));
-                }
-                asking = watching;
-            }
-            if(asking) { knock(); }
-        }
+    private static def ticks() : _int64 {
+        return nano_time().value as _int64;
     }
 
-    /**
-     * The next connection that has something to say; null when the server
-     * stops. The system is asked about ALL the waiting connections at once
-     * (`watched`), by one worker at a time (`door`; the others wait behind it
-     * for their turn). Every connection that spoke is noted (`spoken`), and
-     * the workers take them one each - one look serves many. On the way new
-     * connections are accepted (they wait like the rest until they speak) and
-     * the ones silent for longer than `idle_wait` are closed.
-     */
-    private def next_guests(mine: list<http_guest>) {
-        if(take_spoken(mine)) { return; }
-        lock(door) {
-            while(running) {
-                if(take_spoken(mine)) { return; }
-
-                asked := new list<http_guest>();
-                lock(guests) {
-                    asked.add_all(waiting);
-                    watching = true;
-                }
-                watched.clear();
-                watched.add(listener!!.system_handle());
-                watched.add(knock_in!!.system_handle());
-                for(i : _int64 = 0; i < asked.size(); i++) { watched.add(asked.at(i).socket.system_handle()); }
-                ready : _int64 = watched.wait(200);
-                lock(guests) { watching = false; }
-                if(!running) { return; }
-                if(ready > 0) {
-                    if(watched.is_ready(1)) {
-                        try { knock_in!!.read(256); } catch(gone: throwable) { }
-                    }
-                    if(watched.is_ready(0)) {
-                        // everyone who is connecting, not one a turn (a burst of them would wait for many turns)
-                        welcome();
-                        for(more : _int64 = 0; more < 512 && running && at_door.one(listener!!.system_handle(), 0); more++) { welcome(); }
-                    }
-                    for(i : _int64 = 0; i < asked.size(); i++) { asked.at(i).spoke = watched.is_ready(i + 2); }
-                }
-                // the waiting ones, gone through once: the ones that spoke are for the workers, the ones nobody has
-                // heard of for too long (and, after a refusal of the system, the closed ones) are closed
-                time : decimal = now();
-                closing := new list<http_guest>();
-                lock(guests) {
-                    still := new list<http_guest>();
-                    for(i : _int64 = 0; i < waiting.size(); i++) {
-                        one := waiting.at(i);
-                        if(one.spoke) {
-                            one.spoke = false;
-                            spoken.add(one);
-                        } else if(!one.socket.is_open() || time - one.quiet_since > idle_wait) {
-                            closing.add(one);
-                        } else {
-                            still.add(one);
-                        }
-                    }
-                    waiting = still;
-                }
-                for(i : _int64 = 0; i < closing.size(); i++) { drop(closing.at(i)); }
-            }
-        }
-    }
-
-    /**
-     * This worker's share of the connections noted as having something to
-     * say, into `mine`; false when there is none. The share: what is there
-     * divided among the workers, and at least SHARE of them (all, when
-     * fewer spoke) - a request is answered in a few millionths of a second,
-     * and waking another worker for it costs more than answering it. (A
-     * request that takes long gives the rest of the share away: accept_loop.)
-     */
-    private def take_spoken(mine: list<http_guest>) : bool {
+    /** a worker more: its number, or -1 when there are as many as most_workers allows */
+    private def start_worker() : _int64 {
+        slot : _int64 = 0 - 1;
         lock(guests) {
-            there : _int64 = spoken.size() - spoken_from;
-            if(there <= 0) { return false; }
-            share : _int64 = (there + workers - 1) / workers;
-            if(share < SHARE) { share = there < SHARE ? there : SHARE; }
-            for(i : _int64 = 0; i < share; i++) { mine.add(spoken.at(spoken_from + i)); }
-            spoken_from = spoken_from + share;
-            if(spoken_from >= spoken.size()) {
-                spoken.clear();
-                spoken_from = 0;
+            if(slots_made < sizeof(loads)) { slot = slots_made; slots_made++; }
+        }
+        if(slot < 0) { return slot; }
+        // the wake-up connection: a connection of the server with itself (not through the program's network, which a test replaces)
+        knocked := new tcp_server(0, true);
+        wake_out[slot] = socket_hal.connect("127.0.0.1", knocked.port());
+        wake_in[slot] = knocked.accept();
+        knocked.close();
+        inboxes[slot] = new list<http_guest>();
+        worker := new thread("http server " + (slot + 1), 1, http_server_worker.work);
+        lock(guests) { threads.add(worker); }
+        worker.start(new object[] { self, new http_slot(slot) });
+        return slot;
+    }
+
+    /**
+     * One of the server's threads. EACH WORKER OWNS ITS CONNECTIONS: it asks the system about them (and the listener
+     * and its wake-up connection) itself, answers the ones that spoke, and they stay with it - nothing is handed
+     * between threads and no thread wakes another in the ordinary case; the same on every system (poll on Linux and
+     * macOS, WSAPoll on Windows). New connections go to the worker that owns the fewest (take_new).
+     *
+     * ONE THING TAKES A CONNECTION AWAY: a worker whose handler is stuck - a database that answers late, a file, another
+     * server, a long computation - cannot look at its other connections. watch() sees that, and rescue() hands them to
+     * workers that can, starting one when too few are free.
+     */
+    def accept_loop(me: _int64) {
+        mine := new list<http_guest>();
+        ready := new socket_readiness();
+        while(running) {
+            // what was handed to this worker, and what it works with (rescue reads the list)
+            if(handed[me] != 0) {
+                lock(guests) {
+                    given := inboxes[me] as list<http_guest>;
+                    for(i : _int64 = 0; i < given.size(); i++) { mine.add(given.at(i)); }
+                    given.clear();
+                    handed[me] = 0;
+                }
             }
-            return true;
+            published[me] = mine;
+            ready.clear();
+            // (a copy on Windows has no port of its own: its connections arrive through its inbox)
+            first : _int64 = 1;
+            if(listener != null) { ready.add(listener!!.system_handle()); first = 2; }
+            ready.add((wake_in[me] as tcp_socket).system_handle());
+            count : _int64 = mine.size();
+            for(i : _int64 = 0; i < count; i++) { ready.add(mine.at(i).socket.system_handle()); }
+            said : _int64 = 0;
+            try {
+                said = ready.wait(200);
+            } catch(gone: throwable) {
+                if(!running) { return; }
+            }
+            if(!running) { return; }
+            if(said > 0 && ready.is_ready(first - 1)) {
+                try { (wake_in[me] as tcp_socket).read(256); } catch(gone: throwable) { }
+            }
+            if(said > 0 && first == 2 && ready.is_ready(0)) { take_new(me, mine); }
+            time : decimal = now();
+            still := new list<http_guest>();
+            for(i : _int64 = 0; i < count; i++) {
+                guest := mine.at(i);
+                if(guest.owner.read() != me) { continue; }                  // handed to another worker
+                if(said > 0 && ready.is_ready(i + first)) {
+                    if(!guest.owner.compare_and_set(me, http_guest.BUSY)) { continue; }
+                    kept : bool = false;
+                    try {
+                        kept = serve(guest, me);
+                    } catch(problem: throwable) {
+                        // (a connection that broke is its own business: the thread serves the next)
+                        kept = false;
+                    }
+                    busy_since[me] = 0;
+                    if(kept) { guest.quiet_since = now(); guest.owner.write(me); still.add(guest); }
+                    else { release(me, guest); }
+                } else if(!guest.socket.is_open() || time - guest.quiet_since > idle_wait) {
+                    if(guest.owner.compare_and_set(me, http_guest.BUSY)) { release(me, guest); }
+                } else {
+                    still.add(guest);
+                }
+            }
+            for(i : _int64 = count; i < mine.size(); i++) { still.add(mine.at(i)); }
+            mine = still;
+        }
+    }
+
+    /** the requests a connection has sent, answered; false when it is to be closed */
+    private def serve(guest: http_guest, me: _int64) : bool {
+        while(running) {
+            busy_since[me] = ticks();
+            if(!answer_one(guest)) { return false; }
+            if(!guest.line.has_waiting()) { return true; }
         }
         return false;
     }
 
-    /** someone is connecting: the connection joins the waiting ones - or is told the server is full */
-    private def welcome() {
-        came : tcp_socket? = null;
-        try {
-            came = listener!!.accept();
-        } catch(closed: socket_exception) {
-            return;
-        }
-        full : bool = false;
-        guest := new http_guest(came!!);
-        guest.quiet_since = now();
-        lock(guests) {
-            full = guests.size() >= most_connections;
-            if(!full) {
-                guests.add(came!!);
-                waiting.add(guest);
+    /** a connection of worker `me` is done with */
+    private def release(me: _int64, guest: http_guest) {
+        drop(guest);
+        lock(guests) { loads[me] = loads[me] - 1; }
+    }
+
+    /**
+     * Someone is connecting: worker `me` takes the new connections while it
+     * owns no more than one more than the worker that owns the fewest - so
+     * they spread over the workers. (Every worker hears the listener; the
+     * door lets one at a time look, and at_door says whether accept() would wait.)
+     */
+    private def take_new(me: _int64, mine: list<http_guest>) {
+        lock(door) {
+            for(taken : _int64 = 0; taken < 64 && running; taken++) {
+                fair : bool = true;
+                lock(guests) {
+                    least : _int64 = loads[0];
+                    for(w : _int64 = 1; w < slots_made; w++) { if(loads[w] < least) { least = loads[w]; } }
+                    fair = loads[me] <= least + 1;
+                }
+                if(!fair) { return; }
+                if(!at_door.one(listener!!.system_handle(), 0)) { return; }
+                came : tcp_socket? = null;
+                try {
+                    came = listener!!.accept();
+                } catch(closed: socket_exception) {
+                    return;
+                }
+                full : bool = false;
+                lock(guests) {
+                    full = guests.size() >= most_connections;
+                    if(!full) {
+                        guests.add(came!!);
+                        loads[me] = loads[me] + 1;
+                    }
+                }
+                if(full) {
+                    try {
+                        busy_text : string = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                        came!!.write(busy_text.data!!, sizeof(busy_text.data));
+                    } catch(gone: throwable) { }
+                    came!!.close();
+                } else {
+                    guest := new http_guest(came!!);
+                    guest.quiet_since = now();
+                    guest.owner.write(me);
+                    mine.add(guest);
+                }
             }
         }
-        if(full) {
-            try {
-                busy_text : string = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-                came!!.write(busy_text.data!!, sizeof(busy_text.data));
-            } catch(gone: throwable) { }
-            came!!.close();
+    }
+
+    /**
+     * THE WATCH over the workers (a thread of its own, looking every millisecond): a worker whose request has taken
+     * longer than `slow_after` is stuck, and its other connections are rescued.
+     */
+    def watch() {
+        // the request each worker was answering at the last look: a worker is stuck when it is the SAME one at the
+        // next look as well. (A pause of the whole program - the collector's - holds this thread too, and on waking
+        // every worker seems to have been busy for long: those requests are over by the next look.)
+        seen := new _int64[sizeof(busy_since)];
+        while(running) {
+            thread.sleep(1);
+            if(!running) { return; }
+            limit : _int64 = ticks() - slow_after * 1000000;
+            made : _int64 = 0;
+            lock(guests) { made = slots_made; }
+            for(s : _int64 = 0; s < made; s++) {
+                since : _int64 = busy_since[s];
+                if(since != 0 && since < limit && seen[s] == since) { rescue(s, since, limit); }
+                seen[s] = since;
+            }
         }
+    }
+
+    /**
+     * Worker `stuck` cannot look at its connections: the ones that wait for a request are handed to a worker that can -
+     * the one with the fewest connections of those that are not stuck themselves. When fewer than `workers` are not
+     * stuck, one is started for them (up to most_workers), so there are always about as many able to answer as there are
+     * processors, however many handlers wait.
+     */
+    private def rescue(stuck: _int64, since: _int64, limit: _int64) {
+        list_of_stuck := published[stuck] as list<http_guest>?;
+        if(list_of_stuck == null || busy_since[stuck] != since) { return; }       // (done with that request by now)
+        target : _int64 = 0 - 1;
+        able : _int64 = 0;
+        lock(guests) {
+            fewest : _int64 = 0;
+            for(s : _int64 = 0; s < slots_made; s++) {
+                began : _int64 = busy_since[s];
+                if(began != 0 && began < limit) { continue; }               // stuck as well
+                able++;
+                if(target < 0 || loads[s] < fewest) { target = s; fewest = loads[s]; }
+            }
+        }
+        if(able < workers && (able * 2 < workers || ticks() - since > STUCK_NANOS)) {
+            started : _int64 = start_worker();
+            if(started >= 0) { target = started; }
+        }
+        // (the worker that was stuck may be done by now, and so be the one with the fewest itself: nothing to move.
+        // Moving a list into itself would never end.)
+        if(target < 0 || target == stuck) { return; }
+        moved : _int64 = 0;
+        given := inboxes[target] as list<http_guest>;
+        n : _int64 = list_of_stuck!!.size();
+        for(i : _int64 = 0; i < n; i++) {
+            one := list_of_stuck!!.at(i);
+            // only a connection that waits (not the one being answered, not one already handed on)
+            if(one.owner.compare_and_set(stuck, target)) {
+                lock(guests) {
+                    given.add(one);
+                    handed[target] = 1;
+                    loads[stuck] = loads[stuck] - 1;
+                    loads[target] = loads[target] + 1;
+                }
+                moved++;
+            }
+        }
+        // And the connections that were handed to the stuck worker and that it has not taken yet: they are in its inbox,
+        // not in its list. (A worker that was given connections and began a slow request before it looked at them.)
+        lock(guests) {
+            waiting := inboxes[stuck] as list<http_guest>;
+            for(i : _int64 = 0; i < waiting.size(); i++) {
+                one := waiting.at(i);
+                if(one.owner.compare_and_set(stuck, target)) {
+                    given.add(one);
+                    handed[target] = 1;
+                    loads[stuck] = loads[stuck] - 1;
+                    loads[target] = loads[target] + 1;
+                    moved++;
+                }
+            }
+            waiting.clear();
+            handed[stuck] = 0;
+        }
+        if(moved > 0) { wake(target); }
     }
 
     /** a connection is done with: closed, and no longer one of the server's */
     private def drop(guest: http_guest) {
         lock(guests) { guests.remove(guest.socket); }
         guest.socket.close();
-    }
-
-    /**
-     * Answer the request a connection has sent, and the ones right behind
-     * it. True when the connection stays open: it goes back to the waiting
-     * ones (accept_loop); false when it was closed.
-     */
-    private def attend(guest: http_guest, alone: socket_readiness) : bool {
-        while(running) {
-            if(!answer_one(guest)) {
-                drop(guest);
-                return false;
-            }
-            if(guest.line.has_waiting()) { continue; }
-            // A WORKER FOR EVERY CONNECTION (no more of them open than there are workers): the worker
-            // stays at its connection for the next request - nobody is woken, nothing is handed on.
-            // With more connections than workers a worker that stays is missing elsewhere: back it goes.
-            few : bool = false;
-            lock(guests) { few = guests.size() <= workers && spoken_from >= spoken.size(); }
-            if(!few) { return true; }
-            handle : _int64 = guest.socket.system_handle();
-            came : bool = false;
-            for(look : _int64 = 0; look < LOOKS_FIRST && !came; look++) { came = alone.one(handle, 0); }
-            if(!came && !alone.one(handle, STAYS_BRIEFLY)) { return true; }
-        }
-        drop(guest);
-        return false;
     }
 
     /**
@@ -797,8 +957,10 @@ class http_server {
         exchange := new http_exchange(method, target, query, headers, body, guest.host());
 
         // ---- a websocket takes the connection over
-        wanted : http_route? = socket_route(exchange);
-        if(wanted != null && io_strings.contains(io_strings.to_lower(headers.find_or("Upgrade", "")), "websocket")) {
+        // (only a request that asks for an upgrade looks for a websocket's route)
+        wanted : http_route? = null;
+        if(headers.has("Upgrade") && io_strings.contains(io_strings.to_lower(headers.find_or("Upgrade", "")), "websocket")) { wanted = socket_route(exchange); }
+        if(wanted != null) {
             key : string? = headers.find("Sec-WebSocket-Key");
             if(key == null) { reply(line, 400, new http_headers(), error_body("a websocket request without its key"), false, false); return false; }
             agreed : string = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
@@ -936,21 +1098,37 @@ class http_server {
         if(status != 204 && status != 304) { out.append("Content-Length: ").append_int(sizeof(body)).append("\r\n"); }
         if(stays) { out.append("Connection: keep-alive\r\n"); } else { out.append("Connection: close\r\n"); }
         out.append("\r\n");
-        whole := new byte_buffer();
-        whole.put_bytes(out.to_array());
-        if(!head_only && sizeof(body) > 0 && status != 204 && status != 304) { whole.put_bytes(body); }
+        sends_body : bool = !head_only && sizeof(body) > 0 && status != 204 && status != 304;
         // REQUESTS THAT CAME TOGETHER ARE ANSWERED TOGETHER: with the next request already read, this
-        // answer waits for the one to it (and leaves at the latest when the connection is read again)
-        line.write_later(whole.to_array()!!);
-        if(!stays || !line.has_waiting()) { line.flush(); }
+        // answer waits for the one to it (and leaves at the latest when the connection is read again).
+        // Otherwise the head and the body leave as ONE write, the body copied once.
+        line.write_answer(out.to_array()!!, sends_body ? body : new _int8[0], !stays || !line.has_waiting());
     }
 }
 
-/** what a thread of the server runs */
+/** the number of a worker: what its thread is started with */
+class http_slot {
+    number : _int64;
+    http_slot(number: _int64) { self->number = number; }
+}
+
+/** what the threads of the server run */
 class http_server_worker {
     static def work(args: object[]) : int {
         server := args[0] as http_server;
-        server.accept_loop();
+        server.accept_loop((args[1] as http_slot).number);
+        return 0;
+    }
+
+    static def watch(args: object[]) : int {
+        server := args[0] as http_server;
+        server.watch();
+        return 0;
+    }
+
+    static def lead(args: object[]) : int {
+        cluster := args[0] as http_cluster;
+        cluster.run();
         return 0;
     }
 }

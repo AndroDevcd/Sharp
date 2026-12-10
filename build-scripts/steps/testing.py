@@ -99,6 +99,34 @@ def _script(script, *arguments, show, env=None):
     return test
 
 
+def _kernel_rule():
+    """
+    THE KERNEL RULE: the standard library talks to the VM in one place, stdlib/platform/kernel. No `asm` block and no
+    `int 0x..` anywhere else, and every interrupt the kernel names is one of the VM's (runtime/interrupts/vm_interrupt_flag.h).
+    Returns the problems, one line each.
+    """
+    problems = []
+    flags = set()
+    header = places.REPO / "runtime" / "interrupts" / "vm_interrupt_flag.h"
+    if header.exists():
+        flags = {int(n, 16) for n in re.findall(r"=\s*(0x[0-9a-fA-F]+)", read(header))}
+    for path in sorted(places.STDLIB.rglob("*.sharp")):
+        inside = "/platform/kernel/" in path.as_posix()
+        text = re.sub(r"/\*.*?\*/", " ", read(path), flags=re.S)
+        text = re.sub(r"//[^\n]*", " ", text)
+        name = path.relative_to(places.STDLIB).as_posix()
+        if not inside:
+            if re.search(r"\basm\s*\{", text):
+                problems.append("%s: an `asm` block outside platform/kernel" % name)
+            elif re.search(r"\bint\s+0x[0-9a-fA-F]+", text):
+                problems.append("%s: `int 0x..` outside platform/kernel" % name)
+        elif flags:
+            for number in re.findall(r"\bint\s+(0x[0-9a-fA-F]+)", text):
+                if int(number, 16) not in flags:
+                    problems.append("%s: `int %s` is no interrupt of the VM (vm_interrupt_flag.h)" % (name, number))
+    return problems
+
+
 def _library_compiles():
     log = W / "out" / "boot" / "lib.txt"
     library = compiler.source_files(places.STDLIB, tests_too=True)
@@ -107,6 +135,10 @@ def _library_compiles():
     errors, reached_end = errors_in(said), has_line(said, "analysis complete")
     report = ["library: %d error(s), reached the end: %s   (whole output: %s)" % (errors, "yes" if reached_end else "no", log)]
     passed = errors == 0 and reached_end
+    kernel_problems = _kernel_rule()
+    if kernel_problems:
+        report += ["the kernel rule (asm only in stdlib/platform/kernel):"] + ["    " + line for line in kernel_problems[:20]]
+        passed = False
     # the compiler's own self-check: no expression of the library may be left without a type and without a message
     if not has_line(said, "unknown: 0 "):
         report.append("library: expressions without a type and without a message (the 'unknown:' line must say 0)")

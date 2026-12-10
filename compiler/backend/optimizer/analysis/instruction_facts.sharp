@@ -246,9 +246,11 @@ def jumps_somewhere(made: ir_instruction) : _int64 {
 /**
  * Can the optimizer change this function at all? Not when it has an `asm`
  * block: its instructions name slots and labels by hand (`[x]`, labels), and
- * the optimizer cannot see which.
+ * the optimizer cannot see which. And not when `@unoptimized` stands on it or
+ * around it: it was asked to be left as written.
  */
 def can_be_optimized(code: ir_function) : _int64 {
+    if(code.left_alone == 1) { return 0; }
     total : _int64 = code.instructions.size();
     for(i : _int64 = 0; i < total; i++) {
         if(code.instructions.at(i).kind == IR_ASM) { return 0; }

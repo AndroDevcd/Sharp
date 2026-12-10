@@ -70,6 +70,12 @@ import ( std.io, std.data, std.net )
  *   The status is 200; `@status(201)` in front of a function says another.
  *   `throw new http_error(status, message)` answers with that status.
  *
+ * MORE THAN ONE PROCESS: `@server(processes: 4)` - the same server, on the same port, in four
+ * processes; `processes: 0` is one for every processor, and `threads` says how many threads answer in
+ * each. What the class keeps in its fields is then each process's own. (Chosen while the program
+ * runs: `served.host().server().processes = 4;` before serve.) With a prefix too, name both:
+ * `@server(prefix: "/api/v1", processes: 4)`.
+ *
  * A PREFIX FOR EVERY ROUTE: `@server("/api/v1")` - the function above then
  * answers `/api/v1/users/{name}`. (A client written from the same interface
  * knows nothing of it: its base_url carries the prefix.)
@@ -133,8 +139,13 @@ import ( std.io, std.data, std.net )
  * In front of a class: its functions with @GET, @POST ... are the routes of a web server. In front
  * of an interface: `<interface>_server` is written (`name` says another name). `prefix` stands in
  * front of every route: `@server("/api/v1")`.
+ *
+ * `processes` and `threads`: how many processes serve the port (1: this program alone; 0: one for
+ * every processor) and how many threads answer in each (0: the processors, shared out between the
+ * processes). `@server(processes: 0, threads: 1)` is one thread on every processor, each in a
+ * process of its own (std.net#http_server says what changes with more than one process).
  */
-annotation server(prefix: string = "", name: string = "") on class
+annotation server(prefix: string = "", name: string = "", processes: _int64 = 1, threads: _int64 = 0) on class
 
 /**
  * In front of a route, or of the whole server: a function that is asked first, and the route's
@@ -212,6 +223,7 @@ class api_server {
 
     /** `text` as a number; 400 when it is none */
     static def number(text: string, name: string) : decimal {
+        if(io_strings.is_int(text)) { return io_strings.parse_int(text); }
         if(!io_strings.is_number(text)) { throw new http_error(400, "`" + name + "` is `" + text + "`, which is not a number"); }
         return io_strings.parse_number(text);
     }

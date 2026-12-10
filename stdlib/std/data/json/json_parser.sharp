@@ -1,8 +1,6 @@
 mod std.data;
 
-import ( std.io )
-
-/**
+import (std.io, platform.kernel)/**
  * Turns JSON text into a json_value.
  *
  *     doc := json_parser.parse("{\"ok\": true, \"items\": [1, 2, 3]}");
@@ -255,24 +253,10 @@ class json_parser {
      * reads it (and says what is wrong with it).
      */
     private def made_by_library(text: string) : json_value? {
-        document : string = text;
         sample : json_value = json_value.of_null();
-        which : _int64 = 42;
-        deepest : _int64 = max_depth;
-        answer : _int64 = 0;
-        given : object? = null;
-        asm {
-            pushl [sample]
-            pushl [document]
-            loadl ebx, [which]
-            loadl ecx, [deepest]
-            int 0x7a
-            smovr2 [answer], ebx
-            movl [given]
-            popObj
-        }
-        if(answer != 1 || given == null) { return null; }
-        return given as json_value;
+        read : native_answer = native_door.json_read_document(sample, text, max_depth);
+        if(read.answer != 1 || read.made == null) { return null; }
+        return read.made as json_value;
     }
 
     /** one more array or object is open */

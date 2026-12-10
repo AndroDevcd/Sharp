@@ -815,6 +815,37 @@ report: profile/index.html   (for other tools: callgrind.out, stacks.folded)
 Both run on `sdb`, the debugger, so they are slower than a plain run.
 [The sdb guide](debugger/doc/sdb.md) has all of it.
 
+Locks have a profile of their own. `-profile` (and `-profile all`) watches every `lock(x) { }` block of the
+program next to timing every function; `-profile locks` only watches the locks, and `-profile marked,locks`
+times only what `@profile` marks and watches the locks:
+
+```
+sharpc shop.sharp -o shop -profile locks
+```
+
+When the program ends it writes, for every place that has a `lock`, how often the block was entered, how
+often it had to wait first, and how long it waited and held the lock:
+
+```
+locks: 8 place(s) with a lock(), 130 block(s) entered, 59 had to wait first
+     entered   waited   wait total     wait max   held total     held max   where
+         120       59    450.71 ms     29.72 ms    249.77 ms      2.15 ms   shop#cart.add, line 30
+```
+
+A program that is stuck says so: the moment a thread starts waiting for a lock that would never come - two
+threads that take two locks in opposite order, for instance - the program writes who waits where, and who
+took the lock it waits for:
+
+```
+deadlock: 2 fiber(s) wait for each other
+  fiber 2 "Thread@4" waits at shop#cart.pay, line 23 for a lock that fiber 1 took at shop#cart.add, line 13
+  fiber 1 "Thread@3" waits at shop#cart.add, line 15 for a lock that fiber 2 took at shop#cart.pay, line 21
+```
+
+Closing a program that hangs (Ctrl+C) is the dump: it writes the table and lists every thread still waiting
+for a lock, for how long, and who holds the lock. Without `-profile` none of this is in the program and
+a `lock` costs what it always did.
+
 ## 10. Your first window
 
 ```javascript

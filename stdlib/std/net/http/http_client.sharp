@@ -350,6 +350,26 @@ class http_line {
         if(unsent!!.size() >= 65536) { flush(); }
     }
 
+    /**
+     * An answer: its head and its body. With nothing kept from before and
+     * `now`, the two leave as one write, each copied once into a buffer of
+     * the exact size; else they are kept like write_later().
+     */
+    def write_answer(head: _int8[], body: _int8[], now: bool) {
+        if(now && (unsent == null || unsent!!.size() == 0)) {
+            a : _int64 = sizeof(head);
+            b : _int64 = sizeof(body);
+            whole := new _int8[a + b];
+            memcopy(head, whole, 0, 0, a);
+            if(b > 0) { memcopy(body, whole, a, 0, b); }
+            wire.write(whole, a + b);
+            return;
+        }
+        write_later(head);
+        if(sizeof(body) > 0) { write_later(body); }
+        if(now) { flush(); }
+    }
+
     /** send what write_later() kept */
     def flush() {
         if(unsent == null || unsent!!.size() == 0) { return; }
@@ -369,6 +389,20 @@ class http_line {
 
     /** the next line, without its end; null when the server closed before any of it came */
     def read_line() : string? {
+        // the whole line already read (the usual case): found, and made in one piece
+        if(at < sizeof(held)) {
+            data : _int8[] = held;
+            n : _int64 = sizeof(data);
+            end : _int64 = at;
+            while(end < n && data[end] != '\n') { end++; }
+            if(end < n && end - at <= 65536) {
+                stop : _int64 = end;
+                if(stop > at && data[stop - 1] == '\r') { stop--; }
+                made : string = new string(data, at, stop);
+                at = end + 1;
+                return made;
+            }
+        }
         text := new char_buffer();
         any : bool = false;
         while(true) {

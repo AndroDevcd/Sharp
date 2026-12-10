@@ -1,0 +1,116 @@
+mod std.time;
+
+import ( std.io )
+
+/** run the block, its time counted under `name` in a program built with -profile (see `timings`) */
+@profile(skip: true)
+inline def timed(name: string, block: ()()) {
+    id : _int64 = 0;
+    asm {
+        pushl [name]
+        movi ebx, 0
+        int 0x7d
+        smovr2 [id], ebx
+    }
+    block();
+    asm {
+        loadl ebx, [id]
+        int 0x7c
+    }
+}
+
+/** as timed(name, block), for a block that gives something: `line := timed<string>("read a line") { reader.read_line() };` */
+@profile(skip: true)
+inline def timed<t>(name: string, block: ()(t)) : t {
+    id : _int64 = 0;
+    asm {
+        pushl [name]
+        movi ebx, 0
+        int 0x7d
+        smovr2 [id], ebx
+    }
+    made : t = block();
+    asm {
+        loadl ebx, [id]
+        int 0x7c
+    }
+    return made;
+}
+
+mutate timings {
+    /** the table of everything timed so far ("" in a program built without -profile) */
+    static def text() : string {
+        measure_cost();
+        made : string = "";
+        asm {
+            movi ebx, 2
+            int 0x7d
+            movl [made]
+            popObj
+        }
+        return made;
+    }
+
+    /** forget everything timed so far; what is running now is not counted */
+    static def reset() {
+        asm {
+            movi ebx, 3
+            int 0x7d
+        }
+    }
+
+    /**
+     * Whether the table is written when the program ends (it is, unless the
+     * program took the table itself with print() or text()).
+     */
+    static def at_exit(shown: bool) {
+        asm {
+            loadl ecx, [shown]
+            movi ebx, 4
+            int 0x7d
+        }
+    }
+
+    private static def kept(name: string, which: _int64) : _int64 {
+        answer : _int64 = 0;
+        asm {
+            pushl [name]
+            loadl ecx, [which]
+            movi ebx, 5
+            int 0x7d
+            smovr2 [answer], ebx
+        }
+        return answer;
+    }
+}
+
+mutate timings {
+    /**
+     * What timing a call costs: an empty timed stretch, some hundred thousand
+     * times, the way a timed function does it. The VM takes that much out of
+     * the table (runtime/interrupts/timings.cpp).
+     */
+    private static def measure_cost() {
+        for(round : _int64 = 0; round < 2; round++) {       // (the first round: until the loop is compiled)
+            id : _int64 = 0 - 1;
+            asm {
+                movi ebx, 10
+                int 0x7d
+                smovr2 [id], ebx
+            }
+            if(id < 0) { return; }
+            for(i : _int64 = 0; i < 200000; i++) {
+                asm {
+                    loadl ebx, [id]
+                    int 0x7b
+                    loadl ebx, [id]
+                    int 0x7c
+                }
+            }
+            asm {
+                movi ebx, 11
+                int 0x7d
+            }
+        }
+    }
+}

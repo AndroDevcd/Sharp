@@ -284,16 +284,17 @@ emit_result ArmGenerator::emit_slot_forms() {
         //      of slots b and c hold the same characters. The runtime does both (the header and the characters are
         //      read there, null and non-strings handled once).
         case Opcode::STRHASH:
-            m.p_load(PA, FP, slot_object(dual2));
+            // (prepare_runtime_call first: it uses PA to write the instruction's address into the fiber)
             prepare_runtime_call();
+            m.p_load(PA, FP, slot_object(dual2));
             call_checked(reinterpret_cast<void*>(jit_rt_text_hash), { Arg::pointer(PA) });
             m.result_to_value(V0);
             store_register(dual1, V0);
             return emitted;
         case Opcode::STREQ:
+            prepare_runtime_call();
             m.p_load(PA, FP, slot_object(triple2));
             m.p_load(PB, FP, slot_object(triple3));
-            prepare_runtime_call();
             call_checked(reinterpret_cast<void*>(jit_rt_text_same), { Arg::pointer(PA), Arg::pointer(PB) });
             m.result_to_value(V0);
             store_register(triple1, V0);

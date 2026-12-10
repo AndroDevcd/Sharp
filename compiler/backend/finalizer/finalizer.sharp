@@ -88,7 +88,8 @@ class generation_request {
     c_library_places : list<string>?;   // settings.json "c_libraries": triples of library, system, place (null: none)
     project_folder : string = "";       // the folder of the project being built ("": not a project)
     sni_only_when_native : _int64 = 0;  // 1 (a project's automatic folder): write nothing for a program without native functions
-    profile : _int64 = 0;               // -profile: 2 everything is timed, 1 (-profile marked) what `@profile` marks (layout/profiled.sharp)
+    profile : _int64 = 0;               // -profile: 2 everything is timed, 1 (-profile marked) what `@profile` marks, 0 no function is timed (layout/profiled.sharp)
+    profile_locks : _int64 = 0;         // -profile (all, locks): 1 the locks are watched
 
     generation_request() {
         file_order = new list<string>();
@@ -162,10 +163,13 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
     warn_annotated_functions_left_out(analysed, result.warnings);
     warn_profiled_plain_fields(analysed, result.warnings);
     decide_profiled(layout, request.profile);
+    decide_unoptimized(layout, result.warnings);
     if(layout.entry == null) {
         result.plain_errors.add("error[E0970]: internal error: the function the VM starts at was not laid out\n");
         return result;
     }
+    // -profile (all, locks): the VM that loads the file watches the program's locks (runtime/memory/lock_watch.h)
+    if(request.profile_locks == 1) { layout.entry!!.vm_flags = layout.entry!!.vm_flags | VM_WATCHES_LOCKS; }
     // the names the file will carry, when -obf or an `obfuscate` block asks for new ones (obfuscation/)
     started = clock_ms();
     renamed := rename_for_obfuscation(layout, request.rename_names);

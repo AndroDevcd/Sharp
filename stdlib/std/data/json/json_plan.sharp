@@ -1,5 +1,7 @@
 mod std.data;
 
+import ( platform.kernel )
+
 /**
  * WHAT THE VM NEEDS TO WRITE AN OBJECT OF A CLASS AS JSON BY ITSELF
  *
@@ -12,6 +14,9 @@ mod std.data;
  */
 @keep
 class json_plan {
+    /** the one lock the generated code holds while it makes the plans of a class (and the classes in it): one for all, so classes that hold each other cannot wait for each other */
+    static plans_guard : object = new _object_();
+
     /* for every field, in order, what goes in front of its value: `{"id":`, `,"name":` */
     @keep private names : string[];
     /* for every field, what it is ("n", "b", "s", "e", "o", "xn", "xb"; "l" in front: a list of them) */
@@ -34,24 +39,24 @@ class json_plan {
     }
 
     /**
+     * A std#list of objects of the class this is the plan of, as a JSON array, written by the VM in
+     * one call; null when the VM did not write it (the caller then writes it itself).
+     */
+    def write_list(value: object) : string? {
+        if(!native_library.is_used()) { return null; }
+        given : object? = native_door.json_write_list(value, self);
+        if(given == null) { return null; }
+        return given as string;
+    }
+
+    /**
      * `value` as JSON text, written by the VM; null when the VM did not write it
      * (no native library, or something in the object it does not write): the
      * caller then writes it itself.
      */
     def write(value: object) : string? {
         if(!native_library.is_used()) { return null; }
-        written : object = value;
-        plan : json_plan = self;
-        which : _int64 = 43;
-        given : object? = null;
-        asm {
-            pushl [written]
-            pushl [plan]
-            loadl ebx, [which]
-            int 0x7a
-            movl [given]
-            popObj
-        }
+        given : object? = native_door.json_write_object(value, self);
         if(given == null) { return null; }
         return given as string;
     }

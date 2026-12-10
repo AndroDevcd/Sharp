@@ -17,6 +17,7 @@
 #include "memory/function_value.h"
 #include "console_helper.h"
 #include "interrupts/timings.h"
+#include "memory/lock_watch.h"
 #include "../debugger/hooks.h"        // what the debugger build (sdb) adds; empty in the plain VM
 
 int initialize_virtual_machine()
@@ -108,6 +109,7 @@ void shutdown() {
 
     if(destroySystem) {
         timings_at_exit();      // (sharpc -timed: where the time went)
+        lock_watch_at_exit();   // (sharpc -profile: who waited for a lock, who still does)
         destroy();
         vm.state = VM_TERMINATED;
     }

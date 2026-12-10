@@ -24,6 +24,9 @@ import (
  *      @profile("reading")                 it is timed in a program built with -profile
  *      def read_request() : string         (finalizer/layout/profiled.sharp)
  *
+ *      @unoptimized                        -O leaves it exactly as written
+ *      def srt_init()                      (finalizer/layout/unoptimized.sharp)
+ *
  * They are ordinary annotations, declared in the standard library (module
  * `std`: stdlib/std/annotations.sharp) and readable at run time like any
  * other. The compiler knows them by module and name, the way it knows the
@@ -41,6 +44,7 @@ const MARK_DEPRECATED : _int64 = 1;
 const MARK_KEEP       : _int64 = 2;
 const MARK_SUPPRESS   : _int64 = 4;
 const MARK_PROFILE    : _int64 = 8;
+const MARK_UNOPTIMIZED : _int64 = 16;
 
 /** the mark of a library annotation by its name; 0 for any other name */
 def mark_named(name: string) : _int64 {
@@ -48,6 +52,7 @@ def mark_named(name: string) : _int64 {
     if(name == "keep") { return MARK_KEEP; }
     if(name == "suppress") { return MARK_SUPPRESS; }
     if(name == "profile") { return MARK_PROFILE; }
+    if(name == "unoptimized") { return MARK_UNOPTIMIZED; }
     return 0;
 }
 

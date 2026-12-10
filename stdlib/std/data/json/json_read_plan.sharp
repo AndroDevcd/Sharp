@@ -1,5 +1,7 @@
 mod std.data;
 
+import ( platform.kernel )
+
 /**
  * WHAT THE VM NEEDS TO READ AN OBJECT OF A CLASS FROM JSON BY ITSELF
  *
@@ -67,19 +69,7 @@ class json_read_plan {
         held := new object[4 + 2 * deepest];
         held[1] = self;
         while(true) {
-            source : string = text;
-            state : decimal[] = at;
-            objects : object[] = held;
-            which : _int64 = 44;
-            needed : _int64 = -1;
-            asm {
-                pushl [source]
-                pushl [state]
-                pushl [objects]
-                loadl ebx, [which]
-                int 0x7a
-                smovr2 [needed], ebx
-            }
+            needed : _int64 = native_door.json_read_step(text, at, held);
             if(needed == 0) { return held[3]; }
             if(needed < 0) { return null; }
 

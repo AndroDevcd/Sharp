@@ -1,0 +1,20 @@
+
+
+mod std.io;
+
+mutate thread {
+    /** the thread does nothing for this many microseconds: the `sleep` instruction */
+    private static def sleep_for(micros: _int64) {
+        // (a plain number of its own for the instruction: see the kinds of number an `asm` block reads)
+        amount : _int64 = micros;
+        asm {
+            loadl ebx, [amount]
+            sleep ebx
+        }
+    }
+
+    /** the thread ends here, whatever is below it: the `hlt` instruction */
+    private static def halt() {
+        asm { hlt }
+    }
+}

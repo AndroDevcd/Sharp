@@ -1,0 +1,69 @@
+mod main;
+
+import ( std.io )
+
+// output:
+// 18
+// 30
+// 25
+// 6
+// 7
+// 50
+
+// says: warning[W1052]: `inline` has no effect on `told_twice`: it is `@unoptimized`
+
+/*
+ * `@unoptimized` (stdlib/std/annotations.sharp; finalizer/layout/unoptimized.sharp): the program means
+ * the same with it and without it, with -O and without. What it changes is what the optimizer does,
+ * and that is checked from outside (codegen.sh runs this file with -Oreport: the functions left as
+ * written are counted - `plain`, `told_twice`, the two lambdas of the class, the constructor and
+ * the three functions of `kept_whole`, the getter of `shown`).
+ */
+@unoptimized("a function the optimizer is asked to leave alone")
+def plain(a: _int64, b: _int64) : _int64 { return a * b + 2 * 3; }
+
+@unoptimized
+inline def told_twice(a: _int64) : _int64 { return a + a; }
+
+def optimized(a: _int64) : _int64 { return a + 1; }
+
+@unoptimized
+class kept_whole {
+    origin : _int64;
+
+    kept_whole(origin: _int64) { self->origin = origin; }
+
+    def sum_with(values: _int64[]) : _int64 {
+        total : _int64 = origin;
+        each : _int64 = 0;
+        for(i : _int64 = 0; i < sizeof(values); i++) { each = values[i]; total = total + each; }
+        return total;
+    }
+
+    def twice_by(scale: _int64) : _int64 {
+        make : (_int64)(_int64) = { n: _int64 -> (_int64) return n * scale; };
+        return make(origin) + make(origin);
+    }
+
+    def plus_one() : _int64 { return optimized(origin); }
+}
+
+class around_a_field {
+    hidden : _int64 = 5;
+
+    @unoptimized
+    shown : _int64 = 0;
+        get { return hidden + 2; }
+}
+
+def main(args: string[]) {
+    println("" + plain(3, 2 + 2));
+    println("" + (told_twice(10) + 10));
+    values := new _int64[3];
+    values[0] = 5; values[1] = 6; values[2] = 7;
+    held := new kept_whole(7);
+    println("" + (held.sum_with(values) + held.plus_one() - 7 - 1));
+    println("" + (held.twice_by(3) - 36));
+    println("" + new around_a_field().shown);
+    println("" + (held.plus_one() * 6 + 2));
+}

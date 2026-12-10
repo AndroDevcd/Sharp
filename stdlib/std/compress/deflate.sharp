@@ -1,8 +1,6 @@
 mod std.compress;
 
-import ( std.io )
-
-/**
+import (std.io, platform.kernel)/**
  * DEFLATE: the compression inside gzip, zip, png and https
  *
  *      small := deflate.compress(bytes);
@@ -52,24 +50,9 @@ class deflate {
      */
     static def natively(work: _int64, data: _int8[], number: _int64, found: object[]) : bool {
         if(!native_library.is_used()) { return false; }
-        bytes : _int8[] = data;
-        which : _int64 = work;
-        first : _int64 = number;
-        likely : _int64 = 0;
-        made : object? = null;
-        answer : _int64 = 0;
-        asm {
-            pushl [bytes]
-            loadl ebx, [which]
-            loadl ecx, [first]
-            loadl egx, [likely]
-            int 0x7a
-            smovr2 [answer], ebx
-            movl [made]
-            popObj
-        }
-        found[0] = made;
-        found[1] = new long(answer);
+        done : native_answer = native_door.deflate(work, data, number);
+        found[0] = done.made;
+        found[1] = new long(done.answer);
         return true;
     }
 

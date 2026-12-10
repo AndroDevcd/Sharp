@@ -1,0 +1,86 @@
+mod std.system;
+
+import ( std.io )
+
+mutate gc {
+    /** collect now, looking at everything */
+    static def collect() {
+        asm {
+            int 0x3
+        }
+    }
+
+    /** collect now, looking only at what was made since the last collection */
+    static def collect_young() {
+        asm {
+            int 0x66
+        }
+    }
+
+    private static def memory_hook(command: _int64, millis: _int64) : _int64 {
+        answer : _int64 = 0;
+        asm {
+            loadl ebx, [command]
+            loadl ecx, [millis]
+            int 0x68
+            smovr2 [answer], ebx
+        }
+        return answer;
+    }
+
+    /** bytes of memory the program's objects take now */
+    static def memory_in_use() : _int64 {
+        bytes : _int64 = 0;
+        asm {
+            int 0x1f
+            smovr2 [bytes], cmt
+        }
+        return bytes;
+    }
+
+    /** the most bytes they may take: a `new` past this is out of memory */
+    static def memory_limit() : _int64 {
+        bytes : _int64 = 0;
+        asm {
+            int 0x1e
+            smovr2 [bytes], cmt
+        }
+        return bytes;
+    }
+
+    private static def fact(which: _int64) : _int64 {
+        number : _int64 = 0;
+        asm {
+            loadl ebx, [which]
+            int 0x67
+            smovr2 [number], ebx
+        }
+        return number;
+    }
+}
+
+mutate gc {
+    /** the mode the collector is in: 1 manual, else normal (the VM, interrupt 0x9) */
+    private static def collector_state() : _int64 {
+        state : _int64 = 0;
+        asm {
+            int 0x9
+            smovr2 [state], cmt
+        }
+        return state;
+    }
+
+    /** the collector runs only when asked (the VM, interrupt 0x6) */
+    private static def collector_manual() {
+        asm {
+            int 0x6
+        }
+    }
+
+    /** the collector runs by itself again (the VM, interrupt 0x7) */
+    private static def collector_normal() {
+        asm {
+            int 0x7
+        }
+    }
+}

@@ -24,20 +24,8 @@ class native_library {
     private static asked : bool = false;
     private static found : bool = false;
 
-    /** does this VM have the native library? */
-    static def is_there() : bool {
-        if(!asked) {
-            answer : _int64 = 0;
-            asm {
-                loadl ebx, [answer]
-                int 0x7a
-                smovr2 [answer], ebx
-            }
-            found = answer == 1;
-            asked = true;
-        }
-        return found;
-    }
+// (is_there: platform/kernel/native/library.sharp)
+
 
     /** is the native library there and not switched off? */
     static def is_used() : bool {

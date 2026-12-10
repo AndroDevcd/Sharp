@@ -526,19 +526,40 @@ class json_generator base generator<json> {
         closing : string = "\"}\"";
         if(count == 0) { closing = "\"{}\""; }
 
-        native_members : string = "";
+        // (a class the VM does not write has no list written by it either: null says so)
+        native_members : string = `
+                static def sharp_json_list(sharp_json_items: std#list<$own>) : std#string? {
+                    return null;
+                }
+            `;
         native_try : string = "";
         if(by_vm) {
             native_members = `
                 private static sharp_json_planned : std.data#json_plan? = null;
+                private static sharp_json_building : std.data#json_plan? = null;
 
-                /** how the VM writes an object of this class (std.data#json_plan) */
+                /**
+                 * how the VM writes an object of this class (std.data#json_plan). The plan is handed to other threads
+                 * only when it is whole - the plans of the classes in it filled in - and is made under one lock for all
+                 * classes (the thread that holds it may come back to the class it is making: a class that holds itself).
+                 */
                 static def sharp_json_plan() : std.data#json_plan {
                     if(sharp_json_planned != null) { return sharp_json_planned!!; }
-                    sharp_json_made := new std.data#json_plan(${text_array(pieces)}, ${text_array(kinds)}, $closing);
-                    sharp_json_planned = sharp_json_made;
-                    ${generated_code.lines(inner_plans)}
-                    return sharp_json_made;
+                    lock(std.data#json_plan.plans_guard) {
+                        if(sharp_json_planned != null) { return sharp_json_planned!!; }
+                        if(sharp_json_building != null) { return sharp_json_building!!; }
+                        sharp_json_made := new std.data#json_plan(${text_array(pieces)}, ${text_array(kinds)}, $closing);
+                        sharp_json_building = sharp_json_made;
+                        ${generated_code.lines(inner_plans)}
+                        sharp_json_planned = sharp_json_made;
+                        sharp_json_building = null;
+                        return sharp_json_made;
+                    }
+                }
+
+                /** a list of objects of this class as a JSON array, written by the VM in one call; null when it cannot */
+                static def sharp_json_list(sharp_json_items: std#list<$own>) : std#string? {
+                    return sharp_json_plan().write_list(sharp_json_items);
                 }
             `;
             native_try = `
@@ -558,16 +579,23 @@ class json_generator base generator<json> {
             }
             read_members = `
                 private static sharp_json_read_planned : std.data#json_read_plan? = null;
+                private static sharp_json_read_building : std.data#json_read_plan? = null;
 
-                /** how the VM reads an object of this class (std.data#json_read_plan) */
+                /** how the VM reads an object of this class (std.data#json_read_plan); made and handed on like sharp_json_plan() */
                 static def sharp_json_read_plan() : std.data#json_read_plan {
                     if(sharp_json_read_planned != null) { return sharp_json_read_planned!!; }
-                    sharp_json_made := new std.data#json_read_plan(sharp_json_names, ${text_array(read_kinds)}, $has_rules,
-                        { sharp_json_field: _int64, sharp_json_into: object?, sharp_json_number: decimal -> (object?)
-                            return $own.sharp_json_work(sharp_json_field, sharp_json_into, sharp_json_number); });
-                    sharp_json_read_planned = sharp_json_made;
-                    ${generated_code.lines(read_plans)}
-                    return sharp_json_made;
+                    lock(std.data#json_plan.plans_guard) {
+                        if(sharp_json_read_planned != null) { return sharp_json_read_planned!!; }
+                        if(sharp_json_read_building != null) { return sharp_json_read_building!!; }
+                        sharp_json_made := new std.data#json_read_plan(sharp_json_names, ${text_array(read_kinds)}, $has_rules,
+                            { sharp_json_field: _int64, sharp_json_into: object?, sharp_json_number: decimal -> (object?)
+                                return $own.sharp_json_work(sharp_json_field, sharp_json_into, sharp_json_number); });
+                        sharp_json_read_building = sharp_json_made;
+                        ${generated_code.lines(read_plans)}
+                        sharp_json_read_planned = sharp_json_made;
+                        sharp_json_read_building = null;
+                        return sharp_json_made;
+                    }
                 }
 
                 /** what only the program can do while the VM reads an object of this class */

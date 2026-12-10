@@ -1,0 +1,23 @@
+mod std.io;
+
+import ( std.c, platform )
+
+mutate file_stream {
+    /** where the next "\n" is in block[from .. to - 1], or -1 (the VM looks: runtime interrupts/text_bytes.cpp) */
+    private def line_end(block: _int8[], from: _int64, to: _int64) : _int64 {
+        characters : _int8[] = block;
+        wanted : _int64 = '\n';
+        first : _int64 = from;
+        before : _int64 = to;
+        found : _int64 = 0;
+        asm {
+            pushl [characters]
+            loadl ebx, [wanted]
+            loadl ecx, [first]
+            loadl egx, [before]
+            int 0x71
+            smovr2 [found], ebx
+        }
+        return found;
+    }
+}

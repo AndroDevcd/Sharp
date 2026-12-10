@@ -55,6 +55,14 @@ class server_generator base generator<server> {
         // ---- the guards of every route
         for_all : list<written_function> = guards_written(target.function_of<guard>("check"), target.functions_of<guards>("checks"));
 
+        // ---- processes and threads (said only when the annotation does: 1 process, threads as the server picks)
+        processes : _int64 = settings!!.processes;
+        threads : _int64 = settings!!.threads;
+        if(processes < 0 || threads < 0) {
+            code.error(target, "@server(processes: " + processes + ", threads: " + threads + ") of `" + target.name + "`: neither can be below 0");
+            return;
+        }
+
         routes := new list<string>();
         foreach(function in target.functions) {
             if(function.is_static) { continue; }
@@ -77,6 +85,8 @@ class server_generator base generator<server> {
 
                     $class_name(does: ${target.full_name}) {
                         sharp_api_does = does;
+                        server().processes = $processes;
+                        server().workers = $threads;
                         routes(server());
                     }
 
@@ -117,6 +127,8 @@ class server_generator base generator<server> {
                 def host() : $HOST {
                     if(sharp_api_host == null) {
                         sharp_api_made := new $HOST();
+                        sharp_api_made.server().processes = $processes;
+                        sharp_api_made.server().workers = $threads;
                         routes(sharp_api_made.server());
                         sharp_api_host = sharp_api_made;
                     }
@@ -455,15 +467,23 @@ class server_generator base generator<server> {
         else if(item!!.is_number) { write = `sharp_api_out.number(sharp_api_item);`; }
         else if(item!!.is_bool) { write = `sharp_api_out.flag(sharp_api_item);`; }
         else { return ""; }
+        // a list of objects of a class with @json: the VM writes the whole array in one call when it can
+        native_list : string = "null";
+        if(api_generator.has_json(item!!)) { native_list = `${api_generator.whole_name(item!!)}.sharp_json_list(sharp_api_answer)`; }
         return `
-            sharp_api_out := new std.data#json_output();
-            sharp_api_out.begin_array();
-            foreach(sharp_api_item in sharp_api_answer) {
-                sharp_api_out.next_item();
-                $write
+            sharp_api_text : std#string? = $native_list;
+            if(sharp_api_text != null) {
+                $HOST.answer_json(it, sharp_api_text!!);
+            } else {
+                sharp_api_out := new std.data#json_output();
+                sharp_api_out.begin_array();
+                foreach(sharp_api_item in sharp_api_answer) {
+                    sharp_api_out.next_item();
+                    $write
+                }
+                sharp_api_out.end_array();
+                $HOST.answer_json(it, sharp_api_out.build());
             }
-            sharp_api_out.end_array();
-            $HOST.answer_json(it, sharp_api_out.build());
         `;
     }
 }

@@ -1,0 +1,14 @@
+mod platform;
+
+mutate build {
+    private static def os_name() : string {
+        name : _int8[];
+
+        asm {
+            int 0x54
+            popl [name]
+        };
+
+        return "$name";
+    }
+}

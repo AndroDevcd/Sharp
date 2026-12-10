@@ -1,8 +1,6 @@
 mod std.util;
 
-import ( std.io )
-
-/**
+import (std.io, platform.kernel)/**
  * @class hashing
  *
  * Well-known 32-bit hash and checksum functions over text and bytes. Only
@@ -113,18 +111,7 @@ class hashing {
     static def crc32(data: _int8[]?): _int64 {
         // the VM's native library does it eight bytes a step, when the VM has one (runtime/native_library)
         if(sizeof(data) >= 64 && native_library.is_used()) {
-            bytes : _int8[] = data!!;
-            which : _int64 = 10;
-            so_far : _int64 = 0;
-            answer : _int64 = 0;
-            asm {
-                pushl [bytes]
-                loadl ebx, [which]
-                loadl ecx, [so_far]
-                int 0x7a
-                smovr2 [answer], ebx
-            }
-            return answer & 0xFFFFFFFF;
+            return native_door.crc32(data!!, 0) & 0xFFFFFFFF;
         }
         if(crc_table == null) {
             made := new _int64[256];

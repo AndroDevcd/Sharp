@@ -289,6 +289,14 @@ if ! echo "$out" | grep -q "unknown optimization \`no-such-pass\`"; then
 else
     passed=$((passed+1))
 fi
+# `@unoptimized`: -Oreport counts the functions it leaves as written (own/unoptimized.sharp has eight)
+out=$(compile "$HERE/codegen/print.sharp" "$HERE/codegen/own/unoptimized.sharp" -o "$OUT/O_unoptimized_report" -O -Oreport)
+left=$(echo "$out" | sed -n 's/^left as they are *: \([0-9]*\) (`@unoptimized`).*/\1/p')
+if [ -z "$left" ] || [ "$left" -lt 8 ]; then
+    fail "-Oreport (@unoptimized)" "the report does not count the functions left as written (expected at least 8):" "$(echo "$out" | grep "left as they are" | head -3)"
+else
+    passed=$((passed+1))
+fi
 out=$(compile "$HERE/codegen/print.sharp" "$file" -o "$OUT/O_zero" -O -O0 -timings)
 if ! echo "$out" | grep -q "optimizer 0 ms"; then
     fail "-O -O0" "-O0 did not turn the optimizer off:" "$(echo "$out" | grep "^time: layout")"

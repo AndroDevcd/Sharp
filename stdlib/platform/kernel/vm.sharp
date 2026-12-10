@@ -17,12 +17,13 @@ class vm {
     static ending_hook : (_int64, _int64, object?)()?;
     private static ended : bool = false;
 
-    /** the program is ending for this reason: the hook is told, once - whatever comes after is no second ending */
+    /** the program is ending for this reason: the hooks are told, once - whatever comes after is no second ending */
     static def ending(reason: _int64, code: _int64, problem: object?) {
         told := ending_hook;
-        if(told == null || ended) { return; }
+        if(ended || (told == null && !platform.has_post_hooks())) { return; }
         ended = true;
-        told!!(reason, code, problem);
+        if(told != null) { told!!(reason, code, problem); }
+        platform.run_post_hooks();
     }
 
     static def exit(value: _int64) {

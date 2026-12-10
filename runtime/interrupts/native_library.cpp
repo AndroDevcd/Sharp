@@ -39,6 +39,7 @@
 //                                           push: the text (a string; null when this could not write it); ebx: 1, or -1 then
 //      44  JSON, an object of a class read  pop: held (object[]), at (decimal[]), the text (a string); ebx: what
 //                                           is needed next - json_read.h says it (0: read, -1: not read here)
+//      46  JSON, a list of objects          pop: the plan of their class, the list; push: the text, as 43
 //      anything else                        ebx: -1
 //
 // A function given what it cannot use (a state too short, bytes past the end) throws
@@ -241,6 +242,21 @@ void op_native_library(Int interrupt) {
             return;
         }
         // (the object is no longer needed: from here on memory may be asked of the VM)
+        copy_object(&push_stack_object, create_string(std::string_view(text)));
+        registers[EBX].i = 1;
+        return;
+    }
+    if(which == 46) {
+        // (as 43, for a std#list of the objects the plan is of)
+        static thread_local std::string text;
+        text.clear();
+        sharp_object *plan = pop_stack_object.o;
+        sharp_object *root = pop_stack_object.o;
+        if(!json_write_list(root, plan, text)) {
+            copy_object(&push_stack_object, (sharp_object*) nullptr);
+            registers[EBX].i = -1;
+            return;
+        }
         copy_object(&push_stack_object, create_string(std::string_view(text)));
         registers[EBX].i = 1;
         return;

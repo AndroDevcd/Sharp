@@ -232,6 +232,7 @@ def narrowing_of(type: resolved_type?) : _int64 {
 def generate_function(made: function_layout, layout: program_layout) : not_generated? {
     if(made.made_from == MADE_NOTHING) { return null; }
     code := new ir_function(made.full_name);
+    code.left_alone = made.unoptimized;
     g := new generator(layout, made, new ir_builder(code));
     try {
         if(made.made_from == MADE_FROM_BODY) { generate_body(g, made.of); }

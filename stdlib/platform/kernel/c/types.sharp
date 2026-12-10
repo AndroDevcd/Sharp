@@ -1,0 +1,73 @@
+mod std.c;
+
+/**
+ * Say which file the C library `name` is: a path (absolute, or looked for
+ * beside the program, in the project and in the folder the program was
+ * started in) or a file's name the system finds itself. The ending (.dll,
+ * .so) may be left off. Said more than once, each place is tried in order.
+ *
+ *      c_library("sdl", build.is_windows() ? "SDL2.dll" : "libSDL2-2.0.so.0");
+ *
+ * Throws illegal_state_exception when the library is already open: say it
+ * before the first call of one of its functions.
+ */
+def c_library(name: string, place: string) {
+    library_name : _int8[] = name.data!!;
+    library_place : _int8[] = place.data!!;
+    asm {
+        pushl [library_name]
+        pushl [library_place]
+        int 0x56
+    };
+}
+
+/**
+ * C WILL CALL THIS FUNCTION LATER - after the call it is handed to has
+ * returned (an event handler, a timer, a comparison C stores).
+ *
+ *      on_tick := { interval: c_uint, data: pointer -> println("tick"); return interval; };
+ *      c_keep(on_tick);
+ *      SDL_AddTimer(1000, on_tick, 0);
+ *      ...
+ *      c_drop(on_tick);                    // C no longer has it
+ *
+ * A function handed to an extern function is C's for the length of that call
+ * and no longer: enough for qsort and "call this for each". c_keep says C
+ * keeps it; the function then has ONE address in C until c_drop, however
+ * often it is handed over. Keep it BEFORE it is handed over.
+ *
+ * A callback runs on the thread that made the C call, while a C call of that
+ * thread is running. For a C library that calls from threads of its own, see
+ * c_serve_other_threads() (std/c/threads.sharp).
+ */
+def c_keep(callback: object) {
+    asm {
+        pushl [callback]
+        int 0x58
+    };
+}
+
+/** C no longer has the function (see c_keep). */
+def c_drop(callback: object) {
+    asm {
+        pushl [callback]
+        int 0x59
+    };
+}
+
+/**
+ * Open every C library the program's extern functions name and find every
+ * one of those functions NOW, instead of at each one's first call - so a
+ * missing library or a misspelt function shows when the program starts.
+ * Throws unsatisfied_link_error with everything that is missing.
+ */
+def c_check_libraries() {
+    missing : _int8[];
+    asm {
+        int 0x57
+        popl [missing]
+    };
+    if(sizeof(missing) > 0) {
+        throw new unsatisfied_link_error("$missing");
+    }
+}

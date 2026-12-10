@@ -21,4 +21,11 @@ bool json_write_text(sharp_object *root, Int indent, bool ascii_only, std::strin
  */
 bool json_write_object(sharp_object *root, sharp_object *plan, std::string &out);
 
+/**
+ * The text of a std#list of objects of a class with `@json` into `out`: `[` the objects, written as above by the plan
+ * of their class, `]`. False when it could not be written here (a list of something else, an element of a class the
+ * plan is not of): the generated Sharp code then writes it.
+ */
+bool json_write_list(sharp_object *root, sharp_object *plan, std::string &out);
+
 #endif //SHARP_JSON_WRITE_H

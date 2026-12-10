@@ -8,7 +8,27 @@
 
  Int serializeTime = 0;
 
+#ifdef _WIN32
+#include <windows.h>
+/**
+ * Windows wakes a thread that sleeps or waits with a timeout only every 15.6 milliseconds, so a sleep of 1 ms takes
+ * 15 (thread.sleep, a poll with a short timeout, a socket's timeout). It is asked here, once, for 1 ms for this
+ * process - which is what the JVM and the browsers do - so a program that waits for a few milliseconds waits for a
+ * few. (winmm is looked up when the VM starts, not linked: nothing changes in how the VM is built.)
+ */
+static void finer_timer() {
+    HMODULE winmm = LoadLibraryA("winmm.dll");
+    if(winmm == nullptr) return;
+    typedef UINT (WINAPI *begin_period)(UINT);
+    begin_period begin = (begin_period) GetProcAddress(winmm, "timeBeginPeriod");
+    if(begin != nullptr) begin(1);
+}
+#endif
+
 int main(int argc, const char* argv[]) {
+#ifdef _WIN32
+    finer_timer();
+#endif
     uint64_t past= Clock::steadyTimeInNSecs(),now;
     Int result = 0;
 

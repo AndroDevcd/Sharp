@@ -1,8 +1,6 @@
 mod std.text;
 
-import ( std.io )
-
-/**
+import (std.io, platform.kernel)/**
  * regex
  *
  * Regular expressions: patterns that describe text, for testing, searching,
@@ -207,21 +205,7 @@ class regex {
     /** how many groups the library counts in the pattern (the whole match is one); -1: it is not there, or does not read it */
     private def library_groups(): _int64 {
         if(!native_library.is_used()) { return 0 - 1; }
-        pattern : string = source;
-        which : _int64 = 32;
-        either : _int64 = ignore_case as _int64;
-        answer : _int64 = 0;
-        why : object? = null;
-        asm {
-            pushl [pattern]
-            loadl ebx, [which]
-            loadl ecx, [either]
-            int 0x7a
-            smovr2 [answer], ebx
-            movl [why]
-            popObj
-        }
-        return answer;
+        return native_door.regex_groups(source, ignore_case as _int64);
     }
 
     /**
@@ -237,24 +221,10 @@ class regex {
             if(library_only) { throw new illegal_state_exception("regex \"" + source + "\" is searched by the VM's native library, which is switched off"); }
             return null;
         }
-        pattern : string = source;
-        characters : _int8[]? = t;
-        which : _int64 = 33;
-        begin : _int64 = from as _int64;
         how : _int64 = limit + (ignore_case as _int64) * 1000000000 + whole * 2000000000;
-        answer : _int64 = 0;
-        given : object? = null;
-        asm {
-            pushl [pattern]
-            pushl [characters]
-            loadl ebx, [which]
-            loadl ecx, [begin]
-            loadl egx, [how]
-            int 0x7a
-            smovr2 [answer], ebx
-            movl [given]
-            popObj
-        }
+        searched : native_answer = native_door.regex_search(source, t, from as _int64, how);
+        answer : _int64 = searched.answer;
+        given : object? = searched.made;
         if(answer < 0) {
             if(library_only) { throw new illegal_state_exception("regex \"" + source + "\": the search took more steps than are allowed"); }
             return null;

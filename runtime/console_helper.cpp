@@ -9,6 +9,8 @@
 #include "multitasking/fiber/fiber.h"
 #include "reflect/reflect_helpers.h"
 #include <cstdint>
+#include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <atomic>
 #include <chrono>
@@ -47,70 +49,119 @@
 // readable (up to 21 digits before the point, down to 6 zeros after it),
 // and with one beyond that.
 //
-std::string natural_number(double value) {
-    if(value != value) return "NaN";
-    if(value == 0) return "0";                              // (also "minus zero")
-    if(value > 1.7976931348623157e308) return "Infinity";
-    if(value < -1.7976931348623157e308) return "-Infinity";
+// natural_number_chars(value, out): the text natural_number() gives, written into `out` (room for 40 bytes);
+// the length comes back. natural_number() below is this, in a std::string - the one rule for both.
+//
+// Three ways to the same text:
+//   - a whole number below 1e15: its digits
+//   - a decimal of at most 6 places below 1e9 (prices, coordinates, percentages - most decimals a program
+//     writes): the digits of value * 10^places, with the point put in. It is taken only when that number
+//     divided by 10^places gives back exactly the value: then it is a text of at most 15 digits that reads
+//     back as the value, and no two different texts of 15 digits read back as the same double (they are
+//     farther apart than two doubles are), so it is THE shortest one - what the general way would find,
+//     found without printing and reading back
+//   - anything else: the shortest digits that read back (std::to_chars), laid out as described above
+size_t natural_number_chars(double value, char *out) {
+    if(value != value) { memcpy(out, "NaN", 3); return 3; }
+    if(value == 0) { out[0] = '0'; return 1; }                  // (also "minus zero")
+    if(value > 1.7976931348623157e308) { memcpy(out, "Infinity", 8); return 8; }
+    if(value < -1.7976931348623157e308) { memcpy(out, "-Infinity", 9); return 9; }
 
-    // a whole number (a count, a pixel, an index - most numbers a program prints): its digits
-    // straight away. Below 1e15 every whole number is exact, and comes out the same as below.
+    char *at = out;
+    char reverse[24];
+
+    // a whole number: its digits straight away. Below 1e15 every whole number is exact.
     if(value > -1e15 && value < 1e15 && value == (double) (int64_t) value) {
-        return std::to_string((int64_t) value);
+        const int64_t whole = (int64_t) value;
+        uint64_t left = whole < 0 ? (uint64_t) 0 - (uint64_t) whole : (uint64_t) whole;
+        if(whole < 0) *at++ = '-';
+        int n = 0;
+        do { reverse[n++] = (char) ('0' + left % 10); left /= 10; } while(left != 0);
+        while(n > 0) *at++ = reverse[--n];
+        return (size_t) (at - out);
+    }
+
+    if(value < 0) *at++ = '-';
+    const double magnitude = value < 0 ? -value : value;
+
+    // a decimal of a few places
+    if(magnitude >= 1e-6 && magnitude < 1e9) {
+        static const double scales[] = { 1, 10, 100, 1e3, 1e4, 1e5, 1e6 };
+        static const int64_t whole_scales[] = { 1, 10, 100, 1000, 10000, 100000, 1000000 };
+        for(int places = 1; places <= 6; places++) {
+            const double scaled = std::nearbyint(magnitude * scales[places]);
+            if(scaled / scales[places] != magnitude) continue;
+            const int64_t digits = (int64_t) scaled;
+            uint64_t integer = (uint64_t) (digits / whole_scales[places]);
+            uint64_t fraction = (uint64_t) (digits % whole_scales[places]);
+            int n = 0;
+            do { reverse[n++] = (char) ('0' + integer % 10); integer /= 10; } while(integer != 0);
+            while(n > 0) *at++ = reverse[--n];
+            *at++ = '.';
+            at += places;
+            for(int i = 1; i <= places; i++) { at[-i] = (char) ('0' + fraction % 10); fraction /= 10; }
+            return (size_t) (at - out);
+        }
     }
 
     // the shortest "d.ddddde+XX" that reads back as the same number
     char text[64];
 #if SHORTEST_DIGITS_IN_ONE_GO
-    auto made = std::to_chars(text, text + sizeof(text) - 1, value, std::chars_format::scientific);
+    auto made = std::to_chars(text, text + sizeof(text) - 1, magnitude, std::chars_format::scientific);
     *made.ptr = '\0';
 #else
     // (an older compiler: try 1 digit, then 2 ... - up to 17 rounds of printing and reading back)
     for(int digits = 1; digits <= 17; digits++) {
-        snprintf(text, sizeof(text), "%.*e", digits - 1, value);
-        if(strtod(text, nullptr) == value) break;
+        snprintf(text, sizeof(text), "%.*e", digits - 1, magnitude);
+        if(strtod(text, nullptr) == magnitude) break;
     }
 #endif
 
-    // take it apart: the sign, the digits (without the point), the power of ten
-    std::string out;
-    const char* at = text;
-    if(*at == '-') { out += '-'; at++; }
-    std::string digits;
-    while(*at != 'e' && *at != '\0') {
-        if(*at != '.') digits += *at;
-        at++;
+    // take it apart: the digits (without the point), the power of ten
+    char digits[24];
+    int count = 0;
+    const char *from = text;
+    while(*from != 'e' && *from != '\0') {
+        if(*from != '.' && count < (int) sizeof(digits)) digits[count++] = *from;
+        from++;
     }
-    int power = *at == 'e' ? atoi(at + 1) : 0;              // the first digit stands for 10^power
-    int count = (int) digits.size();
+    const int power = *from == 'e' ? atoi(from + 1) : 0;        // the first digit stands for 10^power
 
     if(power >= 0 && power < 21) {
         // an ordinary number: the digits, zeros up to the point if needed, then what follows the point
         if(count <= power + 1) {
-            out += digits;
-            out.append((size_t) (power + 1 - count), '0');
+            memcpy(at, digits, (size_t) count); at += count;
+            for(int i = count; i < power + 1; i++) *at++ = '0';
         } else {
-            out.append(digits, 0, (size_t) (power + 1));
-            out += '.';
-            out.append(digits, (size_t) (power + 1), std::string::npos);
+            memcpy(at, digits, (size_t) (power + 1)); at += power + 1;
+            *at++ = '.';
+            memcpy(at, digits + power + 1, (size_t) (count - power - 1)); at += count - power - 1;
         }
     } else if(power < 0 && power >= -7) {
         // a small fraction: 0.000ddd
-        out += "0.";
-        out.append((size_t) (-power - 1), '0');
-        out += digits;
+        *at++ = '0'; *at++ = '.';
+        for(int i = 0; i < -power - 1; i++) *at++ = '0';
+        memcpy(at, digits, (size_t) count); at += count;
     } else {
         // too large or too small to read as plain digits: d.ddde+XX
-        out += digits[0];
+        *at++ = digits[0];
         if(count > 1) {
-            out += '.';
-            out.append(digits, 1, std::string::npos);
+            *at++ = '.';
+            memcpy(at, digits + 1, (size_t) (count - 1)); at += count - 1;
         }
-        out += 'e';
-        out += power < 0 ? '-' : '+';
-        out += std::to_string(power < 0 ? -power : power);
+        *at++ = 'e';
+        *at++ = power < 0 ? '-' : '+';
+        int n = 0;
+        int rest = power < 0 ? -power : power;
+        do { reverse[n++] = (char) ('0' + rest % 10); rest /= 10; } while(rest != 0);
+        while(n > 0) *at++ = reverse[--n];
     }
-    return out;
+    return (size_t) (at - out);
+}
+
+std::string natural_number(double value) {
+    char text[48];
+    return std::string(text, natural_number_chars(value, text));
 }
 
 thread_local char buf[256];

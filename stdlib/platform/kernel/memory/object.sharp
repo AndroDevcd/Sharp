@@ -1,0 +1,20 @@
+mod std;
+
+import (
+    std.io,
+    platform.kernel
+)
+
+/**
+ * The number `_object_.identity_hash()` gives: where the object is in memory (the VM, interrupt 0x7e).
+ * (`_object_` is `stable`, so the member stays in its class and calls this.)
+ */
+protected def identity_hash_of(me: _object_?) : _int64 {
+    number : _int64 = 0;
+    asm {
+        pushl [me]
+        int 0x7e
+        smovr2 [number], ebx
+    }
+    return number;
+}

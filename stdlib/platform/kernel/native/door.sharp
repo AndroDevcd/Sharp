@@ -1,0 +1,230 @@
+mod platform.kernel;
+
+import (
+    std.io
+)
+
+/**
+ * THE VM'S NATIVE LIBRARY, called: what comes back of a call that has two answers - a number and an object.
+ */
+class native_answer {
+    /** the number the VM answered (what it says is described at each call) */
+    answer : _int64;
+    /** the object it made; null for none */
+    made : object?;
+
+    native_answer(answer: _int64, made: object?) {
+        self->answer = answer;
+        self->made = made;
+    }
+}
+
+/**
+ * THE DOOR TO THE VM'S NATIVE LIBRARY (interrupt 0x7a; runtime/interrupts/native_library.cpp is the other side and
+ * lists every `which` with what it takes and gives). Every call of the library from the standard library is one of
+ * these functions: the numbers that pick the function are written here and nowhere else.
+ *
+ * Callers ask `native_library.is_used()` first - when the VM has no native library (or it is switched off) they do the
+ * work themselves in Sharp, and these functions are not called.
+ */
+class native_door {
+    /** `which` 1 SHA-256, 2 SHA-1, 3 MD5: `blocks` blocks of 64 bytes of `data` from `first`, stirred into `state`; 1 when it was done */
+    static def stir_blocks(state: _int64[], data: _int8[], which: _int64, first: _int64, blocks: _int64) : _int64 {
+        numbers : _int64[] = state;
+        bytes : _int8[] = data;
+        kind : _int64 = which;
+        from : _int64 = first;
+        many : _int64 = blocks;
+        answer : _int64 = 0;
+        asm {
+            pushl [numbers]
+            pushl [bytes]
+            loadl ebx, [kind]
+            loadl ecx, [from]
+            loadl egx, [many]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+        return answer;
+    }
+
+    /** `which` 10: CRC-32 of `data` (32 bits, and more above them) */
+    static def crc32(data: _int8[], so_far: _int64) : _int64 {
+        bytes : _int8[] = data;
+        which : _int64 = 10;
+        before : _int64 = so_far;
+        answer : _int64 = 0;
+        asm {
+            pushl [bytes]
+            loadl ebx, [which]
+            loadl ecx, [before]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+        return answer;
+    }
+
+    /**
+     * `which` 20 compresses (`number` the level), 21 decompresses (`number` where the stream begins): the answer is the
+     * bytes of the stream taken (21; -1 when it is damaged), `made` the result (null: no bytes)
+     */
+    static def deflate(work: _int64, data: _int8[], number: _int64) : native_answer {
+        bytes : _int8[] = data;
+        which : _int64 = work;
+        first : _int64 = number;
+        likely : _int64 = 0;
+        made : object? = null;
+        answer : _int64 = 0;
+        asm {
+            pushl [bytes]
+            loadl ebx, [which]
+            loadl ecx, [first]
+            loadl egx, [likely]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [made]
+            popObj
+        }
+        return new native_answer(answer, made);
+    }
+
+    /** `which` 32: how many groups the library counts in the pattern, the whole match as one; -1 when it does not read it */
+    static def regex_groups(pattern: string, ignore_case: _int64) : _int64 {
+        text : string = pattern;
+        which : _int64 = 32;
+        either : _int64 = ignore_case;
+        answer : _int64 = 0;
+        why : object? = null;
+        asm {
+            pushl [text]
+            loadl ebx, [which]
+            loadl ecx, [either]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [why]
+            popObj
+        }
+        return answer;
+    }
+
+    /**
+     * `which` 33: every match of the pattern from `begin` on in `characters` - `how` says how many at most, whether the
+     * case is put aside and whether the pattern must fit all of the text (runtime native_library.cpp): the answer is
+     * how many matches (-1: not done here, -2: given up), `made` the places of the groups of all of them (a decimal[])
+     */
+    static def regex_search(pattern: string, characters: _int8[]?, begin: _int64, how: _int64) : native_answer {
+        text : string = pattern;
+        chars : _int8[]? = characters;
+        which : _int64 = 33;
+        from : _int64 = begin;
+        wanted : _int64 = how;
+        answer : _int64 = 0;
+        given : object? = null;
+        asm {
+            pushl [text]
+            pushl [chars]
+            loadl ebx, [which]
+            loadl ecx, [from]
+            loadl egx, [wanted]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [given]
+            popObj
+        }
+        return new native_answer(answer, given);
+    }
+
+    /** `which` 41: a json_value document as text: the answer is 1 when the VM wrote it, `made` is the text (a string) */
+    static def json_write_document(document: object, spaces: _int64, plain: _int64) : native_answer {
+        value : object = document;
+        which : _int64 = 41;
+        indent : _int64 = spaces;
+        ascii : _int64 = plain;
+        answer : _int64 = 0;
+        given : object? = null;
+        asm {
+            pushl [value]
+            loadl ebx, [which]
+            loadl ecx, [indent]
+            loadl egx, [ascii]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [given]
+            popObj
+        }
+        return new native_answer(answer, given);
+    }
+
+    /** `which` 42: JSON text read into json_values by the VM (`sample` is a json_value, for its class): the answer is 1 when it did, `made` the document */
+    static def json_read_document(sample: object, text: string, deepest: _int64) : native_answer {
+        like : object = sample;
+        document : string = text;
+        which : _int64 = 42;
+        limit : _int64 = deepest;
+        answer : _int64 = 0;
+        given : object? = null;
+        asm {
+            pushl [like]
+            pushl [document]
+            loadl ebx, [which]
+            loadl ecx, [limit]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [given]
+            popObj
+        }
+        return new native_answer(answer, given);
+    }
+
+    /** `which` 43: an object of a class with @json as JSON text by the plan of its class; null when the VM did not write it */
+    static def json_write_object(value: object, plan: object) : object? {
+        written : object = value;
+        planned : object = plan;
+        which : _int64 = 43;
+        given : object? = null;
+        asm {
+            pushl [written]
+            pushl [planned]
+            loadl ebx, [which]
+            int 0x7a
+            movl [given]
+            popObj
+        }
+        return given;
+    }
+
+    /** `which` 46: a list of such objects as a JSON array, by the plan of their class; null when the VM did not write it */
+    static def json_write_list(value: object, plan: object) : object? {
+        written : object = value;
+        planned : object = plan;
+        which : _int64 = 46;
+        given : object? = null;
+        asm {
+            pushl [written]
+            pushl [planned]
+            loadl ebx, [which]
+            int 0x7a
+            movl [given]
+            popObj
+        }
+        return given;
+    }
+
+    /** `which` 44: one step of reading JSON text into an object by the plan; what it needs next (0: done, -1: not read here) */
+    static def json_read_step(text: string, state: decimal[], objects: object[]) : _int64 {
+        source : string = text;
+        at : decimal[] = state;
+        held : object[] = objects;
+        which : _int64 = 44;
+        needed : _int64 = 0 - 1;
+        asm {
+            pushl [source]
+            pushl [at]
+            pushl [held]
+            loadl ebx, [which]
+            int 0x7a
+            smovr2 [needed], ebx
+        }
+        return needed;
+    }
+}

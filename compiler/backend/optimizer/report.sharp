@@ -47,6 +47,7 @@ class optimizer_report {
     functions : _int64 = 0;         // functions with code
     changed : _int64 = 0;           // functions whose IR the optimizer changed
     with_asm : _int64 = 0;          // left alone: they have an asm block
+    unoptimized : _int64 = 0;       // left alone: `@unoptimized`
     too_large : _int64 = 0;         // left alone: too large for the tables of the analyses
     pure_functions : string = "";   // what pure function detection found (passes/calls/pure_functions.sharp); "" when it did not run
     compile_time_calls : string = "";   // what the evaluator did (backend/evaluator); "" when it did not run
@@ -101,6 +102,7 @@ class optimizer_report {
         }
         out.append("functions with code : " + functions + "\n");
         out.append("functions changed   : " + changed + "\n");
+        if(unoptimized > 0) { out.append("left as they are    : " + unoptimized + " (`@unoptimized`)\n"); }
         if(with_asm > 0) { out.append("left as they are    : " + with_asm + " (an asm block: its slots and labels are written by hand)\n"); }
 
         if(native_twins > 0) { out.append("functions added     : " + native_twins + " (twins that return the number of a number object: native-returns)\n"); }

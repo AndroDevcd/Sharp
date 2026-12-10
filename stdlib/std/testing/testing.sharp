@@ -1334,11 +1334,7 @@ stable class test_run {
     private static def painted(words: string, colour: _int64) : string {
         if(in_colour == 0) {
             in_colour = 2;
-            shows : _int64 = 0;
-            asm {
-                int 0x6a
-                smovr2 [shows], cmt
-            }
+            shows : _int64 = terminal_shows_colour();
             if(shows != 0 && !to_editor()) { in_colour = 1; }
         }
         if(in_colour == 2) { return words; }

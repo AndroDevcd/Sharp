@@ -171,6 +171,7 @@ class evaluation_machine {
         }
         if(which > 1) { return run_text_function(self, which - 1, in_wholes, in_holds, count); }
         code : ir_function = called.ir!!;
+        if(code.left_alone == 1) { return GIVEN_UP; }       // `@unoptimized`: never run while compiling
         if(code.tries.size() > 0) { return GIVEN_UP; }
         if(count != (1 - called.is_static) + called.parameter_count() || count > code.slot_count()) { return GIVEN_UP; }
         size : _int64 = code.slot_count();

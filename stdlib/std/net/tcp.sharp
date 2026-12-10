@@ -468,6 +468,7 @@ class tcp_server {
     private handle : _int64 = 0 - 1;
     private open : bool = false;
     private listening_on : _int64 = 0;
+    private sharing : bool = false;
 
     /**
      * Listen on `port` of this machine (0: any port that is free - port()
@@ -481,6 +482,16 @@ class tcp_server {
     /** ... reachable only from this machine itself ("127.0.0.1") when `local_only` */
     tcp_server(port: _int64, local_only: bool) {
         listen_on(port, local_only ? 1 : 0);
+    }
+
+    /** (for http_cluster, Linux) a port several processes listen on at once, the system sharing the connections out */
+    static def shared(port: _int64, local_only: bool) : tcp_server {
+        return new tcp_server(port, local_only ? 1 : 0, true);
+    }
+
+    private tcp_server(port: _int64, local_only: _int64, shares: bool) {
+        sharing = shares;
+        listen_on(port, local_only);
     }
 
     private def listen_on(port: _int64, local_only: _int64) {
@@ -498,6 +509,7 @@ class tcp_server {
             yes := new _int32[1];
             yes[0] = 1;
             posix_sockets.setsockopt(handle, 1, 2, yes, 4);
+            if(sharing) { posix_sockets.setsockopt(handle, 1, 15, yes, 4); }       // SO_REUSEPORT
             result = posix_sockets.bind(handle, address, 16);
             if(result == 0) { result = posix_sockets.listen(handle, LISTEN_QUEUE); }
         }

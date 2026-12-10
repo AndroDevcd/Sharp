@@ -22,6 +22,12 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
     # Language
+        * `@unoptimized` (also `@unoptimized("why")`), in front of a function or a class, makes the compiler
+          leave it exactly as written when it builds with `-O`: nothing in it is changed, nothing is copied
+          into it, it is not copied into its callers, and a call of it is never worked out while compiling
+          (a call of it is still a call). On a class it covers every function written in it, lambdas
+          included. `-Oreport` counts what was left alone. Without `-O` it does nothing. Together with
+          `inline def` the `inline` is ignored (W1052).
         * An annotation can hold a CLASS: `annotation database(version: _int64, entities: class_info[])`,
           written `@database(1, { user, post })` or `@links_to(shop#user)` - the plain name of a
           class, an interface or an enum, checked where it is written. At run time the value is the
@@ -132,6 +138,13 @@ not know the language: what can be done now, or what behaves differently.
           warning is not given inside it. `@keep`: the class, field or function stays in the
           program although nothing uses it.
     # Compiler
+        * `-profile` now says what it measures. `-profile` and `-profile all` time every function and watch
+          every lock; `-profile marked` times only what `@profile` marks; `-profile locks` watches only the
+          locks; `-profile marked,locks` does both of those. The same words are the "profile" of
+          settings.json (with "off").
+        * `--clean` also removes what the generators of the project left: `build/generators` (the program built around them and what they saved,
+          which a build does not check against the library's files - a changed generator, in the library or in a side copy of it, was
+          not run again) and `build/generated`.
         * Generators: an enum value written in an annotation (`on_conflict: conflict.replace`) reaches the generators'
           program with its module (the mirror is a program of its own); an error or a warning a generator says about a
           class an annotation names (`@keystone(entities: { user })`) is reported at that class, not at the first
@@ -269,6 +282,45 @@ not know the language: what can be done now, or what behaves differently.
           everywhere; the others can differ in the last digit of sixteen from what another
           system would work out when the program runs there.
     # Standard library
+        * std.net: `http_server.processes` serves one port from several processes (0: one per processor),
+          `workers` is then per process; `@server(processes: 4, threads: 1)` (std.net.api).
+        * std.net: http_server could stop answering for good under load.
+        * `std.ipc`: programs on one machine call each other. `@ipc("name")` on an interface writes
+          `<name>_service_client`, `<name>_service_host` and `<name>_service_pool` (worker processes);
+          the class that serves it is marked `@ipc_service`. `@json` values, streams (`ipc_flow<t>`),
+          `@oneway`, timeouts, on_connect / on_disconnect, the caller's process id. Only the same user
+          can connect. Manual: doc/IPC.md.
+        * `platform.add_pre_start_hook` / `add_post_hook` (and `remove_...`): code run just before
+          `main`, and when the program ends (main returning, exit() or an uncaught exception). Meant for the library; programs use `program.on_exit`.
+        * THE LIBRARY'S TALK WITH THE VM IS IN ONE PLACE, `stdlib/platform/kernel` (its README says what is where): every
+          `asm` block and every `int 0x..` of the library, sorted into folders (memory, text, threads, console, files, math,
+          time, system, reflect, native, c, start). The functions are the same ones with the same names, in the same
+          modules and classes - only the file changed - so nothing that looks a function up by name had to change, and
+          nothing got slower (measured at `-O` and without it: the same, within 1%). The VM's native library is
+          called through one class, `native_door`, where the numbers that pick a function are written once. A test of the
+          library (`test.py library`) fails when an `asm` block appears anywhere else.
+        * New tests for the routines that talk to the VM: every kind of array through `memcopy`, `copy` and `resized`, the
+          math functions, text, the collector, signals, the clocks, threads, and what the console prints for each kind of
+          array.
+        * `@json`: the plan the VM reads and writes a class by is handed to other threads only when it is whole. Before, a
+          thread that came to `from_json` or `to_json` of a class for the first time while another was making the plan could be
+          given one whose plans of the classes inside it were not yet there, and died with a nullptr_exception (found with 16 threads
+          starting together). The plans are made under one lock for all classes.
+        * THE WEB SERVER (`http_server`, `@server`) KEEPS ANSWERING WHILE HANDLERS WAIT. A handler that waits for
+          a database, another server or a file, or computes for long, used to hold one of the server's workers
+          (a thread) for all that time; with as many of them waiting as there are workers, no request was
+          answered at all (16 waits of 50 ms next to ordinary requests: 459 answers a second). Now each worker
+          owns its connections and a watch notices a worker whose request has lasted more than `slow_after`
+          milliseconds (2): its other connections are handed to workers that are free, and when fewer than
+          `workers` can answer, a worker is started (up to `most_workers`, 16 times `workers`). The same test:
+          278,000 answers a second, as Node's 65,000 (which waits without a thread), and Node's single thread
+          answers 774 a second while a handler computes, where this server does not notice.
+        * The server's workers own their connections and ask the system about them themselves, instead of one
+          worker watching for all of them and handing them on: about 10% more requests a second at the same
+          processor time, the same on every system. A request that asks for a websocket is the only one that
+          looks for a websocket's route.
+        * `@server` gives back a `list<class with @json>` in one call of the VM, as it does a single object
+          (a search answer of 20 entries: 5 Âµs to 1.5 Âµs).
         * `std.keystone` - **Keystone**, a Room-style database layer on SQLite (manual: doc/KEYSTONE.md; design and Room's
           source notes: doc/ideas/keystone.md, keystone_room_source_notes.md). Plain classes and annotations - `@entity`,
           `@primary_key`, `@column`, `@index` (composite by `group`), `@foreign_key`, `@embedded`, `@ignore`; `@dao` with
@@ -508,6 +560,20 @@ not know the language: what can be done now, or what behaves differently.
           its arguments. A place the call does not have, or an argument read as what it is not,
           fails the test and says what the call was.
     # Virtual machine
+        * A program built with `-profile` (or `-profile all`, `-profile locks`) watches its `lock(x) { }`
+          blocks and writes, when it ends or is asked to stop (Ctrl+C), for every place that has a lock: how
+          often the block was entered, how often it had to wait, how long it waited and how long it held
+          the lock; and the threads still waiting, with who holds what they wait for. Two threads that wait
+          for each other are reported the moment the second one starts to wait, with the place each waits
+          at. A program built without it pays nothing.
+        * A decimal is turned into text without making strings on the way and, for the ordinary ones (up to 6
+          places: prices, coordinates), without trying digit counts: 60 ns to 8 for one decimal, in printing,
+          `to_string()`, text + number and JSON alike. The text is the same as before (67 million values
+          compared). JSON writing looks at the characters of a text 8 at a time, asks memory for the objects
+          it will write ahead of time (a page of 20 users that were not just used: 53 Âµs to 47 Âµs), and writes
+          a whole list of objects in one call. Together a JSON-heavy answer is about twice as fast.
+        * Windows: the VM asks for a 1 ms timer for its process, and `thread.sleep` uses `Sleep` - a sleep of
+          1 ms took 15.6 ms before (a wait with a timeout in the system's `poll` too).
         * Two instructions for the text of a string, compiled into machine code instead of an interrupt (about 25 ns
           each): `strhash` (the hash `string.hash_code()` gives, one read of the string's header once it is
           worked out) and `streq` (do two strings hold the same characters: the same object, a different length,

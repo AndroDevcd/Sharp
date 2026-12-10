@@ -44,15 +44,9 @@ stable class _object_ : printable, unique {
      * numbers. (Java: System.identityHashCode; what `point@1b6d3586` is made of.)
      */
     def identity_hash() : _int64 {
-        me : _object_? = self;
-        number : _int64 = 0;
-        asm {
-            pushl [me]
-            int 0x7e
-            smovr2 [number], ebx
-        }
-        return number;
+        return identity_hash_of(self);      // (the VM is asked in platform/kernel/memory/object.sharp)
     }
+
 
     override def guid() : int {
         return global_guid.increment() - 1;

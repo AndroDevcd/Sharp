@@ -1,0 +1,178 @@
+mod suite.library.ipc;
+
+import ( std.testing, std.io, std.json, std.ipc, std.system, platform, platform.kernel )
+
+/**
+ * std.ipc: `@ipc` in front of an interface writes its `_service_client`, `_host` and `_pool` while this program is
+ * compiled. A host and a client here talk over real local sockets; a pool's workers are this program started again,
+ * which runs their service and never `main` - so not the tests either.
+ */
+
+@json
+class parcel {
+    label : string = "";
+    weight : _int64 = 0;
+}
+
+enum shade { light, dark }
+
+@ipc("sharp-suite-sorter")
+interface sorter {
+    def pack(label: string, weight: _int64) : parcel;
+    def maybe(text: string?) : string?;
+    def describe(colour: shade, fragile: bool, ratio: decimal, all: list<parcel>) : list<string>;
+    @oneway def note(text: string);
+    def notes() : _int64;
+    def count_to(last: _int64) : ipc_flow<_int64>;
+    def refuse(why: string) : _int64;
+    def nap(milliseconds: _int64) : _int64;
+    def who() : _int64;
+    def caller() : _int64;
+}
+
+@ipc_service
+class parcel_sorter : sorter {
+    private noted : _int64 = 0;
+
+    override def pack(label: string, weight: _int64) : parcel {
+        made := new parcel();
+        made.label = label;
+        made.weight = weight;
+        return made;
+    }
+    override def maybe(text: string?) : string? { return text == null ? null : text!! + "!"; }
+    override def describe(colour: shade, fragile: bool, ratio: decimal, all: list<parcel>) : list<string> {
+        out := new list<string>();
+        out.add(colour.to_string() + " " + fragile + " " + ratio);
+        foreach(one in all) { out.add(one.label); }
+        return out;
+    }
+    override def note(text: string) { noted++; }
+    override def notes() : _int64 { return noted; }
+    override def count_to(last: _int64) : ipc_flow<_int64> {
+        return new ipc_flow<_int64>({ out ->
+            for(i : _int64 = 1; i <= last; i++) { if(!out.emit(i)) { return; } }
+        });
+    }
+    override def refuse(why: string) : _int64 { throw new illegal_state_exception(why); }
+    override def nap(milliseconds: _int64) : _int64 { thread.sleep(milliseconds); return milliseconds; }
+    override def who() : _int64 { return process.id(); }
+    override def caller() : _int64 { return ipc_caller.current()!!.process_id; }
+}
+
+/** a name of its own for each test run: two runs of the suite do not meet */
+def own_name(what: string) : string {
+    return "sharp-suite-" + what + "-" + process.id();
+}
+
+def served(name: string) : sorter_service_host {
+    host := new sorter_service_host(new parcel_sorter());
+    host.named(name);
+    host.start();
+    return host;
+}
+
+def reaching(name: string) : sorter_service_client {
+    return new sorter_service_client(name);
+}
+
+tests "suite.library.ipc" {
+    test "a call, and every kind of value both ways" {
+        host := served(own_name("values"));
+        client := reaching(own_name("values"));
+        made := client.pack("books", 12);
+        expect(made.label == "books");
+        expect(made.weight == 12);
+        expect((client.maybe("a") ?: "null") == "a!");
+        expect(client.maybe(null) == null);
+        all := new list<parcel>();
+        all.add(made);
+        said := client.describe(shade.dark, true, 1.5, all);
+        expect(said.size() == 2);
+        expect(said.at(0) == "dark true 1.5");
+        expect(said.at(1) == "books");
+        expect(client.caller() == process.id());
+        host.stop();
+    }
+
+    test "@oneway arrives before the next call of the same thread" {
+        host := served(own_name("oneway"));
+        client := reaching(own_name("oneway"));
+        client.note("a");
+        client.note("b");
+        expect(client.notes() == 2);
+        host.stop();
+    }
+
+    test "a stream, to its end and turned down early" {
+        host := served(own_name("stream"));
+        client := reaching(own_name("stream"));
+        sum : _int64 = 0;
+        client.count_to(100).collect({ value -> sum = sum + value; });
+        expect(sum == 5050);
+        last : _int64 = 0;
+        client.count_to(1000000).collect_while({ value -> (bool) last = value; return value < 3; });
+        expect(last == 3);
+        expect(client.notes() == 0);
+        host.stop();
+    }
+
+    test "what the service throws comes back with its class" {
+        host := served(own_name("throws"));
+        client := reaching(own_name("throws"));
+        kind : string = "";
+        try { client.refuse("no room"); }
+        catch(wrong: ipc_remote_error) { kind = wrong.kind; }
+        expect(kind == "std#illegal_state_exception");
+        host.stop();
+    }
+
+    test "a call that takes too long, and the next one" {
+        host := served(own_name("slow"));
+        client := reaching(own_name("slow"));
+        client.timeout(100);
+        late : bool = false;
+        try { client.nap(1000); }
+        catch(timeout: ipc_timeout) { late = true; }
+        expect(late);
+        client.timeout(30000);
+        expect(client.nap(1) == 1);
+        host.stop();
+    }
+
+    test "a name is served once, and nobody there is said" {
+        host := served(own_name("name"));
+        taken : bool = false;
+        try { served(own_name("name")); }
+        catch(refused: ipc_exception) { taken = true; }
+        expect(taken);
+        client := reaching(own_name("name"));
+        expect(client.is_running());
+        host.stop();
+        expect(!client.is_running());
+        gone : bool = false;
+        try { client.notes(); }
+        catch(away: ipc_unreachable) { gone = true; }
+        expect(gone);
+    }
+
+    test "a pool of worker processes" {
+        pool := new sorter_service_pool<parcel_sorter>(2);
+        expect(pool.size() == 2);
+        expect(pool.who() != process.id());
+        expect(pool.pack("a", 1).label == "a");
+        sum : _int64 = 0;
+        pool.count_to(10).collect({ value -> sum = sum + value; });
+        expect(sum == 55);
+        pool.close();
+    }
+
+    test "the hooks of the program's end can be taken away again" {
+        before : bool = platform.has_post_hooks();
+        hook : ()() = { -> println("never"); };
+        platform.add_post_hook(hook);
+        expect(platform.has_post_hooks());
+        platform.remove_post_hook(hook);
+        expect(platform.has_post_hooks() == before);
+    }
+}

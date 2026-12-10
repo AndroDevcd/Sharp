@@ -93,6 +93,10 @@ static void kick_monitor() {
     monitor_cv.notify_one();
 }
 
+#ifdef _WIN32
+extern "C" __declspec(dllimport) void __stdcall Sleep(unsigned long milliseconds);      // (kernel32; windows.h is not needed for this)
+#endif
+
 void __usleep(unsigned int usec)
 {
     // a sleeping thread touches no objects: the collector need not wait for it
@@ -102,11 +106,14 @@ void __usleep(unsigned int usec)
         thread_self->timeSleeping += usec;
 #endif
 
-#ifdef WIN32_
+#ifdef _WIN32
     // Windows sleeps in whole milliseconds, and MinGW's sleep_for() of less than one returns AT
     // ONCE: a loop that sleeps 500us between two looks (the collector's helper thread) never
-    // slept at all and used a whole core for as long as the program ran, idle or not.
-    if(usec > 0 && usec < 1000) usec = 1000;
+    // slept at all and used a whole core for as long as the program ran, idle or not. Nor does
+    // sleep_for() follow the timer resolution the VM asks for at its start (entry/main.cpp): a
+    // sleep of 1 ms took 15. Sleep() does, so it is the one that is called.
+    Sleep(usec == 0 ? 0 : (usec + 999) / 1000);
+    return;
 #endif
 
     std::this_thread::sleep_for(std::chrono::microseconds(usec));

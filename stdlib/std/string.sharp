@@ -109,44 +109,8 @@ class string : loopable<_int8> {
         return text_of(str, start, end);
     }
 
-    /**
-     * INTERNAL. A new string of the characters text[from .. to - 1], made by
-     * the VM (runtime interrupts/text_bytes.cpp): the one way a string is
-     * made from an array. Null is a text of no characters.
-     */
-    private static def text_of(text: _int8[]?, from: _int64, to: _int64) : string {
-        made : string? = null;
-        characters : _int8[]? = text;
-        first : _int64 = from;
-        past : _int64 = to;
-        asm {
-            pushl [characters]
-            loadl ebx, [first]
-            loadl ecx, [past]
-            int 0x76
-            movl [made]
-            popObj
-        }
-        return made!!;
-    }
+// (text_of, joined: platform/kernel/text/string.sharp)
 
-    /**
-     * INTERNAL. A new string of two texts, one after the other: made once,
-     * each text copied once (runtime interrupts/text_bytes.cpp).
-     */
-    private static def joined(first: _int8[]?, second: _int8[]?) : string {
-        made : string? = null;
-        left : _int8[]? = first;
-        right : _int8[]? = second;
-        asm {
-            pushl [left]
-            pushl [right]
-            int 0x77
-            movl [made]
-            popObj
-        }
-        return made!!;
-    }
 
     /** a new string: this one with the character at `pos` replaced by `ch` */
     def with_char_at(pos : int, ch: char) : string {
@@ -167,20 +131,8 @@ class string : loopable<_int8> {
         return joined(data, immstr);
     }
 
-    def to_lower() : string {
-        // the VM makes the copy (runtime interrupts/text_bytes.cpp)
-        text : _int8[]? = data;
-        upper : _int64 = 0;
-        made : string? = null;
-        asm {
-            pushl [text]
-            loadl ecx, [upper]
-            int 0x74
-            movl [made]
-            popObj
-        }
-        return made!!;
-    }
+// (to_lower: platform/kernel/text/string.sharp)
+
 
     def operator+(obj : printable?) : string {
         objstr := obj?.to_string();
@@ -204,31 +156,7 @@ class string : loopable<_int8> {
     // a string never changes: it is its own text
     override def to_string() : string? = self;
 
-    // The same characters? `streq` is an instruction of the VM, compiled into the code: the same object, a
-    // different length, up to eight characters, or two known hashes that differ end the matter without a
-    // call; the rest is compared in blocks (runtime interrupts/text_bytes.cpp). A text of no characters and
-    // null are the same.
-    def operator==(str : _int8[]?) : bool {
-        left : _int8[]? = data;
-        right : _int8[]? = str;
-        same : _int64 = 0;
-        asm {
-            streq ecx, [left], [right]
-            smovr2 [same], ecx
-        }
-        return same != 0;
-    }
-
-    def operator==(str : string?) : bool {
-        left : _int8[]? = data;
-        right : _int8[]? = str?.data;
-        same : _int64 = 0;
-        asm {
-            streq ecx, [left], [right]
-            smovr2 [same], ecx
-        }
-        return same != 0;
-    }
+// (operator: platform/kernel/text/string.sharp)
 
 
     def operator!=(str : _int8[]?) := !operator==(str);
@@ -268,21 +196,8 @@ class string : loopable<_int8> {
         return true;
     }
 
-    def find(str: string) : bool {
-        // the VM searches (runtime interrupts/text_bytes.cpp)
-        text : _int8[]? = data;
-        wanted : _int8[]? = str.data;
-        first : _int64 = 0;
-        found : _int64 = 0;
-        asm {
-            pushl [text]
-            pushl [wanted]
-            loadl ecx, [first]
-            int 0x72
-            smovr2 [found], ebx
-        }
-        return found >= 0;
-    }
+// (find: platform/kernel/text/string.sharp)
+
 
     def ends_with(postfix: string) : bool {
         // (a postfix as long as the string itself can still match: "abc" ends with "abc")
@@ -331,37 +246,8 @@ class string : loopable<_int8> {
     // the digits - in one go (runtime interrupts/text_numbers.cpp). No array of the
     // digits alone is made, and nothing is copied twice.
 
-    /** this text followed by the digits of a whole number (`is_unsigned`: its 64 bits are a `_uint64`) */
-    private def with_whole(num: _int64, is_unsigned: _int64) : string {
-        left : _int8[]? = data;
-        made : string? = null;
-        _num : _int64 = num;
-        _unsigned : _int64 = is_unsigned;
-        asm {
-            pushl [left]
-            loadl ebx, [_num]
-            loadl ecx, [_unsigned]
-            int 0x6d
-            movl [made]
-            popObj
-        }
-        return made!!;
-    }
+// (with_whole, with_decimal: platform/kernel/text/string.sharp)
 
-    /** this text followed by a decimal, written with the fewest digits that read back the same */
-    private def with_decimal(num: decimal) : string {
-        left : _int8[]? = data;
-        made : string? = null;
-        _num : decimal = num;
-        asm {
-            pushl [left]
-            loadl ebx, [_num]
-            int 0x6e
-            movl [made]
-            popObj
-        }
-        return made!!;
-    }
 
     def operator+(num : decimal) : string {
         return with_decimal(num);
@@ -416,25 +302,6 @@ class string : loopable<_int8> {
         return new out_of_bounds_exception("Index out of bounds exception at: $pos with size of: ${sizeof(data)}");
     }
 
-    /**
-     * A number for the text, the same for equal texts: each character
-     * (counted from 'a' = 1) times a power of 31, added up, modulo
-     * 1000000009. The VM works it out, straight from the bytes (runtime
-     * interrupts/text_bytes.cpp), once: a string never changes, so its
-     * header keeps the number - a hash map asks for it on every call.
-     *
-     * (The sum is cut to 32 bits before the remainder is taken: that is what
-     * the first version of this function did - it added in an `int` - and
-     * the numbers must stay the ones they were, or every map of texts would
-     * list its entries in another order.)
-     */
-    override def hash_code() : _int64 {
-        text : _int8[]? = data;
-        code : _int64 = 0;
-        asm {
-            strhash ebx, [text]
-            smovr2 [code], ebx
-        }
-        return code;
-    }
+// (hash_code: platform/kernel/text/string.sharp)
+
 }

@@ -1,0 +1,82 @@
+mod suite.library.data.json_threads;
+
+import ( std.testing, std.io, std.json, std.data )
+
+/**
+ * std.json from many threads at once, the first time: the plan the VM reads and writes a class by is made once, and
+ * must reach another thread only when it is whole (the plans of the classes inside it filled in). Two sets of classes,
+ * so that each test is the first use of its own.
+ */
+
+@json class read_street { name : string = "x"; number : _int64 = 1; }
+@json class read_home { street : read_street = new read_street(); city : string = "c"; lat : decimal = 1.5; }
+@json class read_person {
+    name : string = "p";
+    home : read_home = new read_home();
+    work : read_home = new read_home();
+    tags : list<string> = new list<string>();
+    homes : list<read_home> = new list<read_home>();
+}
+
+@json class write_street { name : string = "x"; number : _int64 = 1; }
+@json class write_home { street : write_street = new write_street(); city : string = "c"; lat : decimal = 1.5; }
+@json class write_person {
+    name : string = "p";
+    home : write_home = new write_home();
+    work : write_home = new write_home();
+    tags : list<string> = new list<string>();
+    homes : list<write_home> = new list<write_home>();
+}
+
+class together {
+    static go : atomic_int = new atomic_int(0);
+    static good : atomic_int = new atomic_int(0);
+    static text : string = "{\"name\":\"p\",\"home\":{\"street\":{\"name\":\"x\",\"number\":1},\"city\":\"c\",\"lat\":1.5},"
+        + "\"work\":{\"street\":{\"name\":\"y\",\"number\":2},\"city\":\"d\",\"lat\":2.5},\"tags\":[\"a\"],"
+        + "\"homes\":[{\"street\":{\"name\":\"z\",\"number\":3},\"city\":\"e\",\"lat\":3.5}]}";
+
+    static def reading(args: object[]) : int {
+        while(together.go.read() == 0) { }
+        try {
+            person := read_person.from_json(text);
+            if(person.work.street.name == "y" && person.homes.at(0).street.number == 3 && person.home.lat == 1.5) { good.increment(); }
+        } catch(problem: throwable) { }
+        return 0;
+    }
+
+    static def writing(args: object[]) : int {
+        while(together.go.read() == 0) { }
+        try {
+            person := new write_person();
+            person.homes.add(new write_home());
+            written : string = person.to_json();
+            if(written.contains("\"homes\":[{\"street\":{\"name\":\"x\"") && written.contains("\"lat\":1.5")) { good.increment(); }
+        } catch(problem: throwable) { }
+        return 0;
+    }
+
+    /** `count` threads that begin at the same moment; how many of them did their work */
+    static def run(work: (object[])(int), count: _int64) : _int64 {
+        good.write(0);
+        go.write(0);
+        threads := new list<thread>();
+        for(i : _int64 = 0; i < count; i++) {
+            one := new thread("together " + i, 1, work);
+            threads.add(one);
+            one.start(new object[0]);
+        }
+        thread.sleep(100);
+        go.write(1);
+        for(i : _int64 = 0; i < count; i++) { threads.at(i).join(); }
+        return good.read();
+    }
+}
+
+tests "suite.library.data.json_threads" {
+    test "sixteen threads read a class for the first time together: every one gets its object" {
+        expect(together.run(together.reading, 16)).should_be(16);
+    }
+    test "sixteen threads write a class for the first time together: every one gets its text" {
+        expect(together.run(together.writing, 16)).should_be(16);
+    }
+}

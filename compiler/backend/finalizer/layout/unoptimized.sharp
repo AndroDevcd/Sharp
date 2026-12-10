@@ -1,0 +1,75 @@
+mod backend.finalizer.layout;
+
+import (
+    std.io,
+    frontend.diagnostics,
+    backend.annotations,
+    backend.types.declarations,
+    backend.types.program
+)
+
+/**
+ * `@unoptimized`: WHICH FUNCTIONS -O LEAVES AS WRITTEN
+ *
+ *      @unoptimized("the exit code is lost when this is optimized")
+ *      def srt_init() { ... }              this function
+ *
+ *      @unoptimized
+ *      class timing_loop { ... }           every function written in it: the constructors, the
+ *                                          lambdas inside them; not the functions of a subclass
+ *
+ * What stands nearest decides nothing: ANY `@unoptimized` on the function,
+ * on its field (a getter, a setter), on the function a lambda is written in
+ * or on a class around it leaves it alone.
+ *
+ * Left alone means the optimizer does not touch it at all, the same as for a
+ * function with an `asm` block (optimizer/analysis/instruction_facts.sharp,
+ * `can_be_optimized`): none of the local passes, no splitting, no specialised
+ * copy, no twin. On top of that, nothing is copied into it, it is not copied
+ * into its callers, and a call of it is never worked out while compiling
+ * (evaluator/machine.sharp). A call of it stays a call. Without -O the
+ * decision is made and unused: the code is what the generator wrote anyway.
+ *
+ * `inline def` and `@unoptimized` contradict each other: `@unoptimized` wins,
+ * and W1052 says that the `inline` has no effect.
+ *
+ * The decision is made on the layout, before generation, and carried to the
+ * IR (`ir_function.left_alone`), which is what the optimizer asks.
+ */
+def decide_unoptimized(layout: program_layout, warnings: list<diagnostic>) {
+    prog : sharp_program = layout.analysed.prog;
+    for(i : _int64 = 0; i < layout.functions.size(); i++) {
+        made := layout.functions.at(i);
+        if(made.made_from != MADE_FROM_BODY) { continue; }
+        said : sharp_declaration? = unoptimized_by(prog, made.of);
+        if(said == null) { continue; }
+        made.unoptimized = 1;
+        if(made.of.has(FLAG_INLINE) && made.of.unit.written_by_compiler == 0) {
+            d := error_at_node("W1052", "`inline` has no effect on `" + made.of.name + "`: it is `@unoptimized`",
+                               made.of.unit, made.of.node);
+            d.as_warning();
+            d.with_label("left as written: not copied into its callers");
+            d.with_help("remove the `inline`, or the `@unoptimized`");
+            warnings.add(d);
+        }
+    }
+}
+
+/** the declaration whose `@unoptimized` covers this function (its own, its field's, a function around it, a class around it); null for none */
+def unoptimized_by(prog: sharp_program, function: sharp_function) : sharp_declaration? {
+    current : sharp_function? = function;
+    for(depth : _int64 = 0; depth < 64 && current != null; depth++) {
+        if(has_library_mark(prog, current!!, MARK_UNOPTIMIZED) == 1) { return current; }
+        if(current!!.field != null && has_library_mark(prog, current!!.field!!, MARK_UNOPTIMIZED) == 1) { return current!!.field; }
+        if(current!!.enclosing == null && current!!.enclosing_field != null
+           && has_library_mark(prog, current!!.enclosing_field!!, MARK_UNOPTIMIZED) == 1) { return current!!.enclosing_field; }
+        // a lambda is covered by the function it is written in, and that one by its own class
+        around : sharp_class? = current!!.owner;
+        for(up : _int64 = 0; up < 64 && around != null; up++) {
+            if(has_library_mark(prog, around!!, MARK_UNOPTIMIZED) == 1) { return around; }
+            around = around!!.owner;
+        }
+        current = current!!.enclosing;
+    }
+    return null;
+}

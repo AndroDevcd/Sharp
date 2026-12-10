@@ -65,6 +65,7 @@ const VM_EXTENSION : _int64 = 1024;
 const VM_NATIVE    : _int64 = 2048;
 const VM_PROFILED  : _int64 = 8192;         // -profile: a native or extern function the VM times (profiled.sharp)
 const VM_PROFILE_SKIPPED : _int64 = 16384;  // ... and one whose time it takes out of the table
+const VM_WATCHES_LOCKS : _int64 = 32768;    // -profile (all, locks): on the entry function - the VM watches the program's locks (runtime/memory/lock_watch.h)
 
 /** one function of the executable (the fields are described at the top of this file) */
 class function_layout {
@@ -91,6 +92,7 @@ class function_layout {
     hot_part : ir_function?;            // -O: what the inliner copies in instead of `ir` - the function with its rare way
                                         //     a call (optimizer/passes/calls/split_functions.sharp); null when it has none
     code : function_code?;
+    unoptimized : _int64 = 0;           // 1: `@unoptimized`, on it or around it: -O leaves it as written (unoptimized.sharp)
     profiled : _int64 = 0;              // -profile: 1 when it is timed, 2 when its time is taken out of the table (profiled.sharp)
     profile_name : _int64 = 0 - 1;      // ... the string of the name it is counted under; -1: under its own
     encoding_problem : string?;         // an operand too large for its field (E0972); null when none

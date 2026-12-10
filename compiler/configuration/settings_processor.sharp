@@ -52,9 +52,10 @@ import (
  *      green_mode, magic_mode, compiler_debug_mode
  *      tests_folder                        the folder that holds the project's tests ("tests"):
  *                                          left out of the program, built with -tests (project.sharp)
- *      profile                             "all": -profile - the program times every function and
- *                                          writes where its time went when it ends; "marked": -profile marked,
- *                                          only what `@profile` marks; "off": not at all (as without it).
+ *      profile                             "all": -profile - the program times every function, watches
+ *                                          every lock and writes what it found when it ends; "marked": -profile
+ *                                          marked, only what `@profile` marks; "locks": -profile locks, only
+ *                                          the locks; "marked,locks": both of those; "off": not at all.
  *                                          A -profile on the command line wins; a coverage build, which
  *                                          cannot be timed, leaves it out
  *      ignore_files, ignore_folders        -ignore, -ignoredir: a path inside the project,
@@ -306,14 +307,14 @@ def process_settings() {
          if((member = setting(obj, "profile")) != null) {
             require_type(member!!, json_value.kind_string);
             wanted : string = member!!.as_string();
-            if(wanted != "all" && wanted != "marked" && wanted != "off") {
-               error_with_help("$settings_file_name: `profile` is `$wanted`, which is none of \"all\", \"marked\" and \"off\"",
-                               "\"all\" times every function, \"marked\" only what `@profile` stands in front of, \"off\" nothing");
+            if(wanted != "off" && wanted != "all" && wanted != "marked" && wanted != "locks" && wanted != "marked,locks") {
+               error_with_help("$settings_file_name: `profile` is `$wanted`, which is none of \"all\", \"marked\", \"locks\", \"marked,locks\" and \"off\"",
+                               "\"all\" times every function and watches every lock, \"marked\" times only what `@profile` stands in front of, \"locks\" only watches the locks, \"off\" nothing");
             }
             // (the command line has the last word; a coverage run is on the debugger, where no time is real)
             if(wanted != "off" && !options.profile && !options.coverage && !options.coverage_build) {
                options.profile = true;
-               options.profile_all = wanted == "all";
+               take_profile_words(wanted);
             }
          }
 
