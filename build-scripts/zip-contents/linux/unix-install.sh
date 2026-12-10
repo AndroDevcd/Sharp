@@ -19,7 +19,7 @@ if [ ! -f "$HERE/sharp" ] || [ ! -d "$SHARED/lib" ] || [ ! -d "$SHARED/compiler"
 fi
 
 echo "Installing Sharp @VERSION@ into $DEST ..."
-rm -rf "$DEST/bin" "$DEST/compiler" "$DEST/lib" "$DEST/examples"
+rm -rf "$DEST/bin" "$DEST/compiler" "$DEST/lib" "$DEST/examples" "$DEST/hone"
 mkdir -p "$DEST/bin"
 cp "$HERE/sharp" "$HERE/sharpc" "$DEST/bin/"
 # the GUI's native library goes beside sharp: std.guikit loads it from the VM's own folder
@@ -27,6 +27,12 @@ cp "$HERE/sharp" "$HERE/sharpc" "$DEST/bin/"
 [ -f "$HERE/sharpgui.so" ] && cp "$HERE/sharpgui.so" "$DEST/bin/"
 chmod +x "$DEST/bin/sharp" "$DEST/bin/sharpc"
 cp -r "$SHARED/compiler" "$SHARED/lib" "$SHARED/examples" "$DEST/"
+# hone, the package manager (what it downloaded is in $DEST/packages: an install never removes it)
+if [ -f "$HERE/hone" ] && [ -d "$SHARED/hone" ]; then
+    cp "$HERE/hone" "$DEST/bin/"
+    chmod +x "$DEST/bin/hone"
+    cp -r "$SHARED/hone" "$DEST/"
+fi
 cp "$HERE/../VERSION.txt" "$DEST/" 2>/dev/null || true
 cp "$HERE/unix-uninstall.sh" "$DEST/" 2>/dev/null || true
 

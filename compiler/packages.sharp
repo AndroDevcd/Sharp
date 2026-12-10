@@ -1,0 +1,472 @@
+mod main;
+
+import (
+    std.io,
+    std.data,
+    std.system,
+    std.crypto,
+    platform,
+    configuration,
+    frontend.diagnostics,
+    frontend.syntax.tree,
+    backend.written
+)
+
+/*
+ * PACKAGES: other people's Sharp libraries, brought in by `hone` (doc/HONE.md) and built with the project
+ *
+ * A package is a folder of Sharp source with a settings.json of its own. `hone` puts each one in the
+ * cache, once per machine, and writes two files beside the project's settings.json:
+ *
+ *      packages.lock       { "<address>": { "version": "1.2.0", "sha256": "..." } }    EVERYTHING the build uses
+ *      packages.local      { "<address>": "<folder>" }                  links: a package that is written here
+ *
+ * and the cache holds `<cache>/<address>/<version>/`, the address in lower case, the cache being
+ * HONE_CACHE when that is set, else %LOCALAPPDATA%\Sharp\packages (Windows) or ~/.sharp/packages.
+ *
+ * THIS COMPILER NEVER USES THE NETWORK. It reads the lock and takes each package from where it is:
+ *
+ *      1. the folder packages.local names for it (for the project, and for every other package that needs it)
+ *      2. the cache
+ *
+ * A folder that is not there is the error `package <address> <version> is not installed (run: hone install)`
+ * and nothing is built. The Sharp files of a package join the build exactly as the folders of "extern_lib"
+ * do (`options.libraries`): they are library source - their `main` is never the program's - and the
+ * generators of the build see them as they see the project's own. A user's own "extern_lib" is untouched.
+ * The package's `tests` and `build` folders are left out.
+ *
+ * What is read of a package's own settings.json: `sharp` (the lowest language version it works with: a
+ * newer one than this compiler is an error), `kind`, `tests_folder`, `packages` (what it asks for itself:
+ * a package that nobody listed in the lock is looked for in the links, then the cache) and `native`
+ * (its C++ and its libraries: native_build.sharp builds them as a unit of their own). `required` blocks
+ * of `native` are checked for every package at build time, because a lock can travel to another machine.
+ *
+ * THE HASH OF THE LOCK is checked at every build for a package that comes from the cache (verify_locked_package): it must
+ * be the code `hone` locked, or the build stops before anything is compiled. A link is never hashed.
+ *
+ * A PROJECT THAT IS A PACKAGE (`"kind": "package"`) has no `main`: a plain build checks and compiles
+ * everything - generators run, the native parts build - and writes no executable. Its tests (-tests)
+ * run as they do for any project. (prepare_package_project, and main.sharp for the entry it is given.)
+ */
+
+/** where `hone` keeps the packages of this machine */
+def packages_cache_root() : string {
+    named := environment.value("HONE_CACHE");
+    if(named != null && named!!.size() > 0) { return named!!; }
+    if(build.is_windows()) {
+        local_app := environment.value("LOCALAPPDATA");
+        if(local_app != null && local_app!!.size() > 0) { return local_app!! + "/Sharp/packages"; }
+    }
+    home := environment.value("HOME");
+    if(home == null || home!!.size() == 0) { home = environment.value("USERPROFILE"); }
+    if(home == null) { return ".sharp/packages"; }
+    return home!! + "/.sharp/packages";
+}
+
+/** a JSON file of the project that must be an object; null when there is no such file */
+def read_json_object(path: string, what: string) : json_value? {
+    source := new file(path);
+    if(!source.exists()) { return null; }
+    text : string = "";
+    if(!source.is_empty()) { text = source.read_text(); }
+    if(is_blank(text) == 1) { return null; }
+    parsed : json_value? = null;
+    try {
+        parsed = new json_parser().parse_text(text);
+    } catch(e: throwable) {
+        error("$what is not JSON ($path): " + e.get_message());
+    }
+    if(parsed == null || !parsed!!.is_object()) { error("$what is not a JSON object: $path"); }
+    return parsed;
+}
+
+/** the numbers of a version text: "0.6.29" -> 0, 6, 29 ("0.6.29-dev" -> the same; a word is 0) */
+def version_numbers(text: string) : list<_int64> {
+    numbers := new list<_int64>();
+    current : _int64 = 0;
+    seen : bool = false;
+    size : _int64 = sizeof(text.data);
+    for(i : _int64 = 0; i < size; i++) {
+        ch : _int64 = text.data!![i];
+        if(ch >= '0' && ch <= '9') { current = current * 10 + (ch - '0'); seen = true; continue; }
+        if(ch == '.') { numbers.add(current); current = 0; seen = false; continue; }
+        break;
+    }
+    if(seen || numbers.size() == 0) { numbers.add(current); }
+    return numbers;
+}
+
+/** is version `have` older than `wanted`? */
+def version_is_older(have: string, wanted: string) : bool {
+    a := version_numbers(have);
+    b := version_numbers(wanted);
+    for(i : _int64 = 0; i < a.size() || i < b.size(); i++) {
+        x : _int64 = 0;
+        y : _int64 = 0;
+        if(i < a.size()) { x = a.at(i); }
+        if(i < b.size()) { y = b.at(i); }
+        if(x < y) { return true; }
+        if(x > y) { return false; }
+    }
+    return false;
+}
+
+/** `sharp`: the package needs a newer language than this compiler is */
+def check_sharp_version(who: string, needed: string) {
+    if(needed == "" || !version_is_older(program_vers, needed)) { return; }
+    error_with_help(who + " needs Sharp " + needed + " or newer; this compiler is " + program_vers + ".",
+                    "install a newer Sharp, or use an older version of the package");
+}
+
+/** `required` blocks of `native`: a package that cannot work on this machine stops the build */
+def check_required(who: string, setting: native_setting) {
+    problem := required_problem(setting, who);
+    if(problem != "") { error(problem); }
+}
+
+/**
+ * `required` in the settings of the PROJECT ITSELF (a package being worked on): not enforced - an author must be able to
+ * build and test the Sharp parts of an arm-only package on a PC. One note says what is left out; the blocks that do not
+ * fit are skipped by the ordinary block rule.
+ */
+def note_required_of_project(setting: native_setting) {
+    problem := required_problem(setting, "");
+    if(problem == "") { return; }
+    said : string = problem.trim();                  // "needs an arm processor; this machine is x86-64."
+    said = said.substring(6, said.size() - 1);       // "an arm processor; this machine is x86-64"
+    parts : string = "required";
+    foreach(block in setting.blocks) {
+        if(!block.required) { continue; }
+        if(block.system != "" && block.processor != "") { parts = block.system + " " + block.processor; }
+        else if(block.processor != "") { parts = block.processor; }
+        else { parts = block.system; }
+        break;
+    }
+    println("note: this package requires " + said + ": building without its " + parts + " parts.");
+}
+
+/** a listed library that is a file must be there (native_build.sharp, native_library_problem) */
+def check_native_libraries(setting: native_setting) {
+    if(!setting.configured) { return; }
+    problem := native_library_problem(setting);
+    if(problem != "") { error(problem); }
+}
+
+/**
+ * THE HASH OF AN UNPACKED PACKAGE, as `hone` makes it (hone/src/tree_hash.sharp): the sha256 of one text made
+ * from the files of the tree, sorted by their path below the folder (written with `/`, compared byte by byte).
+ * For each file, in that order:  <path> 0-byte <the file's own sha256, as 64 hex digits> newline.
+ * Folders are not part of it, nor are times; every file counts, a name that starts with a dot too. Each file is read once.
+ */
+def tree_hash_of(folder: string) : string {
+    paths := new list<string>();
+    foreach(path in file_utils.list_tree(folder)) {
+        entry := new file(folder + "/" + path);
+        if(entry.is_file()) { paths.add(path); }
+    }
+    io_strings.sort(paths);
+    running := new sha256();
+    zero := new _int8[1];
+    foreach(path in paths) {
+        source := new file(folder + "/" + path);
+        running.add(path);
+        running.add_bytes(zero);
+        running.add(sha256.hex_of(source.read_bytes()));
+        running.add("\n");
+    }
+    return running.hex();
+}
+
+/** 64 lower-case hex digits? */
+def is_sha256_text(text: string) : bool {
+    if(text.size() != 64) { return false; }
+    for(i : _int64 = 0; i < 64; i++) {
+        ch : _int64 = text.data!![i];
+        if(!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))) { return false; }
+    }
+    return true;
+}
+
+/**
+ * THE LOCK IS CHECKED AT EVERY BUILD: a package that comes from the cache must be the very code `hone` locked.
+ * (A link is the user's working copy: never hashed.) A mismatch stops the build before anything is compiled.
+ */
+def verify_locked_package(address: string, version: string, folder: string, locked_hash: string) {
+    found := tree_hash_of(folder);
+    if(found == locked_hash) { return; }
+    println("$program_name:  error: $address $version is not the code this project was locked to");
+    println("    = help: the files in $folder differ from what hone locked: someone changed them, or the download was not complete");
+    println("    = help: run: hone install");
+    exit(1);
+}
+
+/** the folder a package link names: relative to the project, or absolute */
+def link_folder(written: string) : string {
+    if(is_absolute_place(written) == 1) { return new file(written).absolute_path(); }
+    return new file(options.project_dir + "/" + written).absolute_path();
+}
+
+/** the version a list of pairs (address, version) says for an address; "" when it does not */
+def version_in(pairs: list<string>, address: string) : string {
+    for(i : _int64 = 0; i + 1 < pairs.size(); i = i + 2) {
+        if(pairs.at(i) == address) { return pairs.at(i + 1); }
+    }
+    return "";
+}
+
+/** is this address one of the pairs? */
+def has_address(pairs: list<string>, address: string) : bool {
+    for(i : _int64 = 0; i + 1 < pairs.size(); i = i + 2) {
+        if(pairs.at(i) == address) { return true; }
+    }
+    return false;
+}
+
+/** has the build found this package already? */
+def package_known(address: string) : bool {
+    foreach(known in options.packages_in_use) {
+        if(known.address == address) { return true; }
+    }
+    return false;
+}
+
+/**
+ * Find one package: where its files are, what its settings.json says, and what it is checked against.
+ * `asked_version` is what the lock (or whoever asked for it) said. Adds it to `options.packages_in_use` and its
+ * folder to the library folders of the build.
+ */
+def use_package(address: string, asked_version: string, links: list<string>, locked_hash: string) {
+    folder : string = "";
+    linked : bool = false;
+    linked_to := version_in(links, address);
+    version : string = asked_version;
+    if(linked_to != "") {
+        folder = link_folder(linked_to);
+        linked = true;
+    } else {
+        folder = new file(packages_cache_root() + "/" + address + "/" + asked_version).absolute_path();
+    }
+    shown_version : string = version;
+    if(shown_version == "") { shown_version = "(linked)"; }
+    place := new file(folder);
+    if(!place.exists() || !place.is_directory()) {
+        if(linked) {
+            error_with_help("package $address is linked to `$linked_to`, which is not a folder",
+                            "`hone unlink $address` goes back to the published one, or `hone link $address <folder>` names another");
+        }
+        error_with_help("package $address $shown_version is not installed (run: hone install)",
+                        "it should be in " + folder + "  (the cache is " + packages_cache_root() + "; HONE_CACHE moves it)");
+    }
+
+    // what comes from the cache is the code `hone` locked (a link is the user's working copy: not hashed)
+    if(!linked && locked_hash != "") { verify_locked_package(address, shown_version, folder, locked_hash); }
+
+    used := new package_use(address, version, folder);
+    used.linked = linked;
+    settings := read_json_object(folder + "/$settings_file_name", address + "'s settings.json");
+    if(settings != null) {
+        holder := settings!!;
+        member := holder.find("version");
+        if(version == "" && member != null && member!!.is_string()) {
+            used.version = member!!.as_string();
+            used.native_settings = new native_setting(address + " " + used.version, folder);
+        }
+        member = holder.find("kind");
+        if(member != null && member!!.is_string()) { used.kind = member!!.as_string(); }
+        member = holder.find("sharp");
+        if(member != null && member!!.is_string()) { used.sharp = member!!.as_string(); }
+        member = holder.find("tests_folder");
+        if(member != null && member!!.is_string()) { used.tests_folder = member!!.as_string(); }
+        member = holder.find("packages");
+        if(member != null && member!!.is_object()) { read_packages_setting(member!!, used.wanted, address + "'s settings.json: `packages`"); }
+        member = holder.find("native");
+        if(member != null && member!!.is_object()) { read_native_setting(member!!, used.native_settings, used.address + ": native"); }
+    }
+    if(used.version == "") { used.version = "(linked)"; }
+    who : string = address + " " + used.version;
+    check_sharp_version(who, used.sharp);
+    check_required(who, used.native_settings);
+    check_native_libraries(used.native_settings);
+
+    options.packages_in_use.add(used);
+    // its Sharp files join the build as library source, like an "extern_lib" folder; its tests and build folders do not
+    options.libraries.add(folder);
+    foreach(left_out in new string[] { used.tests_folder, "build" }) {
+        left := new file(folder + "/" + left_out);
+        if(left.exists() && left.is_directory()) { options.ignored_directories.add(left.absolute_path()); }
+    }
+    if(linked) { println("note: package $address is a link: " + folder); }
+}
+
+/**
+ * After settings.json is read: the packages the project builds with, from packages.lock and packages.local.
+ * Then the checks that hold for a package that is built: a project that IS a package is checked too.
+ */
+def load_packages() {
+    // the project itself, when it is a package: `sharp`, `required`, its own libraries
+    if(options.project_kind == "package") {
+        label : string = options.package_address;
+        if(label == "") { label = "this package"; }
+        who : string = label + " " + options.version;
+        check_sharp_version(who, options.sharp_needed);
+        note_required_of_project(options.native_settings);
+    }
+    check_native_libraries(options.native_settings);
+
+    locked := read_json_object(options.project_dir + "/packages.lock", "packages.lock");
+    local_links := read_json_object(options.project_dir + "/packages.local", "packages.local");
+    links := new list<string>();
+    if(local_links != null) {
+        foreach(address in local_links!!.keys()) {
+            place := local_links!!.find(address)!!;
+            if(!place.is_string()) { error("packages.local: the folder of `$address` is a text"); }
+            links.add(address.to_lower());
+            links.add(place.as_string());
+        }
+    }
+
+    // what is asked for: the lock first (it lists everything), then what settings.json lists that the lock does not
+    asked := new list<string>();
+    hashes := new list<string>();                // the lock's sha256 of each package: pairs of address and hash
+    if(locked != null) {
+        foreach(address in locked!!.keys()) {
+            entry := locked!!.find(address)!!;
+            version : string = "";
+            hash : string = "";
+            if(entry.is_object()) {
+                said := entry.find("version");
+                if(said != null && said!!.is_string()) { version = said!!.as_string(); }
+                hashed := entry.find("sha256");
+                if(hashed != null && hashed!!.is_string()) { hash = hashed!!.as_string(); }
+            }
+            if(!is_sha256_text(hash)) {
+                error_with_help("packages.lock is damaged: the entry of `$address` has no sha256 of 64 hex digits",
+                                "run: hone install (it writes the lock again); a lock is written by `hone`, never by hand");
+            }
+            if(version == "" && version_in(links, address.to_lower()) == "") {
+                error_with_help("packages.lock is damaged: the entry of `$address` has no version",
+                                "run: hone install (it writes the lock again); a lock is written by `hone`, never by hand");
+            }
+            asked.add(address.to_lower());
+            asked.add(version);
+            hashes.add(address.to_lower());
+            hashes.add(hash);
+        }
+    }
+    for(i : _int64 = 0; i + 1 < options.settings_packages.size(); i = i + 2) {
+        address : string = options.settings_packages.at(i);
+        if(!has_address(asked, address)) {
+            asked.add(address);
+            asked.add(options.settings_packages.at(i + 1));
+        }
+    }
+
+    // each one, and (as they are found) what the packages themselves ask for
+    done : _int64 = 0;
+    while(done + 1 < asked.size()) {
+        address : string = asked.at(done);
+        version : string = asked.at(done + 1);
+        done = done + 2;
+        if(package_known(address)) { continue; }
+        use_package(address, version, links, version_in(hashes, address));
+        found := options.packages_in_use.at(options.packages_in_use.size() - 1);
+        // two packages whose repositories have the same name would be one library file
+        mine : string = package_library_name(found.address);
+        for(k : _int64 = 0; k + 1 < options.packages_in_use.size(); k++) {
+            other := options.packages_in_use.at(k);
+            if(package_library_name(other.address) == mine) {
+                error_with_help("the packages " + other.address + " and " + found.address + " have the same repository name `" + mine + "`",
+                                "a package's native library is named from its repository name only, so two of them in one build would be one file");
+            }
+        }
+        for(i : _int64 = 0; i + 1 < found.wanted.size(); i = i + 2) {
+            if(!has_address(asked, found.wanted.at(i))) {
+                asked.add(found.wanted.at(i));
+                asked.add(found.wanted.at(i + 1));
+            }
+        }
+    }
+}
+
+/**
+ * A project of kind "package" is a library: a plain build has no `main` to start at, so it checks and
+ * compiles everything and writes no program (main.sharp gives it an entry of its own so that code generation
+ * can run and the native parts build). A tests build (-tests) is an ordinary one.
+ */
+def prepare_package_project() {
+    if(options.project_kind != "package") { return; }
+    if(options.tests) { return; }
+    options.package_build = true;
+    if(options.run_source) {
+        warning_with_help("-run does nothing for a package: it has no program",
+                          "run its tests with `-tests -run`");
+        options.run_source = false;
+    }
+}
+
+/** the unit a package build is given in place of a `main`: it checks and compiles the package, and starts nothing */
+def package_entry_unit() : source_unit {
+    return written_unit("package entry", options.project_dir, "mod sharp_package_entry;\n\ndef main() {\n}\n");
+}
+
+/** the build of a package ended well: no program is kept, because a package has none to run */
+def finish_package_build(written: string) : _int64 {
+    made := new file(written);
+    if(made.exists()) { made.remove(); }
+    label : string = options.package_address;
+    if(label == "") { label = "the package"; }
+    println("package " + label + " " + options.version + ": checked and compiled, no program written");
+    return 0;
+}
+
+/**
+ * The ready-made libraries of the `native` blocks that fit this machine, made findable for `extern` (and
+ * copied beside the program, so that a program built here runs where it was built). `extern "vendor"` finds
+ * vendor.dll / libvendor.so / libvendor.dylib by its base name: the lookup order of the program stays - an
+ * absolute path, then beside the program, in the project, in the folder it is started in, then the system.
+ *
+ *      a program     the place is the path as written (the project's folder is searched); the file goes to
+ *                    the same path beside the program
+ *      a package     the place is the file's own name; the file goes beside the program
+ */
+def register_native_libraries() {
+    register_ready_made(options.native_settings);
+    foreach(each in options.packages_in_use) { register_ready_made(each.native_settings); }
+}
+
+/** the names `extern` may call a library file by: libs/libvendor.so -> vendor, libvendor */
+def library_names_of(file_path: string) : list<string> {
+    names := new list<string>();
+    stem : string = name_of(file_path);
+    lower := stem.to_lower();
+    cut : _int64 = stem.size();
+    for(i : _int64 = 0; i < stem.size(); i++) {
+        if(lower.substring(i, lower.size()).starts_with(".so") || lower.substring(i, lower.size()).starts_with(".dll")
+           || lower.substring(i, lower.size()).starts_with(".dylib")) { cut = i; break; }
+    }
+    stem = stem.substring(0, cut);
+    if(stem.size() > 3 && stem.starts_with("lib")) { names.add(stem.substring(3, stem.size())); }
+    names.add(stem);
+    return names;
+}
+
+def register_ready_made(setting: native_setting) {
+    if(!setting.configured) { return; }
+    foreach(block in fitting_blocks(setting)) {
+        foreach(entry in block.libraries) {
+            if(!is_ready_made(entry)) { continue; }
+            source : string = native_path(setting, entry);
+            place : string = entry;
+            if(setting.folder != "") { place = name_of(source); }
+            foreach(name in library_names_of(entry)) {
+                options.c_library_places.add(name);
+                options.c_library_places.add("");
+                options.c_library_places.add(place);
+            }
+            // (an absolute path of a program is where the file is: nothing to copy)
+            if(setting.folder == "" && is_absolute_place(entry) == 1) { continue; }
+            options.libraries_to_copy.add(source);
+            options.libraries_to_copy.add(place);
+        }
+    }
+}

@@ -971,8 +971,9 @@ sorted by C: 3 7 19 42
 
 - **`extern "c"`** is C's own library, the functions every C program has. Any other name is a
   library file: `extern "SDL2" { ... }` opens `SDL2.dll` on Windows and `libSDL2.so` on Linux.
-  `c_library("sdl", "path/or/name")` says which file a name is, and so does `"c_libraries"`
-  in a project's `settings.json`.
+  `c_library("sdl", "path/or/name")` says which file a name is, and so does the `native` block of a
+  project's `settings.json`: list the file in `libraries` (`"windows": { "libraries": [ "libs/SDL2.dll" ] }`)
+  and `extern "SDL2"` finds it by its base name. A listed file that is not there is an error at build time.
 - **The types** are C's by their C names: `c_int`, `c_float`, `c_double`, `c_size`, `pointer`
   (an address) and so on. A `string` is handed over as a C string, an array of numbers as
   the address of its items.
@@ -985,6 +986,34 @@ sorted by C: 3 7 19 42
   declared and what it was handed.
 
 [`compiler/doc/extern.md`](compiler/doc/extern.md) has all of it.
+
+### Your own C++, and other people's packages
+
+One `native` block in `settings.json` says where a project's C++ is, what it links, and which ready-made
+libraries it brings - the same block in a program and in a package:
+
+```json
+"native": {
+  "sources": [ "src/cpp" ],
+  "flags": [ "-O2", "-Isrc/include" ],
+  "libraries": [ "m", "libs/vendor.dll" ],
+  "windows": { "libraries": [ "ws2_32" ] },
+  "linux":   { "arm": { "flags": [ "-DUSE_GPIO" ] } }
+}
+```
+
+`sources` are C++ folders, built with the project (`sharpc -p` writes the library of every `native "group" { }` of
+the program; the C++ compiler is found, or named with `"cxx": "..."` or `-cxx`). `flags` are written as on the
+command line. In `libraries` a bare name is a system library to link (`"m"` is `-lm`) and a path to a `.dll` / `.so` /
+`.dylib` is a ready-made library that `extern "vendor"` finds by its base name. The blocks `windows` / `linux` / `mac`
+and `x86` / `arm` hold the same keys and count only on that system or processor (and nest: `"linux": { "arm": { } }`).
+The old `toolchain` and `c_libraries` settings are gone.
+
+A **package** is someone else's Sharp library, a GitHub repository brought in by `hone` (`hone install
+github.com/owner/name`): `settings.json` lists it under `packages`, `hone` writes `packages.lock`, and `sharpc -p`
+builds the project with it - from the packages folder of this machine, never from the network. Every build checks that each package from that folder is the very code `hone` locked (its hash is in `packages.lock`) and stops if it is not (`run: hone install`); a linked folder is your working copy and is not checked. `"kind": "package"`
+in a settings.json makes the project itself a package (no `main`; its tests run with `-tests`). A package's own C++ becomes `<repository name>.dll` / `.so` beside the program (`load_library(program_folder() + "/yaml")`). [`doc/HONE.md`](doc/HONE.md)
+has all of it.
 
 ## 13. Annotations
 

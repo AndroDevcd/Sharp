@@ -1,0 +1,259 @@
+mod hone;
+
+import ( std.io, std.net, std.compress, std.data )
+
+/**
+ * GITHUB AS THE HOST: github.com, public repositories.
+ *
+ * It stays away from GitHub's REST API, which lets an anonymous address ask 60 times an hour:
+ *
+ *      the tags       git's own list of refs,  https://github.com/<o>/<r>.git/info/refs?service=git-upload-pack
+ *                     (the API's tag list only when that one fails in some other way than "not found")
+ *      the archive    https://github.com/<o>/<r>/archive/refs/tags/v<version>.zip: a plain download
+ *
+ * A token (GITHUB_TOKEN, or the one `hone login` kept) is sent only to github.com's own hosts, and is never
+ * printed. When GitHub says the anonymous limit is used up, the error says to run `hone login`.
+ */
+class github_host : package_host {
+    /** the token, or null */
+    private token : string?;
+    private client : http_client = new http_client();
+    /** where the repositories are; a test may point it at a server of its own */
+    base_address : string = "https://github.com";
+    api_address : string = "https://api.github.com";
+
+    github_host(token: string?) {
+        self->token = token;
+        client.agent = "git/2.43.0 (hone)";
+        // every request goes through the proxy the environment names (HTTPS_PROXY, HTTP_PROXY, NO_PROXY), as git and curl do
+        client.use_proxy_from_environment();
+    }
+
+    // ================================================================ the tags
+
+    override def tags(address: package_address) : list<string> {
+        where : string = base_address + "/" + address.owner + "/" + address.repo + ".git/info/refs?service=git-upload-pack";
+        answer : http_response? = null;
+        try {
+            answer = send(where);
+        } catch(failed: http_exception) {
+            if(proxy_for(where) != null) { throw through_proxy(where, failed); }
+            return tags_from_api(address, "could not reach github.com: " + failed.get_message());
+        }
+        status : _int64 = answer!!.status;
+        if(status == 404 || status == 401) { throw not_found(address); }
+        if(status == 403 || status == 429) { throw limit_used_up(); }
+        if(!answer!!.ok()) { return tags_from_api(address, "github.com answered " + status); }
+        return tags_of_refs(answer!!.text());
+    }
+
+    /**
+     * The tags in what git's HTTP endpoint answers: a list of "pkt-lines", each a length (4 hex digits, the
+     * 4 of itself included) and that many bytes less 4; 0000 is a break. The first line says which service
+     * it is; the next ones are `<object> <ref>` (the first of them has the capabilities after a 0 byte).
+     * A `refs/tags/x^{}` line is the commit an annotated tag points at: skipped.
+     */
+    static def tags_of_refs(refs: string) : list<string> {
+        found := new list<string>();
+        at : _int64 = 0;
+        total : _int64 = refs.size();
+        while(at + 4 <= total) {
+            length : _int64 = hex_number(refs.substring(at, at + 4));
+            if(length < 0) { throw new hone_error("github.com sent a list of tags that cannot be read"); }
+            if(length == 0) { at = at + 4; continue; }
+            if(length < 4 || at + length > total) { throw new hone_error("github.com sent a list of tags that cannot be read"); }
+            line : string = refs.substring(at + 4, at + length);
+            at = at + length;
+            end : _int64 = line.size();
+            for(i : _int64 = 0; i < line.size(); i++) {
+                if(line.char_at(i) == 0 || line.char_at(i) == 10) { end = i; break; }
+            }
+            line = line.substring(0, end);
+            space : _int64 = line.index_of(" ") as _int64;
+            if(space < 0) { continue; }
+            ref : string = line.substring(space + 1);
+            if(!ref.starts_with("refs/tags/") || ref.ends_with("^{}")) { continue; }
+            found.add(ref.substring(10));
+        }
+        return found;
+    }
+
+    /** 4 hex digits as a number; -1 when they are not */
+    static def hex_number(digits: string) : _int64 {
+        value : _int64 = 0;
+        for(i : _int64 = 0; i < digits.size(); i++) {
+            c : _int64 = digits.char_at(i);
+            d : _int64 = -1;
+            if(c >= '0' && c <= '9') { d = c - '0'; }
+            else if(c >= 'a' && c <= 'f') { d = c - 'a' + 10; }
+            else if(c >= 'A' && c <= 'F') { d = c - 'A' + 10; }
+            if(d < 0) { return -1; }
+            value = value * 16 + d;
+        }
+        return value;
+    }
+
+    /** the fallback: the API's list of tags (one page of 100: the newest tags first) */
+    private def tags_from_api(address: package_address, why: string) : list<string> {
+        where : string = api_address + "/repos/" + address.owner + "/" + address.repo + "/tags?per_page=100";
+        answer : http_response? = null;
+        try {
+            answer = send(where);
+        } catch(failed: http_exception) {
+            if(proxy_for(where) != null) { throw through_proxy(where, failed); }
+            throw new hone_error(why + "; the API did not answer either: " + failed.get_message()).with_help("check the network");
+        }
+        status : _int64 = answer!!.status;
+        if(status == 404) { throw not_found(address); }
+        if(status == 403 || status == 429) { throw limit_used_up(); }
+        if(!answer!!.ok()) { throw new hone_error(why + "; the API answered " + status); }
+        found := new list<string>();
+        listed := answer!!.json();
+        for(i : _int64 = 0; i < listed.size(); i++) { found.add(listed.at(i).string_or("name", "")); }
+        return found;
+    }
+
+    // ================================================================ the archive
+
+    override def fetch(address: package_address, tag: string, into: string) {
+        where : string = base_address + "/" + address.owner + "/" + address.repo + "/archive/refs/tags/" + tag + ".zip";
+        answer : http_response? = null;
+        try {
+            answer = send(where);
+        } catch(failed: http_exception) {
+            if(proxy_for(where) != null) { throw through_proxy(where, failed); }
+            throw new hone_error("could not download " + address.text() + " " + tag + ": " + failed.get_message()).with_help("check the network");
+        }
+        status : _int64 = answer!!.status;
+        if(status == 404) {
+            throw new hone_error(address.text() + " has no tag `" + tag + "`").with_help("tags are listed at " + base_address + "/" + address.owner + "/" + address.repo + "/tags");
+        }
+        if(status == 403 || status == 429) { throw limit_used_up(); }
+        if(!answer!!.ok()) { throw new hone_error("github.com answered " + status + " for " + address.text() + " " + tag); }
+        unpack(address, tag, answer!!.bytes(), into);
+    }
+
+    /**
+     * The files of a GitHub archive, into `into`. An archive holds one folder (`<repo>-<version>/`) with the
+     * repository in it; the folder itself is left out.
+     */
+    static def unpack(address: package_address, tag: string, bytes: _int8[], into: string) {
+        archive : zip_archive? = null;
+        try {
+            archive = zip_archive.of_bytes(bytes);
+        } catch(damaged: compress_exception) {
+            throw new hone_error("the download of " + address.text() + " " + tag + " is not a zip archive: " + damaged.get_message());
+        }
+        file_utils.ensure_directory(into);
+        top : string = "";
+        for(i : _int64 = 0; i < archive!!.size(); i++) {
+            entry := archive!!.entry_at(i);
+            parts := entry.name.replace_char('\\', '/').split("/");
+            if(sizeof(parts) < 2) { continue; }                 // (a file beside the folder: not the repository's)
+            if(top == "") { top = parts[0]; }
+            if(parts[0] != top) {
+                throw new hone_error("the download of " + address.text() + " " + tag + " has an unexpected layout");
+            }
+            relative := new list<string>();
+            for(k : _int64 = 1; k < sizeof(parts); k++) {
+                part : string = parts[k];
+                if(part.size() == 0 || part == ".") { continue; }
+                if(part == ".." || part.contains(":")) {
+                    throw new hone_error("the download of " + address.text() + " " + tag + " has a file that would land outside its folder: `" + entry.name + "`");
+                }
+                relative.add(part);
+            }
+            if(relative.size() == 0) { continue; }
+            target : string = into + "/" + io_strings.join(relative, "/");
+            if(entry.is_folder) {
+                file_utils.ensure_directory(target);
+            } else {
+                file_utils.ensure_directory(new file(target).parent_path()!!);
+                new file(target).write_bytes(archive!!.read_entry(entry));
+            }
+        }
+    }
+
+    // ================================================================ the token
+
+    /** one request: GET /user with the token. 200 good; 401 (or 403 "Bad credentials") bad; anything else: could not tell */
+    override def check_token(candidate: string) : token_answer {
+        asked := new http_request("GET", api_address + "/user");
+        asked.header("Accept", "application/vnd.github+json");
+        asked.header("User-Agent", "hone/" + hone_cli.version());
+        asked.bearer(candidate);
+        answer : http_response? = null;
+        try {
+            answer = client.send(asked);
+        } catch(failed: http_exception) {
+            via := proxy_for(api_address + "/user");
+            if(via != null) { return token_answer.not_asked("through the proxy " + via!!.host + ":" + via!!.port); }
+            return token_answer.not_asked(failed.get_message());
+        }
+        status : _int64 = answer!!.status;
+        if(status == 200) {
+            login : string = "";
+            try {
+                login = answer!!.json().string_or("login", "");
+            } catch(unreadable: throwable) {
+                login = "";
+            }
+            limit : string = "";
+            said := answer!!.header("X-RateLimit-Limit");
+            if(said != null) { limit = said!!.trim(); }
+            return token_answer.good(login, limit);
+        }
+        if(status == 401) { return token_answer.bad(); }
+        if(status == 403 && answer!!.text().contains("Bad credentials")) { return token_answer.bad(); }
+        return token_answer.not_asked("GitHub answered " + status);
+    }
+
+    // ================================================================ asking
+
+    /** one GET; the token goes along only to github.com and api.github.com, and a redirect elsewhere loses it (http_client) */
+    private def send(where: string) : http_response {
+        asked := new http_request("GET", where);
+        asked.header("Accept", "*/*");
+        if(token != null && is_github(where)) { asked.bearer(token!!); }
+        return client.send(asked);
+    }
+
+    /**
+     * The proxy a request to `where` goes through (the environment's, minus NO_PROXY); null: direct. The proxy's login
+     * (user:password in its address) is used by the client and is NEVER read here: only its host and port are ever shown.
+     */
+    private def proxy_for(where: string) : http_proxy? {
+        found := http_proxy.from_environment(where.starts_with("https://"));
+        if(found == null) { return null; }
+        target := url.parse(where);
+        if(!found!!.applies_to(target.host, target.port)) { return null; }
+        return found;
+    }
+
+    /** the request could not be made through the proxy: said without the proxy's login, and without what the client's own text holds */
+    private def through_proxy(where: string, failed: http_exception) : hone_error {
+        via := proxy_for(where)!!;
+        shown : string = via.host + ":" + via.port;
+        made := new hone_error("could not reach GitHub through the proxy " + shown);
+        if(failed.get_message().contains(" 407")) {
+            return made.with_help("the proxy wants a login: write it in the proxy's address, http://user:password@" + shown + ", in HTTPS_PROXY");
+        }
+        return made.with_help("check HTTPS_PROXY (and NO_PROXY), or unset them to go to GitHub directly");
+    }
+
+    private def is_github(where: string) : bool {
+        return where.starts_with("https://github.com/") || where.starts_with("https://api.github.com/");
+    }
+
+    private def not_found(address: package_address) : hone_error {
+        return new hone_error(address.text() + " was not found")
+            .with_help("is the address right, and the repository public? (only public repositories are supported)");
+    }
+
+    private def limit_used_up() : hone_error {
+        if(token == null) {
+            return new hone_error("GitHub's anonymous limit is used up").with_help("try later, or run `hone login` to use your own GitHub token");
+        }
+        return new hone_error("GitHub's limit is used up, even with your token").with_help("try again later");
+    }
+}

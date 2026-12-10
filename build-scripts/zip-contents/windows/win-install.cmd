@@ -27,6 +27,7 @@ if exist "%DEST%\bin" rmdir /s /q "%DEST%\bin"
 if exist "%DEST%\compiler" rmdir /s /q "%DEST%\compiler"
 if exist "%DEST%\lib" rmdir /s /q "%DEST%\lib"
 if exist "%DEST%\examples" rmdir /s /q "%DEST%\examples"
+if exist "%DEST%\hone" rmdir /s /q "%DEST%\hone"
 mkdir "%DEST%\bin" 2>nul
 copy /y "%HERE%sharp.exe" "%DEST%\bin\" >nul
 rem sdb, the debugger
@@ -34,11 +35,14 @@ if exist "%HERE%sdb.exe" copy /y "%HERE%sdb.exe" "%DEST%\bin\" >nul
 rem the GUI's native library goes beside sharp.exe: std.guikit loads it from the VM's own folder
 if exist "%HERE%sharpgui.dll" copy /y "%HERE%sharpgui.dll" "%DEST%\bin\" >nul
 copy /y "%HERE%sharpc.cmd" "%DEST%\bin\" >nul
+rem hone, the package manager (what it downloaded is in %DEST%\packages: an install never removes it)
+if exist "%HERE%hone.cmd" copy /y "%HERE%hone.cmd" "%DEST%\bin\" >nul
 copy /y "%HERE%win-uninstall.cmd" "%DEST%\" >nul
 copy /y "%HERE%..\VERSION.txt" "%DEST%\" >nul 2>nul
 xcopy /e /i /q /y "%SHARED%\compiler" "%DEST%\compiler" >nul
 xcopy /e /i /q /y "%SHARED%\lib" "%DEST%\lib" >nul
 xcopy /e /i /q /y "%SHARED%\examples" "%DEST%\examples" >nul
+if exist "%SHARED%\hone" xcopy /e /i /q /y "%SHARED%\hone" "%DEST%\hone" >nul
 if not exist "%DEST%\bin\sharp.exe" goto nocopy
 
 rem ---- the PATH of this user: add %DEST%\bin once (PowerShell: no length limit, and running programs are told)

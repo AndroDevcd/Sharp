@@ -6,6 +6,7 @@
 # expected.txt. Then the things that must be REFUSED, each with a message that says what to do:
 # a library built against another declaration, a library file that is not there, a native call
 # before any library was loaded. (A program loads its libraries itself: load_library("path").)
+# At the end packages.sh runs: packages, the flat `native` block, ready-made libraries (it can also be run alone).
 #
 #   tests/sni.sh
 #       SHARP=<the runtime>  COMPILER=<the compiled compiler>  LIBRARY=<the standard library folder>
@@ -20,7 +21,10 @@ LIBRARY=${LIBRARY:-${SHARP_WORK:-$HOME/sharp_work}/stdlib}
 OUT=${OUT:-${SHARP_WORK:-$HOME/sharp_work}/out/boot/sni}
 CXX=${CXX:-g++}
 case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) lib_file() { echo "$1.dll"; }; PIC="-static" ;;
+    MINGW*|MSYS*|CYGWIN*) lib_file() { echo "$1.dll"; }; PIC="-static"
+        # the C library flag this MinGW needs for -static (tests/cffi/mingw.sh probes it: CRT_FLAG)
+        [ -z "${CRT_FLAG+x}" ] && { source "$HERE/../../tests/cffi/mingw.sh" || exit 1; }
+        PIC="-static $CRT_FLAG" ;;
     *)                    lib_file() { echo "$1.so"; }; PIC="-fPIC" ;;
 esac
 rm -rf "$OUT"; mkdir -p "$OUT"
@@ -129,7 +133,7 @@ cat > "$W8/settings.json" <<'EOF'
 {
   "name": "app",
   "output": "app",
-  "native": { "sources": [ "src/cpp" ], "toolchain": { "flags": [ "-O1" ], "processor": PROCESSORS } }
+  "native": { "sources": [ "src/cpp" ], "flags": [ "-O1" ], PROCESSORS }
 }
 EOF
 # "processor" blocks: the one for THIS machine's processor must be used (the C++ refuses to compile without
@@ -138,7 +142,7 @@ case "$("$CXX" -dumpmachine)" in
     aarch64*|arm*) mine=arm; other=x86 ;;
     *)             mine=x86; other=arm ;;
 esac
-sed -i "s/PROCESSORS/{ \"$mine\": { \"flags\": [ \"-DFOR_THIS_PROCESSOR\" ], \"sources\": [ \"native\/$mine\" ] }, \"$other\": { \"libraries\": [ \"a_library_that_is_not_there\" ], \"sources\": [ \"native\/$other\" ] } }/" "$W8/settings.json"
+sed -i "s/PROCESSORS/\"$mine\": { \"flags\": [ \"-DFOR_THIS_PROCESSOR\" ], \"sources\": [ \"native\/$mine\" ] }, \"$other\": { \"libraries\": [ \"a_library_that_is_not_there\" ], \"sources\": [ \"native\/$other\" ] }/" "$W8/settings.json"
 # C++ written once per processor, the same file names in both folders: only this machine's is compiled
 # (the other one would stop the build), and its header is found without an "include"
 mkdir -p "$W8/native/$mine" "$W8/native/$other"
@@ -196,6 +200,12 @@ begun=$(date +%s)
 took=$(( $(date +%s) - begun ))
 if grep -q "polite: stopped" "$W4/run.txt" && grep -q "still inside the native function .app#__srt_global.spin_stubbornly" "$W4/run.txt"    && grep -q "main ends" "$W4/run.txt" && grep -q "exit 0" "$W4/run.txt" && [ $took -ge 2 ] && [ $took -le 50 ]; then pass
 else fail "stop: polite / stubborn / the program ends (took ${took}s)" "$(head -12 "$W4/run.txt")" "$(head -5 "$W4/compile.txt" "$W4/stop.build.txt" 2>/dev/null)"; fi
+
+# ---- 5. PACKAGES AND THE FLAT native BLOCK (packages.sh, with its own fixtures): packages from the cache and
+#         links, a package's C++ built as its own library, the blocks of this system and processor, the
+#         ready-made libraries, `required`, `sharp`, and the old forms that are gone
+if SHARP="$SHARP" COMPILER="$COMPILER" LIBRARY="$LIBRARY" OUT="$OUT/packages" bash "$HERE/packages.sh"; then pass
+else fail "packages: packages.sh failed (its own lines above)"; fi
 
 echo "sni: $passed passed, $failed failed"
 [ $failed -eq 0 ]

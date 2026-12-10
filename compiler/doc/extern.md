@@ -163,13 +163,20 @@ throws. The class is written in Sharp alone, with `malloc`, `free` and `memcpy` 
 For `extern "sdl"`, in this order:
 
 1. what the program said: `c_library("sdl", "C:/libs/SDL2.dll")` (said more than once: tried in order)
-2. what the project's `settings.json` says for the system the program runs on:
+2. what the project's `settings.json` lists in the `native` block, in `libraries`: a path to a
+   ready-made file is found by its **base name** - `extern "sdl"` finds `sdl.dll`, `libsdl.so` or
+   `libsdl.dylib` in the list (`extern "SDL2"` finds `libs/SDL2.dll`):
    ```json
-   "c_libraries": {
-     "sqlite": "sqlite3",
-     "sdl": { "windows": "SDL2.dll", "linux": [ "libSDL2-2.0.so.0", "libs/libSDL2.so" ] }
+   "native": {
+     "windows": { "libraries": [ "libs/SDL2.dll" ] },
+     "linux":   { "libraries": [ "libs/libSDL2.so" ] },
+     "mac":     { "libraries": [ "libs/libSDL2.dylib" ] }
    }
    ```
+   Only the blocks that fit this machine count (the top one, the system's, the processor's; `native` in
+   compiler/doc/sni.md has the whole block). A listed file that is not there is an error at
+   build time, never silent. A bare name in `libraries` (`"pq"`) is a system library to link into the
+   project's own C++, like `-lpq`; it is not a ready-made file.
 3. the name itself
 
 Each of those is looked for exactly there when it is an absolute path; otherwise beside the
@@ -177,10 +184,11 @@ program, in the project's folder (the one with `settings.json`), in the folder t
 started in, and then wherever the system looks for libraries. The ending (`.dll`, `.so`) and a
 leading `lib` are added when left off.
 
-**A project's libraries go with the program.** A place in `settings.json` that is a path inside
-the project (`libs/SDL2.dll`) is copied, on every build, to the same place beside the executable
-(`build/outputs/libs/SDL2.dll`) - so the output folder can be copied to another machine as it is.
-
+**A project's libraries go with the program.** A listed file inside the project (`libs/SDL2.dll`)
+is copied, on every build, to the same place beside the executable (`build/outputs/libs/SDL2.dll`)
+- so the output folder can be copied to another machine as it is. The ready-made libraries of a
+**package** (`hone`, doc/HONE.md) are found the same way - paths in a package's `native` start at the
+package's own folder - and are copied beside the program under their own file names.
 On Windows the library `"c"` is two files: what `ucrtbase.dll` does not hand out by name (the
 `printf` family) is looked for in `msvcrt.dll`.
 
@@ -233,6 +241,6 @@ VM built for ARM with a cross compiler and every Sharp-side test run on it under
 | the calling conventions | `runtime/cffi/c_call.cpp` |
 | libraries, linking, the call, structs, the crash report | `runtime/cffi/c_bind.cpp`, `runtime/sig_handler.cpp` |
 | functions handed to C | `runtime/cffi/c_callback.cpp` |
-| `"c_libraries"` in settings.json | `compiler/configuration/settings_processor.sharp`, `read_c_libraries_setting` |
+| `"native"` in settings.json (the `libraries` of the blocks that fit) | `compiler/configuration/settings_processor.sharp`, `read_native_setting`; `compiler/packages.sharp`, `register_ready_made` |
 | the library | `stdlib/std/c/` |
 | tests | `tests/cffi/engine_test.sh` (the conventions, without the VM), `tests/cffi/run.sh` (from Sharp) |

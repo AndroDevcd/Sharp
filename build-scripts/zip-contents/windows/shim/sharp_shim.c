@@ -1,0 +1,192 @@
+/*
+ * The Windows starter of Sharp: bin\sharp.exe (and bin\sdb.exe: the same file under another name).
+ *
+ * It is on the PATH and never changes between versions. All it does is find the version of Sharp in
+ * use and start THAT version's program with the same command line, the same standard input, output
+ * and error, and give back its exit code:
+ *
+ *     <root>\bin\<name>.exe   ->   <root>\versions\<version>\<name>.exe
+ *
+ *   <root>      the folder above the one this file is in (SHARP_INSTALL_ROOT names another, for tests)
+ *   <version>   the text of <root>\current, or the environment variable SHARP_VERSION for one run
+ *   <name>      this file's own name (sharp, sdb)
+ *
+ * It runs for EVERY start of a Sharp program, so it is a small native program (a .cmd would add the
+ * start of cmd.exe to every run): no C library, only kernel32. Build (build-scripts/steps/vm.py,
+ * build_shim):  g++ -Os -s -nostdlib -ffreestanding -mconsole -e shim_start sharp_shim.c -lkernel32
+ */
+#include <windows.h>
+
+#define BIG 32768
+
+static wchar_t g_self[BIG], g_root[BIG], g_target[BIG], g_command[BIG], g_version[256], g_name[64];
+static wchar_t g_line[BIG];
+static char g_bytes[512];
+
+static void say(const wchar_t *a, const wchar_t *b, const wchar_t *c, const wchar_t *d)
+{
+    /* the message goes to standard error as UTF-8 (everything said here is plain text or a path) */
+    HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
+    const wchar_t *parts[4] = { a, b, c, d };
+    static char out[BIG * 3];
+    int used = 0;
+    for (int p = 0; p < 4; p++) {
+        if (!parts[p]) continue;
+        int n = WideCharToMultiByte(CP_UTF8, 0, parts[p], -1, out + used, (int)sizeof(out) - used - 2, NULL, NULL);
+        if (n > 0) used += n - 1;
+    }
+    out[used++] = '\r';
+    out[used++] = '\n';
+    DWORD written;
+    WriteFile(err, out, used, &written, NULL);
+}
+
+static int length(const wchar_t *s) { int n = 0; while (s[n]) n++; return n; }
+
+static void append(wchar_t *to, int room, const wchar_t *what)
+{
+    int n = length(to), i = 0;
+    while (what[i] && n < room - 1) to[n++] = what[i++];
+    to[n] = 0;
+}
+
+/* a version is text like 0.7.0, 0.7.1-dev: it names a folder, so nothing else may be in it */
+static BOOL good_version(const wchar_t *v)
+{
+    if (!v[0]) return FALSE;
+    for (int i = 0; v[i]; i++) {
+        wchar_t c = v[i];
+        BOOL ok = (c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || c == L'.' || c == L'-' || c == L'_' || c == L'+';
+        if (!ok) return FALSE;
+    }
+    return !(v[0] == L'.');
+}
+
+/* the rest of the command line after the program's own name, as it was typed (quotes and all) */
+static const wchar_t *after_program(const wchar_t *line)
+{
+    const wchar_t *p = line;
+    while (*p == L' ' || *p == L'\t') p++;
+    if (*p == L'"') {
+        p++;
+        while (*p && *p != L'"') p++;
+        if (*p == L'"') p++;
+    } else {
+        while (*p && *p != L' ' && *p != L'\t') p++;
+    }
+    return p;     /* the blank (if any) after the name is kept */
+}
+
+static int run(void)
+{
+    DWORD n = GetModuleFileNameW(NULL, g_self, BIG);
+    if (n == 0 || n >= BIG) { say(L"sharp: cannot tell where it is installed", NULL, NULL, NULL); return 1; }
+
+    /* g_self = <folder>\<name>.exe */
+    int slash = n - 1;
+    while (slash >= 0 && g_self[slash] != L'\\') slash--;
+    {   /* the name without ".exe" */
+        int k = 0, i = slash + 1;
+        while (g_self[i] && k < 60) g_name[k++] = g_self[i++];
+        g_name[k] = 0;
+        if (k > 4 && g_name[k - 4] == L'.') g_name[k - 4] = 0;
+    }
+
+    DWORD r = GetEnvironmentVariableW(L"SHARP_INSTALL_ROOT", g_root, BIG);
+    if (r > 0 && r < BIG) {
+        while (length(g_root) > 3 && g_root[length(g_root) - 1] == L'\\') g_root[length(g_root) - 1] = 0;
+    } else {
+        int s2 = slash - 1;
+        while (s2 >= 0 && g_self[s2] != L'\\') s2--;
+        if (s2 < 1) { say(g_name, L": cannot tell where Sharp is installed", NULL, NULL); return 1; }
+        for (int i = 0; i < s2; i++) g_root[i] = g_self[i];
+        g_root[s2] = 0;
+    }
+
+    /* the version: SHARP_VERSION, else the text in <root>\current */
+    r = GetEnvironmentVariableW(L"SHARP_VERSION", g_version, 256);
+    if (!(r > 0 && r < 256)) {
+        g_version[0] = 0;
+        append(g_line, BIG, L"");
+        g_line[0] = 0;
+        append(g_line, BIG, g_root);
+        append(g_line, BIG, L"\\current");
+        HANDLE f = CreateFileW(g_line, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        DWORD got = 0;
+        if (f != INVALID_HANDLE_VALUE) {
+            if (!ReadFile(f, g_bytes, sizeof(g_bytes) - 1, &got, NULL)) got = 0;
+            CloseHandle(f);
+        }
+        int k = 0, i = 0;
+        if (got >= 3 && (unsigned char)g_bytes[0] == 0xEF && (unsigned char)g_bytes[1] == 0xBB && (unsigned char)g_bytes[2] == 0xBF) i = 3;
+        while (i < (int)got && (g_bytes[i] == ' ' || g_bytes[i] == '\t')) i++;
+        while (i < (int)got && g_bytes[i] != '\r' && g_bytes[i] != '\n' && k < 255) g_version[k++] = (wchar_t)(unsigned char)g_bytes[i++];
+        while (k > 0 && (g_version[k - 1] == L' ' || g_version[k - 1] == L'\t')) k--;
+        g_version[k] = 0;
+        if (!g_version[0]) {
+            say(g_name, L": no Sharp version is selected: run  hone sharp use <version>", NULL, NULL);
+            return 1;
+        }
+    }
+    if (!good_version(g_version)) {
+        say(g_name, L": '", g_version, L"' is not a version of Sharp (SHARP_VERSION or the file 'current')");
+        return 1;
+    }
+
+    g_target[0] = 0;
+    append(g_target, BIG, g_root);
+    append(g_target, BIG, L"\\versions\\");
+    append(g_target, BIG, g_version);
+    DWORD attributes = GetFileAttributesW(g_target);
+    if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+        say(g_name, L": version ", g_version, L" is not installed: run  hone sharp install <version>  or  hone sharp use <another version>");
+        return 1;
+    }
+    append(g_target, BIG, L"\\");
+    append(g_target, BIG, g_name);
+    append(g_target, BIG, L".exe");
+    attributes = GetFileAttributesW(g_target);
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        say(g_name, L": Sharp ", g_version, L" has no program of that name");
+        return 1;
+    }
+
+    /* the same command line, with the path of the real program in front */
+    g_command[0] = 0;
+    append(g_command, BIG, L"\"");
+    append(g_command, BIG, g_target);
+    append(g_command, BIG, L"\"");
+    append(g_command, BIG, after_program(GetCommandLineW()));
+
+    STARTUPINFOW startup;
+    PROCESS_INFORMATION process;
+    for (unsigned i = 0; i < sizeof(startup); i++) ((char *)&startup)[i] = 0;
+    startup.cb = sizeof(startup);
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    startup.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
+    startup.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+    HANDLE all[3] = { startup.hStdInput, startup.hStdOutput, startup.hStdError };
+    for (int i = 0; i < 3; i++)
+        if (all[i] && all[i] != INVALID_HANDLE_VALUE) SetHandleInformation(all[i], HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+
+    if (!CreateProcessW(g_target, g_command, NULL, NULL, TRUE, 0, NULL, NULL, &startup, &process)) {
+        say(g_name, L": could not start ", g_target, NULL);
+        return 1;
+    }
+    CloseHandle(process.hThread);
+    WaitForSingleObject(process.hProcess, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(process.hProcess, &code);
+    CloseHandle(process.hProcess);
+    return (int)code;
+}
+
+/* Ctrl+C and Ctrl+Break reach the program itself (it shares the console): this one only waits for it */
+static BOOL WINAPI ignore(DWORD kind) { (void)kind; return TRUE; }
+
+void shim_start(void)
+{
+    SetConsoleCtrlHandler(ignore, TRUE);
+    ExitProcess((UINT)run());
+}

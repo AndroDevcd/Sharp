@@ -1,0 +1,106 @@
+mod hone_tests;
+
+import ( std.io, std.data, std.testing, hone )
+
+/**
+ * A WORLD FOR ONE TEST, all of it in temporary folders: a host (packages as folders), a cache, projects, and the
+ * context hone runs in. Nothing here reaches the internet.
+ *
+ *      fx := new fixture();
+ *      fx.publish("github.com/a/b", "1.0.0", "");                  // a package, with no needs
+ *      fx.publish("github.com/a/c", "1.0.0", "\"github.com/a/b\": \"1.0.0\"");
+ *      app := fx.project("");                                      // a project (its folder)
+ *      fx.commands(app).install_package("github.com/a/c");
+ */
+class fixture {
+    root : string;
+    host_root : string;
+    cache_root : string;
+    context : hone_context;
+    private made : _int64 = 0;
+
+    fixture() {
+        folder := temp_files.create_directory("hone_test_");
+        root = folder.path;
+        host_root = root + "/host";
+        cache_root = root + "/cache";
+        file_utils.ensure_directory(host_root);
+        file_utils.ensure_directory(cache_root);
+        context = new hone_context(new folder_host(host_root), new package_cache(cache_root), output.silent());
+        context.here = new machine("linux", "x86", "x86-64");
+        context.sharp_version = semver.parse("0.6.29");
+    }
+
+    /** a package version in the host: its folder. `needs` is the inside of its "packages" object, or "" */
+    def publish(address: string, version: string, needs: string) : string {
+        return publish_with(address, version, needs, "");
+    }
+
+    /** the same with more settings (the text of members, each starting with a comma): `,"native": { ... }` */
+    def publish_with(address: string, version: string, needs: string, more: string) : string {
+        name : string = address.substring_after_last("/");
+        folder : string = host_root + "/" + address.substring("github.com/".size()) + "/v" + version;
+        settings : string = "{ \"kind\": \"package\", \"package\": \"" + address + "\", \"version\": \"" + version + "\", \"sharp\": \"0.6.0\""
+            + ", \"packages\": { " + needs + " }" + more + " }";
+        file_utils.write_text(folder + "/settings.json", settings);
+        file_utils.write_text(folder + "/src/" + name + ".sharp", "mod " + name + ";\n\ndef " + name + "_version() : string { return \"" + version + "\"; }\n");
+        return folder;
+    }
+
+    /** a project: a folder with a settings.json that has `packages` (the inside of the object, or "") */
+    def project(packages: string) : string {
+        made++;
+        folder : string = root + "/app" + made;
+        text : string = "{ \"name\": \"app\", \"output\": \"app\"";
+        if(packages != "") { text = text + ", \"packages\": { " + packages + " }"; }
+        file_utils.write_text(folder + "/settings.json", text + ", \"optimize_level\": 1 }");
+        return folder;
+    }
+
+    def commands(project_folder: string) : hone_commands {
+        return new hone_commands(context, project_folder);
+    }
+
+    def files(project_folder: string) : project_files {
+        return new project_files(project_folder);
+    }
+
+    /** every line hone said so far, as one text */
+    def said() : string {
+        return context.out.text();
+    }
+
+    /** the version the lock of a project holds for a package; "" when it holds none */
+    def locked_version(project_folder: string, address: string) : string {
+        entry := files(project_folder).read_lock().at(address);
+        if(entry == null) { return ""; }
+        return entry!!.version;
+    }
+
+    /** the version settings.json of a project asks for; "" when it asks for none */
+    def wanted_version(project_folder: string, address: string) : string {
+        return files(project_folder).packages().at_or_default(address, "");
+    }
+
+    /** a fresh start for the machine's cache: what was downloaded is forgotten */
+    def forget_downloads() {
+        file_utils.delete_tree(cache_root);
+        file_utils.ensure_directory(cache_root);
+    }
+
+    /** a line of git's list, with its length in front (4 hex digits, themselves counted) */
+    static def pkt(text: string) : string {
+        return io_strings.int_to_hex(text.size() + 4, 4) + text;
+    }
+
+    /** the message of the hone_error the body throws (with its help line below it); "" when it throws none */
+    static def error_of(body: ()()) : string {
+        try {
+            body();
+        } catch(refused: hone_error) {
+            if(refused.help.size() > 0) { return refused.get_message() + "\n" + refused.help; }
+            return refused.get_message();
+        }
+        return "";
+    }
+}

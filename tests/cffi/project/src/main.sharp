@@ -3,17 +3,14 @@ mod main;
 import ( std.c )
 
 /**
- * A project whose settings.json says where its C libraries are ("c_libraries"):
- * one with a place per system, one with the same place on every system. Both are
- * the test library, in the project's own libs/ folder - found from wherever the
- * program is started, because a place that is not absolute is looked for in the
- * project's folder too.
+ * A project whose settings.json lists its ready-made C library in "native": "libraries" - one file per
+ * system, here the test library in the project's own libs/ folder. `extern "c_test"` finds it by the
+ * file's base name (c_test.dll, libc_test.so); it is found from wherever the program is started,
+ * because a place that is not absolute is looked for in the project's folder too, and the build copies
+ * it beside the program.
  */
-extern "tests" {
+extern "c_test" {
     def add3(a: c_int, b: c_int, c: c_int) : c_int;
-}
-
-extern "everywhere" {
     def ret_i64(x: _int64) : _int64;
 }
 

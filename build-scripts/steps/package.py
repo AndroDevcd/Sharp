@@ -9,6 +9,7 @@ A release, a snapshot and a development build all have the same shape, so the sa
       windows/   win-install.cmd  win-uninstall.cmd  sharpc.cmd  sharp.exe  sdb.exe  sharpgui.dll
       linux/     unix-install.sh  unix-uninstall.sh  sharpc      sharp      sdb      sharpgui.so
       shared/    compiler/sharpc-v<version>  sharpc-unoptimized-v<version>  sharpc-debug-v<version>
+                 hone/hone-v<hone's own version>      (the package manager, compiled with -O; the hone starters run it)
                  lib/  examples/hello.sharp   (the installers build it to prove themselves)
       clion-plugin/   sharp-clion-plugin-<plugin version>.zip                     (a release)
 
@@ -20,15 +21,16 @@ The version in the names is the LANGUAGE version (compiler + standard library), 
 compiler's own source; the VM's version is written into VERSION.txt.
 """
 import datetime
+import json
 import os
 import shutil
 import zipfile
 
 from . import chain, compiler, gui_library, places, plugin, sources, vm
-from .shell import fail, has, output_of, say, version_line
+from .shell import fail, has, output_of, read, run, say, version_line
 
-WINDOWS_FILES = ["win-install.cmd", "win-uninstall.cmd", "sharpc.cmd"]
-LINUX_FILES = ["unix-install.sh", "unix-uninstall.sh", "sharpc"]
+WINDOWS_FILES = ["win-install.cmd", "win-uninstall.cmd", "sharpc.cmd", "hone.cmd"]
+LINUX_FILES = ["unix-install.sh", "unix-uninstall.sh", "sharpc", "hone"]
 
 
 def _today():
@@ -93,6 +95,28 @@ def development_folder():
     return places.DEVELOPMENT_STAGE / ("sharp-%s" % places.language_version())
 
 
+def hone_version():
+    """hone's own version number: the `version` of hone/settings.json (it has nothing to do with the language's)."""
+    return json.loads((places.REPO / "hone" / "settings.json").read_text(encoding="utf-8"))["version"]
+
+
+def _add_hone(folder, compiler_program):
+    """
+    hone, the package manager (hone/, written in Sharp): compiled with -O by `compiler_program` (a compiler of THIS build,
+    run on the VM of this build) and put in shared/hone/hone-v<its version>, where the `hone` starters look for it.
+    """
+    project = places.REPO / "hone"
+    program, log = project / "build" / "outputs" / "hone", places.WORK / "out" / "hone_build.txt"
+    program.unlink(missing_ok=True)
+    run([places.VM, *compiler.memory_options(), compiler_program, "-P", project.as_posix(), "-O", "-L", places.STDLIB], log=log)
+    if not program.exists():
+        compiler.show_errors(read(log), limit=30)
+        fail("hone did not build (whole output: %s)" % log)
+    target = folder / "shared" / "hone"
+    target.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(program, target / ("hone-v" + hone_version()))
+
+
 def lay_out_development_build(kind, with_sdb, with_gui):
     """
     What build.py just built, laid out as a release is, in build/install-dev/sharp-<version>/.
@@ -114,6 +138,7 @@ def lay_out_development_build(kind, with_sdb, with_gui):
     shutil.copyfile(places.COMPILER, folder / "shared" / "compiler" / ("sharpc-debug-v" + version))
     _library(folder)
     shutil.copy(places.VM, folder / "linux" / "sharp")
+    _add_hone(folder, standard)
 
     # the debugger and the GUI library: everything else works without them, so a failure is said and not fatal
     if with_sdb:
@@ -255,6 +280,7 @@ def pack_release():
     if said != "sharpc " + version:
         fail("the packed compiler says '%s', not 'sharpc %s': rebuild the release compilers" % (said, version))
     _library(folder)
+    _add_hone(folder, release_compilers / "O" / "sharpc")
 
     # ---- the scripts and texts
     _fill(places.ZIP_CONTENTS / "START-HERE.txt", folder / "START-HERE.txt", version, True)

@@ -3,7 +3,7 @@
  *
  * WHAT THIS IS FOR
  *   settings.json has a fixed shape: the names the compiler reads at the top, and inside
- *   "native" only "sources" and "toolchain", inside "toolchain" only "compiler", "flags" ...
+ *   "native" only "sources", "flags", "libraries" and the blocks of a system or processor ...
  *   The IDE's JSON support does everything that follows from a shape - Ctrl+Space offers the
  *   names that are possible WHERE THE CARET IS, hovering a name shows what it does, a name
  *   nobody reads or a value of the wrong kind is underlined - when it is handed the shape as

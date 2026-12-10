@@ -331,8 +331,9 @@ def run_numbered(numbers, every_test_was_asked=False):
 # ---------------------------------------------------------------------------------------------
 
 class Part:
-    def __init__(self, quick, full, windows=""):
-        self.quick, self.full, self.windows = quick, full, windows
+    def __init__(self, quick, full, windows="", own=False):
+        # own=True: a part that is not made of numbered tests (hone: its own suite, run by run_hone on whichever side this is)
+        self.quick, self.full, self.windows, self.own = quick, full, windows, own
 
     def numbers(self, level):
         return self.full if level == "full" else self.quick
@@ -346,6 +347,7 @@ PARTS = {
     "debugger": Part([16], [16], windows="sdb on Windows"),
     "tools":    Part([12, 14], [12, 14], windows="the CLion plugin's tests"),
     "programs": Part([11, 21], [11, 21]),
+    "hone":     Part([], [], own=True),     # the package manager's own suite (hone/tests): run_hone, no WSL needed
 }
 
 PARTS_LIST = """part        quick                                          full adds
@@ -356,6 +358,8 @@ vm          the suite once, calls to C++,                  the suite 4 ways, kin
 debugger    sdb's tests                          1 min                                              + Windows: sdb's tests, 3 min
 tools       the command line, the editor's files 1 min                                              + Windows: the plugin's tests, 2 min
 programs    examples, benchmarks, compatibility  1 min
+hone        the package manager's own suite      under 1 min   the same, and once more on the Linux VM (Windows with WSL)
+            (hone/tests; no internet needed: its one live group skips itself offline;   test.py hone   runs it alone)
 
 Everything full took 14 minutes on Linux and 8 more for the Windows half (4 December 2026).
 Parts run side by side, so a run takes less than the sum.   test.py help   says how to start them."""
@@ -383,6 +387,8 @@ def changed_parts():
             add("library", "vm")            # (vm: the suite is run)
         elif file.startswith("tools/clion-plugin/"):
             add("tools")
+        elif file.startswith("hone/"):
+            add("hone")
         elif file.startswith(("examples/", "benchmark/", "tests/compatibility/")):
             add("programs")
     return chosen
@@ -429,11 +435,29 @@ def run_parts(chosen, level, with_windows):
     # (the suite is run once, plainly, for a quick look at the VM; a full part wants it four ways)
     suite_once = level != "full"
     began = time.time()
-    say("testing: %s   (%s%s)" % (" ".join(chosen), level, ", with the Windows half" if with_windows else ""), "",
-        "======== Linux: build, then tests %s" % " ".join(str(number) for number in numbers))
-    linux = _linux_half(["numbers", "once" if suite_once else "fourways", *[str(number) for number in numbers]], LOGS / "linux.txt")
-    linux_passed = has_line(linux.text, "TESTS: PASS")
-    failed_numbers = [int(number) for number in re.findall(r"TEST (\d+) FAILED", linux.text)]
+    say("testing: %s   (%s%s)" % (" ".join(chosen), level, ", with the Windows half" if with_windows else ""), "")
+    if numbers:
+        say("======== Linux: build, then tests %s" % " ".join(str(number) for number in numbers))
+        linux = _linux_half(["numbers", "once" if suite_once else "fourways", *[str(number) for number in numbers]], LOGS / "linux.txt")
+        linux_passed = has_line(linux.text, "TESTS: PASS")
+        failed_numbers = [int(number) for number in re.findall(r"TEST (\d+) FAILED", linux.text)]
+    else:       # (only parts of their own, hone: nothing of the Linux half to run, and no build of the VM and the compiler)
+        linux_passed, failed_numbers = True, []
+
+    # ---- hone's own suite: on the side this runs on, and in a full run on Windows once more on the Linux VM (inside WSL)
+    hone_said = None
+    if "hone" in chosen:
+        say("", "======== hone: its own suite%s" % (" (here)" if places.ON_WINDOWS and level == "full" else ""))
+        hone_here = run_hone([], quiet=True)
+        hone_said = "PASS" if hone_here else "FAIL   see %s" % (LOGS / "hone.txt")
+        if places.ON_WINDOWS and level == "full":
+            say("", "======== hone: its own suite on the Linux VM (WSL)")
+            on_linux = _linux_half(["hone"], LOGS / "hone_linux.txt")
+            if has_line(on_linux.text, "HONE: PASS"):
+                if hone_here:
+                    hone_said = "PASS   (Windows and Linux)"
+            else:
+                hone_said = ("FAIL   Linux VM: see %s" % (LOGS / "hone_linux.txt")) if hone_here else hone_said + ";  Linux VM: see %s" % (LOGS / "hone_linux.txt")
 
     windows_said = {}
     if with_windows:
@@ -453,6 +477,12 @@ def run_parts(chosen, level, with_windows):
     for part in PARTS:
         if part not in chosen:
             say("%-10s not run" % part)
+            continue
+        if part == "hone":
+            say("%-10s %s" % (part, hone_said))
+            if hone_said.startswith("FAIL"):
+                everything_passed = False
+                say("           again:  test.py hone     one group:  test.py hone hone.install")
             continue
         result = "PASS"
         if not linux_passed:
@@ -622,3 +652,60 @@ def try_program(words):
         code = run([places.VM, program, *words], cwd=out, seconds=150, keyboard=True)
     say("exit %d" % code)
     return 0
+
+
+# ---------------------------------------------------------------------------------------------
+# hone, the package manager: its own suite (hone/tests), on either system
+# ---------------------------------------------------------------------------------------------
+
+def _hone_toolchain():
+    """
+    (the VM, the compiler, the library) that hone's tests are built and run with. Where the repository's own
+    build exists (the Linux work folder) that one; otherwise the installed Sharp (Windows: %LOCALAPPDATA%/Sharp,
+    Linux: ~/.sharp). The library is always the repository's current one.
+    """
+    from pathlib import Path
+    if places.VM.exists() and places.COMPILER.exists():
+        return places.VM, places.COMPILER, places.LIBRARY_SOURCE
+    root = Path(os.environ.get("LOCALAPPDATA", "")) / "Sharp" if places.ON_WINDOWS else Path.home() / ".sharp"
+    vm = root / "bin" / ("sharp.exe" if places.ON_WINDOWS else "sharp")
+    compilers = sorted(path for path in (root / "compiler").glob("sharpc-v*")
+                       if "unoptimized" not in path.name and "debug" not in path.name)
+    if vm.exists() and compilers:
+        return vm, compilers[-1], places.LIBRARY_SOURCE
+    fail("no Sharp to build hone with: install Sharp (build-scripts/build.py install) or build the repository first")
+
+
+def run_hone(groups, quiet=False):
+    """
+    hone's own suite (hone/tests), built with the compiler and run. `test.py hone [group ...]` shows everything;
+    quiet=True (a part of a bigger run) keeps what it printed in build/test/hone.txt and shows its last lines.
+    It needs no internet except the one group `hone.live`, which skips itself when GitHub cannot be reached.
+    Returns True when every test passed. The last line it prints is `HONE: PASS`, `HONE: FAIL` or `HONE: DID NOT COMPILE`.
+    """
+    vm, compiler_file, library = _hone_toolchain()
+    project = places.REPO / "hone"
+    program = project / "build" / "outputs" / "hone_tests"
+    if program.exists():
+        program.unlink()
+    LOGS.mkdir(parents=True, exist_ok=True)
+    if not quiet:
+        say("== hone: building its tests")
+    log = LOGS / "hone_build.txt"
+    # (-cacheoff: the Windows and the Linux run share this folder, and a build cache of one is not for the other)
+    run([vm, compiler_file, "-P", project, "-stdlib", library, "-tests", "-cacheoff"], log=log, seconds=600)
+    if not program.exists():
+        show_errors(read(log), after=8, limit=40, width=200)
+        say("HONE: DID NOT COMPILE")
+        return False
+    only = [word for group in groups for word in ("-test-only", group)]
+    if quiet:
+        run_log = LOGS / "hone.txt"
+        code = run([vm, program, *only], cwd=project, seconds=600, log=run_log)
+        text = read(run_log)
+        failures = [line for line in text.splitlines() if "FAIL" in line]
+        say(*(failures[:20] + last_lines(text, 3)))
+    else:
+        code = run([vm, program, *only], cwd=project, seconds=600)
+    say("HONE: PASS" if code == 0 else "HONE: FAIL")
+    return code == 0

@@ -33,7 +33,7 @@ def apply_wanted_files(folder: string, files: ide_files, prog: sharp_program) {
             // (a unit the compiler wrote is nobody's file: no editor has it open)
             if(f.is_readable() == 0 || f.unit.written_by_compiler == 1) { continue; }
             declared := prog.file_of(f.unit);
-            if(declared != null && declared!!.module.is_library() == 0) { f.wanted = 1; }
+            if(declared != null && declared!!.module.is_library() == 0 && prog.package_of(f.path) == null) { f.wanted = 1; }
         }
         return;
     }

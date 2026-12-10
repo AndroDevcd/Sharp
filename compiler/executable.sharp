@@ -44,7 +44,8 @@ def generate_executable(analysed: analysed_program, files: list<string>, written
         request.sni_folder = options.project_dir + "/build/outputs/sni";
         request.sni_only_when_native = 1;
     }
-    // where the project's C libraries are (settings.json "c_libraries"), for the program's extern functions
+    // where the ready-made C libraries of "native" are (the project's and its packages': packages.sharp), for the program's extern functions
+    if(options.compile_mode == compilation_mode.project_mode) { register_native_libraries(); }
     if(options.c_library_places.size() > 0) { request.c_library_places = options.c_library_places; }
     if(options.compile_mode == compilation_mode.project_mode) { request.project_folder = options.project_dir; }
     request.output = written_to;
@@ -55,7 +56,7 @@ def generate_executable(analysed: analysed_program, files: list<string>, written
     if(options.target_given) { request.target = options.target.ordinal as _int64; }
     request.debug = options.debug_file ? 1 : 0;
     request.eager = options.keep_everything ? 1 : 0;
-    if((options.coverage || options.coverage_build) && request.eager == 0) { request.eager = KEEP_THE_PROGRAMS_OWN; }
+    if((options.coverage || options.coverage_build || options.package_build) && request.eager == 0) { request.eager = KEEP_THE_PROGRAMS_OWN; }
     if(options.profile && options.profile_time) { request.profile = options.profile_all ? 2 : 1; }
     request.profile_locks = (options.profile && options.profile_locks) ? 1 : 0;
     request.listing = options.write_listing_file ? 1 : 0;
@@ -87,15 +88,44 @@ def generate_executable(analysed: analysed_program, files: list<string>, written
     progress(summary);
     if(result.native_groups > 0) {
         progress("native interface: " + result.native_groups + " group(s) of native functions, C++ files written to " + request.sni_folder);
-        // a project builds the C++ too, when settings.json says where it is (native_build.sharp)
-        if(options.compile_mode == compilation_mode.project_mode && result.native_group_names != null) {
-            if(build_native_libraries(result.native_group_names!!, request.sni_folder) == 0) { return 0; }
-        }
     }
-    if(options.compile_mode == compilation_mode.project_mode) { copy_c_libraries(written_to); }
+    // a project builds the C++ too, when settings.json says where it is (native_build.sharp): its own, and
+    // the one of every package that has some
+    if(options.compile_mode == compilation_mode.project_mode) {
+        if(build_all_native_libraries(result, request.sni_folder) == 0) { return 0; }
+        copy_c_libraries(written_to);
+    }
     return 1;
 }
 
+/**
+ * THE C++ OF A BUILD: the groups of native functions the program's own files declare are built from the
+ * project's C++ (build_native_libraries); the groups a package's files declare, and the C++ a package has
+ * for `extern` or for anything else, are built as the package's own library (build_package_library).
+ * A group belongs to the package whose folder holds the file of its first function.
+ */
+def build_all_native_libraries(result: generation_result, glue_folder: string) : _int64 {
+    own := new list<string>();
+    owned := new list<list<string>>();
+    foreach(used in options.packages_in_use) { owned.add(new list<string>()); }
+    names : list<string>? = result.native_group_names;
+    places : list<string>? = result.native_group_files;
+    if(names != null && places != null) {
+        for(i : _int64 = 0; i < names!!.size(); i++) {
+            belongs : _int64 = 0 - 1;
+            for(j : _int64 = 0; j < options.packages_in_use.size(); j++) {
+                if(is_in_folder(places!!.at(i), options.packages_in_use.at(j).folder)) { belongs = j; }
+            }
+            if(belongs < 0) { own.add(names!!.at(i)); }
+            else { owned.at(belongs).add(names!!.at(i)); }
+        }
+    }
+    ok : _int64 = build_native_libraries(own, glue_folder);
+    for(j : _int64 = 0; j < options.packages_in_use.size(); j++) {
+        if(build_package_library(options.packages_in_use.at(j), owned.at(j), glue_folder) == 0) { ok = 0; }
+    }
+    return ok;
+}
 /** is this path one that starts at a drive or at the root (so not one inside the project)? */
 def is_absolute_place(place: string) : _int64 {
     size : _int64 = sizeof(place.data);
@@ -107,47 +137,33 @@ def is_absolute_place(place: string) : _int64 {
 }
 
 /**
- * THE PROJECT'S C LIBRARIES GO WITH THE PROGRAM. settings.json may place a
- * library of the `extern` blocks inside the project:
+ * THE READY-MADE C LIBRARIES GO WITH THE PROGRAM. A "libraries" entry of "native" that is a .dll / .so / .dylib
+ * (of the project or of a package) is a file `extern` calls:
  *
- *      "c_libraries": { "sdl": { "windows": "libs/SDL2.dll", "linux": "libs/libSDL2.so" } }
+ *      "native": { "windows": { "libraries": [ "libs/SDL2.dll" ] }, "linux": { "libraries": [ "libs/libSDL2.so" ] } }
  *
- * Every such file that is there - of every system: the output folder is the
- * same on all of them - is copied to the same place beside the executable
- * (build/outputs/libs/SDL2.dll). A running program looks beside itself first,
- * so the output folder can be copied anywhere, to another machine too, and
- * still finds its libraries. A place that is absolute, or a bare name the
- * system finds itself, is not a file of the project and is left alone.
+ * Every such file that fits this machine is copied to the place beside the executable that
+ * `options.libraries_to_copy` says (build/outputs/libs/SDL2.dll for the project's; build/outputs/<file> for a
+ * package's). A running program looks beside itself first, so the output folder can be copied anywhere, to
+ * another machine too, and still finds its libraries. A path that is absolute is not a file of the project and
+ * is left alone.
  */
 def copy_c_libraries(written_to: string) {
-    places := options.c_library_places;
+    pairs := options.libraries_to_copy;
     outputs := new file(written_to).parent();
     if(outputs == null) { return; }
-    endings : string[] = { "", ".dll", ".so", ".dylib" };
-    for(i : _int64 = 0; i + 2 < places.size(); i = i + 3) {
-        place : string = places.at(i + 2);
-        if(is_absolute_place(place) == 1) { continue; }
-        // (as written, with the system's ending, and with `lib` in front of the file's name: what the VM tries)
-        cut : _int64 = 0 - 1;
-        for(k : _int64 = 0; k < sizeof(place.data); k++) {
-            if(place.data!![k] == '/') { cut = k; }
-        }
-        with_lib : string = "lib" + place;
-        if(cut >= 0) { with_lib = new string(place.data!!, 0, cut + 1) + "lib" + new string(place.data!!, cut + 1, sizeof(place.data)); }
-        for(j : _int64 = 0; j < 2 * sizeof(endings); j++) {
-            name : string = place + endings[j % sizeof(endings)];
-            if(j >= sizeof(endings)) { name = with_lib + endings[j % sizeof(endings)]; }
-            source := new file(options.project_dir + "/" + name);
-            if(!source.is_file()) { continue; }
-            target := new file(outputs!!.path + "/" + name);
-            // (again only when it is not there yet or is another file: by size and time)
-            if(target.is_file() && target.size() == source.size() && target.last_modified() >= source.last_modified()) { continue; }
-            if(target.parent() != null) { target.parent()!!.mkdirs(); }
-            bytes := source.read_bytes();
-            if(bytes == null) { continue; }
-            target.write_bytes(bytes!!);
-            progress("C library: " + name + " copied beside the program");
-        }
+    for(i : _int64 = 0; i + 1 < pairs.size(); i = i + 2) {
+        source := new file(pairs.at(i));
+        if(!source.is_file()) { continue; }
+        name : string = pairs.at(i + 1);
+        target := new file(outputs!!.path + "/" + name);
+        // (again only when it is not there yet or is another file: by size and time)
+        if(target.is_file() && target.size() == source.size() && target.last_modified() >= source.last_modified()) { continue; }
+        if(target.parent() != null) { target.parent()!!.mkdirs(); }
+        bytes := source.read_bytes();
+        if(bytes == null) { continue; }
+        target.write_bytes(bytes!!);
+        progress("C library: " + name + " copied beside the program");
     }
 }
 

@@ -132,7 +132,7 @@ object SharpProjectFiles {
         "name", "version", "output", "output_file", "compile_only", "show_all_errors", "debug", "release", "release_build",
         "obfuscate", "optimize_level", "cache_files", "target", "target_api", "warnings", "enable_warnings", "disable_warnings",
         "warnings_as_errors", "error_limit", "green_mode", "magic_mode", "compiler_debug_mode", "ignore_files", "ignore_folders",
-        "extern_lib", "extern_libs", "standard_library", "ignore_extern_files", "ignore_extern_folders", "native", "c_libraries", "tests_folder",
+        "extern_lib", "extern_libs", "standard_library", "ignore_extern_files", "ignore_extern_folders", "native", "cxx", "kind", "package", "sharp", "packages", "tests_folder",
         "profile",
     )
     /** `name` and `version` alone are in every package.json and the like: they do not decide. */
@@ -234,7 +234,7 @@ object SharpProjectFiles {
 
     /**
      * Every "sources" list at or below `json`: the one of "native" itself and the ones written for a
-     * system or a processor (`toolchain.linux.sources`, `toolchain.processor.arm.sources` ...). All of
+     * system or a processor (`native.linux.sources`, `native.arm.sources` ...). All of
      * them, whatever machine this is: a change to C++ that another machine builds is still a change
      * of the project, and building once too often is the harmless mistake.
      */

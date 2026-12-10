@@ -1,0 +1,143 @@
+mod hone_tests;
+
+import ( std.io, std.data, std.testing, hone )
+
+/** "github.com/a/b=1.0.0,github.com/a/c=2.0.0" as the packages of a project, in that order */
+def wanted_of(pairs: string) : dictionary<string, string> {
+    made := new dictionary<string, string>();
+    if(pairs == "") { return made; }
+    foreach(pair in pairs.split(",")) {
+        made.put(pair.substring_before("="), pair.substring_after("="));
+    }
+    return made;
+}
+
+tests "hone.settings_editor" {
+    after_each { temp_files.cleanup(); }
+
+    test "a file with 4 spaces gets the new member in 4 spaces, its inline array untouched" {
+        text := "{\n    \"name\": \"x\",\n    \"flags\": [ \"-O2\", \"-Inative\" ]\n}\n";
+        made := settings_editor.with_packages(text, wanted_of("github.com/a/b=1.0.0"));
+        expect(made).should_be("{\n    \"name\": \"x\",\n    \"flags\": [ \"-O2\", \"-Inative\" ],\n    \"packages\": {\n        \"github.com/a/b\": \"1.0.0\"\n    }\n}\n");
+    }
+
+    test "a file with tabs gets tabs" {
+        text := "{\n\t\"name\": \"x\"\n}\n";
+        made := settings_editor.with_packages(text, wanted_of("github.com/a/b=1.0.0,github.com/a/c=2.1.0"));
+        expect(made).should_be("{\n\t\"name\": \"x\",\n\t\"packages\": {\n\t\t\"github.com/a/b\": \"1.0.0\",\n\t\t\"github.com/a/c\": \"2.1.0\"\n\t}\n}\n");
+    }
+
+    test "a file with CRLF line ends keeps them, in the new text too" {
+        text := "{\r\n  \"name\": \"x\"\r\n}\r\n";
+        made := settings_editor.with_packages(text, wanted_of("github.com/a/b=1.0.0"));
+        expect(made).should_be("{\r\n  \"name\": \"x\",\r\n  \"packages\": {\r\n    \"github.com/a/b\": \"1.0.0\"\r\n  }\r\n}\r\n");
+    }
+
+    test "CRLF survives a trip through the disk" {
+        fx := new fixture();
+        app := fx.root + "/crlf";
+        file_utils.write_text(app + "/settings.json", "{\r\n  \"name\": \"x\"\r\n}\r\n");
+        fx.files(app).write_packages(wanted_of("github.com/a/b=1.0.0"));
+        expect(new file(app + "/settings.json").read_text()).should_be("{\r\n  \"name\": \"x\",\r\n  \"packages\": {\r\n    \"github.com/a/b\": \"1.0.0\"\r\n  }\r\n}\r\n");
+    }
+
+    test "a one-line file stays one line" {
+        made := settings_editor.with_packages("{ \"name\": \"x\" }", wanted_of("github.com/a/b=1.0.0"));
+        expect(made).should_be("{ \"name\": \"x\", \"packages\": { \"github.com/a/b\": \"1.0.0\" } }");
+        again := settings_editor.with_packages("{ \"name\": \"x\" }\n", wanted_of("github.com/a/b=1.0.0"));
+        expect(again).should_be("{ \"name\": \"x\", \"packages\": { \"github.com/a/b\": \"1.0.0\" } }\n");
+    }
+
+    test "no final newline stays no final newline" {
+        text := "{\n  \"name\": \"x\"\n}";
+        made := settings_editor.with_packages(text, wanted_of("github.com/a/b=1.0.0"));
+        expect(made).should_be("{\n  \"name\": \"x\",\n  \"packages\": {\n    \"github.com/a/b\": \"1.0.0\"\n  }\n}");
+    }
+
+    test "an empty object gets the member" {
+        expect(settings_editor.with_packages("{}", wanted_of("github.com/a/b=1.0.0"))).should_be("{ \"packages\": { \"github.com/a/b\": \"1.0.0\" } }");
+        expect(settings_editor.with_packages("{\n}\n", wanted_of("github.com/a/b=1.0.0"))).should_be("{\n  \"packages\": {\n    \"github.com/a/b\": \"1.0.0\"\n  }\n}\n");
+    }
+
+    test "packages in the middle: a package is added at the end of it, the rest stays" {
+        text := "{\n  \"a\": 1,\n\n  \"packages\": {\n    \"github.com/a/b\": \"1.0.0\"\n  },\n\n  \"z\": [ 1, 2 ]\n}\n";
+        made := settings_editor.with_packages(text, wanted_of("github.com/a/b=1.0.0,github.com/a/c=0.3.0"));
+        expect(made).should_be("{\n  \"a\": 1,\n\n  \"packages\": {\n    \"github.com/a/b\": \"1.0.0\",\n    \"github.com/a/c\": \"0.3.0\"\n  },\n\n  \"z\": [ 1, 2 ]\n}\n");
+    }
+
+    test "an update changes just that value" {
+        text := "{\n  \"packages\": {\n    \"github.com/a/b\": \"1.0.0\",\n    \"github.com/a/c\": \"0.3.0\"\n  },\n  \"name\": \"x\"\n}\n";
+        made := settings_editor.with_packages(text, wanted_of("github.com/a/b=1.9.0,github.com/a/c=0.3.0"));
+        expect(made).should_be("{\n  \"packages\": {\n    \"github.com/a/b\": \"1.9.0\",\n    \"github.com/a/c\": \"0.3.0\"\n  },\n  \"name\": \"x\"\n}\n");
+    }
+
+    test "uninstall of one of two keeps the other" {
+        text := "{\n  \"name\": \"x\",\n  \"packages\": {\n    \"github.com/a/b\": \"1.0.0\",\n    \"github.com/a/c\": \"0.3.0\"\n  }\n}\n";
+        made := settings_editor.with_packages(text, wanted_of("github.com/a/c=0.3.0"));
+        expect(made).should_be("{\n  \"name\": \"x\",\n  \"packages\": {\n    \"github.com/a/c\": \"0.3.0\"\n  }\n}\n");
+    }
+
+    test "the last package out takes the whole member and its comma, from the end" {
+        text := "{\n  \"name\": \"x\",\n  \"packages\": {\n    \"github.com/a/b\": \"1.0.0\"\n  }\n}\n";
+        expect(settings_editor.with_packages(text, wanted_of(""))).should_be("{\n  \"name\": \"x\"\n}\n");
+    }
+
+    test "the last package out, from the middle" {
+        text := "{\n  \"a\": 1,\n  \"packages\": { \"github.com/a/b\": \"1.0.0\" },\n  \"z\": 2\n}\n";
+        expect(settings_editor.with_packages(text, wanted_of(""))).should_be("{\n  \"a\": 1,\n  \"z\": 2\n}\n");
+    }
+
+    test "the last package out, when packages comes first" {
+        text := "{\n  \"packages\": { \"github.com/a/b\": \"1.0.0\" },\n  \"name\": \"x\"\n}\n";
+        expect(settings_editor.with_packages(text, wanted_of(""))).should_be("{\n  \"name\": \"x\"\n}\n");
+    }
+
+    test "the last package out of a one-line file" {
+        expect(settings_editor.with_packages("{ \"name\": \"x\", \"packages\": { \"github.com/a/b\": \"1.0.0\" } }", wanted_of(""))).should_be("{ \"name\": \"x\" }");
+        expect(settings_editor.with_packages("{ \"packages\": { \"github.com/a/b\": \"1.0.0\" } }", wanted_of(""))).should_be("{ }");
+    }
+
+    test "nothing to add to a file with no packages changes nothing" {
+        text := "{\n  \"name\": \"x\"\n}\n";
+        expect(settings_editor.with_packages(text, wanted_of(""))).should_be(text);
+    }
+
+    test "the same packages written another way are left as they are" {
+        text := "{ \"packages\": {   \"github.com/a/b\":\"1.0.0\" } }";
+        expect(settings_editor.with_packages(text, wanted_of("github.com/a/b=1.0.0"))).should_be(text);
+    }
+
+    test "braces, quotes and brackets inside strings do not confuse the scanner, and the rest stays byte for byte" {
+        text := "{\n  \"note\": \"a } \\\" { [ \\\\\",\n\n\n  \"arr\": [ \"-O2\",   \"-Inative\" ],\n  \"deep\": { \"x\": [ { \"packages\": 1 } ] }\n}";
+        made := settings_editor.with_packages(text, wanted_of("github.com/a/b=1.0.0"));
+        expect_true(made.starts_with(text.substring(0, text.size() - 2)));
+        expect(made).should_be(text.substring(0, text.size() - 2) + ",\n  \"packages\": {\n    \"github.com/a/b\": \"1.0.0\"\n  }\n}");
+        // and what is written is JSON that says what was asked
+        expect(json_parser.parse(made).member("packages").member("github.com/a/b").as_string()).should_be("1.0.0");
+        expect(json_parser.parse(made).member("deep").member("x").at(0).member("packages").as_int()).should_be(1);
+    }
+
+    test "text that is not JSON, or not an object, is refused and nothing is written" {
+        fx := new fixture();
+        app := fx.root + "/broken";
+        file_utils.write_text(app + "/settings.json", "{ \"name\": ");
+        said := fixture.error_of() { fx.files(app).write_packages(wanted_of("github.com/a/b=1.0.0")); };
+        expect(said).should_contain("settings.json is not JSON");
+        expect(file_utils.read_text(app + "/settings.json")).should_be("{ \"name\": ");
+        said = fixture.error_of() { settings_editor.with_packages("[ 1, 2 ]", wanted_of("github.com/a/b=1.0.0")); };
+        expect(said).should_contain("must hold one JSON object");
+    }
+
+    test "an install into a hand-written file leaves everything else as it was" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        app := fx.root + "/hand";
+        before := "{\n    \"name\": \"app\",\n    \"native\": { \"flags\": [ \"-O2\", \"-Inative\" ] },\n\n    \"output\": \"app\"\n}";
+        file_utils.write_text(app + "/settings.json", before);
+        fx.commands(app).install_package("github.com/a/b");
+        expect(file_utils.read_text(app + "/settings.json")).should_be(
+            "{\n    \"name\": \"app\",\n    \"native\": { \"flags\": [ \"-O2\", \"-Inative\" ] },\n\n    \"output\": \"app\",\n    \"packages\": {\n        \"github.com/a/b\": \"1.0.0\"\n    }\n}");
+        fx.commands(app).uninstall("github.com/a/b");
+        expect(file_utils.read_text(app + "/settings.json")).should_be(before);
+    }
+}

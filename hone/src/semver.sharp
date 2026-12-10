@@ -1,0 +1,101 @@
+mod hone;
+
+/**
+ * A VERSION: three whole numbers, `1.2.3`. A package is published by a git tag `v1.2.3`.
+ *
+ *      semver.parse("1.2.3")           // ok
+ *      semver.parse("1.2")             // null: not a version
+ *      semver.of_tag("v1.2.3")         // 1.2.3
+ *      semver.of_tag("1.2.3")          // null: a tag of a version starts with `v`
+ *      a.compare(b)                    // -1, 0, 1
+ *      a.same_major(b)                 // 1.2.0 and 1.9.0: yes; 1.2.0 and 2.0.0: no
+ */
+class semver {
+    major : _int64;
+    minor : _int64;
+    patch : _int64;
+
+    semver(major: _int64, minor: _int64, patch: _int64) {
+        self->major = major;
+        self->minor = minor;
+        self->patch = patch;
+    }
+
+    /** `1.2.3` */
+    def text() : string {
+        return "" + major + "." + minor + "." + patch;
+    }
+
+    /** the tag a version is published at: `v1.2.3` */
+    def tag() : string {
+        return "v" + text();
+    }
+
+    override def to_string() : string? {
+        return text();
+    }
+
+    /** -1 when this is older than `other`, 1 when newer, 0 when the same */
+    def compare(other: semver) : _int64 {
+        if(major != other.major) { return major < other.major ? -1 : 1; }
+        if(minor != other.minor) { return minor < other.minor ? -1 : 1; }
+        if(patch != other.patch) { return patch < other.patch ? -1 : 1; }
+        return 0;
+    }
+
+    def is_newer_than(other: semver) : bool { return compare(other) > 0; }
+
+    def same_major(other: semver) : bool { return major == other.major; }
+
+    /** `1.2.3` as a version; null when the text is anything else (`1.2`, `1.2.3-beta`, `v1.2.3`, `1.2.x`) */
+    static def parse(text: string) : semver? {
+        parts := text.split(".");
+        if(sizeof(parts) != 3) { return null; }
+        numbers := new _int64[3];
+        for(i : _int64 = 0; i < 3; i++) {
+            part : string = parts[i];
+            if(part.size() == 0 || part.size() > 9 || !part.is_digits()) { return null; }
+            numbers[i] = part.to_int();
+        }
+        return new semver(numbers[0], numbers[1], numbers[2]);
+    }
+
+    /** the version a git tag `v1.2.3` publishes; null for any other tag */
+    static def of_tag(tag: string) : semver? {
+        if(!tag.starts_with("v")) { return null; }
+        return parse(tag.substring(1));
+    }
+
+    /** the versions among `tags` (a git tag list), oldest first; each once */
+    static def of_tags(tags: list<string>) : list<semver> {
+        found := new list<semver>();
+        foreach(tag in tags) {
+            version := of_tag(tag);
+            if(version == null) { continue; }
+            known : bool = false;
+            foreach(have in found) { if(have.compare(version!!) == 0) { known = true; } }
+            if(!known) { found.add(version!!); }
+        }
+        found.sort({ a, b -> a.compare(b) });
+        return found;
+    }
+
+    /** the newest of `versions` that has the major number of `like`; null when there is none */
+    static def newest_in_major(versions: list<semver>, like: semver) : semver? {
+        best : semver? = null;
+        foreach(version in versions) {
+            if(!version.same_major(like)) { continue; }
+            if(best == null || version.is_newer_than(best!!)) { best = version; }
+        }
+        return best;
+    }
+
+    /** the newest of `versions`; null when there are none */
+    static def newest(versions: list<semver>) : semver? {
+        best : semver? = null;
+        foreach(version in versions) {
+            if(best == null || version.is_newer_than(best!!)) { best = version; }
+        }
+        return best;
+    }
+}

@@ -159,6 +159,9 @@ def compile_from_command_line(args: string[]) : int {
         process_settings();
         // the project's tests folder: left out of the program, or kept by a build that collects tests
         apply_tests_folder();
+        // a project that is a package has no `main`; the packages the project builds with (packages.sharp)
+        prepare_package_project();
+        load_packages();
     }
     // (`-tests a.sharp b.sharp`: the tests declared in the files named - there is no tests folder)
     // (-analysis and -ir show the last file of the program: noted before the library's files,
@@ -309,6 +312,9 @@ def exec_runtime(files: list<string>) : int {
     // (1: the first declaration found mistakes - the compile proper below reports them - and what
     //  needed the declarations was not written)
     stand_ins_missing : _int64 = written_code.declarations_failed;
+    // a package has no `main` of its own: so that code generation can run - and the native parts build - it is
+    // given one that does nothing (packages.sharp); the program that results is never kept
+    if(options.package_build && !options.compile && options.ide_folder == "") { units.add(package_entry_unit()); }
 
     // ---- names: what every file declares, and what every type name means
     found := new list<diagnostic>();
@@ -318,6 +324,12 @@ def exec_runtime(files: list<string>) : int {
     found.add_all(written_code.problems);
     whole_program := pre_process(units, found, collects_tests, library_folders);
     whole_program.stand_ins_not_written = stand_ins_missing;
+    // the packages the build uses: which files are theirs (-ide says so; their warnings are left out)
+    foreach(each in options.packages_in_use) {
+        listed := new used_package(each.address, each.version, each.folder);
+        listed.linked = each.linked ? 1 : 0;
+        whole_program.packages.add(listed);
+    }
     // whose code each file is - the program's, its tests', a library's: which `main` the program
     // starts at (backend/compiler/program/main_function.sharp), which files are test code (coverage)
     whole_program.tests_folder = options.tests_dir;
@@ -512,6 +524,7 @@ def exec_runtime(files: list<string>) : int {
     written := output_path();
     if(!generate_executable(analysed!!, files, written)) { return 1; }
     executable_was_written = true;
+    if(options.package_build) { return finish_package_build(written); }
 
     // ---- -run: the program that was just written, on the runtime
     // ---- -coverage: the same, on the debugger, which counts the lines that run

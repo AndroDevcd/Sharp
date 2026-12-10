@@ -162,7 +162,10 @@ def suppressed_spans_of(prog: sharp_program, file: sharp_file) : list<suppressed
  */
 def is_in_library(prog: sharp_program, d: diagnostic) : _int64 {
     file := prog.files_by_path.at(d.file);
-    return file != null && file!!.module.is_library();
+    if(file != null && file!!.module.is_library()) { return 1; }
+    // (the files of a package are library source too: code the programmer did not write here)
+    if(prog.packages.size() > 0 && prog.package_of(d.file) != null) { return 1; }
+    return 0;
 }
 
 /**

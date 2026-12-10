@@ -37,7 +37,12 @@ def write_file_entry(w: json_writer, f: ide_file, prog: sharp_program?) {
     w.key(KEY_MODULE);
     if(declared == null) { w.null_value(); } else { w.text(declared!!.module.name); }
     w.key(KEY_LIBRARY);
-    if(declared != null && declared!!.module.is_library() == 1) { w.flag(1); } else { w.flag(0); }
+    owner : used_package? = null;
+    if(prog != null) { owner = prog!!.package_of(f.path); }
+    if((declared != null && declared!!.module.is_library() == 1) || owner != null) { w.flag(1); } else { w.flag(0); }
+    // the address of the package whose file this is (null for any other file)
+    w.key(KEY_PACKAGE);
+    if(owner == null) { w.null_value(); } else { w.text(owner!!.address); }
 
     w.key(KEY_SIZE);
     if(f.is_readable() == 1) { w.number(sizeof(f.source())); } else { w.number(0 - 1); }

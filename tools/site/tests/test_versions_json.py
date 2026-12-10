@@ -1,0 +1,140 @@
+"""python -m unittest discover -s tools/site/tests"""
+import hashlib
+import json
+import os
+import sys
+import tempfile
+import unittest
+import zipfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import versions_json  # noqa: E402
+
+CHANGELIST = """##### Current development (not released)
+    # Tools
+        * something
+##### Version 0.7.0 (December 20, 2026)
+    * x
+##### Version 0.6.10 (December 4, 2026)
+    * y
+"""
+
+
+def fake_zip(folder, version, vm, built="2026-12-01", name=None):
+    path = os.path.join(folder, name or "sharp-%s.zip" % version)
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("sharp-%s/VERSION.txt" % version,
+                   "Sharp %s\r\n\r\nlanguage: %s\r\nvirtual machine:                          %s\r\nbuilt:                                    %s\r\n"
+                   % (version, version, vm, built))
+        z.writestr("sharp-%s/readme" % version, "hi")
+    return path
+
+
+class VersionsJson(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = self.tmp.name
+        self.rel = os.path.join(self.dir, "releases")
+        os.mkdir(self.rel)
+        self.changes = os.path.join(self.dir, "CHANGELIST.md")
+        self.managed = os.path.join(self.dir, "managed_since.txt")
+        self.history = os.path.join(self.dir, "released_versions.json")
+        with open(self.changes, "w") as f:
+            f.write(CHANGELIST)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def managed_since(self, version):
+        with open(self.managed, "w") as f:
+            f.write(version + "\n")
+
+    def make(self):
+        text, count, notice = versions_json.make(self.rel, self.changes, self.managed, self.history)
+        return json.loads(text), text, count, notice
+
+    def test_order_latest_sizes_sha_and_keys(self):
+        a = fake_zip(self.rel, "0.6.10", "4.0.30r19")
+        b = fake_zip(self.rel, "0.7.0", "4.0.43r19")
+        self.managed_since("0.6.10")
+        data, text, count, _ = self.make()
+        self.assertEqual(list(data), ["format", "latest", "releases"])
+        self.assertEqual(data["format"], 1)
+        self.assertEqual(data["latest"], "0.7.0")
+        self.assertEqual([r["version"] for r in data["releases"]], ["0.7.0", "0.6.10"])
+        self.assertEqual(count, 2)
+        top = data["releases"][0]
+        self.assertEqual(list(top), ["version", "released", "vm", "notes", "download"])
+        self.assertEqual(list(top["download"]), ["url", "size", "sha256"])
+        self.assertEqual(top["released"], "2026-12-20")
+        self.assertEqual(top["vm"], "4.0.43r19")
+        self.assertEqual(top["notes"], "https://github.com/AndroDevcd/Sharp/releases/tag/v0.7.0")
+        self.assertEqual(top["download"]["url"],
+                         "https://github.com/AndroDevcd/Sharp/releases/download/v0.7.0/sharp-0.7.0.zip")
+        self.assertEqual(top["download"]["size"], os.path.getsize(b))
+        with open(b, "rb") as f:
+            self.assertEqual(top["download"]["sha256"], hashlib.sha256(f.read()).hexdigest())
+        self.assertEqual(data["releases"][1]["download"]["size"], os.path.getsize(a))
+        self.assertIn('\n  "format": 1,', text)       # 2-space indent
+
+    def test_numeric_order(self):
+        for v in ("0.6.9", "0.6.10", "0.7.0"):
+            fake_zip(self.rel, v, "4.0.1")
+        self.managed_since("0.6.9")
+        data, _, _, _ = self.make()
+        self.assertEqual([r["version"] for r in data["releases"]], ["0.7.0", "0.6.10", "0.6.9"])
+
+    def test_date_falls_back_to_built_line(self):
+        fake_zip(self.rel, "0.6.11", "4.0.1", built="2026-12-09")
+        self.managed_since("0.6.0")
+        data, _, _, _ = self.make()
+        self.assertEqual(data["releases"][0]["released"], "2026-12-09")
+
+    def test_merge_with_history_and_zip_wins(self):
+        fake_zip(self.rel, "0.7.0", "4.0.43r19")
+        with open(self.history, "w") as f:
+            json.dump([{"version": "0.6.10", "released": "2026-12-04", "vm": "4.0.30r19", "size": 5,
+                        "sha256": "ab" * 32, "notes": "https://example.org/n"},
+                       {"version": "0.7.0", "released": "1999-01-01", "vm": "x", "size": 1, "sha256": "00"}], f)
+        self.managed_since("0.6.10")
+        data, _, _, _ = self.make()
+        self.assertEqual([r["version"] for r in data["releases"]], ["0.7.0", "0.6.10"])
+        self.assertEqual(data["releases"][1]["download"]["size"], 5)
+        self.assertEqual(data["releases"][1]["notes"], "https://example.org/n")
+        self.assertEqual(data["releases"][0]["released"], "2026-12-20")      # the zip, not the hand-kept entry
+
+    def test_nothing_without_managed_since(self):
+        fake_zip(self.rel, "0.7.0", "4.0.43r19")
+        data, _, count, notice = self.make()
+        self.assertEqual(count, 0)
+        self.assertEqual(data["releases"], [])
+        self.assertIsNone(data["latest"])
+        self.assertIn("no versions are managed yet", notice)
+
+    def test_nothing_when_all_older(self):
+        fake_zip(self.rel, "0.6.10", "4.0.30r19")
+        self.managed_since("0.7.0")
+        data, _, count, notice = self.make()
+        self.assertEqual(count, 0)
+        self.assertEqual(data["releases"], [])
+        self.assertTrue(notice)
+
+    def test_dev_and_snapshot_names_never_listed(self):
+        fake_zip(self.rel, "0.7.0", "4.0.43r19")
+        fake_zip(self.rel, "0.7.1-dev", "4.0.44", name="sharp-0.7.1-dev.zip")
+        fake_zip(self.rel, "0.7.2", "4.0.44", name="sharp-snapshot-0.7.2.zip")
+        fake_zip(self.rel, "0.7.3", "4.0.44", name="sharp-0.7.3-snapshot.zip")
+        os.mkdir(os.path.join(self.rel, "sharp-0.7.4-dev"))
+        self.managed_since("0.7.0")
+        data, _, _, _ = self.make()
+        self.assertEqual([r["version"] for r in data["releases"]], ["0.7.0"])
+
+    def test_byte_stable(self):
+        fake_zip(self.rel, "0.6.10", "4.0.30r19")
+        fake_zip(self.rel, "0.7.0", "4.0.43r19")
+        self.managed_since("0.6.10")
+        self.assertEqual(self.make()[1], self.make()[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

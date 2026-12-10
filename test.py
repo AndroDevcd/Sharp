@@ -16,6 +16,11 @@ Windows (any terminal):    python test.py ...
                                  run; every test
     test.py suite suite.library.collections      ... one group of it and the groups inside (several may be named)
     test.py suite O windows      ... built with -O; and on the Windows VM too
+    test.py hone                 HONE alone, the package manager (hone/): its own suite, built and run on whichever side
+                                 this is (Windows too, no WSL); under a minute, no internet needed (its one live group
+                                 skips itself offline). Run it every time hone changes
+    test.py hone hone.install    ... one group of it and the groups inside (several may be named)
+                                 (hone is also a part like the others: in test.py, test.py full and test.py changed)
     test.py try app/main.sharp   any one file - or a project folder - compiled with what is in the repository
                                  now, and run   (a folder: try shop -tests  builds its tests)
                                  (what follows the file goes to the program: try a.sharp --port 80)
@@ -31,6 +36,9 @@ THE PARTS
     debugger    sdb driven by its own tests; full: on Windows too
     tools       the command line, the files the editor reads; full: the CLion plugin's tests
     programs    the examples and the benchmarks still compile and run; programs written for earlier releases too
+    hone        the package manager's own suite (hone/tests), the same quick and full; it needs no WSL and runs on
+                the side test.py runs on; a full run on Windows runs it once more on the Linux VM in WSL;
+                `changed` picks it when a file under hone/ changed
 
 MORE WORDS, anywhere on the line
     windows     a quick run does the Windows half too (a full run always does); with `suite`: run it on the
@@ -74,6 +82,10 @@ def main(words):
         return _on_linux(words) if places.ON_WINDOWS else testing.try_program(words[1:])
     if words[:1] == ["only"] or words[:1] == ["from"] or words == ["short"] or (words[:1] == ["numbers"] and len(words) > 1):
         return _by_number(words)
+    # `test.py hone [group ...]` alone: hone's own suite, fast (a word that is a part or a level makes it an ordinary run: `hone full`)
+    if words[:1] == ["hone"] and not any(word in testing.PARTS or word in ("quick", "full", "changed", "windows", "linux", "list", "help", "numbers")
+                                         for word in words[1:]):
+        return 0 if testing.run_hone(words[1:]) else 1
     if words[:1] == ["suite-once"]:
         testing.suite_once("O" in words[1:], [word for word in words[1:] if word != "O"])
         return 0

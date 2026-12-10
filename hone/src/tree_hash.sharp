@@ -1,0 +1,40 @@
+mod hone;
+
+import ( std.io, std.crypto )
+
+/**
+ * THE HASH OF AN UNPACKED PACKAGE: the same package version is always the same code.
+ *
+ * It is the sha256 of one text made from the files of the tree, sorted by their path below the folder
+ * (written with `/` whatever the system, compared byte by byte). For each file, in that order:
+ *
+ *      <path> 0-byte <the file's own sha256, as 64 hex digits> newline
+ *
+ * Folders are not part of it (an empty folder is nothing), and neither are times or permissions: the
+ * same files give the same hash however they were unpacked or in what order they were made.
+ */
+class tree_hash {
+    /** the hash of `folder`, as 64 hex digits */
+    static def of(folder: string) : string {
+        paths := files_of(folder);
+        running := new sha256();
+        zero := new _int8[1];
+        foreach(path in paths) {
+            running.add(path);
+            running.add_bytes(zero);
+            running.add(sha256.hex_of(new file(folder + "/" + path).read_bytes()));
+            running.add("\n");
+        }
+        return running.hex();
+    }
+
+    /** the paths of the files below `folder`, below it, with `/`, sorted */
+    static def files_of(folder: string) : list<string> {
+        found := new list<string>();
+        foreach(path in file_utils.list_tree(folder)) {
+            if(new file(folder + "/" + path).is_file()) { found.add(path); }
+        }
+        io_strings.sort(found);
+        return found;
+    }
+}

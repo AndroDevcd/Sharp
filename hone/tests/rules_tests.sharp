@@ -1,0 +1,146 @@
+mod hone_tests;
+
+import ( std.io, std.data, std.testing, hone )
+
+tests "hone.machine" {
+    test "processor names of the systems become x86 or arm" {
+        expect(machine.of("windows", "AMD64").name).should_be("x86-64");
+        expect(machine.of("linux", "x86_64").family).should_be("x86");
+        expect(machine.of("linux", "i686").name).should_be("x86-32");
+        expect(machine.of("linux", "aarch64").name).should_be("arm64");
+        expect(machine.of("windows", "ARM64").family).should_be("arm");
+        expect(machine.of("linux", "armv7l").name).should_be("arm32");
+        expect(machine.of("linux", "riscv64").family).should_be("");
+    }
+
+    test "the machine hone runs on is known" {
+        here := machine.this_one();
+        expect_true(here.system == "windows" || here.system == "linux" || here.system == "mac");
+        expect_true(here.family == "x86" || here.family == "arm");
+    }
+
+    test "the language version is found in a VERSION.txt" {
+        listing := "Sharp 0.6.29-snapshot\n\nA SNAPSHOT\nlanguage (compiler and standard library): 0.6.29-snapshot\nvirtual machine:                          4.0.41r19\n";
+        expect(hone_context.version_in(listing)!!.text()).should_be("0.6.29");
+        expect(hone_context.version_in("Sharp 0.5.3\n")!!.text()).should_be("0.5.3");
+        expect_true(hone_context.version_in("nothing here") == null);
+    }
+}
+
+tests "hone.required" {
+    x86 := new machine("linux", "x86", "x86-64");
+    arm_linux := new machine("linux", "arm", "arm64");
+    arm_windows := new machine("windows", "arm", "arm64");
+
+    test "a package that requires nothing is for every machine" {
+        settings := json_parser.parse("{ \"native\": { \"arm\": { \"flags\": [ \"-mfpu=neon\" ] }, \"linux\": { \"required\": false } } }");
+        expect_true(package_rules.refusal(settings, "github.com/x/y", "1.2.0", x86) == null);
+        expect_true(package_rules.refusal(json_parser.parse("{ }"), "github.com/x/y", "1.2.0", x86) == null);
+    }
+
+    test "a required arm block refuses an x86 machine with the reason" {
+        settings := json_parser.parse("{ \"native\": { \"sources\": [ \"native\" ], \"arm\": { \"required\": true, \"flags\": [ \"-mfpu=neon\" ] } } }");
+        said := package_rules.refusal(settings, "github.com/x/y", "1.2.0", x86);
+        expect(said!!).should_be("github.com/x/y 1.2.0 needs an arm processor; this machine is x86-64.");
+        expect_true(package_rules.refusal(settings, "github.com/x/y", "1.2.0", arm_linux) == null);
+    }
+
+    test "a required system block refuses another system" {
+        settings := json_parser.parse("{ \"native\": { \"windows\": { \"required\": true } } }");
+        expect(package_rules.refusal(settings, "github.com/x/y", "1.0.0", x86)!!).should_be("github.com/x/y 1.0.0 needs a windows system; this machine is linux.");
+    }
+
+    test "with two required blocks either one is enough" {
+        settings := json_parser.parse("{ \"native\": { \"arm\": { \"required\": true }, \"windows\": { \"required\": true } } }");
+        expect_true(package_rules.refusal(settings, "github.com/x/y", "1.0.0", arm_linux) == null);
+        expect_true(package_rules.refusal(settings, "github.com/x/y", "1.0.0", new machine("windows", "x86", "x86-64")) == null);
+        said := package_rules.refusal(settings, "github.com/x/y", "1.0.0", x86);
+        expect(said!!).should_contain("needs an arm processor or a windows system");
+    }
+
+    test "a required block inside another needs both" {
+        settings := json_parser.parse("{ \"native\": { \"linux\": { \"libraries\": [ \"pthread\" ], \"arm\": { \"required\": true } } } }");
+        expect_true(package_rules.refusal(settings, "github.com/x/y", "1.0.0", arm_linux) == null);
+        expect_true(package_rules.refusal(settings, "github.com/x/y", "1.0.0", arm_windows) != null);
+        expect_true(package_rules.refusal(settings, "github.com/x/y", "1.0.0", x86) != null);
+        expect(package_rules.required_blocks(settings).size()).should_be(1);
+        expect(package_rules.required_blocks(settings).at(0).describe()).should_be("an arm processor on linux");
+    }
+}
+
+tests "hone.package_rules" {
+    after_each { temp_files.cleanup(); }
+
+    test "a good package has no problems" {
+        fx := new fixture();
+        folder := fx.publish("github.com/a/b", "1.0.0", "");
+        problems := package_rules.problems(folder, package_address.parse("github.com/a/b"), "1.0.0", semver.parse("0.6.29"), true);
+        expect(problems.size()).should_be(0);
+    }
+
+    test "the package must say it is a package, with its own address and the tag's version" {
+        fx := new fixture();
+        folder := fx.publish("github.com/a/b", "1.0.0", "");
+        file_utils.write_text(folder + "/settings.json", "{ \"package\": \"github.com/a/other\", \"version\": \"2.0.0\" }");
+        problems := package_rules.problems(folder, package_address.parse("github.com/a/b"), "1.0.0", null, false);
+        text := io_strings.join(problems, "\n");
+        expect(text).should_contain("\"kind\": \"package\"");
+        expect(text).should_contain("\"package\": \"github.com/a/other\" but the package is github.com/a/b");
+        expect(text).should_contain("\"version\": \"2.0.0\" but the tag is v1.0.0");
+    }
+
+    test "a package asks for a Sharp that is newer than this one" {
+        fx := new fixture();
+        folder := fx.publish("github.com/a/b", "1.0.0", "");
+        file_utils.write_text(folder + "/settings.json", "{ \"kind\": \"package\", \"package\": \"github.com/a/b\", \"version\": \"1.0.0\", \"sharp\": \"0.7.0\" }");
+        problems := package_rules.problems(folder, package_address.parse("github.com/a/b"), "1.0.0", semver.parse("0.6.29"), false);
+        expect(problems.size()).should_be(1);
+        expect(problems.at(0)).should_be("it needs Sharp 0.7.0 or newer; this is Sharp 0.6.29");
+        // when the running Sharp is not known the check is left out
+        expect(package_rules.problems(folder, package_address.parse("github.com/a/b"), "1.0.0", null, false).size()).should_be(0);
+    }
+
+    test "a missing sharp is a problem only for the author's check" {
+        fx := new fixture();
+        folder := fx.publish("github.com/a/b", "1.0.0", "");
+        file_utils.write_text(folder + "/settings.json", "{ \"kind\": \"package\", \"package\": \"github.com/a/b\", \"version\": \"1.0.0\" }");
+        address := package_address.parse("github.com/a/b");
+        expect(package_rules.problems(folder, address, "1.0.0", null, false).size()).should_be(0);
+        expect(package_rules.problems(folder, address, "1.0.0", null, true).size()).should_be(1);
+    }
+
+    test "modules must start with the package's name" {
+        fx := new fixture();
+        folder := fx.publish("github.com/a/postgres", "1.0.0", "");
+        file_utils.write_text(folder + "/src/pool.sharp", "mod postgres.pool;\n");
+        file_utils.write_text(folder + "/src/stolen.sharp", "mod std.io;\n\ndef x() { }\n");
+        file_utils.write_text(folder + "/tests/own.sharp", "mod something_else;\n");
+        problems := package_rules.problems(folder, package_address.parse("github.com/a/postgres"), "1.0.0", null, false);
+        expect(problems.size()).should_be(1);
+        expect(problems.at(0)).should_contain("src/stolen.sharp says `mod std.io;`");
+        expect(problems.at(0)).should_contain("start with `postgres`");
+    }
+
+    test "a name with a dash may write an underscore in its modules" {
+        fx := new fixture();
+        folder := fx.publish("github.com/a/json-extras", "1.0.0", "");
+        file_utils.write_text(folder + "/src/json-extras.sharp", "mod json_extras.walk;\n");
+        problems := package_rules.problems(folder, package_address.parse("github.com/a/json-extras"), "1.0.0", null, false);
+        expect(problems.size()).should_be(0);
+    }
+
+    test "the module of a line" {
+        expect(package_rules.module_of("mod postgres.pool;")!!).should_be("postgres.pool");
+        expect(package_rules.module_of("   mod  a.b ;  // c")!!).should_be("a.b");
+        expect_true(package_rules.module_of("def mod() { }") == null);
+        expect_true(package_rules.module_of("module x;") == null);
+    }
+
+    test "a package's own needs must be written like a project's" {
+        fx := new fixture();
+        folder := fx.publish("github.com/a/b", "1.0.0", "\"github.com/a/c\": \"soon\"");
+        problems := package_rules.problems(folder, package_address.parse("github.com/a/b"), "1.0.0", null, false);
+        expect(problems.size()).should_be(1);
+        expect(problems.at(0)).should_contain("github.com/a/c");
+    }
+}

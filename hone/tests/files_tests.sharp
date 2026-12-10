@@ -1,0 +1,217 @@
+mod hone_tests;
+
+import ( std.io, std.data, std.compress, std.testing, hone )
+
+tests "hone.tree_hash" {
+    after_each { temp_files.cleanup(); }
+
+    test "the same files made in another order are the same hash" {
+        work := temp_files.create_directory("hone_hash_").path;
+        file_utils.write_text(work + "/one/a.txt", "alpha");
+        file_utils.write_text(work + "/one/src/b.sharp", "beta");
+        file_utils.write_text(work + "/one/c.txt", "gamma");
+        file_utils.write_text(work + "/two/c.txt", "gamma");
+        file_utils.write_text(work + "/two/src/b.sharp", "beta");
+        file_utils.write_text(work + "/two/a.txt", "alpha");
+        expect(tree_hash.of(work + "/one")).should_be(tree_hash.of(work + "/two"));
+        expect(tree_hash.of(work + "/one").size()).should_be(64);
+    }
+
+    test "one changed byte is another hash" {
+        work := temp_files.create_directory("hone_hash_").path;
+        file_utils.write_text(work + "/one/a.txt", "alpha");
+        file_utils.write_text(work + "/two/a.txt", "alphb");
+        expect_true(tree_hash.of(work + "/one") != tree_hash.of(work + "/two"));
+    }
+
+    test "a file with another name or in another folder is another hash" {
+        work := temp_files.create_directory("hone_hash_").path;
+        file_utils.write_text(work + "/one/a.txt", "same");
+        file_utils.write_text(work + "/two/b.txt", "same");
+        file_utils.write_text(work + "/three/sub/a.txt", "same");
+        expect_true(tree_hash.of(work + "/one") != tree_hash.of(work + "/two"));
+        expect_true(tree_hash.of(work + "/one") != tree_hash.of(work + "/three"));
+    }
+
+    test "an extra file is another hash, an empty folder is nothing" {
+        work := temp_files.create_directory("hone_hash_").path;
+        file_utils.write_text(work + "/one/a.txt", "x");
+        file_utils.write_text(work + "/two/a.txt", "x");
+        file_utils.ensure_directory(work + "/two/empty");
+        expect(tree_hash.of(work + "/one")).should_be(tree_hash.of(work + "/two"));
+        file_utils.write_text(work + "/two/more.txt", "");
+        expect_true(tree_hash.of(work + "/one") != tree_hash.of(work + "/two"));
+    }
+
+    test "the files are listed sorted, with slashes" {
+        work := temp_files.create_directory("hone_hash_").path;
+        file_utils.write_text(work + "/z.txt", "1");
+        file_utils.write_text(work + "/a/b/c.txt", "2");
+        file_utils.write_text(work + "/a.txt", "3");
+        listed := tree_hash.files_of(work);
+        expect(listed.size()).should_be(3);
+        expect(listed.at(0)).should_be("a.txt");
+        expect(listed.at(1)).should_be("a/b/c.txt");
+        expect(listed.at(2)).should_be("z.txt");
+    }
+}
+
+tests "hone.project_files" {
+    after_each { temp_files.cleanup(); }
+
+    test "a folder without settings.json is not a project" {
+        fx := new fixture();
+        empty := fx.root + "/nothing";
+        file_utils.ensure_directory(empty);
+        said := fixture.error_of() { project_files.open(empty); };
+        expect(said).should_contain("this is not a Sharp project");
+    }
+
+    test "writing packages keeps every other setting, in its place" {
+        fx := new fixture();
+        app := fx.project("");
+        before := json_parser.parse(file_utils.read_text(app + "/settings.json"));
+        wanted := new dictionary<string, string>();
+        wanted.put("github.com/a/b", "1.2.0");
+        wanted.put("github.com/a/c", "0.4.1");
+        fx.files(app).write_packages(wanted);
+
+        after := json_parser.parse(file_utils.read_text(app + "/settings.json"));
+        expect(after.member("name").as_string()).should_be("app");
+        expect(after.member("output").as_string()).should_be("app");
+        expect(after.member("optimize_level").as_int()).should_be(1);
+        expect(after.member("packages").member("github.com/a/b").as_string()).should_be("1.2.0");
+        keys := after.keys();
+        expect(keys.at(0)).should_be("name");
+        expect(keys.at(1)).should_be("output");
+        expect(keys.at(2)).should_be("optimize_level");
+        expect(keys.at(3)).should_be("packages");
+        expect(fx.files(app).packages().keys().at(1)).should_be("github.com/a/c");
+    }
+
+    test "packages that were there keep their place when one changes" {
+        fx := new fixture();
+        app := fx.project("\"github.com/a/b\": \"1.0.0\", \"github.com/a/c\": \"1.0.0\", \"github.com/a/d\": \"1.0.0\"");
+        wanted := fx.files(app).packages();
+        wanted.put("github.com/a/c", "1.5.0");
+        fx.files(app).write_packages(wanted);
+        names := fx.files(app).packages().keys();
+        expect(names.at(0)).should_be("github.com/a/b");
+        expect(names.at(1)).should_be("github.com/a/c");
+        expect(names.at(2)).should_be("github.com/a/d");
+        expect(fx.wanted_version(app, "github.com/a/c")).should_be("1.5.0");
+    }
+
+    test "addresses in settings are read in lower case" {
+        fx := new fixture();
+        app := fx.project("\"github.com/Owner/Repo\": \"1.0.0\"");
+        expect_true(fx.files(app).packages().contains_key("github.com/owner/repo"));
+    }
+
+    test "a version that is not three numbers is refused" {
+        fx := new fixture();
+        app := fx.project("\"github.com/a/b\": \"latest\"");
+        said := fixture.error_of() { fx.files(app).packages(); };
+        expect(said).should_contain("github.com/a/b");
+    }
+
+    test "the lock is written and read back" {
+        fx := new fixture();
+        app := fx.project("");
+        entries := new list<lock_entry>();
+        entries.add(new lock_entry("github.com/z/last", "2.0.1", "bb11"));
+        entries.add(new lock_entry("github.com/a/first", "1.2.0", "aa22"));
+        fx.files(app).write_lock(entries);
+
+        text := file_utils.read_text(app + "/packages.lock");
+        expect_true(text.index_of("github.com/a/first") < text.index_of("github.com/z/last"));
+        read := fx.files(app).read_lock();
+        expect(read.size()).should_be(2);
+        expect(read.at_or_default("github.com/a/first", new lock_entry("", "", "")).version).should_be("1.2.0");
+        expect(read.at_or_default("github.com/z/last", new lock_entry("", "", "")).sha256).should_be("bb11");
+    }
+
+    test "no lock is an empty lock, a damaged one is an error" {
+        fx := new fixture();
+        app := fx.project("");
+        expect(fx.files(app).read_lock().size()).should_be(0);
+        file_utils.write_text(app + "/packages.lock", "{ \"github.com/a/b\": 5 }");
+        said := fixture.error_of() { fx.files(app).read_lock(); };
+        expect(said).should_contain("packages.lock cannot be read");
+    }
+
+    test "links are written and read back, and no link removes the file" {
+        fx := new fixture();
+        app := fx.project("");
+        links := new dictionary<string, string>();
+        links.put("github.com/a/b", "../b");
+        fx.files(app).write_links(links);
+        expect_true(file_utils.exists(app + "/packages.local"));
+        expect(fx.files(app).read_links().at_or_default("github.com/a/b", "")).should_be("../b");
+        fx.files(app).write_links(new dictionary<string, string>());
+        expect_false(file_utils.exists(app + "/packages.local"));
+    }
+}
+
+tests "hone.github" {
+    after_each { temp_files.cleanup(); }
+
+    test "the tags are read from git's list of refs" {
+        // what https://github.com/<o>/<r>.git/info/refs?service=git-upload-pack answers
+        refs := "001e# service=git-upload-pack\n"
+            + "0000"
+            + fixture.pkt("0123456789012345678901234567890123456789 HEAD" + string.of_char(0) + "multi_ack thin-pack side-band symref=HEAD:refs/heads/main agent=git/github\n")
+            + fixture.pkt("0123456789012345678901234567890123456789 refs/heads/main\n")
+            + fixture.pkt("1111111111111111111111111111111111111111 refs/tags/v1.0.0\n")
+            + fixture.pkt("2222222222222222222222222222222222222222 refs/tags/v1.1.0\n")
+            + fixture.pkt("3333333333333333333333333333333333333333 refs/tags/v1.1.0^{}\n")
+            + fixture.pkt("4444444444444444444444444444444444444444 refs/tags/nightly\n")
+            + "0000";
+        tags := github_host.tags_of_refs(refs);
+        expect(tags.size()).should_be(3);
+        expect(tags.at(0)).should_be("v1.0.0");
+        expect(tags.at(1)).should_be("v1.1.0");
+        expect(tags.at(2)).should_be("nightly");
+        expect(semver.of_tags(tags).size()).should_be(2);
+    }
+
+    test "a list that is cut short is an error, not a guess" {
+        said := fixture.error_of() { github_host.tags_of_refs("0200abc"); };
+        expect(said).should_contain("cannot be read");
+    }
+
+    test "four hex digits are a number" {
+        expect(github_host.hex_number("0000")).should_be(0);
+        expect(github_host.hex_number("001e")).should_be(30);
+        expect(github_host.hex_number("00FF")).should_be(255);
+        expect(github_host.hex_number("00zz")).should_be(-1);
+    }
+
+    test "an archive is unpacked without the folder GitHub puts around it" {
+        made := new zip_builder();
+        made.add("repo-1.2.0/", "");
+        made.add("repo-1.2.0/settings.json", "{ }");
+        made.add("repo-1.2.0/src/repo.sharp", "mod repo;");
+        work := temp_files.create_directory("hone_zip_").path;
+        github_host.unpack(package_address.parse("github.com/o/repo"), "v1.2.0", made.bytes(), work + "/out");
+        expect_true(file_utils.exists(work + "/out/settings.json"));
+        expect(file_utils.read_text(work + "/out/src/repo.sharp")).should_be("mod repo;");
+        expect_false(file_utils.exists(work + "/out/repo-1.2.0"));
+    }
+
+    test "an archive with a file that would leave its folder is refused" {
+        made := new zip_builder();
+        made.add("repo-1.2.0/ok.txt", "fine");
+        made.add("repo-1.2.0/../escape.txt", "no");
+        work := temp_files.create_directory("hone_zip_").path;
+        said := fixture.error_of() { github_host.unpack(package_address.parse("github.com/o/repo"), "v1.2.0", made.bytes(), work + "/out"); };
+        expect(said).should_contain("outside");
+        expect_false(file_utils.exists(work + "/escape.txt"));
+    }
+
+    test "something that is not a zip is refused" {
+        work := temp_files.create_directory("hone_zip_").path;
+        said := fixture.error_of() { github_host.unpack(package_address.parse("github.com/o/repo"), "v1.2.0", "<html>not found</html>".data!!, work + "/out"); };
+        expect(said).should_contain("not a zip");
+    }
+}

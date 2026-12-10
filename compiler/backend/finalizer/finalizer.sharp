@@ -85,7 +85,7 @@ class generation_request {
     max_errors : _int64 = 10;           // how many functions without code (E0970) to show before "and n more"
     optimizer : optimizer_settings;     // -O, -n<name>, -Oreport (backend/optimizer)
     sni_folder : string = "";           // -sni: where the C++ files of the native functions go ("": not written)
-    c_library_places : list<string>?;   // settings.json "c_libraries": triples of library, system, place (null: none)
+    c_library_places : list<string>?;   // the ready-made libraries of "native": triples of library, system, place (null: none)
     project_folder : string = "";       // the folder of the project being built ("": not a project)
     sni_only_when_native : _int64 = 0;  // 1 (a project's automatic folder): write nothing for a program without native functions
     profile : _int64 = 0;               // -profile: 2 everything is timed, 1 (-profile marked) what `@profile` marks, 0 no function is timed (layout/profiled.sharp)
@@ -110,6 +110,7 @@ class generation_result {
     renamed : _int64 = 0;               // names obfuscation replaced (listed in <output>.names)
     native_groups : _int64 = 0;         // groups of native functions whose C++ files were written (-sni, or a project)
     native_group_names : list<string>?; // ... the PROGRAM'S OWN of them (not the standard library's), by the name their files have (foo -> foo_sni.cpp)
+    native_group_files : list<string>?; // ... and, for each of them, the source file of its first function (which package it belongs to: executable.sharp)
     layout_ms : decimal = 0;
     obfuscation_ms : decimal = 0;
     generation_ms : decimal = 0;
@@ -308,11 +309,16 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
                 // the groups a project builds (native_build.sharp): its OWN - a group of the standard
                 // library (std.guikit's "sharpgui") ships with Sharp already built
                 names := new list<string>();
+                places := new list<string>();
                 written_groups := native_libraries_of(layout);
                 for(i : _int64 = 0; i < written_groups.size(); i++) {
-                    if(written_groups.at(i).from_library == 0) { names.add(written_groups.at(i).identifier); }
+                    if(written_groups.at(i).from_library == 0) {
+                        names.add(written_groups.at(i).identifier);
+                        places.add(written_groups.at(i).functions.at(0).made.of.unit.file);
+                    }
                 }
                 result.native_group_names = names;
+                result.native_group_files = places;
             }
         }
     }

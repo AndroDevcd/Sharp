@@ -1,0 +1,322 @@
+mod hone;
+
+import ( std.io, std.compress, std.crypto, std.util )
+
+/**
+ * `hone sharp ...`: the installed Sharp versions, side by side (doc/ideas/hone_sharp_versions.md; doc/HONE.md).
+ *
+ *      list [--offline]        installed (the one in use marked *, dev builds marked) and the releases there are that are not installed
+ *      install [version] [--use]
+ *      use <version>
+ *      update [--yes]
+ *      uninstall <version> [--yes]
+ *      prune [--yes]
+ *
+ * Nothing is replaced in place: a version is unpacked into `versions/<v>.part` and renamed when whole, `use` only rewrites `current`.
+ */
+class sharp_commands {
+    private context : hone_context;
+
+    sharp_commands(context: hone_context) {
+        self->context = context;
+    }
+
+    private def say(line: string) { context.out.say(line); }
+
+    private def folders() : sharp_folders {
+        root := context.install_root;
+        if(root == null) {
+            throw new hone_error("no Sharp install was found")
+                .with_help("hone looks at SHARP_INSTALL_ROOT, SHARP_ROOT, HONE_HOME and then " + sharp_root.default_root() + "; set SHARP_INSTALL_ROOT to the folder Sharp is installed in");
+        }
+        return new sharp_folders(root!!);
+    }
+
+    private def size_text(bytes: decimal) : string {
+        return data_size.of_bytes(bytes).to_string() ?: "";
+    }
+
+    /** the newest release among those there are (null when none) */
+    private def newest_of(releases: list<sharp_release>) : sharp_release? {
+        best : sharp_release? = null;
+        foreach(item in releases) { if(best == null || item.version.is_newer_than(best!!.version)) { best = item; } }
+        return best;
+    }
+
+    // ================================================================ list
+
+    def list() {
+        where := folders();
+        current : string = where.current() ?: "";
+        have := where.installed();
+        if(have.size() == 0) { say("no Sharp version is installed in " + where.root); }
+        else { say("Sharp versions in " + where.root + ":"); }
+        foreach(item in have) {
+            line : string = (item.name == current ? "* " : "  ") + item.name;
+            if(item.vm().size() > 0) { line = line + "  vm " + item.vm(); }
+            if(item.date().size() > 0) { line = line + "  " + item.date(); }
+            if(!item.is_release()) { line = line + "  " + item.kind; }
+            say(line);
+        }
+        if(context.offline) { return; }
+        releases : list<sharp_release>? = null;
+        try {
+            releases = context.sharp_source.releases();
+        } catch(unreachable: hone_error) {
+            say("could not ask for the available versions: " + unreachable.get_message());
+            return;
+        }
+        first : bool = true;
+        foreach(item in releases!!) {
+            if(where.find(item.version.text()) != null) { continue; }
+            if(first) { say("available:"); first = false; }
+            say("  " + item.version.text() + "  " + item.released + "  " + size_text(item.size));
+        }
+        newest := newest_of(releases!!);
+        if(newest == null) { return; }
+        installed_newest := where.find(newest!!.version.text()) != null;
+        newer_than_have : bool = true;
+        foreach(item in have) { if(item.is_release() && !newest!!.version.is_newer_than(item.number)) { newer_than_have = false; } }
+        if(installed_newest || !newer_than_have) { say("up to date"); }
+        else { say("newest: " + newest!!.version.text()); }
+    }
+
+    // ================================================================ install
+
+    /** `hone sharp install [version] [--use]` */
+    def install(wanted: string?, use_it: bool) {
+        where := folders();
+        releases := context.sharp_source.releases();
+        target : sharp_release? = null;
+        if(wanted == null) {
+            target = newest_of(releases);
+            if(target == null) { throw new hone_error("there is no release to install"); }
+        } else {
+            text : string = wanted!!.trim();
+            if(text.starts_with("v")) { text = text.substring(1); }
+            asked := semver.parse(text);
+            if(asked != null) {
+                foreach(item in releases) { if(item.version.compare(asked!!) == 0) { target = item; } }
+            }
+            if(target == null) { throw new hone_error("there is no release " + wanted!!).with_help("`hone sharp list` shows the ones there are"); }
+        }
+        name : string = target!!.version.text();
+        if(where.find(name) != null) {
+            throw new hone_error("Sharp " + name + " is installed already").with_help("`hone sharp use " + name + "` switches to it");
+        }
+        fetch_and_unpack(where, target!!);
+        say("installed Sharp " + name + " (not in use: `hone sharp use " + name + "` switches to it)");
+        if(use_it) { switch_to(where, name); }
+    }
+
+    private def fetch_and_unpack(where: sharp_folders, target: sharp_release) {
+        name : string = target.version.text();
+        final : string = where.folder_of(name);
+        say("this installs Sharp " + name + " (" + size_text(target.size) + ") into " + final);
+        file_utils.ensure_directory(where.root);
+        incoming : string = temp_files.new_path_in(where.root, ".incoming-", ".zip");
+        part : string = final + ".part";
+        try {
+            context.sharp_source.fetch(target, incoming);
+            fingerprint : string = sha256.hex_of_file(new file(incoming));
+            if(fingerprint != target.sha256) {
+                throw new hone_error("the download does not match its sha256: nothing was installed");
+            }
+            if(new file(part).exists()) { file_utils.delete_tree(part); }
+            unpack(incoming, part, name);
+            file_utils.move(part, final);
+        } catch(failed: throwable) {
+            file_utils.delete_tree(incoming);
+            file_utils.delete_tree(part);
+            if(failed is hone_error) { throw failed; }
+            throw new hone_error("could not unpack Sharp " + name + ": " + failed.get_message() + ": nothing was installed");
+        }
+        file_utils.delete_tree(incoming);
+    }
+
+    /**
+     * The release zip has the parts windows/, linux/ and shared/ (inside a folder sharp-<version>/). Into `into` go shared/*
+     * and the part for this machine, flattened, and VERSION.txt: the installers and the starters are left out. Nothing in the
+     * archive is run.
+     */
+    private def unpack(zip: string, into: string, name: string) {
+        archive := zip_archive.of_bytes(new file(zip).read_bytes());
+        part : string = "";
+        if(context.here.system == "windows") { part = "windows"; }
+        else if(context.here.system == "linux") { part = "linux"; }
+        else { throw new hone_error("this release has no build for " + context.here.system); }
+        left_out := new list<string>();
+        left_out.add("win-install.cmd"); left_out.add("win-uninstall.cmd"); left_out.add("unix-install.sh"); left_out.add("unix-uninstall.sh");
+        left_out.add("sharpc.cmd"); left_out.add("sharpc"); left_out.add("hone.cmd"); left_out.add("hone");
+
+        file_utils.ensure_directory(into);
+        written : _int64 = 0;
+        top : string = top_folder(archive);
+        for(i : _int64 = 0; i < archive.size(); i++) {
+            entry := archive.entry_at(i);
+            if(entry.is_folder) { continue; }
+            relative : string = entry.name.replace_char('\\', '/');
+            if(top.size() > 0) {
+                if(!relative.starts_with(top + "/")) { continue; }
+                relative = relative.substring(top.size() + 1);
+            }
+            destination : string = "";
+            if(relative.starts_with("shared/")) { destination = relative.substring(7); }
+            else if(relative.starts_with(part + "/")) {
+                destination = relative.substring(part.size() + 1);
+                if(!destination.contains("/") && left_out.contains(destination)) { continue; }
+            }
+            else if(relative == "VERSION.txt") { destination = relative; }
+            else { continue; }
+            check_place(destination, entry.name);
+            target : string = into + "/" + destination;
+            file_utils.ensure_directory(new file(target).parent_path()!!);
+            new file(target).write_bytes(archive.read_entry(entry));
+            written++;
+            if(!platform_executable_not_needed() && !destination.contains("/") && (destination == "sharp" || destination == "sdb")) {
+                new file(target).set_executable(true);
+            }
+        }
+        if(written == 0) { throw new hone_error("the archive holds nothing for this system"); }
+    }
+
+    private def platform_executable_not_needed() : bool {
+        return context.here.system == "windows";
+    }
+
+    /** the one folder every entry is in (`sharp-0.7.0`), or "" when they are at the top */
+    private def top_folder(archive: zip_archive) : string {
+        top : string = "";
+        for(i : _int64 = 0; i < archive.size(); i++) {
+            first : string = archive.entry_at(i).name.replace_char('\\', '/').split("/")[0];
+            if(first == "shared" || first == "linux" || first == "windows") { return ""; }
+            if(top == "") { top = first; }
+            else if(top != first) { return ""; }
+        }
+        return top;
+    }
+
+    private def check_place(destination: string, shown: string) {
+        foreach(piece in destination.split("/")) {
+            if(piece == ".." || piece.contains(":")) {
+                throw new hone_error("the archive has a file that would land outside its folder: `" + shown + "`");
+            }
+        }
+    }
+
+    // ================================================================ use
+
+    /** `hone sharp use <version>` */
+    def use(name: string) {
+        where := folders();
+        if(where.find(name) == null) {
+            throw new hone_error("Sharp " + name + " is not installed").with_help("`hone sharp list` shows what is; `hone sharp install " + name + "` installs it");
+        }
+        if(where.current() == name) { say("Sharp " + name + " is already in use"); return; }
+        switch_to(where, name);
+    }
+
+    private def switch_to(where: sharp_folders, name: string) {
+        where.switch_to(name);
+        say("now using Sharp " + name + "; open a new terminal if a program still runs the old one");
+    }
+
+    // ================================================================ update
+
+    /** `hone sharp update`: the newest release, installed and switched to */
+    def update() {
+        where := folders();
+        newest := newest_of(context.sharp_source.releases());
+        if(newest == null) { throw new hone_error("there is no release to install"); }
+        name : string = newest!!.version.text();
+        current := where.current();
+        if(current != null && current!! == name) { say("already up to date: Sharp " + name + " is in use"); return; }
+        if(current != null) {
+            in_use := where.find(current!!);
+            if(in_use != null && !in_use!!.is_release()) {
+                say(current!! + " is a development build; update installs the newest release (" + name + ") and switches away from it");
+                if(!context.ask("switch away from the development build?")) { say("nothing was changed"); return; }
+            } else if(in_use != null && !newest!!.version.is_newer_than(in_use!!.number)) {
+                say("already up to date: Sharp " + current!! + " is in use");
+                return;
+            }
+        }
+        if(where.find(name) == null) { fetch_and_unpack(where, newest!!); }
+        switch_to(where, name);
+    }
+
+    // ================================================================ uninstall, prune
+
+    /** `hone sharp uninstall <version>` */
+    def uninstall(name: string) {
+        where := folders();
+        found := where.find(name);
+        if(found == null) {
+            throw new hone_error("Sharp " + name + " is not installed").with_help("`hone sharp list` shows what is");
+        }
+        if(where.current() == name) {
+            throw new hone_error(name + " is the version in use: switch with hone sharp use <other> first");
+        }
+        if(!found!!.is_release()) {
+            say(name + " is a development build (" + found!!.kind + "): removing it cannot be undone");
+            if(!context.ask("remove it?")) { say("nothing was removed"); return; }
+        }
+        remove_folder(where, found!!);
+        say("removed Sharp " + name);
+    }
+
+    /**
+     * Take a version's folder away: it is renamed first (on Windows that fails while a program of that version is running,
+     * and then nothing is changed), then deleted. What could not be deleted is reported exactly.
+     */
+    private def remove_folder(where: sharp_folders, item: installed_sharp) {
+        doomed : string = item.folder + ".removing";
+        if(new file(doomed).exists()) { file_utils.delete_tree(doomed); }
+        try {
+            file_utils.move(item.folder, doomed);
+        } catch(locked: throwable) {
+            throw new hone_error("Sharp " + item.name + " could not be removed: a file of it is in use (a program of that version may be running): nothing was changed");
+        }
+        if(!file_utils.delete_tree(doomed) || new file(doomed).exists()) {
+            throw new hone_error("Sharp " + item.name + " was only partly removed: what is left is in " + doomed)
+                .with_help("close the programs that use it and delete that folder by hand");
+        }
+    }
+
+    /** `hone sharp prune`: every installed release except the one in use (dev builds and snapshots stay) */
+    def prune() {
+        where := folders();
+        current := where.current();
+        doomed := new list<installed_sharp>();
+        foreach(item in where.installed()) {
+            if(item.is_release() && (current == null || item.name != current!!)) { doomed.add(item); }
+        }
+        if(doomed.size() == 0) { say("nothing to remove: only the version in use (and development builds) is installed"); return; }
+        if(current == null) {
+            throw new hone_error("no version is in use (there is no `current`)").with_help("switch with `hone sharp use <version>` first, so prune knows what to keep");
+        }
+        total : decimal = 0;
+        say("these are removed (" + current!! + " stays):");
+        foreach(item in doomed) {
+            size : decimal = file_utils.size_of_tree(item.folder);
+            total = total + size;
+            say("  " + item.name + "  " + size_text(size));
+        }
+        say("frees " + size_text(total));
+        if(!context.ask("remove them?")) { say("nothing was removed"); return; }
+        removed : _int64 = 0;
+        problems := new list<string>();
+        foreach(item in doomed) {
+            try {
+                remove_folder(where, item);
+                removed++;
+            } catch(failed: hone_error) {
+                problems.add(failed.get_message());
+            }
+        }
+        say("removed " + removed + " versions");
+        if(problems.size() > 0) {
+            throw new hone_error(problems.size() + " could not be removed:\n  - " + io_strings.join(problems, "\n  - "));
+        }
+    }
+}

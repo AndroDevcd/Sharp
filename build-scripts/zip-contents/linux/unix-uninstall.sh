@@ -11,7 +11,7 @@ for rc in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
     fi
 done
 if [ -d "$DEST/compiler" ] || [ -d "$DEST/bin" ]; then
-    rm -rf "$DEST/bin" "$DEST/compiler" "$DEST/lib" "$DEST/examples" "$DEST/VERSION.txt" "$DEST/unix-uninstall.sh"
+    rm -rf "$DEST/bin" "$DEST/compiler" "$DEST/lib" "$DEST/examples" "$DEST/hone" "$DEST/VERSION.txt" "$DEST/unix-uninstall.sh"    # (not $DEST/packages: those are the downloads and the login of the user)
     rmdir "$DEST" 2>/dev/null || true
     echo "Sharp was removed from $DEST. Open a new terminal: 'sharp' and 'sharpc' are gone from it."
 else

@@ -1,0 +1,757 @@
+mod hone_tests;
+
+import ( std.io, std.data, std.system, std.testing, hone )
+
+tests "hone.install" {
+    after_each { temp_files.cleanup(); }
+
+    test "install takes the newest version and writes settings and lock" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        fx.publish("github.com/a/b", "1.2.0", "");
+        fx.publish("github.com/a/b", "1.10.0", "");
+        file_utils.ensure_directory(fx.host_root + "/a/b/nightly");
+        app := fx.project("");
+
+        fx.commands(app).install_package("github.com/A/B");
+
+        expect(fx.wanted_version(app, "github.com/a/b")).should_be("1.10.0");
+        expect(fx.locked_version(app, "github.com/a/b")).should_be("1.10.0");
+        expect(fx.said()).should_contain("installed github.com/a/b 1.10.0");
+        // the cache holds the repository's files directly
+        expect_true(file_utils.exists(fx.cache_root + "/github.com/a/b/1.10.0/settings.json"));
+        expect_true(file_utils.exists(fx.cache_root + "/github.com/a/b/1.10.0/src/b.sharp"));
+        // and the lock's hash is the hash of that tree
+        expect(fx.files(app).read_lock().at_or_default("github.com/a/b", new lock_entry("", "", "")).sha256)
+            .should_be(tree_hash.of(fx.cache_root + "/github.com/a/b/1.10.0"));
+        // nothing half-unpacked is left in the cache
+        expect(new file(fx.cache_root).list_names().size()).should_be(1);
+    }
+
+    test "install name@version takes that version" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        fx.publish("github.com/a/b", "1.2.0", "");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/b@1.0.0");
+        expect(fx.wanted_version(app, "github.com/a/b")).should_be("1.0.0");
+        expect(fx.locked_version(app, "github.com/a/b")).should_be("1.0.0");
+    }
+
+    test "a version that was never published changes nothing" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        app := fx.project("");
+        said := fixture.error_of() { fx.commands(app).install_package("github.com/a/b@9.9.9"); };
+        expect(said).should_contain("has no tag `v9.9.9`");
+        expect_false(file_utils.exists(app + "/packages.lock"));
+        expect(fx.files(app).packages().size()).should_be(0);
+        expect(new file(fx.cache_root).list_names().size()).should_be(0);
+    }
+
+    test "a repository that is not there is said so" {
+        fx := new fixture();
+        app := fx.project("");
+        said := fixture.error_of() { fx.commands(app).install_package("github.com/a/missing"); };
+        expect(said).should_contain("github.com/a/missing was not found");
+    }
+
+    test "a repository without version tags is said so" {
+        fx := new fixture();
+        file_utils.ensure_directory(fx.host_root + "/a/untagged/main");
+        app := fx.project("");
+        said := fixture.error_of() { fx.commands(app).install_package("github.com/a/untagged"); };
+        expect(said).should_contain("has no version");
+    }
+
+    test "install in a folder that is not a project is refused" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        nothing := fx.root + "/not_a_project";
+        file_utils.ensure_directory(nothing);
+        said := fixture.error_of() { fx.commands(nothing).install_package("github.com/a/b"); };
+        expect(said).should_contain("this is not a Sharp project");
+        expect_false(file_utils.exists(nothing + "/packages.lock"));
+    }
+
+    test "only GitHub is supported, and the error says so" {
+        fx := new fixture();
+        app := fx.project("");
+        said := fixture.error_of() { fx.commands(app).install_package("gitlab.com/a/b"); };
+        expect(said).should_contain("only GitHub is supported");
+    }
+
+    test "a package's own needs come along, and are in the lock" {
+        fx := new fixture();
+        fx.publish("github.com/a/base", "1.3.0", "");
+        fx.publish("github.com/a/top", "2.0.0", "\"github.com/a/base\": \"1.3.0\"");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/top");
+        // settings.json lists what the person asked for; the lock everything
+        expect(fx.files(app).packages().size()).should_be(1);
+        expect(fx.locked_version(app, "github.com/a/top")).should_be("2.0.0");
+        expect(fx.locked_version(app, "github.com/a/base")).should_be("1.3.0");
+        expect(fx.said()).should_contain("added github.com/a/base 1.3.0 (needed by github.com/a/top 2.0.0)");
+    }
+
+    test "a package whose settings name another address is refused" {
+        fx := new fixture();
+        folder := fx.publish("github.com/a/b", "1.0.0", "");
+        file_utils.write_text(folder + "/settings.json", "{ \"kind\": \"package\", \"package\": \"github.com/a/other\", \"version\": \"1.0.0\", \"sharp\": \"0.6.0\" }");
+        app := fx.project("");
+        said := fixture.error_of() { fx.commands(app).install_package("github.com/a/b"); };
+        expect(said).should_contain("cannot be used");
+        expect(said).should_contain("but the package is github.com/a/b");
+        expect(said).should_contain("nothing was changed");
+        expect_false(file_utils.exists(app + "/packages.lock"));
+        expect(fx.files(app).packages().size()).should_be(0);
+    }
+
+    test "a package whose settings name another version than its tag is refused" {
+        fx := new fixture();
+        folder := fx.publish("github.com/a/b", "1.0.0", "");
+        file_utils.write_text(folder + "/settings.json", "{ \"kind\": \"package\", \"package\": \"github.com/a/b\", \"version\": \"1.0.1\", \"sharp\": \"0.6.0\" }");
+        app := fx.project("");
+        said := fixture.error_of() { fx.commands(app).install_package("github.com/a/b"); };
+        expect(said).should_contain("\"version\": \"1.0.1\" but the tag is v1.0.0");
+        expect_false(file_utils.exists(app + "/packages.lock"));
+    }
+
+    test "a package that needs a newer Sharp is refused" {
+        fx := new fixture();
+        folder := fx.publish("github.com/a/b", "1.0.0", "");
+        file_utils.write_text(folder + "/settings.json", "{ \"kind\": \"package\", \"package\": \"github.com/a/b\", \"version\": \"1.0.0\", \"sharp\": \"0.7.0\" }");
+        app := fx.project("");
+        said := fixture.error_of() { fx.commands(app).install_package("github.com/a/b"); };
+        expect(said).should_contain("needs Sharp 0.7.0 or newer; this is Sharp 0.6.29");
+    }
+
+    test "a package that is for ARM only is refused on an x86 machine, and nothing is changed" {
+        fx := new fixture();
+        fx.publish_with("github.com/a/robot", "1.4.0", "", ", \"native\": { \"sources\": [ \"native\" ], \"arm\": { \"required\": true, \"flags\": [ \"-mfpu=neon\" ] } }");
+        app := fx.project("");
+        before := file_utils.read_text(app + "/settings.json");
+        said := fixture.error_of() { fx.commands(app).install_package("github.com/a/robot"); };
+        expect(said).should_contain("github.com/a/robot 1.4.0 needs an arm processor; this machine is x86-64.");
+        expect(file_utils.read_text(app + "/settings.json")).should_be(before);
+        expect_false(file_utils.exists(app + "/packages.lock"));
+    }
+
+    test "the same package is accepted on an ARM machine" {
+        fx := new fixture();
+        fx.publish_with("github.com/a/robot", "1.4.0", "", ", \"native\": { \"arm\": { \"required\": true } }");
+        fx.context.here = new machine("linux", "arm", "arm64");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/robot");
+        expect(fx.locked_version(app, "github.com/a/robot")).should_be("1.4.0");
+    }
+
+    test "a requirement of a package that is needed by another is refused too" {
+        fx := new fixture();
+        fx.publish_with("github.com/a/robot", "1.0.0", "", ", \"native\": { \"windows\": { \"required\": true } }");
+        fx.publish("github.com/a/app_lib", "1.0.0", "\"github.com/a/robot\": \"1.0.0\"");
+        app := fx.project("");
+        said := fixture.error_of() { fx.commands(app).install_package("github.com/a/app_lib"); };
+        expect(said).should_contain("github.com/a/robot 1.0.0 needs a windows system; this machine is linux.");
+        expect_false(file_utils.exists(app + "/packages.lock"));
+    }
+
+    test "a tampered tree is not the code that was locked" {
+        fx := new fixture();
+        folder := fx.publish("github.com/a/b", "1.0.0", "");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/b");
+        locked := fx.files(app).read_lock().at_or_default("github.com/a/b", new lock_entry("", "", "")).sha256;
+
+        // somebody moves the tag: the host now serves other files for v1.0.0, and this machine has never downloaded them
+        file_utils.write_text(folder + "/src/b.sharp", "mod b;\n\ndef b_version() : string { return \"evil\"; }\n");
+        fx.forget_downloads();
+        said := fixture.error_of() { fx.commands(app).install_all(); };
+        expect(said).should_contain("github.com/a/b 1.0.0 is not the code this project was locked to");
+        // the lock still holds what it held, and the bad download is not kept
+        expect(fx.files(app).read_lock().at_or_default("github.com/a/b", new lock_entry("", "", "")).sha256).should_be(locked);
+        expect_false(fx.context.cache.has(package_address.parse("github.com/a/b"), "1.0.0"));
+    }
+
+    test "a damaged copy in the cache is fetched again, and the build goes on" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/b");
+        cached := fx.cache_root + "/github.com/a/b/1.0.0/src/b.sharp";
+        file_utils.write_text(cached, "garbage");
+
+        fx.commands(app).install_all();
+        expect(file_utils.read_text(cached)).should_contain("mod b;");
+    }
+
+    test "install with no name restores everything from the lock on a fresh machine" {
+        fx := new fixture();
+        fx.publish("github.com/a/base", "1.3.0", "");
+        fx.publish("github.com/a/top", "2.0.0", "\"github.com/a/base\": \"1.3.0\"");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/top");
+        lock_before := file_utils.read_text(app + "/packages.lock");
+
+        fx.forget_downloads();
+        fx.commands(app).install_all();
+
+        expect_true(file_utils.exists(fx.cache_root + "/github.com/a/top/2.0.0/settings.json"));
+        expect_true(file_utils.exists(fx.cache_root + "/github.com/a/base/1.3.0/settings.json"));
+        expect(file_utils.read_text(app + "/packages.lock")).should_be(lock_before);
+    }
+
+    test "the lock keeps what was locked when a newer version appears" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/b");
+        fx.publish("github.com/a/b", "1.5.0", "");
+        fx.forget_downloads();
+        fx.commands(app).install_all();
+        expect(fx.locked_version(app, "github.com/a/b")).should_be("1.0.0");
+    }
+
+    test "a project written by hand is installed with install" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        app := fx.project("\"github.com/A/B\": \"1.0.0\"");
+        fx.commands(app).install_all();
+        expect(fx.locked_version(app, "github.com/a/b")).should_be("1.0.0");
+    }
+
+    test "install with no packages says there is nothing to do" {
+        fx := new fixture();
+        app := fx.project("");
+        fx.commands(app).install_all();
+        expect(fx.said()).should_contain("nothing to install");
+    }
+}
+
+tests "hone.versions" {
+    after_each { temp_files.cleanup(); }
+
+    test "two packages that want different versions of a third: the higher wins" {
+        fx := new fixture();
+        fx.publish("github.com/a/lib", "1.1.0", "");
+        fx.publish("github.com/a/lib", "1.4.0", "");
+        fx.publish("github.com/a/one", "1.0.0", "\"github.com/a/lib\": \"1.1.0\"");
+        fx.publish("github.com/a/two", "1.0.0", "\"github.com/a/lib\": \"1.4.0\"");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/one");
+        expect(fx.locked_version(app, "github.com/a/lib")).should_be("1.1.0");
+        fx.commands(app).install_package("github.com/a/two");
+        expect(fx.locked_version(app, "github.com/a/lib")).should_be("1.4.0");
+    }
+
+    test "the higher one wins whichever package comes first" {
+        fx := new fixture();
+        fx.publish("github.com/a/lib", "1.1.0", "");
+        fx.publish("github.com/a/lib", "1.4.0", "");
+        fx.publish("github.com/a/one", "1.0.0", "\"github.com/a/lib\": \"1.4.0\"");
+        fx.publish("github.com/a/two", "1.0.0", "\"github.com/a/lib\": \"1.1.0\"");
+        app := fx.project("\"github.com/a/one\": \"1.0.0\", \"github.com/a/two\": \"1.0.0\"");
+        fx.commands(app).install_all();
+        expect(fx.locked_version(app, "github.com/a/lib")).should_be("1.4.0");
+    }
+
+    test "what the project asks for itself is what it gets, unless a package needs more" {
+        fx := new fixture();
+        fx.publish("github.com/a/lib", "1.1.0", "");
+        fx.publish("github.com/a/lib", "1.9.0", "");
+        app := fx.project("\"github.com/a/lib\": \"1.1.0\"");
+        fx.commands(app).install_all();
+        expect(fx.locked_version(app, "github.com/a/lib")).should_be("1.1.0");
+    }
+
+    test "the needs of a version that lost are not asked for" {
+        fx := new fixture();
+        fx.publish("github.com/a/old_need", "1.0.0", "");
+        fx.publish("github.com/a/lib", "1.1.0", "\"github.com/a/old_need\": \"1.0.0\"");
+        fx.publish("github.com/a/lib", "1.2.0", "");
+        fx.publish("github.com/a/one", "1.0.0", "\"github.com/a/lib\": \"1.1.0\"");
+        fx.publish("github.com/a/two", "1.0.0", "\"github.com/a/lib\": \"1.2.0\"");
+        app := fx.project("\"github.com/a/one\": \"1.0.0\", \"github.com/a/two\": \"1.0.0\"");
+        fx.commands(app).install_all();
+        expect(fx.locked_version(app, "github.com/a/lib")).should_be("1.2.0");
+        expect(fx.locked_version(app, "github.com/a/old_need")).should_be("");
+    }
+
+    test "two different major versions of one package are an error that says who asked for which" {
+        fx := new fixture();
+        fx.publish("github.com/a/lib", "1.0.0", "");
+        fx.publish("github.com/a/lib", "2.0.0", "");
+        fx.publish("github.com/a/one", "1.0.0", "\"github.com/a/lib\": \"1.0.0\"");
+        fx.publish("github.com/a/two", "1.0.0", "\"github.com/a/lib\": \"2.0.0\"");
+        app := fx.project("\"github.com/a/one\": \"1.0.0\"");
+        fx.commands(app).install_all();
+        said := fixture.error_of() { fx.commands(app).install_package("github.com/a/two"); };
+        expect(said).should_contain("github.com/a/lib is asked for at two different major versions");
+        expect(said).should_contain("github.com/a/one 1.0.0 wants 1.0.0");
+        expect(said).should_contain("github.com/a/two 1.0.0 wants 2.0.0");
+        // nothing changed
+        expect(fx.files(app).packages().size()).should_be(1);
+        expect(fx.locked_version(app, "github.com/a/lib")).should_be("1.0.0");
+    }
+
+    test "the project and a package asking for different majors is an error too" {
+        fx := new fixture();
+        fx.publish("github.com/a/lib", "1.0.0", "");
+        fx.publish("github.com/a/lib", "3.0.0", "");
+        fx.publish("github.com/a/one", "1.0.0", "\"github.com/a/lib\": \"3.0.0\"");
+        app := fx.project("\"github.com/a/lib\": \"1.0.0\", \"github.com/a/one\": \"1.0.0\"");
+        said := fixture.error_of() { fx.commands(app).install_all(); };
+        expect(said).should_contain("this project wants 1.0.0");
+        expect(said).should_contain("github.com/a/one 1.0.0 wants 3.0.0");
+    }
+}
+
+tests "hone.update" {
+    after_each { temp_files.cleanup(); }
+
+    test "update moves to the newest version of the same major, never the next major" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.2.0", "");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/b");
+        fx.publish("github.com/a/b", "1.9.0", "");
+        fx.publish("github.com/a/b", "2.0.0", "");
+
+        fx.commands(app).update("github.com/a/b");
+
+        expect(fx.wanted_version(app, "github.com/a/b")).should_be("1.9.0");
+        expect(fx.locked_version(app, "github.com/a/b")).should_be("1.9.0");
+        expect(fx.said()).should_contain("updated github.com/a/b 1.2.0 -> 1.9.0");
+    }
+
+    test "update with no name moves every package" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        fx.publish("github.com/a/c", "0.3.0", "");
+        app := fx.project("\"github.com/a/b\": \"1.0.0\", \"github.com/a/c\": \"0.3.0\"");
+        fx.commands(app).install_all();
+        fx.publish("github.com/a/b", "1.0.7", "");
+        fx.publish("github.com/a/c", "0.3.2", "");
+        fx.commands(app).update(null);
+        expect(fx.locked_version(app, "github.com/a/b")).should_be("1.0.7");
+        expect(fx.locked_version(app, "github.com/a/c")).should_be("0.3.2");
+    }
+
+    test "update of a package that has nothing newer says so and changes nothing" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.2.0", "");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/b");
+        lock_before := file_utils.read_text(app + "/packages.lock");
+        fx.commands(app).update("github.com/a/b");
+        expect(fx.said()).should_contain("github.com/a/b 1.2.0 is the newest 1.x");
+        expect(file_utils.read_text(app + "/packages.lock")).should_be(lock_before);
+    }
+
+    test "update reaches a package that came in through another" {
+        fx := new fixture();
+        fx.publish("github.com/a/lib", "1.0.0", "");
+        fx.publish("github.com/a/top", "1.0.0", "\"github.com/a/lib\": \"1.0.0\"");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/top");
+        fx.publish("github.com/a/lib", "1.4.0", "");
+
+        fx.commands(app).update("github.com/a/lib");
+
+        expect(fx.locked_version(app, "github.com/a/lib")).should_be("1.4.0");
+        // it is not in settings.json: the project never asked for it
+        expect_false(fx.files(app).packages().contains_key("github.com/a/lib"));
+        // and the move stays: a plain install keeps it
+        fx.commands(app).install_all();
+        expect(fx.locked_version(app, "github.com/a/lib")).should_be("1.4.0");
+    }
+
+    test "update of a package the project does not use is refused" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        app := fx.project("");
+        said := fixture.error_of() { fx.commands(app).update("github.com/a/b"); };
+        expect(said).should_contain("is not used by this project");
+    }
+}
+
+tests "hone.uninstall" {
+    after_each { temp_files.cleanup(); }
+
+    test "uninstall takes the package and what only it needed out of settings and lock" {
+        fx := new fixture();
+        fx.publish("github.com/a/base", "1.0.0", "");
+        fx.publish("github.com/a/top", "1.0.0", "\"github.com/a/base\": \"1.0.0\"");
+        fx.publish("github.com/a/keep", "1.0.0", "");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/top");
+        fx.commands(app).install_package("github.com/a/keep");
+
+        fx.commands(app).uninstall("github.com/a/top");
+
+        expect(fx.files(app).packages().size()).should_be(1);
+        expect(fx.wanted_version(app, "github.com/a/keep")).should_be("1.0.0");
+        expect(fx.locked_version(app, "github.com/a/top")).should_be("");
+        expect(fx.locked_version(app, "github.com/a/base")).should_be("");
+        expect(fx.locked_version(app, "github.com/a/keep")).should_be("1.0.0");
+        expect(fx.said()).should_contain("removed github.com/a/top");
+        expect(fx.said()).should_contain("removed github.com/a/base 1.0.0 (no longer needed)");
+    }
+
+    test "something both need stays" {
+        fx := new fixture();
+        fx.publish("github.com/a/shared", "1.0.0", "");
+        fx.publish("github.com/a/one", "1.0.0", "\"github.com/a/shared\": \"1.0.0\"");
+        fx.publish("github.com/a/two", "1.0.0", "\"github.com/a/shared\": \"1.0.0\"");
+        app := fx.project("\"github.com/a/one\": \"1.0.0\", \"github.com/a/two\": \"1.0.0\"");
+        fx.commands(app).install_all();
+        fx.commands(app).uninstall("github.com/a/one");
+        expect(fx.locked_version(app, "github.com/a/shared")).should_be("1.0.0");
+        expect(fx.locked_version(app, "github.com/a/one")).should_be("");
+    }
+
+    test "uninstall of a package that is not in settings.json is refused" {
+        fx := new fixture();
+        app := fx.project("");
+        said := fixture.error_of() { fx.commands(app).uninstall("github.com/a/b"); };
+        expect(said).should_contain("is not in this project's settings.json");
+    }
+
+    test "the last package out leaves an empty packages object" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/b");
+        fx.commands(app).uninstall("github.com/a/b");
+        expect(fx.files(app).packages().size()).should_be(0);
+        expect(fx.files(app).read_lock().size()).should_be(0);
+        expect(fx.files(app).read_settings().member("name").as_string()).should_be("app");
+    }
+}
+
+tests "hone.list" {
+    after_each { temp_files.cleanup(); }
+
+    test "list shows each package, its version and who needs it" {
+        fx := new fixture();
+        fx.publish("github.com/a/base", "1.3.0", "");
+        fx.publish("github.com/a/top", "2.0.0", "\"github.com/a/base\": \"1.3.0\"");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/top");
+        fx.context.out.lines().clear();
+
+        fx.commands(app).list();
+
+        lines := fx.context.out.lines();
+        expect(lines.size()).should_be(2);
+        expect(lines.at(0)).should_be("github.com/a/top 2.0.0  needed by this project");
+        expect(lines.at(1)).should_be("github.com/a/base 1.3.0  needed by github.com/a/top 2.0.0");
+    }
+
+    test "a newer version of the same major is marked, another major is not" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.2.0", "");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/b");
+        fx.publish("github.com/a/b", "1.9.0", "");
+        fx.publish("github.com/a/b", "2.0.0", "");
+        fx.context.out.lines().clear();
+
+        fx.commands(app).list();
+
+        expect(fx.context.out.lines().at(0)).should_be("github.com/a/b 1.2.0  needed by this project  (newer: 1.9.0)");
+    }
+
+    test "list --offline asks nobody" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.2.0", "");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/b");
+        fx.publish("github.com/a/b", "1.9.0", "");
+        fx.context.out.lines().clear();
+        fx.context.offline = true;
+        fx.commands(app).list();
+        expect(fx.context.out.lines().at(0)).should_be("github.com/a/b 1.2.0  needed by this project");
+    }
+
+    test "a project with no packages says so" {
+        fx := new fixture();
+        app := fx.project("");
+        fx.commands(app).list();
+        expect(fx.said()).should_contain("this project uses no packages");
+    }
+}
+
+tests "hone.link" {
+    after_each { temp_files.cleanup(); }
+
+    test "a link goes into packages.local and nothing else changes" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        app := fx.project("");
+        fx.commands(app).install_package("github.com/a/b");
+        settings_before := file_utils.read_text(app + "/settings.json");
+        lock_before := file_utils.read_text(app + "/packages.lock");
+
+        mine := fx.root + "/b_in_progress";
+        file_utils.write_text(mine + "/settings.json", "{ \"kind\": \"package\", \"package\": \"github.com/a/b\", \"version\": \"1.1.0\", \"sharp\": \"0.6.0\" }");
+        fx.commands(app).link("github.com/A/B", mine);
+
+        expect(fx.files(app).read_links().at_or_default("github.com/a/b", "")).should_be(mine);
+        expect(file_utils.read_text(app + "/settings.json")).should_be(settings_before);
+        expect(file_utils.read_text(app + "/packages.lock")).should_be(lock_before);
+    }
+
+    test "a link is written as given, relative to the project" {
+        fx := new fixture();
+        app := fx.project("");
+        file_utils.write_text(app + "/../b_next_door/settings.json", "{ \"package\": \"github.com/a/b\" }");
+        fx.commands(app).link("github.com/a/b", "../b_next_door");
+        expect(fx.files(app).read_links().at_or_default("github.com/a/b", "")).should_be("../b_next_door");
+        expect(file_utils.read_text(app + "/packages.local")).should_contain("\"github.com/a/b\": \"../b_next_door\"");
+    }
+
+    test "list says which package is linked, and install does not download it" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        app := fx.project("\"github.com/a/b\": \"1.0.0\"");
+        mine := fx.root + "/b_in_progress";
+        file_utils.write_text(mine + "/settings.json", "{ \"kind\": \"package\", \"package\": \"github.com/a/b\", \"version\": \"1.0.0\" }");
+        fx.commands(app).link("github.com/a/b", mine);
+
+        fx.commands(app).install_all();
+        expect_false(fx.context.cache.has(package_address.parse("github.com/a/b"), "1.0.0"));
+        expect_false(file_utils.exists(fx.cache_root + "/github.com/a/b"));
+
+        fx.context.out.lines().clear();
+        fx.commands(app).list();
+        expect(fx.context.out.lines().at(0)).should_be("github.com/a/b 1.0.0  linked to " + mine);
+    }
+
+    test "the needs of a linked package are still resolved" {
+        fx := new fixture();
+        fx.publish("github.com/a/lib", "1.0.0", "");
+        app := fx.project("\"github.com/a/b\": \"1.0.0\"");
+        fx.publish("github.com/a/b", "1.0.0", "");
+        mine := fx.root + "/b_in_progress";
+        file_utils.write_text(mine + "/settings.json", "{ \"kind\": \"package\", \"package\": \"github.com/a/b\", \"version\": \"1.0.0\", \"packages\": { \"github.com/a/lib\": \"1.0.0\" } }");
+        fx.commands(app).link("github.com/a/b", mine);
+        fx.commands(app).install_all();
+        expect(fx.locked_version(app, "github.com/a/lib")).should_be("1.0.0");
+        expect(fx.locked_version(app, "github.com/a/b")).should_be("");
+    }
+
+    test "unlink goes back to the published one" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        app := fx.project("\"github.com/a/b\": \"1.0.0\"");
+        mine := fx.root + "/b_in_progress";
+        file_utils.write_text(mine + "/settings.json", "{ \"package\": \"github.com/a/b\" }");
+        fx.commands(app).link("github.com/a/b", mine);
+        fx.commands(app).unlink("github.com/a/b");
+        expect_false(file_utils.exists(app + "/packages.local"));
+        fx.commands(app).install_all();
+        expect(fx.locked_version(app, "github.com/a/b")).should_be("1.0.0");
+    }
+
+    test "unlink of a package that is not linked is refused" {
+        fx := new fixture();
+        app := fx.project("");
+        said := fixture.error_of() { fx.commands(app).unlink("github.com/a/b"); };
+        expect(said).should_contain("is not linked");
+    }
+
+    test "a link to a folder that holds another package, or none, is refused" {
+        fx := new fixture();
+        app := fx.project("");
+        other := fx.root + "/other";
+        file_utils.write_text(other + "/settings.json", "{ \"package\": \"github.com/a/other\" }");
+        said := fixture.error_of() { fx.commands(app).link("github.com/a/b", other); };
+        expect(said).should_contain("holds the package github.com/a/other");
+        said = fixture.error_of() { fx.commands(app).link("github.com/a/b", fx.root + "/nowhere"); };
+        expect(said).should_contain("there is no folder");
+        empty := fx.root + "/empty";
+        file_utils.ensure_directory(empty);
+        said = fixture.error_of() { fx.commands(app).link("github.com/a/b", empty); };
+        expect(said).should_contain("has no settings.json");
+    }
+}
+
+tests "hone.check" {
+    after_each { temp_files.cleanup(); }
+
+    test "a package that is ready says so" {
+        fx := new fixture();
+        folder := fx.publish("github.com/a/robot", "1.4.0", "");
+        fx.commands(folder).check();
+        expect(fx.said()).should_contain("github.com/a/robot 1.4.0 is ready to publish");
+        expect(fx.said()).should_contain("v1.4.0");
+    }
+
+    test "a package that is not ready lists what is wrong" {
+        fx := new fixture();
+        folder := fx.publish("github.com/a/robot", "1.4.0", "");
+        file_utils.write_text(folder + "/src/other.sharp", "mod elsewhere;\n");
+        file_utils.write_text(folder + "/settings.json", "{ \"package\": \"github.com/a/robot\", \"version\": \"1.4.0\" }");
+        said := fixture.error_of() { fx.commands(folder).check(); };
+        expect(said).should_contain("github.com/a/robot 1.4.0 is not ready to publish");
+        expect(said).should_contain("\"kind\": \"package\"");
+        expect(said).should_contain("\"sharp\"");
+        expect(said).should_contain("mod elsewhere;");
+    }
+
+    test "a folder without settings.json is not a project to check" {
+        fx := new fixture();
+        nothing := fx.root + "/nothing";
+        file_utils.ensure_directory(nothing);
+        said := fixture.error_of() { fx.commands(nothing).check(); };
+        expect(said).should_contain("this is not a Sharp project");
+    }
+
+    test "settings.json that does not say its own address is refused" {
+        fx := new fixture();
+        app := fx.project("");
+        said := fixture.error_of() { fx.commands(app).check(); };
+        expect(said).should_contain("has no \"package\"");
+    }
+
+    test "check does not look at links" {
+        fx := new fixture();
+        folder := fx.publish("github.com/a/robot", "1.4.0", "");
+        file_utils.write_text(folder + "/packages.local", "{ \"github.com/a/x\": \"../x\" }");
+        fx.commands(folder).check();
+        expect(fx.said()).should_contain("packages.local (links) is not looked at");
+    }
+}
+
+tests "hone.login" {
+    after_each { temp_files.cleanup(); }
+
+    test "a token is kept beside the cache, found again, and forgotten" {
+        fx := new fixture();
+        file_utils.write_text(fx.host_root + "/_token_check/ghp_secret_value", "octocat");
+        file_utils.write_text(fx.host_root + "/_token_check/_limit", "5000");
+        expect_true(fx.context.tokens.stored() == null);
+        fx.commands(fx.project("")).login_with("ghp_secret_value");
+        expect(fx.said()).should_contain("hone: logged in to GitHub as octocat");
+        expect(fx.said()).should_contain("help: GitHub now allows 5000 requests an hour");
+        expect(fx.context.tokens.stored()!!).should_be("ghp_secret_value");
+        expect_true(file_utils.exists(fx.root + "/github.token"));
+        // what hone said never holds it
+        expect_false(fx.said().contains("ghp_secret_value"));
+        fx.commands(fx.project("")).logout();
+        expect_true(fx.context.tokens.stored() == null);
+        expect(fx.said()).should_contain("the token is forgotten");
+    }
+
+    test "logout without a token says there was none" {
+        fx := new fixture();
+        fx.commands(fx.project("")).logout();
+        expect(fx.said()).should_contain("there was no stored token");
+    }
+
+    test "a token GitHub does not accept is not stored" {
+        fx := new fixture();
+        said := fixture.error_of() { fx.commands(fx.project("")).login_with("ghp_bad_token"); };
+        expect(said).should_contain("GitHub did not accept this token");
+        expect(said).should_contain("https://github.com/settings/tokens");
+        expect_false(said.contains("ghp_bad_token"));
+        expect_true(fx.context.tokens.stored() == null);
+        expect_false(file_utils.exists(fx.root + "/github.token"));
+        expect_false(fx.said().contains("ghp_bad_token"));
+    }
+
+    test "no way to GitHub: nothing is stored" {
+        fx := new fixture();
+        lost := new hone_context(new folder_host(fx.root + "/gone"), new package_cache(fx.cache_root), output.silent());
+        said := fixture.error_of() { new hone_commands(lost, fx.project("")).login_with("ghp_any_token"); };
+        expect(said).should_contain("could not reach GitHub to check the token (");
+        expect(said).should_contain("nothing was stored; run hone login again when you are online");
+        expect_false(said.contains("ghp_any_token"));
+        expect_true(lost.tokens.stored() == null);
+    }
+
+    test "an old token is replaced only by a good new one" {
+        fx := new fixture();
+        file_utils.write_text(fx.host_root + "/_token_check/ghp_old", "ada");
+        file_utils.write_text(fx.host_root + "/_token_check/ghp_new", "ada2");
+        fx.commands(fx.project("")).login_with("ghp_old");
+        said := fixture.error_of() { fx.commands(fx.project("")).login_with("ghp_wrong"); };
+        expect(said).should_contain("did not accept");
+        expect(fx.context.tokens.stored()!!).should_be("ghp_old");
+        fx.commands(fx.project("")).login_with("ghp_new");
+        expect(fx.context.tokens.stored()!!).should_be("ghp_new");
+        expect(fx.said()).should_contain("logged in to GitHub as ada2");
+        foreach(line in fx.context.out.lines()) {
+            expect_false(line.contains("ghp_"));
+        }
+    }
+
+    test "an empty token is refused" {
+        fx := new fixture();
+        said := fixture.error_of() { fx.commands(fx.project("")).login_with(""); };
+        expect(said).should_contain("no token");
+    }
+}
+
+tests "hone.cli" {
+    after_each { temp_files.cleanup(); }
+
+    test "the command line runs the commands and ends with 0" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        app := fx.project("");
+        code := hone_cli.run(new string[] { "install", "github.com/a/b", "-p", app }, fx.context);
+        expect(code).should_be(0);
+        expect(fx.locked_version(app, "github.com/a/b")).should_be("1.0.0");
+        expect(hone_cli.run(new string[] { "list", "--offline", "-p", app }, fx.context)).should_be(0);
+        expect(hone_cli.run(new string[] { "uninstall", "github.com/a/b", "-p", app }, fx.context)).should_be(0);
+        expect(fx.locked_version(app, "github.com/a/b")).should_be("");
+    }
+
+    test "an error is printed as hone: and help:, and ends with 1" {
+        fx := new fixture();
+        nothing := fx.root + "/nothing";
+        file_utils.ensure_directory(nothing);
+        code := hone_cli.run(new string[] { "install", "github.com/a/b", "-p", nothing }, fx.context);
+        expect(code).should_be(1);
+        lines := fx.context.out.lines();
+        expect(lines.at(0)).should_start_with("hone: this is not a Sharp project");
+        expect(lines.at(1)).should_start_with("help: ");
+    }
+
+    test "an unknown command and a missing argument are refused" {
+        fx := new fixture();
+        expect(hone_cli.run(new string[] { "frobnicate" }, fx.context)).should_be(1);
+        expect(fx.said()).should_contain("there is no command `frobnicate`");
+        expect(hone_cli.run(new string[] { "uninstall" }, fx.context)).should_be(1);
+        expect(hone_cli.run(new string[] { "link", "github.com/a/b" }, fx.context)).should_be(1);
+    }
+
+    test "help and the version are said" {
+        fx := new fixture();
+        expect(hone_cli.run(new string[] { "help" }, fx.context)).should_be(0);
+        expect(fx.said()).should_contain("hone install <package>[@version]");
+        expect(hone_cli.run(new string[] { "--version" }, fx.context)).should_be(0);
+        expect(fx.said()).should_contain("hone 0.1.0");
+    }
+
+    test "the folder host is chosen by HONE_HOST_FOLDER" {
+        fx := new fixture();
+        fx.publish("github.com/a/b", "1.0.0", "");
+        environment.put("HONE_HOST_FOLDER", fx.host_root);
+        environment.put("HONE_CACHE", fx.root + "/cache_from_environment");
+        try {
+            context := hone_context.of_environment(output.silent());
+            expect_true(context.host is folder_host);
+            expect(context.cache.root).should_be(fx.root + "/cache_from_environment");
+            expect(context.host.tags(package_address.parse("github.com/a/b")).at(0)).should_be("v1.0.0");
+        } catch(failed: throwable) {
+            environment.remove("HONE_HOST_FOLDER");
+            environment.remove("HONE_CACHE");
+            throw failed;
+        }
+        environment.remove("HONE_HOST_FOLDER");
+        environment.remove("HONE_CACHE");
+    }
+}

@@ -213,6 +213,23 @@ class test_place {
     }
 }
 
+/**
+ * A PACKAGE THE BUILD USES (compiler/packages.sharp): its files are library source - their mistakes are theirs,
+ * their warnings are left out like the standard library's, and -ide says which files belong to which package.
+ */
+class used_package {
+    address : string;
+    version : string;
+    folder : string;            // absolute: where its files are (the cache, or the folder a link names)
+    linked : _int64 = 0;        // 1: a link - the user's working copy
+
+    used_package(address: string, version: string, folder: string) {
+        self->address = address;
+        self->version = version;
+        self->folder = folder;
+    }
+}
+
 /** THE WHOLE PROGRAM: every module and every file */
 class sharp_program {
     // the project's tests folder when the build keeps it (-tests, -ide); "" for any other build. A
@@ -279,6 +296,17 @@ class sharp_program {
             if(is_in_folder(file_path, library_folders.at(i))) { return SIDE_LIBRARY; }
         }
         return SIDE_PROGRAM;
+    }
+
+    // the packages of the build (main.sharp fills it from packages.sharp): a file in one of their folders is a package's
+    packages := new list<used_package>();
+
+    /** the package a file belongs to, or null (the program's own files, and the standard library) */
+    def package_of(file_path: string) : used_package? {
+        for(i : _int64 = 0; i < packages.size(); i++) {
+            if(is_in_folder(file_path, packages.at(i).folder) == 1) { return packages.at(i); }
+        }
+        return null;
     }
 
     modules := new name_table<sharp_module>();

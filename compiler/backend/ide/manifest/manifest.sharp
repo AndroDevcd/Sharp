@@ -65,6 +65,24 @@ def write_manifest(folder: string, run: string, level: string, files: ide_files,
     w.key(KEY_DECLARATIONS);
     if(level == LEVEL_SYNTAX_ERRORS) { w.null_value(); } else { w.text("declarations.json"); }
 
+    // the packages of the build (compiler/packages.sharp): which folder is which package, and whether it is a link
+    w.key(KEY_PACKAGES);
+    w.begin_array();
+    if(prog != null) {
+        for(i : _int64 = 0; i < prog!!.packages.size(); i++) {
+            used := prog!!.packages.at(i);
+            w.line();
+            w.begin_object();
+            w.key(KEY_ADDRESS);  w.text(used.address);
+            w.key(KEY_VERSION);  w.text(used.version);
+            w.key(KEY_FOLDER);   w.text(used.folder);
+            w.key(KEY_LINKED);   w.flag(used.linked);
+            w.end_object();
+        }
+        if(prog!!.packages.size() > 0) { w.line(); }
+    }
+    w.end_array();
+
     w.key(KEY_FILES);
     w.begin_array();
     for(i : _int64 = 0; i < files.count(); i++) {

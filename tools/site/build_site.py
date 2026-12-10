@@ -33,6 +33,9 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import versions_json    # noqa: E402  (the list of releases: versions.json)
+
 ROOT = os.path.dirname(os.path.dirname(HERE))
 GITHUB = "https://github.com/AndroDevcd/Sharp"
 # the header's logo on the site, and the file in doc/ it is: dark letters for the light look, white ones for the dark look
@@ -772,7 +775,11 @@ def main():
         "[%s,%s,%s,%s]" % tuple(js_text(part) for part in row) for row in index))
     write(os.path.join(out, "std", "api.txt"), "\n".join(sorted(api)) + "\n")
 
+    manifest, listed, notice = versions_json.make()          # the releases `hone sharp` can install
+    write(os.path.join(out, "versions.json"), manifest)
+
     print("site: %s" % out)
+    print("versions.json: %d releases listed%s" % (listed, " (%s)" % notice if notice else ""))
     print("guide: %d pages from %s" % (len(guide), GUIDE_SOURCE))
     print("Sharp %s, branch %s: %d modules, %d types, %d functions, %d names to search"
           % (facts["version"], facts["branch"], len(modules), counts["types"], counts["functions"], len(index)))

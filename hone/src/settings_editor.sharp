@@ -1,0 +1,234 @@
+mod hone;
+
+import ( std.io, std.data )
+
+/** where one member of the top-level object stands in the text: its key, and its value */
+class member_span {
+    key : string;
+    key_start : _int64;
+    value_start : _int64;
+    value_end : _int64;
+
+    member_span(key: string, key_start: _int64, value_start: _int64, value_end: _int64) {
+        self->key = key;
+        self->key_start = key_start;
+        self->value_start = value_start;
+        self->value_end = value_end;
+    }
+}
+
+/**
+ * EDITING settings.json AS TEXT: only the `packages` member changes; every other byte of the file stays
+ * (key order, spacing, the person's own arrays, blank lines, CRLF or LF, a final newline or none).
+ *
+ * The file is read once by a small scanner that knows strings (with escapes) and nesting, only to FIND the
+ * members of the top-level object; nothing is written back from a parsed tree. The text is checked with the
+ * JSON reader first: a file that is not JSON, or not an object, is a hone_error and nothing is touched.
+ *
+ *   - `packages` there: only the text of its value is replaced, one entry per line in the file's own indentation
+ *     (2 spaces, 4 spaces, a tab: the first indented line of the file says), or in one line when the file is one line;
+ *   - no packages left: the whole member goes, with its comma;
+ *   - `packages` not there: it is added as the last member (a comma after the one before it), in the style of the file.
+ */
+class settings_editor {
+    /** the text of a settings.json with `wanted` as its `packages`; the text itself when nothing has to change */
+    static def with_packages(text: string, wanted: dictionary<string, string>) : string {
+        check(text);
+        open : _int64 = skip_space(text, 0);
+        members := members_of(text, open);
+        close : _int64 = end_of_object(text, open);
+        nl : string = text.contains("\r\n") ? "\r\n" : "\n";
+        multi : bool = text.substring(open, close).contains("\n");
+        unit : string = indent_unit(text);
+
+        found : member_span? = null;
+        previous : member_span? = null;
+        before_found : member_span? = null;
+        after_found : member_span? = null;
+        for(i : _int64 = 0; i < members.size(); i++) {
+            if(members.at(i).key == "packages") {
+                found = members.at(i);
+                if(i > 0) { before_found = members.at(i - 1); }
+                if(i + 1 < members.size()) { after_found = members.at(i + 1); }
+            }
+        }
+
+        if(found != null) {
+            span := found!!;
+            if(same_packages(text.substring(span.value_start, span.value_end), wanted)) { return text; }
+            if(wanted.size() == 0) {
+                if(before_found != null) { return text.substring(0, before_found!!.value_end) + text.substring(span.value_end); }
+                if(after_found != null) { return text.substring(0, span.key_start) + text.substring(after_found!!.key_start); }
+                return text.substring(0, open + 1) + text.substring(span.value_end);
+            }
+            indent : string = line_indent(text, span.key_start);
+            return text.substring(0, span.value_start) + render(wanted, multi, indent, unit, nl) + text.substring(span.value_end);
+        }
+
+        if(wanted.size() == 0) { return text; }
+        if(members.size() == 0) {
+            if(multi) {
+                return text.substring(0, open + 1) + nl + unit + member_text(wanted, true, unit, unit, nl) + nl + text.substring(close);
+            }
+            return text.substring(0, open + 1) + " " + member_text(wanted, false, "", unit, nl) + " " + text.substring(close);
+        }
+        last := members.at(members.size() - 1);
+        if(multi) {
+            indent : string = line_indent(text, last.key_start);
+            return text.substring(0, last.value_end) + "," + nl + indent + member_text(wanted, true, indent, unit, nl) + text.substring(last.value_end);
+        }
+        return text.substring(0, last.value_end) + ", " + member_text(wanted, false, "", unit, nl) + text.substring(last.value_end);
+    }
+
+    /** `"packages": { ... }` */
+    private static def member_text(wanted: dictionary<string, string>, multi: bool, indent: string, unit: string, nl: string) : string {
+        return "\"packages\": " + render(wanted, multi, indent, unit, nl);
+    }
+
+    /** the object `{ "a": "1.0.0", ... }`: one entry per line (indented one unit more than `indent`), or in one line */
+    private static def render(wanted: dictionary<string, string>, multi: bool, indent: string, unit: string, nl: string) : string {
+        out := new string_builder("");
+        if(wanted.size() == 0) { return "{}"; }
+        if(!multi) {
+            out.append("{ ");
+            first : bool = true;
+            foreach(address in wanted.keys()) {
+                if(!first) { out.append(", "); }
+                first = false;
+                out.append("\"" + address + "\": \"" + wanted.at_or_default(address, "") + "\"");
+            }
+            out.append(" }");
+            return out.build();
+        }
+        out.append("{" + nl);
+        keys := wanted.keys();
+        for(i : _int64 = 0; i < keys.size(); i++) {
+            out.append(indent + unit + "\"" + keys.at(i) + "\": \"" + wanted.at_or_default(keys.at(i), "") + "\"");
+            if(i + 1 < keys.size()) { out.append(","); }
+            out.append(nl);
+        }
+        out.append(indent + "}");
+        return out.build();
+    }
+
+    /** is the packages object written in `value_text` the same entries, in the same order, as `wanted`? */
+    private static def same_packages(value_text: string, wanted: dictionary<string, string>) : bool {
+        old := project_files.packages_of(json_parser.parse("{ \"packages\": " + value_text + " }"), "settings.json");
+        if(old.size() != wanted.size()) { return false; }
+        a := old.keys();
+        b := wanted.keys();
+        for(i : _int64 = 0; i < a.size(); i++) {
+            if(a.at(i) != b.at(i) || old.at_or_default(a.at(i), "") != wanted.at_or_default(b.at(i), "")) { return false; }
+        }
+        return true;
+    }
+
+    private static def check(text: string) {
+        document : json_value? = null;
+        try {
+            document = json_parser.parse(text);
+        } catch(broken: json_exception) {
+            throw new hone_error("settings.json is not JSON: " + broken.get_message()).with_help("nothing was changed");
+        }
+        if(!document!!.is_object()) {
+            throw new hone_error("settings.json must hold one JSON object: { ... }").with_help("nothing was changed");
+        }
+    }
+
+    // ================================================================ the scanner
+
+    private static def is_space(c: _int64) : bool {
+        return c == 32 || c == 9 || c == 10 || c == 13;
+    }
+
+    private static def skip_space(text: string, from: _int64) : _int64 {
+        i : _int64 = from;
+        while(i < text.size() && is_space(text.char_at(i))) { i++; }
+        return i;
+    }
+
+    /** the position after the string whose opening quote is at `from` */
+    private static def skip_string(text: string, from: _int64) : _int64 {
+        i : _int64 = from + 1;
+        while(i < text.size()) {
+            c : _int64 = text.char_at(i);
+            if(c == 92) { i = i + 2; continue; }
+            if(c == '"') { return i + 1; }
+            i++;
+        }
+        return i;
+    }
+
+    /** the position after the value that starts at `from` */
+    private static def skip_value(text: string, from: _int64) : _int64 {
+        c : _int64 = text.char_at(from);
+        if(c == '"') { return skip_string(text, from); }
+        if(c == '{' || c == '[') {
+            depth : _int64 = 0;
+            i : _int64 = from;
+            while(i < text.size()) {
+                d : _int64 = text.char_at(i);
+                if(d == '"') { i = skip_string(text, i); continue; }
+                if(d == '{' || d == '[') { depth++; }
+                if(d == '}' || d == ']') {
+                    depth--;
+                    if(depth == 0) { return i + 1; }
+                }
+                i++;
+            }
+            return i;
+        }
+        i : _int64 = from;
+        while(i < text.size()) {
+            d : _int64 = text.char_at(i);
+            if(is_space(d) || d == ',' || d == '}' || d == ']') { return i; }
+            i++;
+        }
+        return i;
+    }
+
+    /** the position of the `}` that closes the object opened at `open` */
+    private static def end_of_object(text: string, open: _int64) : _int64 {
+        return skip_value(text, open) - 1;
+    }
+
+    /** the members of the object opened at `open`, in the order written */
+    private static def members_of(text: string, open: _int64) : list<member_span> {
+        found := new list<member_span>();
+        i : _int64 = skip_space(text, open + 1);
+        while(i < text.size() && text.char_at(i) == '"') {
+            key_end : _int64 = skip_string(text, i);
+            key : string = text.substring(i + 1, key_end - 1);
+            colon : _int64 = skip_space(text, key_end);
+            value_start : _int64 = skip_space(text, colon + 1);
+            value_end : _int64 = skip_value(text, value_start);
+            found.add(new member_span(key, i, value_start, value_end));
+            i = skip_space(text, value_end);
+            if(i < text.size() && text.char_at(i) == ',') { i = skip_space(text, i + 1); }
+        }
+        return found;
+    }
+
+    /** the white space at the start of the line `at` is on */
+    private static def line_indent(text: string, at: _int64) : string {
+        start : _int64 = at;
+        while(start > 0 && text.char_at(start - 1) != 10) { start--; }
+        end : _int64 = start;
+        while(end < text.size() && (text.char_at(end) == 32 || text.char_at(end) == 9)) { end++; }
+        return text.substring(start, end);
+    }
+
+    /** one step of indentation in this file: the white space of its first indented line (2 spaces when none is) */
+    private static def indent_unit(text: string) : string {
+        i : _int64 = 0;
+        while(i < text.size()) {
+            if(text.char_at(i) == 10) {
+                j : _int64 = i + 1;
+                while(j < text.size() && (text.char_at(j) == 32 || text.char_at(j) == 9)) { j++; }
+                if(j > i + 1 && j < text.size() && text.char_at(j) != 10 && text.char_at(j) != 13) { return text.substring(i + 1, j); }
+            }
+            i++;
+        }
+        return "  ";
+    }
+}

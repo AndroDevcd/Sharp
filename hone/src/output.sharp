@@ -1,0 +1,47 @@
+mod hone;
+
+import ( std.io )
+
+/**
+ * WHERE HONE'S WORDS GO. Short plain lines. A run prints them; a test keeps them to look at.
+ *
+ *      out.say("installed github.com/a/b 1.2.0");
+ *      out.lines()                      // everything said, in order
+ */
+class output {
+    private said : list<string> = new list<string>();
+    /** false: the lines are kept and not printed (the tests) */
+    private echo : bool = true;
+
+    output() { }
+
+    /** an output that only keeps what is said */
+    static def silent() : output {
+        made := new output();
+        made.echo = false;
+        return made;
+    }
+
+    def say(line: string) {
+        said.add(line);
+        if(echo) { println(line); }
+    }
+
+    /** every line said so far */
+    def lines() : list<string> {
+        return said;
+    }
+
+    /** all the lines as one text, one per line */
+    def text() : string {
+        return io_strings.join(said, "\n");
+    }
+
+    /** has a line that contains `part` been said? */
+    def said_something_with(part: string) : bool {
+        foreach(line in said) {
+            if(line.contains(part)) { return true; }
+        }
+        return false;
+    }
+}

@@ -1,0 +1,190 @@
+mod hone;
+
+import ( std.io, std.data )
+
+/** one line of packages.lock: what was chosen for a package, and the hash of its unpacked files */
+class lock_entry {
+    address : string;
+    version : string;
+    sha256 : string;
+
+    lock_entry(address: string, version: string, sha256: string) {
+        self->address = address;
+        self->version = version;
+        self->sha256 = sha256;
+    }
+}
+
+/**
+ * THE FILES OF A PROJECT THAT HONE READS AND WRITES, in the project's folder:
+ *
+ *      settings.json    the project's settings; hone changes only its `packages` object
+ *      packages.lock    everything the build uses, with the hash of each package (committed)
+ *      packages.local   links: a package address and the folder to use instead (not committed)
+ *
+ * packages.lock:
+ *
+ *      {
+ *        "github.com/androdevcd/postgres": { "version": "1.2.0", "sha256": "9f2c..." }
+ *      }
+ *
+ * packages.local:
+ *
+ *      { "github.com/androdevcd/postgres": "../postgres" }
+ *
+ * Both are written with 2 spaces of indentation, the addresses in alphabetical order, so a change shows in
+ * a diff as the line that changed.
+ */
+class project_files {
+    folder : string;
+
+    project_files(folder: string) {
+        self->folder = folder;
+    }
+
+    /** the project in `folder`; a hone_error when there is none (no settings.json) */
+    static def open(folder: string) : project_files {
+        if(!new file(folder + "/settings.json").is_file()) {
+            throw new hone_error("this is not a Sharp project: there is no settings.json in " + folder)
+                .with_help("go into the project's folder, or name it with -p <project>");
+        }
+        return new project_files(folder);
+    }
+
+    def settings_path() : string { return folder + "/settings.json"; }
+    def lock_path() : string { return folder + "/packages.lock"; }
+    def local_path() : string { return folder + "/packages.local"; }
+
+    // ================================================================ settings.json
+
+    def read_settings() : json_value {
+        return read_json(settings_path(), "settings.json");
+    }
+
+    /** the `packages` of settings.json: address to version, in the order written; addresses lower case, versions checked */
+    def packages() : dictionary<string, string> {
+        return packages_of(read_settings(), "settings.json");
+    }
+
+    /** the `packages` object of any settings document (a package's too) */
+    static def packages_of(settings: json_value, where: string) : dictionary<string, string> {
+        found := new dictionary<string, string>();
+        member := settings.find("packages");
+        if(member == null || member!!.is_null()) { return found; }
+        if(!member!!.is_object()) {
+            throw new hone_error("`packages` in " + where + " must be an object: { \"github.com/owner/repo\": \"1.2.0\" }");
+        }
+        foreach(name in member!!.keys()) {
+            address := package_address.parse(name);
+            wanted := member!!.member(name);
+            if(!wanted.is_string() || semver.parse(wanted.as_string()) == null) {
+                throw new hone_error("`packages` in " + where + ": the version of " + address.text() + " must be written like \"1.2.0\"");
+            }
+            found.put(address.text(), wanted.as_string());
+        }
+        return found;
+    }
+
+    /** put `wanted` in settings.json as its `packages`; only that member changes, every other byte stays (settings_editor) */
+    def write_packages(wanted: dictionary<string, string>) {
+        before : string = new file(settings_path()).read_text();
+        after : string = settings_editor.with_packages(before, wanted);
+        if(after != before) { file_utils.write_text(settings_path(), after); }
+    }
+
+    // ================================================================ packages.lock
+
+    def read_lock() : dictionary<string, lock_entry> {
+        found := new dictionary<string, lock_entry>();
+        if(!new file(lock_path()).is_file()) { return found; }
+        document := read_json(lock_path(), "packages.lock");
+        if(!document.is_object()) { throw damaged_lock(); }
+        foreach(name in document.keys()) {
+            entry := document.member(name);
+            if(!entry.is_object() || !entry.has("version") || !entry.has("sha256")) { throw damaged_lock(); }
+            if(!entry.member("version").is_string() || !entry.member("sha256").is_string()) { throw damaged_lock(); }
+            address := package_address.parse(name);
+            if(semver.parse(entry.member("version").as_string()) == null) { throw damaged_lock(); }
+            found.put(address.text(), new lock_entry(address.text(), entry.member("version").as_string(), entry.member("sha256").as_string()));
+        }
+        return found;
+    }
+
+    private def damaged_lock() : hone_error {
+        return new hone_error("packages.lock cannot be read").with_help("it is written by hone and never edited by hand: delete it and run `hone install`");
+    }
+
+    def write_lock(entries: list<lock_entry>) {
+        addresses := new list<string>();
+        foreach(entry in entries) { addresses.add(entry.address); }
+        io_strings.sort(addresses);
+        document := json_value.new_object();
+        foreach(address in addresses) {
+            foreach(entry in entries) {
+                if(entry.address != address) { continue; }
+                one := json_value.new_object();
+                one.put_string("version", entry.version);
+                one.put_string("sha256", entry.sha256);
+                document.put(address, one);
+            }
+        }
+        file_utils.write_text(lock_path(), document.to_pretty_string() + "\n");
+    }
+
+    // ================================================================ packages.local
+
+    /** the links: address to the folder as it was written (relative to the project, or absolute) */
+    def read_links() : dictionary<string, string> {
+        found := new dictionary<string, string>();
+        if(!new file(local_path()).is_file()) { return found; }
+        document := read_json(local_path(), "packages.local");
+        if(!document.is_object()) { throw new hone_error("packages.local must be an object: { \"github.com/owner/repo\": \"../folder\" }"); }
+        foreach(name in document.keys()) {
+            where := document.member(name);
+            if(!where.is_string()) { throw new hone_error("packages.local: the folder of " + name + " must be a text"); }
+            found.put(package_address.parse(name).text(), where.as_string());
+        }
+        return found;
+    }
+
+    /** write the links; with none, packages.local is removed */
+    def write_links(links: dictionary<string, string>) {
+        if(links.size() == 0) {
+            new file(local_path()).remove();
+            return;
+        }
+        addresses := links.keys();
+        io_strings.sort(addresses);
+        document := json_value.new_object();
+        foreach(address in addresses) { document.put_string(address, links.at_or_default(address, "")); }
+        file_utils.write_text(local_path(), document.to_pretty_string() + "\n");
+    }
+
+    /** the folder of a link as a path that works from anywhere: a relative one is relative to the project */
+    def link_path(written: string) : string {
+        if(path.is_absolute(written)) { return written; }
+        return folder + "/" + written;
+    }
+
+    // ================================================================ reading
+
+    private static def read_json(file_name: string, shown: string) : json_value {
+        text : string = "";
+        try {
+            text = new file(file_name).read_text();
+        } catch(unreadable: io_exception) {
+            throw new hone_error(shown + " cannot be read: " + unreadable.get_message());
+        }
+        try {
+            return json_parser.parse(text);
+        } catch(broken: json_exception) {
+            throw new hone_error(shown + " is not JSON: " + broken.get_message());
+        }
+    }
+
+    /** a package folder's settings.json (null when it has none) */
+    static def settings_of(package_folder: string) : json_value? {
+        if(!new file(package_folder + "/settings.json").is_file()) { return null; }
+        return read_json(package_folder + "/settings.json", "settings.json of " + package_folder);
+    }
+}

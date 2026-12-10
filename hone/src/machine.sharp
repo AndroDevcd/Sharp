@@ -1,0 +1,53 @@
+mod hone;
+
+import ( std.system, std.io )
+
+/**
+ * THE MACHINE hone runs on: the system and the processor, as the `required` blocks of a package name them.
+ *
+ *      system      "windows", "linux" or "mac"
+ *      family      "x86" (every Intel / AMD, 32 and 64 bit) or "arm" (every ARM), "" for anything else
+ *      name        what it is called in a message: "x86-64", "x86-32", "arm64", "arm32"
+ *
+ * A test makes one up: `new machine("linux", "x86", "x86-64")`.
+ */
+class machine {
+    system : string;
+    family : string;
+    name : string;
+
+    machine(system: string, family: string, name: string) {
+        self->system = system;
+        self->family = family;
+        self->name = name;
+    }
+
+    /** the machine this program runs on */
+    static def this_one() : machine {
+        system : string = "linux";
+        asked : string = "";
+        if(platform_info.is_windows()) {
+            system = "windows";
+            asked = environment.value_or("PROCESSOR_ARCHITEW6432", environment.value_or("PROCESSOR_ARCHITECTURE", ""));
+        } else {
+            kernel := process.run("uname -s").output_trimmed().to_lower();
+            if(kernel.starts_with("darwin")) { system = "mac"; }
+            asked = process.run("uname -m").output_trimmed();
+        }
+        return of(system, asked);
+    }
+
+    /** the machine for a system and a processor name as the system gives it (AMD64, x86_64, aarch64, armv7l, i686 ...) */
+    static def of(system: string, processor: string) : machine {
+        p : string = processor.trim().to_lower();
+        if(p == "amd64" || p == "x86_64" || p == "x64") { return new machine(system, "x86", "x86-64"); }
+        if(p == "x86" || p == "i386" || p == "i486" || p == "i586" || p == "i686") { return new machine(system, "x86", "x86-32"); }
+        if(p == "arm64" || p == "aarch64" || p == "armv8" || p == "armv8l") { return new machine(system, "arm", "arm64"); }
+        if(p.starts_with("arm")) { return new machine(system, "arm", "arm32"); }
+        return new machine(system, "", p);
+    }
+
+    override def to_string() : string? {
+        return system + " " + name;
+    }
+}

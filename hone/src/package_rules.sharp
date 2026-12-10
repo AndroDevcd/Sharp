@@ -1,0 +1,205 @@
+mod hone;
+
+import ( std.io, std.data )
+
+/** a `required` block of a package's `native` settings: the blocks it is written in, outermost first (`linux`, `arm`) */
+class required_block {
+    path : list<string> = new list<string>();
+
+    /** does this machine fit every block of the path? */
+    def fits(here: machine) : bool {
+        foreach(name in path) {
+            if(package_rules.is_system(name)) {
+                if(here.system != name) { return false; }
+            } else if(here.family != name) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    def mentions_system() : bool {
+        foreach(name in path) { if(package_rules.is_system(name)) { return true; } }
+        return false;
+    }
+
+    def mentions_processor() : bool {
+        foreach(name in path) { if(!package_rules.is_system(name)) { return true; } }
+        return false;
+    }
+
+    /** "an arm processor", "a linux system", "an arm processor on linux" */
+    def describe() : string {
+        system : string = "";
+        family : string = "";
+        foreach(name in path) {
+            if(package_rules.is_system(name)) { system = name; } else { family = name; }
+        }
+        if(family != "" && system != "") { return "an " + family + " processor on " + system; }
+        if(family != "") { return "an " + family + " processor"; }
+        return "a " + system + " system";
+    }
+}
+
+/**
+ * WHAT A PACKAGE MUST BE, checked when it is installed (`hone install`, `hone update`) and by `hone check`.
+ *
+ * A package's settings.json must say:
+ *
+ *      "kind": "package"           it is a package, not a program
+ *      "package": "<address>"      its own address: the repository it lives in
+ *      "version": "1.2.0"          the tag it is published at (v1.2.0)
+ *      "sharp": "0.7.0"            the lowest Sharp it runs on; a newer Sharp than this machine's is refused
+ *      "packages": { ... }         the packages it needs itself, written like a project's
+ *
+ * and its modules start with its name: a package `github.com/o/postgres` has `mod postgres;` and
+ * `mod postgres.pool;`, so two packages can never declare the same module (a name with `-` may write `_`).
+ * The folders `tests`, `build` and `.git` are not looked at.
+ *
+ * `native` and the C++ it describes are not hone's business (sharpc builds them): hone reads only `required`.
+ * A block named windows, linux, mac, x86 or arm - also one inside another, like native.linux.arm - that says
+ * `"required": true` means the package works only on a machine that fits at least one required block. A machine
+ * that fits none is refused at once, with the reason, and nothing is changed.
+ */
+class package_rules {
+    static def is_system(name: string) : bool {
+        return name == "windows" || name == "linux" || name == "mac";
+    }
+
+    static def is_block_name(name: string) : bool {
+        return is_system(name) || name == "x86" || name == "arm";
+    }
+
+    /** every `required: true` block of a package's `native` settings */
+    static def required_blocks(settings: json_value) : list<required_block> {
+        found := new list<required_block>();
+        native_part := settings.find("native");
+        if(native_part != null && native_part!!.is_object()) { collect(native_part!!, new list<string>(), found); }
+        return found;
+    }
+
+    private static def collect(holder: json_value, path: list<string>, found: list<required_block>) {
+        foreach(name in holder.keys()) {
+            if(!is_block_name(name)) { continue; }
+            block := holder.member(name);
+            if(!block.is_object()) { continue; }
+            here := new list<string>();
+            here.add_all(path);
+            here.add(name);
+            if(block.bool_or("required", false)) {
+                made := new required_block();
+                made.path = here;
+                found.add(made);
+            }
+            collect(block, here, found);
+        }
+    }
+
+    /**
+     * The sentence that refuses a package for this machine, or null when it may be used here.
+     *      github.com/x/y 1.2.0 needs an arm processor; this machine is x86-64.
+     */
+    static def refusal(settings: json_value, address: string, version: string, here: machine) : string? {
+        required := required_blocks(settings);
+        if(required.size() == 0) { return null; }
+        wants_system : bool = false;
+        wants_processor : bool = false;
+        needs := new list<string>();
+        foreach(block in required) {
+            if(block.fits(here)) { return null; }
+            if(block.mentions_system()) { wants_system = true; }
+            if(block.mentions_processor()) { wants_processor = true; }
+            needs.add(block.describe());
+        }
+        is_here : string = here.name;
+        if(wants_system && !wants_processor) { is_here = here.system; }
+        else if(wants_system) { is_here = here.name + " on " + here.system; }
+        return address + " " + version + " needs " + io_strings.join(needs, " or ") + "; this machine is " + is_here + ".";
+    }
+
+    /**
+     * What is wrong with the package in `folder`, one sentence for each; none when it is fine. `address` and `version`
+     * are what it is supposed to be (where it was fetched from, the tag). `running`: the Sharp that runs (null: not known,
+     * the check is left out). `strict` (hone check): a missing `sharp` is a problem too.
+     */
+    static def problems(folder: string, address: package_address, version: string, running: semver?, strict: bool) : list<string> {
+        found := new list<string>();
+        settings : json_value? = null;
+        try {
+            settings = project_files.settings_of(folder);
+        } catch(unreadable: hone_error) {
+            found.add(unreadable.get_message());
+            return found;
+        }
+        if(settings == null) {
+            found.add("it has no settings.json: a package describes itself in one");
+            return found;
+        }
+        known := settings!!;
+        if(known.string_or("kind", "") != "package") {
+            found.add("settings.json must say \"kind\": \"package\"");
+        }
+        written : string = known.string_or("package", "");
+        if(written.to_lower() != address.text()) {
+            found.add("settings.json says \"package\": \"" + written + "\" but the package is " + address.text());
+        }
+        said_version : string = known.string_or("version", "");
+        if(said_version != version) {
+            found.add("settings.json says \"version\": \"" + said_version + "\" but the tag is v" + version);
+        }
+        sharp := known.find("sharp");
+        if(sharp == null) {
+            if(strict) { found.add("settings.json needs \"sharp\": the lowest Sharp version the package runs on"); }
+        } else {
+            needed := sharp!!.is_string() ? semver.parse(sharp!!.as_string()) : null;
+            if(needed == null) {
+                found.add("\"sharp\" in settings.json must be a version like \"0.7.0\"");
+            } else if(running != null && needed!!.is_newer_than(running!!)) {
+                found.add("it needs Sharp " + needed!!.text() + " or newer; this is Sharp " + running!!.text());
+            }
+        }
+        try {
+            project_files.packages_of(known, "settings.json");
+        } catch(wrong: hone_error) {
+            found.add(wrong.get_message());
+        }
+        check_modules(folder, address, found);
+        return found;
+    }
+
+    /** every `mod x;` of the package's sources starts with the package's name */
+    private static def check_modules(folder: string, address: package_address, found: list<string>) {
+        name : string = address.name();
+        alike : string = name.replace_char('-', '_');
+        shown : _int64 = 0;
+        foreach(relative in file_utils.list_tree(folder)) {
+            if(!relative.ends_with(".sharp")) { continue; }
+            if(relative.starts_with("tests/") || relative.starts_with("build/") || relative.starts_with(".git/")) { continue; }
+            foreach(line in new file(folder + "/" + relative).read_lines()) {
+                module := module_of(line);
+                if(module == null) { continue; }
+                m : string = module!!;
+                ok : bool = m == name || m.starts_with(name + ".") || m == alike || m.starts_with(alike + ".");
+                if(!ok) {
+                    shown++;
+                    if(shown <= 5) {
+                        found.add(relative + " says `mod " + m + ";` but the modules of " + address.text() + " start with `" + name + "`");
+                    }
+                }
+            }
+        }
+        if(shown > 5) { found.add("... and " + (shown - 5) + " more files with a module that does not start with `" + name + "`"); }
+    }
+
+    /** `postgres.pool` of the line `mod postgres.pool;`; null for any other line */
+    static def module_of(line: string) : string? {
+        text : string = line.trim();
+        if(!text.starts_with("mod ")) { return null; }
+        rest : string = text.substring(4).trim();
+        end : _int64 = rest.index_of(";") as _int64;
+        if(end >= 0) { rest = rest.substring(0, end); }
+        rest = rest.trim();
+        if(rest.size() == 0) { return null; }
+        return rest;
+    }
+}

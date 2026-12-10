@@ -51,7 +51,7 @@ if [ -f "$WORK/mistakes" ]; then
         else echo "FAIL  $which: the crash was not reported as a crash inside C:"; tail -12 "$WORK/$which.txt" | cut -c1-200; bad=1; fi
     done
 fi
-# a project: settings.json says where its C libraries are ("c_libraries"), and the program is started
+# a project: settings.json lists its ready-made C library ("native": "libraries"), and the program is started
 # from another folder - a place that is not absolute is looked for in the project's folder too
 if [ -z "$ONLY" ]; then
     rm -rf "$WORK/project"; cp -r "$ROOT/tests/cffi/project" "$WORK/project"; mkdir -p "$WORK/project/libs"

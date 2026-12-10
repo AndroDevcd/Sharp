@@ -1,0 +1,101 @@
+mod hone;
+
+/**
+ * A PACKAGE'S ADDRESS: `github.com/<owner>/<repo>`, written in lower case everywhere (settings, lock, cache).
+ *
+ *      a := package_address.parse("github.com/AndroDevcd/Postgres");
+ *      a.text()            // "github.com/androdevcd/postgres"
+ *      a.name()            // "postgres": the name a package's modules start with
+ *
+ * Only GitHub, and only public repositories, for now: any other address is an error that says so.
+ */
+class package_address {
+    static const host_name : string = "github.com";
+
+    owner : string;
+    repo : string;
+
+    package_address(owner: string, repo: string) {
+        self->owner = owner;
+        self->repo = repo;
+    }
+
+    /** `github.com/owner/repo` */
+    def text() : string {
+        return host_name + "/" + owner + "/" + repo;
+    }
+
+    /** the last part of the address: the name the package's modules start with */
+    def name() : string {
+        return repo;
+    }
+
+    override def to_string() : string? {
+        return text();
+    }
+
+    /** the address as a text, or a hone_error that says what is wrong with it */
+    static def parse(written: string) : package_address {
+        text : string = written.trim();
+        if(text.starts_with("https://")) { text = text.substring(8); }
+        else if(text.starts_with("http://")) { text = text.substring(7); }
+        while(text.ends_with("/")) { text = text.substring(0, text.size() - 1); }
+        if(text.ends_with(".git")) { text = text.substring(0, text.size() - 4); }
+        text = text.to_lower();
+        if(text.size() == 0) {
+            throw new hone_error("an address is missing").with_help("a package is a GitHub repository: github.com/<owner>/<repo>");
+        }
+        parts := text.split("/");
+        if(sizeof(parts) == 0 || parts[0] != host_name) {
+            throw new hone_error("`" + written + "` is not a package address: only GitHub is supported, and only public repositories")
+                .with_help("write it as github.com/<owner>/<repo>");
+        }
+        if(sizeof(parts) != 3) {
+            throw new hone_error("`" + written + "` is not a package address")
+                .with_help("write it as github.com/<owner>/<repo>");
+        }
+        check_part(written, parts[1]);
+        check_part(written, parts[2]);
+        return new package_address(parts[1], parts[2]);
+    }
+
+    private static def check_part(written: string, part: string) {
+        bad : bool = part.size() == 0 || part == "." || part == "..";
+        for(i : _int64 = 0; i < part.size(); i++) {
+            c : _int64 = part.char_at(i);
+            ok : bool = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.';
+            if(!ok) { bad = true; }
+        }
+        if(bad) {
+            throw new hone_error("`" + written + "` is not a package address: `" + part + "` is not a name GitHub allows")
+                .with_help("write it as github.com/<owner>/<repo>");
+        }
+    }
+}
+
+/** what `hone install <package>[@version]` was given: an address, and the version when one was chosen */
+class package_request {
+    address : package_address;
+    /** the version asked for, "1.2.3"; null: the newest */
+    version : string? = null;
+
+    package_request(address: package_address) {
+        self->address = address;
+    }
+
+    /** `github.com/o/r`, `github.com/o/r@1.2.3` (a `v` before the number is allowed) */
+    static def parse(written: string) : package_request {
+        at : _int64 = written.index_of("@") as _int64;
+        if(at < 0) { return new package_request(package_address.parse(written)); }
+        made := new package_request(package_address.parse(written.substring(0, at)));
+        wanted : string = written.substring(at + 1).trim();
+        if(wanted.starts_with("v")) { wanted = wanted.substring(1); }
+        parsed := semver.parse(wanted);
+        if(parsed == null) {
+            throw new hone_error("`" + wanted + "` is not a version")
+                .with_help("a version has three numbers: " + made.address.text() + "@1.2.3");
+        }
+        made.version = parsed!!.text();
+        return made;
+    }
+}

@@ -822,7 +822,9 @@ numbers in one run's files mean nothing in another's.
 | `files[]` | **every file given to the compiler** (the `units` the hook is handed; they arrive in the order the parallel parse finished, so the writer sorts them), sorted by `path` (byte order). The array index is the `file` number used everywhere else |
 | `files[].path` | the path exactly as it stood on the command line (`source_unit.file`) |
 | `files[].module` | the module its `mod` line names (`sharp_program.file_of(unit).module.name`; `""` for the nameless module); `null` at level `syntax-errors` (nothing is declared) |
-| `files[].library` | `true` when the module is `std`, `std.*`, `platform` or `platform.*` (`sharp_module.is_library()`); `false` at level `syntax-errors` |
+| `files[].library` | `true` when the module is `std`, `std.*`, `platform` or `platform.*` (`sharp_module.is_library()`), or the file lies in a package; `false` at level `syntax-errors` |
+| `files[].package` | the address of the package the file lies in (`sharp_program.package_of`), else `null` |
+| `packages[]` | the packages of the build: `address`, `version`, `folder` (absolute), `linked` (a link: the working copy); `[]` for none, and at level `syntax-errors` |
 | `files[].size` | the number of bytes the compiler read (`sizeof(unit.parsed.source)`; `source_unit.size` is filled in project mode only) |
 | `files[].hash` | FNV-1a, 32 bits, over those bytes, eight lowercase hex digits (offset basis 0x811C9DC5, prime 0x01000193). The plugin's "is this still the text the compiler saw" test (3.6): it computes the same over the file's bytes on disk |
 | `files[].imports` | the modules the file can see, in the order they are searched, its own module first (`sharp_file.imports`, each module's `name`) - the ones the compiler adds by itself included |

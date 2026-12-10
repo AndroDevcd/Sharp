@@ -1,0 +1,102 @@
+mod hone_tests;
+
+import ( std.testing, std.io, hone )
+
+tests "hone" { }
+
+tests "hone.address" {
+    test "an address is written in lower case" {
+        a := package_address.parse("github.com/AndroDevcd/Postgres");
+        expect(a.text()).should_be("github.com/androdevcd/postgres");
+        expect(a.owner).should_be("androdevcd");
+        expect(a.name()).should_be("postgres");
+    }
+
+    test "a link with https and .git is the same address" {
+        a := package_address.parse("https://github.com/Owner/Repo.git");
+        expect(a.text()).should_be("github.com/owner/repo");
+    }
+
+    test "another host is refused and the error says GitHub only" {
+        expect_throws<hone_error>() { package_address.parse("gitlab.com/a/b"); };
+        try {
+            package_address.parse("gitlab.com/a/b");
+        } catch(e: hone_error) {
+            expect(e.get_message()).should_contain("only GitHub");
+            expect(e.get_message()).should_contain("public");
+        }
+    }
+
+    test "a wrong shape is refused" {
+        expect_throws<hone_error>() { package_address.parse("github.com/only_owner"); };
+        expect_throws<hone_error>() { package_address.parse("github.com/a/b/c"); };
+        expect_throws<hone_error>() { package_address.parse("github.com/a/../b"); };
+        expect_throws<hone_error>() { package_address.parse(""); };
+    }
+
+    test "a request may name a version, with or without v" {
+        plain := package_request.parse("github.com/A/B");
+        expect_true(plain.version == null);
+        chosen := package_request.parse("github.com/A/B@1.2.3");
+        expect(chosen.address.text()).should_be("github.com/a/b");
+        expect(chosen.version!!).should_be("1.2.3");
+        with_v := package_request.parse("github.com/a/b@v0.4.1");
+        expect(with_v.version!!).should_be("0.4.1");
+        expect_throws<hone_error>() { package_request.parse("github.com/a/b@1.2"); };
+    }
+}
+
+tests "hone.version" {
+    test "three numbers make a version" {
+        v := semver.parse("1.22.3");
+        expect_true(v != null);
+        expect(v!!.major).should_be(1);
+        expect(v!!.minor).should_be(22);
+        expect(v!!.patch).should_be(3);
+        expect(v!!.text()).should_be("1.22.3");
+        expect(v!!.tag()).should_be("v1.22.3");
+    }
+
+    test "anything else is not a version" {
+        expect_true(semver.parse("1.2") == null);
+        expect_true(semver.parse("1.2.3.4") == null);
+        expect_true(semver.parse("1.2.x") == null);
+        expect_true(semver.parse("1.2.3-beta") == null);
+        expect_true(semver.parse("v1.2.3") == null);
+        expect_true(semver.parse("") == null);
+    }
+
+    test "a tag is v and a version" {
+        expect_true(semver.of_tag("v1.2.3") != null);
+        expect_true(semver.of_tag("1.2.3") == null);
+        expect_true(semver.of_tag("release-1") == null);
+        expect_true(semver.of_tag("v1.2.3-rc1") == null);
+    }
+
+    test "versions order by number, not by text" {
+        expect(semver.parse("1.10.0")!!.compare(semver.parse("1.9.0")!!)).should_be(1);
+        expect(semver.parse("1.9.0")!!.compare(semver.parse("1.10.0")!!)).should_be(-1);
+        expect(semver.parse("2.0.0")!!.compare(semver.parse("1.99.99")!!)).should_be(1);
+        expect(semver.parse("1.2.3")!!.compare(semver.parse("1.2.3")!!)).should_be(0);
+        expect_true(semver.parse("1.2.4")!!.is_newer_than(semver.parse("1.2.3")!!));
+    }
+
+    test "the major number is what a major change is" {
+        expect_true(semver.parse("1.2.0")!!.same_major(semver.parse("1.9.0")!!));
+        expect_false(semver.parse("1.2.0")!!.same_major(semver.parse("2.0.0")!!));
+    }
+
+    test "a tag list gives its versions oldest first, once each" {
+        tags := new list<string>();
+        tags.add("v1.10.0"); tags.add("v1.2.0"); tags.add("nightly"); tags.add("v2.0.0"); tags.add("v1.2.0"); tags.add("v1.9.1");
+        versions := semver.of_tags(tags);
+        expect(versions.size()).should_be(4);
+        expect(versions.at(0).text()).should_be("1.2.0");
+        expect(versions.at(1).text()).should_be("1.9.1");
+        expect(versions.at(2).text()).should_be("1.10.0");
+        expect(versions.at(3).text()).should_be("2.0.0");
+        expect(semver.newest(versions)!!.text()).should_be("2.0.0");
+        expect(semver.newest_in_major(versions, semver.parse("1.2.0")!!)!!.text()).should_be("1.10.0");
+        expect_true(semver.newest_in_major(versions, semver.parse("3.0.0")!!) == null);
+    }
+}

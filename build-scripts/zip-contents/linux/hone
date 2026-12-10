@@ -1,0 +1,22 @@
+#!/bin/sh
+# hone: the package manager of Sharp.
+#
+#     hone install github.com/owner/repo          add a package to the project and download it
+#     hone help                                   everything it does
+#
+# hone is itself a Sharp program: this starts the VM on it. The installer puts it in
+# <install folder>/hone as hone-v<version> (its own version number, not the compiler's).
+# HONE_HOME tells it where Sharp is installed (VERSION.txt there says which Sharp this is).
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(dirname "$HERE")
+HONE=""
+for candidate in "$ROOT"/hone/hone-v*; do
+    [ -f "$candidate" ] && HONE="$candidate"
+done
+if [ -z "$HONE" ]; then
+    echo "hone: the program is not installed: there is no hone-v* in $ROOT/hone" >&2
+    exit 1
+fi
+HONE_HOME="$ROOT"
+export HONE_HOME
+exec "$HERE/sharp" "$HONE" "$@"

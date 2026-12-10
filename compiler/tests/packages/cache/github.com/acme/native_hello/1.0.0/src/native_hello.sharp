@@ -1,0 +1,16 @@
+mod native_hello;
+
+import ( platform )
+
+/**
+ * The fixture package with C++ of its own: its library is named from the package and its version,
+ * and lies beside the program.
+ */
+native "nhello" {
+    def describe() : string;
+}
+
+def hello() : string {
+    load_library(program_folder() + "/native_hello");
+    return describe();
+}
