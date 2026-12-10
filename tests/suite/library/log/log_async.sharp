@@ -1,0 +1,324 @@
+mod suite.library.log.log_async;
+
+import ( std.testing, std.io, std.log )
+
+/**
+ * std.log: async_handler - order, flushing, closing, what happens when the queue is full (all three policies), a handler
+ * behind that is slow or fails, and the promise that a dropping policy never makes the caller wait.
+ *
+ * The handler behind is a `gate_handler`: it keeps the records it gets, can be made slow, and can be shut like a gate
+ * so that the queue fills up on purpose.
+ */
+
+class gate_handler : log_handler {
+    seen := new list<log_record>();
+    /** while false, handle() waits at the gate */
+    open : bool = true;
+    /** how many records have reached handle() (also those waiting at the gate) */
+    entered : _int64 = 0;
+    pause_ms : _int64 = 0;
+    flushes : _int64 = 0;
+    closed : bool = false;
+    /** throw for every record while true */
+    failing : bool = false;
+
+    override def enabled(level: _int64) : bool { return level >= 0; }
+
+    override def handle(record: log_record) {
+        lock(seen) { entered++; }
+        while(!open) { thread.sleep(1); }
+        if(pause_ms > 0) { thread.sleep(pause_ms); }
+        if(failing) { throw new io_exception("the handler behind failed"); }
+        lock(seen) { seen.add(record); }
+    }
+
+    override def flush() { flushes++; }
+    override def close() { closed = true; }
+
+    def messages() : string {
+        names := new list<string>();
+        for(i : _int64 = 0; i < seen.size(); i++) { names.add(seen.at(i).message); }
+        return io_strings.join(names, ",");
+    }
+
+    /** wait until `count` records have reached handle() */
+    def wait_for_entered(count: _int64) {
+        waited : _int64 = 0;
+        while(entered < count && waited < 5000) { thread.sleep(1); waited++; }
+    }
+}
+
+def numbered(prefix: string, from: _int64, to: _int64) : string {
+    names := new list<string>();
+    for(i : _int64 = from; i < to; i++) { names.add(prefix + i); }
+    return io_strings.join(names, ",");
+}
+
+def spam(l: slog, from: _int64, to: _int64) {
+    for(i : _int64 = from; i < to; i++) { l.info("m" + i); }
+}
+
+class sender_job {
+    sender : slog;
+    number : _int64;
+    sender_job(sender: slog, number: _int64) {
+        self->sender = sender;
+        self->number = number;
+    }
+}
+
+def send_from_thread(args: object[]) : int {
+    job := args[0] as sender_job;
+    for(i : _int64 = 0; i < 250; i++) { job.sender.info("t" + job.number + "-" + i, attr.integer("t", job.number)); }
+    return 0;
+}
+
+tests "suite.library.log.log_async" {
+    tests "order_and_flush" {
+        test "records come out in the order they went in" {
+            behind := new gate_handler();
+            a := new async_handler(behind, 5000);
+            spam(new slog(a), 0, 2000);
+            a.close();
+            expect(behind.seen.size()).should_be(2000);
+            expect(behind.messages()).should_be(numbered("m", 0, 2000));
+        }
+        test "flush waits until everything queued is written" {
+            behind := new gate_handler();
+            behind.pause_ms = 1;
+            a := new async_handler(behind, 1000);
+            spam(new slog(a), 0, 60);
+            expect_true(behind.seen.size() < 60);
+            a.flush();
+            expect(behind.seen.size()).should_be(60);
+            expect(a.queued()).should_be(0);
+            a.close();
+        }
+        test "flush also flushes the handler behind" {
+            behind := new gate_handler();
+            a := new async_handler(behind, 100);
+            new slog(a).info("x");
+            before : _int64 = behind.flushes;
+            a.flush();
+            expect_true(behind.flushes > before);
+            a.close();
+        }
+        test "close writes what is left, then closes the handler behind" {
+            behind := new gate_handler();
+            behind.pause_ms = 1;
+            a := new async_handler(behind, 1000);
+            spam(new slog(a), 0, 40);
+            a.close();
+            expect(behind.seen.size()).should_be(40);
+            expect_true(behind.closed);
+        }
+        test "close twice is fine" {
+            behind := new gate_handler();
+            a := new async_handler(behind, 10);
+            a.close();
+            a.close();
+            expect_true(behind.closed);
+        }
+        test "a record after close is not written and counts as dropped" {
+            behind := new gate_handler();
+            a := new async_handler(behind, 10);
+            l := new slog(a);
+            l.info("before");
+            a.close();
+            l.info("after");
+            expect(behind.messages()).should_be("before");
+            expect(a.dropped()).should_be(1);
+        }
+        test "the worker flushes the handler behind when the queue runs empty" {
+            behind := new gate_handler();
+            a := new async_handler(behind, 100);
+            new slog(a).info("x");
+            behind.wait_for_entered(1);
+            waited : _int64 = 0;
+            while(behind.flushes == 0 && waited < 2000) { thread.sleep(1); waited++; }
+            expect_true(behind.flushes > 0);
+            a.close();
+        }
+        test "it asks the handler behind whether a level is enabled" {
+            behind := new gate_handler();
+            a := new async_handler(behind, 10);
+            expect_false(a.enabled(log_level.debug));
+            expect_true(a.enabled(log_level.info));
+            a.close();
+        }
+        test "the settings are checked" {
+            expect_throws<illegal_argument_exception>() { new async_handler(new gate_handler(), 0); };
+            expect_throws<illegal_argument_exception>() { new async_handler(new gate_handler(), 5, 7); };
+        }
+    }
+
+    tests "full_queue" {
+        test "drop_newest keeps the oldest, says how many it dropped and counts them" {
+            behind := new gate_handler();
+            behind.open = false;
+            a := new async_handler(behind, 5);
+            l := new slog(a);
+            l.info("m0");
+            behind.wait_for_entered(1);
+            spam(l, 1, 16);
+            expect(a.dropped()).should_be(10);
+            behind.open = true;
+            a.close();
+            expect(behind.messages()).should_be("m0,m1,m2,m3,m4,m5,log records dropped");
+            expect(behind.seen.at(6).attrs.at(0).integer_value).should_be(10);
+            expect(behind.seen.at(6).level).should_be(log_level.warn);
+        }
+        test "drop_oldest keeps the newest" {
+            behind := new gate_handler();
+            behind.open = false;
+            a := new async_handler(behind, 5, async_handler.drop_oldest);
+            l := new slog(a);
+            l.info("m0");
+            behind.wait_for_entered(1);
+            spam(l, 1, 16);
+            expect(a.dropped()).should_be(10);
+            behind.open = true;
+            a.close();
+            expect(behind.messages()).should_be("m0,m11,m12,m13,m14,m15,log records dropped");
+        }
+        test "every hole in the log gets a note of its own" {
+            behind := new gate_handler();
+            behind.open = false;
+            a := new async_handler(behind, 2);
+            l := new slog(a);
+            l.info("m0");
+            behind.wait_for_entered(1);
+            spam(l, 1, 6);
+            behind.open = true;
+            a.flush();
+            spam(l, 100, 101);
+            a.flush();
+            behind.open = false;
+            spam(l, 200, 204);
+            behind.wait_for_entered(behind.entered + 1);
+            behind.open = true;
+            a.close();
+            notes : _int64 = 0;
+            for(i : _int64 = 0; i < behind.seen.size(); i++) {
+                if(behind.seen.at(i).message == "log records dropped") { notes++; }
+            }
+            expect(notes).should_be(2);
+            expect(behind.seen.at(3).message).should_be("log records dropped");
+            expect(behind.seen.at(3).attrs.at(0).integer_value).should_be(3);
+        }
+        test "block loses nothing and the caller waits" {
+            behind := new gate_handler();
+            behind.pause_ms = 2;
+            a := new async_handler(behind, 2, async_handler.block);
+            spam(new slog(a), 0, 40);
+            a.close();
+            expect(a.dropped()).should_be(0);
+            expect(behind.messages()).should_be(numbered("m", 0, 40));
+        }
+        test "a dropping policy never makes the caller wait, even when the handler behind is stuck" {
+            behind := new gate_handler();
+            behind.open = false;
+            a := new async_handler(behind, 10);
+            l := new slog(a);
+            started : _int64 = nano_time().value;
+            spam(l, 0, 20000);
+            took_ms : _int64 = (nano_time().value - started) / 1000000;
+            expect_true(took_ms < 5000);
+            expect_true(a.dropped() >= 19980);
+            behind.open = true;
+            a.close();
+        }
+        test "drop_oldest never waits either" {
+            behind := new gate_handler();
+            behind.open = false;
+            a := new async_handler(behind, 10, async_handler.drop_oldest);
+            l := new slog(a);
+            started : _int64 = nano_time().value;
+            spam(l, 0, 20000);
+            took_ms : _int64 = (nano_time().value - started) / 1000000;
+            expect_true(took_ms < 5000);
+            behind.open = true;
+            a.close();
+            expect_true(behind.seen.size() <= 25);
+        }
+    }
+
+    tests "failures_and_threads" {
+        test "a handler behind that throws does not stop the worker" {
+            behind := new gate_handler();
+            behind.failing = true;
+            a := new async_handler(behind, 100);
+            l := new slog(a);
+            spam(l, 0, 5);
+            a.flush();
+            expect(a.failed()).should_be(5);
+            behind.failing = false;
+            spam(l, 5, 8);
+            a.close();
+            expect(behind.messages()).should_be("m5,m6,m7");
+        }
+        test "four threads: every record arrives once, and each thread's records in order" {
+            behind := new gate_handler();
+            a := new async_handler(behind, 10000, async_handler.block);
+            l := new slog(a);
+            workers := new list<thread>();
+            for(k : _int64 = 0; k < 4; k++) {
+                w := new thread("send" + k, 1, send_from_thread);
+                w.start(new object[] { new sender_job(l, k) });
+                workers.add(w);
+            }
+            for(k : _int64 = 0; k < 4; k++) { workers.at(k).join(); }
+            a.close();
+            expect(behind.seen.size()).should_be(1000);
+            next := new list<_int64>();
+            for(k : _int64 = 0; k < 4; k++) { next.add(0); }
+            broken : _int64 = 0;
+            for(i : _int64 = 0; i < behind.seen.size(); i++) {
+                name : string = behind.seen.at(i).message;
+                dash : _int64 = io_strings.index_of(name, '-');
+                k : _int64 = io_strings.parse_int(name.substring(1, dash)) as _int64;
+                n : _int64 = io_strings.parse_int(name.substring(dash + 1, sizeof(name.data))) as _int64;
+                if(n != next.at(k)) { broken++; }
+                next.put(k, n + 1);
+            }
+            expect(broken).should_be(0);
+        }
+        test "the record is made on the calling thread: the context of the caller is in it" {
+            behind := new gate_handler();
+            a := new async_handler(behind, 100);
+            l := new slog(a);
+            log_context.with_request_id("req-1") { l.info("inside"); };
+            l.info("outside");
+            a.close();
+            expect(behind.seen.at(0).attrs.size()).should_be(1);
+            expect(behind.seen.at(0).attrs.at(0).text_value).should_be("req-1");
+            expect(behind.seen.at(1).attrs.size()).should_be(0);
+        }
+        test "json lines through an async handler to a writer: all there, all whole" {
+            out := new string_writer();
+            h := new json_handler(out);
+            h.options().show_time(false);
+            a := new async_handler(h, 10000, async_handler.block);
+            l := new slog(a);
+            workers := new list<thread>();
+            for(k : _int64 = 0; k < 4; k++) {
+                w := new thread("jsend" + k, 1, send_from_thread);
+                w.start(new object[] { new sender_job(l, k) });
+                workers.add(w);
+            }
+            for(k : _int64 = 0; k < 4; k++) { workers.at(k).join(); }
+            a.flush();
+            lines : list<string> = io_strings.split_lines(out.to_string()!!);
+            count : _int64 = 0;
+            bad : _int64 = 0;
+            for(i : _int64 = 0; i < lines.size(); i++) {
+                line : string = lines.at(i);
+                if(sizeof(line.data) == 0) { continue; }
+                count++;
+                if(!line.starts_with("{\"level\":\"INFO\",\"msg\":\"t") || !line.ends_with("}")) { bad++; }
+            }
+            expect(count).should_be(1000);
+            expect(bad).should_be(0);
+        }
+    }
+}

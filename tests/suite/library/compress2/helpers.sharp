@@ -1,0 +1,127 @@
+mod suite.library.compress2;
+
+import ( std.testing, std.io, std.data, std.compress, std.util )
+
+/** what the tests of this folder share: data to compress and ways to look at bytes */
+
+def hp_text(bytes: _int8[]) : string {
+    if(sizeof(bytes) == 0) { return ""; }
+    return new string(bytes, 0, sizeof(bytes));
+}
+
+/** are the two arrays the same bytes */
+def hp_same(a: _int8[], b: _int8[]) : bool {
+    if(sizeof(a) != sizeof(b)) { return false; }
+    for(i : _int64 = 0; i < sizeof(a); i++) {
+        if(a[i] != b[i]) { return false; }
+    }
+    return true;
+}
+
+/** the place of the first byte that differs (-1: none, -2: the sizes differ and the common part is the same) */
+def hp_first_difference(a: _int8[], b: _int8[]) : _int64 {
+    n : _int64 = sizeof(a) < sizeof(b) ? sizeof(a) : sizeof(b);
+    for(i : _int64 = 0; i < n; i++) {
+        if(a[i] != b[i]) { return i; }
+    }
+    if(sizeof(a) != sizeof(b)) { return 0 - 2; }
+    return 0 - 1;
+}
+
+/** bytes that do not repeat: a shuffle by a fixed rule, `seed` picks the sequence */
+def hp_noise(size: _int64, seed: _int64) : _int8[] {
+    made := new _int8[size];
+    state : _int64 = seed;
+    for(i : _int64 = 0; i < size; i++) {
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF;
+        made[i] = (state >> 16) & 0xFF;
+    }
+    return made;
+}
+
+/** bytes that compress well but are not all the same: words from a small list, in a fixed random order */
+def hp_words(size: _int64) : _int8[] {
+    words := new string[] { "alpha ", "beta ", "gamma ", "delta ", "epsilon ", "zeta ", "eta ", "theta\n", "iota ", "kappa " };
+    made := new _int8[size];
+    state : _int64 = 7;
+    at : _int64 = 0;
+    while(at < size) {
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF;
+        w : string = words[(state >> 16) % 10];
+        for(i : _int64 = 0; i < sizeof(w.data!!) && at < size; i++) {
+            made[at] = w.data!![i];
+            at++;
+        }
+    }
+    return made;
+}
+
+/** `size` bytes of one value */
+def hp_fill(size: _int64, value: _int64) : _int8[] {
+    made := new _int8[size];
+    for(i : _int64 = 0; i < size; i++) { made[i] = value; }
+    return made;
+}
+
+/** the sizes the round trips try: empty, tiny, around the 32 KiB window and the 64 KiB blocks, large */
+def hp_sizes() : _int64[] {
+    return new _int64[] { 0, 1, 2, 3, 4, 100, 1000, 32767, 32768, 32769, 65535, 65536, 65537, 100000, 131072, 1000000 };
+}
+
+/** the data of one of the three kinds: 0 noise, 1 words, 2 zeros */
+def hp_data(kind: _int64, size: _int64) : _int8[] {
+    if(kind == 0) { return hp_noise(size, 4242 + size); }
+    if(kind == 1) { return hp_words(size); }
+    return hp_fill(size, 0);
+}
+
+/** the message of the compress_exception that `block` throws; "" when it throws none; "other: ..." for another exception */
+def hp_problem(block: ()()) : string {
+    try { block(); }
+    catch(bad: compress_exception) { return bad.get_message(); }
+    catch(other: exception) { return "other: " + other.get_message(); }
+    return "";
+}
+
+/** is the exception of `block` a compress_limit_exception */
+def hp_is_limit(block: ()()) : bool {
+    try { block(); }
+    catch(limit: compress_limit_exception) { return true; }
+    catch(other: exception) { return false; }
+    return false;
+}
+
+/** the output of a decompressor fed `data` in pieces of `piece` bytes, then finished */
+def hp_feed_all(engine: stream_decompressor, data: _int8[], piece: _int64) : _int8[] {
+    out := new byte_buffer();
+    at : _int64 = 0;
+    while(at < sizeof(data)) {
+        stop : _int64 = at + piece;
+        if(stop > sizeof(data)) { stop = sizeof(data); }
+        out.put_bytes(engine.feed(compress_bytes.slice(data, at, stop)));
+        at = stop;
+    }
+    out.put_bytes(engine.finish());
+    return out.to_array() ?: new _int8[0];
+}
+
+/** the output of a compressor given `data` in pieces of `piece` bytes, then finished */
+def hp_pack_all(engine: stream_compressor, data: _int8[], piece: _int64) : _int8[] {
+    out := new byte_buffer();
+    at : _int64 = 0;
+    while(at < sizeof(data)) {
+        stop : _int64 = at + piece;
+        if(stop > sizeof(data)) { stop = sizeof(data); }
+        out.put_bytes(engine.write(compress_bytes.slice(data, at, stop)));
+        at = stop;
+    }
+    out.put_bytes(engine.finish());
+    return out.to_array() ?: new _int8[0];
+}
+
+/** a copy of `data` with the bit `bit` of byte `at` turned */
+def hp_flip(data: _int8[], at: _int64, bit: _int64) : _int8[] {
+    made : _int8[] = compress_bytes.slice(data, 0, sizeof(data));
+    made[at] = made[at] ^ (1 << bit);
+    return made;
+}

@@ -1,0 +1,133 @@
+mod std.net.api;
+
+import ( std.io )
+
+/** the numbers of one rate_entry as one short text, and back: what a shared backend keeps under a caller's key */
+class rate_codec {
+    static def encode(entry: rate_entry) : string {
+        return "1," + (entry.long.fresh ? 1 : 0) + "," + entry.long.start + "," + entry.long.count + "," + entry.long.prev
+            + "," + (entry.burst.fresh ? 1 : 0) + "," + entry.burst.start + "," + entry.burst.count + "," + entry.burst.prev
+            + "," + entry.burst_logged + "," + entry.touched + "," + entry.keep_ms;
+    }
+
+    static def decode(text: string) : rate_entry {
+        parts := io_strings.split(text, ',');
+        if(parts.size() != 12 || parts.at(0) != "1") {
+            throw new illegal_state_exception("a rate limit key holds something this version does not know: " + text);
+        }
+        entry := new rate_entry();
+        entry.long.fresh = io_strings.parse_int(parts.at(1)) != 0;
+        entry.long.start = io_strings.parse_int(parts.at(2));
+        entry.long.count = io_strings.parse_int(parts.at(3));
+        entry.long.prev = io_strings.parse_int(parts.at(4));
+        entry.burst.fresh = io_strings.parse_int(parts.at(5)) != 0;
+        entry.burst.start = io_strings.parse_int(parts.at(6));
+        entry.burst.count = io_strings.parse_int(parts.at(7));
+        entry.burst.prev = io_strings.parse_int(parts.at(8));
+        entry.burst_logged = io_strings.parse_int(parts.at(9));
+        entry.touched = io_strings.parse_int(parts.at(10));
+        entry.keep_ms = io_strings.parse_int(parts.at(11));
+        return entry;
+    }
+}
+
+/** the clock of a shared backend, as the difference to this machine's clock, looked at again each minute */
+class rate_clock_offset {
+    private uses : bool;
+    private offset_ms : _int64 = 0;
+    private synced_at : _int64 = 0;
+
+    rate_clock_offset(uses_backend_clock: bool) {
+        uses = uses_backend_clock;
+    }
+
+    /** this machine's `now_ms` brought to the backend's clock (as it is when the backend has none, or it is not used) */
+    def adjust(now_ms: _int64, backend_clock: ()(_int64)) : _int64 {
+        if(!uses) { return now_ms; }
+        stale : bool = false;
+        lock(self) { stale = synced_at == 0 || now_ms - synced_at > 60000 || now_ms < synced_at; }
+        if(stale) {
+            theirs : _int64 = backend_clock();
+            lock(self) {
+                if(theirs < 0) { uses = false; }
+                else { offset_ms = theirs - now_ms; }
+                synced_at = now_ms;
+            }
+        }
+        shift : _int64 = 0;
+        lock(self) { shift = offset_ms; }
+        return now_ms + shift;
+    }
+}
+
+/** a place for the answer of the lambda that `update` may call more than once: the last call's is the one that counts */
+class rate_answer {
+    result : rate_result? = null;
+}
+
+/**
+ * THE EXACT LIMIT ON ANY PLATFORM THAT CAN CHANGE A VALUE ATOMICALLY (a rate_cas_backend). Each caller of each bucket is one
+ * key holding the numbers of rate_algorithm as a short text; a check is ONE `update`: the platform gives the old text, the
+ * algorithm decides here, in Sharp, the new text is kept - and when another server changed the key meanwhile, the platform
+ * asks again with what that server left. So it is the same decision on every machine and the algorithm exists once.
+ *
+ *      limits.use_cas(my_backend);                         // clock of the backend, keys under "ratelimit:"
+ *      limits.use_store(new cas_rate_store(my_backend, "myapp:limits:", false));      // this machine's clock, other keys
+ *
+ * THE CLOCK. Machines differ about the time by a little, and a limit that several share must not. The algorithm is given the
+ * backend's clock (clock_ms(), asked again each minute, kept as its difference to this machine's) unless the backend has
+ * none (-1) or `backend_clock` is false.
+ *
+ * A caller's key that is a secret (an API key) is kept as its SHA-256 fingerprint. The backend forgets a caller `keep_ms + 1 s`
+ * after its last call (its longest window), so nothing needs cleaning up.
+ */
+class cas_rate_store : rate_store, rate_fillable {
+    private backend : rate_cas_backend;
+    private prefix : string;
+    private time : rate_clock_offset;
+
+    cas_rate_store(backend: rate_cas_backend, prefix: string, backend_clock: bool) {
+        self->backend = backend;
+        self->prefix = prefix;
+        time = new rate_clock_offset(backend_clock);
+    }
+
+    override def check(bucket: string, key: string, rule: rate_rule, weight: _int64, now_ms: _int64) : rate_result {
+        id : string = prefix + bucket + ":" + rate_key.stored(key);
+        now : _int64 = time.adjust(now_ms, { -> (_int64) return backend.clock_ms(); });
+        keep : _int64 = rule.window_ms > rule.burst_window_ms ? rule.window_ms : rule.burst_window_ms;
+        answer := new rate_answer();
+        backend.update(id, keep + 1000, { old: string? -> (string)
+            entry : rate_entry = old == null ? new rate_entry() : rate_codec.decode(old!!);
+            entry.keep_ms = keep;
+            answer.result = rate_algorithm.check(entry, rule, weight, now);
+            return rate_codec.encode(entry);
+        });
+        return answer.result!!;
+    }
+
+    override def fill(bucket: string, key: string, rule: rate_rule, used: _int64, burst_used: _int64, now_ms: _int64) {
+        id : string = prefix + bucket + ":" + rate_key.stored(key);
+        now : _int64 = time.adjust(now_ms, { -> (_int64) return backend.clock_ms(); });
+        keep : _int64 = rule.window_ms > rule.burst_window_ms ? rule.window_ms : rule.burst_window_ms;
+        backend.update(id, keep + 1000, { old: string? -> (string)
+            entry := new rate_entry();
+            rate_fill.apply(entry, rule, used, burst_used, now);
+            return rate_codec.encode(entry);
+        });
+    }
+
+    /** the backend forgets idle callers by itself (their keys expire): nothing is done here, 0 */
+    override def forget_idle(now_ms: _int64) : _int64 {
+        return 0;
+    }
+
+    /** a cas backend cannot be asked how many keys it holds: 0 */
+    override def size() : _int64 {
+        return 0;
+    }
+
+    override def close() {
+        backend.close();
+    }
+}

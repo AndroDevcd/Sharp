@@ -56,6 +56,27 @@ size_t sn_deflate(const uint8_t *in, size_t count, uint8_t *out, size_t room, in
  */
 long long sn_inflate(const uint8_t *in, size_t count, uint8_t *out, size_t room, size_t *used);
 
+// ---- big integers (bigint.cpp): MAGNITUDES, arrays of limbs of 9 decimal digits (base 10^9), least
+// significant first, as std.math#big_integer keeps them. Every input is trimmed (no leading zero limb,
+// zero is the one limb 0) and so is every output; the number of limbs written is what the function
+// returns (or says through the pointers).
+
+/** a + b into `out` (room for max(na, nb) + 1 limbs) */
+size_t sn_big_add(const int64_t *a, size_t na, const int64_t *b, size_t nb, int64_t *out);
+
+/** a - b into `out` (room for na limbs); a is not less than b */
+size_t sn_big_subtract(const int64_t *a, size_t na, const int64_t *b, size_t nb, int64_t *out);
+
+/** a * b into `out` (room for na + nb limbs) */
+size_t sn_big_multiply(const int64_t *a, size_t na, const int64_t *b, size_t nb, int64_t *out);
+
+/** a / b and a % b: `quotient` has room for na limbs, `remainder` for max(na, nb); b is not zero */
+void sn_big_divide(const int64_t *a, size_t na, const int64_t *b, size_t nb,
+                   int64_t *quotient, size_t *quotient_limbs, int64_t *remainder, size_t *remainder_limbs);
+
+// ---- the operating system's random bytes (random.cpp): false when the system gave none
+bool sn_random_bytes(uint8_t *into, size_t count);
+
 }
 
 #endif //SHARP_NATIVE_LIBRARY_H

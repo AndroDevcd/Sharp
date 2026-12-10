@@ -1,0 +1,311 @@
+mod suite.library.crypto2.curve25519;
+
+import ( std.testing, std.io, std.data, std.crypto )
+
+/** std.crypto: X25519 (RFC 7748) and Ed25519 (RFC 8032): the RFC vectors, vectors of Python's cryptography package, forged and damaged signatures, small-order points. */
+
+def from_hex(text: string) : _int8[] {
+    if(text.size() == 0) { return new _int8[0]; }
+    return hex.decode_bytes(text)!!;
+}
+
+def to_hex(data: _int8[]?) : string { return hex.encode_bytes(data); }
+
+/** the bytes (i * 7 + 3) & 255 for i below `count` */
+def pattern(count: _int64) : _int8[] {
+    made := new _int8[count];
+    for(i : _int64 = 0; i < count; i++) { made[i] = (i * 7 + 3) & 0xFF; }
+    return made;
+}
+
+/** the 32 bytes x25519 gives for scalar k and point u */
+def x25519_of(k: string, u: string) : string {
+    return to_hex(x25519_private_key.from_bytes(from_hex(k)).agree(x25519_public_key.from_bytes(from_hex(u))));
+}
+
+def flipped(data: _int8[], at: _int64) : _int8[] {
+    copy := new _int8[sizeof(data)];
+    for(i : _int64 = 0; i < sizeof(data); i++) { copy[i] = data[i]; }
+    copy[at] = copy[at] ^ 0x01;
+    return copy;
+}
+
+tests "suite.library.crypto2.curve25519" {
+    test "x25519: RFC 7748 section 5.2, first vector" { expect(x25519_of("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4", "e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c")).should_be("c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552"); }
+    test "x25519: RFC 7748 section 5.2, second vector" { expect(x25519_of("4b66e9d4d1b4673c5ad22691957d6af5c11b6421e0ea01d42ca4169e7918ba0d", "e5210f12786811d3f4b7959d0538ae2c31dbe7106fc03c3efc4cd549c715a493")).should_be("95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957"); }
+    test "x25519: RFC 7748 iterated once and a thousand times" {
+        k : string = "0900000000000000000000000000000000000000000000000000000000000000";
+        u : string = k;
+        for(i : _int64 = 0; i < 1000; i++) {
+            next : string = x25519_of(k, u);
+            u = k;
+            k = next;
+            if(i == 0) { expect(k).should_be("422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079"); }
+        }
+        expect(k).should_be("684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51");
+    }
+    test "x25519: RFC 7748 section 6.1, both sides" {
+        a : x25519_private_key = x25519_private_key.from_bytes(from_hex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a"));
+        b : x25519_private_key = x25519_private_key.from_bytes(from_hex("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb"));
+        expect(to_hex(a.x25519_public().bytes())).should_be("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a");
+        expect(to_hex(b.x25519_public().bytes())).should_be("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f");
+        expect(to_hex(a.agree(b.x25519_public()))).should_be("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742");
+        expect(to_hex(b.agree(a.x25519_public()))).should_be("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742");
+    }
+    test "x25519: random pair 0 against Python" {
+        a : x25519_private_key = x25519_private_key.from_bytes(from_hex("ccb50217b9a395420da9bd36441d84e8aff3b59fe0a50273f8ad4de0fe08231f"));
+        expect(to_hex(a.x25519_public().bytes())).should_be("711cbdff213297b95349c41ffa3f632de3d591441d17f1ba248de54d685d7778");
+        expect(to_hex(a.agree(x25519_public_key.from_bytes(from_hex("574e75efe727949b5df860c1d0e1bbd9ceff2344db4b8f001f0dff3ec78c561f"))))).should_be("11b177087483c2fb7e09aeb674e7aa163ab03be9899dcd782651dd9168adb420");
+    }
+    test "x25519: random pair 1 against Python" {
+        a : x25519_private_key = x25519_private_key.from_bytes(from_hex("c920cc184ec37d5e7797450153950ebef5969471ac30514e8b23035ec882dfd1"));
+        expect(to_hex(a.x25519_public().bytes())).should_be("07908bd81ba8c978b839fb964bc7e6744c3bd376d48fe74593bff95a1c8ff12a");
+        expect(to_hex(a.agree(x25519_public_key.from_bytes(from_hex("b5d6a2d65b62e5707a95dd97544e2394910e9b11961c0db3eacec7d5e2a26147"))))).should_be("892ac2c2d81bc6fa3c2514cabf5d6e686669701dcb3eaac283c85c8e9ee0ae26");
+    }
+    test "x25519: random pair 2 against Python" {
+        a : x25519_private_key = x25519_private_key.from_bytes(from_hex("bda27b5cab34f74246816ee7c269fd6839ce294c77416e047eda0abdbef43475"));
+        expect(to_hex(a.x25519_public().bytes())).should_be("18b4fbf18ed5c7c195a4dec235e8c5774a8ee5040ab9036eb4ed1ef019104c61");
+        expect(to_hex(a.agree(x25519_public_key.from_bytes(from_hex("62496a9d6cf8f3f7c377a279c20aa322d38214b5d0cf6724255bd79db3379e5c"))))).should_be("a44c791f97535eab438a7825b37882068a46ca2fd842ed3fb71952a06aef0620");
+    }
+    test "x25519: random pair 3 against Python" {
+        a : x25519_private_key = x25519_private_key.from_bytes(from_hex("08b7d36ebcae59dc28a053e79a1c77609526f2afacaee2134dcb31feead1d9a9"));
+        expect(to_hex(a.x25519_public().bytes())).should_be("c5bf6a31829ae3e3ae14be59f0c907888f181be62c782ff3e75381d7ee91b40c");
+        expect(to_hex(a.agree(x25519_public_key.from_bytes(from_hex("1616f8508db22a1f00d031c7b28a54aa3c72cd79e263630c9d2655a506005807"))))).should_be("0e1a35fc810b1324366a2bdaff190c042601f8070f3e9d867628c9fd70b91d2d");
+    }
+    test "x25519: random pair 4 against Python" {
+        a : x25519_private_key = x25519_private_key.from_bytes(from_hex("de89d5cf84599b4cb300b0a4cb481bf8c3ea3d674529376b269fee7db89b08aa"));
+        expect(to_hex(a.x25519_public().bytes())).should_be("37a9c99fe18a406764d7f420a6b2529a6a4db46fe8f9f1ef3ea0c844c9b0ca41");
+        expect(to_hex(a.agree(x25519_public_key.from_bytes(from_hex("e75362fcf27fe40ac7716fa2b5814344c4fb0f8c2444fe29c432dcd3f4b7d017"))))).should_be("e3d0704505c4f9fe3450803cdfe4c4decf3626cb61cca9eb1ee7077d14db7e2e");
+    }
+    test "x25519: random pair 5 against Python" {
+        a : x25519_private_key = x25519_private_key.from_bytes(from_hex("cbb2321038a6302a05963f410cc60eb21af0b5b36fcb483e1a39780616856722"));
+        expect(to_hex(a.x25519_public().bytes())).should_be("2c125527c9a426cbb26b2642903873e4950216ac22de82f004eb61df2bb48053");
+        expect(to_hex(a.agree(x25519_public_key.from_bytes(from_hex("9e44657a2fa2451d5a283458f64deb307fc068c9ad0e20898bf9b94c0a198121"))))).should_be("933f97a1867c4354da53fa89213577e0b4895e2e68355de6e2299664b6db8849");
+    }
+    test "x25519: the small order point 00000000... gives no shared secret" {
+        a : x25519_private_key = x25519_private_key.generate();
+        expect_throws<crypto_exception>() { a.agree(x25519_public_key.from_bytes(from_hex("0000000000000000000000000000000000000000000000000000000000000000"))); };
+    }
+    test "x25519: the small order point 01000000... gives no shared secret" {
+        a : x25519_private_key = x25519_private_key.generate();
+        expect_throws<crypto_exception>() { a.agree(x25519_public_key.from_bytes(from_hex("0100000000000000000000000000000000000000000000000000000000000000"))); };
+    }
+    test "x25519: the small order point e0eb7a7c... gives no shared secret" {
+        a : x25519_private_key = x25519_private_key.generate();
+        expect_throws<crypto_exception>() { a.agree(x25519_public_key.from_bytes(from_hex("e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800"))); };
+    }
+    test "x25519: the small order point 5f9c95bc... gives no shared secret" {
+        a : x25519_private_key = x25519_private_key.generate();
+        expect_throws<crypto_exception>() { a.agree(x25519_public_key.from_bytes(from_hex("5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157"))); };
+    }
+    test "x25519: the small order point ecffffff... gives no shared secret" {
+        a : x25519_private_key = x25519_private_key.generate();
+        expect_throws<crypto_exception>() { a.agree(x25519_public_key.from_bytes(from_hex("ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"))); };
+    }
+    test "x25519: the small order point edffffff... gives no shared secret" {
+        a : x25519_private_key = x25519_private_key.generate();
+        expect_throws<crypto_exception>() { a.agree(x25519_public_key.from_bytes(from_hex("edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"))); };
+    }
+    test "x25519: the small order point eeffffff... gives no shared secret" {
+        a : x25519_private_key = x25519_private_key.generate();
+        expect_throws<crypto_exception>() { a.agree(x25519_public_key.from_bytes(from_hex("eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"))); };
+    }
+    test "x25519: generated pairs agree" {
+        for(i : _int64 = 0; i < 20; i++) {
+            a : x25519_private_key = x25519_private_key.generate();
+            b : x25519_private_key = x25519_private_key.generate();
+            expect(to_hex(a.agree(b.x25519_public()))).should_be(to_hex(b.agree(a.x25519_public())));
+        }
+    }
+    test "x25519: keys of the wrong size are refused" {
+        expect_throws<crypto_exception>() { x25519_private_key.from_bytes(new _int8[31]); };
+        expect_throws<crypto_exception>() { x25519_public_key.from_bytes(new _int8[33]); };
+        expect_throws<crypto_exception>() { x25519_public_key.from_bytes(null); };
+    }
+    test "ed25519: RFC 8032 test 1" {
+        key : ed25519_private_key = ed25519_private_key.from_seed(from_hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"));
+        expect(to_hex(key.ed25519_public().bytes())).should_be("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");
+        expect(to_hex(key.sign(from_hex("")))).should_be("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b");
+        expect_true(key.ed25519_public().verify(from_hex(""), from_hex("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b")));
+    }
+    test "ed25519: RFC 8032 test 2" {
+        key : ed25519_private_key = ed25519_private_key.from_seed(from_hex("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"));
+        expect(to_hex(key.ed25519_public().bytes())).should_be("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c");
+        expect(to_hex(key.sign(from_hex("72")))).should_be("92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00");
+        expect_true(key.ed25519_public().verify(from_hex("72"), from_hex("92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00")));
+    }
+    test "ed25519: random key and a message of 0 bytes against Python" {
+        key : ed25519_private_key = ed25519_private_key.from_seed(from_hex("68840ed4ae565acd07181ed55db85260de9b7996651b47f50a3524bbe94d4551"));
+        expect(to_hex(key.ed25519_public().bytes())).should_be("fc16ec71884689a036208a3ae52dc89baf4aec415031410223d366b26bce70a9");
+        expect(to_hex(key.sign(from_hex("")))).should_be("f1f3f36d5f6cba384eba03ffc5cfec33df922edc92b45ee9a0548bea8c1efcd54bc0ae882e89678a218612245a81b144472e3893245bd56daf07d5822b76f404");
+        expect_true(ed25519_public_key.from_bytes(from_hex("fc16ec71884689a036208a3ae52dc89baf4aec415031410223d366b26bce70a9")).verify(from_hex(""), from_hex("f1f3f36d5f6cba384eba03ffc5cfec33df922edc92b45ee9a0548bea8c1efcd54bc0ae882e89678a218612245a81b144472e3893245bd56daf07d5822b76f404")));
+    }
+    test "ed25519: random key and a message of 1 bytes against Python" {
+        key : ed25519_private_key = ed25519_private_key.from_seed(from_hex("5e37bbf141460f0651d7d934f319d3f2f9afcec8cca516db56d416abecb9af75"));
+        expect(to_hex(key.ed25519_public().bytes())).should_be("396886a28fac44d93bfea3741310e33dee038aea0820b68d08cfd9dd9e13c333");
+        expect(to_hex(key.sign(from_hex("16")))).should_be("71ed4fe53000a0a875f1cdcd22f2672dcfbdea70fe34f169ccd90bf63a6b80caf399414208d210fb2a486440c20d15ea34cb4904fffd3e9f2562d51d160d010d");
+        expect_true(ed25519_public_key.from_bytes(from_hex("396886a28fac44d93bfea3741310e33dee038aea0820b68d08cfd9dd9e13c333")).verify(from_hex("16"), from_hex("71ed4fe53000a0a875f1cdcd22f2672dcfbdea70fe34f169ccd90bf63a6b80caf399414208d210fb2a486440c20d15ea34cb4904fffd3e9f2562d51d160d010d")));
+    }
+    test "ed25519: random key and a message of 2 bytes against Python" {
+        key : ed25519_private_key = ed25519_private_key.from_seed(from_hex("9eddd5ccb422b6f049969eb950b7e3d416c75d6439c988242093ea9f728666b8"));
+        expect(to_hex(key.ed25519_public().bytes())).should_be("bea204bd7f40e363442fa9bf21beb11cc83e80fed6d4f39a70bfac70e3c65b54");
+        expect(to_hex(key.sign(from_hex("2a22")))).should_be("62fa4d9c1a798f744785a08610da71d1a4dbf057da69aaf0be743778e5430a6b53c6a1640c6be30552966f6a35d5f169b466f854ff21fb9f81b543430c9d7f06");
+        expect_true(ed25519_public_key.from_bytes(from_hex("bea204bd7f40e363442fa9bf21beb11cc83e80fed6d4f39a70bfac70e3c65b54")).verify(from_hex("2a22"), from_hex("62fa4d9c1a798f744785a08610da71d1a4dbf057da69aaf0be743778e5430a6b53c6a1640c6be30552966f6a35d5f169b466f854ff21fb9f81b543430c9d7f06")));
+    }
+    test "ed25519: random key and a message of 31 bytes against Python" {
+        key : ed25519_private_key = ed25519_private_key.from_seed(from_hex("56530e4b126a71bbb40d519b434f1df68891c5bf9d169259d07822e92effc319"));
+        expect(to_hex(key.ed25519_public().bytes())).should_be("23bd0e1081c7115ffafc815073e04061c175c185d8a9b0ac3f3d58e9c1b1cf43");
+        expect(to_hex(key.sign(from_hex("e7b0a5ad1c4f8525e1b3aec9d33a5713f8072992868c41f77bfb9527960750")))).should_be("6fec085f22754ec4738e4156bd7087d5ab8d5fd43c1b90ac2fdd2676a7e108404409bedb535aac000bb31e8cdf686a1034ab66d96e3831a6dee8734bcdb21601");
+        expect_true(ed25519_public_key.from_bytes(from_hex("23bd0e1081c7115ffafc815073e04061c175c185d8a9b0ac3f3d58e9c1b1cf43")).verify(from_hex("e7b0a5ad1c4f8525e1b3aec9d33a5713f8072992868c41f77bfb9527960750"), from_hex("6fec085f22754ec4738e4156bd7087d5ab8d5fd43c1b90ac2fdd2676a7e108404409bedb535aac000bb31e8cdf686a1034ab66d96e3831a6dee8734bcdb21601")));
+    }
+    test "ed25519: random key and a message of 32 bytes against Python" {
+        key : ed25519_private_key = ed25519_private_key.from_seed(from_hex("cf857cacf70cba2d69e5a5f16e071ee74566af05a7f3374d1173ff4ca96e91d0"));
+        expect(to_hex(key.ed25519_public().bytes())).should_be("59f158946dc6bff4b4c69392bade06e4e07dd8097603070f5dc692e739b05d66");
+        expect(to_hex(key.sign(from_hex("dbee6e0fcf907665884e62f23cab584fbdee9cd69c6e5f7b882de10e1d335953")))).should_be("3a62daf13697d1b8e18812b9c33a8a207a40fea431cf1e74847af36dce4b0fc0919e4cdeb44ac0905dfe723d9e61a5ad08d001225ac1bf944195da20e466520a");
+        expect_true(ed25519_public_key.from_bytes(from_hex("59f158946dc6bff4b4c69392bade06e4e07dd8097603070f5dc692e739b05d66")).verify(from_hex("dbee6e0fcf907665884e62f23cab584fbdee9cd69c6e5f7b882de10e1d335953"), from_hex("3a62daf13697d1b8e18812b9c33a8a207a40fea431cf1e74847af36dce4b0fc0919e4cdeb44ac0905dfe723d9e61a5ad08d001225ac1bf944195da20e466520a")));
+    }
+    test "ed25519: random key and a message of 63 bytes against Python" {
+        key : ed25519_private_key = ed25519_private_key.from_seed(from_hex("f4aa1d25531a1021ebd5c27cb69257eafa1087278acf7def7fdb571589850ae1"));
+        expect(to_hex(key.ed25519_public().bytes())).should_be("9f59ca06a41bb6baa80a0fb9d30752f1cede59d9797226566edffc03406d569b");
+        expect(to_hex(key.sign(from_hex("1fa62bb03cb03ff211813c428c5212dc223e78704890611d44c0982ebbd0e7fe7d718304b73fa100f7f64117cb5a963082d601d2e05a2fcacdd3ab8a836357")))).should_be("a42836548416b33269b03d611d893e4d26eae8212f39857d321ca18e32f7f77b61a349f9871c75797db31dc4bc0172a382aebbee09554fc11fc9d253a2decf0a");
+        expect_true(ed25519_public_key.from_bytes(from_hex("9f59ca06a41bb6baa80a0fb9d30752f1cede59d9797226566edffc03406d569b")).verify(from_hex("1fa62bb03cb03ff211813c428c5212dc223e78704890611d44c0982ebbd0e7fe7d718304b73fa100f7f64117cb5a963082d601d2e05a2fcacdd3ab8a836357"), from_hex("a42836548416b33269b03d611d893e4d26eae8212f39857d321ca18e32f7f77b61a349f9871c75797db31dc4bc0172a382aebbee09554fc11fc9d253a2decf0a")));
+    }
+    test "ed25519: random key and a message of 64 bytes against Python" {
+        key : ed25519_private_key = ed25519_private_key.from_seed(from_hex("9e75f7a477953cd099623373f700e1c9a16667e69eec77cfad4881e17d754a59"));
+        expect(to_hex(key.ed25519_public().bytes())).should_be("01630aa8ea7f222b70e8b5c37ba5ce3fa7e243de1fe9b5b65b28a69d0bdfc6b0");
+        expect(to_hex(key.sign(from_hex("1729ff5d9cde6be8d1bac57ec9caece3e1b35947f99fc2a8f83bf28185c418efd9f6a1724c8ae3a04571680bd9c169b5403f6ba6c9acdc13008e7f9e7a19cb4c")))).should_be("93e289093baa77bfcf3ec9685984a9ce9f3d33965285f209d5c5a9afbab861bab0586fb721ee7a07d45996aa2a6d9e02be2a262e2218993d494d1f6792e51705");
+        expect_true(ed25519_public_key.from_bytes(from_hex("01630aa8ea7f222b70e8b5c37ba5ce3fa7e243de1fe9b5b65b28a69d0bdfc6b0")).verify(from_hex("1729ff5d9cde6be8d1bac57ec9caece3e1b35947f99fc2a8f83bf28185c418efd9f6a1724c8ae3a04571680bd9c169b5403f6ba6c9acdc13008e7f9e7a19cb4c"), from_hex("93e289093baa77bfcf3ec9685984a9ce9f3d33965285f209d5c5a9afbab861bab0586fb721ee7a07d45996aa2a6d9e02be2a262e2218993d494d1f6792e51705")));
+    }
+    test "ed25519: random key and a message of 65 bytes against Python" {
+        key : ed25519_private_key = ed25519_private_key.from_seed(from_hex("87e0b8caf5d733e46862ab4ce63ba43a063e501df4d2befbe335ce503d8f00d3"));
+        expect(to_hex(key.ed25519_public().bytes())).should_be("848620e6d7e8eecb2728212bc86e795e8df3655bbd81daf1b26206b34b40a4d7");
+        expect(to_hex(key.sign(from_hex("17bbf46266dc75f427fae5a65fe7ff528cddfa687ccf64a8676e104c6e3ad990e3b5e6ec57bef76aec3da4ffc3826c26042bdb7c370ddd6d3b91077907f183b352")))).should_be("a4f9f08af7e5df836ceab6fa2db852d9ac4d92c815f916d79db127f00bece6fce5c7423ffa1d0dab05dbba98f061d1207558fd0b78cf60a9ea44204679290706");
+        expect_true(ed25519_public_key.from_bytes(from_hex("848620e6d7e8eecb2728212bc86e795e8df3655bbd81daf1b26206b34b40a4d7")).verify(from_hex("17bbf46266dc75f427fae5a65fe7ff528cddfa687ccf64a8676e104c6e3ad990e3b5e6ec57bef76aec3da4ffc3826c26042bdb7c370ddd6d3b91077907f183b352"), from_hex("a4f9f08af7e5df836ceab6fa2db852d9ac4d92c815f916d79db127f00bece6fce5c7423ffa1d0dab05dbba98f061d1207558fd0b78cf60a9ea44204679290706")));
+    }
+    test "ed25519: random key and a message of 127 bytes against Python" {
+        key : ed25519_private_key = ed25519_private_key.from_seed(from_hex("0c4b37390402a47af8b9a68b87f727e55fdfdaf79f3100957cc96f13cbdd4cde"));
+        expect(to_hex(key.ed25519_public().bytes())).should_be("ab2487b1454a7105bc0f789daa40fea5ebd2d538001200248008f7f35b0473bb");
+        expect(to_hex(key.sign(from_hex("67d83ad595dd5b37606f0da43cde8c1f753be783acf01528c49dcb2eef51ba79e470bb7e165a5def17c402da8ca4ba6ee5c1576b5bb897c17772db681c1abff8003bdfda99e80a379276a47d9f78487fa14fce5a188ae7eb50fd38e1a522077ea10d872a2550c2a673f72239c551b90c71ea3d17e7e7a93d4eb403b3c21763")))).should_be("83b013c74e08d4c23eb967647e9f05ce3b83f11712f225905ee0e225c7b85b0912e10e20cf464a470966b688eef081c494419ac165115758043b7d09e65a090c");
+        expect_true(ed25519_public_key.from_bytes(from_hex("ab2487b1454a7105bc0f789daa40fea5ebd2d538001200248008f7f35b0473bb")).verify(from_hex("67d83ad595dd5b37606f0da43cde8c1f753be783acf01528c49dcb2eef51ba79e470bb7e165a5def17c402da8ca4ba6ee5c1576b5bb897c17772db681c1abff8003bdfda99e80a379276a47d9f78487fa14fce5a188ae7eb50fd38e1a522077ea10d872a2550c2a673f72239c551b90c71ea3d17e7e7a93d4eb403b3c21763"), from_hex("83b013c74e08d4c23eb967647e9f05ce3b83f11712f225905ee0e225c7b85b0912e10e20cf464a470966b688eef081c494419ac165115758043b7d09e65a090c")));
+    }
+    test "ed25519: random key and a message of 128 bytes against Python" {
+        key : ed25519_private_key = ed25519_private_key.from_seed(from_hex("491482722c7c7f9f578cd6c926fa52d5e3558f55d506ea674e860db09e1f534b"));
+        expect(to_hex(key.ed25519_public().bytes())).should_be("32c26d7db29eb5bd5f39519d5bba8260b9a79e5228d552c4bec32db328d598a9");
+        expect(to_hex(key.sign(from_hex("04b2b02138615a6cf1da262cb340216ff51c1ef7b12f53e07e3e61f83fb73739bd68e0be88064491681e58376fe7517e5113f0b7ca64c1f5c5f4ab630f66bcce98df674c34be8765b48b3bc631b13bf20b9d5b7d7196a2bfaf452e647ee60b304a35f8ba32f7a06d816b25cfad2b2ccb1c6b02ff51ea692d20ee813456ff143e")))).should_be("c46a456ff0278d16c4e2a7f34dd3a1840207c60918136d4adffb946b73b754e7a7b57ec8cc07fafdec68678274c2a2b4d80badcc5478320278d73b0fb1bb150e");
+        expect_true(ed25519_public_key.from_bytes(from_hex("32c26d7db29eb5bd5f39519d5bba8260b9a79e5228d552c4bec32db328d598a9")).verify(from_hex("04b2b02138615a6cf1da262cb340216ff51c1ef7b12f53e07e3e61f83fb73739bd68e0be88064491681e58376fe7517e5113f0b7ca64c1f5c5f4ab630f66bcce98df674c34be8765b48b3bc631b13bf20b9d5b7d7196a2bfaf452e647ee60b304a35f8ba32f7a06d816b25cfad2b2ccb1c6b02ff51ea692d20ee813456ff143e"), from_hex("c46a456ff0278d16c4e2a7f34dd3a1840207c60918136d4adffb946b73b754e7a7b57ec8cc07fafdec68678274c2a2b4d80badcc5478320278d73b0fb1bb150e")));
+    }
+    test "ed25519: random key and a message of 500 bytes against Python" {
+        key : ed25519_private_key = ed25519_private_key.from_seed(from_hex("66f5cb3b87714fd2192b3c2895edc437f72feccd9e4caeff628ee44cf64ee2f6"));
+        expect(to_hex(key.ed25519_public().bytes())).should_be("9339c12b97a95430fbf714a67af5c333fd616ca34235fe246d36acf2d67fcb8a");
+        expect(to_hex(key.sign(from_hex("b3d4fb63bab5711b290f6e9c1d93245dab1d9766ff8c38a33f2cccdf0db62fb09dca2d886e0ef7fe597da37b9087fe5efa051ec79eee5293afac4f17de55aaed3173bd363bbbd7dfe6c720006717f07f3bad0691933dee2aa7ecd3cef62dd2639516817f06498c3631df95acfa804903230ace5fbc614eef34aa4831c014e9d99ec21533d8f61809bd427ab55bdfbff9f2df1be45791da9f19c985191fab4c1e5b971580e145b630b185aa260c2e40f0ef16a1049fcf2fa838b052ef0173da8fd30360d09a76cca6336541558b9e37de4578c54ae3ec8641ddc867a91dd0714f51bba189441461e82ab8601fa2efe88b4a8a50f0051924df4b2df9fbe32573b19574424166b0a59e5682e8f98e9b8cf4e2392bca46405f577f933f31e9b5634629152732e67ca68675fbe96b93268b7095007ae3e3172f2e7df29ded63eec6c7e25909acaf427a6e893a6da3e263a8dc42b2aecebccd289cc9c312757058fbe4ea10d4e8b7ce0bef42e355f55e7f145d3903ac9f49990ce2242e458f5cc5e5fb6851274019509d32e767d23804293a45211b33db870e71d22393ffae5c3fff5209f25a7d08ba9760a92e2e7b3063008a35d4d41bfeaf0d43ab07c228b51bb5d718ad0e53075d66d5be8d67c788cffaab05d8c26ce3a3980094fba4733f7e01f6c226a8dfbdb9ff0449761b8118bd838d70293f0a")))).should_be("dc1c8b5fa245566cbc9b7eebf9cbe5a75a3a49ec62cf82b902bdbd4c8fadaa7a01c2f795d512bccb4d751afa69b52f36e5ba002e2bceac181224612b465f0b0b");
+        expect_true(ed25519_public_key.from_bytes(from_hex("9339c12b97a95430fbf714a67af5c333fd616ca34235fe246d36acf2d67fcb8a")).verify(from_hex("b3d4fb63bab5711b290f6e9c1d93245dab1d9766ff8c38a33f2cccdf0db62fb09dca2d886e0ef7fe597da37b9087fe5efa051ec79eee5293afac4f17de55aaed3173bd363bbbd7dfe6c720006717f07f3bad0691933dee2aa7ecd3cef62dd2639516817f06498c3631df95acfa804903230ace5fbc614eef34aa4831c014e9d99ec21533d8f61809bd427ab55bdfbff9f2df1be45791da9f19c985191fab4c1e5b971580e145b630b185aa260c2e40f0ef16a1049fcf2fa838b052ef0173da8fd30360d09a76cca6336541558b9e37de4578c54ae3ec8641ddc867a91dd0714f51bba189441461e82ab8601fa2efe88b4a8a50f0051924df4b2df9fbe32573b19574424166b0a59e5682e8f98e9b8cf4e2392bca46405f577f933f31e9b5634629152732e67ca68675fbe96b93268b7095007ae3e3172f2e7df29ded63eec6c7e25909acaf427a6e893a6da3e263a8dc42b2aecebccd289cc9c312757058fbe4ea10d4e8b7ce0bef42e355f55e7f145d3903ac9f49990ce2242e458f5cc5e5fb6851274019509d32e767d23804293a45211b33db870e71d22393ffae5c3fff5209f25a7d08ba9760a92e2e7b3063008a35d4d41bfeaf0d43ab07c228b51bb5d718ad0e53075d66d5be8d67c788cffaab05d8c26ce3a3980094fba4733f7e01f6c226a8dfbdb9ff0449761b8118bd838d70293f0a"), from_hex("dc1c8b5fa245566cbc9b7eebf9cbe5a75a3a49ec62cf82b902bdbd4c8fadaa7a01c2f795d512bccb4d751afa69b52f36e5ba002e2bceac181224612b465f0b0b")));
+    }
+    test "ed25519: random key and a message of 1000 bytes against Python" {
+        key : ed25519_private_key = ed25519_private_key.from_seed(from_hex("7387f04bb9e79e390e1bf30e480998006474e09780386b9a2a4deabc221b63c6"));
+        expect(to_hex(key.ed25519_public().bytes())).should_be("81a02844ecae6e8a55197e2c7d3ff7035ab76202af76b623597a5f652fa06985");
+        expect(to_hex(key.sign(from_hex("9612a527426da599e4643191676098c541dd4bca91e46fa2119d99e983d8a763502500deac5af20eca13f28d150c820e839e1ddaf718d3e03eec543d5d57ed9e69cd155781d2775ff54cb8f2918717905f507761ae7b55d5de80392939ea0f3883a200bebf9af659a1b49aecbd48b3aeea16a818a0f6f09564ea601afbef307a5ce57a4ccf22db16a0d84a682a33fe10cccb54c5c85dc538d6661dab4c93686127493fd553ff76f1ff17e75e6fdd2787574dd88ded643705d8ca1e66a1ef0a9a90e468147a94f709380344a39f9a0a078593befa025b6761d9c5690056f4543979b4c300f14f07931f4a596de4c78284ba6689b2f798a4f59147fac152bedd88467717cf99b446f83cb6ffaf1f799f19ba6c6df29bfcfeaf58d83ac5d6ef84ecbf3314ac75d1a614733fa1a9336c41b70f7cd2697ac1e2a6f3ae32a3c4fde686b6fb6074fa9467d11860009bebebb1f7b908d53dd10b65f0849fc4344a41a684a6f2d151a428c8fa59c12780361ff034c4ad481773415f93e15d34ceec0e953457448a11790acfce4ccfca6abeb11d3ff40632084a140d413897886356cb9984525375e2609fa4eb6c0caf78eb4ad87d403f354491b69695e6ec226c4e88a82352d8930d72da5248495819fb40f6a73903f659d4f73ec66d5083a1650d9cb1032fadb0ffce8189a40ca1c45b8890c0a88856cb1fd1173c30adf6c04384dadb48b80935798bf1b366c10c0970aeefed4b12818ac29f314cdd20ef6c0bc941c2c22323e410ce100a52ef1b427be41da5ca6b4dfc8781726d935840f9af3d8f633e604f288885c9d572429c6c5c358b1fdb55d8a73fb61adfc7a7be2ea6664bfa2630e7396e9188c5eb8ef05cdaa23f800b3c92a44f0f7ae1c135a6cfdb0276254671703fcb7a4d0ab9f5a14032da4cca48bfe2df6f8b6fb32e1eb287197c57fc1afa1bee8686190add3146b1f6f7fe1470d32a6cb3f8b89d403e61f2e14c1ba3530986fdde46b4099333460b047cfe9662bc9b81aae5777c721e80fa13f7ab162cd91526fb2890f5a30e5eead90ca963aaee4b9c788ababfa2da10590661e123011c2f4a9f23b4f883e8f450d42ee435d0b9e8a001676d3b75ade2a0c2a10f9730eaf0a6ddd204f0042ee88b6281d8d07354ebf2867166a135196aa10846b93d2b96fc539ef55c798f6cb8bc942714756e690a52ce382f7f6ffe1f78731c366123b11917565b3ba92105fd7010099d23e11ae12ddc1deff32f80dcf2283e2e421b55e634546a7364160c4987c87fba87c5ac2d86c61aa883e37097466a658b53e44b194e9c6d002146ff1a206fe1c4ed7ea4a2d33b2f19b11e9642623ea63cc691e74a413e02c76669b68faa8bae8a795173ff7bb2f110eca38e068522963890cfff9055f65afc6a1c")))).should_be("c30b21addb01a7add5732c19d2ab6cf8ec58251bc92d66a4d7a000a4d0d2cbfb4535c5cd08e7317e8ba718093df749d1df4d0240d76a808a95aa42b90b744907");
+        expect_true(ed25519_public_key.from_bytes(from_hex("81a02844ecae6e8a55197e2c7d3ff7035ab76202af76b623597a5f652fa06985")).verify(from_hex("9612a527426da599e4643191676098c541dd4bca91e46fa2119d99e983d8a763502500deac5af20eca13f28d150c820e839e1ddaf718d3e03eec543d5d57ed9e69cd155781d2775ff54cb8f2918717905f507761ae7b55d5de80392939ea0f3883a200bebf9af659a1b49aecbd48b3aeea16a818a0f6f09564ea601afbef307a5ce57a4ccf22db16a0d84a682a33fe10cccb54c5c85dc538d6661dab4c93686127493fd553ff76f1ff17e75e6fdd2787574dd88ded643705d8ca1e66a1ef0a9a90e468147a94f709380344a39f9a0a078593befa025b6761d9c5690056f4543979b4c300f14f07931f4a596de4c78284ba6689b2f798a4f59147fac152bedd88467717cf99b446f83cb6ffaf1f799f19ba6c6df29bfcfeaf58d83ac5d6ef84ecbf3314ac75d1a614733fa1a9336c41b70f7cd2697ac1e2a6f3ae32a3c4fde686b6fb6074fa9467d11860009bebebb1f7b908d53dd10b65f0849fc4344a41a684a6f2d151a428c8fa59c12780361ff034c4ad481773415f93e15d34ceec0e953457448a11790acfce4ccfca6abeb11d3ff40632084a140d413897886356cb9984525375e2609fa4eb6c0caf78eb4ad87d403f354491b69695e6ec226c4e88a82352d8930d72da5248495819fb40f6a73903f659d4f73ec66d5083a1650d9cb1032fadb0ffce8189a40ca1c45b8890c0a88856cb1fd1173c30adf6c04384dadb48b80935798bf1b366c10c0970aeefed4b12818ac29f314cdd20ef6c0bc941c2c22323e410ce100a52ef1b427be41da5ca6b4dfc8781726d935840f9af3d8f633e604f288885c9d572429c6c5c358b1fdb55d8a73fb61adfc7a7be2ea6664bfa2630e7396e9188c5eb8ef05cdaa23f800b3c92a44f0f7ae1c135a6cfdb0276254671703fcb7a4d0ab9f5a14032da4cca48bfe2df6f8b6fb32e1eb287197c57fc1afa1bee8686190add3146b1f6f7fe1470d32a6cb3f8b89d403e61f2e14c1ba3530986fdde46b4099333460b047cfe9662bc9b81aae5777c721e80fa13f7ab162cd91526fb2890f5a30e5eead90ca963aaee4b9c788ababfa2da10590661e123011c2f4a9f23b4f883e8f450d42ee435d0b9e8a001676d3b75ade2a0c2a10f9730eaf0a6ddd204f0042ee88b6281d8d07354ebf2867166a135196aa10846b93d2b96fc539ef55c798f6cb8bc942714756e690a52ce382f7f6ffe1f78731c366123b11917565b3ba92105fd7010099d23e11ae12ddc1deff32f80dcf2283e2e421b55e634546a7364160c4987c87fba87c5ac2d86c61aa883e37097466a658b53e44b194e9c6d002146ff1a206fe1c4ed7ea4a2d33b2f19b11e9642623ea63cc691e74a413e02c76669b68faa8bae8a795173ff7bb2f110eca38e068522963890cfff9055f65afc6a1c"), from_hex("c30b21addb01a7add5732c19d2ab6cf8ec58251bc92d66a4d7a000a4d0d2cbfb4535c5cd08e7317e8ba718093df749d1df4d0240d76a808a95aa42b90b744907")));
+    }
+    test "ed25519: every changed byte of the signature is refused" {
+        pub : ed25519_public_key = ed25519_public_key.from_bytes(from_hex("135dac3e0cc7e36a8bc106671ccdf72d8989658e38786fa956e62ade91524ae0"));
+        sig : _int8[] = from_hex("5b0f28616f7c95b1b7c5d1c0991fdcf2dd4e6ea38623ea93f354b1f1371709a67d2d5053f6d1c8459ccd08281f9e76e498f08dbdf1f931bd5925e2526a341e0d");
+        accepted : _int64 = 0;
+        for(i : _int64 = 0; i < 64; i++) {
+            if(pub.verify("message to sign".data, flipped(sig, i))) { accepted++; }
+        }
+        expect(accepted).should_be(0);
+        expect_true(pub.verify("message to sign".data, sig));
+    }
+    test "ed25519: a changed message, another key, other lengths are refused" {
+        pub : ed25519_public_key = ed25519_public_key.from_bytes(from_hex("135dac3e0cc7e36a8bc106671ccdf72d8989658e38786fa956e62ade91524ae0"));
+        sig : _int8[] = from_hex("5b0f28616f7c95b1b7c5d1c0991fdcf2dd4e6ea38623ea93f354b1f1371709a67d2d5053f6d1c8459ccd08281f9e76e498f08dbdf1f931bd5925e2526a341e0d");
+        expect_false(pub.verify("message to sigm".data, sig));
+        expect_false(pub.verify("message to sign ".data, sig));
+        expect_false(pub.verify(null, sig));
+        expect_false(ed25519_private_key.generate().ed25519_public().verify("message to sign".data, sig));
+        expect_false(pub.verify("message to sign".data, new _int8[0]));
+        expect_false(pub.verify("message to sign".data, null));
+        expect_false(pub.verify("message to sign".data, new _int8[63]));
+        expect_false(pub.verify("message to sign".data, new _int8[65]));
+        expect_false(pub.verify("message to sign".data, new _int8[64]));
+    }
+    test "ed25519: the malleable signature (S + L) is refused" {
+        pub : ed25519_public_key = ed25519_public_key.from_bytes(from_hex("135dac3e0cc7e36a8bc106671ccdf72d8989658e38786fa956e62ade91524ae0"));
+        expect_false(pub.verify("message to sign".data, from_hex("5b0f28616f7c95b1b7c5d1c0991fdcf2dd4e6ea38623ea93f354b1f1371709a66a0146b01035db9d726a00cbfd9755f998f08dbdf1f931bd5925e2526a341e1d")));
+    }
+    test "ed25519: keys of the wrong size are refused" {
+        expect_throws<crypto_exception>() { ed25519_private_key.from_seed(new _int8[31]); };
+        expect_throws<crypto_exception>() { ed25519_private_key.from_seed(null); };
+        expect_throws<crypto_exception>() { ed25519_public_key.from_bytes(new _int8[31]); };
+    }
+    test "ed25519: signatures are deterministic, and of messages of every length" {
+        key : ed25519_private_key = ed25519_private_key.generate();
+        for(n : _int64 = 0; n < 150; n++) {
+            sig : _int8[] = key.sign(pattern(n));
+            expect(to_hex(key.sign(pattern(n)))).should_be(to_hex(sig));
+            expect_true(key.ed25519_public().verify(pattern(n), sig));
+        }
+    }
+    test "ed25519: the generic interfaces" {
+        key : ed25519_private_key = ed25519_private_key.generate();
+        s : signer = key;
+        v : verifier = key.ed25519_public();
+        expect_true(v.verify("x".data, s.sign("x".data)));
+        expect(key.algorithm()).should_be("Ed25519");
+        expect(key.public_part().algorithm()).should_be("Ed25519");
+    }
+    test "ed25519 files 0: PKCS#8 and SPKI, PEM and DER, equal to Python's bytes" {
+        key : ed25519_private_key = ed25519_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MC4CAQAwBQYDK2VwBCIEIJxJSSViiKyTjbLfUP5H2Pc777ubf9HPzXKVFAL/ZKDt\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(key.seed())).should_be("9c4949256288ac938db2df50fe47d8f73befbb9b7fd1cfcd72951402ff64a0ed");
+        expect(to_hex(key.to_der())).should_be("302e020100300506032b6570042204209c4949256288ac938db2df50fe47d8f73befbb9b7fd1cfcd72951402ff64a0ed");
+        expect(key.to_pem()).should_be("-----BEGIN PRIVATE KEY-----\n" + "MC4CAQAwBQYDK2VwBCIEIJxJSSViiKyTjbLfUP5H2Pc777ubf9HPzXKVFAL/ZKDt\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(ed25519_private_key.from_der(from_hex("302e020100300506032b6570042204209c4949256288ac938db2df50fe47d8f73befbb9b7fd1cfcd72951402ff64a0ed")).seed())).should_be("9c4949256288ac938db2df50fe47d8f73befbb9b7fd1cfcd72951402ff64a0ed");
+        pub : ed25519_public_key = ed25519_public_key.from_pem("-----BEGIN PUBLIC KEY-----\n" + "MCowBQYDK2VwAyEAAlaJc23TbG/Stk20OzC82w5YJd5qUIvAFM8XV1INSNQ=\n" + "-----END PUBLIC KEY-----\n");
+        expect(to_hex(pub.to_der())).should_be("302a300506032b6570032100025689736dd36c6fd2b64db43b30bcdb0e5825de6a508bc014cf1757520d48d4");
+        expect(pub.to_pem()).should_be("-----BEGIN PUBLIC KEY-----\n" + "MCowBQYDK2VwAyEAAlaJc23TbG/Stk20OzC82w5YJd5qUIvAFM8XV1INSNQ=\n" + "-----END PUBLIC KEY-----\n");
+        expect(to_hex(ed25519_public_key.from_der(from_hex("302a300506032b6570032100025689736dd36c6fd2b64db43b30bcdb0e5825de6a508bc014cf1757520d48d4")).bytes())).should_be(to_hex(key.ed25519_public().bytes()));
+    }
+    test "ed25519 files 1: PKCS#8 and SPKI, PEM and DER, equal to Python's bytes" {
+        key : ed25519_private_key = ed25519_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MC4CAQAwBQYDK2VwBCIEIMKZ0yIcFcW9cZTYNyvBIQiRDgiv2vcvT8qZ9X7S8O/A\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(key.seed())).should_be("c299d3221c15c5bd7194d8372bc12108910e08afdaf72f4fca99f57ed2f0efc0");
+        expect(to_hex(key.to_der())).should_be("302e020100300506032b657004220420c299d3221c15c5bd7194d8372bc12108910e08afdaf72f4fca99f57ed2f0efc0");
+        expect(key.to_pem()).should_be("-----BEGIN PRIVATE KEY-----\n" + "MC4CAQAwBQYDK2VwBCIEIMKZ0yIcFcW9cZTYNyvBIQiRDgiv2vcvT8qZ9X7S8O/A\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(ed25519_private_key.from_der(from_hex("302e020100300506032b657004220420c299d3221c15c5bd7194d8372bc12108910e08afdaf72f4fca99f57ed2f0efc0")).seed())).should_be("c299d3221c15c5bd7194d8372bc12108910e08afdaf72f4fca99f57ed2f0efc0");
+        pub : ed25519_public_key = ed25519_public_key.from_pem("-----BEGIN PUBLIC KEY-----\n" + "MCowBQYDK2VwAyEAWxFUnpe6EtIQmie1iRc5SOUfFesB9vV2wsnMbo+mxrk=\n" + "-----END PUBLIC KEY-----\n");
+        expect(to_hex(pub.to_der())).should_be("302a300506032b65700321005b11549e97ba12d2109a27b589173948e51f15eb01f6f576c2c9cc6e8fa6c6b9");
+        expect(pub.to_pem()).should_be("-----BEGIN PUBLIC KEY-----\n" + "MCowBQYDK2VwAyEAWxFUnpe6EtIQmie1iRc5SOUfFesB9vV2wsnMbo+mxrk=\n" + "-----END PUBLIC KEY-----\n");
+        expect(to_hex(ed25519_public_key.from_der(from_hex("302a300506032b65700321005b11549e97ba12d2109a27b589173948e51f15eb01f6f576c2c9cc6e8fa6c6b9")).bytes())).should_be(to_hex(key.ed25519_public().bytes()));
+    }
+    test "ed25519 files 2: PKCS#8 and SPKI, PEM and DER, equal to Python's bytes" {
+        key : ed25519_private_key = ed25519_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MC4CAQAwBQYDK2VwBCIEIBcWc5PFpgSlmGP4KFLl13x6KyFien733Ey/JFm38qj5\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(key.seed())).should_be("17167393c5a604a59863f82852e5d77c7a2b21627a7ef7dc4cbf2459b7f2a8f9");
+        expect(to_hex(key.to_der())).should_be("302e020100300506032b65700422042017167393c5a604a59863f82852e5d77c7a2b21627a7ef7dc4cbf2459b7f2a8f9");
+        expect(key.to_pem()).should_be("-----BEGIN PRIVATE KEY-----\n" + "MC4CAQAwBQYDK2VwBCIEIBcWc5PFpgSlmGP4KFLl13x6KyFien733Ey/JFm38qj5\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(ed25519_private_key.from_der(from_hex("302e020100300506032b65700422042017167393c5a604a59863f82852e5d77c7a2b21627a7ef7dc4cbf2459b7f2a8f9")).seed())).should_be("17167393c5a604a59863f82852e5d77c7a2b21627a7ef7dc4cbf2459b7f2a8f9");
+        pub : ed25519_public_key = ed25519_public_key.from_pem("-----BEGIN PUBLIC KEY-----\n" + "MCowBQYDK2VwAyEAFAaMrU8jqk18p8pU91Wx/N71hcEI7noPFjopbb/Qsuk=\n" + "-----END PUBLIC KEY-----\n");
+        expect(to_hex(pub.to_der())).should_be("302a300506032b657003210014068cad4f23aa4d7ca7ca54f755b1fcdef585c108ee7a0f163a296dbfd0b2e9");
+        expect(pub.to_pem()).should_be("-----BEGIN PUBLIC KEY-----\n" + "MCowBQYDK2VwAyEAFAaMrU8jqk18p8pU91Wx/N71hcEI7noPFjopbb/Qsuk=\n" + "-----END PUBLIC KEY-----\n");
+        expect(to_hex(ed25519_public_key.from_der(from_hex("302a300506032b657003210014068cad4f23aa4d7ca7ca54f755b1fcdef585c108ee7a0f163a296dbfd0b2e9")).bytes())).should_be(to_hex(key.ed25519_public().bytes()));
+    }
+    test "x25519 files 0: PKCS#8 and SPKI equal Python's bytes" {
+        key : x25519_private_key = x25519_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MC4CAQAwBQYDK2VuBCIEIFprhFF96yXc6VTj3SHmVljjYC6K3RPYLKW1vzZLa8B0\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(key.bytes())).should_be("5a6b84517deb25dce954e3dd21e65658e3602e8add13d82ca5b5bf364b6bc074");
+        expect(to_hex(key.to_der())).should_be("302e020100300506032b656e042204205a6b84517deb25dce954e3dd21e65658e3602e8add13d82ca5b5bf364b6bc074");
+        expect(to_hex(x25519_public_key.from_pem("-----BEGIN PUBLIC KEY-----\n" + "MCowBQYDK2VuAyEAaIUYHiE7GbnyS0zzVPQpmF7ZdDAV5F1y2Wn/H0dLRgk=\n" + "-----END PUBLIC KEY-----\n").bytes())).should_be(to_hex(key.x25519_public().bytes()));
+        expect(to_hex(key.public_part().to_der())).should_be("302a300506032b656e0321006885181e213b19b9f24b4cf354f429985ed9743015e45d72d969ff1f474b4609");
+    }
+    test "x25519 files 1: PKCS#8 and SPKI equal Python's bytes" {
+        key : x25519_private_key = x25519_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MC4CAQAwBQYDK2VuBCIEIHxeMBMK3ilEyv4qky+qH2vbDvN44DsbcsUxSB04fv2l\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(key.bytes())).should_be("7c5e30130ade2944cafe2a932faa1f6bdb0ef378e03b1b72c531481d387efda5");
+        expect(to_hex(key.to_der())).should_be("302e020100300506032b656e042204207c5e30130ade2944cafe2a932faa1f6bdb0ef378e03b1b72c531481d387efda5");
+        expect(to_hex(x25519_public_key.from_pem("-----BEGIN PUBLIC KEY-----\n" + "MCowBQYDK2VuAyEAiN45+I+upBM/76uRIfSpPuAhbRIC6Bquk1nsEj6h81g=\n" + "-----END PUBLIC KEY-----\n").bytes())).should_be(to_hex(key.x25519_public().bytes()));
+        expect(to_hex(key.public_part().to_der())).should_be("302a300506032b656e03210088de39f88faea4133fefab9121f4a93ee0216d1202e81aae9359ec123ea1f358");
+    }
+    test "x25519 files 2: PKCS#8 and SPKI equal Python's bytes" {
+        key : x25519_private_key = x25519_private_key.from_pem("-----BEGIN PRIVATE KEY-----\n" + "MC4CAQAwBQYDK2VuBCIEIB7iOHoiupqI/0D5SP6cjvIcpO/H4ZK66sLnfyoOYJ78\n" + "-----END PRIVATE KEY-----\n");
+        expect(to_hex(key.bytes())).should_be("1ee2387a22ba9a88ff40f948fe9c8ef21ca4efc7e192baeac2e77f2a0e609efc");
+        expect(to_hex(key.to_der())).should_be("302e020100300506032b656e042204201ee2387a22ba9a88ff40f948fe9c8ef21ca4efc7e192baeac2e77f2a0e609efc");
+        expect(to_hex(x25519_public_key.from_pem("-----BEGIN PUBLIC KEY-----\n" + "MCowBQYDK2VuAyEAxkU31x3tuN4MvxTph1ZN1EFcJBOwwZuntCbXrmQtujM=\n" + "-----END PUBLIC KEY-----\n").bytes())).should_be(to_hex(key.x25519_public().bytes()));
+        expect(to_hex(key.public_part().to_der())).should_be("302a300506032b656e032100c64537d71dedb8de0cbf14e987564dd4415c2413b0c19ba7b426d7ae642dba33");
+    }
+}

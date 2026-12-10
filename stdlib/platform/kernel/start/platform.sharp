@@ -96,10 +96,10 @@ class platform
 
         set_seed((utc_mills() >> 4).to_int());
 
-        // THE `asm` BLOCK STAYS IN THIS FUNCTION. The optimizer leaves a function that holds `asm` alone; with the block
-        // taken out into a function of its own, `-O` optimizes srt_init, and a program that ends with `exit(3)` then ends
-        // with the code 0 (found moving the library's asm into platform/kernel: tests/suite, `-O`, isolated/print_is_seen).
-        // The start-up function is not something to hand to the optimizer until that is understood.
+        // THE `asm` BLOCK STAYS IN THIS FUNCTION, which keeps the optimizer away from it (it leaves a function that holds
+        // `asm` alone). The start-up function runs once and gains nothing from -O. (The code 0 after `exit(3)` that moving
+        // the block out showed was the VM's: shutdown_thread read this frame's first slot as the program's result, and -O
+        // had put another variable there. The VM now skips that read after exit(n).)
         asm {
             movg $thread_group
             movn $thread_group[main_group]

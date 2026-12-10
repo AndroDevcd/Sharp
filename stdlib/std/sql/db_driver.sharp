@@ -1,0 +1,319 @@
+mod std.sql;
+
+import ( std.io, std.data )
+
+/**
+ * THE DRIVER SPI: what a database driver implements to be used through std.sql (what Go's database/sql/driver and
+ * JDBC's Driver / Connection / PreparedStatement are)
+ *
+ *      db_driver       opens a connection from db_settings
+ *      db_connection   one connection: execute / query / prepare, begin / commit / rollback, ping, close
+ *      db_prepared     a statement parsed once, run many times with other values
+ *      db_cursor       (db_value.sharp) the rows of one result, one at a time
+ *
+ * The three that ship: "sqlite" (sqlite_driver.sharp, over std.data's sqlite), "postgres" (pg_driver.sharp,
+ * wire protocol v3), "mysql" (mysql_driver.sharp, MySQL and MariaDB). A driver of your own:
+ *
+ *      databases.register(new my_driver());                    // by name
+ *      pool := databases.open("my://host/db");
+ *
+ * WHAT A DRIVER PROMISES
+ *   - statement text uses `?` for each value (the portable placeholder): a driver whose server wants another
+ *     (`$1` of PostgreSQL) rewrites it, leaving quotes, comments and `??` (a literal `?`) alone
+ *   - execute() and query() are given the values as db_value; null values are db_value.nothing()
+ *   - a failure the server reports is a db_error with the server's SQLSTATE and message; a failure of the wire, a
+ *     timeout or a malformed answer is a db_connection_lost (db_timeout, db_protocol_error), after which is_open()
+ *     answers false and the connection is not used again
+ *   - a connection is used by one thread at a time (the pool and the lease see to that), and while a cursor is open
+ *     nothing else is run on the connection (the lease refuses it)
+ *   - close() is safe twice and never throws
+ */
+interface db_driver {
+    /** the name of the driver in a URL: "postgres" */
+    def name() : string;
+    /** open a connection; throws db_error */
+    def open(settings: db_settings) : db_connection;
+}
+
+interface db_connection {
+    /** run a statement that is not read for its rows (the rows of one are read away) */
+    def execute(text: string, args: db_value[]) : db_outcome;
+    /** run a statement for its rows; the connection is busy until the cursor is read to its end or closed */
+    def query(text: string, args: db_value[]) : db_cursor;
+    /** parse a statement once */
+    def prepare(text: string) : db_prepared;
+    /** start a transaction (`level`: a db_isolation constant, DEFAULT for the server's) */
+    def begin(level: _int64, read_only: bool);
+    def commit();
+    def rollback();
+    /** is the server there? false (never an exception) when it is not; a false ping closes the connection */
+    def ping() : bool;
+    def close();
+    def is_open() : bool;
+    /** the server's version text ("16.1", "8.0.36", "3.45.1") */
+    def server_version() : string;
+    /** give up a statement after this long (0: wait as long as it takes); the connection is then closed (db_timeout) */
+    def set_timeout(milliseconds: _int64);
+    /** ask the server to stop what this connection is doing (callable from another thread); false when the driver cannot */
+    def cancel() : bool;
+}
+
+interface db_prepared {
+    def execute(args: db_value[]) : db_outcome;
+    def query(args: db_value[]) : db_cursor;
+    /** how many values the statement takes (-1 when the driver does not know) */
+    def parameter_count() : _int64;
+    def close();
+}
+
+/** the isolation levels of a transaction (db_isolation.DEFAULT: whatever the server is set to) */
+class db_isolation {
+    static const DEFAULT : _int64 = 0;
+    static const READ_UNCOMMITTED : _int64 = 1;
+    static const READ_COMMITTED : _int64 = 2;
+    static const REPEATABLE_READ : _int64 = 3;
+    static const SERIALIZABLE : _int64 = 4;
+
+    /** "READ COMMITTED"; "" for the default */
+    static def sql_text(level: _int64) : string {
+        if(level == READ_UNCOMMITTED) { return "READ UNCOMMITTED"; }
+        if(level == READ_COMMITTED) { return "READ COMMITTED"; }
+        if(level == REPEATABLE_READ) { return "REPEATABLE READ"; }
+        if(level == SERIALIZABLE) { return "SERIALIZABLE"; }
+        if(level == DEFAULT) { return ""; }
+        throw new illegal_argument_exception("db_isolation: no isolation level " + level);
+    }
+}
+
+/**
+ * WHERE AND HOW TO CONNECT. Made by hand, or from a URL:
+ *
+ *      db_settings.parse("postgres://app:s3cret@db.internal:5432/shop?sslmode=require&application_name=web")
+ *      db_settings.parse("mysql://root@localhost/test?tls=skip-verify")
+ *      db_settings.parse("sqlite:///var/data/app.db")        // sqlite::memory: and sqlite:relative.db too
+ *
+ *      settings := new db_settings().for_driver("postgres").at("localhost", 5432).as_user("app", "s3cret").on_database("shop");
+ *
+ * A URL is `driver://user:password@host:port/database?key=value&...`; user, password and database may be written
+ * percent-encoded (`p%40ss` is `p@ss`), an IPv6 host in brackets. The port defaults to the driver's (5432, 3306).
+ * Keys of the query: `sslmode` (PostgreSQL's words) or `tls` (MySQL's) - disable, prefer (the default), require, verify
+ * (verify-ca and verify-full are verify); `connect_timeout` (seconds), `application_name`, `statement_timeout`
+ * (milliseconds); every other key is kept in `options` for the driver (PostgreSQL sends them as run-time parameters).
+ *
+ * TLS: "disable" never; "prefer" asks and falls back to plain text when the server declines (a server that
+ * answers and then fails the handshake is an error, not a fallback); "require" and "verify" ask and fail when the
+ * server declines. In BOTH of those the certificate and the host name are checked: std.net's tls_socket cannot skip
+ * the check for one connection (libpq's `require` does not check; this one does). For a server with a certificate
+ * of your own making, call tls_socket.trust_everyone(true) first - it is process-wide, for test servers only. Note
+ * that "prefer" is what a URL without a mode gets, and that it can be downgraded to plain text by whoever sits
+ * between the client and the server: use "require" or "verify" wherever the network is not your own.
+ */
+class db_settings {
+    static const TLS_DISABLE : _int64 = 0;
+    static const TLS_PREFER : _int64 = 1;
+    static const TLS_REQUIRE : _int64 = 2;
+    static const TLS_VERIFY : _int64 = 3;
+
+    driver : string = "";
+    host : string = "localhost";
+    port : _int64 = 0;
+    user : string = "";
+    password : string = "";
+    database : string = "";
+    tls : _int64 = 1;
+    connect_timeout_ms : _int64 = 10000;
+    query_timeout_ms : _int64 = 0;
+    application_name : string = "sharp";
+    options := new hash_map<string, string>();
+
+    def for_driver(name: string) : self { driver = name; return self; }
+    def at(host: string, port: _int64) : self { self->host = host; self->port = port; return self; }
+    def as_user(user: string, password: string) : self { self->user = user; self->password = password; return self; }
+    def on_database(database: string) : self { self->database = database; return self; }
+    def with_tls(mode: _int64) : self { tls = mode; return self; }
+    def with_connect_timeout(milliseconds: _int64) : self { connect_timeout_ms = milliseconds; return self; }
+    def with_query_timeout(milliseconds: _int64) : self { query_timeout_ms = milliseconds; return self; }
+    def with_application_name(name: string) : self { application_name = name; return self; }
+    def with_option(name: string, value: string) : self { options.put(name, value); return self; }
+
+    /** the port to connect to: the one given, or the driver's own */
+    def port_or(default_port: _int64) : _int64 {
+        if(port > 0) { return port; }
+        return default_port;
+    }
+
+    /** the text of an option, or `otherwise` */
+    def option_or(name: string, otherwise: string) : string {
+        found : string? = options.at(name);
+        if(found == null) { return otherwise; }
+        return found!!;
+    }
+
+    /**
+     * the settings of a URL. Throws illegal_argument_exception for one that is not (no `://`, a port that is not a
+     * number, an unknown sslmode).
+     */
+    static def parse(url: string) : db_settings {
+        made := new db_settings();
+        marker : _int64 = 0 - 1;
+        for(i : _int64 = 0; i + 2 < url.size(); i++) {
+            if(url.data!![i] == ':' && url.data!![i + 1] == '/' && url.data!![i + 2] == '/') { marker = i; break; }
+        }
+        scheme : string = "";
+        if(marker >= 0) { scheme = io_strings.to_lower(url.substring(0, marker)); }
+        else if(io_strings.starts_with(io_strings.to_lower(url), "sqlite:")) { scheme = "sqlite"; }
+        else { throw new illegal_argument_exception("a database address looks like driver://user:password@host:port/database, not `" + url + "`"); }
+        made.driver = scheme;
+
+        if(scheme == "sqlite") {
+            rest : string = url.substring(7, url.size());               // after "sqlite:"
+            if(io_strings.starts_with(rest, "//")) { rest = rest.substring(2, rest.size()); }
+            query_at : _int64 = io_strings.index_of(rest, '?');
+            if(query_at >= 0) { rest = rest.substring(0, query_at); }
+            made.database = url_codec.decode(rest);
+            return made;
+        }
+
+        rest : string = url.substring(marker + 3, url.size());
+        query : string = "";
+        query_at : _int64 = io_strings.index_of(rest, '?');
+        if(query_at >= 0) { query = rest.substring(query_at + 1, rest.size()); rest = rest.substring(0, query_at); }
+        path : string = "";
+        slash : _int64 = io_strings.index_of(rest, '/');
+        if(slash >= 0) { path = rest.substring(slash + 1, rest.size()); rest = rest.substring(0, slash); }
+        made.database = url_codec.decode(path);
+
+        // user:password@ - the LAST `@` ends it (a password may hold one, written %40 or not)
+        at : _int64 = io_strings.last_index_of(rest, '@');
+        if(at >= 0) {
+            login : string = rest.substring(0, at);
+            rest = rest.substring(at + 1, rest.size());
+            colon : _int64 = io_strings.index_of(login, ':');
+            if(colon >= 0) {
+                made.user = url_codec.decode(login.substring(0, colon));
+                made.password = url_codec.decode(login.substring(colon + 1, login.size()));
+            } else {
+                made.user = url_codec.decode(login);
+            }
+        }
+
+        // host and port; [::1] is an IPv6 host
+        port_text : string = "";
+        if(io_strings.starts_with(rest, "[")) {
+            close : _int64 = io_strings.index_of(rest, ']');
+            if(close < 0) { throw new illegal_argument_exception("the address has a `[` without a `]`: " + url); }
+            made.host = rest.substring(1, close);
+            after : string = rest.substring(close + 1, rest.size());
+            if(io_strings.starts_with(after, ":")) { port_text = after.substring(1, after.size()); }
+            else if(after.size() > 0) { throw new illegal_argument_exception("unexpected text after the host in " + url); }
+        } else {
+            colon : _int64 = io_strings.last_index_of(rest, ':');
+            if(colon >= 0) { made.host = rest.substring(0, colon); port_text = rest.substring(colon + 1, rest.size()); }
+            else { made.host = rest; }
+        }
+        if(made.host.size() == 0) { made.host = "localhost"; }
+        if(port_text.size() > 0) {
+            if(!io_strings.is_int(port_text)) { throw new illegal_argument_exception("the port `" + port_text + "` is not a number"); }
+            made.port = io_strings.parse_int(port_text);
+            if(made.port < 1 || made.port > 65535) { throw new illegal_argument_exception("a port is 1 to 65535, not " + made.port); }
+        }
+
+        if(query.size() > 0) {
+            keys := new list<string>();
+            values := new list<string>();
+            url_codec.parse_query(query, keys, values);
+            for(i : _int64 = 0; i < keys.size(); i++) {
+                key : string = keys.at(i);
+                value : string = values.at(i);
+                if(key == "sslmode" || key == "tls" || key == "ssl-mode") { made.tls = tls_of(value); }
+                else if(key == "connect_timeout") {
+                    if(!io_strings.is_int(value)) { throw new illegal_argument_exception("connect_timeout is a number of seconds, not `" + value + "`"); }
+                    made.connect_timeout_ms = io_strings.parse_int(value) * 1000;
+                }
+                else if(key == "application_name") { made.application_name = value; }
+                else if(key == "statement_timeout") {
+                    if(!io_strings.is_int(value)) { throw new illegal_argument_exception("statement_timeout is a number of milliseconds, not `" + value + "`"); }
+                    made.query_timeout_ms = io_strings.parse_int(value);
+                }
+                else { made.options.put(key, value); }
+            }
+        }
+        return made;
+    }
+
+    private static def tls_of(word: string) : _int64 {
+        shown : string = io_strings.to_lower(word);
+        if(shown == "disable" || shown == "disabled" || shown == "false" || shown == "off") { return TLS_DISABLE; }
+        if(shown == "allow" || shown == "prefer" || shown == "preferred" || shown == "true") { return TLS_PREFER; }
+        if(shown == "require" || shown == "required" || shown == "skip-verify") { return TLS_REQUIRE; }
+        if(shown == "verify" || shown == "verify-ca" || shown == "verify-full" || shown == "verify_ca" || shown == "verify_identity") { return TLS_VERIFY; }
+        throw new illegal_argument_exception("unknown TLS mode `" + word + "` (disable, prefer, require, verify)");
+    }
+}
+
+/**
+ * THE DRIVERS BY NAME, and the way in: `databases.open(url)` (what Go's sql.Open is)
+ *
+ *      pool := databases.open("postgres://app@localhost/shop");                         // a db_pool with its defaults
+ *      pool := databases.open("sqlite:///tmp/a.db", new db_pool_settings().max_open(4)); // with settings
+ *      databases.register(new my_driver());
+ *
+ * open() makes the pool and checks nothing: the first connection is made by the first statement (use pool.ping() to
+ * see at once whether the server is there).
+ */
+class databases {
+    private static drivers := new hash_map<string, db_driver>();
+    private static started : bool = false;
+    private static guard : object = new _object_();
+
+    /** make a driver known by its name (and replace one of the same name) */
+    static def register(driver: db_driver) {
+        start();
+        lock(guard) { drivers.put(io_strings.to_lower(driver.name()), driver); }
+    }
+
+    /** the driver of that name (postgres, postgresql, mysql, mariadb, sqlite and what was registered); throws db_error when unknown */
+    static def driver(name: string) : db_driver {
+        start();
+        shown : string = io_strings.to_lower(name);
+        if(shown == "postgresql") { shown = "postgres"; }
+        if(shown == "mariadb") { shown = "mysql"; }
+        found : db_driver? = null;
+        lock(guard) { found = drivers.at(shown); }
+        if(found == null) { throw new db_error("no database driver `" + name + "` (postgres, mysql, sqlite, or one registered with databases.register)"); }
+        return found!!;
+    }
+
+    private static def start() {
+        if(started) { return; }
+        lock(guard) {
+            if(started) { return; }
+            started = true;
+            drivers.put("sqlite", new sqlite_driver());
+            drivers.put("postgres", new pg_driver());
+            drivers.put("mysql", new mysql_driver());
+        }
+    }
+
+    static def open(url: string) : db_pool {
+        return open(db_settings.parse(url), new db_pool_settings());
+    }
+
+    static def open(url: string, pool: db_pool_settings) : db_pool {
+        return open(db_settings.parse(url), pool);
+    }
+
+    static def open(settings: db_settings) : db_pool {
+        return open(settings, new db_pool_settings());
+    }
+
+    static def open(settings: db_settings, pool: db_pool_settings) : db_pool {
+        return new db_pool(driver(settings.driver), settings, pool);
+    }
+
+    /** one connection, outside any pool (the caller closes it) */
+    static def connect(url: string) : db_connection {
+        settings := db_settings.parse(url);
+        return driver(settings.driver).open(settings);
+    }
+}

@@ -1,0 +1,292 @@
+mod std.log;
+
+import ( std.io, std.system )
+
+/** one layer of what a logger carries: the attributes of with() under a group's name ("" for the top level) */
+class log_scope {
+    name : string;
+    attrs : list<attr>;
+
+    log_scope(name: string, attrs: list<attr>) {
+        self->name = name;
+        self->attrs = attrs;
+    }
+}
+
+/**
+ * A STRUCTURED LOGGER: a message and typed attributes, written by a handler as a logfmt line, a json object, or
+ * coloured text for the console. std.log is Go's log/slog for Sharp; std.system's `logger` (a message and a pattern)
+ * is left as it was, and `system_logger_bridge` sends its lines here.
+ *
+ *      l := new slog(new text_handler(new console_writer()));
+ *      l.info("request done", new attr[] { attr.text("path", "/users/7"), attr.integer("status", 200), attr.millis("took", 12) });
+ *      //  time=2026-12-10T09:30:00.123Z level=INFO msg="request done" path=/users/7 status=200 took=12ms
+ *
+ *      each := l.with(new attr[] { attr.text("service", "billing") });       // a logger that adds attributes to every line
+ *      each.group("db").error("query failed", caught);                      // ... or nests them: db.error=... db.error_stack=...
+ *
+ * THE LEVELS are numbers (log_level: trace -8, debug -4, info 0, warn 4, error 8 - and any number between). debug(),
+ * info(), warn(), error() and trace() write at those; log(level, ...) at any. Whether a line is written is the handler's
+ * decision (its `set_level`, a level_filter), and it is asked FIRST: a line below the level costs one call - no record, no
+ * time, no list. What the call site builds is the caller's: `l.debug("big " + dump())` works out dump() even when
+ * debug is off. Ask `l.enabled(log_level.debug)` first, or give the value as `attr.lazy(...)`, which is only called for
+ * a line that is written.
+ *
+ *      l.debug("state", new attr[] { attr.lazy("state", { -> attr.text("state", expensive_dump()) }) });     // not called when debug is off
+ *
+ * WITH AND GROUP. with(attrs) returns a NEW logger that adds `attrs` to every line it writes; group("db") returns a new
+ * logger whose attributes - those of with() after it and those given in each call - are nested under "db". The
+ * logger you called them on is not changed, loggers are cheap, and they share the handler. A group that ends up with
+ * no attributes is not written.
+ *
+ * WHEN THE CALL IS MADE. The record is made on the calling thread (the time, lazy attributes, the context of
+ * log_context) and handed to the handler, which is where a queue (async_handler) or a file is.
+ * `with_source(true)` adds `source=path/to/file.sharp:LINE` of the call, which asks the VM for a stack trace on every line
+ * written and so costs a good deal more (about as much as throwing an exception) - for debugging, not for the hot path.
+ * `with_context(false)` leaves out the request id and attributes of log_context.
+ *
+ * EXCEPTIONS. error("message", problem) adds the attribute `error=<its message>` and, to the handlers that write stack traces
+ * (the default), `error_stack=<its stack trace>`.
+ *
+ * THREADS. A logger holds no state that changes while logging; many threads may log at once. Lines stay whole: the
+ * handlers lock their writer while one line is written. Configure a logger (`set_clock`, `with_source`) before sharing it.
+ */
+class slog {
+    private target : log_handler;
+    private scopes : list<log_scope>;
+    private clock_source : ()(_int64)? = null;
+    private show_source : bool = false;
+    private use_context : bool = true;
+
+    /** a logger that gives its records to `handler` */
+    slog(handler: log_handler) {
+        target = handler;
+        scopes = new list<log_scope>();
+        scopes.add(new log_scope("", new list<attr>()));
+    }
+
+    // ================================================================ settings
+
+    /** take the time of records from `now` (milliseconds since 1970) instead of the clock - the same output on every run in a test */
+    def set_clock(now: ()(_int64)) : self {
+        clock_source = now;
+        return self;
+    }
+
+    /** add the file and line of the call to every record (see the cost above) */
+    def with_source(on: bool) : self {
+        show_source = on;
+        return self;
+    }
+
+    /** add the request id and attributes of log_context (true, the default) or leave them out */
+    def with_context(on: bool) : self {
+        use_context = on;
+        return self;
+    }
+
+    /** the handler this logger writes to */
+    def handler() : log_handler {
+        return target;
+    }
+
+    /** true when a record of `level` would be written: ask before working out something costly for the message */
+    def enabled(level: _int64) : bool {
+        return target.enabled(level);
+    }
+
+    // ================================================================ with and group
+
+    private def derived(layers: list<log_scope>) : slog {
+        made := new slog(target);
+        made.scopes = layers;
+        made.clock_source = clock_source;
+        made.show_source = show_source;
+        made.use_context = use_context;
+        return made;
+    }
+
+    /** a logger that adds `items` to every record */
+    def with(items: attr[]) : slog {
+        more := new list<attr>();
+        for(i : _int64 = 0; i < sizeof(items); i++) { more.add(items[i]); }
+        return with(more);
+    }
+
+    def with(one: attr) : slog {
+        more := new list<attr>();
+        more.add(one);
+        return with(more);
+    }
+
+    def with(items: list<attr>) : slog {
+        layers := new list<log_scope>();
+        last : _int64 = scopes.size() - 1;
+        for(i : _int64 = 0; i < last; i++) { layers.add(scopes.at(i)); }
+        merged := new list<attr>();
+        for(i : _int64 = 0; i < scopes.at(last).attrs.size(); i++) { merged.add(scopes.at(last).attrs.at(i)); }
+        for(i : _int64 = 0; i < items.size(); i++) { merged.add(items.at(i)); }
+        layers.add(new log_scope(scopes.at(last).name, merged));
+        return derived(layers);
+    }
+
+    /** a logger whose attributes from here on (with() after this, and those of each call) are nested under `name` */
+    def group(name: string) : slog {
+        layers := new list<log_scope>();
+        for(i : _int64 = 0; i < scopes.size(); i++) { layers.add(scopes.at(i)); }
+        layers.add(new log_scope(name, new list<attr>()));
+        return derived(layers);
+    }
+
+    // ================================================================ writing
+
+    def trace(message: string) { log(log_level.trace, message); }
+    def debug(message: string) { log(log_level.debug, message); }
+    def info(message: string) { log(log_level.info, message); }
+    def warn(message: string) { log(log_level.warn, message); }
+    def error(message: string) { log(log_level.error, message); }
+
+    def trace(message: string, items: attr[]) { log(log_level.trace, message, items); }
+    def debug(message: string, items: attr[]) { log(log_level.debug, message, items); }
+    def info(message: string, items: attr[]) { log(log_level.info, message, items); }
+    def warn(message: string, items: attr[]) { log(log_level.warn, message, items); }
+    def error(message: string, items: attr[]) { log(log_level.error, message, items); }
+
+    def trace(message: string, one: attr) { log(log_level.trace, message, one); }
+    def debug(message: string, one: attr) { log(log_level.debug, message, one); }
+    def info(message: string, one: attr) { log(log_level.info, message, one); }
+    def warn(message: string, one: attr) { log(log_level.warn, message, one); }
+    def error(message: string, one: attr) { log(log_level.error, message, one); }
+
+    /** an error with its exception: the attribute `error` (and `error_stack`) */
+    def error(message: string, problem: throwable) { log(log_level.error, message, attr.problem("error", problem)); }
+
+    def error(message: string, problem: throwable, items: attr[]) {
+        if(!target.enabled(log_level.error)) { return; }
+        more := new list<attr>();
+        more.add(attr.problem("error", problem));
+        for(i : _int64 = 0; i < sizeof(items); i++) { more.add(items[i]); }
+        emit(log_level.error, message, more);
+    }
+
+    /** an exception at any level */
+    def log_problem(level: _int64, message: string, problem: throwable) {
+        log(level, message, attr.problem("error", problem));
+    }
+
+    /** write `message` at `level` (any number; see log_level) */
+    def log(level: _int64, message: string) {
+        if(!target.enabled(level)) { return; }
+        emit(level, message, new list<attr>());
+    }
+
+    def log(level: _int64, message: string, items: attr[]) {
+        if(!target.enabled(level)) { return; }
+        more := new list<attr>();
+        for(i : _int64 = 0; i < sizeof(items); i++) { more.add(items[i]); }
+        emit(level, message, more);
+    }
+
+    def log(level: _int64, message: string, one: attr) {
+        if(!target.enabled(level)) { return; }
+        more := new list<attr>();
+        more.add(one);
+        emit(level, message, more);
+    }
+
+    def log(level: _int64, message: string, items: list<attr>) {
+        if(!target.enabled(level)) { return; }
+        emit(level, message, items);
+    }
+
+    /** (the level is enabled) make the record and hand it on */
+    private def emit(level: _int64, message: string, items: list<attr>) {
+        moment : _int64 = 0;
+        if(clock_source != null) {
+            read := clock_source!!;
+            moment = read();
+        } else {
+            moment = nano_time().value / 1000000;
+        }
+        record := new log_record(moment, level, message, assemble(items));
+        if(show_source) { record.source = source_of_call(); }
+        target.handle(record);
+    }
+
+    /** the attributes of a record: the context, then those of with() and group() with the attributes of the call in the innermost group; lazy ones worked out */
+    private def assemble(items: list<attr>) : list<attr> {
+        current : list<attr> = items;
+        last : _int64 = scopes.size() - 1;
+        for(i : _int64 = last; i >= 1; i--) {
+            layer : log_scope = scopes.at(i);
+            merged := new list<attr>();
+            for(k : _int64 = 0; k < layer.attrs.size(); k++) { merged.add(layer.attrs.at(k)); }
+            for(k : _int64 = 0; k < current.size(); k++) { merged.add(current.at(k)); }
+            current = new list<attr>();
+            if(merged.size() > 0) { current.add(attr.group(layer.name, merged)); }
+        }
+        top : list<attr> = scopes.at(0).attrs;
+        context : list<attr>? = null;
+        if(use_context) { context = log_context.attrs(); }
+        result : list<attr> = current;
+        if(top.size() > 0 || context != null) {
+            result = new list<attr>();
+            if(context != null) { for(k : _int64 = 0; k < context!!.size(); k++) { result.add(context!!.at(k)); } }
+            for(k : _int64 = 0; k < top.size(); k++) { result.add(top.at(k)); }
+            for(k : _int64 = 0; k < current.size(); k++) { result.add(current.at(k)); }
+        }
+        if(has_lazy(result)) { return attr.resolve_all(result); }
+        return result;
+    }
+
+    private static def has_lazy(items: list<attr>) : bool {
+        for(i : _int64 = 0; i < items.size(); i++) {
+            one : attr = items.at(i);
+            if(one.kind == attr.kind_lazy) { return true; }
+            if(one.kind == attr.kind_group && has_lazy(one.children!!)) { return true; }
+        }
+        return false;
+    }
+
+    /** where the program called the logger: "path:line" of the innermost frame that is not in std.log; "" when the VM does not say */
+    static def source_of_call() : string {
+        probe := new exception("where");
+        trace : string? = probe.stack_trace;
+        if(trace == null) { return ""; }
+        lines : list<string> = io_strings.split_lines(trace!!);
+        for(i : _int64 = lines.size() - 1; i >= 0; i--) {
+            line : string = lines.at(i);
+            if(!io_strings.contains(line, "Source \"")) { continue; }
+            if(io_strings.contains(line, "std\\log\\") || io_strings.contains(line, "std/log/")) { continue; }
+            data : _int8[] = line.data!!;
+            n : _int64 = sizeof(data);
+            open : _int64 = -1;
+            close : _int64 = -1;
+            for(k : _int64 = 0; k < n; k++) {
+                if(data[k] == '"') {
+                    if(open < 0) { open = k; } else { close = k; break; }
+                }
+            }
+            if(open < 0 || close < 0) { continue; }
+            path : string = line.substring(open + 1, close);
+            digits : _int64 = close;
+            while(digits < n && (data[digits] < '0' || data[digits] > '9')) { digits++; }
+            end : _int64 = digits;
+            while(end < n && data[end] >= '0' && data[end] <= '9') { end++; }
+            return path + ":" + line.substring(digits, end);
+        }
+        return "";
+    }
+
+    // ================================================================ the end
+
+    /** hand on everything the handler holds back (a queue, a buffer) */
+    def flush() {
+        target.flush();
+    }
+
+    /** flush and close the handler (and so its file) - for the logger you made, at the end */
+    def close() {
+        target.close();
+    }
+}

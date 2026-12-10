@@ -1,0 +1,535 @@
+mod std.data;
+
+import ( std.io, std.system )
+
+/**
+ * Settings in the .env format: one "KEY=value" per line, the files that hold the configuration of a program
+ * next to its code (the format of dotenv and the tools that read it).
+ *
+ *     # the database
+ *     DB_HOST=localhost
+ *     DB_PORT=5432
+ *     export DB_URL="postgres://${DB_HOST}:${DB_PORT}/app"     # inline comment
+ *     GREETING='no $expansion here'
+ *     MOTD="two\nlines"
+ *     KEY_FILE="-----BEGIN KEY-----
+ *     ...
+ *     -----END KEY-----"
+ *
+ *     config := env_file.load(new file(".env"));
+ *     host := config.value_or("DB_HOST", "127.0.0.1");
+ *     port := config.number_or("DB_PORT", 5432);
+ *     config.apply();                          // into the environment, what is set there already stays
+ *
+ * The format as it is read:
+ *   - "KEY=value" is an entry; a line may start with "export " (so the file can also be run by a shell);
+ *     white space around the key, around '=' and around the value is removed
+ *   - a key is letters, digits, '_', '.' and '-'
+ *   - lines starting with '#' are comments, so is the end of a line after white space and '#'
+ *     (in "A=b#c" the '#' belongs to the value); empty lines are skipped; a value may be empty
+ *   - an unquoted value runs to the end of the line; a backslash in it is an ordinary character
+ *   - a value in double quotes may run over several lines, and has the escapes \n \r \t \\ \" \$ (any
+ *     other backslash stays as it is: "C:\dir" is C:\dir)
+ *   - a value in single quotes or in backticks is taken exactly as written, over several lines if need be
+ *   - $NAME, ${NAME} and ${NAME:-default} in an unquoted or double-quoted value are replaced by what the
+ *     name was given earlier in the same file, or else by the program's environment; what neither has is
+ *     the default, or nothing. A '$' that begins none of these stays a '$'. \$ is a '$' in double quotes
+ *   - after a closing quote only white space and a comment may follow
+ *   - a key that appears twice keeps the last value, in the place of the first
+ *   - a byte order mark at the start of the text and line ends of Windows are no matter
+ *   - anything else throws parse_exception with the line number: a line without '=', a key that is
+ *     missing or has characters it cannot, a quote that is never closed, text after a closing quote,
+ *     "${" that is never closed or has no name in it
+ *
+ * Values are strings; number_or() and bool_or() interpret them. Comments are not kept: to_string() and
+ * save() write the entries only, in the order they first appeared, quoted where they have to be.
+ *
+ * Not thread safe.
+ */
+class env_file {
+    private entry_keys := new list<string>();
+    private entry_values := new list<string>();
+
+    /** settings without any entry */
+    env_file() {
+    }
+
+    /**
+     * The settings in the .env text `text`.
+     * Throws parse_exception for a malformed line.
+     */
+    static def parse(text: string) : env_file {
+        result := new env_file();
+        result.read_text(text);
+        return result;
+    }
+
+    /**
+     * The settings in the file `source`.
+     * Throws io_exception when the file does not exist or is a directory,
+     * parse_exception for a malformed line.
+     */
+    static def load(source: file) : env_file {
+        return parse(source.read_text());
+    }
+
+    /**
+     * Add the entries of the .env text `text` to these settings (entries that exist already are replaced;
+     * a $NAME in the text sees the entries that are here already).
+     * Throws parse_exception for a malformed line; the entries before it have been added then.
+     */
+    def read_text(text: string) {
+        reader := new env_reader(text, self);
+        reader.run();
+    }
+
+    /** the position of `key`, or -1 */
+    private def index_of(key: string) : _int64 {
+        total : _int64 = entry_keys.size();
+        for(i : _int64 = 0; i < total; i++) {
+            if(io_strings.equals(entry_keys.at(i), key)) {
+                return i;
+            }
+        }
+        return 0 - 1;
+    }
+
+    /** a key as the reader found it: it has been checked */
+    def keep(key: string, value: string) {
+        at := index_of(key);
+        if(at < 0) {
+            entry_keys.add(key);
+            entry_values.add(value);
+        } else {
+            entry_values.put(at, value);
+        }
+    }
+
+    /** true when `key` is set here */
+    def has(key: string) : bool {
+        return index_of(key) >= 0;
+    }
+
+    /** the value of `key`, or null when it is not set here */
+    def find(key: string) : string? {
+        at := index_of(key);
+        if(at < 0) {
+            return null;
+        }
+        return entry_values.at(at);
+    }
+
+    /** the value of `key`, or `fallback` when it is not set here */
+    def value_or(key: string, fallback: string) : string {
+        found := find(key);
+        if(io_strings.is_null(found)) {
+            return fallback;
+        }
+        return found!!;
+    }
+
+    /**
+     * The value of `key` as a number, or `fallback` when it is not set here.
+     * Throws number_format_exception when it is set but is not a number ("12", "-0.5", "1e3" are; "", "abc",
+     * "12px" are not).
+     */
+    def number_or(key: string, fallback: decimal) : decimal {
+        found := find(key);
+        if(io_strings.is_null(found)) {
+            return fallback;
+        }
+        return io_strings.parse_number(found!!);
+    }
+
+    /**
+     * The value of `key` as a boolean, or `fallback` when it is not set here. true / yes / on / 1 mean true
+     * and false / no / off / 0 mean false, in any case.
+     * Throws parse_exception when it is set but is none of these.
+     */
+    def bool_or(key: string, fallback: bool) : bool {
+        found := find(key);
+        if(io_strings.is_null(found)) {
+            return fallback;
+        }
+        raw : string = found!!;
+        word := io_strings.to_lower(raw);
+        if(word == "true" || word == "yes" || word == "on" || word == "1") {
+            return true;
+        }
+        if(word == "false" || word == "no" || word == "off" || word == "0") {
+            return false;
+        }
+        throw new parse_exception("env: " + key + " is not a boolean: " + raw);
+    }
+
+    /** the keys, in the order they first appeared */
+    def keys() : list<string> {
+        result := new list<string>();
+        total : _int64 = entry_keys.size();
+        for(i : _int64 = 0; i < total; i++) {
+            result.add(entry_keys.at(i));
+        }
+        return result;
+    }
+
+    /** the number of entries */
+    def size() : _int64 {
+        return entry_keys.size();
+    }
+
+    /**
+     * Set `key` to `value`. Returns these settings so calls can be chained.
+     * Throws illegal_argument_exception when the key is empty or has a character a key cannot have.
+     */
+    def put(key: string, value: string) : env_file {
+        if(!env_reader.is_key(key)) {
+            throw new illegal_argument_exception("env: not a key: \"" + key + "\"");
+        }
+        keep(key, value);
+        return self;
+    }
+
+    /** take `key` out; false when it was not set here */
+    def remove(key: string) : bool {
+        at := index_of(key);
+        if(at < 0) {
+            return false;
+        }
+        entry_keys.remove_at(at);
+        entry_values.remove_at(at);
+        return true;
+    }
+
+    /**
+     * Put the entries into the program's environment (std.system environment), for this program and the
+     * programs it starts. A variable that is set there already KEEPS its value - what the program was started
+     * with wins over the file, as in every tool that reads .env files. Returns how many were set.
+     */
+    def apply() : _int64 {
+        changed : _int64 = 0;
+        total : _int64 = entry_keys.size();
+        for(i : _int64 = 0; i < total; i++) {
+            if(!environment.has(entry_keys.at(i))) {
+                environment.put(entry_keys.at(i), entry_values.at(i));
+                changed++;
+            }
+        }
+        return changed;
+    }
+
+    /** like apply(), but the file wins: every entry is set, a variable that is set already is replaced. Returns how many were set. */
+    def apply_replacing() : _int64 {
+        total : _int64 = entry_keys.size();
+        for(i : _int64 = 0; i < total; i++) {
+            environment.put(entry_keys.at(i), entry_values.at(i));
+        }
+        return total;
+    }
+
+    /** true when the value can be written without quotes and read back unchanged */
+    private static def is_plain(value: string) : bool {
+        n : _int64 = sizeof(value.data);
+        for(i : _int64 = 0; i < n; i++) {
+            ch : _int64 = value.data[i];
+            ok : bool = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
+                || ch == '_' || ch == '.' || ch == '/' || ch == ':' || ch == '@' || ch == '%' || ch == '+' || ch == ',' || ch == '-';
+            if(!ok) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** the entries as .env text, one "KEY=value" per line; a value that needs it is in double quotes with its escapes */
+    override def to_string() : string? {
+        buf := new char_buffer(256);
+        total : _int64 = entry_keys.size();
+        for(i : _int64 = 0; i < total; i++) {
+            buf.append(entry_keys.at(i));
+            buf.append_char('=');
+            value := entry_values.at(i);
+            if(is_plain(value)) {
+                buf.append(value);
+            } else {
+                buf.append_char('"');
+                n : _int64 = sizeof(value.data);
+                for(k : _int64 = 0; k < n; k++) {
+                    ch : _int64 = value.data[k];
+                    if(ch == '"') { buf.append_char(92); buf.append_char('"'); }
+                    else if(ch == 92) { buf.append_char(92); buf.append_char(92); }
+                    else if(ch == '$') { buf.append_char(92); buf.append_char('$'); }
+                    else if(ch == '\n') { buf.append_char(92); buf.append_char('n'); }
+                    else if(ch == '\r') { buf.append_char(92); buf.append_char('r'); }
+                    else if(ch == '\t') { buf.append_char(92); buf.append_char('t'); }
+                    else { buf.append_char(ch); }
+                }
+                buf.append_char('"');
+            }
+            buf.append_char('\n');
+        }
+        return buf.to_string();
+    }
+
+    /**
+     * Replace the content of the file `target` with to_string().
+     * Throws io_exception when the file cannot be written.
+     */
+    def save(target: file) {
+        target.write_text(to_string()!!);
+    }
+}
+
+/** the reader of one .env text: where it is, what line, and the settings it adds to */
+class env_reader {
+    private text : string;
+    private n : _int64 = 0;
+    private i : _int64 = 0;
+    private line : _int64 = 1;
+    private target : env_file;
+
+    env_reader(text: string, into: env_file) {
+        self->text = text;
+        self->target = into;
+        n = sizeof(text.data);
+    }
+
+    /** true when `key` is a name a .env file can have: letters, digits, '_', '.' and '-', at least one */
+    static def is_key(key: string) : bool {
+        count : _int64 = sizeof(key.data);
+        if(count == 0) {
+            return false;
+        }
+        for(k : _int64 = 0; k < count; k++) {
+            ch : _int64 = key.data[k];
+            ok : bool = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '.' || ch == '-';
+            if(!ok) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private def fail(what: string, at: _int64) {
+        throw new parse_exception("env: line " + io_strings.int_to_string(at) + ": " + what);
+    }
+
+    def run() {
+        // a byte order mark
+        if(n >= 3 && (text.data[0] & 255) == 239 && (text.data[1] & 255) == 187 && (text.data[2] & 255) == 191) {
+            i = 3;
+        }
+        while(i < n) {
+            ch : _int64 = text.data[i];
+            if(ch == '\n') { line++; i++; }
+            else if(ch == ' ' || ch == '\t' || ch == '\r') { i++; }
+            else if(ch == '#') { skip_line(); }
+            else { entry(); }
+        }
+    }
+
+    /** to the end of the line (the line end itself is left for run) */
+    private def skip_line() {
+        while(i < n && text.data[i] != '\n') {
+            i++;
+        }
+    }
+
+    /** past spaces and tabs; true when there were some */
+    private def skip_blanks() : bool {
+        before : _int64 = i;
+        while(i < n && (text.data[i] == ' ' || text.data[i] == '\t')) {
+            i++;
+        }
+        return i > before;
+    }
+
+    /** one entry: [export ]KEY=value */
+    private def entry() {
+        at : _int64 = line;
+        // "export " in front of the key; "export = x" is a key called export
+        if(i + 7 <= n && io_strings.equals(io_strings.slice(text, i, i + 6), "export") && (text.data[i + 6] == ' ' || text.data[i + 6] == '\t')) {
+            saved : _int64 = i;
+            i += 6;
+            skip_blanks();
+            if(i < n && text.data[i] == '=') {
+                i = saved;
+            }
+        }
+        key_start : _int64 = i;
+        while(i < n && text.data[i] != '=' && text.data[i] != '\n') {
+            i++;
+        }
+        if(i >= n || text.data[i] != '=') {
+            fail("expected KEY=value: " + io_strings.trim(io_strings.slice(text, key_start, i)), at);
+        }
+        key := io_strings.trim(io_strings.slice(text, key_start, i));
+        if(sizeof(key.data) == 0) {
+            fail("the key is missing", at);
+        }
+        if(!is_key(key)) {
+            fail("not a key (letters, digits, '_', '.' and '-'): " + key, at);
+        }
+        i++;
+        spaced : bool = skip_blanks();
+        target.keep(key, value(spaced));
+    }
+
+    /** the value that starts here, and the rest of its line */
+    private def value(spaced: bool) : string {
+        if(i >= n || text.data[i] == '\n' || text.data[i] == '\r') {
+            return "";
+        }
+        first : _int64 = text.data[i];
+        if(first == '"') { return quoted(true); }
+        if(first == 39 || first == 96) { return quoted(false); }
+        if(first == '#' && spaced) {
+            skip_line();
+            return "";
+        }
+        return plain();
+    }
+
+    /** a value in quotes: ", ' or `; escapes and $ only in " */
+    private def quoted(expanding: bool) : string {
+        opened : _int64 = line;
+        mark : _int64 = text.data[i];
+        i++;
+        buf := new char_buffer(32);
+        closed : bool = false;
+        while(i < n) {
+            ch : _int64 = text.data[i];
+            if(ch == mark) {
+                i++;
+                closed = true;
+                break;
+            }
+            if(ch == '\n') { line++; }
+            if(expanding && ch == 92 && i + 1 < n) {
+                following : _int64 = text.data[i + 1];
+                if(following == 'n') { buf.append_char(10); i += 2; }
+                else if(following == 'r') { buf.append_char(13); i += 2; }
+                else if(following == 't') { buf.append_char(9); i += 2; }
+                else if(following == '"' || following == 92 || following == '$') { buf.append_char(following); i += 2; }
+                else { buf.append_char(92); i++; }
+            } else if(expanding && ch == '$') {
+                expand(buf);
+            } else {
+                buf.append_char(ch);
+                i++;
+            }
+        }
+        if(!closed) {
+            fail("the quote opened here is never closed", opened);
+        }
+        skip_blanks();
+        if(i < n && text.data[i] == '#') {
+            skip_line();
+        } else if(i < n && text.data[i] != '\n' && text.data[i] != '\r') {
+            fail("text after the closing quote", line);
+        }
+        return buf.build();
+    }
+
+    /** a value without quotes: to the end of the line, or to a '#' that follows white space */
+    private def plain() : string {
+        buf := new char_buffer(32);
+        kept : _int64 = 0;
+        while(i < n) {
+            ch : _int64 = text.data[i];
+            if(ch == '\n') {
+                break;
+            }
+            if(ch == '#' && i > 0 && (text.data[i - 1] == ' ' || text.data[i - 1] == '\t')) {
+                skip_line();
+                break;
+            }
+            if(ch == '$') {
+                expand(buf);
+                kept = buf.length();
+            } else {
+                buf.append_char(ch);
+                i++;
+                if(ch != ' ' && ch != '\t' && ch != '\r') {
+                    kept = buf.length();
+                }
+            }
+        }
+        whole := buf.build();
+        if(kept == buf.length()) {
+            return whole;
+        }
+        return io_strings.slice(whole, 0, kept);
+    }
+
+    private static def starts_name(ch: _int64) : bool {
+        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_';
+    }
+
+    private static def in_name(ch: _int64) : bool {
+        return starts_name(ch) || (ch >= '0' && ch <= '9');
+    }
+
+    /** what `name` is: the file so far, else the environment; null when neither has it */
+    private def lookup(name: string) : string? {
+        found := target.find(name);
+        if(!io_strings.is_null(found)) {
+            return found;
+        }
+        return environment.value(name);
+    }
+
+    /** at a '$': $NAME, ${NAME} or ${NAME:-default} is replaced by its value; any other '$' is kept */
+    private def expand(buf: char_buffer) {
+        j : _int64 = i + 1;
+        if(j < n && text.data[j] == '{') {
+            close : _int64 = j + 1;
+            while(close < n && text.data[close] != '}' && text.data[close] != '\n') {
+                close++;
+            }
+            if(close >= n || text.data[close] != '}') {
+                fail("$${ is never closed", line);
+            }
+            inner := io_strings.slice(text, j + 1, close);
+            count : _int64 = sizeof(inner.data);
+            cut : _int64 = count;
+            fallback : string = "";
+            for(k : _int64 = 0; k + 1 < count; k++) {
+                if(inner.data[k] == ':' && inner.data[k + 1] == '-') {
+                    cut = k;
+                    fallback = io_strings.slice_from(inner, k + 2);
+                    break;
+                }
+            }
+            name := io_strings.slice(inner, 0, cut);
+            ok : bool = cut > 0 && starts_name(name.data[0]);
+            for(k : _int64 = 1; ok && k < cut; k++) {
+                if(!in_name(name.data[k])) { ok = false; }
+            }
+            if(!ok) {
+                fail("not a name of a variable in $${...}: " + inner, line);
+            }
+            found := lookup(name);
+            if(io_strings.is_null(found)) {
+                buf.append(fallback);
+            } else {
+                buf.append(found!!);
+            }
+            i = close + 1;
+            return;
+        }
+        if(j < n && starts_name(text.data[j])) {
+            stop : _int64 = j;
+            while(stop < n && in_name(text.data[stop])) {
+                stop++;
+            }
+            found := lookup(io_strings.slice(text, j, stop));
+            if(!io_strings.is_null(found)) {
+                buf.append(found!!);
+            }
+            i = stop;
+            return;
+        }
+        buf.append_char('$');
+        i++;
+    }
+}

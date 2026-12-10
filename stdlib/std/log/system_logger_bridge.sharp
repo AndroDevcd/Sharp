@@ -1,0 +1,73 @@
+mod std.log;
+
+import ( std.io, std.system )
+
+/**
+ * THE OLD LOGGER INTO THE NEW: sends the lines of a std.system `logger` to a std.log `slog`, so that a library that logs
+ * with `logger` ends up in the same json file as everything else.
+ *
+ *      old := new logger("billing");                      // std.system: levels trace .. error, "{time} {level} [{name}] {message}"
+ *      system_logger_bridge.attach(old, structured);      // `structured` is a slog
+ *      old.warn("disk almost full");                      // -> level=WARN msg="disk almost full" logger=billing
+ *
+ * WHAT HAPPENS. `attach` adds the bridge to the old logger as a writer and changes the old logger's FORMAT to
+ * "{level}<tab>{name}<tab>{message}" without a time stamp (the structured logger takes its own time), so whatever the
+ * old logger was set to write before is lost and its other targets (console, files) now get that format too - attach
+ * to a logger that has only the bridge, or accept that. The old level still decides what the old logger passes on;
+ * the level of the slog's handler decides again. Levels map trace -> log_level.trace, debug, info, warn, error
+ * to their namesakes; the name of the old logger becomes the attribute `logger`.
+ *
+ * A message with a line end in it arrives as one record (the old logger writes the message as one line).
+ */
+class system_logger_bridge : text_writer {
+    private target : slog;
+    private pending := new char_buffer(64);
+
+    private system_logger_bridge(target: slog) {
+        self->target = target;
+    }
+
+    /** make `old` write into `structured` (see above for what changes in `old`) */
+    static def attach(old: logger, structured: slog) {
+        old.set_timestamps(false);
+        old.set_format("{level}\t{name}\t{message}");
+        old.add_writer(new system_logger_bridge(structured));
+    }
+
+    /** the level of the old logger's name for it ("WARN" -> log_level.warn); info for a word that is not one */
+    static def level_of_word(word: string) : _int64 {
+        low : string = io_strings.to_lower(io_strings.trim(word));
+        if(low == "trace") { return log_level.trace; }
+        if(low == "debug") { return log_level.debug; }
+        if(low == "warn") { return log_level.warn; }
+        if(low == "error") { return log_level.error; }
+        return log_level.info;
+    }
+
+    override def write(text: string) { pending.append(text); }
+
+    override def write_char(ch: _int64) { pending.append_char(ch); }
+
+    override def write_line(text: string) {
+        pending.append(text);
+        line : string = pending.build();
+        pending.clear();
+        first : _int64 = io_strings.index_of(line, '\t');
+        if(first < 0) {
+            target.info(line);
+            return;
+        }
+        second : _int64 = io_strings.index_of(line, '\t', first + 1);
+        if(second < 0) {
+            target.log(level_of_word(line.substring(0, first)), line.substring(first + 1, sizeof(line.data)));
+            return;
+        }
+        level : _int64 = level_of_word(line.substring(0, first));
+        name : string = line.substring(first + 1, second);
+        target.log(level, line.substring(second + 1, sizeof(line.data)), attr.text("logger", name));
+    }
+
+    override def flush() { target.flush(); }
+
+    override def close() { target.flush(); }
+}

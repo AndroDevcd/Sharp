@@ -1,0 +1,547 @@
+mod suite.library.net.https_server;
+
+import ( std.testing, std.io, std.net, std.data, std.time, suite.library.net.https_fixtures )
+
+/**
+ * std.net: http_server over https, and the limits of the server (http and https alike): a request's head that drips in, a head or a body that is
+ * too large, a body that stalls, a connection that is silent, too many connections, many at once, and a graceful shutdown.
+ *
+ * The client is the library's own (http_client, tls_socket) on this machine's address; "raw" connections are written byte by byte as a hostile
+ * client would. The certificates do not need to be trusted: the client does not check them (tls_socket.trust_everyone) - the one test of a client
+ * that does check is in https_tls.sharp.
+ */
+
+class web_rig {
+    static seen : decimal = 0;
+    static ok : decimal = 0;
+    static problem : string = "";
+    static guard : object = new _object_();
+}
+
+def secure_context() : tls_context {
+    return tls_context.from_text(https_fixtures.server_rsa_pem(), https_fixtures.server_rsa_key());
+}
+
+/** a server with a few routes, started on any free port of this machine; `secure`: over https. Returns it; its port is port(). */
+def make_web(secure: bool) : http_server {
+    web := new http_server();
+    web.workers = 2;
+    web.GET("/hello") { it.text("hello"); };
+    web.GET("/slow") { thread.sleep(400); it.text("done slowly"); };
+    web.GET("/very_slow") { thread.sleep(2500); it.text("done very slowly"); };
+    web.POST("/echo") { it.text("got " + sizeof(it.body_bytes())); };
+    web.GET("/who") { it.text(it.header("Host") ?: "-"); };
+    web.GET("/query") { it.text(it.query_string()); };
+    web.socket("/ws") {
+        while(true) {
+            message := it.receive();
+            if(message == null) { break; }
+            it.send("echo: " + message!!.text());
+        }
+    };
+    if(secure) { web.tls(secure_context()); }
+    return web;
+}
+
+def root_of(web: http_server, secure: bool) : string {
+    scheme : string = "http://";
+    if(secure) { scheme = "https://"; }
+    return scheme + "127.0.0.1:" + web.port();
+}
+
+/** a raw connection to the server: its own bytes, written as the test likes */
+def open_raw(web: http_server, secure: bool) : connection {
+    if(secure) {
+        tls_socket.trust_everyone(true);
+        return tls_socket.over(tcp_socket.connect("127.0.0.1", web.port()).set_timeout(6000), "localhost").set_timeout(6000);
+    }
+    return tcp_socket.connect("127.0.0.1", web.port()).set_timeout(6000);
+}
+
+def send_text(line: connection, text: string) {
+    line.write(text.data!!, sizeof(text.data));
+}
+
+/** everything the server sends until it closes (or the connection times out), as a text */
+def read_everything(line: connection) : string {
+    whole := new byte_buffer();
+    try {
+        while(true) {
+            part := line.read(8192);
+            if(sizeof(part) == 0) { break; }
+            whole.put_bytes(part);
+        }
+    } catch(gone: socket_exception) { }
+    if(whole.size() == 0) { return ""; }
+    bytes : _int8[] = whole.to_array()!!;
+    return new string(bytes, 0, sizeof(bytes));
+}
+
+/** where `needle` first is in `text` from `from` on; -1 when it is not */
+def index_of_text(text: string, needle: string, from: _int64) : _int64 {
+    n : _int64 = sizeof(text.data);
+    m : _int64 = sizeof(needle.data);
+    for(i : _int64 = from; i + m <= n; i++) {
+        found : bool = true;
+        for(j : _int64 = 0; j < m; j++) {
+            if(text.data!![i + j] != needle.data!![j]) { found = false; break; }
+        }
+        if(found) { return i; }
+    }
+    return 0 - 1;
+}
+
+/** one answer of a connection that stays open: its head and the body its Content-Length says */
+def read_answer(line: connection) : string {
+    whole := new byte_buffer();
+    while(true) {
+        part := line.read(8192);
+        if(sizeof(part) == 0) { break; }
+        whole.put_bytes(part);
+        bytes : _int8[] = whole.to_array()!!;
+        text : string = new string(bytes, 0, sizeof(bytes));
+        end : _int64 = index_of_text(text, "\r\n\r\n", 0);
+        if(end < 0) { continue; }
+        length : _int64 = 0;
+        lower : string = text.to_lower();
+        at : _int64 = index_of_text(lower, "content-length:", 0);
+        if(at >= 0) {
+            stop : _int64 = index_of_text(lower, "\r\n", at);
+            length = io_strings.parse_int(io_strings.trim(text.substring(at + 15, stop))) as _int64;
+        }
+        if(sizeof(bytes) >= end + 4 + length) { return text; }
+    }
+    return "";
+}
+
+def request_text(path: string, extra: string) : string {
+    return "GET " + path + " HTTP/1.1\r\nHost: localhost\r\n" + extra + "\r\n";
+}
+
+def milliseconds() : decimal { return system_clock.instance.millis(); }
+
+def one_get(args: object[]) : int {
+    address : string = (args[0] as web_text).text;
+    count : _int64 = (args[1] as web_count).n;
+    for(i : _int64 = 0; i < count; i++) {
+        try {
+            answer := http.GET(address);
+            if(answer.status == 200 && answer.text() == "hello") { lock(web_rig.guard) { web_rig.ok++; } }
+        } catch(problem: throwable) {
+            web_rig.problem = problem.get_message();
+        }
+    }
+    return 0;
+}
+
+class web_text {
+    text : string;
+    web_text(text: string) { self->text = text; }
+}
+
+class web_count {
+    n : _int64;
+    web_count(n: _int64) { self->n = n; }
+}
+
+def slow_get(args: object[]) : int {
+    address : string = (args[0] as web_text).text;
+    try {
+        answer := new http_client().send(new http_request("GET", address));
+        web_rig.problem = "" + answer.status + " " + answer.text() + " " + (answer.header("Connection") ?: "-");
+    } catch(problem: throwable) {
+        web_rig.problem = "failed: " + problem.get_message();
+    }
+    return 0;
+}
+
+def stop_in_thread(args: object[]) : int {
+    web := args[0] as http_server;
+    web_rig.seen = web.shutdown((args[1] as web_count).n) ? 1 : 0;
+    return 0;
+}
+
+/** the same checks for http (secure = false) and https (true) */
+def check_slowloris(secure: bool) {
+    web := make_web(secure);
+    web.limits.header_wait = 700;
+    web.start(0, true);
+    line := open_raw(web, secure);
+    started : decimal = milliseconds();
+    send_text(line, "GET /hello HTTP/1.1\r\nHost: localhost\r\nX-Slow: ");
+    try {
+        for(i : _int64 = 0; i < 40; i++) {
+            send_text(line, "a");
+            thread.sleep(150);
+        }
+    } catch(dropped: socket_exception) { }
+    answer : string = read_everything(line);
+    took : decimal = milliseconds() - started;
+    line.close();
+    expect_true(took < 4000);
+    expect_true(answer == "" || answer.contains("408"));
+    // the server is not stuck: others are answered
+    expect(http.GET(root_of(web, secure) + "/hello").text()).should_be("hello");
+    web.stop();
+}
+
+def check_head_too_large(secure: bool) {
+    web := make_web(secure);
+    web.limits.most_header = 4096;
+    web.start(0, true);
+    line := open_raw(web, secure);
+    send_text(line, request_text("/hello", "X-Big: " + io_strings.repeat("a", 20000) + "\r\n"));
+    expect_true(read_everything(line).starts_with("HTTP/1.1 431"));
+    line.close();
+    // many small headers that add up
+    line = open_raw(web, secure);
+    extra := new char_buffer();
+    for(i : _int64 = 0; i < 200; i++) { extra.append("X-H" + i + ": " + io_strings.repeat("v", 40) + "\r\n"); }
+    send_text(line, request_text("/hello", extra.build()));
+    expect_true(read_everything(line).starts_with("HTTP/1.1 431"));
+    line.close();
+    expect(http.GET(root_of(web, secure) + "/hello").text()).should_be("hello");
+    web.stop();
+}
+
+def check_too_many_headers(secure: bool) {
+    web := make_web(secure);
+    web.limits.most_headers = 20;
+    web.start(0, true);
+    line := open_raw(web, secure);
+    extra := new char_buffer();
+    for(i : _int64 = 0; i < 60; i++) { extra.append("X-H" + i + ": v\r\n"); }
+    send_text(line, request_text("/hello", extra.build()));
+    expect_true(read_everything(line).starts_with("HTTP/1.1 400"));
+    line.close();
+    web.stop();
+}
+
+def check_body_too_large(secure: bool) {
+    web := make_web(secure);
+    web.most_body = 1000;
+    web.start(0, true);
+    line := open_raw(web, secure);
+    send_text(line, "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5000\r\nConnection: close\r\n\r\n" + io_strings.repeat("b", 100));
+    expect_true(read_everything(line).starts_with("HTTP/1.1 413"));
+    line.close();
+    // a body within the limit is read
+    answer := new http_client().send(new http_request("POST", root_of(web, secure) + "/echo").body(io_strings.repeat("c", 900)));
+    expect(answer.text()).should_be("got 900");
+    web.stop();
+}
+
+def check_body_stalls(secure: bool) {
+    web := make_web(secure);
+    web.limits.body_wait = 300;
+    web.start(0, true);
+    line := open_raw(web, secure);
+    started : decimal = milliseconds();
+    send_text(line, "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\n0123456789");
+    answer : string = read_everything(line);
+    took : decimal = milliseconds() - started;
+    line.close();
+    expect_true(answer.starts_with("HTTP/1.1 408"));
+    expect_true(took < 4000);
+    web.stop();
+}
+
+def check_idle_closed(secure: bool) {
+    web := make_web(secure);
+    web.idle_wait = 300;
+    web.start(0, true);
+    line := open_raw(web, secure);
+    send_text(line, request_text("/hello", "Connection: keep-alive\r\n"));
+    expect_true(read_answer(line).contains("hello"));
+    started : decimal = milliseconds();
+    rest : string = read_everything(line);                  // silence: the server closes
+    took : decimal = milliseconds() - started;
+    line.close();
+    expect(rest).should_be("");
+    expect_true(took < 4000);
+    web.stop();
+}
+
+def check_many_connections(secure: bool, threads: _int64, each: _int64) {
+    web := make_web(secure);
+    web.start(0, true);
+    tls_socket.trust_everyone(true);
+    web_rig.ok = 0;
+    web_rig.problem = "";
+    started := new list<thread>();
+    for(i : _int64 = 0; i < threads; i++) {
+        t := new thread("web client " + i, 1, one_get);
+        t.start(new object[] { new web_text(root_of(web, secure) + "/hello"), new web_count(each) });
+        started.add(t);
+    }
+    for(i : _int64 = 0; i < started.size(); i++) { started.at(i).join(); }
+    web.stop();
+    expect(web_rig.problem).should_be("");
+    expect(web_rig.ok).should_be(threads * each);
+}
+
+def check_graceful(secure: bool) {
+    web := make_web(secure);
+    web.start(0, true);
+    tls_socket.trust_everyone(true);
+    web_rig.problem = "";
+    web_rig.seen = 0;
+    address : string = root_of(web, secure);
+    taken : _int64 = web.port();
+    asker := new thread("slow asker", 1, slow_get);
+    asker.start(new object[] { new web_text(address + "/slow") });
+    thread.sleep(150);                                      // the request is being answered now
+    idle := open_raw(web, secure);                          // and a connection that waits for a request
+    send_text(idle, request_text("/hello", "Connection: keep-alive\r\n"));
+    expect_true(read_answer(idle).contains("hello"));
+    stopper := new thread("shutdown", 1, stop_in_thread);
+    stopper.start(new object[] { web, new web_count(5000) });
+    asker.join();
+    stopper.join();
+    expect(web_rig.seen).should_be(1);                      // every connection ended by itself
+    expect(web_rig.problem).should_be("200 done slowly close");
+    expect(read_everything(idle)).should_be("");            // the idle one was closed
+    idle.close();
+    expect_false(web.is_running());
+    expect_throws<socket_exception>() { tcp_socket.connect("127.0.0.1", taken); };
+}
+
+def check_graceful_deadline(secure: bool) {
+    web := make_web(secure);
+    web.start(0, true);
+    tls_socket.trust_everyone(true);
+    asker := new thread("very slow asker", 1, slow_get);
+    asker.start(new object[] { new web_text(root_of(web, secure) + "/very_slow") });
+    thread.sleep(150);
+    started : decimal = milliseconds();
+    finished : bool = web.shutdown(300);
+    expect_false(finished);                                 // it was not done in time: stop() ended it
+    expect_true(milliseconds() - started < 2300);
+    asker.join();
+}
+
+tests "suite.library.net.https_server" {
+    before_each {
+        if(!tls_socket.client_available()) { skip_test("this system has no TLS client library (OpenSSL), which these tests speak with"); }
+        tls_socket.trust_everyone(true);
+    }
+    after_each { tls_socket.trust_everyone(false); }
+
+    tests "https" {
+        test "a request and its answer" {
+            web := make_web(true);
+            web.start(0, true);
+            answer := new http_client().send(new http_request("GET", root_of(web, true) + "/hello"));
+            expect(answer.status).should_be(200);
+            expect(answer.text()).should_be("hello");
+            expect_true(web.is_secure());
+            web.stop();
+        }
+        test "the same client again and again over one connection" {
+            web := make_web(true);
+            web.start(0, true);
+            client := new http_client();
+            for(i : _int64 = 0; i < 30; i++) {
+                expect(client.send(new http_request("GET", root_of(web, true) + "/hello")).text()).named("request " + i).should_be("hello");
+            }
+            client.close();
+            web.stop();
+        }
+        test "a body goes up and the query comes through" {
+            web := make_web(true);
+            web.start(0, true);
+            client := new http_client();
+            big := io_strings.repeat("0123456789", 20000);
+            expect(client.send(new http_request("POST", root_of(web, true) + "/echo").body(big)).text()).should_be("got 200000");
+            expect(client.send(new http_request("GET", root_of(web, true) + "/query?a=1&b=two")).text()).should_be("a=1&b=two");
+            client.close();
+            web.stop();
+        }
+        test "a 404 and a 405 are answers over https too" {
+            web := make_web(true);
+            web.start(0, true);
+            client := new http_client();
+            expect(client.send(new http_request("GET", root_of(web, true) + "/nothing")).status).should_be(404);
+            expect(client.send(new http_request("POST", root_of(web, true) + "/hello")).status).should_be(405);
+            client.close();
+            web.stop();
+        }
+        test "a websocket over https (wss)" {
+            web := make_web(true);
+            web.start(0, true);
+            live := web_socket.connect("wss://127.0.0.1:" + web.port() + "/ws");
+            live.send("hi");
+            expect(live.receive_text()!!).should_be("echo: hi");
+            live.send(io_strings.repeat("x", 50000));
+            expect(live.receive_text()!!.size()).should_be(50006);
+            live.close();
+            web.stop();
+        }
+        test "expect 100-continue over https" {
+            web := make_web(true);
+            web.start(0, true);
+            line := open_raw(web, true);
+            send_text(line, "POST /echo HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\nContent-Length: 4\r\nConnection: close\r\n\r\n");
+            first : string = read_answer(line);
+            expect_true(first.starts_with("HTTP/1.1 100"));
+            send_text(line, "abcd");
+            expect_true(read_everything(line).contains("got 4"));
+            line.close();
+            web.stop();
+        }
+        test "plain http spoken to the https port is told so" {
+            web := make_web(true);
+            web.start(0, true);
+            plain := tcp_socket.connect("127.0.0.1", web.port()).set_timeout(5000);
+            plain.write_text("GET /hello HTTP/1.1\r\nHost: x\r\n\r\n");
+            answer : string = plain.read_all_text();
+            plain.close();
+            expect_true(answer.starts_with("HTTP/1.1 400"));
+            expect_true(answer.contains("https"));
+            expect(new http_client().send(new http_request("GET", root_of(web, true) + "/hello")).text()).should_be("hello");
+            web.stop();
+        }
+        test "a client that connects and never speaks does not hold the server" {
+            context := secure_context();
+            context.handshake_wait = 300;
+            web := make_web(false);
+            web.idle_wait = 500;                                // (a connection that says nothing at all is the idle wait's: nobody starts a handshake)
+            web.tls(context);
+            web.start(0, true);
+            silent := tcp_socket.connect("127.0.0.1", web.port()).set_timeout(5000);
+            started : decimal = milliseconds();
+            expect(silent.read_all_text()).should_be("");        // the server gave up on it and closed
+            expect_true(milliseconds() - started < 4000);
+            silent.close();
+            expect(new http_client().send(new http_request("GET", root_of(web, true) + "/hello")).text()).should_be("hello");
+            web.stop();
+        }
+        test "tls cannot be switched on while the server runs" {
+            web := make_web(false);
+            web.start(0, true);
+            expect_throws<illegal_state_exception>() { web.tls(secure_context()); };
+            web.stop();
+        }
+        test "start_tls and the server is https" {
+            web := new http_server();
+            web.GET("/hello") { it.text("hello"); };
+            port : _int64 = web.start_tls(0, secure_context());
+            expect(new http_client().send(new http_request("GET", "https://127.0.0.1:" + port + "/hello")).text()).should_be("hello");
+            web.stop();
+        }
+    }
+
+    tests "slowloris" {
+        test "a head that drips in is dropped after header_wait - http" { check_slowloris(false); }
+        test "a head that drips in is dropped after header_wait - https" { check_slowloris(true); }
+    }
+
+    tests "sizes" {
+        test "a head that is too large - http" { check_head_too_large(false); }
+        test "a head that is too large - https" { check_head_too_large(true); }
+        test "too many header lines - http" { check_too_many_headers(false); }
+        test "too many header lines - https" { check_too_many_headers(true); }
+        test "a body that is too large - http" { check_body_too_large(false); }
+        test "a body that is too large - https" { check_body_too_large(true); }
+    }
+
+    tests "waiting" {
+        test "a body that stalls is answered 408 - http" { check_body_stalls(false); }
+        test "a body that stalls is answered 408 - https" { check_body_stalls(true); }
+        test "a connection silent between requests is closed - http" { check_idle_closed(false); }
+        test "a connection silent between requests is closed - https" { check_idle_closed(true); }
+    }
+
+    tests "connections" {
+        test "more connections than most_connections are answered 503 - http" {
+            web := make_web(false);
+            web.most_connections = 3;
+            web.start(0, true);
+            held := new list<connection>();
+            for(i : _int64 = 0; i < 3; i++) {
+                line := open_raw(web, false);
+                send_text(line, request_text("/hello", "Connection: keep-alive\r\n"));
+                expect_true(read_answer(line).contains("hello"));
+                held.add(line);
+            }
+            extra := open_raw(web, false);
+            send_text(extra, request_text("/hello", ""));
+            expect_true(read_everything(extra).starts_with("HTTP/1.1 503"));
+            extra.close();
+            // one goes, a new one is served
+            held.at(0).close();
+            thread.sleep(400);
+            expect(http.GET(root_of(web, false) + "/hello").text()).should_be("hello");
+            for(i : _int64 = 1; i < 3; i++) { held.at(i).close(); }
+            web.stop();
+        }
+        test "more connections than most_connections are dropped - https" {
+            web := make_web(true);
+            web.most_connections = 2;
+            web.start(0, true);
+            held := new list<connection>();
+            for(i : _int64 = 0; i < 2; i++) {
+                line := open_raw(web, true);
+                send_text(line, request_text("/hello", "Connection: keep-alive\r\n"));
+                expect_true(read_answer(line).contains("hello"));
+                held.add(line);
+            }
+            dropped : bool = false;
+            try {
+                extra := open_raw(web, true);
+                send_text(extra, request_text("/hello", ""));
+                dropped = read_everything(extra) == "";
+            } catch(refused: socket_exception) {
+                dropped = true;
+            }
+            expect_true(dropped);
+            for(i : _int64 = 0; i < 2; i++) { held.at(i).close(); }
+            web.stop();
+        }
+        test "forty clients at once, three requests each - http" { check_many_connections(false, 40, 3); }
+        test "twenty clients at once, three requests each - https" { check_many_connections(true, 20, 3); }
+    }
+
+    tests "shutdown" {
+        test "a graceful stop lets the request in progress finish - http" { check_graceful(false); }
+        test "a graceful stop lets the request in progress finish - https" { check_graceful(true); }
+        test "a graceful stop ends what is not done in time - http" { check_graceful_deadline(false); }
+        test "a graceful stop ends what is not done in time - https" { check_graceful_deadline(true); }
+        test "a graceful stop of a server that is not running is done at once" {
+            web := make_web(false);
+            expect_true(web.shutdown(1000));
+        }
+    }
+
+    tests "redirect_and_hsts" {
+        test "the http server that sends everything to https" {
+            web := https.redirect_server(8443);
+            web.start(0, true);
+            line := open_raw(web, false);
+            send_text(line, "GET /a/b?x=1 HTTP/1.1\r\nHost: example.com:80\r\nConnection: close\r\n\r\n");
+            answer : string = read_everything(line);
+            line.close();
+            expect_true(answer.starts_with("HTTP/1.1 308"));
+            expect_true(answer.contains("Location: https://example.com:8443/a/b?x=1"));
+            web.stop();
+        }
+        test "port 443 is left out of the address" {
+            web := https.redirect_server(443);
+            web.start(0, true);
+            line := open_raw(web, false);
+            send_text(line, "GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n");
+            answer : string = read_everything(line);
+            line.close();
+            expect_true(answer.contains("Location: https://example.com/\r\n"));
+            web.stop();
+        }
+        test "strict transport security on every answer" {
+            web := make_web(true);
+            https.hsts(web, 3600);
+            web.start(0, true);
+            answer := new http_client().send(new http_request("GET", root_of(web, true) + "/hello"));
+            expect(answer.header("Strict-Transport-Security")!!).should_be("max-age=3600");
+            web.stop();
+        }
+    }
+}

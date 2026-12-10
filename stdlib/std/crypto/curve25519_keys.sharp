@@ -1,0 +1,192 @@
+mod std.crypto;
+
+import ( std.io, std.data, platform.kernel )
+
+/**
+ * ED25519 (RFC 8032): signatures with a 32 byte key and a 64 byte signature; fast, deterministic, and with no choices to get wrong.
+ * The one to pick for new systems that are free to choose (SSH keys, signed tokens "EdDSA", software updates).
+ *
+ *      key := ed25519_private_key.generate();
+ *      sig := key.sign("the message".data);                         // 64 bytes
+ *      ok := key.public_part().verify("the message".data, sig);     // the public key: ed25519_public_key (32 bytes)
+ *
+ *      pub := ed25519_public_key.from_bytes(raw32);                 // the 32 bytes as other systems hand them over
+ *      store(key.to_pem());                                         // PKCS#8 (RFC 8410); the public one as "PUBLIC KEY"
+ *
+ * This is "pure" Ed25519 (the whole message is signed, no pre-hash). Verification is strict about the signature's own form:
+ * a signature whose S is not reduced is rejected (no malleable copies), and one of the wrong length is `false`. Signing is
+ * deterministic: the same message gives the same signature. The private key is the 32 byte SEED of RFC 8032.
+ *
+ * Java: KeyPairGenerator "Ed25519" (15+); Go: crypto/ed25519 (it keeps seed + public as the "private key": here that is seed()).
+ */
+class ed25519_public_key : public_key, verifier {
+    private raw : _int8[];
+
+    private ed25519_public_key(raw: _int8[]) {
+        self->raw = raw;
+    }
+
+    /** a public key from its 32 bytes */
+    static def from_bytes(bytes: _int8[]?) : ed25519_public_key {
+        if(sizeof(bytes) != 32) { throw new crypto_exception("an Ed25519 public key is 32 bytes, not " + sizeof(bytes)); }
+        return new ed25519_public_key(native_crypto.copy_of(bytes));
+    }
+
+    static def from_der(bytes: _int8[]?) : ed25519_public_key {
+        key : public_key = keys.public_key_from_der(bytes);
+        if(!(key is ed25519_public_key)) { throw new crypto_exception("this is not an Ed25519 key but " + key.algorithm()); }
+        return key as ed25519_public_key;
+    }
+
+    static def from_pem(text: string) : ed25519_public_key {
+        key : public_key = keys.public_key_from_pem(text);
+        if(!(key is ed25519_public_key)) { throw new crypto_exception("this is not an Ed25519 key but " + key.algorithm()); }
+        return key as ed25519_public_key;
+    }
+
+    override def algorithm() : string { return "Ed25519"; }
+
+    /** the 32 bytes */
+    def bytes() : _int8[] { return native_crypto.copy_of(raw); }
+
+    override def to_der() : _int8[] { return keys.spki(keys.OID_ED25519, null, raw); }
+    override def to_pem() : string { return pem.encode("PUBLIC KEY", to_der()); }
+
+    /** is `signature` (64 bytes) the signature of `message` under this key? */
+    override def verify(message: _int8[]?, signature: _int8[]?) : bool {
+        if(sizeof(signature) != 64) { return false; }
+        return native_crypto.call(124, raw, signature, message, null, 0, 0).answer == 1;
+    }
+}
+
+/** The private half of Ed25519: the 32 byte seed. See ed25519_public_key for what Ed25519 is and does. */
+class ed25519_private_key : private_key, signer {
+    private seed_bytes : _int8[];
+    private public_cache : ed25519_public_key?;
+
+    private ed25519_private_key(seed: _int8[]) {
+        seed_bytes = seed;
+        public_cache = ed25519_public_key.from_bytes(native_crypto.bytes_of(native_crypto.call(122, seed, null, null, null, 0, 0)));
+    }
+
+    /** a new random key */
+    static def generate() : ed25519_private_key {
+        return new ed25519_private_key(secure_random.bytes(32));
+    }
+
+    /** the key of a 32 byte seed (any 32 bytes are a key: make them with secure_random) */
+    static def from_seed(seed: _int8[]?) : ed25519_private_key {
+        if(sizeof(seed) != 32) { throw new crypto_exception("an Ed25519 seed is 32 bytes, not " + sizeof(seed)); }
+        return new ed25519_private_key(native_crypto.copy_of(seed));
+    }
+
+    static def from_der(bytes: _int8[]?) : ed25519_private_key {
+        key : private_key = keys.private_key_from_der(bytes);
+        if(!(key is ed25519_private_key)) { throw new crypto_exception("this is not an Ed25519 key but " + key.algorithm()); }
+        return key as ed25519_private_key;
+    }
+
+    static def from_pem(text: string) : ed25519_private_key {
+        key : private_key = keys.private_key_from_pem(text);
+        if(!(key is ed25519_private_key)) { throw new crypto_exception("this is not an Ed25519 key but " + key.algorithm()); }
+        return key as ed25519_private_key;
+    }
+
+    override def algorithm() : string { return "Ed25519"; }
+
+    /** the 32 byte seed */
+    def seed() : _int8[] { return native_crypto.copy_of(seed_bytes); }
+
+    override def public_part() : public_key { return public_cache!!; }
+    def ed25519_public() : ed25519_public_key { return public_cache!!; }
+
+    /** PKCS#8 (RFC 8410): the seed in an octet string in an octet string */
+    override def to_der() : _int8[] { return keys.pkcs8(keys.OID_ED25519, null, der.octet_string(seed_bytes)); }
+    override def to_pem() : string { return pem.encode("PRIVATE KEY", to_der()); }
+
+    /** the 64 byte signature of the message */
+    override def sign(message: _int8[]?) : _int8[] {
+        return native_crypto.bytes_of(native_crypto.call(123, seed_bytes, message, null, null, 0, 0));
+    }
+}
+
+/**
+ * X25519 (RFC 7748): key agreement on Curve25519 - two parties each make a key pair, swap the public halves, and both compute the
+ * same 32 secret bytes that nobody listening can. The base of the modern protocols (TLS 1.3, WireGuard, Signal, age).
+ *
+ *      mine := x25519_private_key.generate();
+ *      // send mine.public_part() (32 bytes: .bytes()), receive theirs as `their_public`
+ *      shared := mine.agree(their_public);                // 32 bytes, the same on both sides
+ *      key := hkdf.sha256(shared, null, "my app v1".data, 32);       // NEVER use `shared` as a key as it is: derive one
+ *
+ * agree() throws a crypto_exception when the other key is one of the few points that make the result a known value (all zeros):
+ * a sign of an attacker, not of a mistake. Any 32 bytes are otherwise a valid public key. A key pair is for ONE job: do not use
+ * the same key for key agreement and signatures (use ed25519 for those). For an agreement where the public half of one side
+ * must stay unknown to eavesdroppers, or that must be authenticated, put the keys into the hkdf `info` and sign or MAC the
+ * handshake: a bare Diffie-Hellman gives no idea who is on the other side.
+ *
+ * Go: crypto/ecdh X25519(); Java: KeyAgreement "X25519" (11+).
+ */
+class x25519_public_key : public_key {
+    private raw : _int8[];
+
+    private x25519_public_key(raw: _int8[]) {
+        self->raw = raw;
+    }
+
+    static def from_bytes(bytes: _int8[]?) : x25519_public_key {
+        if(sizeof(bytes) != 32) { throw new crypto_exception("an X25519 public key is 32 bytes, not " + sizeof(bytes)); }
+        return new x25519_public_key(native_crypto.copy_of(bytes));
+    }
+
+    static def from_pem(text: string) : x25519_public_key {
+        key : public_key = keys.public_key_from_pem(text);
+        if(!(key is x25519_public_key)) { throw new crypto_exception("this is not an X25519 key but " + key.algorithm()); }
+        return key as x25519_public_key;
+    }
+
+    override def algorithm() : string { return "X25519"; }
+    def bytes() : _int8[] { return native_crypto.copy_of(raw); }
+    override def to_der() : _int8[] { return keys.spki(keys.OID_X25519, null, raw); }
+    override def to_pem() : string { return pem.encode("PUBLIC KEY", to_der()); }
+}
+
+class x25519_private_key : private_key {
+    private secret : _int8[];
+    private public_cache : x25519_public_key?;
+
+    private x25519_private_key(secret: _int8[]) {
+        self->secret = secret;
+        public_cache = x25519_public_key.from_bytes(native_crypto.bytes_of(native_crypto.call(121, secret, null, null, null, 0, 0)));
+    }
+
+    static def generate() : x25519_private_key {
+        return new x25519_private_key(secure_random.bytes(32));
+    }
+
+    /** the key of 32 random bytes (the bytes are "clamped" as the RFC says when they are used: any 32 bytes work) */
+    static def from_bytes(bytes: _int8[]?) : x25519_private_key {
+        if(sizeof(bytes) != 32) { throw new crypto_exception("an X25519 private key is 32 bytes, not " + sizeof(bytes)); }
+        return new x25519_private_key(native_crypto.copy_of(bytes));
+    }
+
+    static def from_pem(text: string) : x25519_private_key {
+        key : private_key = keys.private_key_from_pem(text);
+        if(!(key is x25519_private_key)) { throw new crypto_exception("this is not an X25519 key but " + key.algorithm()); }
+        return key as x25519_private_key;
+    }
+
+    override def algorithm() : string { return "X25519"; }
+    def bytes() : _int8[] { return native_crypto.copy_of(secret); }
+    override def public_part() : public_key { return public_cache!!; }
+    def x25519_public() : x25519_public_key { return public_cache!!; }
+    override def to_der() : _int8[] { return keys.pkcs8(keys.OID_X25519, null, der.octet_string(secret)); }
+    override def to_pem() : string { return pem.encode("PRIVATE KEY", to_der()); }
+
+    /** the 32 shared secret bytes with the other party's public key (derive keys from them with hkdf) */
+    def agree(other: x25519_public_key) : _int8[] {
+        answer : native_answer = native_crypto.call(120, secret, other.bytes(), null, null, 0, 0);
+        if(answer.answer != 1) { throw new crypto_exception("the other public key is a point of small order: no shared secret"); }
+        return native_crypto.bytes_of(answer);
+    }
+}

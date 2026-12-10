@@ -1,0 +1,397 @@
+mod std.sql;
+
+import ( std.io, std.data, std.time )
+
+/**
+ * RUNNING STATEMENTS: db_query (the builder), db_lease (one connection held for a while), db_transaction
+ *
+ *      pool := databases.open("postgres://app@localhost/shop");
+ *
+ *      pool.sql("insert into items (name, price) values (?, ?)").with("lamp").with(19.5).run();
+ *      adults := pool.sql("select * from people where age >= ?").with(18).all<person>();      // list<person>
+ *      count := pool.sql("select count(*) from people").whole();
+ *
+ *      pool.transaction { tx ->                        // all of it, or - when the block throws - none of it
+ *          tx.sql("update accounts set balance = balance - ? where id = ?").with(50).with(1).run();
+ *          tx.sql("update accounts set balance = balance + ? where id = ?").with(50).with(2).run();
+ *      };
+ *
+ *      pool.with_connection { c ->                     // several statements on ONE connection (session settings, temp tables)
+ *          c.sql("set search_path to tenant_7").run();
+ *          rows := c.sql("select * from invoices").list();
+ *      };
+ *
+ * Statement text uses `?` for every value, whatever the server (PostgreSQL's `$1` is made from them). Values go in
+ * with with(...): a text, a number, true / false, bytes (with_bytes), null (with_null), a date, an array
+ * (with_array). Never paste a value into the text.
+ *
+ * THE WAYS TO RUN A STATEMENT (db_query)
+ *      run()           how many rows it changed (insert, update, delete, DDL)
+ *      execute()       the db_outcome: rows changed, the id it made (MySQL, SQLite), the command tag (PostgreSQL)
+ *      rows()          the result as a db_rows to read row by row (the connection is held until it is read to its end
+ *                      or closed: read it, or close it)
+ *      list()          every row, as a list of db_row
+ *      first_row()     the first row, or null; all<t>() / first<t>() as objects of a class of yours
+ *      each { }        the block once per row (`it` is the row); the rows are not all held at once
+ *      whole() / number() / text() / exists()    the first column of the first row (0, "" and false when there is none or it is NULL)
+ *      timeout(ms)     give this statement that long (default: the settings' query timeout)
+ *
+ * ONE CONNECTION, ONE THING AT A TIME. A db_lease (what with_connection gives, and a transaction's connection) refuses a
+ * statement while a result of it is still being read: a db_error that says so, not a corrupted conversation.
+ * Statements through the pool itself take a connection each and give it back.
+ */
+interface db_runner {
+    /** run a statement for its outcome. `timeout_ms` 0: the default. */
+    def run_execute(text: string, args: db_value[], timeout_ms: _int64) : db_outcome;
+    /** run a statement for its rows */
+    def run_query(text: string, args: db_value[], timeout_ms: _int64) : db_rows;
+}
+
+/** one statement with its values: made by sql(text) on a pool, a lease or a transaction */
+class db_query {
+    private runner : db_runner;
+    private statement_text : string;
+    private values := new list<db_value>();
+    private limit_ms : _int64 = 0;
+
+    db_query(runner: db_runner, text: string) {
+        self->runner = runner;
+        statement_text = text;
+    }
+
+    def with(value: string) : db_query { values.add(db_value.of_text(value)); return self; }
+    def with(value: decimal) : db_query { values.add(db_value.of_number(value)); return self; }
+    /** a whole number as it is, to the last digit */
+    def with(value: _int64) : db_query { values.add(db_value.of_whole(value)); return self; }
+    def with(value: bool) : db_query { values.add(db_value.of_bool(value)); return self; }
+    def with(value: date) : db_query { values.add(db_value.of_date(value)); return self; }
+    def with(value: date_time) : db_query { values.add(db_value.of_date_time(value)); return self; }
+    def with(value: offset_date_time) : db_query { values.add(db_value.of_offset_date_time(value)); return self; }
+    def with_bytes(value: _int8[]?) : db_query { values.add(db_value.of_bytes(value)); return self; }
+    def with_null() : db_query { values.add(db_value.nothing()); return self; }
+    def with_value(value: db_value) : db_query { values.add(value); return self; }
+    /** an array (PostgreSQL: `where id = any(?)`); it is sent as text in the `{a,b}` form and the server decides its type */
+    def with_array(items: list<db_value>) : db_query { values.add(db_value.of_array(items)); return self; }
+    /** a json text for a json / jsonb column */
+    def with_json(text: string) : db_query { values.add(db_value.of_kind(db_value.JSON, text)); return self; }
+    /** a text that may be null: null goes in as NULL */
+    def with_maybe(value: string?) : db_query {
+        if(value == null) { values.add(db_value.nothing()); } else { values.add(db_value.of_text(value!!)); }
+        return self;
+    }
+
+    /** this statement may take this long (milliseconds) */
+    def timeout(milliseconds: _int64) : db_query { limit_ms = milliseconds; return self; }
+
+    private def args() : db_value[] {
+        made := new db_value[values.size()];
+        for(i : _int64 = 0; i < values.size(); i++) { made[i] = values.at(i); }
+        return made;
+    }
+
+    def execute() : db_outcome { return runner.run_execute(statement_text, args(), limit_ms); }
+    def run() : _int64 { return execute().rows_affected; }
+    def rows() : db_rows { return runner.run_query(statement_text, args(), limit_ms); }
+    def list() : list<db_row> { return rows().list(); }
+    def first_row() : db_row? { return rows().first_row(); }
+    def each(work: (db_row)()) { rows().each(work); }
+    def all<t>() : list<t> { return rows().all<t>(); }
+    def first<t>() : t? { return rows().first<t>(); }
+
+    def exists() : bool {
+        return first_row() != null;
+    }
+
+    private def first_value() : db_value? {
+        row : db_row? = first_row();
+        if(row == null || row!!.size() == 0) { return null; }
+        return row!!.value_at(0);
+    }
+
+    def whole() : _int64 {
+        v : db_value? = first_value();
+        if(v == null || v!!.is_null()) { return 0; }
+        return v!!.as_whole();
+    }
+
+    def number() : decimal {
+        v : db_value? = first_value();
+        if(v == null || v!!.is_null()) { return 0; }
+        return v!!.as_number();
+    }
+
+    def text() : string {
+        v : db_value? = first_value();
+        if(v == null || v!!.is_null()) { return ""; }
+        return v!!.as_text();
+    }
+}
+
+/**
+ * A CONNECTION HELD: what pool.with_connection { c -> } gives. Statements run on this one connection, one at a time;
+ * a transaction can be begun on it. It goes back to the pool when the block ends (never keep it past that).
+ */
+class db_lease : db_runner {
+    private entry : db_pooled;
+    private busy : bool = false;
+    private in_transaction : bool = false;
+    private lost : bool = false;
+    private discard : bool = false;
+    private cancelled : bool = false;
+    private default_timeout_ms : _int64;
+    private depth : _int64 = 0;
+    private released : bool = false;
+
+    db_lease(entry: db_pooled, default_timeout_ms: _int64) {
+        self->entry = entry;
+        self->default_timeout_ms = default_timeout_ms;
+    }
+
+    /** the driver's connection (for what std.sql does not wrap); do not close it */
+    def connection() : db_connection { return entry.connection; }
+
+    def sql(text: string) : db_query { return new db_query(self as db_runner, text); }
+
+    /** run SQL that takes no values (several statements are fine where the server allows them); the rows changed */
+    def run(text: string) : _int64 { return sql(text).run(); }
+
+    /** is a statement's result still being read? */
+    def is_busy() : bool { return busy; }
+    def in_transaction_now() : bool { return in_transaction; }
+    /** does the connection need to be thrown away when it goes back (it broke, or was asked to be) */
+    def is_spoiled() : bool { return lost || discard || !entry.connection.is_open(); }
+    /** have it closed instead of reused when it goes back to the pool */
+    def discard_on_release() { discard = true; }
+    def entry_of() : db_pooled { return entry; }
+    /** (for the pool) true the first time it is asked, false after: a lease goes back once */
+    def take_release() : bool {
+        if(released) { return false; }
+        released = true;
+        return true;
+    }
+
+    /** ask the server to stop the statement this connection is running (from another thread); false when it cannot */
+    def cancel() : bool {
+        try { return entry.connection.cancel(); } catch(problem: db_error) { return false; }
+    }
+
+    private def check_free() {
+        if(busy) { throw new db_error("a result of this connection is still being read: read it to its end or close() it before the next statement"); }
+        if(lost) { throw new db_connection_lost("the connection was lost"); }
+    }
+
+    private def noted(problem: db_error) {
+        if(problem is db_connection_lost || !entry.connection.is_open()) { lost = true; }
+    }
+
+    override def run_execute(text: string, args: db_value[], timeout_ms: _int64) : db_outcome {
+        check_free();
+        timeout : _int64 = timeout_ms;
+        if(timeout <= 0) { timeout = default_timeout_ms; }
+        entry.connection.set_timeout(timeout);
+        entry.used();
+        try {
+            return entry.connection.execute(text, args);
+        } catch(problem: db_error) {
+            noted(problem);
+            if(problem.statement.size() == 0) { problem.in_statement(text); }
+            throw problem;
+        }
+    }
+
+    override def run_query(text: string, args: db_value[], timeout_ms: _int64) : db_rows {
+        return run_query_then(text, args, timeout_ms, null);
+    }
+
+    /** (for the pool) run for rows and call `then` when the result is over */
+    def run_query_then(text: string, args: db_value[], timeout_ms: _int64, then: ()()?) : db_rows {
+        check_free();
+        timeout : _int64 = timeout_ms;
+        if(timeout <= 0) { timeout = default_timeout_ms; }
+        entry.connection.set_timeout(timeout);
+        entry.used();
+        busy = true;
+        try {
+            cursor : db_cursor = entry.connection.query(text, args);
+            return new db_rows(cursor, { ->
+                busy = false;
+                if(!entry.connection.is_open()) { lost = true; }
+                if(then != null) { done : ()() = then!!; done(); }
+            });
+        } catch(problem: db_error) {
+            busy = false;
+            noted(problem);
+            if(problem.statement.size() == 0) { problem.in_statement(text); }
+            throw problem;
+        }
+    }
+
+    // ================================================================ transactions
+
+    /**
+     * Begin a transaction on this connection and hand it over; the caller ends it with commit() or rollback()
+     * (`transaction { }` does that for a block). Only one at a time: savepoints nest inside it.
+     */
+    def begin_transaction(level: _int64, read_only: bool) : db_transaction {
+        check_free();
+        if(in_transaction) { throw new db_error("a transaction is already open on this connection (use savepoint { } inside it)"); }
+        try {
+            entry.connection.begin(level, read_only);
+        } catch(problem: db_error) {
+            noted(problem);
+            throw problem;
+        }
+        in_transaction = true;
+        return new db_transaction(self);
+    }
+
+    def begin_transaction() : db_transaction { return begin_transaction(db_isolation.DEFAULT, false); }
+
+    /** the block runs inside a transaction: committed when it ends, rolled back - and its exception thrown on - when it throws */
+    def transaction(work: (db_transaction)()) {
+        transaction(db_isolation.DEFAULT, false, work);
+    }
+
+    def transaction(level: _int64, read_only: bool, work: (db_transaction)()) {
+        tx : db_transaction = begin_transaction(level, read_only);
+        try {
+            work(tx);
+        } catch(problem: throwable) {
+            tx.abandon();
+            throw problem;
+        }
+        if(!tx.is_finished()) { tx.commit(); }
+    }
+
+    /** (for db_transaction) the transaction ended, either way */
+    def transaction_over() {
+        in_transaction = false;
+        depth = 0;
+    }
+
+    def next_savepoint() : string {
+        depth++;
+        return "sharp_savepoint_" + depth;
+    }
+
+    def savepoint_closed() {
+        if(depth > 0) { depth--; }
+    }
+
+    /** (for db_transaction) run a statement of the transaction without the busy check being skipped */
+    def run_transaction_control(text: string) {
+        check_free();
+        try {
+            entry.connection.execute(text, new db_value[0]);
+        } catch(problem: db_error) {
+            noted(problem);
+            throw problem;
+        }
+    }
+
+    /** (for db_transaction) end the transaction on the connection */
+    def finish_transaction(commit: bool) {
+        check_free();
+        try {
+            if(commit) { entry.connection.commit(); } else { entry.connection.rollback(); }
+        } catch(problem: db_error) {
+            noted(problem);
+            in_transaction = false;
+            throw problem;
+        }
+        in_transaction = false;
+    }
+
+    def ping() : bool {
+        if(busy || lost) { return false; }
+        return entry.connection.ping();
+    }
+}
+
+/**
+ * A TRANSACTION: statements that happen together or not at all.
+ *
+ *      pool.transaction { tx ->
+ *          tx.sql("insert into orders (customer) values (?)").with(7).run();
+ *          tx.savepoint { tx.sql("insert into audit (what) values ('maybe')").run(); };    // this part alone can fail
+ *      };
+ *
+ * commit() / rollback() end it by hand (after begin_transaction); doing neither inside `transaction { }` commits when
+ * the block ends. Using a transaction that is over is a db_error. Isolation: db_isolation.SERIALIZABLE etc. as the
+ * first argument of transaction(level, read_only, work). A transaction that fails with db_error.is_retryable()
+ * (serialization failure, deadlock) can be run again: pool.transaction_retrying(3, work) does.
+ */
+class db_transaction : db_runner {
+    private lease : db_lease;
+    private finished : bool = false;
+
+    db_transaction(lease: db_lease) {
+        self->lease = lease;
+    }
+
+    def is_finished() : bool { return finished; }
+
+    private def open_check() {
+        if(finished) { throw new db_error("the transaction is over (committed or rolled back)"); }
+    }
+
+    def sql(text: string) : db_query { return new db_query(self as db_runner, text); }
+    def run(text: string) : _int64 { return sql(text).run(); }
+
+    override def run_execute(text: string, args: db_value[], timeout_ms: _int64) : db_outcome {
+        open_check();
+        return lease.run_execute(text, args, timeout_ms);
+    }
+
+    override def run_query(text: string, args: db_value[], timeout_ms: _int64) : db_rows {
+        open_check();
+        return lease.run_query_then(text, args, timeout_ms, null);
+    }
+
+    /** make the changes permanent */
+    def commit() {
+        open_check();
+        finished = true;
+        lease.finish_transaction(true);
+        lease.transaction_over();
+    }
+
+    /** take the changes back */
+    def rollback() {
+        open_check();
+        finished = true;
+        lease.finish_transaction(false);
+        lease.transaction_over();
+    }
+
+    /** (for the lease) roll back after a failure; never throws, and a connection that cannot is spoiled */
+    def abandon() {
+        if(finished) { return; }
+        finished = true;
+        try { lease.finish_transaction(false); }
+        catch(problem: throwable) { lease.discard_on_release(); }
+        lease.transaction_over();
+    }
+
+    /**
+     * A part of the transaction that can be taken back by itself: when the block throws, what it did is undone (the
+     * transaction goes on) and the exception is thrown on - catch it outside to carry on.
+     */
+    def savepoint(work: ()()) {
+        open_check();
+        name : string = lease.next_savepoint();
+        lease.run_transaction_control("SAVEPOINT " + name);
+        try {
+            work();
+        } catch(problem: throwable) {
+            try {
+                lease.run_transaction_control("ROLLBACK TO SAVEPOINT " + name);
+                lease.run_transaction_control("RELEASE SAVEPOINT " + name);
+            } catch(secondary: throwable) { lease.discard_on_release(); }
+            lease.savepoint_closed();
+            throw problem;
+        }
+        lease.run_transaction_control("RELEASE SAVEPOINT " + name);
+        lease.savepoint_closed();
+    }
+}

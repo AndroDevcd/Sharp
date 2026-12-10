@@ -56,6 +56,10 @@ on `develop` say 0.5.44 (VM 4.0.19r19). Everything since is under "Current devel
 1. Publish on GitHub Releases, with the zip that `release.py` makes in `releases/`. Tag it
    `v<version>`, attach the zip, and do NOT tick "pre-release": the site's download button follows
    the newest full release by itself.
+1b. After packing, run `python3 tools/site/versions_json.py` to preview the manifest `hone sharp` reads (the new version must be
+   first, with the right size and sha256). The site build publishes it as `versions.json` with the rest. Upload
+   `releases/sharp-<version>.zip` to the GitHub release `v<version>` BEFORE publishing the site, because `versions.json` points at
+   it. When an old zip is removed from `releases/`, first copy its entry into `tools/site/released_versions.json`.
 1a. Snapshots (`snapshots/`) are not published: back up the zip that `build-scripts/seed.txt` names
    somewhere else, since the sources can only be rebuilt from it until the next release.
 2. Play-test Sharpcraft and Abyss by hand.

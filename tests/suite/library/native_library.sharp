@@ -1,6 +1,6 @@
 mod suite.library.native_library;
 
-import ( std.testing, std.io, std.crypto, std.compress, std.util, std.text, std.data, std.json, std.time )
+import ( std.testing, std.io, std.crypto, std.compress, std.util, std.text, std.data, std.json, std.time, std.math )
 
 /**
  * The VM's native library (std#native_library; runtime/native_library):
@@ -10,6 +10,42 @@ import ( std.testing, std.io, std.crypto, std.compress, std.util, std.text, std.
  * every test here does the work both ways - `native_library.use` on, then
  * off - and holds one against the other, and against answers that are known.
  */
+
+/** a whole number of `limbs` limbs of nine digits (no zero in front): the same one for the same seed */
+def made_big(limbs: _int64, seed: _int64) : big_integer {
+    out := new string_builder("");
+    state : _int64 = seed;
+    for(i : _int64 = 0; i < limbs * 9; i++) {
+        state = (state * 1103515245 + 12345) & 2147483647;
+        digit : _int64 = (state >> 16) % 10;
+        if(i == 0 && digit == 0) { digit = 7; }
+        out.append("" + digit);
+    }
+    return new big_integer(out.build());
+}
+
+/** a + b, the larger minus the smaller, a * b, the larger divided by the smaller and what is left: as one text */
+def big_work(a: big_integer, b: big_integer) : string {
+    large : big_integer = a;
+    small : big_integer = b;
+    if(a < b) { large = b; small = a; }
+    out := new string_builder("");
+    out.append((a + b).to_string()!!).append(" ").append((large - small).to_string()!!).append(" ").append((a * b).to_string()!!);
+    out.append(" ").append((large / small).to_string()!!).append(" ").append((large % small).to_string()!!);
+    return out.build();
+}
+
+/** the five results of big_work with the VM's native library and without it: the same? */
+def big_both_ways(limbs_a: _int64, limbs_b: _int64, seed: _int64) : bool {
+    a := made_big(limbs_a, seed);
+    b := made_big(limbs_b, seed + 1);
+    native_library.use = true;
+    by_vm := big_work(a, b);
+    native_library.use = false;
+    by_sharp := big_work(a, b);
+    native_library.use = true;
+    return by_vm == by_sharp;
+}
 
 /** bytes with a pattern of their own for every length */
 def pattern(count: _int64, step: _int64) : _int8[] {
@@ -738,6 +774,86 @@ tests "suite.library.native_library" {
             expect_throws<compress_exception>() { deflate.decompress(pattern(500, 7)); };
             cut := deflate.compress(log_text(500));
             expect_throws<compress_exception>() { deflate.decompress(copy(cut, 0, sizeof(cut) / 2)!!); };
+        }
+    }
+
+    tests "big_integer_and_random" {
+        test "big integers: the VM and Sharp agree, short numbers and long ones" {
+            sizes := new _int64[] { 1, 2, 3, 10, 70, 150, 400 };
+            for(i : _int64 = 0; i < sizeof(sizes); i++) {
+                for(k : _int64 = 0; k < sizeof(sizes); k++) {
+                    expect(big_both_ways(sizes[i], sizes[k], sizes[i] * 31 + sizes[k]));
+                }
+            }
+        }
+
+        test "big integers: a long product divides back" {
+            native_library.use = true;
+            a := made_big(300, 11);
+            b := made_big(200, 12);
+            rest := made_big(150, 13);
+            product := a * b;
+            expect((product / b) == a);
+            expect((product % b).is_zero());
+            more := product + rest;
+            expect((more / b) == a);
+            expect((more % b) == rest);
+            expect((more - product) == rest);
+        }
+
+        test "big integers: a number divided by itself and by one" {
+            native_library.use = true;
+            a := made_big(120, 21);
+            expect((a / a) == big_integer.one());
+            expect((a % a).is_zero());
+            expect((a / big_integer.one()) == a);
+            expect((big_integer.one() / a).is_zero());
+            expect((a * big_integer.zero()).is_zero());
+        }
+
+        test "big integers: factorials and powers agree" {
+            native_library.use = true;
+            f_vm := big_integer.factorial(400).to_string()!!;
+            p_vm := big_integer.of(7).pow(3000).to_string()!!;
+            native_library.use = false;
+            f_sharp := big_integer.factorial(400).to_string()!!;
+            p_sharp := big_integer.of(7).pow(3000).to_string()!!;
+            native_library.use = true;
+            expect(f_vm).should_be(f_sharp);
+            expect(p_vm).should_be(p_sharp);
+        }
+
+        test "random bytes: the count and that two draws differ, with the VM and without it" {
+            for(way : _int64 = 0; way < 2; way++) {
+                native_library.use = way == 0;
+                expect(sizeof(secure_random.bytes(1000))).should_be(1000);
+                expect(sizeof(secure_random.bytes(0))).should_be(0);
+                expect_false(crypto.same(secure_random.bytes(32), secure_random.bytes(32)));
+            }
+            native_library.use = true;
+        }
+
+        test "random bytes: not all of them are the same" {
+            native_library.use = true;
+            drawn := secure_random.bytes(4000);
+            seen := new _int64[256];
+            for(i : _int64 = 0; i < sizeof(drawn); i++) { seen[drawn[i] & 255]++; }
+            kinds : _int64 = 0;
+            for(i : _int64 = 0; i < 256; i++) { if(seen[i] > 0) { kinds++; } }
+            expect_true(kinds > 200);
+        }
+
+        test "uuids: a thousand are all different and well formed" {
+            native_library.use = true;
+            seen := new list<string>();
+            for(i : _int64 = 0; i < 1000; i++) {
+                made := uuid.random();
+                expect(made.version_number()).should_be(4);
+                expect(made.variant()).should_be(2);
+                text := made.to_string()!!;
+                expect_false(seen.contains(text));
+                seen.add(text);
+            }
         }
     }
 }

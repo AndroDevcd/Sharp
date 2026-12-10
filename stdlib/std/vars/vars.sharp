@@ -1,0 +1,244 @@
+mod std.vars;
+
+import ( std.io, std.data, std.net, std.system, std.time )
+
+/**
+ * PUBLISHED VARIABLES (Go's `expvar`): named numbers and texts of a running program that anyone who may can look at, as one JSON object at
+ * `/debug/vars` - no metrics system, no dashboards, a `curl` and `jq` are enough.
+ *
+ *      jobs := vars.shared().integer("jobs_done");             // a whole number many threads change (an atomic_int)
+ *      jobs.increment();
+ *
+ *      vars.shared().text("build").write("2026-12-10 abc123");
+ *      by_route := vars.shared().counts("hits_by_route");      // a table of counters, by name
+ *      by_route.add("/users", 1);
+ *      vars.shared().function("queue", { -> json_value.of_number(queue.size()) });     // worked out when asked for
+ *
+ *      vars_http.mount(server);                                // GET /debug/vars (this machine only) and /debug/profile
+ *
+ *      curl localhost:8080/debug/vars
+ *      {"jobs_done":12,"build":"2026-12-10 abc123","hits_by_route":{"/users":3},"queue":4,"runtime":{...},"uptime_seconds":412.5}
+ *
+ * WHAT IS THERE WITHOUT ASKING: `runtime` (the memory and the garbage collector: what gc.stats() says) and `uptime_seconds`. The kinds of variable are
+ * the ones of expvar: a whole number, a decimal, a text, a table of counters and a function. The first four are changed without a lock by any thread
+ * (the table takes one for a new name); a function runs for every request of the page and must be quick.
+ *
+ * A NAME is published once: asking for it again returns the variable that is there (so a library can `integer("x")` wherever it counts without
+ * passing the variable around) - unless the kind differs, which throws illegal_state_exception.
+ *
+ *      Go comparison: expvar (Publish, NewInt, NewMap, Func, Handler); Java: JMX MBeans, much more work.
+ */
+interface published_var {
+    /** the variable as json, as it is now */
+    def to_json_value() : json_value;
+}
+
+/** a whole number: an atomic_int that is published */
+class var_integer : published_var {
+    private cell : atomic_int = new atomic_int(0);
+
+    def read() : _int64 { return cell.read(); }
+    def write(value: _int64) { cell.write(value); }
+    def add(amount: _int64) : _int64 { return cell.add(amount); }
+    def increment() : _int64 { return cell.increment(); }
+
+    override def to_json_value() : json_value { return json_value.of_number(cell.read()); }
+}
+
+/** a decimal that is published */
+class var_decimal : published_var {
+    private cell : atomic_decimal = new atomic_decimal(0);
+
+    def read() : decimal { return cell.read(); }
+    def write(value: decimal) { cell.write(value); }
+    def add(amount: decimal) : decimal { return cell.add(amount); }
+
+    override def to_json_value() : json_value { return json_value.of_number(cell.read()); }
+}
+
+/** a text that is published (replaced as a whole: a reader sees the old text or the new, never half of each) */
+class var_text : published_var {
+    private cell : atomic_ref<string> = new atomic_ref<string>("");
+
+    def read() : string { return cell.read(); }
+    def write(value: string) { cell.write(value); }
+
+    override def to_json_value() : json_value { return json_value.of_string(cell.read()); }
+}
+
+/** a table of counters by name (`hits_by_route`): a JSON object of numbers; the table takes a lock to add a name, a counter that exists is changed without one */
+class var_counts : published_var {
+    private table : hash_map<string, atomic_int> = new hash_map<string, atomic_int>();
+    private guard : object = new _object_();
+
+    private def counter_for(name: string) : atomic_int {
+        found : atomic_int? = null;
+        lock(guard) {
+            found = table.at(name);
+            if(found == null) {
+                found = new atomic_int(0);
+                table.put(name, found!!);
+            }
+        }
+        return found!!;
+    }
+
+    /** `amount` more under `name` (made at 0 when new); gives the new value */
+    def add(name: string, amount: _int64) : _int64 { return counter_for(name).add(amount); }
+
+    def increment(name: string) : _int64 { return counter_for(name).increment(); }
+
+    def write(name: string, value: _int64) { counter_for(name).write(value); }
+
+    /** the count under `name`; 0 when there is none */
+    def read(name: string) : _int64 {
+        found : atomic_int? = null;
+        lock(guard) { found = table.at(name); }
+        if(found == null) { return 0; }
+        return found!!.read();
+    }
+
+    /** how many names there are */
+    def size() : _int64 {
+        count : _int64 = 0;
+        lock(guard) { count = table.size(); }
+        return count;
+    }
+
+    override def to_json_value() : json_value {
+        made := json_value.new_object();
+        names := new list<string>();
+        lock(guard) { names.add_all(table.keys()); }
+        io_strings.sort(names);
+        foreach(name in names) { made.put_number(name, read(name)); }
+        return made;
+    }
+}
+
+/** a variable worked out when it is asked for */
+class var_function : published_var {
+    private work : ()(json_value);
+
+    var_function(work: ()(json_value)) { self->work = work; }
+
+    override def to_json_value() : json_value {
+        make := work;
+        return make();
+    }
+}
+
+/**
+ * THE VARIABLES OF A PROGRAM, by name (see the top of this file for the whole story). `vars.shared()` is the one of the program;
+ * `new vars()` makes a private set.
+ */
+class vars {
+    private static the_shared : vars = new vars();
+
+    private names : list<string> = new list<string>();
+    private published : hash_map<string, published_var> = new hash_map<string, published_var>();
+    private guard : object = new _object_();
+    private began : _int64 = nano_time().value;
+
+    vars() {}
+
+    static def shared() : vars { return the_shared; }
+
+    /** publish `variable` under `name` (any published_var of your own); throws illegal_state_exception when the name is used */
+    def publish(name: string, variable: published_var) {
+        if(sizeof(name.data) == 0) { throw new illegal_argument_exception("a variable needs a name"); }
+        lock(guard) {
+            if(published.contains_key(name)) { throw new illegal_state_exception("`" + name + "` is published already"); }
+            names.add(name);
+            published.put(name, variable);
+        }
+    }
+
+    /** the variable called `name`; null when there is none */
+    def find(name: string) : published_var? {
+        found : published_var? = null;
+        lock(guard) { found = published.at(name); }
+        return found;
+    }
+
+    /** the whole number called `name`: made and published the first time, the same one after that */
+    def integer(name: string) : var_integer {
+        found : published_var? = find(name);
+        if(found == null) {
+            made := new var_integer();
+            try { publish(name, made); return made; } catch(raced: illegal_state_exception) { found = find(name); }
+        }
+        if(!(found!! is var_integer)) { throw new illegal_state_exception("`" + name + "` is published, and is not a whole number"); }
+        return found!! as var_integer;
+    }
+
+    def decimal_number(name: string) : var_decimal {
+        found : published_var? = find(name);
+        if(found == null) {
+            made := new var_decimal();
+            try { publish(name, made); return made; } catch(raced: illegal_state_exception) { found = find(name); }
+        }
+        if(!(found!! is var_decimal)) { throw new illegal_state_exception("`" + name + "` is published, and is not a decimal"); }
+        return found!! as var_decimal;
+    }
+
+    def text(name: string) : var_text {
+        found : published_var? = find(name);
+        if(found == null) {
+            made := new var_text();
+            try { publish(name, made); return made; } catch(raced: illegal_state_exception) { found = find(name); }
+        }
+        if(!(found!! is var_text)) { throw new illegal_state_exception("`" + name + "` is published, and is not a text"); }
+        return found!! as var_text;
+    }
+
+    def counts(name: string) : var_counts {
+        found : published_var? = find(name);
+        if(found == null) {
+            made := new var_counts();
+            try { publish(name, made); return made; } catch(raced: illegal_state_exception) { found = find(name); }
+        }
+        if(!(found!! is var_counts)) { throw new illegal_state_exception("`" + name + "` is published, and is not a table of counters"); }
+        return found!! as var_counts;
+    }
+
+    /** a variable worked out by `work` whenever the page is asked for */
+    def function(name: string, work: ()(json_value)) {
+        publish(name, new var_function(work));
+    }
+
+    /** every variable, and `runtime` and `uptime_seconds`, as one json object (names in the order they were published, the built-in two last) */
+    def to_json() : json_value {
+        made := json_value.new_object();
+        order := new list<string>();
+        lock(guard) { order.add_all(names); }
+        foreach(name in order) {
+            one : published_var? = find(name);
+            if(one != null) {
+                try {
+                    made.put(name, one!!.to_json_value());
+                } catch(problem: throwable) {
+                    made.put_string(name, "error: " + problem.get_message());
+                }
+            }
+        }
+        made.put("runtime", runtime_json());
+        made.put_number("uptime_seconds", (nano_time().value - began) / 1000000000.0);
+        return made;
+    }
+
+    /** what gc.stats() says, as json */
+    static def runtime_json() : json_value {
+        now : gc_stats = gc.stats();
+        made := json_value.new_object();
+        made.put_string("gc_mode", now.mode == gc_mode.manual ? "manual" : "normal");
+        made.put_number("memory_in_use_bytes", now.memory_in_use);
+        made.put_number("memory_limit_bytes", now.memory_limit);
+        made.put_number("allocated_since_collection_bytes", now.allocated_since_collection);
+        made.put_number("collections", now.collections);
+        made.put_number("full_collections", now.full_collections);
+        made.put_number("last_pause_ms", now.last_pause);
+        made.put_number("longest_pause_ms", now.longest_pause);
+        made.put_number("total_pause_ms", now.total_pause);
+        return made;
+    }
+}

@@ -1,0 +1,107 @@
+mod std.sql;
+
+import ( std.io )
+
+/**
+ * WHAT GOES WRONG WITH A DATABASE: db_error, with what the server said
+ *
+ *      try {
+ *          db.sql("insert into users (email) values (?)").with(email).run();
+ *      } catch(problem: db_error) {
+ *          if(problem.is_unique_violation()) { return "that address is taken"; }
+ *          if(problem.is_serialization_failure() || problem.is_deadlock()) { return retry(); }
+ *          log(problem.sqlstate + ": " + problem.server_message);
+ *          throw problem;
+ *      }
+ *
+ * Every failure of std.sql is a db_error (an io_exception), so one catch covers all of it. The message says what
+ * went wrong and the text of the statement; the fields say it for a program:
+ *
+ *      sqlstate        the five characters of the SQL standard ("23505" unique violation, "42P01" no such table,
+ *                      "40001" serialization failure, "08006" connection failure). PostgreSQL and MySQL send it
+ *                      with every error; for SQLite it is worked out from the message (the common ones only,
+ *                      "HY000" for the rest). "" when the failure did not come from a server's answer.
+ *      code            the number of the vendor: MySQL's error number (1062 duplicate key). 0 for PostgreSQL
+ *                      and SQLite.
+ *      severity        PostgreSQL: ERROR, FATAL, PANIC; "" for the others
+ *      server_message  the server's own words, without the statement
+ *      detail, hint    PostgreSQL's DETAIL and HINT fields ("Key (email)=(a@b.c) already exists.")
+ *      statement       the text of the statement that failed ("" when it is not known)
+ *
+ * SUBCLASSES say what to do about it:
+ *
+ *      db_connection_lost   the connection is gone or no longer usable (the server closed it, a read timed out
+ *                           in the middle of an answer): the pool throws it away; a transaction on it is lost
+ *      db_timeout           a query took longer than its timeout (a db_connection_lost too: the answer that was
+ *                           coming can no longer be told apart from the next one, so the connection is closed)
+ *      db_protocol_error    the server sent something that is not the protocol (a bad length, an unknown message)
+ *      db_pool_error        no connection could be had: the pool is closed, or the wait for one ran out
+ *
+ *      Java comparison: SQLException with getSQLState() / getErrorCode(); Go: the driver's error type (pq.Error).
+ */
+class db_error base io_exception {
+    sqlstate : string = "";
+    code : _int64 = 0;
+    severity : string = "";
+    server_message : string = "";
+    detail : string = "";
+    hint : string = "";
+    statement : string = "";
+
+    public db_error(message : string?) -> base(message) {}
+
+    /** an error with its fields; the message is "<server message> (SQLSTATE <state>)" */
+    static def of(sqlstate: string, code: _int64, severity: string, server_message: string) : db_error {
+        text : string = server_message;
+        if(sqlstate.size() > 0) { text = text + " (SQLSTATE " + sqlstate + ")"; }
+        made := new db_error(text);
+        made.sqlstate = sqlstate;
+        made.code = code;
+        made.severity = severity;
+        made.server_message = server_message;
+        return made;
+    }
+
+    /** the same error told which statement it came from */
+    def in_statement(text: string) : db_error {
+        statement = text;
+        return self;
+    }
+
+    /** class 23 of the standard: unique, not null, foreign key, check */
+    def is_constraint_violation() : bool { return sqlstate.starts_with("23"); }
+    /** a unique key or primary key already holds that value (PostgreSQL 23505, MySQL 1062) */
+    def is_unique_violation() : bool { return sqlstate == "23505" || code == 1062 || code == 1586; }
+    def is_foreign_key_violation() : bool { return sqlstate == "23503" || code == 1451 || code == 1452; }
+    def is_not_null_violation() : bool { return sqlstate == "23502" || code == 1048 || code == 1364; }
+    /** the transaction could not be serialized with the others (40001): run it again */
+    def is_serialization_failure() : bool { return sqlstate == "40001" || code == 1213; }
+    /** the server chose this transaction to end a deadlock (PostgreSQL 40P01, MySQL 1213): run it again */
+    def is_deadlock() : bool { return sqlstate == "40P01" || code == 1213; }
+    /** a mistake in the SQL (class 42: syntax, no such table, no such column) */
+    def is_syntax_error() : bool { return sqlstate.starts_with("42") || code == 1064; }
+    /** class 08: the connection failed or was refused */
+    def is_connection_failure() : bool { return sqlstate.starts_with("08"); }
+    /** a failure a second try can cure: a serialization failure, a deadlock, a lock timeout (PostgreSQL 55P03, MySQL 1205) */
+    def is_retryable() : bool { return is_serialization_failure() || is_deadlock() || sqlstate == "55P03" || code == 1205; }
+}
+
+/** the connection is gone: do not use it again (see db_error) */
+class db_connection_lost base db_error {
+    public db_connection_lost(message : string?) -> base(message) {}
+}
+
+/** a query ran past its timeout (see db_error) */
+class db_timeout base db_connection_lost {
+    public db_timeout(message : string?) -> base(message) {}
+}
+
+/** the server's bytes are not the protocol (see db_error) */
+class db_protocol_error base db_connection_lost {
+    public db_protocol_error(message : string?) -> base(message) {}
+}
+
+/** no connection could be had from the pool (see db_error) */
+class db_pool_error base db_error {
+    public db_pool_error(message : string?) -> base(message) {}
+}

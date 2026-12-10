@@ -1,0 +1,487 @@
+mod suite.library.compress2;
+
+import ( std.testing, std.io, std.data, std.compress, std.util )
+
+/**
+ * Streaming DEFLATE (raw, zlib, gzip): deflate_compressor and deflate_decompressor, the checksums, the guards against
+ * decompression bombs, and data written by Python's zlib and gzip (fixtures.sharp).
+ */
+tests "suite.library.compress2.deflate_streams" {
+    tests "round_trips" {
+        test "every format, kind of data and size comes back as it was" {
+            for(format : _int64 = 0; format < 3; format++) {
+                sizes := hp_sizes();
+                for(s : _int64 = 0; s < sizeof(sizes); s++) {
+                    for(kind : _int64 = 0; kind < 3; kind++) {
+                        if(sizes[s] > 150000 && kind != 1) { continue; }
+                        data := hp_data(kind, sizes[s]);
+                        packed := hp_pack_all(new deflate_compressor(format, 6), data, 70000);
+                        back := hp_feed_all(new deflate_decompressor(format), packed, 1000000);
+                        label := deflate_format.name_of(format) + " kind " + kind + " size " + sizes[s];
+                        expect(hp_same(back, data), label);
+                    }
+                }
+            }
+        }
+
+        test "the output is the same whatever the pieces the input comes in" {
+            data := hp_words(200000);
+            whole := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6), data, 200000);
+            pieces := new _int64[] { 1, 7, 1000, 65535, 65536, 65537 };
+            for(i : _int64 = 0; i < sizeof(pieces); i++) {
+                packed := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6), data, pieces[i]);
+                back := hp_feed_all(new deflate_decompressor(deflate_format.GZIP), packed, 3000);
+                expect(hp_same(back, data), "pieces of " + pieces[i]);
+                expect(hp_same(packed, whole), "the same bytes with pieces of " + pieces[i]);
+            }
+        }
+
+        test "the compressed data comes back in any size of pieces" {
+            data := hp_words(150000);
+            for(format : _int64 = 0; format < 3; format++) {
+                packed := hp_pack_all(new deflate_compressor(format, 6), data, 20000);
+                pieces := new _int64[] { 1, 3, 100, 4096, 70000, 1000000 };
+                for(i : _int64 = 0; i < sizeof(pieces); i++) {
+                    back := hp_feed_all(new deflate_decompressor(format), packed, pieces[i]);
+                    expect(hp_same(back, data), deflate_format.name_of(format) + " pieces of " + pieces[i]);
+                }
+            }
+        }
+
+        test "text compresses" {
+            data := hp_words(100000);
+            packed := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6), data, 100000);
+            expect(sizeof(packed) < 40000, "size " + sizeof(packed));
+            zeros := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6), hp_fill(1000000, 0), 100000);
+            expect(sizeof(zeros) < 2000, "zeros " + sizeof(zeros));
+        }
+
+        test "the history of earlier parts makes later parts smaller" {
+            // the 20000 noise bytes at 50000 straddle the end of the first 64 KiB part; their copy at 80000 is 30000 bytes on:
+            // 15536 of the bytes it repeats are in the part before, and only the history can reach them
+            x := hp_noise(20000, 5);
+            lead := hp_words(50000);
+            gap := hp_words(10000);
+            dup := compress_bytes.join(compress_bytes.join(compress_bytes.join(lead, x), gap), x);
+            other := compress_bytes.join(compress_bytes.join(compress_bytes.join(lead, x), gap), hp_noise(20000, 9));
+            small := hp_pack_all(new deflate_compressor(deflate_format.RAW, 6), dup, 65536);
+            large := hp_pack_all(new deflate_compressor(deflate_format.RAW, 6), other, 65536);
+            expect(sizeof(small) < sizeof(large) - 12000, "with the repeat " + sizeof(small) + ", with other bytes " + sizeof(large));
+            expect(hp_same(hp_feed_all(new deflate_decompressor(deflate_format.RAW), small, 5000), dup));
+        }
+
+        test "levels 0 to 9 all give data that comes back" {
+            data := hp_words(70000);
+            for(level : _int64 = 0; level < 10; level++) {
+                packed := hp_pack_all(new deflate_compressor(deflate_format.ZLIB, level), data, 30000);
+                back := hp_feed_all(new deflate_decompressor(deflate_format.ZLIB), packed, 30000);
+                expect(hp_same(back, data), "level " + level);
+            }
+        }
+
+        test "level 0 stores and a higher level is smaller" {
+            data := hp_words(70000);
+            stored := hp_pack_all(new deflate_compressor(deflate_format.RAW, 0), data, 70000);
+            small := hp_pack_all(new deflate_compressor(deflate_format.RAW, 9), data, 70000);
+            expect(sizeof(stored) > sizeof(data), "stored " + sizeof(stored));
+            expect(sizeof(small) < sizeof(data) / 2, "small " + sizeof(small));
+        }
+
+        test "the one-shot functions read what a stream wrote and the other way round" {
+            data := hp_words(90000);
+            streamed := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6), data, 10000);
+            expect_true(hp_same(gzip.decompress(streamed), data));
+            expect_true(hp_same(hp_feed_all(new deflate_decompressor(deflate_format.GZIP), gzip.compress(data), 5000), data));
+            expect_true(hp_same(zlib.decompress(hp_pack_all(new deflate_compressor(deflate_format.ZLIB, 6), data, 10000)), data));
+            expect_true(hp_same(hp_feed_all(new deflate_decompressor(deflate_format.ZLIB), zlib.compress(data), 5000), data));
+            expect_true(hp_same(deflate.decompress(hp_pack_all(new deflate_compressor(deflate_format.RAW, 6), data, 10000)), data));
+        }
+    }
+
+    tests "flush_and_state" {
+        test "a sync flush makes what was written readable before the end" {
+            packer := new deflate_compressor(deflate_format.RAW, 6);
+            unpacker := new deflate_decompressor(deflate_format.RAW);
+            first := hp_words(5000);
+            got := new byte_buffer();
+            got.put_bytes(unpacker.feed(packer.write(first)));
+            got.put_bytes(unpacker.feed(packer.flush()));
+            expect(hp_same(got.to_array() ?: new _int8[0], first), "after the flush");
+            expect_false(unpacker.is_done());
+            second := hp_words(3000);
+            got.put_bytes(unpacker.feed(packer.write(second)));
+            got.put_bytes(unpacker.feed(packer.finish()));
+            got.put_bytes(unpacker.finish());
+            expect_true(unpacker.is_done());
+            expect(sizeof(got.to_array() ?: new _int8[0])).should_be(8000);
+        }
+
+        test "flush with nothing new gives nothing and write gives output only at 64 KiB or a flush" {
+            packer := new deflate_compressor(deflate_format.GZIP, 6);
+            first := packer.write(hp_words(100));
+            expect(sizeof(first)).should_be(10);             // only the gzip header: the 100 bytes wait for more
+            flushed := packer.flush();
+            expect_true(sizeof(flushed) > 0);
+            expect(sizeof(packer.flush())).should_be(0);
+            expect(packer.bytes_in()).should_be(100);
+            expect(packer.bytes_out()).should_be(sizeof(first) + sizeof(flushed));
+        }
+
+        test "writing after finish and finishing twice throw" {
+            packer := new deflate_compressor(deflate_format.ZLIB, 6);
+            packer.write(hp_words(10));
+            packer.finish();
+            expect_true(packer.is_finished());
+            expect_throws<illegal_state_exception>() { packer.write(hp_words(10)); };
+            expect_throws<illegal_state_exception>() { packer.finish(); };
+        }
+
+        test "settings after the first write throw, wrong settings throw" {
+            packer := new deflate_compressor(deflate_format.GZIP, 6);
+            packer.write(hp_words(10));
+            expect_throws<illegal_state_exception>() { packer.with_header(new gzip_header().named("x")); };
+            expect_throws<illegal_argument_exception>() { new deflate_compressor(deflate_format.GZIP, 10); };
+            expect_throws<illegal_argument_exception>() { new deflate_compressor(7, 6); };
+            expect_throws<illegal_state_exception>() { new deflate_compressor(deflate_format.GZIP, 6).with_dictionary(hp_words(10)); };
+        }
+
+        test "an empty stream is a stream" {
+            for(format : _int64 = 0; format < 3; format++) {
+                packed := hp_pack_all(new deflate_compressor(format, 6), new _int8[0], 10);
+                back := hp_feed_all(new deflate_decompressor(format), packed, 10);
+                expect(sizeof(back)).should_be(0);
+            }
+        }
+    }
+
+    tests "gzip_header" {
+        test "name, comment, time, system and extra field survive a round trip" {
+            header := new gzip_header().named("report.txt").commented("made here").changed_at(1700000000).made_on(3).with_extra("AB".data!!).as_text();
+            packer := new deflate_compressor(deflate_format.GZIP, 9).with_header(header);
+            packed := hp_pack_all(packer, "body".data!!, 10);
+            unpacker := new deflate_decompressor(deflate_format.GZIP);
+            back := hp_feed_all(unpacker, packed, 3);
+            expect(hp_text(back)).should_be("body");
+            h := unpacker.header()!!;
+            expect(h.name!!).should_be("report.txt");
+            expect(h.comment!!).should_be("made here");
+            expect(h.mtime).should_be(1700000000);
+            expect(h.os).should_be(3);
+            expect(hp_text(h.extra!!)).should_be("AB");
+            expect_true(h.text);
+        }
+
+        test "the header is exactly what RFC 1952 says" {
+            header := new gzip_header().named("a").changed_at(0x01020304);
+            packed := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6).with_header(header), new _int8[0], 1);
+            expect(packed[0] & 0xFF).should_be(0x1f);
+            expect(packed[1] & 0xFF).should_be(0x8b);
+            expect(packed[2]).should_be(8);
+            expect(packed[3]).should_be(8);                       // FNAME
+            expect(packed[4]).should_be(4);                       // the time, low byte first
+            expect(packed[7]).should_be(1);
+            expect(packed[9] & 0xFF).should_be(255);              // the system: unknown
+            expect(packed[10]).should_be(97);                     // "a"
+            expect(packed[11]).should_be(0);
+        }
+
+        test "a name with a 0 byte is refused" {
+            expect_throws<illegal_argument_exception>() {
+                new deflate_compressor(deflate_format.GZIP, 6).with_header(new gzip_header().named(new string(new _int8[] { 97, 0, 98 }, 0, 3))).write(new _int8[0]);
+            };
+        }
+    }
+
+    tests "checksums" {
+        test "crc32 of 123456789 is cbf43926 in pieces of every size" {
+            data := "123456789".data!!;
+            for(piece : _int64 = 1; piece <= 9; piece++) {
+                running := new crc32_running();
+                at : _int64 = 0;
+                while(at < 9) {
+                    stop : _int64 = at + piece > 9 ? 9 : at + piece;
+                    running.update(compress_bytes.slice(data, at, stop));
+                    at = stop;
+                }
+                expect(running.value()).named("pieces of " + piece).should_be(0xCBF43926);
+            }
+        }
+
+        test "crc32 over large pieces agrees with the one-shot hash" {
+            data := hp_noise(300000, 1);
+            running := new crc32_running();
+            running.update(compress_bytes.slice(data, 0, 100000));
+            running.update(compress_bytes.slice(data, 100000, 100001));
+            running.update(compress_bytes.slice(data, 100001, 300000));
+            expect(running.value()).should_be(hashing.crc32(data));
+            expect(new crc32_running().value()).should_be(0);
+        }
+
+        test "adler32 of Wikipedia is 11e60398 and of nothing 1" {
+            running := new adler32_running();
+            running.update("Wiki".data!!);
+            running.update("pedia".data!!);
+            expect(running.value()).should_be(0x11E60398);
+            expect(new adler32_running().value()).should_be(1);
+            data := hp_noise(100000, 3);
+            big := new adler32_running();
+            big.update(data);
+            expect(big.value()).should_be(hashing.adler32(data));
+        }
+    }
+
+    tests "written_by_python" {
+        test "gzip: plain, level 1, noise, empty" {
+            expect_true(hp_same(hp_feed_all(new deflate_decompressor(deflate_format.GZIP), fx_gzip_plain(), 100), fx_text()));
+            expect_true(hp_same(hp_feed_all(new deflate_decompressor(deflate_format.GZIP), fx_gzip_level1(), 1000000), fx_text()));
+            expect_true(hp_same(hp_feed_all(new deflate_decompressor(deflate_format.GZIP), fx_gzip_noise(), 77), fx_noise()));
+            expect(sizeof(hp_feed_all(new deflate_decompressor(deflate_format.GZIP), fx_gzip_empty(), 5))).should_be(0);
+        }
+
+        test "gzip: the name, time and comment python wrote are read" {
+            unpacker := new deflate_decompressor(deflate_format.GZIP);
+            back := hp_feed_all(unpacker, fx_gzip_named(), 13);
+            expect_true(hp_same(back, fx_text()));
+            h := unpacker.header()!!;
+            expect(h.name!!).should_be("report.txt");
+            expect(h.comment!!).should_be("made by python");
+            expect(h.mtime).should_be(1700000000);
+        }
+
+        test "gzip: an extra field and a header checksum" {
+            unpacker := new deflate_decompressor(deflate_format.GZIP);
+            back := hp_feed_all(unpacker, fx_gzip_extra_hcrc(), 3);
+            expect(hp_text(back)).should_be("extra and hcrc");
+            expect(sizeof(unpacker.header()!!.extra!!)).should_be(7);
+        }
+
+        test "gzip: three members give their contents joined and the one-shot agrees" {
+            unpacker := new deflate_decompressor(deflate_format.GZIP);
+            back := hp_feed_all(unpacker, fx_gzip_multi(), 5);
+            expect(hp_text(back)).should_be("first member\nsecond member\nthird member\n");
+            expect(unpacker.members()).should_be(3);
+            expect(hp_text(gzip.decompress(fx_gzip_multi()))).should_be("first member\nsecond member\nthird member\n");
+        }
+
+        test "gzip: single_member stops after the first and leaves the rest unused" {
+            unpacker := new deflate_decompressor(deflate_format.GZIP).single_member();
+            back := hp_feed_all(unpacker, fx_gzip_multi(), 1000);
+            expect(hp_text(back)).should_be("first member\n");
+            expect_true(unpacker.is_done());
+            rest := hp_feed_all(new deflate_decompressor(deflate_format.GZIP), unpacker.unused(), 100);
+            expect(hp_text(rest)).should_be("second member\nthird member\n");
+        }
+
+        test "zlib: levels 1 6 9, stored, short text with fixed codes" {
+            expect_true(hp_same(hp_feed_all(new deflate_decompressor(deflate_format.ZLIB), fx_zlib_1(), 50), fx_text()));
+            expect_true(hp_same(hp_feed_all(new deflate_decompressor(deflate_format.ZLIB), fx_zlib_6(), 50), fx_text()));
+            expect_true(hp_same(hp_feed_all(new deflate_decompressor(deflate_format.ZLIB), fx_zlib_9(), 50), fx_text()));
+            expect_true(hp_same(hp_feed_all(new deflate_decompressor(deflate_format.ZLIB), fx_zlib_stored(), 70000), fx_noise()));
+            expect(hp_text(hp_feed_all(new deflate_decompressor(deflate_format.ZLIB), fx_zlib_fixed(), 4))).should_be("aaaaaaaaaabbbbbbbbbbaaaaaaaaaa");
+        }
+
+        test "zlib: a preset dictionary" {
+            unpacker := new deflate_decompressor(deflate_format.ZLIB).with_dictionary(fx_zlib_dictionary_bytes());
+            expect_true(hp_same(hp_feed_all(unpacker, fx_zlib_dictionary(), 100), fx_text()));
+            expect(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.ZLIB), fx_zlib_dictionary(), 100); })).should_be("the zlib data needs a preset dictionary (with_dictionary)");
+            expect(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.ZLIB).with_dictionary("not it".data!!), fx_zlib_dictionary(), 100); })).should_be("the preset dictionary is not the one the zlib data was made with");
+        }
+
+        test "zlib: our compressor with a preset dictionary is read back with it only" {
+            dictionary := fx_zlib_dictionary_bytes();
+            data := fx_text();
+            packed := hp_pack_all(new deflate_compressor(deflate_format.ZLIB, 6).with_dictionary(dictionary), data, 4000);
+            expect(packed[1] & 0x20).should_be(0x20);
+            back := hp_feed_all(new deflate_decompressor(deflate_format.ZLIB).with_dictionary(dictionary), packed, 999);
+            expect_true(hp_same(back, data));
+            plain := hp_pack_all(new deflate_compressor(deflate_format.ZLIB, 6), data, 4000);
+            expect_true(sizeof(packed) <= sizeof(plain));
+            expect_true(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.ZLIB), packed, 100); }) != "");
+        }
+
+        test "raw deflate, and a stream ended with a sync flush and then continued" {
+            expect_true(hp_same(hp_feed_all(new deflate_decompressor(deflate_format.RAW), fx_raw_deflate(), 33), fx_text()));
+            unpacker := new deflate_decompressor(deflate_format.RAW);
+            got := unpacker.feed(fx_raw_sync_first());
+            expect_true(hp_same(got, compress_bytes.slice(fx_text(), 0, 3000)));
+            expect_false(unpacker.is_done());
+            rest := unpacker.feed(fx_raw_sync_second());
+            expect_true(hp_same(rest, compress_bytes.slice(fx_text(), 3000, sizeof(fx_text()))));
+            expect_true(unpacker.is_done());
+        }
+
+        test "zeros: a few kilobytes make millions of bytes" {
+            expect(sizeof(hp_feed_all(new deflate_decompressor(deflate_format.GZIP), fx_gzip_zeros(), 4096))).should_be(5000000);
+            expect(sizeof(zlib.decompress(fx_zlib_zeros()))).should_be(3000000);
+        }
+    }
+
+    tests "cut_and_damaged" {
+        test "a stream cut anywhere is a compress_exception, in every format" {
+            for(format : _int64 = 0; format < 3; format++) {
+                full := hp_pack_all(new deflate_compressor(format, 6), hp_words(3000), 3000);
+                step : _int64 = 1;
+                for(cut : _int64 = 0; cut < sizeof(full); cut = cut + step) {
+                    if(cut > 40) { step = 29; }
+                    prefix := compress_bytes.slice(full, 0, cut);
+                    problem := hp_problem({ -> hp_feed_all(new deflate_decompressor(format), prefix, 100000); });
+                    expect(problem != "" && !problem.starts_with("other"), deflate_format.name_of(format) + " cut at " + cut + ": " + problem);
+                }
+            }
+        }
+
+        test "a stream fed one byte at a time gives the right data" {
+            full := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6), hp_words(3000), 3000);
+            back := hp_feed_all(new deflate_decompressor(deflate_format.GZIP), full, 1);
+            expect_true(hp_same(back, hp_words(3000)));
+        }
+
+        test "a bit turned anywhere in a gzip stream is noticed" {
+            full := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6), hp_words(2000), 2000);
+            for(at : _int64 = 0; at < sizeof(full); at = at + 7) {
+                bad := hp_flip(full, at, (at / 7) % 8);
+                outcome : string = "";
+                try {
+                    back := hp_feed_all(new deflate_decompressor(deflate_format.GZIP).single_member(), bad, 5000);
+                    if(hp_same(back, hp_words(2000))) { outcome = "unnoticed"; }
+                } catch(e: compress_exception) {
+                    outcome = "";
+                }
+                // (a flip in the time, system or extra flags of the header changes nothing the data depends on: those bytes may pass)
+                if(at >= 4 && at <= 9) { continue; }
+                expect(outcome).named("flip at " + at).should_be("");
+            }
+        }
+
+        test "the trailer: a wrong checksum or a wrong length is named" {
+            full := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6), hp_words(500), 500);
+            n : _int64 = sizeof(full);
+            expect(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.GZIP), hp_flip(full, n - 8, 1), 100); })).should_be("the gzip data is damaged: its checksum does not fit");
+            expect(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.GZIP), hp_flip(full, n - 4, 1), 100); })).should_be("the gzip data is damaged: its length does not fit");
+            z := hp_pack_all(new deflate_compressor(deflate_format.ZLIB, 6), hp_words(500), 500);
+            expect(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.ZLIB), hp_flip(z, sizeof(z) - 1, 0), 100); })).should_be("the zlib data is damaged: its checksum does not fit");
+        }
+
+        test "headers that are wrong are named" {
+            expect(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.GZIP), "not gzip at all".data!!, 100); })).should_be("this is not gzip data");
+            expect(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.ZLIB), "not zlib at all".data!!, 100); })).should_be("this is not zlib data");
+            method := new _int8[] { 0x1f, 0x8b - 256, 7, 0, 0, 0, 0, 0, 0, 3, 0, 0 };
+            expect(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.GZIP), method, 100); })).should_be("gzip data compressed in a way that is not deflate");
+            flags := new _int8[] { 0x1f, 0x8b - 256, 8, 0xE0 - 256, 0, 0, 0, 0, 0, 3, 0, 0 };
+            expect(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.GZIP), flags, 100); })).should_be("the gzip header has flags that do not exist");
+        }
+
+        test "raw blocks that are wrong are named" {
+            // a block of type 3 (does not exist)
+            expect_true(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.RAW), new _int8[] { 7, 0, 0, 0, 0, 0, 0, 0 }, 100); }) != "");
+            // a stored block whose length and its complement do not fit
+            expect_true(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.RAW), new _int8[] { 1, 0, 0, 0, 0 }, 100); }) != "");
+            // a dynamic block that says 30 distance codes and 300 literal codes (header with literal_count 257 + 31 = 288 > 286)
+            expect_true(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.RAW), new _int8[] { 0xFD - 256, 0xFF - 256, 0xFF - 256, 0xFF - 256, 0xFF - 256, 0xFF - 256, 0xFF - 256, 0xFF - 256 }, 100); }) != "");
+        }
+
+        test "a repeat from before the start is damage, one that is in range is not" {
+            // (damage this close to the end of the data reads as "cut off": the decoder cannot tell a cut from damage when bytes are missing)
+            bad := hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.RAW), fx_raw_bad_distance(), 100); });
+            expect(bad != "" && !bad.starts_with("other"), "bad distance: " + bad);
+            expect(hp_text(hp_feed_all(new deflate_decompressor(deflate_format.RAW), fx_raw_good_repeat(), 100))).should_be("aaaa");
+            many := hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.RAW), fx_raw_too_many_codes(), 100); });
+            expect(many != "" && !many.starts_with("other"), "too many codes: " + many);
+        }
+
+        test "nothing at all is not a stream, and garbage after a stream is unused" {
+            expect_true(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.GZIP), new _int8[0], 100); }) != "");
+            full := hp_pack_all(new deflate_compressor(deflate_format.ZLIB, 6), hp_words(500), 500);
+            tail := "trailing bytes".data!!;
+            unpacker := new deflate_decompressor(deflate_format.ZLIB);
+            unpacker.feed(compress_bytes.join(full, tail));
+            expect_true(unpacker.is_done());
+            expect(hp_text(unpacker.unused())).should_be("trailing bytes");
+            g := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6), hp_words(500), 500);
+            gz := new deflate_decompressor(deflate_format.GZIP);
+            gz.feed(compress_bytes.join(g, "xyz".data!!));
+            gz.finish();
+            expect(hp_text(gz.unused())).should_be("xyz");
+        }
+    }
+
+    tests "bombs" {
+        test "one-shot decompress stops at the limit you give" {
+            bomb := fx_gzip_zeros();
+            expect_true(hp_is_limit({ -> gzip.decompress(bomb, 1000000); }));
+            expect_true(hp_is_limit({ -> gzip.decompress(bomb, 4999999); }));
+            expect(sizeof(gzip.decompress(bomb, 5000000))).should_be(5000000);
+            expect(sizeof(gzip.decompress(bomb, 0 - 1))).should_be(5000000);
+            expect_true(hp_is_limit({ -> deflate.decompress(deflate.compress(hp_fill(2000000, 0)), 1000); }));
+            expect_true(hp_is_limit({ -> zlib.decompress(zlib.compress(hp_fill(300000, 5))); }) == false);
+        }
+
+        test "the default limit is 256 MiB and the message says what it was" {
+            expect(compress_limits.output).should_be(268435456);
+            message := hp_problem({ -> gzip.decompress(fx_gzip_zeros(), 1234567); });
+            expect(message).should_be("the data decompresses to more than 1234567 bytes, the limit set for it");
+        }
+
+        test "a stream with a limit throws as soon as it is crossed, not at the end" {
+            unpacker := new deflate_decompressor(deflate_format.GZIP).limit(100000);
+            expect_true(hp_is_limit({ -> unpacker.feed(fx_gzip_zeros()); }));
+        }
+
+        test "a stream with a ratio throws on zeros and lets text through" {
+            expect_true(hp_is_limit({ -> hp_feed_all(new deflate_decompressor(deflate_format.GZIP).ratio(100), fx_gzip_zeros(), 1000); }));
+            back := hp_feed_all(new deflate_decompressor(deflate_format.GZIP).ratio(100), fx_gzip_plain(), 1000);
+            expect_true(hp_same(back, fx_text()));
+        }
+
+        test "a limit exactly met is not crossed" {
+            data := hp_words(10000);
+            packed := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6), data, 10000);
+            expect(sizeof(hp_feed_all(new deflate_decompressor(deflate_format.GZIP).limit(10000), packed, 100))).should_be(10000);
+            expect_true(hp_is_limit({ -> hp_feed_all(new deflate_decompressor(deflate_format.GZIP).limit(9999), packed, 100); }));
+        }
+
+        test "a limit counts over several gzip members" {
+            member := gzip.compress(hp_fill(1000, 65));
+            three := compress_bytes.join(compress_bytes.join(member, member), member);
+            expect(sizeof(gzip.decompress(three, 3000))).should_be(3000);
+            expect_true(hp_is_limit({ -> gzip.decompress(three, 2999); }));
+        }
+    }
+
+    tests "adapters" {
+        test "compressing_writer and decompressing_reader carry a stream through byte streams" {
+            data := hp_words(250000);
+            sink := new bytes_sink();
+            writer := new compressing_writer(sink, new deflate_compressor(deflate_format.GZIP, 6));
+            at : _int64 = 0;
+            while(at < sizeof(data)) {
+                n : _int64 = 33333;
+                if(at + n > sizeof(data)) { n = sizeof(data) - at; }
+                writer.write(data, at, n);
+                at = at + n;
+            }
+            writer.flush();
+            writer.close();
+            writer.close();
+            packed := sink.to_bytes();
+            expect_true(sizeof(packed) < 100000);
+            reader := new decompressing_reader(new bytes_reader(packed), new deflate_decompressor(deflate_format.GZIP));
+            back := new byte_buffer();
+            piece := new _int8[10007];
+            while(true) {
+                got := reader.read(piece, 0, sizeof(piece));
+                if(got < 0) { break; }
+                back.put_bytes(compress_bytes.slice(piece, 0, got));
+            }
+            expect_true(hp_same(back.to_array() ?: new _int8[0], data));
+            expect(reader.read(piece, 0, 10)).should_be(0 - 1);
+        }
+
+        test "a reader over cut data throws at the end" {
+            full := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6), hp_words(5000), 5000);
+            reader := new decompressing_reader(new bytes_reader(compress_bytes.slice(full, 0, sizeof(full) - 5)), new deflate_decompressor(deflate_format.GZIP));
+            piece := new _int8[100000];
+            expect_true(hp_problem({ -> reader.read(piece, 0, 100000); reader.read(piece, 0, 100000); }) != "");
+        }
+    }
+}

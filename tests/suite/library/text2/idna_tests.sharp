@@ -1,0 +1,182 @@
+mod suite.library.text2.idna_tests;
+
+import ( std.testing, std.text, std.io )
+
+def of(points: _int64[]) : string {
+    return utf8.from_code_points(points);
+}
+
+/** punycode both ways for the label of these code points */
+def check_punycode(points: _int64[], encoded: string) {
+    label := of(points);
+    expect(idna.punycode_encode(label)).should_be(encoded);
+    expect(idna.punycode_decode(encoded)).should_be(label);
+}
+
+/** a name converted to ASCII, back, and to ASCII again */
+def check_domain(points: _int64[], ascii: string) {
+    name := of(points);
+    expect(idna.to_ascii(name)).should_be(ascii);
+    expect(idna.to_ascii(idna.to_unicode(ascii))).should_be(ascii);
+}
+
+def fails(name: string) : bool {
+    try {
+        idna.to_ascii(name);
+    } catch(e: illegal_argument_exception) {
+        return true;
+    }
+    return false;
+}
+
+tests "suite.library.text2.idna_tests" {
+    tests "punycode_vectors" {
+        test "the sample strings of RFC 3492 section 7.1 and more, encoded and decoded (expected values from Python's punycode codec)" {
+            check_punycode(new _int64[] { 1604, 1610, 1607, 1605, 1575, 1576, 1578, 1603, 1604, 1605, 1608, 1588, 1593, 1585, 1576, 1610, 1567 }, "egbpdaj6bu4bxfgehfvwxn");
+            check_punycode(new _int64[] { 20182, 20204, 20026, 20160, 20040, 19981, 35828, 20013, 25991 }, "ihqwcrb4cv8a8dqg056pqjye");
+            check_punycode(new _int64[] { 20182, 20497, 29234, 20160, 40637, 19981, 35498, 20013, 25991 }, "ihqwctvzc91f659drss3x8bo0yb");
+            check_punycode(new _int64[] { 80, 114, 111, 269, 112, 114, 111, 115, 116, 283, 110, 101, 109, 108, 117, 118, 237, 269, 101, 115, 107, 121 }, "Proprostnemluvesky-uyb24dma41a");
+            check_punycode(new _int64[] { 1500, 1502, 1492, 1492, 1501, 1508, 1513, 1493, 1496, 1500, 1488, 1502, 1491, 1489, 1512, 1497, 1501, 1506, 1489, 1512, 1497, 1514 }, "4dbcagdahymbxekheh6e0a7fei0b");
+            check_punycode(new _int64[] { 2351, 2361, 2354, 2379, 2327, 2361, 2367, 2344, 2381, 2342, 2368, 2325, 2381, 2351, 2379, 2306, 2344, 2361, 2368, 2306, 2348, 2379, 2354, 2360, 2325, 2340, 2375, 2361, 2376, 2306 }, "i1baa7eci9glrd9b2ae1bj0hfcgg6iyaf8o0a1dig0cd");
+            check_punycode(new _int64[] { 12394, 12380, 12415, 12435, 12394, 26085, 26412, 35486, 12434, 35441, 12375, 12390, 12367, 12428, 12394, 12356, 12398, 12363 }, "n8jok5ay5dzabd5bym9f0cm5685rrjetr6pdxa");
+            check_punycode(new _int64[] { 49464, 44228, 51032, 47784, 46304, 49324, 46988, 46308, 51060, 54620, 44397, 50612, 47484, 51060, 54644, 54620, 45796, 47732, 50620, 47560, 45208, 51339, 51012, 44620 }, "989aomsvi5e83db1d2a355cv1e0vak1dwrv93d5xbh15a0dt30a5jpsd879ccm6fea98c");
+            check_punycode(new _int64[] { 1087, 1086, 1095, 1077, 1084, 1091, 1078, 1077, 1086, 1085, 1080, 1085, 1077, 1075, 1086, 1074, 1086, 1088, 1103, 1090, 1087, 1086, 1088, 1091, 1089, 1089, 1082, 1080 }, "b1abfaaepdrnnbgefbadotcwatmq2g4l");
+            check_punycode(new _int64[] { 80, 111, 114, 113, 117, 233, 110, 111, 112, 117, 101, 100, 101, 110, 115, 105, 109, 112, 108, 101, 109, 101, 110, 116, 101, 104, 97, 98, 108, 97, 114, 101, 110, 69, 115, 112, 97, 241, 111, 108 }, "PorqunopuedensimplementehablarenEspaol-fmd56a");
+            check_punycode(new _int64[] { 84, 7841, 105, 115, 97, 111, 104, 7885, 107, 104, 244, 110, 103, 116, 104, 7875, 99, 104, 7881, 110, 243, 105, 116, 105, 7871, 110, 103, 86, 105, 7879, 116 }, "TisaohkhngthchnitingVit-kjcr8268qyxafd2f1b9g");
+            check_punycode(new _int64[] { 51, 24180, 66, 32068, 37329, 20843, 20808, 29983 }, "3B-ww4c5e180e575a65lsy2b");
+            check_punycode(new _int64[] { 23433, 23460, 22856, 32654, 24693, 45, 119, 105, 116, 104, 45, 83, 85, 80, 69, 82, 45, 77, 79, 78, 75, 69, 89, 83 }, "-with-SUPER-MONKEYS-pc58ag80a8qai00g7n9n");
+            check_punycode(new _int64[] { 72, 101, 108, 108, 111, 45, 65, 110, 111, 116, 104, 101, 114, 45, 87, 97, 121, 45, 12381, 12428, 12382, 12428, 12398, 22580, 25152 }, "Hello-Another-Way--fc4qua05auwb3674vfr0b");
+            check_punycode(new _int64[] { 12402, 12392, 12388, 23627, 26681, 12398, 19979, 50 }, "2-u9tlzr9756bt3uc0v");
+            check_punycode(new _int64[] { 77, 97, 106, 105, 12391, 75, 111, 105, 12377, 12427, 53, 31186, 21069 }, "MajiKoi5-783gue6qz075azm5e");
+            check_punycode(new _int64[] { 12497, 12501, 12451, 12540, 100, 101, 12523, 12531, 12496 }, "de-jg4avhby1noc0d");
+            check_punycode(new _int64[] { 12381, 12398, 12473, 12500, 12540, 12489, 12391 }, "d9juau41awczczp");
+            check_punycode(new _int64[] { 45, 62, 32, 36, 49, 46, 48, 48, 32, 60, 45 }, "-> $1.00 <--");
+            check_punycode(new _int64[] { 98, 252, 99, 104, 101, 114 }, "bcher-kva");
+            check_punycode(new _int64[] { 109, 252, 110, 99, 104, 101, 110 }, "mnchen-3ya");
+            check_punycode(new _int64[] { 97, 98, 99 }, "abc-");
+            check_punycode(new _int64[] { 233 }, "9ca");
+            check_punycode(new _int64[] { 26085, 26412, 35486 }, "wgv71a119e");
+            check_punycode(new _int64[] { 97 }, "a-");
+            check_punycode(new _int64[] { 252 }, "tda");
+            check_punycode(new _int64[] { 45, 233 }, "--bga");
+            check_punycode(new _int64[] { 233, 45 }, "--9fa");
+            check_punycode(new _int64[] { 97, 98, 45, 45, 99, 233 }, "ab--c-fsa");
+            check_punycode(new _int64[] { 128512 }, "e28h");
+            check_punycode(new _int64[] { 1114111 }, "dn32g");
+            check_punycode(new _int64[] { 4352 }, "ypd");
+            check_punycode(new _int64[] { 937, 109, 101, 103, 97 }, "mega-ukd");
+            check_punycode(new _int64[] { 197, 197, 197, 197, 197, 197, 197, 197, 197, 197 }, "8baaaaaaaaaa");
+        }
+    }
+
+    tests "domain_vectors" {
+        test "names converted both ways (expected values from Python's idna codec, IDNA 2003, where it agrees with the non-transitional processing)" {
+            check_domain(new _int64[] { 109, 252, 110, 99, 104, 101, 110, 46, 100, 101 }, "xn--mnchen-3ya.de");
+            check_domain(new _int64[] { 98, 252, 99, 104, 101, 114, 46, 101, 120, 97, 109, 112, 108, 101 }, "xn--bcher-kva.example");
+            check_domain(new _int64[] { 26085, 26412, 35486, 46, 106, 112 }, "xn--wgv71a119e.jp");
+            check_domain(new _int64[] { 12489, 12513, 12452, 12531, 46, 12486, 12473, 12488 }, "xn--eckwd4c7c.xn--zckzah");
+            check_domain(new _int64[] { 20363, 12360, 46, 12486, 12473, 12488 }, "xn--r8jz45g.xn--zckzah");
+            check_domain(new _int64[] { 1087, 1088, 1080, 1084, 1077, 1088, 46, 1088, 1092 }, "xn--e1afmkfd.xn--p1ai");
+            check_domain(new _int64[] { 1605, 1579, 1575, 1604, 46, 1573, 1582, 1578, 1576, 1575, 1585 }, "xn--mgbh0fb.xn--kgbechtv");
+            check_domain(new _int64[] { 241, 97, 110, 100, 250, 46, 99, 111, 109 }, "xn--and-6ma2c.com");
+            check_domain(new _int64[] { 97, 46, 98, 46, 99 }, "a.b.c");
+            check_domain(new _int64[] { 120, 110, 45, 45, 109, 110, 99, 104, 101, 110, 45, 51, 121, 97, 46, 100, 101 }, "xn--mnchen-3ya.de");
+            check_domain(new _int64[] { 119, 119, 119, 46, 231, 105, 231, 101, 107, 46, 99, 111, 109, 46, 116, 114 }, "www.xn--iek-1lab.com.tr");
+            check_domain(new _int64[] { 98, 252, 99, 104, 101, 114, 46, 100, 101 }, "xn--bcher-kva.de");
+        }
+    }
+
+    tests "mapping_and_checks" {
+        test "case and width are mapped" {
+            expect(idna.to_ascii("EXAMPLE.COM")).should_be("example.com");
+            expect(idna.to_ascii(of(new _int64[] { 0xFF25, 0xFF58, 0xFF41, 0xFF4D, 0xFF50, 0xFF4C, 0xFF45, 0x2E, 0x63, 0x6F, 0x6D }))).should_be("example.com");
+            expect(idna.to_ascii(of(new _int64[] { 0x65, 0x78, 0x3002, 0x63, 0x6F, 0x6D }))).should_be("ex.com");
+            expect(idna.to_ascii(of(new _int64[] { 0x65, 0x78, 0xFF0E, 0x63, 0x6F, 0x6D }))).should_be("ex.com");
+            expect(idna.to_ascii(of(new _int64[] { 0x65, 0x78, 0xFF61, 0x63, 0x6F, 0x6D }))).should_be("ex.com");
+            expect(idna.to_ascii(of(new _int64[] { 0x62, 0xFC, 0x63, 0x68, 0x65, 0x72, 0x2E, 0x64, 0x65 }))).should_be("xn--bcher-kva.de");
+            // a decomposed u + diaeresis is the same as the composed one
+            expect(idna.to_ascii(of(new _int64[] { 0x62, 0x75, 0x308, 0x63, 0x68, 0x65, 0x72 }))).should_be("xn--bcher-kva");
+            expect(idna.to_ascii(of(new _int64[] { 0xAD, 0x61, 0xAD }))).should_be("a");
+        }
+        test "the sharp s and the final sigma are kept, or mapped when transitional" {
+            strasse := of(new _int64[] { 0x73, 0x74, 0x72, 0x61, 0xDF, 0x65 });
+            expect(idna.to_ascii(strasse)).should_be("xn--strae-oqa");
+            expect(idna.to_ascii(strasse, true)).should_be("strasse");
+            expect(idna.to_unicode("xn--strae-oqa")).should_be(strasse);
+        }
+        test "a final dot is the root and stays" {
+            expect(idna.to_ascii("example.com.")).should_be("example.com.");
+            expect(idna.to_ascii(of(new _int64[] { 0xFC, 0x2E }))).should_be("xn--tda.");
+        }
+        test "names that are not valid host names throw" {
+            expect_true(fails(""));
+            expect_true(fails("."));
+            expect_true(fails("a..b"));
+            expect_true(fails(".a"));
+            expect_true(fails("-a.com"));
+            expect_true(fails("a-.com"));
+            expect_true(fails("ab--c.com"));
+            expect_true(fails(io_strings.repeat("a", 64) + ".com"));
+            expect_false(fails(io_strings.repeat("a", 63) + ".com"));
+            expect_true(fails(of(new _int64[] { 0x301, 0x61 })));
+            expect_true(fails(io_strings.join(new list<string>(), "") + io_strings.repeat(io_strings.repeat("a", 60) + ".", 5)));
+            expect_true(fails(new string(new _int8[] { 97, 0 - 1, 98 }, 0, 3)));
+        }
+        test "xn-- labels in the input must be Punycode of a name that maps to itself" {
+            expect(idna.to_ascii("xn--bcher-kva.de")).should_be("xn--bcher-kva.de");
+            expect_true(fails("xn--"));
+            expect_true(fails("xn--a-"));
+            expect_true(fails("xn--abc-"));
+            expect_true(fails("xn--!!"));
+            expect_true(fails("xn--bcher-kvb.de"));
+        }
+        test "ab-- with an xn prefix is fine, other third-fourth hyphens are not" {
+            expect(idna.to_ascii("xn--mnchen-3ya")).should_be("xn--mnchen-3ya");
+            expect_true(fails("ab--cd"));
+        }
+        test "to_unicode leaves what it cannot decode" {
+            expect(idna.to_unicode("xn--mnchen-3ya.de")).should_be(of(new _int64[] { 0x6D, 0xFC, 0x6E, 0x63, 0x68, 0x65, 0x6E, 0x2E, 0x64, 0x65 }));
+            expect(idna.to_unicode("xn--!!!.com")).should_be("xn--!!!.com");
+            expect(idna.to_unicode("plain.com")).should_be("plain.com");
+            expect(idna.to_unicode("XN--MNCHEN-3YA.de")).should_be(of(new _int64[] { 0x6D, 0xFC, 0x6E, 0x63, 0x68, 0x65, 0x6E, 0x2E, 0x64, 0x65 }));
+        }
+        test "punycode of bad input throws" {
+            expect_throws<illegal_argument_exception>() { idna.punycode_decode("a-é"); };
+            expect_throws<illegal_argument_exception>() { idna.punycode_decode("abc-!"); };
+            expect_throws<illegal_argument_exception>() { idna.punycode_decode("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"); };
+            expect_throws<illegal_argument_exception>() { idna.punycode_encode(new string(new _int8[] { 0 - 1 }, 0, 1)); };
+            expect(idna.punycode_encode("abc")).should_be("abc-");
+            expect(idna.punycode_decode("abc-")).should_be("abc");
+            expect(idna.punycode_decode("")).should_be("");
+        }
+        test "random labels round trip through punycode" {
+            seed : _int64 = 99;
+            for(round : _int64 = 0; round < 200; round++) {
+                n : _int64 = 1 + round % 12;
+                points := new _int64[n];
+                for(i : _int64 = 0; i < n; i++) {
+                    seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+                    pick : _int64 = (seed >> 8) % 7;
+                    value : _int64 = 97 + (seed >> 12) % 26;
+                    if(pick == 1) { value = 0xE0 + (seed >> 12) % 32; }
+                    if(pick == 2) { value = 0x400 + (seed >> 12) % 200; }
+                    if(pick == 3) { value = 0x4E00 + (seed >> 12) % 500; }
+                    if(pick == 4) { value = 0x1F600 + (seed >> 12) % 60; }
+                    if(pick == 5) { value = 48 + (seed >> 12) % 10; }
+                    points[i] = value;
+                }
+                label := of(points);
+                expect(idna.punycode_decode(idna.punycode_encode(label))).should_be(label);
+            }
+        }
+        test "is_single_script finds mixed scripts" {
+            expect_true(idna.is_single_script("example.com"));
+            expect_true(idna.is_single_script(of(new _int64[] { 0x62, 0xFC, 0x63, 0x68, 0x65, 0x72, 0x2E, 0x64, 0x65 })));
+            expect_true(idna.is_single_script(of(new _int64[] { 0x43F, 0x440, 0x438, 0x43C, 0x435, 0x440, 0x2E, 0x440, 0x444 })));
+            expect_false(idna.is_single_script(of(new _int64[] { 0x430, 0x70, 0x70, 0x6C, 0x65, 0x2E, 0x63, 0x6F, 0x6D })));
+            expect_true(idna.is_single_script(of(new _int64[] { 0x4E2D, 0x6587, 0x31, 0x32, 0x33 })));
+            expect_true(idna.is_ascii_host("a.b"));
+            expect_false(idna.is_ascii_host("é.b"));
+        }
+    }
+}

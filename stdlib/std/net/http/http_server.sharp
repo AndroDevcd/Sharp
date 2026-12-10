@@ -70,8 +70,10 @@ import ( std.io, std.data, std.reflect, std.time, platform.kernel )
  * (up to `most_workers`, 16 times `workers` unless said). So handlers that wait do not stop the server answering
  * the others, and how many may wait at once is not `workers` but `most_workers`.
  *
- * This is plain HTTP/1.1. For https put a reverse proxy in front (Caddy,
- * nginx), which is how servers are run anyway.
+ * HTTP/1.1, plain or https: web.tls(context) makes every connection https (tls_server.sharp: certificates, several by host name, TLS 1.2);
+ * with no context the server speaks plain http, and a reverse proxy (Caddy, nginx) in front is the other way to https. What a slow or
+ * greedy client may do is limited by `limits` (http_tls.sharp) and idle_wait / most_body / most_connections; web.shutdown(5000) stops
+ * accepting and gives the requests in progress up to five seconds to finish. doc/HTTPS.md has it all.
  *
  *      Java comparison: Javalin / Spark - app.get("/users/{id}", ctx -> ...);
  *      Python: Flask's @app.get("/users/<id>"); JavaScript: Express.
@@ -146,6 +148,9 @@ class http_exchange {
     def query(name: string) : string? {
         return url_codec.query_value(asked, name);
     }
+
+    /** the query as it was sent, without the "?" ("" for none) */
+    def query_string() : string { return asked; }
 
     def query_or(name: string, fallback: string) : string {
         return url_codec.query_value(asked, name) ?: fallback;
@@ -359,6 +364,12 @@ class http_guest {
         self->socket = socket;
         line = new http_line(socket, socket, null, "");
     }
+
+    /** a connection whose bytes are encrypted: the server reads and writes `secure`, and asks the system about `socket` */
+    http_guest(socket: tcp_socket, secure: tls_socket) {
+        self->socket = socket;
+        line = new http_line(secure, null, secure, "");
+    }
 }
 
 class http_server {
@@ -391,6 +402,8 @@ class http_server {
     most_body : _int64 = 16 * 1024 * 1024;
     /** print what a handler threw (the message and where) */
     show_errors : bool = true;
+    /** what a client may take of the server's time and memory: how long a request's head and body may take, how large the head may be (http_tls.sharp) */
+    limits : http_limits = new http_limits();
 
     private routes : list<http_route> = new list<http_route>();
     private folders_at : list<string> = new list<string>();
@@ -401,6 +414,8 @@ class http_server {
     private cluster : http_cluster?;            // the main program's side of a clustered server
     private ask_all_to_stop : ()()?;            // in a copy: tells the main program that stop() was called here
     private running : bool = false;
+    private draining : bool = false;            // shutdown() was called: no new connections, no connection kept after its answer
+    private secure : tls_context?;              // the certificates of an https server (null: plain http)
     private threads : list<thread> = new list<thread>();
     private guests : list<tcp_socket> = new list<tcp_socket>();     // every open connection (stop() closes them); also the lock
                                                                     // of everything below that says "(under guests)"
@@ -471,6 +486,37 @@ class http_server {
 
     // ================================================================ running
 
+    /**
+     * Make this server an https server: every connection is encrypted with the certificates of `context` (tls_context in tls_server.sharp).
+     * Call it before start() / serve().
+     */
+    def tls(context: tls_context) : http_server {
+        if(running) { throw new illegal_state_exception("tls(): the server is running already"); }
+        secure = context;
+        return self;
+    }
+
+    /** is this server https? */
+    def is_secure() : bool { return secure != null; }
+
+    /** serve https on `port` and wait: tls(context) and serve(port) */
+    def serve_tls(port: _int64, context: tls_context) {
+        tls(context);
+        serve(port);
+    }
+
+    /** serve https in the background: tls(context) and start(port); returns the port */
+    def start_tls(port: _int64, context: tls_context) : _int64 {
+        tls(context);
+        return start(port);
+    }
+
+    /** a connection of the server that has just been accepted: over TLS when the server is https */
+    private def guest_of(came: tcp_socket) : http_guest {
+        if(secure != null) { return new http_guest(came, tls_socket.accept(came, secure!!)); }
+        return new http_guest(came);
+    }
+
     /** serve in the background; returns the port (which says what it is when 0 - any free one - was asked for) */
     def start(port: _int64) : _int64 {
         return start(port, false);
@@ -528,7 +574,7 @@ class http_server {
             full = guests.size() >= most_connections;
             if(!full) {
                 for(w : _int64 = 1; w < slots_made; w++) { if(loads[w] < loads[slot]) { slot = w; } }
-                guest := new http_guest(came);
+                guest := guest_of(came);
                 guest.quiet_since = now();
                 guest.owner.write(slot);
                 guests.add(came);
@@ -581,8 +627,29 @@ class http_server {
     def is_running() : bool { return running; }
 
     /**
+     * A GRACEFUL STOP. No new connections are accepted; connections that wait for a request are closed at once; a request being answered is
+     * finished and its connection closed after it (the answer says "Connection: close"). When `wait` milliseconds have passed and
+     * connections are still open, stop() ends them. Returns true when every connection ended by itself, false when stop() had to.
+     * (Call it from another thread than a handler: from a handler it waits for itself.)
+     */
+    def shutdown(wait: _int64) : bool {
+        if(!running) { return true; }
+        draining = true;
+        if(listener != null) { listener!!.close(); }
+        limit : _int64 = ticks() + wait * 1000000;
+        left : _int64 = 1;
+        while(left > 0 && ticks() < limit && running) {
+            lock(guests) { left = guests.size(); }
+            if(left > 0) { thread.sleep(5); }
+        }
+        lock(guests) { left = guests.size(); }
+        stop();
+        return left == 0;
+    }
+
+    /**
      * Stop: no new connections, and the open ones are closed - a request
-     * in the middle of being answered loses its connection.
+     * in the middle of being answered loses its connection. (shutdown() lets them finish.)
      */
     def stop() {
         if(!running) { return; }
@@ -673,7 +740,7 @@ class http_server {
             ready.clear();
             // (a copy on Windows has no port of its own: its connections arrive through its inbox)
             first : _int64 = 1;
-            if(listener != null) { ready.add(listener!!.system_handle()); first = 2; }
+            if(listener != null && !draining) { ready.add(listener!!.system_handle()); first = 2; }
             ready.add((wake_in[me] as tcp_socket).system_handle());
             count : _int64 = mine.size();
             for(i : _int64 = 0; i < count; i++) { ready.add(mine.at(i).socket.system_handle()); }
@@ -705,7 +772,7 @@ class http_server {
                     busy_since[me] = 0;
                     if(kept) { guest.quiet_since = now(); guest.owner.write(me); still.add(guest); }
                     else { release(me, guest); }
-                } else if(!guest.socket.is_open() || time - guest.quiet_since > idle_wait) {
+                } else if(!guest.socket.is_open() || draining || time - guest.quiet_since > idle_wait) {
                     if(guest.owner.compare_and_set(me, http_guest.BUSY)) { release(me, guest); }
                 } else {
                     still.add(guest);
@@ -720,8 +787,20 @@ class http_server {
     private def serve(guest: http_guest, me: _int64) : bool {
         while(running) {
             busy_since[me] = ticks();
-            if(!answer_one(guest)) { return false; }
+            if(!answer_guarded(guest)) { return false; }
             if(!guest.line.has_waiting()) { return true; }
+        }
+        return false;
+    }
+
+    /** answer_one, where a client that is too slow or sends too much is answered 408 / 431 (what the limits said) and dropped */
+    private def answer_guarded(visitor: http_guest) : bool {
+        try {
+            return answer_one(visitor);
+        } catch(slow: socket_timeout) {
+            try { reply(visitor.line, 408, new http_headers(), error_body("the request took too long"), false, false); } catch(gone: throwable) { }
+        } catch(big: http_exception) {
+            try { reply(visitor.line, 431, new http_headers(), error_body("the request's head is too large"), false, false); } catch(gone: throwable) { }
         }
         return false;
     }
@@ -765,12 +844,13 @@ class http_server {
                 }
                 if(full) {
                     try {
+                        // (an https server cannot say it: the client expects a TLS handshake, and is dropped)
                         busy_text : string = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-                        came!!.write(busy_text.data!!, sizeof(busy_text.data));
+                        if(secure == null) { came!!.write(busy_text.data!!, sizeof(busy_text.data)); }
                     } catch(gone: throwable) { }
                     came!!.close();
                 } else {
-                    guest := new http_guest(came!!);
+                    guest := guest_of(came!!);
                     guest.quiet_since = now();
                     guest.owner.write(me);
                     mine.add(guest);
@@ -868,6 +948,7 @@ class http_server {
     /** a connection is done with: closed, and no longer one of the server's */
     private def drop(guest: http_guest) {
         lock(guests) { guests.remove(guest.socket); }
+        try { guest.line.close(); } catch(gone: throwable) { }
         guest.socket.close();
     }
 
@@ -880,6 +961,8 @@ class http_server {
         guest : tcp_socket = visitor.socket;
         line : http_line = visitor.line;
         line.set_timeout(idle_wait);
+        line.set_deadline(0);
+        line.set_longest_line(limits.most_header);
         first : string? = null;
         try {
             first = line.read_line();
@@ -887,6 +970,9 @@ class http_server {
             return false;
         }
         if(first == null) { return false; }
+        // from its first byte the head has `header_wait` to be complete (a client that drips bytes does not hold the connection)
+        line.set_deadline(limits.header_wait);
+        head_bytes : _int64 = sizeof(first!!.data) + 2;
         words := io_strings.split(first!!, ' ');
         if(words.size() < 3 || !io_strings.starts_with(words.at(2), "HTTP/1.")) {
             reply(line, 400, new http_headers(), error_body("this is not an HTTP request"), false, false);
@@ -903,20 +989,22 @@ class http_server {
             if(one == null) { return false; }
             if(sizeof(one!!.data) == 0) { break; }
             count++;
-            if(count > 500) { reply(line, 400, new http_headers(), error_body("too many headers"), false, false); return false; }
+            head_bytes = head_bytes + sizeof(one!!.data) + 2;
+            if(head_bytes > limits.most_header) { reply(line, 431, new http_headers(), error_body("the request's head is too large"), false, false); return false; }
+            if(count > limits.most_headers) { reply(line, 400, new http_headers(), error_body("too many headers"), false, false); return false; }
             colon : _int64 = io_strings.index_of(one!!, ':') as _int64;
             if(colon > 0) { headers.add(io_strings.trim(io_strings.slice(one!!, 0, colon)), io_strings.trim(io_strings.slice_from(one!!, colon + 1))); }
         }
 
         said : string = io_strings.to_lower(headers.find_or("Connection", ""));
-        stays : bool = !io_strings.contains(said, "close") && (!old || io_strings.contains(said, "keep-alive"));
+        stays : bool = !draining && !io_strings.contains(said, "close") && (!old || io_strings.contains(said, "keep-alive"));
 
         // ---- the body
         body : _int8[] = new _int8[0];
         if(io_strings.contains(io_strings.to_lower(headers.find_or("Expect", "")), "100-continue")) {
             go_on : string = "HTTP/1.1 100 Continue\r\n\r\n";
             line.flush();
-            guest.write(go_on.data!!, sizeof(go_on.data));
+            line.wire.write(go_on.data!!, sizeof(go_on.data));
         }
         if(io_strings.contains(io_strings.to_lower(headers.find_or("Transfer-Encoding", "")), "chunked")) {
             whole := new byte_buffer();
@@ -930,6 +1018,7 @@ class http_server {
                     size = size * 16 + digit;
                 }
                 if(size == 0) { break; }
+                line.set_deadline(limits.body_time(size));
                 if(whole.size() + size > most_body) { reply(line, 413, new http_headers(), error_body("the body is too large"), false, false); return false; }
                 whole.put_bytes(line.read_exactly(size));
                 line.read_line();
@@ -944,8 +1033,9 @@ class http_server {
             if(!io_strings.is_int(length)) { reply(line, 400, new http_headers(), error_body("Content-Length is not a number"), false, false); return false; }
             size : _int64 = io_strings.parse_int(length) as _int64;
             if(size > most_body) { reply(line, 413, new http_headers(), error_body("the body is too large"), false, false); return false; }
-            if(size > 0) { body = line.read_exactly(size); }
+            if(size > 0) { line.set_deadline(limits.body_time(size)); body = line.read_exactly(size); }
         }
+        line.set_deadline(0);
 
         // ---- the path and the query
         query : string = "";
@@ -966,7 +1056,7 @@ class http_server {
             agreed : string = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
                 + web_socket.accept_for(key!!) + "\r\n\r\n";
             line.flush();
-            guest.write(agreed.data!!, sizeof(agreed.data));
+            line.wire.write(agreed.data!!, sizeof(agreed.data));
             line.set_timeout(0);
             live := web_socket.of_server(line);
             run := wanted!!.socket_handler!!;
@@ -982,6 +1072,8 @@ class http_server {
         dispatch(exchange);
         status : _int64 = exchange.answered_status();
         if(status == 0) { status = 204; }
+        if(draining) { stays = false; }                 // (a shutdown that began while this was answered: the connection ends with it)
+        line.set_timeout(limits.write_wait);
         reply(line, status, exchange.answered_headers(), exchange.answered_body(), stays, method == "HEAD");
         return stays;
     }
@@ -1008,12 +1100,14 @@ class http_server {
 
     /** find the route and run it; whatever it throws becomes an answer */
     private def dispatch(exchange: http_exchange) {
+        after_started : bool = false;
         try {
             for(i : _int64 = 0; i < before_hooks.size() && !exchange.is_answered(); i++) {
                 run := before_hooks.at(i).run;
                 run(exchange);
             }
             if(!exchange.is_answered()) { route(exchange); }
+            after_started = true;
             for(i : _int64 = 0; i < after_hooks.size(); i++) {
                 run := after_hooks.at(i).run;
                 run(exchange);
@@ -1021,10 +1115,20 @@ class http_server {
         } catch(refused: http_error) {
             exchange.status(refused.status);
             exchange.bytes(error_body(refused.get_message()), "application/json");
+            if(!after_started) { run_after_hooks_after_error(exchange); }
         } catch(problem: throwable) {
             report(exchange, problem);
             exchange.status(500);
             exchange.bytes(error_body("the server failed to answer"), "application/json");
+            if(!after_started) { run_after_hooks_after_error(exchange); }
+        }
+    }
+
+    /** the after hooks for an answer the server made after a throw: a hook that throws here is passed over (the answer is already made) */
+    private def run_after_hooks_after_error(exchange: http_exchange) {
+        for(i : _int64 = 0; i < after_hooks.size(); i++) {
+            run := after_hooks.at(i).run;
+            try { run(exchange); } catch(ignored: throwable) { }
         }
     }
 

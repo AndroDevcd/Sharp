@@ -1,0 +1,465 @@
+mod std.io;
+
+import ( platform, std.compress, std.data )
+
+/**
+ * THE FILE SYSTEMS THAT COME WITH THE LIBRARY (the interface and the functions that work on any of them: fs.sharp):
+ *
+ *      dir_fs        a folder of the disk, as the root
+ *      memory_fs     files in memory: for tests, for a cache of a zip, for building a tree before writing it out
+ *      sub_fs        one directory of another fs as an fs of its own (fs_utils.sub)
+ *      fs_zip.of     a zip archive (std.compress) as a read-only memory_fs, content unpacked when it is read
+ *      embedded_fs   what the compiler baked into the program (`@embed_dir`, embed.sharp)
+ */
+
+/** where a lazily loaded file's bytes come from (a zip entry, a baked-in text) */
+interface fs_content {
+    /** the bytes - made each time they are asked for */
+    def load() : _int8[];
+}
+
+/** one place of a memory_fs */
+class fs_node {
+    is_directory : bool = false;
+    /** the bytes of a file that is held; null for a directory and for a lazily loaded file */
+    data : _int8[]? = null;
+    /** true when `data` is the content (an empty file's data may be an empty array, which must not be taken for "no data") */
+    held : bool = false;
+    content : fs_content? = null;
+    size : _int64 = 0;
+    modified : _int64 = 0;
+    /** the names inside, for a directory */
+    names := new list<string>();
+}
+
+/**
+ * FILES IN MEMORY. Thread safe: every call takes the whole tree's lock for its duration (a lazy file's loader runs
+ * outside it).
+ *
+ *      files := new memory_fs();
+ *      files.write_text("config/app.json", "{\"port\": 8080}");
+ *      files.make_dirs("logs");
+ *      fs_utils.read_text(files, "config/app.json");
+ *
+ * `freeze()` makes it read-only (a write then throws illegal_state_exception): a tree that is built once and then
+ * shared. Files written are COPIED in, and read_file hands out a copy: nobody can change what is stored through an array.
+ * Sizes are limited by memory only.
+ */
+class memory_fs : fs, writable_fs {
+    private nodes := new hash_map<string, fs_node>();
+    private frozen : bool = false;
+
+    memory_fs() {
+        root := new fs_node();
+        root.is_directory = true;
+        nodes.put("", root);
+    }
+
+    /** from now on writes throw illegal_state_exception */
+    def freeze() : self {
+        lock(self) { frozen = true; }
+        return self;
+    }
+
+    /** a file with this text as its content (made, or replaced) */
+    def write_text(path: string, text: string) : self {
+        write_file(path, text.data!!);
+        return self;
+    }
+
+    /** a file whose bytes come from `content` when it is read, `size` bytes long (the size must be right: it is what stat says) */
+    def add_lazy(path: string, size: _int64, content: fs_content) : self {
+        clean_path : string = fs_utils.clean(path);
+        lock(self) {
+            node := new_file(clean_path);
+            node.size = size;
+            node.content = content;
+        }
+        return self;
+    }
+
+    private def check_writable() {
+        if(frozen) { throw new illegal_state_exception("this file system is read-only"); }
+    }
+
+    /** makes the directories above `path` and the (empty) file node itself; call inside the lock */
+    private def new_file(clean_path: string) : fs_node {
+        check_writable();
+        if(clean_path == "") { throw new fs_wrong_kind_exception("the root is a directory"); }
+        parent : string = fs_utils.parent_of(clean_path);
+        ensure_dir(parent);
+        name : string = fs_utils.base_name(clean_path);
+        existing : fs_node? = nodes.at(clean_path);
+        if(existing != null) {
+            if(existing!!.is_directory) { throw new fs_wrong_kind_exception("\"" + clean_path + "\" is a directory"); }
+            existing!!.data = null;
+            existing!!.held = false;
+            existing!!.content = null;
+            existing!!.modified = utc_mills().value;
+            return existing!!;
+        }
+        node := new fs_node();
+        node.modified = utc_mills().value;
+        nodes.put(clean_path, node);
+        nodes.at(parent)!!.names.add(name);
+        return node;
+    }
+
+    /** call inside the lock */
+    private def ensure_dir(clean_path: string) {
+        if(clean_path == "") { return; }
+        existing : fs_node? = nodes.at(clean_path);
+        if(existing != null) {
+            if(!existing!!.is_directory) { throw new fs_wrong_kind_exception("\"" + clean_path + "\" is a file, not a directory"); }
+            return;
+        }
+        parent : string = fs_utils.parent_of(clean_path);
+        ensure_dir(parent);
+        node := new fs_node();
+        node.is_directory = true;
+        node.modified = utc_mills().value;
+        nodes.put(clean_path, node);
+        nodes.at(parent)!!.names.add(fs_utils.base_name(clean_path));
+    }
+
+    override def write_file(path: string, content: _int8[]) {
+        clean_path : string = fs_utils.clean(path);
+        copy := new _int8[sizeof(content)];
+        memcopy(content, copy, 0, 0, sizeof(content));
+        lock(self) {
+            node := new_file(clean_path);
+            node.data = copy;
+            node.held = true;
+            node.size = sizeof(copy);
+        }
+    }
+
+    override def make_dirs(path: string) {
+        clean_path : string = fs_utils.clean(path);
+        lock(self) {
+            check_writable();
+            ensure_dir(clean_path);
+        }
+    }
+
+    override def remove(path: string) : bool {
+        clean_path : string = fs_utils.clean(path);
+        if(clean_path == "") { throw new illegal_argument_exception("the root cannot be removed"); }
+        removed : bool = false;
+        lock(self) {
+            check_writable();
+            node : fs_node? = nodes.at(clean_path);
+            if(node != null) {
+                if(node!!.is_directory && node!!.names.size() > 0) {
+                    throw new io_exception("the directory \"" + clean_path + "\" is not empty");
+                }
+                nodes.remove(clean_path);
+                nodes.at(fs_utils.parent_of(clean_path))!!.names.remove(fs_utils.base_name(clean_path));
+                removed = true;
+            }
+        }
+        return removed;
+    }
+
+    /** delete a file or a directory with everything in it; false when there was nothing */
+    def remove_all(path: string) : bool {
+        clean_path : string = fs_utils.clean(path);
+        if(clean_path == "") { throw new illegal_argument_exception("the root cannot be removed"); }
+        removed : bool = false;
+        lock(self) {
+            check_writable();
+            if(nodes.at(clean_path) != null) {
+                drop(clean_path);
+                nodes.at(fs_utils.parent_of(clean_path))!!.names.remove(fs_utils.base_name(clean_path));
+                removed = true;
+            }
+        }
+        return removed;
+    }
+
+    private def drop(clean_path: string) {
+        node : fs_node? = nodes.at(clean_path);
+        if(node == null) { return; }
+        if(node!!.is_directory) {
+            foreach(name in node!!.names) {
+                prefix : string = clean_path;
+                if(prefix != "") { prefix = prefix + "/"; }
+                drop(prefix + name);
+            }
+        }
+        nodes.remove(clean_path);
+    }
+
+    private def entry_of(clean_path: string, node: fs_node) : fs_entry {
+        return new fs_entry(clean_path, node.is_directory, node.size, node.modified);
+    }
+
+    override def stat(path: string) : fs_entry? {
+        clean_path : string = fs_utils.clean(path);
+        found : fs_entry? = null;
+        lock(self) {
+            node : fs_node? = nodes.at(clean_path);
+            if(node != null) { found = entry_of(clean_path, node!!); }
+        }
+        return found;
+    }
+
+    override def list(dir: string) : list<fs_entry> {
+        clean_path : string = fs_utils.clean(dir);
+        result := new list<fs_entry>();
+        missing : bool = false;
+        wrong : bool = false;
+        lock(self) {
+            node : fs_node? = nodes.at(clean_path);
+            if(node == null) {
+                missing = true;
+            } else if(!node!!.is_directory) {
+                wrong = true;
+            } else {
+                names := new list<string>();
+                names.add_all(node!!.names);
+                fs_utils.sort_strings(names);
+                prefix : string = clean_path;
+                if(prefix != "") { prefix = prefix + "/"; }
+                foreach(name in names) { result.add(entry_of(prefix + name, nodes.at(prefix + name)!!)); }
+            }
+        }
+        if(missing) { throw new fs_not_found_exception("no such directory: \"" + clean_path + "\""); }
+        if(wrong) { throw new fs_wrong_kind_exception("not a directory: \"" + clean_path + "\""); }
+        return result;
+    }
+
+    override def read_file(path: string) : _int8[] {
+        clean_path : string = fs_utils.clean(path);
+        data : _int8[]? = null;
+        held : bool = false;
+        content : fs_content? = null;
+        missing : bool = false;
+        wrong : bool = false;
+        lock(self) {
+            node : fs_node? = nodes.at(clean_path);
+            if(node == null) {
+                missing = true;
+            } else if(node!!.is_directory) {
+                wrong = true;
+            } else {
+                data = node!!.data;
+                held = node!!.held;
+                content = node!!.content;
+            }
+        }
+        if(missing) { throw new fs_not_found_exception("no such file: \"" + clean_path + "\""); }
+        if(wrong) { throw new fs_wrong_kind_exception("a directory, not a file: \"" + clean_path + "\""); }
+        if(held) {
+            if(data == null) { return new _int8[0]; }
+            copy := new _int8[sizeof(data!!)];
+            memcopy(data!!, copy, 0, 0, sizeof(data!!));
+            return copy;
+        }
+        return content!!.load();
+    }
+
+    override def open(path: string) : byte_reader {
+        return new bytes_reader(read_file(path));
+    }
+}
+
+/**
+ * ONE DIRECTORY OF ANOTHER fs, as an fs of its own (made by fs_utils.sub): the paths it takes and gives are relative to
+ * that directory, and nothing above it can be reached. Handing a library only `sub(files, "public")` is how it is kept away
+ * from the rest.
+ */
+class sub_fs : fs {
+    private inner : fs;
+    private base_path : string;
+
+    /** `base_path` is a cleaned path of `inner` ("" is the whole of it) */
+    sub_fs(inner: fs, base_path: string) {
+        self->inner = inner;
+        self->base_path = base_path;
+    }
+
+    private def outer(path: string) : string {
+        clean_path : string = fs_utils.clean(path);
+        if(base_path == "") { return clean_path; }
+        if(clean_path == "") { return base_path; }
+        return base_path + "/" + clean_path;
+    }
+
+    private def inner_entry(entry: fs_entry) : fs_entry {
+        relative : string = "";
+        if(base_path == "") {
+            relative = entry.path;
+        } else if(entry.path.size() > base_path.size()) {
+            relative = entry.path.substring(base_path.size() + 1, entry.path.size());
+        }
+        return new fs_entry(relative, entry.is_directory, entry.size, entry.modified);
+    }
+
+    override def stat(path: string) : fs_entry? {
+        found : fs_entry? = inner.stat(outer(path));
+        if(found == null) { return null; }
+        return inner_entry(found!!);
+    }
+
+    override def list(dir: string) : list<fs_entry> {
+        result := new list<fs_entry>();
+        foreach(entry in inner.list(outer(dir))) { result.add(inner_entry(entry)); }
+        return result;
+    }
+
+    override def read_file(path: string) : _int8[] { return inner.read_file(outer(path)); }
+    override def open(path: string) : byte_reader { return inner.open(outer(path)); }
+}
+
+/**
+ * A FOLDER OF THE DISK as a file system (go: os.DirFS). The root is the folder; paths are relative to it and cannot
+ * leave it (".." above the root throws, see fs).
+ *
+ *      files := new dir_fs("web");
+ *      files.write_file("index.html", bytes);          // dir_fs is a writable_fs: the folders above are made
+ *
+ * LIMITS. Symbolic links and junctions INSIDE the folder are followed by the operating system: a link in the folder
+ * that points outside it lets a path reach outside - do not serve a folder that untrusted users can put links in.
+ * Sizes and times are what the disk says; `open` reads a large file in pieces, `read_file` all at once.
+ */
+class dir_fs : fs, writable_fs {
+    private root : string;
+
+    /** `root_path` is a folder of the disk (it need not exist yet when only written to) */
+    dir_fs(root_path: string) {
+        if(root_path == "") { throw new illegal_argument_exception("dir_fs: the folder is empty"); }
+        root = root_path;
+    }
+
+    private def disk_path(path: string) : string {
+        clean_path : string = fs_utils.clean(path);
+        if(clean_path == "") { return root; }
+        return root + "/" + clean_path;
+    }
+
+    override def stat(path: string) : fs_entry? {
+        clean_path : string = fs_utils.clean(path);
+        on_disk := new file(disk_path(clean_path));
+        if(!on_disk.exists()) { return null; }
+        if(on_disk.is_directory()) { return new fs_entry(clean_path, true, 0, on_disk.last_modified()); }
+        return new fs_entry(clean_path, false, file_natives.size(on_disk.path), on_disk.last_modified());
+    }
+
+    override def list(dir: string) : list<fs_entry> {
+        clean_path : string = fs_utils.clean(dir);
+        found : fs_entry? = stat(clean_path);
+        if(found == null) { throw new fs_not_found_exception("no such directory: \"" + clean_path + "\""); }
+        if(!found!!.is_directory) { throw new fs_wrong_kind_exception("not a directory: \"" + clean_path + "\""); }
+        result := new list<fs_entry>();
+        names := directory_listing.names(disk_path(clean_path));
+        fs_utils.sort_strings(names);
+        prefix : string = clean_path;
+        if(prefix != "") { prefix = prefix + "/"; }
+        foreach(name in names) {
+            one : fs_entry? = stat(prefix + name);
+            if(one != null) { result.add(one!!); }
+        }
+        return result;
+    }
+
+    private def require_file(path: string) : string {
+        clean_path : string = fs_utils.clean(path);
+        found : fs_entry? = stat(clean_path);
+        if(found == null) { throw new fs_not_found_exception("no such file: \"" + clean_path + "\""); }
+        if(found!!.is_directory) { throw new fs_wrong_kind_exception("a directory, not a file: \"" + clean_path + "\""); }
+        return disk_path(clean_path);
+    }
+
+    override def read_file(path: string) : _int8[] {
+        bytes : _int8[]? = new file(require_file(path)).read_bytes();
+        if(bytes == null) { return new _int8[0]; }
+        return bytes!!;
+    }
+
+    override def open(path: string) : byte_reader {
+        return new stream_reader(file_stream.open(require_file(path), "r"));
+    }
+
+    override def write_file(path: string, content: _int8[]) {
+        clean_path : string = fs_utils.clean(path);
+        if(clean_path == "") { throw new fs_wrong_kind_exception("the root is a directory"); }
+        make_dirs(fs_utils.parent_of(clean_path));
+        new file(disk_path(clean_path)).write_bytes(content);
+    }
+
+    override def make_dirs(path: string) {
+        clean_path : string = fs_utils.clean(path);
+        file_utils.ensure_directory(disk_path(clean_path));
+    }
+
+    override def remove(path: string) : bool {
+        clean_path : string = fs_utils.clean(path);
+        if(clean_path == "") { throw new illegal_argument_exception("the root cannot be removed"); }
+        found : fs_entry? = stat(clean_path);
+        if(found == null) { return false; }
+        if(found!!.is_directory && list(clean_path).size() > 0) {
+            throw new io_exception("the directory \"" + clean_path + "\" is not empty");
+        }
+        return file_utils.delete(disk_path(clean_path));
+    }
+}
+
+/** a zip entry as lazily loaded content */
+class zip_content : fs_content {
+    private archive : zip_archive;
+    private entry : zip_entry;
+
+    zip_content(archive: zip_archive, entry: zip_entry) {
+        self->archive = archive;
+        self->entry = entry;
+    }
+
+    override def load() : _int8[] { return archive.read_entry(entry); }
+}
+
+/**
+ * A ZIP ARCHIVE AS A FILE SYSTEM (std.compress zip). The listing is read once; a file is unpacked each time it is
+ * read. The result is a frozen memory_fs.
+ *
+ *      theme := fs_zip.of_file(new file("theme.zip"));
+ *      fs_utils.read_text(theme, "css/site.css");
+ *
+ * Entries whose name is not a safe path (a ".." above the root, a backslash, an absolute path - the "zip slip" of
+ * hostile archives) are LEFT OUT (silently - a hostile archive must not stop the program). Directories that only exist
+ * as part of a file's name are made. Times are not read (0).
+ */
+class fs_zip {
+    /** the archive as a read-only file system */
+    static def of(archive: zip_archive) : memory_fs {
+        files := new memory_fs();
+        for(i : _int64 = 0; i < archive.size(); i++) {
+            entry := archive.entry_at(i);
+            try {
+                name : string = entry.name;
+                if(name.starts_with("/")) { continue; }
+                clean_name : string = fs_utils.clean(name);
+                if(clean_name == "") { continue; }
+                if(entry.is_folder || name.ends_with("/")) {
+                    files.make_dirs(clean_name);
+                } else {
+                    files.add_lazy(clean_name, entry.size, new zip_content(archive, entry));
+                }
+            } catch(unsafe: illegal_argument_exception) {
+                // a name that goes outside the root: not part of the file system
+            }
+        }
+        files.freeze();
+        return files;
+    }
+
+    /** the zip archive in `source` (read whole into memory) as a read-only file system */
+    static def of_file(source: file) : memory_fs {
+        return of(zip_archive.open(source));
+    }
+
+    /** the zip archive in `data` as a read-only file system */
+    static def of_bytes(data: _int8[]) : memory_fs {
+        return of(zip_archive.of_bytes(data));
+    }
+}

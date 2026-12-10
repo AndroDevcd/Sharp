@@ -1,0 +1,504 @@
+mod std.sql;
+
+import ( std.io, std.data, std.crypto )
+
+/**
+ * THE PARTS OF THE MYSQL / MARIADB CLIENT PROTOCOL that are plain functions: packet framing, length-encoded numbers
+ * and texts, the password scrambles, the column types and how a value of each comes out in the text format (COM_QUERY)
+ * and in the binary format (prepared statements). mysql_connection (mysql_connection.sharp) is the conversation.
+ *
+ * A packet is a 3 byte length (little endian), a 1 byte sequence number and the payload; a payload of 0xFFFFFF bytes
+ * or more is split and ends with a shorter (maybe empty) packet. The sequence number starts at 0 with every command
+ * and counts up with every packet of both sides; a packet out of order means the stream is not what we think it is.
+ */
+class my_reader {
+    private body : _int8[];
+    private at : _int64 = 0;
+    private size : _int64;
+
+    my_reader(body: _int8[]) {
+        self->body = body;
+        size = sizeof(body);
+    }
+
+    def remaining() : _int64 { return size - at; }
+    def position() : _int64 { return at; }
+    def data() : _int8[] { return body; }
+
+    private def need(count: _int64) {
+        if(count < 0 || at + count > size) { throw new db_protocol_error("MySQL protocol error: a packet is cut short (" + count + " bytes wanted, " + (size - at) + " left)"); }
+    }
+
+    def int8() : _int64 { need(1); v : _int64 = body[at] & 0xFF; at++; return v; }
+    def peek() : _int64 { need(1); return body[at] & 0xFF; }
+    def int16() : _int64 { need(2); v : _int64 = db_bytes.le16(body, at); at = at + 2; return v; }
+    def int24() : _int64 { need(3); v : _int64 = db_bytes.le24(body, at); at = at + 3; return v; }
+    def int32() : _int64 { need(4); v : _int64 = db_bytes.le32(body, at); at = at + 4; return v; }
+    /** a 64 bit number (the top bit makes it negative: callers that know it is unsigned use unsigned_text) */
+    def int64() : _int64 {
+        need(8);
+        low : _int64 = db_bytes.le32(body, at);
+        high : _int64 = db_bytes.le32(body, at + 4);
+        at = at + 8;
+        return (high << 32) | low;
+    }
+
+    def skip(count: _int64) { need(count); at = at + count; }
+
+    def bytes(count: _int64) : _int8[] {
+        need(count);
+        made := new _int8[count];
+        if(count > 0) { memcopy(body, made, 0, at, at + count); }
+        at = at + count;
+        return made;
+    }
+
+    def rest() : _int8[] { return bytes(size - at); }
+
+    /** a text ending in a zero byte (the zero is taken) */
+    def cstring() : string {
+        end : _int64 = at;
+        while(end < size && body[end] != 0) { end++; }
+        if(end >= size) { throw new db_protocol_error("MySQL protocol error: a text in a packet does not end"); }
+        text : string = db_bytes.text_of(body, at, end);
+        at = end + 1;
+        return text;
+    }
+
+    /** a text of `count` bytes */
+    def text(count: _int64) : string {
+        need(count);
+        text : string = db_bytes.text_of(body, at, at + count);
+        at = at + count;
+        return text;
+    }
+
+    /** a length-encoded integer: -1 for the NULL marker 0xFB */
+    def lenenc() : _int64 {
+        first : _int64 = int8();
+        if(first < 0xFB) { return first; }
+        if(first == 0xFB) { return 0 - 1; }
+        if(first == 0xFC) { return int16(); }
+        if(first == 0xFD) { return int24(); }
+        if(first == 0xFE) {
+            value : _int64 = int64();
+            if(value < 0) { throw new db_protocol_error("MySQL protocol error: a length of more than 2^63"); }
+            return value;
+        }
+        throw new db_protocol_error("MySQL protocol error: 0xFF is not the start of a length");
+    }
+
+    /** a length-encoded text (null for the NULL marker) */
+    def lenenc_text() : string? {
+        length : _int64 = lenenc();
+        if(length < 0) { return null; }
+        return text(length);
+    }
+
+    /** a length-encoded run of bytes (null for NULL); the length is checked against what is left before anything is allocated */
+    def lenenc_bytes() : _int8[]? {
+        length : _int64 = lenenc();
+        if(length < 0) { return null; }
+        return bytes(length);
+    }
+}
+
+/** one column of a result, from its definition packet */
+class my_column {
+    name : string = "";
+    table : string = "";
+    charset : _int64 = 0;
+    length : _int64 = 0;
+    type : _int64 = 0;
+    flags : _int64 = 0;
+    decimals : _int64 = 0;
+
+    def is_unsigned() : bool { return (flags & 0x20) != 0; }
+    def is_binary() : bool { return charset == 63; }
+}
+
+class mysql_protocol {
+    static const CLIENT_LONG_PASSWORD : _int64 = 0x1;
+    static const CLIENT_LONG_FLAG : _int64 = 0x4;
+    static const CLIENT_CONNECT_WITH_DB : _int64 = 0x8;
+    static const CLIENT_SSL : _int64 = 0x800;
+    static const CLIENT_PROTOCOL_41 : _int64 = 0x200;
+    static const CLIENT_TRANSACTIONS : _int64 = 0x2000;
+    static const CLIENT_SECURE_CONNECTION : _int64 = 0x8000;
+    static const CLIENT_MULTI_STATEMENTS : _int64 = 0x10000;
+    static const CLIENT_MULTI_RESULTS : _int64 = 0x20000;
+    static const CLIENT_PS_MULTI_RESULTS : _int64 = 0x40000;
+    static const CLIENT_PLUGIN_AUTH : _int64 = 0x80000;
+    static const CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA : _int64 = 0x200000;
+    static const CLIENT_DEPRECATE_EOF : _int64 = 0x1000000;
+
+    static const MORE_RESULTS : _int64 = 0x8;
+    static const UTF8MB4_GENERAL_CI : _int64 = 45;
+
+    // ================================================================ numbers and texts written
+
+    static def put_lenenc(out: byte_buffer, value: _int64) {
+        if(value < 0xFB) { out.put_int8(value); }
+        else if(value < 65536) { out.put_int8(0xFC); put_le(out, value, 2); }
+        else if(value < 16777216) { out.put_int8(0xFD); put_le(out, value, 3); }
+        else { out.put_int8(0xFE); put_le(out, value, 8); }
+    }
+
+    /** `count` bytes of a number, least significant first */
+    static def put_le(out: byte_buffer, value: _int64, count: _int64) {
+        for(i : _int64 = 0; i < count; i++) { out.put_int8((value >> (8 * i)) & 0xFF); }
+    }
+
+    static def put_lenenc_bytes(out: byte_buffer, data: _int8[]?) {
+        put_lenenc(out, sizeof(data));
+        out.put_bytes(data);
+    }
+
+    static def put_cstring(out: byte_buffer, text: string) {
+        raw : _int8[]? = text.data;
+        for(i : _int64 = 0; i < sizeof(raw); i++) {
+            if(raw!![i] == 0) { throw new db_error("a text with a zero byte cannot be sent to MySQL"); }
+        }
+        out.put_bytes(raw);
+        out.put_int8(0);
+    }
+
+    // ================================================================ the password scrambles
+
+    /** mysql_native_password: SHA1(password) XOR SHA1(scramble + SHA1(SHA1(password))); nothing for an empty password */
+    static def native_token(password: string, scramble: _int8[]) : _int8[] {
+        if(password.size() == 0) { return new _int8[0]; }
+        first : _int8[] = sha1.bytes_of(password.data);
+        second : _int8[] = sha1.bytes_of(first);
+        joined := new byte_buffer();
+        joined.put_bytes(scramble);
+        joined.put_bytes(second);
+        third : _int8[] = sha1.bytes_of(joined.to_array());
+        token := new _int8[20];
+        for(i : _int64 = 0; i < 20; i++) { token[i] = first[i] ^ third[i]; }
+        return token;
+    }
+
+    /** caching_sha2_password's fast path: SHA256(password) XOR SHA256(SHA256(SHA256(password)) + scramble) */
+    static def sha2_token(password: string, scramble: _int8[]) : _int8[] {
+        if(password.size() == 0) { return new _int8[0]; }
+        first : _int8[] = sha256.bytes_of(password.data);
+        second : _int8[] = sha256.bytes_of(first);
+        joined := new byte_buffer();
+        joined.put_bytes(second);
+        joined.put_bytes(scramble);
+        third : _int8[] = sha256.bytes_of(joined.to_array());
+        token := new _int8[32];
+        for(i : _int64 = 0; i < 32; i++) { token[i] = first[i] ^ third[i]; }
+        return token;
+    }
+
+    // ================================================================ types
+
+    static const T_DECIMAL : _int64 = 0;
+    static const T_TINY : _int64 = 1;
+    static const T_SHORT : _int64 = 2;
+    static const T_LONG : _int64 = 3;
+    static const T_FLOAT : _int64 = 4;
+    static const T_DOUBLE : _int64 = 5;
+    static const T_NULL : _int64 = 6;
+    static const T_TIMESTAMP : _int64 = 7;
+    static const T_LONGLONG : _int64 = 8;
+    static const T_INT24 : _int64 = 9;
+    static const T_DATE : _int64 = 10;
+    static const T_TIME : _int64 = 11;
+    static const T_DATETIME : _int64 = 12;
+    static const T_YEAR : _int64 = 13;
+    static const T_NEWDATE : _int64 = 14;
+    static const T_VARCHAR : _int64 = 15;
+    static const T_BIT : _int64 = 16;
+    static const T_JSON : _int64 = 245;
+    static const T_NEWDECIMAL : _int64 = 246;
+    static const T_ENUM : _int64 = 247;
+    static const T_SET : _int64 = 248;
+    static const T_TINY_BLOB : _int64 = 249;
+    static const T_MEDIUM_BLOB : _int64 = 250;
+    static const T_LONG_BLOB : _int64 = 251;
+    static const T_BLOB : _int64 = 252;
+    static const T_VAR_STRING : _int64 = 253;
+    static const T_STRING : _int64 = 254;
+    static const T_GEOMETRY : _int64 = 255;
+
+    static def is_blob_type(type: _int64) : bool {
+        return type == T_TINY_BLOB || type == T_MEDIUM_BLOB || type == T_LONG_BLOB || type == T_BLOB;
+    }
+
+    static def is_integer_type(type: _int64) : bool {
+        return type == T_TINY || type == T_SHORT || type == T_LONG || type == T_INT24 || type == T_LONGLONG || type == T_YEAR;
+    }
+
+    /** the kind of db_value a column comes out as */
+    static def kind_of(column: my_column) : _int64 {
+        type : _int64 = column.type;
+        if(is_integer_type(type)) { return db_value.WHOLE; }
+        if(type == T_FLOAT || type == T_DOUBLE) { return db_value.REAL; }
+        if(type == T_DECIMAL || type == T_NEWDECIMAL) { return db_value.EXACT; }
+        if(type == T_DATE || type == T_NEWDATE) { return db_value.DATE; }
+        if(type == T_TIME) { return db_value.TIME; }
+        if(type == T_DATETIME || type == T_TIMESTAMP) { return db_value.TIMESTAMP; }
+        if(type == T_JSON) { return db_value.JSON; }
+        if(type == T_BIT || type == T_GEOMETRY) { return db_value.BYTES; }
+        if(is_blob_type(type) || type == T_VAR_STRING || type == T_STRING || type == T_VARCHAR) {
+            if(column.is_binary()) { return db_value.BYTES; }
+            return db_value.TEXT;
+        }
+        if(type == T_NULL) { return db_value.NOTHING; }
+        return db_value.TEXT;
+    }
+
+    static def name_of(type: _int64) : string {
+        if(type == T_DECIMAL || type == T_NEWDECIMAL) { return "decimal"; }
+        if(type == T_TINY) { return "tinyint"; }
+        if(type == T_SHORT) { return "smallint"; }
+        if(type == T_INT24) { return "mediumint"; }
+        if(type == T_LONG) { return "int"; }
+        if(type == T_LONGLONG) { return "bigint"; }
+        if(type == T_FLOAT) { return "float"; }
+        if(type == T_DOUBLE) { return "double"; }
+        if(type == T_NULL) { return "null"; }
+        if(type == T_TIMESTAMP) { return "timestamp"; }
+        if(type == T_DATE || type == T_NEWDATE) { return "date"; }
+        if(type == T_TIME) { return "time"; }
+        if(type == T_DATETIME) { return "datetime"; }
+        if(type == T_YEAR) { return "year"; }
+        if(type == T_VARCHAR || type == T_VAR_STRING) { return "varchar"; }
+        if(type == T_STRING) { return "char"; }
+        if(type == T_BIT) { return "bit"; }
+        if(type == T_JSON) { return "json"; }
+        if(type == T_ENUM) { return "enum"; }
+        if(type == T_SET) { return "set"; }
+        if(is_blob_type(type)) { return "blob"; }
+        if(type == T_GEOMETRY) { return "geometry"; }
+        return "type " + type;
+    }
+
+    /** the text of a 64 bit number read as unsigned */
+    static def unsigned_text(value: _int64) : string {
+        if(value >= 0) { return "" + value; }
+        // value as an unsigned number = 2^64 + value: divide by ten without leaving the signed range
+        half : _int64 = (value >> 1) & 0x7FFFFFFFFFFFFFFF;
+        quotient : _int64 = half / 5;
+        digit : _int64 = value - quotient * 10;
+        return "" + quotient + digit;
+    }
+
+    private static def two(number: _int64) : string {
+        if(number < 10) { return "0" + number; }
+        return "" + number;
+    }
+
+    private static def four(number: _int64) : string {
+        text : string = "" + number;
+        while(text.size() < 4) { text = "0" + text; }
+        return text;
+    }
+
+    private static def micros_text(micros: _int64) : string {
+        if(micros == 0) { return ""; }
+        digits : string = "" + micros;
+        while(digits.size() < 6) { digits = "0" + digits; }
+        end : _int64 = digits.size();
+        while(end > 1 && digits.data!![end - 1] == '0') { end--; }
+        return "." + digits.substring(0, end);
+    }
+
+    /** a value of the text format: `data` from `at`, `length` bytes */
+    static def decode_text(column: my_column, data: _int8[], at: _int64, length: _int64) : db_value {
+        type : _int64 = column.type;
+        text : string = db_bytes.text_of(data, at, at + length);
+        if(is_integer_type(type)) {
+            found : _int64? = db_value.parse_whole(text);
+            if(found == null) {
+                if(column.is_unsigned() && io_strings.is_int(text)) { return db_value.of_kind(db_value.EXACT, text); }
+                throw new db_protocol_error("MySQL protocol error: `" + text + "` is not a whole number (column `" + column.name + "`)");
+            }
+            return db_value.of_whole(found!!);
+        }
+        if(type == T_FLOAT || type == T_DOUBLE) {
+            if(!io_strings.is_number(text)) { throw new db_protocol_error("MySQL protocol error: `" + text + "` is not a number (column `" + column.name + "`)"); }
+            return db_value.of_real(io_strings.parse_number(text));
+        }
+        if(type == T_DECIMAL || type == T_NEWDECIMAL) { return db_value.of_kind(db_value.EXACT, text); }
+        if(type == T_DATE || type == T_NEWDATE) { return db_value.of_kind(db_value.DATE, text); }
+        if(type == T_TIME) { return db_value.of_kind(db_value.TIME, text); }
+        if(type == T_DATETIME || type == T_TIMESTAMP) { return db_value.of_kind(db_value.TIMESTAMP, io_strings.replace_char(text, ' ', 'T')); }
+        if(type == T_JSON) { return db_value.of_kind(db_value.JSON, text); }
+        if(type == T_BIT) {
+            if(length > 8) { return db_value.of_bytes(copy_bytes(data, at, length)); }
+            value : _int64 = 0;
+            for(i : _int64 = 0; i < length; i++) { value = (value << 8) | (data[at + i] & 0xFF); }
+            return db_value.of_whole(value);
+        }
+        if(type == T_GEOMETRY || ((is_blob_type(type) || type == T_VAR_STRING || type == T_STRING || type == T_VARCHAR) && column.is_binary())) {
+            return db_value.of_bytes(copy_bytes(data, at, length));
+        }
+        return db_value.of_text(text);
+    }
+
+    private static def copy_bytes(data: _int8[], at: _int64, length: _int64) : _int8[] {
+        made := new _int8[length];
+        if(length > 0) { memcopy(data, made, 0, at, at + length); }
+        return made;
+    }
+
+    /** a value of the binary format (a prepared statement's row), read from `reader` */
+    static def decode_binary(column: my_column, reader: my_reader) : db_value {
+        type : _int64 = column.type;
+        unsigned : bool = column.is_unsigned();
+        if(type == T_TINY) {
+            v : _int64 = reader.int8();
+            if(!unsigned && v >= 128) { v = v - 256; }
+            return db_value.of_whole(v);
+        }
+        if(type == T_SHORT || type == T_YEAR) {
+            v : _int64 = reader.int16();
+            if(!unsigned && type != T_YEAR && v >= 32768) { v = v - 65536; }
+            return db_value.of_whole(v);
+        }
+        if(type == T_LONG || type == T_INT24) {
+            v : _int64 = reader.int32();
+            if(!unsigned && v >= 2147483648) { v = v - 4294967296; }
+            return db_value.of_whole(v);
+        }
+        if(type == T_LONGLONG) {
+            v : _int64 = reader.int64();
+            if(unsigned && v < 0) { return db_value.of_kind(db_value.EXACT, unsigned_text(v)); }
+            return db_value.of_whole(v);
+        }
+        if(type == T_DOUBLE) {
+            raw := new byte_buffer();
+            raw.little_endian();
+            raw.put_bytes(reader.bytes(8));
+            return db_value.of_real(raw.get_float64());
+        }
+        if(type == T_FLOAT) {
+            bits : _int64 = reader.int32();
+            return real_of_bits32(bits);
+        }
+        if(type == T_DATE || type == T_NEWDATE || type == T_DATETIME || type == T_TIMESTAMP) {
+            length : _int64 = reader.int8();
+            if(length == 0) {
+                if(type == T_DATE || type == T_NEWDATE) { return db_value.of_kind(db_value.DATE, "0000-00-00"); }
+                return db_value.of_kind(db_value.TIMESTAMP, "0000-00-00T00:00:00");
+            }
+            if(length != 4 && length != 7 && length != 11) { throw new db_protocol_error("MySQL protocol error: a date of " + length + " bytes"); }
+            year : _int64 = reader.int16();
+            month : _int64 = reader.int8();
+            day : _int64 = reader.int8();
+            text : string = four(year) + "-" + two(month) + "-" + two(day);
+            if(type == T_DATE || type == T_NEWDATE) {
+                if(length > 4) { reader.skip(length - 4); }
+                return db_value.of_kind(db_value.DATE, text);
+            }
+            hour : _int64 = 0;
+            minute : _int64 = 0;
+            second : _int64 = 0;
+            micros : _int64 = 0;
+            if(length >= 7) { hour = reader.int8(); minute = reader.int8(); second = reader.int8(); }
+            if(length == 11) { micros = reader.int32(); }
+            return db_value.of_kind(db_value.TIMESTAMP, text + "T" + two(hour) + ":" + two(minute) + ":" + two(second) + micros_text(micros));
+        }
+        if(type == T_TIME) {
+            length : _int64 = reader.int8();
+            if(length == 0) { return db_value.of_kind(db_value.TIME, "00:00:00"); }
+            if(length != 8 && length != 12) { throw new db_protocol_error("MySQL protocol error: a time of " + length + " bytes"); }
+            negative : bool = reader.int8() != 0;
+            days : _int64 = reader.int32();
+            hour : _int64 = reader.int8();
+            minute : _int64 = reader.int8();
+            second : _int64 = reader.int8();
+            micros : _int64 = 0;
+            if(length == 12) { micros = reader.int32(); }
+            sign : string = "";
+            if(negative) { sign = "-"; }
+            return db_value.of_kind(db_value.TIME, sign + two(days * 24 + hour) + ":" + two(minute) + ":" + two(second) + micros_text(micros));
+        }
+        // everything else is a length-encoded string
+        length : _int64 = reader.lenenc();
+        if(length < 0) { return db_value.nothing(); }
+        if(length == 0) {
+            // (an empty array is no array in Sharp: the empty value is made from its kind)
+            if(kind_of(column) == db_value.BYTES) { return db_value.of_bytes(null); }
+            return decode_text_empty(column);
+        }
+        data : _int8[] = reader.bytes(length);
+        return decode_text(column, data, 0, sizeof(data));
+    }
+
+    private static def decode_text_empty(column: my_column) : db_value {
+        if(is_integer_type(column.type) || column.type == T_FLOAT || column.type == T_DOUBLE) {
+            throw new db_protocol_error("MySQL protocol error: an empty number (column `" + column.name + "`)");
+        }
+        return db_value.of_kind(kind_of(column), "");
+    }
+
+    private static def real_of_bits32(bits: _int64) : db_value {
+        exponent : _int64 = (bits >> 23) & 0xFF;
+        mantissa : _int64 = bits & 0x7FFFFF;
+        negative : bool = ((bits >> 31) & 1) == 1;
+        if(exponent == 0xFF) {
+            if(mantissa != 0) { return db_value.of_text("NaN"); }
+            if(negative) { return db_value.of_text("-Infinity"); }
+            return db_value.of_text("Infinity");
+        }
+        significand : decimal = mantissa;
+        power : _int64 = exponent - 150;
+        if(exponent == 0) { power = 0 - 149; } else { significand = significand + 8388608; }
+        value : decimal = significand;
+        while(power > 0) { value = value * 2; power--; }
+        while(power < 0) { value = value / 2; power++; }
+        value = pg_types.seven_digits(value);
+        if(negative) { value = 0 - value; }
+        return db_value.of_real(value);
+    }
+
+    // ================================================================ packets
+
+    /** the column definition packet of the 4.1 protocol */
+    static def column_of(packet: _int8[]) : my_column {
+        reader := new my_reader(packet);
+        made := new my_column();
+        reader.lenenc_text();                       // catalog: "def"
+        reader.lenenc_text();                       // schema
+        made.table = reader.lenenc_text() ?: "";
+        reader.lenenc_text();                       // original table
+        made.name = reader.lenenc_text() ?: "";
+        reader.lenenc_text();                       // original name
+        reader.lenenc();                            // the length of the fixed part: 0x0c
+        made.charset = reader.int16();
+        made.length = reader.int32();
+        made.type = reader.int8();
+        made.flags = reader.int16();
+        made.decimals = reader.int8();
+        return made;
+    }
+
+    /** is this packet the EOF of a result (0xFE and shorter than 9 bytes)? */
+    static def is_eof(packet: _int8[]) : bool {
+        return sizeof(packet) > 0 && sizeof(packet) < 9 && (packet[0] & 0xFF) == 0xFE;
+    }
+
+    /** the error an ERR packet carries */
+    static def error_of(packet: _int8[]) : db_error {
+        reader := new my_reader(packet);
+        reader.int8();
+        code : _int64 = reader.int16();
+        state : string = "HY000";
+        if(reader.remaining() > 0 && reader.peek() == '#') {
+            reader.int8();
+            state = reader.text(5);
+        }
+        message : string = reader.text(reader.remaining());
+        made := new db_error(message + " (MySQL error " + code + ", SQLSTATE " + state + ")");
+        made.sqlstate = state;
+        made.code = code;
+        made.severity = "ERROR";
+        made.server_message = message;
+        return made;
+    }
+}

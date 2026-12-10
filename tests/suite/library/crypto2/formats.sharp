@@ -1,0 +1,321 @@
+mod suite.library.crypto2.formats;
+
+import ( std.testing, std.io, std.data, std.crypto )
+
+/**
+ * std.crypto: DER and PEM (writing, strict reading, attacks on the reader), the key loaders (keys.*) and what happens
+ * on a VM without the crypto area.
+ */
+
+def from_hex(text: string) : _int8[] {
+    if(text.size() == 0) { return new _int8[0]; }
+    return hex.decode_bytes(text)!!;
+}
+
+def to_hex(data: _int8[]?) : string { return hex.encode_bytes(data); }
+
+def reads_der(text: string) : bool {
+    try {
+        reader := new der_reader(from_hex(text));
+        reader.read_any();
+        reader.finish();
+        return true;
+    } catch(e: crypto_exception) {
+        return false;
+    }
+}
+
+tests "suite.library.crypto2.formats" {
+    // ---------------------------------------------------------------- der: writing
+    test "der: lengths below 128, at 128, 255, 256 and 65536" {
+        expect(to_hex(der.octet_string(new _int8[0]))).should_be("0400");
+        expect(to_hex(der.octet_string(new _int8[] { 1, 2, 3 }))).should_be("0403010203");
+        expect(to_hex(der.octet_string(new _int8[127])).substring(0, 4)).should_be("047f");
+        expect(to_hex(der.octet_string(new _int8[128])).substring(0, 6)).should_be("048180");
+        expect(to_hex(der.octet_string(new _int8[255])).substring(0, 6)).should_be("0481ff");
+        expect(to_hex(der.octet_string(new _int8[256])).substring(0, 8)).should_be("04820100");
+        expect(to_hex(der.octet_string(new _int8[65536])).substring(0, 10)).should_be("0483010000");
+    }
+    test "der: integers (a zero byte in front when the top bit is set, none that is not needed)" {
+        expect(to_hex(der.integer(0))).should_be("020100");
+        expect(to_hex(der.integer(1))).should_be("020101");
+        expect(to_hex(der.integer(127))).should_be("02017f");
+        expect(to_hex(der.integer(128))).should_be("02020080");
+        expect(to_hex(der.integer(255))).should_be("020200ff");
+        expect(to_hex(der.integer(256))).should_be("02020100");
+        expect(to_hex(der.integer(65537))).should_be("0203010001");
+        expect(to_hex(der.integer_bytes(from_hex("0000ff")))).should_be("020200ff");
+        expect(to_hex(der.integer_bytes(from_hex("00000000")))).should_be("020100");
+        expect(to_hex(der.integer_bytes(from_hex("7f")))).should_be("02017f");
+        expect_throws<crypto_exception>() { der.integer(0 - 1); };
+    }
+    test "der: object identifiers" {
+        expect(to_hex(der.oid("1.2.840.113549.1.1.1"))).should_be("06092a864886f70d010101");
+        expect(to_hex(der.oid("1.3.101.112"))).should_be("06032b6570");
+        expect(to_hex(der.oid("1.2.840.10045.3.1.7"))).should_be("06082a8648ce3d030107");
+        expect(to_hex(der.oid("2.5.4.3"))).should_be("0603550403");
+        expect(to_hex(der.oid("2.999.3"))).should_be("0603883703");
+        expect_throws<crypto_exception>() { der.oid("1"); };
+        expect_throws<crypto_exception>() { der.oid("3.1"); };
+        expect_throws<crypto_exception>() { der.oid("1.40"); };
+        expect_throws<crypto_exception>() { der.oid("1.a.2"); };
+        expect_throws<crypto_exception>() { der.oid(""); };
+    }
+    test "der: the other elements" {
+        expect(to_hex(der.null_value())).should_be("0500");
+        expect(to_hex(der.bit_string(from_hex("abcd")))).should_be("030300abcd");
+        expect(to_hex(der.sequence(from_hex("0500")))).should_be("30020500");
+        expect(to_hex(der.set_of(from_hex("0500")))).should_be("31020500");
+        expect(to_hex(der.utf8_string("hi"))).should_be("0c026869");
+        expect(to_hex(der.context(0, true, from_hex("0500")))).should_be("a0020500");
+        expect(to_hex(der.context(1, false, from_hex("ab")))).should_be("8101ab");
+    }
+    // ---------------------------------------------------------------- der: reading
+    test "der: what was written reads back" {
+        written : _int8[] = der.sequence(from_hex(to_hex(der.integer(300)) + to_hex(der.oid("1.2.840.113549.1.1.1")) + to_hex(der.octet_string(from_hex("0102"))) + to_hex(der.bit_string(from_hex("ff"))) + to_hex(der.null_value())));
+        top : der_reader = der_reader.top(written);
+        expect(top.read_small_integer()).should_be(300);
+        expect(top.read_oid()).should_be("1.2.840.113549.1.1.1");
+        expect(to_hex(top.read_octet_string())).should_be("0102");
+        expect(to_hex(top.read_bit_string())).should_be("ff");
+        expect(top.peek_tag()).should_be(5);
+        top.read(der.NULL);
+        expect_false(top.has_more());
+        expect(top.peek_tag()).should_be(0 - 1);
+        top.finish();
+    }
+    test "der: oids of every kind round trip" {
+        oids := new list<string>();
+        oids.add("1.2.840.113549.1.1.1");
+        oids.add("1.3.132.0.34");
+        oids.add("2.5.4.3");
+        oids.add("2.999.3");
+        oids.add("0.0");
+        oids.add("1.39.1000000000");
+        oids.add("2.16.840.1.101.3.4.2.1");
+        foreach(text in oids) {
+            expect(new der_reader(der.oid(text)).read_oid()).should_be(text);
+        }
+    }
+    test "der: integers read as magnitudes" {
+        expect(to_hex(new der_reader(from_hex("020200ff")).read_integer())).should_be("ff");
+        expect(to_hex(new der_reader(from_hex("0203010001")).read_integer())).should_be("010001");
+        expect(to_hex(new der_reader(from_hex("020100")).read_integer())).should_be("00");
+        expect(new der_reader(from_hex("02020100")).read_small_integer()).should_be(256);
+    }
+    test "der: malformed elements are refused, each in its own way" {
+        expect_false(reads_der(""));
+        expect_false(reads_der("04"));
+        expect_false(reads_der("0401"));
+        expect_false(reads_der("0482"));
+        expect_false(reads_der("048201"));
+        expect_false(reads_der("04820001" + "00"));
+        expect_false(reads_der("04800102"));
+        expect_false(reads_der("04810100"));
+        expect_false(reads_der("0481" + "80"));
+        expect_false(reads_der("0484ffffffff00"));
+        expect_false(reads_der("048500000000ff"));
+        expect_false(reads_der("1f0100"));
+        expect_false(reads_der("0401ff00"));
+        expect_true(reads_der("0401ff"));
+        expect_true(reads_der("0400"));
+        expect_false(reads_der("3005020100"));
+    }
+    test "der: strict integers: negative, padded and empty ones are refused" {
+        expect_throws<crypto_exception>() { new der_reader(from_hex("020180")).read_integer(); };
+        expect_throws<crypto_exception>() { new der_reader(from_hex("0200")).read_integer(); };
+        expect_throws<crypto_exception>() { new der_reader(from_hex("02020001")).read_integer(); };
+        expect_throws<crypto_exception>() { new der_reader(from_hex("0300")).read_integer(); };
+        expect_throws<crypto_exception>() { new der_reader(from_hex("0209010000000000000000")).read_small_integer(); };
+    }
+    test "der: strict object identifiers" {
+        expect_throws<crypto_exception>() { new der_reader(from_hex("0600")).read_oid(); };
+        expect_throws<crypto_exception>() { new der_reader(from_hex("06032b65f0")).read_oid(); };
+        expect_throws<crypto_exception>() { new der_reader(from_hex("06042b80e670")).read_oid(); };
+        expect_throws<crypto_exception>() { new der_reader(from_hex("06092bffffffffffffffff7f")).read_oid(); };
+    }
+    test "der: bit strings that are not whole bytes are refused" {
+        expect_throws<crypto_exception>() { new der_reader(from_hex("03020400")).read_bit_string(); };
+        expect_throws<crypto_exception>() { new der_reader(from_hex("0300")).read_bit_string(); };
+        expect(to_hex(new der_reader(from_hex("030100")).read_bit_string())).should_be("");
+    }
+    test "der: reading other tags than the ones asked for is refused" {
+        expect_throws<crypto_exception>() { new der_reader(from_hex("0401ff")).read_sequence(); };
+        expect_throws<crypto_exception>() { new der_reader(from_hex("3000")).read(der.INTEGER); };
+        reader := new der_reader(from_hex("0401ff0500"));
+        reader.read_octet_string();
+        expect_throws<crypto_exception>() { reader.finish(); };
+    }
+    test "der: deep nesting reads one level at a time and never crashes" {
+        inner : _int8[] = der.null_value();
+        for(i : _int64 = 0; i < 200; i++) { inner = der.sequence(inner); }
+        reader : der_reader = new der_reader(inner);
+        depth : _int64 = 0;
+        while(reader.peek_tag() == der.SEQUENCE) { reader = reader.read_sequence(); depth++; }
+        expect(depth).should_be(200);
+    }
+    test "der: a hostile length of 2 GiB is refused without allocating" {
+        expect_throws<crypto_exception>() { new der_reader(from_hex("04847fffffff00")).read_any(); };
+    }
+    test "der: every prefix of a real key file is refused or read, never a crash" {
+        key : ed25519_private_key = ed25519_private_key.generate();
+        whole : _int8[] = key.to_der();
+        refused : _int64 = 0;
+        for(n : _int64 = 0; n < sizeof(whole); n++) {
+            cut := new _int8[n];
+            for(i : _int64 = 0; i < n; i++) { cut[i] = whole[i]; }
+            try { keys.private_key_from_der(cut); } catch(e: crypto_exception) { refused++; }
+        }
+        expect(refused).should_be(sizeof(whole));
+    }
+    // ---------------------------------------------------------------- pem
+    test "pem: encode puts 64 characters on a line" {
+        text : string = pem.encode("TEST", pattern_bytes(100));
+        lines : list<string> = io_strings.split(text, '\n');
+        expect(lines.at(0)).should_be("-----BEGIN TEST-----");
+        expect(lines.at(1).size()).should_be(64);
+        expect(lines.at(2).size()).should_be(64);
+        expect(lines.at(3).size()).should_be(8);
+        expect(lines.at(4)).should_be("-----END TEST-----");
+        expect(lines.at(5)).should_be("");
+        expect(lines.size()).should_be(6);
+    }
+    test "pem: decode reads it back, with other line ends, spaces and text around" {
+        data : _int8[] = pattern_bytes(100);
+        text : string = pem.encode("TEST", data);
+        block : pem_block = pem.decode(text)!!;
+        expect(block.label).should_be("TEST");
+        expect(to_hex(block.bytes)).should_be(to_hex(data));
+        windows : string = io_strings.replace_text(text, "\n", "\r\n");
+        expect(to_hex(pem.decode(windows)!!.bytes)).should_be(to_hex(data));
+        wrapped : string = "Subject: something\nIssuer: other\n\n" + text + "\nand some trailing words\n";
+        expect(to_hex(pem.decode(wrapped)!!.bytes)).should_be(to_hex(data));
+        indented : string = io_strings.replace_text(text, "\n", " \n");
+        expect(to_hex(pem.decode(indented)!!.bytes)).should_be(to_hex(data));
+    }
+    test "pem: several blocks (a chain), and none" {
+        bundle : string = pem.encode("CERTIFICATE", pattern_bytes(10)) + "between\n" + pem.encode("CERTIFICATE", pattern_bytes(20)) + pem.encode("PRIVATE KEY", pattern_bytes(30));
+        all : list<pem_block> = pem.decode_all(bundle);
+        expect(all.size()).should_be(3);
+        expect(all.at(1).label).should_be("CERTIFICATE");
+        expect(sizeof(all.at(1).bytes)).should_be(20);
+        expect(all.at(2).label).should_be("PRIVATE KEY");
+        expect(pem.decode("no pem here")).should_be(null);
+        expect(pem.decode("")).should_be(null);
+        expect(pem.decode_all("just text\nand more\n").size()).should_be(0);
+    }
+    test "pem: broken blocks are refused" {
+        expect_throws<crypto_exception>() { pem.decode("-----BEGIN A-----\nAAAA\n-----END B-----\n"); };
+        expect_throws<crypto_exception>() { pem.decode("-----BEGIN A-----\nAAAA\n"); };
+        expect_throws<crypto_exception>() { pem.decode("-----BEGIN A-----\n!!!!\n-----END A-----\n"); };
+        expect_throws<crypto_exception>() { pem.decode("-----BEGIN A-----\nProc-Type: 4,ENCRYPTED\n\nAAAA\n-----END A-----\n"); };
+    }
+    // ---------------------------------------------------------------- keys: loaders
+    test "keys: every kind comes back as the class it is" {
+        pairs := new list<private_key>();
+        pairs.add(rsa_private_key.generate(1024));
+        pairs.add(ec_private_key.generate(ec_curve.P256));
+        pairs.add(ec_private_key.generate(ec_curve.P384));
+        pairs.add(ec_private_key.generate(ec_curve.P521));
+        pairs.add(ed25519_private_key.generate());
+        pairs.add(x25519_private_key.generate());
+        names := new list<string>();
+        names.add("RSA");
+        names.add("EC P-256");
+        names.add("EC P-384");
+        names.add("EC P-521");
+        names.add("Ed25519");
+        names.add("X25519");
+        for(i : _int64 = 0; i < pairs.size(); i++) {
+            priv : private_key = pairs.at(i);
+            expect(priv.algorithm()).should_be(names.at(i));
+            again : private_key = keys.private_key_from_pem(priv.to_pem());
+            expect(again.algorithm()).should_be(names.at(i));
+            expect(to_hex(again.to_der())).should_be(to_hex(priv.to_der()));
+            expect(to_hex(keys.private_key_from_der(priv.to_der()).to_der())).should_be(to_hex(priv.to_der()));
+            pub : public_key = priv.public_part();
+            expect(pub.algorithm()).should_be(names.at(i));
+            expect(to_hex(keys.public_key_from_pem(pub.to_pem()).to_der())).should_be(to_hex(pub.to_der()));
+            expect(to_hex(keys.public_key_from_der(pub.to_der()).to_der())).should_be(to_hex(pub.to_der()));
+            expect_true(pub.to_pem().starts_with("-----BEGIN PUBLIC KEY-----"));
+            expect_true(priv.to_pem().starts_with("-----BEGIN PRIVATE KEY-----"));
+        }
+        expect_true(keys.public_key_from_pem(pairs.at(0).public_part().to_pem()) is rsa_public_key);
+        expect_true(keys.public_key_from_pem(pairs.at(2).public_part().to_pem()) is ec_public_key);
+        expect_true(keys.public_key_from_pem(pairs.at(4).public_part().to_pem()) is ed25519_public_key);
+        expect_true(keys.public_key_from_pem(pairs.at(5).public_part().to_pem()) is x25519_public_key);
+        expect_true(keys.private_key_from_pem(pairs.at(1).to_pem()) is ec_private_key);
+    }
+    test "keys: the wrong label, an encrypted key and rubbish are refused with a message" {
+        expect_throws<crypto_exception>() { keys.public_key_from_pem(""); };
+        expect_throws<crypto_exception>() { keys.public_key_from_pem(pem.encode("CERTIFICATE", pattern_bytes(10))); };
+        expect_throws<crypto_exception>() { keys.private_key_from_pem(pem.encode("ENCRYPTED PRIVATE KEY", pattern_bytes(10))); };
+        expect_throws<crypto_exception>() { keys.private_key_from_pem(pem.encode("PRIVATE KEY", pattern_bytes(10))); };
+        expect_throws<crypto_exception>() { keys.public_key_from_pem(pem.encode("PUBLIC KEY", pattern_bytes(10))); };
+        expect_throws<crypto_exception>() { keys.public_key_from_der(null); };
+        expect_throws<crypto_exception>() { keys.private_key_from_der(new _int8[0]); };
+        expect_throws<crypto_exception>() { rsa_private_key.from_pem(ed25519_private_key.generate().to_pem()); };
+        expect_throws<crypto_exception>() { ed25519_public_key.from_pem(ec_private_key.generate(ec_curve.P256).ec_public().to_pem()); };
+        expect_throws<crypto_exception>() { ec_public_key.from_pem(rsa_private_key.generate(1024).rsa_public().to_pem()); };
+    }
+    test "keys: a key of an unsupported kind is named in the message" {
+        // a DSA key: SPKI with OID 1.2.840.10040.4.1
+        spki : _int8[] = keys.spki("1.2.840.10040.4.1", null, new _int8[] { 1, 2, 3 });
+        expect_throws<crypto_exception>() { keys.public_key_from_der(spki); };
+        // an EC key on secp256k1 (1.3.132.0.10)
+        k1 : _int8[] = keys.spki(keys.OID_EC_PUBLIC_KEY, der.oid("1.3.132.0.10"), new _int8[65]);
+        expect_throws<crypto_exception>() { keys.public_key_from_der(k1); };
+    }
+    test "keys: trailing bytes after a key are refused" {
+        pem_key : ed25519_private_key = ed25519_private_key.generate();
+        whole : _int8[] = pem_key.public_part().to_der();
+        longer := new _int8[sizeof(whole) + 1];
+        for(i : _int64 = 0; i < sizeof(whole); i++) { longer[i] = whole[i]; }
+        expect_throws<crypto_exception>() { keys.public_key_from_der(longer); };
+    }
+    test "keys: a public point that is not on the curve in a key file is refused" {
+        key : ec_private_key = ec_private_key.generate(ec_curve.P256);
+        point : _int8[] = key.ec_public().point();
+        point[64] = point[64] ^ 0x01;
+        file : _int8[] = keys.spki(keys.OID_EC_PUBLIC_KEY, der.oid(keys.OID_P256), point);
+        expect_throws<crypto_exception>() { keys.public_key_from_der(file); };
+    }
+    test "keys: an EC private key file whose public point does not belong to it is refused" {
+        a : ec_private_key = ec_private_key.generate(ec_curve.P256);
+        b : ec_private_key = ec_private_key.generate(ec_curve.P256);
+        body : _int8[] = from_hex(to_hex(der.integer(1)) + to_hex(der.octet_string(a.d())) + to_hex(der.context(1, true, der.bit_string(b.ec_public().point()))));
+        expect_throws<crypto_exception>() { ec_private_key.from_sec1_der(der.sequence(body), ec_curve.P256); };
+    }
+    test "keys: public keys take no part in ordering but are not changed by their users" {
+        key : ec_private_key = ec_private_key.generate(ec_curve.P256);
+        point : _int8[] = key.ec_public().point();
+        point[5] = point[5] ^ 0x7f;
+        expect_true(to_hex(point) != to_hex(key.ec_public().point()));
+        raw : _int8[] = ed25519_private_key.generate().ed25519_public().bytes();
+        raw[0] = raw[0] ^ 0x01;
+        expect_true(ed25519_public_key.from_bytes(raw).bytes()[0] == raw[0]);
+    }
+    // ---------------------------------------------------------------- a VM without the crypto area
+    test "without the native library: a clear crypto_exception, not a crash; with it again everything works" {
+        native_library.use = false;
+        try {
+            expect_false(native_crypto.is_there());
+            expect_throws<crypto_exception>() { sha512.hex("abc"); };
+            expect_throws<crypto_exception>() { aead.aes_gcm(new _int8[16]).seal("x".data); };
+            expect_throws<crypto_exception>() { ed25519_private_key.generate(); };
+            expect_throws<crypto_exception>() { password.hash("x"); };
+            // the older hashes keep their Sharp code
+            expect(sha256.hex("abc")).should_be("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        } finally {
+            native_library.use = true;
+        }
+        expect_true(native_crypto.is_there());
+        expect(sha512.hex("abc").substring(0, 16)).should_be("ddaf35a193617aba");
+    }
+}
+
+def pattern_bytes(count: _int64) : _int8[] {
+    made := new _int8[count];
+    for(i : _int64 = 0; i < count; i++) { made[i] = (i * 13 + 1) & 0xFF; }
+    return made;
+}

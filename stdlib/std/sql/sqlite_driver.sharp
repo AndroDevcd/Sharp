@@ -1,0 +1,385 @@
+mod std.sql;
+
+import ( std.c, std.io, std.data, platform )
+
+/**
+ * THE SQLITE DRIVER of std.sql: the engine that is already in the standard library (std.data's `sqlite`) behind the
+ * generic interfaces, so that the pool, the transactions and the typed rows can be used - and tested - against a real
+ * database engine with nothing to install.
+ *
+ *      pool := databases.open("sqlite:///tmp/app.db");                 // a file
+ *      pool := databases.open("sqlite::memory:");                     // see below: each connection has its OWN memory database
+ *
+ * The connection is opened with std.data's sqlite.open (so winsqlite3.dll on Windows, libsqlite3 on Linux), and
+ * statements run through SQLite's own C functions (prepare, bind, step) so that rows really stream, every value comes
+ * out with its exact SQLite type and a prepared statement is parsed once.
+ *
+ *   - Types: INTEGER -> WHOLE, REAL -> REAL, TEXT -> TEXT, BLOB -> BYTES, NULL. SQLite is dynamically typed: a
+ *     column does not have a type, a value does. A flag goes in as 1 / 0 and comes back as WHOLE.
+ *   - ":memory:" is a database of ONE connection: a pool of such connections has one empty database per connection.
+ *     Use a file (or `max_open(1)`) for a pool.
+ *   - Isolation: SQLite is serializable; the level is accepted and not weakened or strengthened (READ UNCOMMITTED
+ *     is not given). read_only: the transaction runs with `PRAGMA query_only`.
+ *   - Timeout: set_timeout is the time to wait for a lock held by another connection (SQLite's busy timeout; 5 s
+ *     until told otherwise), not a limit on a running statement. cancel() interrupts the running statement.
+ *   - Errors: db_error with a SQLSTATE worked out from SQLite's result code (constraint violations 23xxx, syntax
+ *     42601, no such table 42P01, a locked database 55P03; HY000 for the rest) and the code as `code`.
+ */
+class sqlite_more {
+    extern "sqlite3" {
+        static def sqlite3_reset(statement: pointer) : c_int;
+        static def sqlite3_clear_bindings(statement: pointer) : c_int;
+        static def sqlite3_extended_errcode(database: pointer) : c_int;
+        static def sqlite3_interrupt(database: pointer);
+        static def sqlite3_total_changes(database: pointer) : c_int;
+    }
+}
+
+class sqlite_driver : db_driver {
+    override def name() : string { return "sqlite"; }
+
+    override def open(settings: db_settings) : db_connection {
+        path : string = settings.database;
+        if(path.size() == 0) { path = ":memory:"; }
+        try {
+            return new sqlite_connection(sqlite.open(path), path);
+        } catch(problem: sql_exception) {
+            throw sqlite_connection.error_of(0, 0, "" + problem.get_message(), "");
+        }
+    }
+}
+
+class sqlite_connection : db_connection {
+    private database : sqlite;
+    private handle : pointer = 0;
+    private path : string;
+    private query_only : bool = false;
+    private closed : bool = false;
+
+    sqlite_connection(database: sqlite, path: string) {
+        self->database = database;
+        self->path = path;
+        handle = database.system_handle();
+    }
+
+    // ================================================================ errors
+
+    /** a db_error from SQLite's extended result code and message */
+    static def error_of(primary: _int64, extended: _int64, message: string, text: string) : db_error {
+        state : string = "HY000";
+        lowered : string = io_strings.to_lower(message);
+        if(extended == 2067 || extended == 1555) { state = "23505"; }
+        else if(extended == 1299) { state = "23502"; }
+        else if(extended == 787) { state = "23503"; }
+        else if(extended == 275) { state = "23514"; }
+        else if(primary == 19 || (extended & 255) == 19) { state = "23000"; }
+        else if(primary == 5 || primary == 6 || (extended & 255) == 5 || (extended & 255) == 6) { state = "55P03"; }
+        else if(io_strings.contains(lowered, "no such table")) { state = "42P01"; }
+        else if(io_strings.contains(lowered, "no such column")) { state = "42703"; }
+        else if(io_strings.contains(lowered, "syntax error") || io_strings.starts_with(lowered, "near ")) { state = "42601"; }
+        else if(io_strings.contains(lowered, "already exists")) { state = "42P07"; }
+        made := db_error.of(state, extended, "ERROR", message);
+        if(text.size() > 0) { made.in_statement(text); }
+        return made;
+    }
+
+    private def fail(text: string) : db_error {
+        extended : _int64 = sqlite_more.sqlite3_extended_errcode(handle);
+        return error_of(extended & 255, extended, sqlite_library.sqlite3_errmsg(handle), text);
+    }
+
+    private def usable() {
+        if(closed || !database.is_open()) { throw new db_connection_lost("the SQLite database `" + path + "` is closed"); }
+    }
+
+    // ================================================================ statements
+
+    /** the statement made ready (null when the text is only spaces or a comment), its values bound */
+    def start(text: string, args: db_value[]) : pointer {
+        usable();
+        place := new _int64[1];
+        after := new _int64[1];
+        source : _int8[] = text.data ?: new _int8[1];
+        status : _int64 = sqlite_library.sqlite3_prepare_v2(handle, source, sizeof(text.data), place, after);
+        if(status != 0) { throw fail(text); }
+        statement : pointer = place[0];
+        if(statement == 0) { return 0; }
+        wanted : _int64 = sqlite_library.sqlite3_bind_parameter_count(statement);
+        if(wanted != sizeof(args)) {
+            sqlite_library.sqlite3_finalize(statement);
+            throw new db_error("the statement has " + wanted + " `?` and was given " + sizeof(args) + " value(s)").in_statement(text);
+        }
+        try {
+            bind(statement, args, text);
+        } catch(problem: throwable) {
+            sqlite_library.sqlite3_finalize(statement);
+            throw problem;
+        }
+        return statement;
+    }
+
+    private def bind(statement: pointer, args: db_value[], text: string) {
+        empty := new _int8[1];
+        for(i : _int64 = 0; i < sizeof(args); i++) {
+            value : db_value = args[i];
+            status : _int64 = 0;
+            place : _int64 = i + 1;
+            kind : _int64 = value.kind;
+            if(kind == db_value.NOTHING) { status = sqlite_library.sqlite3_bind_null(statement, place); }
+            else if(kind == db_value.WHOLE || kind == db_value.BOOL) { status = sqlite_library.sqlite3_bind_int64(statement, place, value.whole); }
+            else if(kind == db_value.REAL) { status = sqlite_library.sqlite3_bind_double(statement, place, value.real); }
+            else if(kind == db_value.BYTES) {
+                given : _int8[] = empty;
+                size : _int64 = sizeof(value.bytes);
+                if(size > 0) { given = value.bytes!!; }
+                // -1: SQLite copies the bytes; a zero-length array reaches C as null, which would be NULL: `empty` with length 0
+                status = sqlite_library.sqlite3_bind_blob(statement, place, given, size, 0 - 1);
+            } else {
+                raw : _int8[]? = value.as_text().data;
+                given : _int8[] = empty;
+                size : _int64 = sizeof(raw);
+                if(size > 0) { given = raw!!; }
+                status = sqlite_library.sqlite3_bind_text(statement, place, given, size, 0 - 1);
+            }
+            if(status != 0) {
+                problem : db_error = fail(text);
+                throw problem;
+            }
+        }
+    }
+
+    /** is this the kind of statement that changes rows (so that changes() says something about it)? */
+    private static def changes_rows(text: string) : bool {
+        shown : string = io_strings.to_lower(io_strings.trim(text));
+        return io_strings.starts_with(shown, "insert") || io_strings.starts_with(shown, "update") || io_strings.starts_with(shown, "delete")
+            || io_strings.starts_with(shown, "replace") || io_strings.starts_with(shown, "with");
+    }
+
+    override def execute(text: string, args: db_value[]) : db_outcome {
+        usable();
+        if(sizeof(args) == 0) {
+            // several statements may be in the text: the sqlite class runs them one after the other
+            try {
+                changed : _int64 = database.run(text);
+                if(!changes_rows(text)) { changed = 0; }
+                return db_outcome.of(changed, database.last_id());
+            } catch(problem: sql_exception) {
+                throw fail(text);
+            }
+        }
+        statement : pointer = start(text, args);
+        if(statement == 0) { return db_outcome.of(0, database.last_id()); }
+        before : _int64 = sqlite_more.sqlite3_total_changes(handle);
+        status : _int64 = sqlite_library.sqlite3_step(statement);
+        while(status == 100) { status = sqlite_library.sqlite3_step(statement); }
+        if(status != 101) {
+            problem : db_error = fail(text);
+            sqlite_library.sqlite3_finalize(statement);
+            throw problem;
+        }
+        sqlite_library.sqlite3_finalize(statement);
+        changed : _int64 = 0;
+        if(changes_rows(text)) { changed = sqlite_library.sqlite3_changes(handle); }
+        return db_outcome.of(changed, database.last_id());
+    }
+
+    override def query(text: string, args: db_value[]) : db_cursor {
+        statement : pointer = start(text, args);
+        return new sqlite_cursor(self, statement, text);
+    }
+
+    override def prepare(text: string) : db_prepared {
+        usable();
+        // parse once now, so that a mistake in the SQL is reported here
+        probe : pointer = start_unbound(text);
+        count : _int64 = 0;
+        if(probe != 0) {
+            count = sqlite_library.sqlite3_bind_parameter_count(probe);
+            sqlite_library.sqlite3_finalize(probe);
+        }
+        return new sqlite_prepared(self, text, count);
+    }
+
+    private def start_unbound(text: string) : pointer {
+        place := new _int64[1];
+        after := new _int64[1];
+        source : _int8[] = text.data ?: new _int8[1];
+        status : _int64 = sqlite_library.sqlite3_prepare_v2(handle, source, sizeof(text.data), place, after);
+        if(status != 0) { throw fail(text); }
+        return place[0];
+    }
+
+    /** (for the cursor) the error after a failed step */
+    def step_error(text: string) : db_error { return fail(text); }
+    def last_row_id() : _int64 { return database.last_id(); }
+    def handle_of() : pointer { return handle; }
+
+    // ================================================================ transactions
+
+    override def begin(level: _int64, read_only: bool) {
+        db_isolation.sql_text(level);                   // (a level that does not exist is refused)
+        execute("BEGIN", new db_value[0]);
+        if(read_only) {
+            execute("PRAGMA query_only = 1", new db_value[0]);
+            query_only = true;
+        }
+    }
+
+    private def end_read_only() {
+        if(query_only) {
+            query_only = false;
+            execute("PRAGMA query_only = 0", new db_value[0]);
+        }
+    }
+
+    override def commit() {
+        end_read_only();
+        execute("COMMIT", new db_value[0]);
+    }
+
+    override def rollback() {
+        try { execute("ROLLBACK", new db_value[0]); }
+        finally { if(query_only) { query_only = false; try { execute("PRAGMA query_only = 0", new db_value[0]); } catch(again: db_error) { } } }
+    }
+
+    override def ping() : bool {
+        if(closed) { return false; }
+        try {
+            execute("SELECT 1", new db_value[0]);
+            return true;
+        } catch(problem: throwable) {
+            close();
+            return false;
+        }
+    }
+
+    override def close() {
+        if(closed) { return; }
+        closed = true;
+        try { database.close(); } catch(problem: throwable) { }
+    }
+
+    override def is_open() : bool { return !closed && database.is_open(); }
+    override def server_version() : string { return sqlite.version(); }
+
+    override def set_timeout(milliseconds: _int64) {
+        if(closed || milliseconds <= 0) { return; }
+        sqlite_library.sqlite3_busy_timeout(handle, milliseconds);
+    }
+
+    override def cancel() : bool {
+        if(closed) { return false; }
+        sqlite_more.sqlite3_interrupt(handle);
+        return true;
+    }
+}
+
+/** the rows of one SQLite statement, stepped as fetch() asks */
+class sqlite_cursor : db_cursor {
+    private owner : sqlite_connection;
+    private statement : pointer;
+    private text : string;
+    private names : db_column[];
+    private finished : bool = false;
+    private reusable : bool = false;
+    private rows_seen : _int64 = 0;
+
+    sqlite_cursor(owner: sqlite_connection, statement: pointer, text: string) {
+        self->owner = owner;
+        self->statement = statement;
+        self->text = text;
+        if(statement == 0) {
+            finished = true;
+            names = new db_column[0];
+        } else {
+            count : _int64 = sqlite_library.sqlite3_column_count(statement);
+            names = new db_column[count];
+            for(i : _int64 = 0; i < count; i++) { names[i] = db_column.of(sqlite_library.sqlite3_column_name(statement, i), "", 0); }
+        }
+    }
+
+    /** (for a prepared statement) the cursor leaves the statement for reuse instead of finalizing it */
+    def keep_statement() { reusable = true; }
+
+    override def columns() : db_column[] { return names; }
+
+    override def fetch() : db_value[]? {
+        if(finished) { return null; }
+        status : _int64 = sqlite_library.sqlite3_step(statement);
+        if(status == 100) {
+            count : _int64 = sizeof(names);
+            cells := new db_value[count];
+            for(i : _int64 = 0; i < count; i++) { cells[i] = cell(i); }
+            rows_seen++;
+            return cells;
+        }
+        if(status == 101) {
+            release();
+            return null;
+        }
+        problem : db_error = owner.step_error(text);
+        release();
+        throw problem;
+    }
+
+    private def cell(column: _int64) : db_value {
+        kind : _int64 = sqlite_library.sqlite3_column_type(statement, column);
+        if(kind == 1) { return db_value.of_whole(sqlite_library.sqlite3_column_int64(statement, column)); }
+        if(kind == 2) { return db_value.of_real(sqlite_library.sqlite3_column_double(statement, column)); }
+        if(kind == 3 || kind == 4) {
+            from : pointer = sqlite_library.sqlite3_column_blob(statement, column);
+            size : _int64 = sqlite_library.sqlite3_column_bytes(statement, column);
+            data := new _int8[0];
+            if(from != 0 && size > 0) { data = c_memory.view(from, size).bytes_at(0, size); }
+            if(kind == 4) { return db_value.of_bytes(data); }
+            if(size == 0) { return db_value.of_text(""); }
+            return db_value.of_text(new string(data, 0, size));
+        }
+        return db_value.nothing();
+    }
+
+    private def release() {
+        if(finished) { return; }
+        finished = true;
+        if(statement == 0) { return; }
+        if(reusable) {
+            sqlite_more.sqlite3_reset(statement);
+            sqlite_more.sqlite3_clear_bindings(statement);
+        } else {
+            sqlite_library.sqlite3_finalize(statement);
+        }
+    }
+
+    override def close() { release(); }
+
+    override def outcome() : db_outcome {
+        return db_outcome.of(rows_seen, owner.last_row_id());
+    }
+}
+
+/** a statement parsed (checked) once: each run parses again inside SQLite, which caches nothing across finalize - cheap for an embedded engine */
+class sqlite_prepared : db_prepared {
+    private owner : sqlite_connection;
+    private text : string;
+    private count : _int64;
+    private closed : bool = false;
+
+    sqlite_prepared(owner: sqlite_connection, text: string, count: _int64) {
+        self->owner = owner;
+        self->text = text;
+        self->count = count;
+    }
+
+    override def execute(args: db_value[]) : db_outcome {
+        if(closed) { throw new db_error("the prepared statement is closed"); }
+        return owner.execute(text, args);
+    }
+
+    override def query(args: db_value[]) : db_cursor {
+        if(closed) { throw new db_error("the prepared statement is closed"); }
+        return owner.query(text, args);
+    }
+
+    override def parameter_count() : _int64 { return count; }
+    override def close() { closed = true; }
+}

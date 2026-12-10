@@ -1,0 +1,48 @@
+mod std.image;
+
+/**
+ * How a picture is made larger or smaller (image.resize). `nearest` copies the closest pixel (hard edges: pixel art, masks);
+ * the others weigh the pixels around the place: `bilinear` 2 x 2, `bicubic` (Catmull-Rom) 4 x 4, `lanczos` 6 x 6, `box` the plain
+ * average of the pixels that fall in the new one. Making a picture SMALLER widens the filter in step (every source pixel
+ * counts - this is the pre-filtering that prevents jagged edges and moire); `box` or `lanczos` are the best for shrinking,
+ * `bicubic` or `lanczos` for enlarging. Colours are weighted with their alpha (premultiplied), so transparent pixels leave no
+ * dark or light fringe.
+ */
+enum resize_filter {
+    nearest = 0,
+    bilinear = 1,
+    bicubic = 2,
+    lanczos = 3,
+    box = 4
+};
+
+/**
+ * How one picture is laid over another (image.draw): the Porter-Duff rules of "Compositing Digital Images" (1984), the same
+ * as Go's image/draw.Op and the CSS / canvas globalCompositeOperation of the same names. S is the picture laid on (the
+ * source), D what is there (the destination); pictures are not premultiplied, the arithmetic is.
+ *
+ *     source_over          S over D: the usual - a PNG with a transparent edge on a background
+ *     destination_over     D over S
+ *     source_in            S where D is, nothing else      destination_in    D where S is
+ *     source_out           S where D is not                destination_out   D where S is not
+ *     source_atop          S where D is, D elsewhere       destination_atop  D where S is, S elsewhere
+ *     exclusive_or         S and D, but not where both are
+ *     plus                 the colours added (light)
+ *     source               S replaces D (a copy)           destination       D unchanged
+ *     clear                nothing: the area becomes transparent
+ */
+enum blend_mode {
+    clear = 0,
+    source = 1,
+    destination = 2,
+    source_over = 3,
+    destination_over = 4,
+    source_in = 5,
+    destination_in = 6,
+    source_out = 7,
+    destination_out = 8,
+    source_atop = 9,
+    destination_atop = 10,
+    exclusive_or = 11,
+    plus = 12
+};

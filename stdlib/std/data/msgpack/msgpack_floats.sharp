@@ -1,0 +1,146 @@
+mod std.data;
+
+import ( std.math )
+
+/**
+ * The 32 bit floating point numbers of IEEE 754 ("float", what MessagePack's float32 holds) as bits, and back.
+ * The 64 bit ones are byte_buffer's put_float64 / get_float64. Everything is static.
+ *
+ *     msgpack_floats.bits_of_float32(1.5)             // 0x3FC00000
+ *     msgpack_floats.float32_of_bits(0x3FC00000)      // 1.5
+ *
+ * A number that has more precision than a float32 is rounded to the nearest one (ties to even); one that is too
+ * large becomes infinity, one that is too small becomes 0 or a subnormal number. NaN has one pattern here (0x7FC00000).
+ */
+class msgpack_floats {
+    /** the 32 bits of the float32 nearest to `value`, as a number from 0 to 4294967295 */
+    static def bits_of_float32(value: decimal) : _int64 {
+        if(value != value) {
+            return 0x7FC00000;
+        }
+        sign : _int64 = 0;
+        a : decimal = value;
+        if(value < 0 || (value == 0 && 1 / value < 0)) {
+            sign = 0x80000000;
+            a = 0 - value;
+        }
+        if(a == 0) {
+            return sign;
+        }
+        if(a - a != 0) {
+            return sign | 0x7F800000;
+        }
+        // 3.4028235677973366e38 is halfway between the largest float32 and 2^128
+        if(a >= 3.4028235677973366e38) {
+            return sign | 0x7F800000;
+        }
+        exponent : _int64 = floor(log(a) / log(2));
+        while(a < pow(2, exponent)) {
+            exponent--;
+        }
+        while(a >= pow(2, exponent + 1)) {
+            exponent++;
+        }
+        if(exponent < 0 - 126) {
+            // subnormal: a multiple of 2^-149
+            return sign | round_even(a / pow(2, 0 - 149));
+        }
+        mantissa : _int64 = round_even((a / pow(2, exponent) - 1) * 8388608);
+        if(mantissa >= 8388608) {
+            mantissa = 0;
+            exponent++;
+            if(exponent > 127) {
+                return sign | 0x7F800000;
+            }
+        }
+        return sign | ((exponent + 127) << 23) | mantissa;
+    }
+
+    /** the 16 bits of the half precision number (IEEE 754 binary16, CBOR's float16) nearest to `value`, 0 to 65535 */
+    static def bits_of_float16(value: decimal) : _int64 {
+        if(value != value) {
+            return 0x7E00;
+        }
+        sign : _int64 = 0;
+        a : decimal = value;
+        if(value < 0 || (value == 0 && 1 / value < 0)) {
+            sign = 0x8000;
+            a = 0 - value;
+        }
+        if(a == 0) {
+            return sign;
+        }
+        if(a - a != 0 || a >= 65520) {
+            return sign | 0x7C00;
+        }
+        exponent : _int64 = floor(log(a) / log(2));
+        while(a < pow(2, exponent)) {
+            exponent--;
+        }
+        while(a >= pow(2, exponent + 1)) {
+            exponent++;
+        }
+        if(exponent < 0 - 14) {
+            return sign | round_even(a / pow(2, 0 - 24));
+        }
+        mantissa : _int64 = round_even((a / pow(2, exponent) - 1) * 1024);
+        if(mantissa >= 1024) {
+            mantissa = 0;
+            exponent++;
+            if(exponent > 15) {
+                return sign | 0x7C00;
+            }
+        }
+        return sign | ((exponent + 15) << 10) | mantissa;
+    }
+
+    /** the number that the 16 bits `bits` (0 to 65535) stand for */
+    static def float16_of_bits(bits: _int64) : decimal {
+        sign : decimal = 1;
+        if((bits & 0x8000) != 0) {
+            sign = 0 - 1;
+        }
+        exponent : _int64 = (bits >> 10) & 31;
+        mantissa : _int64 = bits & 1023;
+        if(exponent == 31) {
+            if(mantissa == 0) {
+                return sign * (1.0 / 0.0);
+            }
+            return 0.0 / 0.0;
+        }
+        if(exponent == 0) {
+            return sign * mantissa * pow(2, 0 - 24);
+        }
+        return sign * (1 + mantissa / 1024.0) * pow(2, exponent - 15);
+    }
+
+    private static def round_even(v: decimal) : _int64 {
+        whole : decimal = floor(v);
+        diff : decimal = v - whole;
+        result : _int64 = whole;
+        if(diff > 0.5 || (diff == 0.5 && result % 2 == 1)) {
+            result = result + 1;
+        }
+        return result;
+    }
+
+    /** the number that the 32 bits `bits` (0 to 4294967295) stand for */
+    static def float32_of_bits(bits: _int64) : decimal {
+        sign : decimal = 1;
+        if((bits & 0x80000000) != 0) {
+            sign = 0 - 1;
+        }
+        exponent : _int64 = (bits >> 23) & 255;
+        mantissa : _int64 = bits & 8388607;
+        if(exponent == 255) {
+            if(mantissa == 0) {
+                return sign * (1.0 / 0.0);
+            }
+            return 0.0 / 0.0;
+        }
+        if(exponent == 0) {
+            return sign * mantissa * pow(2, 0 - 149);
+        }
+        return sign * (1 + mantissa / 8388608.0) * pow(2, exponent - 127);
+    }
+}

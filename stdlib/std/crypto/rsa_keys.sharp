@@ -1,0 +1,345 @@
+mod std.crypto;
+
+import ( std.io, std.data, platform.kernel )
+
+/**
+ * AN RSA PUBLIC KEY: the modulus n and the exponent e. Checks signatures and encrypts short messages.
+ *
+ *      key := keys.public_key_from_pem(text) as rsa_public_key;            // or rsa_public_key.from_pem(text)
+ *      ok := key.verify(message, signature);                              // PKCS#1 v1.5 with SHA-256 (JWT "RS256")
+ *      ok := key.verify_pss(hash_kind.SHA256, message, signature, 32);    // RSASSA-PSS (JWT "PS256"; salt length 32)
+ *      secret := key.encrypt_oaep(hash_kind.SHA256, "short".data, null);  // RSAES-OAEP: only for keys and short secrets
+ *
+ * Sizes: 1024 to 16384 bits (use 2048 or more: 3072 for keys that must last past 2030; 1024 only to read old data). The public
+ * exponent is odd, 3 or more, at most 32 bits (65537 everywhere in practice). A signature that is wrong in any way - the
+ * wrong length, a changed message, another key - gives `false`, never an exception. Verification takes the same time for any
+ * signature of the right length. RSA key objects are not changed after they are made: share them between threads.
+ *
+ * Java: RSAPublicKey, Signature "SHA256withRSA" / "RSASSA-PSS"; Go: crypto/rsa VerifyPKCS1v15, VerifyPSS, EncryptOAEP.
+ */
+class rsa_public_key : public_key, verifier {
+    private modulus : _int8[];
+    private exponent : _int8[];
+
+    private rsa_public_key(modulus: _int8[], exponent: _int8[]) {
+        self->modulus = modulus;
+        self->exponent = exponent;
+    }
+
+    /** a key from its numbers: big-endian bytes (leading zeros allowed) */
+    static def from_components(n: _int8[]?, e: _int8[]?) : rsa_public_key {
+        modulus : _int8[] = strip_zeros(n);
+        exponent : _int8[] = strip_zeros(e);
+        bits : _int64 = bit_length(modulus);
+        if(bits < 1024 || bits > 16384) { throw new crypto_exception("an RSA modulus of " + bits + " bits: 1024 to 16384 are supported"); }
+        if((modulus[sizeof(modulus) - 1] & 1) == 0) { throw new crypto_exception("an RSA modulus is odd"); }
+        if(sizeof(exponent) < 1 || sizeof(exponent) > 4 || (exponent[sizeof(exponent) - 1] & 1) == 0 || (sizeof(exponent) == 1 && exponent[0] < 3)) {
+            throw new crypto_exception("an RSA public exponent is odd, at least 3, and at most 32 bits");
+        }
+        return new rsa_public_key(modulus, exponent);
+    }
+
+    /** a key from PKCS#1 RSAPublicKey (SEQUENCE { n, e }) */
+    static def from_pkcs1_der(bytes: _int8[]?) : rsa_public_key {
+        top : der_reader = der_reader.top(bytes);
+        n : _int8[] = top.read_integer();
+        e : _int8[] = top.read_integer();
+        top.finish();
+        return from_components(n, e);
+    }
+
+    /** a key from SubjectPublicKeyInfo DER ("PUBLIC KEY") or PKCS#1 DER */
+    static def from_der(bytes: _int8[]?) : rsa_public_key {
+        key : public_key = keys.public_key_from_der(bytes);
+        if(!(key is rsa_public_key)) { throw new crypto_exception("this is not an RSA key but " + key.algorithm()); }
+        return key as rsa_public_key;
+    }
+
+    /** a key from PEM text: "PUBLIC KEY" or "RSA PUBLIC KEY" */
+    static def from_pem(text: string) : rsa_public_key {
+        key : public_key = keys.public_key_from_pem(text);
+        if(!(key is rsa_public_key)) { throw new crypto_exception("this is not an RSA key but " + key.algorithm()); }
+        return key as rsa_public_key;
+    }
+
+    override def algorithm() : string { return "RSA"; }
+
+    /** the modulus, big-endian, without leading zeros */
+    def n() : _int8[] { return native_crypto.copy_of(modulus); }
+    /** the public exponent, big-endian */
+    def e() : _int8[] { return native_crypto.copy_of(exponent); }
+    /** the size of the modulus in bits (2048 ...) */
+    def bits() : _int64 { return bit_length(modulus); }
+    /** the length in bytes of a signature or encrypted message of this key */
+    def size() : _int64 { return sizeof(modulus); }
+
+    /** the SubjectPublicKeyInfo */
+    override def to_der() : _int8[] { return keys.spki(keys.OID_RSA, der.null_value(), to_pkcs1_der()); }
+    override def to_pem() : string { return pem.encode("PUBLIC KEY", to_der()); }
+    /** PKCS#1 RSAPublicKey: SEQUENCE { n, e } */
+    def to_pkcs1_der() : _int8[] { return der.sequence(native_crypto.join(der.integer_bytes(modulus), der.integer_bytes(exponent))); }
+    def to_pkcs1_pem() : string { return pem.encode("RSA PUBLIC KEY", to_pkcs1_der()); }
+
+    /** PKCS#1 v1.5 with SHA-256 ("RS256"): is `signature` right for `message`? */
+    override def verify(message: _int8[]?, signature: _int8[]?) : bool {
+        return verify_pkcs1(hash_kind.SHA256, message, signature);
+    }
+
+    /** RSASSA-PKCS1-v1_5 (RFC 8017 section 8.2) with the hash `kind` (hash_kind.SHA256 ...) over the message */
+    def verify_pkcs1(kind: _int64, message: _int8[]?, signature: _int8[]?) : bool {
+        return verify_pkcs1_digest(kind, hash_kind.digest(kind, message), signature);
+    }
+
+    /** the same for a fingerprint already made (a certificate's to-be-signed part, a token's header and payload) */
+    def verify_pkcs1_digest(kind: _int64, digest: _int8[]?, signature: _int8[]?) : bool {
+        if(sizeof(signature) != sizeof(modulus) || sizeof(digest) != hash_kind.size_of(kind)) { return false; }
+        return native_crypto.call(153, blob(), digest, signature, null, kind, 0).answer == 1;
+    }
+
+    /** RSASSA-PSS (RFC 8017 section 8.1) with the hash `kind` (also used for the mask) and this salt length (usually the hash length); -1 means the hash length */
+    def verify_pss(kind: _int64, message: _int8[]?, signature: _int8[]?, salt_length: _int64) : bool {
+        return verify_pss_digest(kind, hash_kind.digest(kind, message), signature, salt_length);
+    }
+
+    def verify_pss_digest(kind: _int64, digest: _int8[]?, signature: _int8[]?, salt_length: _int64) : bool {
+        salt : _int64 = salt_length;
+        if(salt < 0) { salt = hash_kind.size_of(kind); }
+        if(sizeof(signature) != sizeof(modulus) || sizeof(digest) != hash_kind.size_of(kind)) { return false; }
+        return native_crypto.call(155, blob(), digest, signature, null, kind, salt).answer == 1;
+    }
+
+    /**
+     * RSAES-OAEP encryption (RFC 8017 section 7.1): for a secret that is shorter than size() - 2 * hash size - 2 bytes (190 bytes for
+     * a 2048 bit key with SHA-256): a content key, which then encrypts the real data (hybrid encryption). `label` is optional extra
+     * data the receiver must give too (null for none). A new random result every time.
+     */
+    def encrypt_oaep(kind: _int64, message: _int8[]?, label: _int8[]?) : _int8[] {
+        hash_kind.size_of(kind);
+        if(sizeof(message) > sizeof(modulus) - 2 * hash_kind.size_of(kind) - 2) { throw new crypto_exception("the message is too long for this key and hash (at most " + (sizeof(modulus) - 2 * hash_kind.size_of(kind) - 2) + " bytes)"); }
+        return native_crypto.bytes_of(native_crypto.call(156, blob(), message, label, native_crypto.seed(), kind, 0));
+    }
+
+    /** the key as the native code reads it: length-prefixed n and e */
+    def blob() : _int8[] {
+        return native_crypto.join(rsa_public_key.field(modulus), rsa_public_key.field(exponent));
+    }
+
+    /** four bytes of length (big end) and the bytes: one part of a key as the native code reads it */
+    static def field(data: _int8[]?) : _int8[] {
+        n : _int64 = sizeof(data);
+        made := new _int8[n + 4];
+        made[0] = (n >> 24) & 0xFF;
+        made[1] = (n >> 16) & 0xFF;
+        made[2] = (n >> 8) & 0xFF;
+        made[3] = n & 0xFF;
+        for(i : _int64 = 0; i < n; i++) { made[4 + i] = data!![i]; }
+        return made;
+    }
+
+    static def strip_zeros(data: _int8[]?) : _int8[] {
+        first : _int64 = 0;
+        while(first < sizeof(data) && data!![first] == 0) { first++; }
+        if(first == sizeof(data)) { throw new crypto_exception("an RSA number that is zero"); }
+        return native_crypto.slice(data, first, sizeof(data) - first);
+    }
+
+    static def bit_length(magnitude: _int8[]) : _int64 {
+        if(sizeof(magnitude) == 0) { return 0; }
+        top : _int64 = magnitude[0] & 0xFF;
+        bits : _int64 = 0;
+        while(top > 0) { bits++; top = top >> 1; }
+        return (sizeof(magnitude) - 1) * 8 + bits;
+    }
+}
+
+/**
+ * AN RSA PRIVATE KEY: signs and decrypts. Keep it secret.
+ *
+ *      key := rsa_private_key.generate(3072);                      // seconds: 2048 about 1 s, 3072 and 4096 several seconds
+ *      sig := key.sign(message);                                   // PKCS#1 v1.5 with SHA-256 (JWT "RS256"), a signature as long as the key
+ *      sig := key.sign_pss(hash_kind.SHA256, message, 32);         // RSASSA-PSS with a random 32 byte salt (JWT "PS256")
+ *      secret := key.decrypt_oaep(hash_kind.SHA256, sealed, null);
+ *      store(key.to_pem());                                        // PKCS#8 "PRIVATE KEY"; to_pkcs1_pem() gives "RSA PRIVATE KEY"
+ *
+ * The private operations use the Chinese remainder theorem form (p, q, dp, dq, iq) and are constant time (BearSSL). Every signature
+ * made is checked with the public key before it is returned (a faulty computation that gave a wrong signature would give the key
+ * away); an inconsistent key (p * q not n ...) is found that way and throws a crypto_exception. Decryption gives the same
+ * exception for every kind of failure (no padding oracle). Generated keys have e = 65537 and two primes of half the size.
+ * 2048 bits is the least to use today; the generator makes 1024 to 8192 bits (a multiple of 8).
+ */
+class rsa_private_key : private_key, signer {
+    private modulus : _int8[];
+    private exponent : _int8[];
+    private d : _int8[];
+    private p : _int8[];
+    private q : _int8[];
+    private dp : _int8[];
+    private dq : _int8[];
+    private iq : _int8[];
+    private public_cache : rsa_public_key?;
+
+    private rsa_private_key(n: _int8[], e: _int8[], d: _int8[], p: _int8[], q: _int8[], dp: _int8[], dq: _int8[], iq: _int8[]) {
+        self->modulus = n;
+        self->exponent = e;
+        self->d = d;
+        self->p = p;
+        self->q = q;
+        self->dp = dp;
+        self->dq = dq;
+        self->iq = iq;
+        public_cache = rsa_public_key.from_components(n, e);
+    }
+
+    /** a new key of `bits` bits (e = 65537) */
+    static def generate(bits: _int64) : rsa_private_key {
+        if(bits < 1024 || bits > 8192 || bits % 8 != 0) { throw new crypto_exception("RSA keys of 1024 to 8192 bits are made (a multiple of 8)"); }
+        made : _int8[] = native_crypto.bytes_of(native_crypto.call(150, native_crypto.seed(), null, null, null, bits, 65537));
+        parts : der_reader_fields = split_blob(made);
+        return from_crt(parts.n, parts.e, parts.p, parts.q, parts.dp, parts.dq, parts.iq);
+    }
+
+    /** a key from the parts that a PKCS#1 file has; `d` is checked against the others only by the signature check at every sign */
+    static def from_components(n: _int8[]?, e: _int8[]?, d: _int8[]?, p: _int8[]?, q: _int8[]?, dp: _int8[]?, dq: _int8[]?, iq: _int8[]?) : rsa_private_key {
+        return new rsa_private_key(rsa_public_key.strip_zeros(n), rsa_public_key.strip_zeros(e), rsa_public_key.strip_zeros(d), rsa_public_key.strip_zeros(p),
+                                   rsa_public_key.strip_zeros(q), rsa_public_key.strip_zeros(dp), rsa_public_key.strip_zeros(dq), rsa_public_key.strip_zeros(iq));
+    }
+
+    /** the key of the parts without d (generated keys): d is computed */
+    private static def from_crt(n: _int8[], e: _int8[], p: _int8[], q: _int8[], dp: _int8[], dq: _int8[], iq: _int8[]) : rsa_private_key {
+        blob : _int8[] = native_crypto.join(rsa_public_key.field(n), rsa_public_key.field(e));
+        blob = native_crypto.join4(blob, rsa_public_key.field(p), rsa_public_key.field(q), native_crypto.join3(rsa_public_key.field(dp), rsa_public_key.field(dq), rsa_public_key.field(iq)));
+        exponent : _int64 = 0;
+        for(i : _int64 = 0; i < sizeof(e); i++) { exponent = (exponent << 8) | (e[i] & 0xFF); }
+        d : _int8[] = native_crypto.bytes_of(native_crypto.call(151, blob, null, null, null, exponent, 0));
+        return from_components(n, e, d, p, q, dp, dq, iq);
+    }
+
+    /** a key from PKCS#1 RSAPrivateKey DER */
+    static def from_pkcs1_der(bytes: _int8[]?) : rsa_private_key {
+        top : der_reader = der_reader.top(bytes);
+        version : _int64 = top.read_small_integer();
+        if(version != 0) { throw new crypto_exception("an RSA key of version " + version + " (several primes) is not supported"); }
+        n : _int8[] = top.read_integer();
+        e : _int8[] = top.read_integer();
+        d : _int8[] = top.read_integer();
+        p : _int8[] = top.read_integer();
+        q : _int8[] = top.read_integer();
+        dp : _int8[] = top.read_integer();
+        dq : _int8[] = top.read_integer();
+        iq : _int8[] = top.read_integer();
+        top.finish();
+        return from_components(n, e, d, p, q, dp, dq, iq);
+    }
+
+    /** a key from PKCS#8 DER ("PRIVATE KEY") or PKCS#1 DER ("RSA PRIVATE KEY") */
+    static def from_der(bytes: _int8[]?) : rsa_private_key {
+        // PKCS#1 starts SEQUENCE { INTEGER 0, INTEGER n ...; PKCS#8 SEQUENCE { INTEGER 0, SEQUENCE ...: look at the third element
+        probe : der_reader = der_reader.top(bytes);
+        probe.read_small_integer();
+        if(probe.peek_tag() == der.INTEGER) { return from_pkcs1_der(bytes); }
+        key : private_key = keys.private_key_from_der(bytes);
+        if(!(key is rsa_private_key)) { throw new crypto_exception("this is not an RSA key but " + key.algorithm()); }
+        return key as rsa_private_key;
+    }
+
+    static def from_pem(text: string) : rsa_private_key {
+        key : private_key = keys.private_key_from_pem(text);
+        if(!(key is rsa_private_key)) { throw new crypto_exception("this is not an RSA key but " + key.algorithm()); }
+        return key as rsa_private_key;
+    }
+
+    override def algorithm() : string { return "RSA"; }
+
+    /** the matching public key */
+    override def public_part() : public_key { return public_cache!!; }
+    def rsa_public() : rsa_public_key { return public_cache!!; }
+
+    /** the size of the modulus in bits */
+    def bits() : _int64 { return rsa_public_key.bit_length(modulus); }
+    def n() : _int8[] { return native_crypto.copy_of(modulus); }
+    def e() : _int8[] { return native_crypto.copy_of(exponent); }
+
+    /** PKCS#8 PrivateKeyInfo */
+    override def to_der() : _int8[] { return keys.pkcs8(keys.OID_RSA, der.null_value(), to_pkcs1_der()); }
+    override def to_pem() : string { return pem.encode("PRIVATE KEY", to_der()); }
+
+    /** PKCS#1 RSAPrivateKey */
+    def to_pkcs1_der() : _int8[] {
+        body : _int8[] = native_crypto.join4(der.integer(0), der.integer_bytes(modulus), der.integer_bytes(exponent), der.integer_bytes(d));
+        body = native_crypto.join4(body, der.integer_bytes(p), der.integer_bytes(q), native_crypto.join3(der.integer_bytes(dp), der.integer_bytes(dq), der.integer_bytes(iq)));
+        return der.sequence(body);
+    }
+
+    def to_pkcs1_pem() : string { return pem.encode("RSA PRIVATE KEY", to_pkcs1_der()); }
+
+    /** PKCS#1 v1.5 with SHA-256 ("RS256") */
+    override def sign(message: _int8[]?) : _int8[] {
+        return sign_pkcs1(hash_kind.SHA256, message);
+    }
+
+    /** RSASSA-PKCS1-v1_5 with the hash `kind` over the message: a signature as long as the key */
+    def sign_pkcs1(kind: _int64, message: _int8[]?) : _int8[] {
+        return sign_pkcs1_digest(kind, hash_kind.digest(kind, message));
+    }
+
+    /** the same over a fingerprint that is already made */
+    def sign_pkcs1_digest(kind: _int64, digest: _int8[]?) : _int8[] {
+        return native_crypto.bytes_of(native_crypto.call(152, blob(), digest, null, null, kind, 0));
+    }
+
+    /** RSASSA-PSS with the hash `kind` and a random salt of `salt_length` bytes (-1: the hash length) */
+    def sign_pss(kind: _int64, message: _int8[]?, salt_length: _int64) : _int8[] {
+        return sign_pss_digest(kind, hash_kind.digest(kind, message), salt_length);
+    }
+
+    def sign_pss_digest(kind: _int64, digest: _int8[]?, salt_length: _int64) : _int8[] {
+        salt : _int64 = salt_length;
+        if(salt < 0) { salt = hash_kind.size_of(kind); }
+        return native_crypto.bytes_of(native_crypto.call(154, blob(), digest, native_crypto.seed(), null, kind, salt));
+    }
+
+    /** RSAES-OAEP decryption (see rsa_public_key.encrypt_oaep); a crypto_exception for anything that is not a good encryption under this key, hash and label */
+    def decrypt_oaep(kind: _int64, encrypted: _int8[]?, label: _int8[]?) : _int8[] {
+        hash_kind.size_of(kind);
+        answer : native_answer = native_crypto.call(157, blob(), encrypted, label, null, kind, 0);
+        if(answer.answer != 1) { throw new crypto_exception("decryption failed"); }
+        return native_crypto.bytes_of(answer);
+    }
+
+    /** the key as the native code reads it: n, e, p, q, dp, dq, iq each with a length in front */
+    private def blob() : _int8[] {
+        first : _int8[] = native_crypto.join(rsa_public_key.field(modulus), rsa_public_key.field(exponent));
+        return native_crypto.join4(first, rsa_public_key.field(p), rsa_public_key.field(q),
+                                   native_crypto.join3(rsa_public_key.field(dp), rsa_public_key.field(dq), rsa_public_key.field(iq)));
+    }
+
+    /** the parts of what the native key generator made (n, e, p, q, dp, dq, iq with lengths in front) */
+    private static def split_blob(made: _int8[]) : der_reader_fields {
+        found := new der_reader_fields();
+        at : _int64 = 0;
+        for(i : _int64 = 0; i < 7; i++) {
+            length : _int64 = ((made[at] & 0xFF) << 24) | ((made[at + 1] & 0xFF) << 16) | ((made[at + 2] & 0xFF) << 8) | (made[at + 3] & 0xFF);
+            part : _int8[] = native_crypto.slice(made, at + 4, length);
+            at = at + 4 + length;
+            if(i == 0) { found.n = part; }
+            else if(i == 1) { found.e = part; }
+            else if(i == 2) { found.p = part; }
+            else if(i == 3) { found.q = part; }
+            else if(i == 4) { found.dp = part; }
+            else if(i == 5) { found.dq = part; }
+            else { found.iq = part; }
+        }
+        return found;
+    }
+}
+
+/** the seven numbers of a generated RSA key while they are carried from the native code (internal) */
+class der_reader_fields {
+    n : _int8[] = new _int8[0];
+    e : _int8[] = new _int8[0];
+    p : _int8[] = new _int8[0];
+    q : _int8[] = new _int8[0];
+    dp : _int8[] = new _int8[0];
+    dq : _int8[] = new _int8[0];
+    iq : _int8[] = new _int8[0];
+}

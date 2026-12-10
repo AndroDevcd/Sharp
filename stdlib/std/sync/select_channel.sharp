@@ -1,0 +1,630 @@
+mod std.sync;
+
+import (
+    std.io.fiber,
+    std.collections,
+    std.io.coroutines,
+    std.io.coroutines.channels
+)
+
+/**
+ * select_channel<t> - a channel that `selector` can wait on, together with
+ * other channels, events and timers.
+ *
+ * USAGE
+ *     jobs := new select_channel<job_request>(8);       // room for 8 waiting elements
+ *     jobs.send(request);                               // suspends while full
+ *     r := jobs.receive();                              // suspends while empty
+ *
+ *     // the select: whichever is ready first (a random one when several are)
+ *     new selector()
+ *         .receive(jobs, { r: job_request? -> serve(r!!); })
+ *         .on_event(stop, { -> shutting_down = true; })
+ *         .after(1000, { -> println("quiet for a second"); })
+ *         .run();
+ *
+ * It behaves like std.io.coroutines.channels.channel<t> (it implements the
+ * same two interfaces): every element is received exactly once, the elements
+ * of one sender arrive in order, waiting senders and receivers are served
+ * first come first served, close() lets the receivers drain what is left,
+ * cancel() throws it away. It works from coroutines (waits are cancellation
+ * points) and from plain threads.
+ *
+ * WHY A CHANNEL OF ITS OWN
+ * A select has to put itself into the wait queues of every channel it waits
+ * on and be woken by whichever answers first; the queue of the channel in
+ * std.io.coroutines can hold only plain waiters. This one holds both kinds
+ * (select_support.sharp). The two classes can be used side by side in a
+ * program; only this one can be an operand of a select. (When the standard
+ * channel learns the same trick this class can go.)
+ *
+ * CAPACITY
+ *   0                 rendezvous: send waits for a receive
+ *   n > 0             a buffer of n elements
+ *   select_channel.UNLIMITED   never blocks a sender
+ * (no conflated mode.)
+ *
+ * `t` must be an object type (select_channel<int>, not <decimal>).
+ *
+ * Go equivalent: chan T with `select`. Kotlin: Channel + select { onReceive }.
+ *
+ * LOCKING DISCIPLINE
+ *   `lk` (a lock stripe) guards buffer, senders, receivers, closed. Under it
+ *   only the claims of select_support.sharp are made (they take their own
+ *   gate last); no user code runs and nothing throws inside; waiters are woken
+ *   and exceptions thrown after the lock is released.
+ *
+ * Suspends: send (full), receive / receive_or_null / for_each / to_list
+ * (empty). All are cancellation points. try_send, try_receive, close, cancel
+ * and the queries never suspend.
+ */
+class select_channel<t> : send_channel<t>, receive_channel<t> {
+
+    /** capacity for a channel that never blocks a sender */
+    static const UNLIMITED : _int64 = 0 - 1;
+
+    /** returned by enter_receive / enter_send: the case was queued, wait for it */
+    static const QUEUED : _int64 = 0;
+    /** the case completed (the ticket is claimed for it) */
+    static const READY : _int64 = 1;
+    /** the ticket was claimed by another case before this one could complete */
+    static const LOST : _int64 = 2;
+    /** not ready and not queued (a poll) */
+    static const NOT_READY : _int64 = 3;
+
+    private lk : object = lock_stripes.next();
+    private capacity : _int64 = 0;
+    private buffer : deque<t> = new deque<t>();
+    private senders : node_queue;
+    private receivers : node_queue;
+    private closed : _int64 = 0;
+    private cancelled : _int64 = 0;
+    private lost_marker : chan_node = new chan_node(null, 0 - 1);
+
+    /** a rendezvous channel */
+    select_channel() {
+        senders = new node_queue(lk);
+        receivers = new node_queue(lk);
+    }
+
+    /**
+     * @param capacity 0 (rendezvous), a buffer size, or select_channel.UNLIMITED
+     * @throws illegal_argument_exception for any other negative number
+     */
+    select_channel(capacity: _int64) {
+        if(capacity < UNLIMITED) {
+            throw new illegal_argument_exception("channel capacity must be 0, positive or select_channel.UNLIMITED");
+        }
+        self->capacity = capacity;
+        senders = new node_queue(lk);
+        receivers = new node_queue(lk);
+    }
+
+    def get_capacity() : _int64 { return capacity; }
+
+    /** number of elements waiting in the buffer right now */
+    def size() : _int64 {
+        count : _int64 = 0;
+        lock(lk) {
+            count = buffer.size();
+        }
+        return count;
+    }
+
+    def is_empty() : bool { return size() == 0; }
+
+    // ------------------------------------------------------------------------------
+    // the two halves of an exchange (call under lk)
+    // ------------------------------------------------------------------------------
+
+    /**
+     * Find a waiting receiver for `value` and claim it (together with the
+     * ticket of `arrival`, a select looking for a partner, or null for a plain
+     * sender). The claimed node comes back with the element in its `item`: wake it after
+     * the lock is released. Null when no receiver is waiting; lost_marker when
+     * the ticket of `arrival` was claimed elsewhere meanwhile.
+     */
+    private def hand_to_receiver(arrival: chan_node?, value: object?) : chan_node? {
+        for( ;; ) {
+            n := receivers.peek();
+            if(n == null) {
+                return null;
+            }
+            n!!.item = value;
+            outcome : _int64 = chan_node.claim_queued(arrival, n!!, 1);
+            if(outcome == 2) {
+                return lost_marker;
+            }
+            receivers.remove(n!!);
+            if(outcome == 1) {
+                return n;
+            }
+        }
+        return null;
+    }
+
+    /** the same for a waiting sender: the claimed node's `item` is the element it offered */
+    private def take_from_sender(arrival: chan_node?) : chan_node? {
+        for( ;; ) {
+            n := senders.peek();
+            if(n == null) {
+                return null;
+            }
+            outcome : _int64 = chan_node.claim_queued(arrival, n!!, 1);
+            if(outcome == 2) {
+                return lost_marker;
+            }
+            senders.remove(n!!);
+            if(outcome == 1) {
+                return n;
+            }
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------------------
+    // sending
+    // ------------------------------------------------------------------------------
+
+    /**
+     * Hand `value` to a receiver, or put it into the buffer.
+     * SUSPENDS while the channel is full. A cancellation point; a cancelled
+     * wait takes the element back.
+     * @throws closed_channel_exception when the channel is closed
+     * @throws cancellation_exception when the calling coroutine is cancelled
+     */
+    override def send(value: t) {
+        ensure_active();
+
+        node : chan_node? = null;
+        taker : chan_node? = null;
+        refused : _int64 = 0;
+
+        lock(lk) {
+            if(closed != 0) {
+                refused = 1;
+            } else {
+                taker = hand_to_receiver(null, value);
+                if(taker == null) {
+                    if(capacity < 0 || buffer.size() < capacity) {
+                        buffer.add_last(value);
+                    } else {
+                        node = new chan_node(new waiter(lk));
+                        node!!.item = value;
+                        senders.add(node!!);
+                    }
+                }
+            }
+        }
+
+        if(taker != null) {
+            taker!!.wake();
+        }
+        if(refused != 0) {
+            throw new closed_channel_exception("send on a closed channel");
+        }
+        if(node == null) {
+            return;
+        }
+
+        outcome : _int64 = await_waiter(node!!.w!!, -1);
+        if(outcome == 1) {
+            return;
+        }
+        if(outcome == 4) {
+            throw new closed_channel_exception("the channel was cancelled while send was waiting");
+        }
+
+        node!!.leave();
+        throw_cancellation();
+    }
+
+    /** send() that never waits: false when the channel is full or closed. Never suspends. */
+    override def try_send(value: t) : bool {
+        taker : chan_node? = null;
+        accepted : _int64 = 0;
+
+        lock(lk) {
+            if(closed == 0) {
+                taker = hand_to_receiver(null, value);
+                if(taker != null) {
+                    accepted = 1;
+                } else if(capacity < 0 || buffer.size() < capacity) {
+                    buffer.add_last(value);
+                    accepted = 1;
+                }
+            }
+        }
+
+        if(taker != null) {
+            taker!!.wake();
+        }
+        return accepted != 0;
+    }
+
+    /**
+     * send() that waits at most `ms` milliseconds for room.
+     * @return true when the element was handed over or buffered
+     * SUSPENDS for at most `ms`. A cancellation point.
+     * @throws closed_channel_exception when the channel is closed
+     */
+    def send_for(value: t, ms: decimal) : bool {
+        ensure_active();
+
+        node : chan_node? = null;
+        taker : chan_node? = null;
+        refused : _int64 = 0;
+
+        lock(lk) {
+            if(closed != 0) {
+                refused = 1;
+            } else {
+                taker = hand_to_receiver(null, value);
+                if(taker == null) {
+                    if(capacity < 0 || buffer.size() < capacity) {
+                        buffer.add_last(value);
+                    } else {
+                        node = new chan_node(new waiter(lk));
+                        node!!.item = value;
+                        senders.add(node!!);
+                    }
+                }
+            }
+        }
+
+        if(taker != null) {
+            taker!!.wake();
+        }
+        if(refused != 0) {
+            throw new closed_channel_exception("send on a closed channel");
+        }
+        if(node == null) {
+            return true;
+        }
+
+        outcome : _int64 = await_waiter(node!!.w!!, ms);
+        if(outcome == 1) {
+            return true;
+        }
+        if(outcome == 4) {
+            throw new closed_channel_exception("the channel was cancelled while send was waiting");
+        }
+
+        node!!.leave();
+        if(outcome == 2) {
+            throw_cancellation();
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------------------
+    // receiving
+    // ------------------------------------------------------------------------------
+
+    /**
+     * Take the next element. SUSPENDS while the channel is empty. A cancellation point.
+     * @throws closed_channel_exception when the channel is closed and empty
+     */
+    override def receive() : t {
+        element := take(1, 0 - 1);
+        return element!!;
+    }
+
+    /** receive() that returns null when the channel is closed and empty. SUSPENDS while empty and open. A cancellation point. */
+    override def receive_or_null() : t? {
+        return take(0, 0 - 1);
+    }
+
+    /**
+     * receive() that waits at most `ms` milliseconds; null when the time ran
+     * out or the channel is closed and empty (is_closed_for_receive() tells
+     * which). SUSPENDS for at most `ms`. A cancellation point.
+     */
+    def receive_for(ms: decimal) : t? {
+        return take(0, ms);
+    }
+
+    private def take(strict: _int64, ms: decimal) : t? {
+        ensure_active();
+
+        node : chan_node? = null;
+        giver : chan_node? = null;
+        element : object? = null;
+        have : _int64 = 0;
+        finished : _int64 = 0;
+
+        lock(lk) {
+            if(buffer.size() > 0) {
+                element = buffer.remove_first();
+                have = 1;
+                giver = take_from_sender(null);
+                if(giver != null) {
+                    buffer.add_last(giver!!.item as t);
+                }
+            } else {
+                giver = take_from_sender(null);
+                if(giver != null) {
+                    element = giver!!.item;
+                    have = 1;
+                } else if(closed != 0) {
+                    finished = 1;
+                } else {
+                    node = new chan_node(new waiter(lk));
+                    receivers.add(node!!);
+                }
+            }
+        }
+
+        if(giver != null) {
+            giver!!.wake();
+        }
+        if(have != 0) {
+            return element as t;
+        }
+        if(finished != 0) {
+            if(strict != 0) {
+                throw new closed_channel_exception("receive on a closed channel");
+            }
+            return null;
+        }
+
+        outcome : _int64 = await_waiter(node!!.w!!, ms);
+        if(outcome == 1) {
+            return node!!.item as t;
+        }
+        if(outcome == 4) {
+            if(strict != 0) {
+                throw new closed_channel_exception("the channel was closed while receive was waiting");
+            }
+            return null;
+        }
+
+        node!!.leave();
+        if(outcome == 2) {
+            throw_cancellation();
+        }
+        return null;
+    }
+
+    /** receive() that never waits: null when nothing is there right now. Never suspends. */
+    override def try_receive() : t? {
+        giver : chan_node? = null;
+        element : object? = null;
+        have : _int64 = 0;
+
+        lock(lk) {
+            if(buffer.size() > 0) {
+                element = buffer.remove_first();
+                have = 1;
+                giver = take_from_sender(null);
+                if(giver != null) {
+                    buffer.add_last(giver!!.item as t);
+                }
+            } else {
+                giver = take_from_sender(null);
+                if(giver != null) {
+                    element = giver!!.item;
+                    have = 1;
+                }
+            }
+        }
+
+        if(giver != null) {
+            giver!!.wake();
+        }
+        if(have != 0) {
+            return element as t;
+        }
+        return null;
+    }
+
+    /**
+     * Call `action(element)` for every element until the channel is closed and
+     * empty. The action runs in-line. SUSPENDS between elements; a cancellation point.
+     * Do not call for_each from inside the action of another for_each on the
+     * same fiber (THE NESTING RULE, std/io/coroutines/scope/scopes.sharp).
+     */
+    override def for_each(action: (t)()) {
+        for( ;; ) {
+            element := take(0, 0 - 1);
+            if(element == null) {
+                break;
+            }
+            action(element!!);
+        }
+    }
+
+    /** Receive everything until the channel is closed and return it as a list. SUSPENDS until closed. */
+    def to_list() : list<t> {
+        result := new list<t>();
+        for( ;; ) {
+            element := take(0, 0 - 1);
+            if(element == null) {
+                break;
+            }
+            result.add(element!!);
+        }
+        return result;
+    }
+
+    // ------------------------------------------------------------------------------
+    // closing
+    // ------------------------------------------------------------------------------
+
+    /**
+     * No more elements will be sent. Waiting receivers wake (exception / null /
+     * the select case with a null element); what is in the channel can still be
+     * received. Closing twice is harmless. Never suspends.
+     */
+    override def close() {
+        woken : chan_node? = null;
+        lock(lk) {
+            if(closed == 0) {
+                closed = 1;
+                woken = close_queue(receivers, null);
+            }
+        }
+        chan_node.wake_all(woken);
+    }
+
+    /**
+     * The consumer gives up: closes the channel, throws away what is in it and
+     * makes waiting senders fail with closed_channel_exception. Never suspends.
+     */
+    override def cancel() {
+        woken : chan_node? = null;
+        lock(lk) {
+            closed = 1;
+            cancelled = 1;
+            buffer.clear();
+            woken = close_queue(receivers, null);
+            woken = close_queue(senders, woken);
+        }
+        chan_node.wake_all(woken);
+    }
+
+    /** claim everything in `q` with "closed"; the chain of claimed nodes (added in front of `chain`) */
+    private def close_queue(q: node_queue, chain: chan_node?) : chan_node? {
+        result := chain;
+        for( ;; ) {
+            n := q.peek();
+            if(n == null) {
+                break;
+            }
+            q.remove(n!!);
+            if(chan_node.claim_queued(null, n!!, 4) == 1) {
+                n!!.after = result;
+                result = n;
+            }
+        }
+        return result;
+    }
+
+    /** true after close() or cancel(): send() will throw */
+    override def is_closed_for_send() : bool { return closed != 0; }
+
+    /** true after cancel() */
+    def is_cancelled() : bool { return cancelled != 0; }
+
+    /** true when the channel is closed and nothing is left to receive */
+    override def is_closed_for_receive() : bool {
+        done : _int64 = 0;
+        lock(lk) {
+            if(closed != 0 && buffer.size() == 0 && senders.is_empty()) {
+                done = 1;
+            }
+        }
+        return done != 0;
+    }
+
+    // ------------------------------------------------------------------------------
+    // for selector
+    // ------------------------------------------------------------------------------
+
+    /**
+     * A select asks to receive: complete the case now, or queue `n`.
+     * @param queue false for a poll (nothing is queued)
+     * @return READY (n.result is 1 and n.item the element, or 4 for "closed
+     *         and empty"), QUEUED, LOST or NOT_READY
+     */
+    def enter_receive(n: chan_node, queue: bool) : _int64 {
+        status : _int64 = NOT_READY;
+        giver : chan_node? = null;
+
+        lock(lk) {
+            if(n.ticket!!.is_claimed()) {
+                status = LOST;
+            } else if(buffer.size() > 0) {
+                // our own ticket first: only when it is ours is anything taken
+                if(n.ticket!!.claim(n.index)) {
+                    n.item = buffer.remove_first();
+                    n.result = 1;
+                    status = READY;
+                    giver = take_from_sender(null);
+                    if(giver != null) {
+                        buffer.add_last(giver!!.item as t);
+                    }
+                } else {
+                    status = LOST;
+                }
+            } else {
+                g := take_from_sender(n);
+                if(g != null) {
+                    if((g as object) == (lost_marker as object)) {
+                        status = LOST;
+                    } else {
+                        n.item = g!!.item;
+                        n.result = 1;
+                        giver = g;
+                        status = READY;
+                    }
+                } else if(closed != 0) {
+                    if(n.ticket!!.claim(n.index)) {
+                        n.item = null;
+                        n.result = 4;
+                        status = READY;
+                    } else {
+                        status = LOST;
+                    }
+                } else if(queue) {
+                    receivers.add(n);
+                    status = QUEUED;
+                }
+            }
+        }
+
+        if(giver != null) {
+            giver!!.wake();
+        }
+        return status;
+    }
+
+    /**
+     * A select asks to send `n.item`: complete the case now, or queue `n`.
+     * READY with n.result 1 means it was sent, with 4 that the channel is closed.
+     */
+    def enter_send(n: chan_node, queue: bool) : _int64 {
+        status : _int64 = NOT_READY;
+        taker : chan_node? = null;
+
+        lock(lk) {
+            if(n.ticket!!.is_claimed()) {
+                status = LOST;
+            } else if(closed != 0) {
+                if(n.ticket!!.claim(n.index)) {
+                    n.result = 4;
+                    status = READY;
+                } else {
+                    status = LOST;
+                }
+            } else {
+                g := hand_to_receiver(n, n.item);
+                if(g != null) {
+                    if((g as object) == (lost_marker as object)) {
+                        status = LOST;
+                    } else {
+                        n.result = 1;
+                        taker = g;
+                        status = READY;
+                    }
+                } else if(capacity < 0 || buffer.size() < capacity) {
+                    if(n.ticket!!.claim(n.index)) {
+                        buffer.add_last(n.item as t);
+                        n.result = 1;
+                        status = READY;
+                    } else {
+                        status = LOST;
+                    }
+                } else if(queue) {
+                    senders.add(n);
+                    status = QUEUED;
+                }
+            }
+        }
+
+        if(taker != null) {
+            taker!!.wake();
+        }
+        return status;
+    }
+}

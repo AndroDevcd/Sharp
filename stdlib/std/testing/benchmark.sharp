@@ -1,0 +1,489 @@
+mod std.testing;
+
+import ( std.system, std.math )
+
+/**
+ * BENCHMARKS INSIDE A TEST (go: testing.B, java: JMH in small, rust: criterion). A benchmark runs a piece of code
+ * many times and says how long one run takes, with enough care that the number can be believed and compared:
+ *
+ *      test "sorting 1000 numbers" {
+ *          numbers := make_numbers(1000);
+ *          result := benchmark.run("sort 1000", { -> sort_copy(numbers); });
+ *          println(result);                       // sort 1000: 38.2 us/op (26.2k ops/s) +-2.1% [7 samples x 2048 runs]
+ *          expect(result.ns_per_op).should_be_below(200000);
+ *      }
+ *
+ *      cmp := benchmark.compare("insertion", { -> insertion_sort(numbers); }, "merge", { -> merge_sort(numbers); });
+ *      println(cmp);                              // merge is 3.4 times faster than insertion
+ *      expect_true(cmp.second_is_faster());
+ *
+ * THE METHOD, in the order it happens:
+ *   1. SETUP runs once (`setup`), untimed.
+ *   2. WARM-UP: the code runs for `warmup` milliseconds (at least once) so that caches, the JIT and lazily built
+ *      state do not count.
+ *   3. CALIBRATION: the number of runs per sample is doubled until one sample takes `sample` milliseconds
+ *      (default 50), so the clock's resolution does not matter.
+ *   4. SAMPLES: one sample is `runs` runs timed as a whole; the ns/op of each is kept. Sampling goes on until the last
+ *      `window` samples agree - their spread (standard deviation / mean) is within `steady` percent (default 5) - or
+ *      `max_samples` / `max_time` is reached (then `stable` is false in the result: the number is less certain).
+ *   5. The result's ns_per_op is the MEDIAN of the samples (one slow sample from a busy machine does not move it);
+ *      mean, min, max and the spread are given as well.
+ *   6. TEARDOWN runs once, untimed.
+ * `before_each` / `after_each` run around EVERY run and are not timed (use them when the code destroys its input);
+ * they make each run be timed on its own, so very fast code (under about a microsecond) is measured less well.
+ *
+ * ALLOCATION. `bytes_per_op` is what the VM's collector counted (gc.allocated_since_collection) over a stretch of runs
+ * in which no collection happened, divided by the runs; -1 when it could not be told (collections ran during every
+ * stretch tried). It counts what the VM allocated for objects and arrays, not the memory of the program.
+ *
+ * THE CLOCK is a `bench_clock`: the real one counts nanoseconds of the system clock; a test of the benchmark itself
+ * passes its own (`clock(...)`), so the method can be tested without waiting.
+ *
+ * LIMITS. A benchmark in a test shares the machine with other tests and with the VM's own threads: absolute numbers are
+ * only good for that machine at that moment, ratios from `compare` (the two are sampled in turn, so a change in
+ * load hits both) hold better. There is no outlier analysis beyond the median.
+ */
+class benchmark {
+    private label : string;
+    private work : ()();
+    private setup_work : ()()? = null;
+    private teardown_work : ()()? = null;
+    private before_work : ()()? = null;
+    private after_work : ()()? = null;
+    private warmup_ms : _int64 = 50;
+    private sample_ms : _int64 = 50;
+    private stable_percent : decimal = 5;
+    private window : _int64 = 5;
+    private most_samples : _int64 = 30;
+    private most_ms : _int64 = 10000;
+    private time_source : bench_clock = new real_bench_clock();
+
+    // state of a run
+    private runs : _int64 = 1;
+    private samples := new list<decimal>();
+    private started_at : _int64 = 0;
+    private bytes_each : _int64 = -1;
+
+    /** a benchmark of `work` with the name `label` */
+    benchmark(label: string, work: ()()) {
+        self->label = label;
+        self->work = work;
+    }
+
+    /** measure `work` with the usual settings */
+    static def run(label: string, work: ()()) : benchmark_result {
+        return new benchmark(label, work).measure();
+    }
+
+    /** measure two pieces of code against each other (sampled in turn) with the usual settings */
+    static def compare(first_label: string, first: ()(), second_label: string, second: ()()) : benchmark_comparison {
+        return compare_benchmarks(new benchmark(first_label, first), new benchmark(second_label, second));
+    }
+
+    /** measure two configured benchmarks against each other */
+    static def compare_benchmarks(first: benchmark, second: benchmark) : benchmark_comparison {
+        first.begin();
+        second.begin();
+        try {
+            first.prepare();
+            second.prepare();
+            while(!(first.is_done() && second.is_done())) {
+                if(!first.is_done()) { first.take_sample(); }
+                if(!second.is_done()) { second.take_sample(); }
+            }
+        } finally {
+            first.finish();
+            second.finish();
+        }
+        return new benchmark_comparison(first.result_now(), second.result_now());
+    }
+
+    // ================================================================ settings (each returns the benchmark)
+
+    /** code to run once before everything, not timed */
+    def setup(work: ()()) : self { setup_work = work; return self; }
+    /** code to run once after everything, not timed */
+    def teardown(work: ()()) : self { teardown_work = work; return self; }
+    /** code to run before every run, not timed */
+    def before_each(work: ()()) : self { before_work = work; return self; }
+    /** code to run after every run, not timed */
+    def after_each(work: ()()) : self { after_work = work; return self; }
+    /** how long the warm-up lasts in milliseconds (0: one run) */
+    def warmup(milliseconds: _int64) : self { warmup_ms = milliseconds; return self; }
+    /** how long one sample should take in milliseconds (at least 1) */
+    def sample(milliseconds: _int64) : self {
+        if(milliseconds < 1) { throw new illegal_argument_exception("benchmark: a sample takes at least 1 ms"); }
+        sample_ms = milliseconds;
+        return self;
+    }
+    /** the spread (percent of the mean) the last samples must be within to be called stable */
+    def steady(percent: decimal) : self { stable_percent = percent; return self; }
+    /** how many of the last samples have to agree (at least 2) */
+    def agree(samples: _int64) : self {
+        if(samples < 2) { throw new illegal_argument_exception("benchmark: at least 2 samples have to agree"); }
+        window = samples;
+        return self;
+    }
+    /** the most samples taken (at least the window) */
+    def max_samples(count: _int64) : self { most_samples = count; return self; }
+    /** the most time all of it may take, in milliseconds, calibration and samples (warm-up not counted) */
+    def max_time(milliseconds: _int64) : self { most_ms = milliseconds; return self; }
+    /** another clock (a test's) */
+    def clock(source: bench_clock) : self { time_source = source; return self; }
+
+    // ================================================================ running
+
+    /** run it all and give the result */
+    def measure() : benchmark_result {
+        begin();
+        try {
+            prepare();
+            while(!is_done()) { take_sample(); }
+        } finally {
+            finish();
+        }
+        return result_now();
+    }
+
+    private def begin() {
+        samples = new list<decimal>();
+        runs = 1;
+        bytes_each = -1;
+        if(setup_work != null) { setup_work!!(); }
+    }
+
+    private def finish() {
+        if(teardown_work != null) { teardown_work!!(); }
+    }
+
+    private def one_run() {
+        if(before_work != null) { before_work!!(); }
+        work();
+        if(after_work != null) { after_work!!(); }
+    }
+
+    /** `count` runs, timed: nanoseconds for all of them (the untimed hooks excluded) */
+    private def timed(count: _int64) : _int64 {
+        if(before_work == null && after_work == null) {
+            from : _int64 = time_source.nanos();
+            for(i : _int64 = 0; i < count; i++) { work(); }
+            return time_source.nanos() - from;
+        }
+        total : _int64 = 0;
+        for(i : _int64 = 0; i < count; i++) {
+            if(before_work != null) { before_work!!(); }
+            from : _int64 = time_source.nanos();
+            work();
+            total = total + (time_source.nanos() - from);
+            if(after_work != null) { after_work!!(); }
+        }
+        return total;
+    }
+
+    private def prepare() {
+        // warm-up
+        warm_from : _int64 = time_source.nanos();
+        one_run();
+        while((time_source.nanos() - warm_from) / 1000000 < warmup_ms) { one_run(); }
+        // calibration: double the runs until a sample takes long enough
+        started_at = time_source.nanos();
+        target : _int64 = sample_ms * 1000000;
+        while(true) {
+            spent : _int64 = timed(runs);
+            if(spent >= target || runs >= 1073741824) { break; }
+            if(spent <= 0) {
+                runs = runs * 16;
+            } else {
+                // jump close to the target at once, then settle by doubling
+                wanted : _int64 = runs * target / spent;
+                if(wanted <= runs) { wanted = runs * 2; }
+                if(wanted > runs * 16) { wanted = runs * 16; }
+                runs = wanted;
+            }
+            if((time_source.nanos() - started_at) / 1000000 > most_ms) { break; }
+        }
+        measure_allocation();
+    }
+
+    private def measure_allocation() {
+        batch : _int64 = runs;
+        if(batch > 200) { batch = 200; }
+        for(attempt : _int64 = 0; attempt < 3 && bytes_each < 0; attempt++) {
+            before_collections : _int64 = gc.collections();
+            before_bytes : _int64 = gc.allocated_since_collection();
+            for(i : _int64 = 0; i < batch; i++) { one_run(); }
+            after_bytes : _int64 = gc.allocated_since_collection();
+            if(gc.collections() == before_collections && after_bytes >= before_bytes) {
+                bytes_each = (after_bytes - before_bytes) / batch;
+            }
+            batch = batch / 4 + 1;
+        }
+    }
+
+    private def take_sample() {
+        spent : _int64 = timed(runs);
+        per_run : decimal = spent;
+        samples.add(per_run / runs);
+    }
+
+    private def is_done() : bool {
+        if(samples.size() >= most_samples) { return true; }
+        if((time_source.nanos() - started_at) / 1000000 > most_ms && samples.size() >= 1) { return true; }
+        if(samples.size() < window) { return false; }
+        return spread_of_last(window) <= stable_percent;
+    }
+
+    private def spread_of_last(count: _int64) : decimal {
+        sum : decimal = 0;
+        from : _int64 = samples.size() - count;
+        for(i : _int64 = from; i < samples.size(); i++) { sum = sum + samples.at(i); }
+        mean : decimal = sum / count;
+        if(mean <= 0) { return 0; }
+        squares : decimal = 0;
+        for(i : _int64 = from; i < samples.size(); i++) {
+            d : decimal = samples.at(i) - mean;
+            squares = squares + d * d;
+        }
+        return sqrt(squares / count) / mean * 100;
+    }
+
+    private def result_now() : benchmark_result {
+        count : _int64 = samples.size();
+        ordered := new list<decimal>();
+        ordered.add_all(samples);
+        ordered.sort({ a: decimal, b: decimal -> (decimal) return a - b; });
+        sum : decimal = 0;
+        for(i : _int64 = 0; i < count; i++) { sum = sum + samples.at(i); }
+        mean : decimal = 0;
+        median : decimal = 0;
+        low : decimal = 0;
+        high : decimal = 0;
+        spread : decimal = 0;
+        if(count > 0) {
+            mean = sum / count;
+            median = ordered.at(count / 2);
+            if(count % 2 == 0 && count > 1) { median = (ordered.at(count / 2 - 1) + ordered.at(count / 2)) / 2; }
+            low = ordered.at(0);
+            high = ordered.at(count - 1);
+            used : _int64 = count;
+            if(used > window) { used = window; }
+            spread = spread_of_last(used);
+        }
+        stable_enough : bool = count >= window && spread <= stable_percent;
+        return new benchmark_result(label, runs, count, median, mean, low, high, spread, stable_enough, bytes_each);
+    }
+}
+
+/** what a benchmark can read the time from (nanoseconds, only differences matter) */
+interface bench_clock {
+    def nanos() : _int64;
+}
+
+/** the real clock */
+class real_bench_clock : bench_clock {
+    override def nanos() : _int64 { return nano_time().value; }
+}
+
+/** the numbers of one benchmark (see `benchmark`) */
+class benchmark_result {
+    /** the benchmark's name */
+    name : string;
+    /** the runs in one sample */
+    runs_per_sample : _int64;
+    /** how many samples were taken */
+    samples : _int64;
+    /** the median nanoseconds of one run */
+    ns_per_op : decimal;
+    mean_ns : decimal;
+    min_ns : decimal;
+    max_ns : decimal;
+    /** standard deviation of the last samples as a percent of their mean */
+    spread_percent : decimal;
+    /** did the last samples agree within the benchmark's limit? false: take the number with care */
+    is_stable : bool;
+    /** bytes allocated per run (see benchmark), -1 when not known */
+    bytes_per_op : _int64;
+
+    benchmark_result(name: string, runs_per_sample: _int64, samples: _int64, ns_per_op: decimal, mean_ns: decimal, min_ns: decimal,
+                     max_ns: decimal, spread_percent: decimal, is_stable: bool, bytes_per_op: _int64) {
+        self->name = name;
+        self->runs_per_sample = runs_per_sample;
+        self->samples = samples;
+        self->ns_per_op = ns_per_op;
+        self->mean_ns = mean_ns;
+        self->min_ns = min_ns;
+        self->max_ns = max_ns;
+        self->spread_percent = spread_percent;
+        self->is_stable = is_stable;
+        self->bytes_per_op = bytes_per_op;
+    }
+
+    /** runs per second at the median */
+    def ops_per_second() : decimal {
+        if(ns_per_op <= 0) { return 0; }
+        return 1000000000 / ns_per_op;
+    }
+
+    /** a number of nanoseconds as "820 ns", "38.2 us", "4.1 ms" or "1.2 s" */
+    static def show_time(nanos: decimal) : string {
+        if(nanos < 1000) { return round_to(nanos, 1) + " ns"; }
+        if(nanos < 1000000) { return round_to(nanos / 1000, 1) + " us"; }
+        if(nanos < 1000000000) { return round_to(nanos / 1000000, 1) + " ms"; }
+        return round_to(nanos / 1000000000, 2) + " s";
+    }
+
+    private static def round_to(value: decimal, places: _int64) : string {
+        scale : decimal = 1;
+        for(i : _int64 = 0; i < places; i++) { scale = scale * 10; }
+        whole : _int64 = (value * scale + 0.5) as _int64;
+        text : string = "" + (whole / (scale as _int64));
+        if(places > 0) {
+            fraction : _int64 = whole % (scale as _int64);
+            digits : string = "" + fraction;
+            while(digits.size() < places) { digits = "0" + digits; }
+            text = text + "." + digits;
+        }
+        return text;
+    }
+
+    override def to_string() : string? {
+        text : string = name + ": " + show_time(ns_per_op) + "/op (" + round_to(ops_per_second(), 0) + " ops/s) +-" + round_to(spread_percent, 1) + "% ["
+                      + samples + " samples x " + runs_per_sample + " runs]";
+        if(bytes_per_op >= 0) { text = text + " " + bytes_per_op + " B/op"; }
+        if(!is_stable) { text = text + " (not stable)"; }
+        return text;
+    }
+
+    /** one JSON object: {"name":"...","ns_per_op":..,"ops_per_second":..,"mean_ns":..,"min_ns":..,"max_ns":..,"spread_percent":..,"samples":..,"runs_per_sample":..,"stable":true,"bytes_per_op":..} */
+    def to_json() : string {
+        return "{\"name\":" + json_text(name) + ",\"ns_per_op\":" + round_to(ns_per_op, 3) + ",\"ops_per_second\":" + round_to(ops_per_second(), 1)
+             + ",\"mean_ns\":" + round_to(mean_ns, 3) + ",\"min_ns\":" + round_to(min_ns, 3) + ",\"max_ns\":" + round_to(max_ns, 3)
+             + ",\"spread_percent\":" + round_to(spread_percent, 2) + ",\"samples\":" + samples + ",\"runs_per_sample\":" + runs_per_sample
+             + ",\"stable\":" + is_stable + ",\"bytes_per_op\":" + bytes_per_op + "}";
+    }
+
+    /** the header line of to_csv() */
+    static def csv_header() : string {
+        return "name,ns_per_op,ops_per_second,mean_ns,min_ns,max_ns,spread_percent,samples,runs_per_sample,stable,bytes_per_op";
+    }
+
+    /** one CSV line (the name in quotes, `"` doubled) */
+    def to_csv() : string {
+        return "\"" + doubled_quotes(name) + "\"," + round_to(ns_per_op, 3) + "," + round_to(ops_per_second(), 1) + "," + round_to(mean_ns, 3) + ","
+             + round_to(min_ns, 3) + "," + round_to(max_ns, 3) + "," + round_to(spread_percent, 2) + "," + samples + "," + runs_per_sample + "," + is_stable
+             + "," + bytes_per_op;
+    }
+
+    private static def doubled_quotes(text: string) : string {
+        made := new string_builder("");
+        for(i : _int64 = 0; i < text.size(); i++) {
+            if(text.at(i).value == 34) { made.append("\"\""); } else { made.append(text.substring(i, i + 1)); }
+        }
+        return made.build();
+    }
+
+    static def json_text(text: string) : string {
+        made := new string_builder("");
+        made.append("\"");
+        for(i : _int64 = 0; i < text.size(); i++) {
+            ch : _int64 = text.at(i).value;
+            if(ch == 34) { made.append("\\\""); }
+            else if(ch == 92) { made.append("\\\\"); }
+            else if(ch == 10) { made.append("\\n"); }
+            else if(ch == 13) { made.append("\\r"); }
+            else if(ch == 9) { made.append("\\t"); }
+            else if(ch < 32) { made.append("\\u00" + "0123456789abcdef".substring(ch / 16, ch / 16 + 1) + "0123456789abcdef".substring(ch % 16, ch % 16 + 1)); }
+            else { made.append(text.substring(i, i + 1)); }
+        }
+        made.append("\"");
+        return made.build();
+    }
+}
+
+/** two benchmarks measured against each other (benchmark.compare) */
+class benchmark_comparison {
+    first : benchmark_result;
+    second : benchmark_result;
+
+    benchmark_comparison(first: benchmark_result, second: benchmark_result) {
+        self->first = first;
+        self->second = second;
+    }
+
+    /** how many times faster the second is than the first (below 1: slower) */
+    def speedup() : decimal {
+        if(second.ns_per_op <= 0) { return 0; }
+        return first.ns_per_op / second.ns_per_op;
+    }
+
+    def second_is_faster() : bool { return second.ns_per_op < first.ns_per_op; }
+
+    /**
+     * true when the difference is more than noise: the samples of the faster one are ALL below the samples of the
+     * slower one (their ranges do not overlap)
+     */
+    def is_clear() : bool {
+        if(second_is_faster()) { return second.max_ns < first.min_ns; }
+        return first.max_ns < second.min_ns;
+    }
+
+    override def to_string() : string? {
+        faster : benchmark_result = first;
+        slower : benchmark_result = second;
+        ratio : decimal = 0;
+        if(second_is_faster()) { faster = second; slower = first; ratio = speedup(); }
+        else if(first.ns_per_op > 0) { ratio = second.ns_per_op / first.ns_per_op; }
+        text : string = faster.name + " is " + benchmark_comparison.times(ratio) + " times faster than " + slower.name + " (" + benchmark_result.show_time(faster.ns_per_op)
+                      + " against " + benchmark_result.show_time(slower.ns_per_op) + ")";
+        if(!is_clear()) { text = text + ", but the ranges overlap: not a clear difference"; }
+        return text;
+    }
+
+    static def times(ratio: decimal) : string {
+        whole : _int64 = (ratio * 100 + 0.5) as _int64;
+        fraction : _int64 = whole % 100;
+        digits : string = "" + fraction;
+        if(fraction < 10) { digits = "0" + digits; }
+        return "" + (whole / 100) + "." + digits;
+    }
+
+    /** both results as a JSON array */
+    def to_json() : string { return "[" + first.to_json() + "," + second.to_json() + "]"; }
+}
+
+/**
+ * SEVERAL RESULTS TOGETHER, for a file or a log: `report.add(result)`; `to_json()` is a JSON array, `to_csv()` has a
+ * header line, `to_table()` is for reading.
+ */
+class benchmark_report {
+    private results := new list<benchmark_result>();
+
+    def add(result: benchmark_result) : self {
+        results.add(result);
+        return self;
+    }
+
+    def size() : _int64 { return results.size(); }
+
+    def to_json() : string {
+        text := new string_builder("[");
+        for(i : _int64 = 0; i < results.size(); i++) {
+            if(i > 0) { text.append(","); }
+            text.append(results.at(i).to_json());
+        }
+        text.append("]");
+        return text.build();
+    }
+
+    def to_csv() : string {
+        text := new string_builder(benchmark_result.csv_header());
+        foreach(one in results) { text.append("\n"); text.append(one.to_csv()); }
+        return text.build();
+    }
+
+    def to_table() : string {
+        text := new string_builder("");
+        foreach(one in results) { text.append(one.to_string()!!); text.append("\n"); }
+        return text.build();
+    }
+}

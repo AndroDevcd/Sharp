@@ -1,0 +1,34 @@
+mod std.log;
+
+import ( std.io )
+
+/**
+ * ONE LOG RECORD: what a logger hands a handler - the time (milliseconds since 1970), the level, the message, the
+ * attributes (lazy values already worked out; the attributes of `with()` and `group()` of the logger already in
+ * their groups) and, when the logger was asked for it, where it was logged from.
+ *
+ * Handlers only read a record. A record is made for each line that passes the level of the handler; do not keep
+ * the list of attributes and change it.
+ */
+class log_record {
+    time_ms : _int64;
+    level : _int64;
+    message : string;
+    attrs : list<attr>;
+    /** "path:line" of the call, or "" when the logger does not look it up */
+    source : string = "";
+
+    log_record(time_ms: _int64, level: _int64, message: string, attrs: list<attr>) {
+        self->time_ms = time_ms;
+        self->level = level;
+        self->message = message;
+        self->attrs = attrs;
+    }
+
+    /** the same record with other attributes */
+    def with_attrs(other: list<attr>) : log_record {
+        made := new log_record(time_ms, level, message, other);
+        made.source = source;
+        return made;
+    }
+}

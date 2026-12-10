@@ -1,0 +1,53 @@
+mod platform.kernel;
+
+import (
+    std.io
+)
+
+/**
+ * THE DOOR TO THE VM'S CRYPTO AREA (`which` 100 to 199 of the native library, runtime/interrupts/native/area_crypto.cpp is the other side).
+ *
+ * One function takes every call: up to four arrays (pushed a, b, c, d; null where a call has none) and two numbers (n1, n2), and gives
+ * back a number and an array (`native_answer`). What each `which` takes and gives is written at its case in area_crypto.cpp and used in
+ * std.crypto (native_crypto.sharp there names every call). Nobody else calls this.
+ */
+class crypto_door {
+    /** 1 when the VM has the crypto area, else 0 */
+    static def present() : _int64 {
+        which : _int64 = 100;
+        answer : _int64 = 0;
+        asm {
+            loadl ebx, [which]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+        return answer;
+    }
+
+    /** the call `which` of the area with its arrays and numbers (see area_crypto.cpp); `made` is the array it made, null for none */
+    static def call(work: _int64, a: _int8[]?, b: _int8[]?, c: _int8[]?, d: _int8[]?, first: _int64, second: _int64) : native_answer {
+        which : _int64 = work;
+        pa : _int8[]? = a;
+        pb : _int8[]? = b;
+        pc : _int8[]? = c;
+        pd : _int8[]? = d;
+        n1 : _int64 = first;
+        n2 : _int64 = second;
+        made : object? = null;
+        answer : _int64 = 0;
+        asm {
+            pushl [pa]
+            pushl [pb]
+            pushl [pc]
+            pushl [pd]
+            loadl ebx, [which]
+            loadl ecx, [n1]
+            loadl egx, [n2]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [made]
+            popObj
+        }
+        return new native_answer(answer, made);
+    }
+}

@@ -114,6 +114,12 @@ import ( std.io, std.data, std.net )
  *   before anything of the request is read, so a request that is turned away
  *   costs nothing more.
  *
+ * A RATE LIMIT: `@rate_limit(1000, 3600000)` in front of a route - 1000 calls an hour from each client address - answers
+ * a call over it with 429 and Retry-After before anything else is done. `limit`, `per_ms` and a `bucket` name, and a
+ * lambda that sets a burst window, the API key a caller is told by, what a call costs, plans, exemptions, shadow mode
+ * (rate_limit.sharp, rate_settings.sharp; the whole story in doc/RATE_LIMIT.md). Where the counts are kept - memory,
+ * a file, a Keystone connection - and which proxies to believe is the server's: `served.rate_limits()`.
+ *
  * A WEB FORM: `@form` in front of a parameter reads a field of the form the
  * request carries, sent either way a browser sends one; a std.net#upload is
  * a file that came with it (`upload?`: null when none was sent).
@@ -175,6 +181,9 @@ class api_server {
     def before(hook: (http_exchange)()) { web.before(hook); }
     /** runs after every function, the answer still open to change */
     def after(hook: (http_exchange)()) { web.after(hook); }
+
+    /** the rate limits of this server (`@rate_limit`): where the counts are kept, the proxies it trusts, what is told of what happens */
+    def rate_limits() : rate_limiting { return rate_limiting.of(web); }
 
     /** serve in the background and return the port (0: any free port) */
     def start(port: _int64) : _int64 { return web.start(port); }

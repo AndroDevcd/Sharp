@@ -1,0 +1,33 @@
+mod std.data;
+
+/**
+ * Thrown by the TOML classes for text that is not valid TOML (a key defined twice, a table defined twice, a
+ * number out of range, an impossible date ...) and by toml_writer for a value TOML cannot hold (null, a root that
+ * is not a table). It is a parse_exception, so `catch(e: parse_exception)` catches it with the other formats.
+ *
+ * For a problem in a text the place is recorded: `position` is the index of the byte (from 0), `line` and
+ * `column` count from 1. The message already contains them:
+ *
+ *     toml: the key "name" is defined twice at line 4, column 1
+ *
+ * For other errors all three are -1.
+ */
+class toml_exception base parse_exception {
+    /** index in the text of the byte that is wrong (from 0), or -1 */
+    position : _int64 = 0 - 1;
+    /** line of that byte, from 1, or -1 */
+    line : _int64 = 0 - 1;
+    /** place of that byte in its line, from 1, or -1 */
+    column : _int64 = 0 - 1;
+
+    /** an error that is not about a place in a text */
+    public toml_exception(message: string) -> base(message) {
+    }
+
+    /** an error at a known place; `message` should already mention it */
+    public toml_exception(message: string, position: _int64, line: _int64, column: _int64) -> base(message) {
+        self->position = position;
+        self->line = line;
+        self->column = column;
+    }
+}

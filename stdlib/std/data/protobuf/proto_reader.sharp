@@ -1,0 +1,451 @@
+mod std.proto;
+
+import ( std.io, std.data, std.math )
+
+/**
+ * Reads the wire format of Protocol Buffers: field after field of a message. This is what the code that
+ * `@proto_message` writes uses, and it is usable by hand:
+ *
+ *     r := new proto_reader(bytes);
+ *     while(r.next_field()) {
+ *         if(r.field_number() == 1 && r.wire_type() == proto_writer.varint) { id := r.read_int32(); }
+ *         else if(r.field_number() == 2) { name := r.read_string(); }
+ *         else { r.skip_field(); }                     // a field that is not wanted (or: r.keep_field(unknown))
+ *     }
+ *
+ * next_field() reads a tag: it is false at the end of the message; otherwise field_number() and wire_type() say what
+ * comes. The typed reads (read_int32 ... read_message) then read the value; they throw proto_exception when the
+ * wire type of the field is not the one the type uses, so a program can ask for the type it expects. A field has to
+ * be read, skipped or kept before the next next_field().
+ *
+ * A message inside a message is read with message_reader(): a reader over the bytes of that message, in the
+ * same array, nothing copied. A repeated field of numbers may arrive packed (one length-delimited run) or one
+ * by one: packed_reader() gives a reader over the run, whose read_... calls take one value each.
+ *
+ * What is checked: a varint has at most ten bytes (and the tenth has one bit), a field number is 1 to
+ * 536,870,911, a wire type is 0, 1, 2, 3, 4 or 5 (6 and 7 do not exist), an end-group tag has to match its start,
+ * every length - of a string, bytes, message, packed run - is checked against what is left in the message BEFORE
+ * anything is made of it (a header that promises four gigabytes in a ten byte message throws, it does not allocate),
+ * strings have to be valid UTF-8 (set_validate_utf8(false) takes any bytes; proto3 requires UTF-8), messages and groups
+ * nest at most set_max_depth() deep (100 by default, the number of the C++ implementation).
+ *
+ * Java's analogue is CodedInputStream, Go's is protowire. A reader is used by one thread.
+ */
+class proto_reader {
+    private d : _int8[];
+    private p : _int64 = 0;
+    private end : _int64 = 0;
+    private number : _int64 = 0;
+    private wire : _int64 = 0 - 1;
+    private checking : bool = true;
+    private depth : _int64 = 0;
+    private max_depth : _int64 = 100;
+    private validate_utf8 : bool = true;
+    private scratch : byte_buffer = new byte_buffer().little_endian();
+
+    /** a reader of the message in all of `bytes` */
+    proto_reader(bytes: _int8[]) {
+        d = bytes;
+        end = sizeof(bytes);
+    }
+
+    /** a reader of the message in bytes[from] .. bytes[to - 1] */
+    proto_reader(bytes: _int8[], from: _int64, to: _int64) {
+        if(from < 0 || to < from || to > sizeof(bytes)) {
+            throw new illegal_argument_exception("proto_reader: the range is outside the array");
+        }
+        d = bytes;
+        p = from;
+        end = to;
+    }
+
+    /** the deepest nesting of messages and groups (100 by default). Returns this reader. */
+    def set_max_depth(levels: _int64) : proto_reader {
+        if(levels < 1) {
+            throw new illegal_argument_exception("set_max_depth: at least 1");
+        }
+        max_depth = levels;
+        return self;
+    }
+
+    /** true (the default): a string has to be valid UTF-8; false: any bytes are a string. Returns this reader. */
+    def set_validate_utf8(enabled: bool) : proto_reader {
+        validate_utf8 = enabled;
+        return self;
+    }
+
+    /** the index of the next byte */
+    def position() : _int64 {
+        return p;
+    }
+
+    /** true when there are bytes left in this message */
+    def has_remaining() : bool {
+        return p < end;
+    }
+
+    /** the number of the field that next_field() found */
+    def field_number() : _int64 {
+        return number;
+    }
+
+    /** the wire type of that field: proto_writer.varint, fixed64, length_delimited, start_group or fixed32 */
+    def wire_type() : _int64 {
+        return wire;
+    }
+
+    private def fail(what: string, at: _int64) {
+        throw new proto_exception("protobuf: " + what + " (at byte " + io_strings.int_to_string(at) + ")", at);
+    }
+
+    private def u8(i: _int64) : _int64 {
+        return d[i] & 255;
+    }
+
+    /** the 64 bits of the varint at `p`, which moves past it */
+    private def varint_value() : _int64 {
+        at : _int64 = p;
+        result : _int64 = 0;
+        for(i : _int64 = 0; i < 10; i++) {
+            if(p >= end) {
+                fail("the bytes stop inside a varint", at);
+            }
+            b : _int64 = u8(p);
+            p++;
+            if(i == 9 && b > 1) {
+                fail("the varint is longer than 64 bits", at);
+            }
+            result = result | ((b & 127) << (i * 7));
+            if((b & 128) == 0) {
+                return result;
+            }
+        }
+        fail("the varint has more than ten bytes", at);
+        return 0;
+    }
+
+    /**
+     * Read the next tag. False at the end of the message. After a true, field_number() and wire_type() are the
+     * field's, and its value is to be read (or skipped) before next_field() is called again.
+     */
+    def next_field() : bool {
+        if(p >= end) {
+            return false;
+        }
+        at : _int64 = p;
+        tag : _int64 = varint_value();
+        wire = tag & 7;
+        number = (tag >> 3) & 0x1FFFFFFF;
+        if((tag >> 32) != 0) {
+            fail("the tag does not fit 32 bits", at);
+        }
+        if(number == 0) {
+            fail("the field number 0 is not valid", at);
+        }
+        if(wire > 5) {
+            fail("the wire type " + io_strings.int_to_string(wire) + " does not exist", at);
+        }
+        if(wire == 4) {
+            fail("an end-group tag without its start-group", at);
+        }
+        checking = true;
+        return true;
+    }
+
+    private def expect_wire(wanted: _int64) {
+        if(checking && wire != wanted) {
+            fail("field " + io_strings.int_to_string(number) + " has wire type " + io_strings.int_to_string(wire) + " where " + io_strings.int_to_string(wanted) + " is expected", p);
+        }
+    }
+
+    /* ---- varints ---- */
+
+    /** an int32 (the low 32 bits of the varint, signed) */
+    def read_int32() : _int64 {
+        expect_wire(0);
+        v : _int64 = varint_value() & 0xFFFFFFFF;
+        if(v >= 2147483648) {
+            v = v - 4294967296;
+        }
+        return v;
+    }
+
+    /** an int64 */
+    def read_int64() : _int64 {
+        expect_wire(0);
+        return varint_value();
+    }
+
+    /** a uint32 */
+    def read_uint32() : _int64 {
+        expect_wire(0);
+        return varint_value() & 0xFFFFFFFF;
+    }
+
+    /** a uint64 (its 64 bits: a number of 2^63 or more reads as a negative number) */
+    def read_uint64() : _int64 {
+        expect_wire(0);
+        return varint_value();
+    }
+
+    /** a sint32 (zigzag) */
+    def read_sint32() : _int64 {
+        expect_wire(0);
+        u : _int64 = varint_value() & 0xFFFFFFFF;
+        return ((u >> 1) & 0x7FFFFFFF) ^ (0 - (u & 1));
+    }
+
+    /** a sint64 (zigzag) */
+    def read_sint64() : _int64 {
+        expect_wire(0);
+        u : _int64 = varint_value();
+        return ((u >> 1) & 0x7FFFFFFFFFFFFFFF) ^ (0 - (u & 1));
+    }
+
+    /** a bool: any varint that is not 0 is true */
+    def read_bool() : bool {
+        expect_wire(0);
+        return varint_value() != 0;
+    }
+
+    /** an enum: its number (an int32) */
+    def read_enum() : _int64 {
+        return read_int32();
+    }
+
+    /* ---- fixed width ---- */
+
+    private def fixed_value(width: _int64) : _int64 {
+        if(end - p < width) {
+            fail("the bytes stop inside a fixed width value", p);
+        }
+        v : _int64 = 0;
+        for(i : _int64 = width - 1; i >= 0; i--) {
+            v = (v << 8) | u8(p + i);
+        }
+        p += width;
+        return v;
+    }
+
+    /** a fixed32 (unsigned) */
+    def read_fixed32() : _int64 {
+        expect_wire(5);
+        return fixed_value(4);
+    }
+
+    /** an sfixed32 */
+    def read_sfixed32() : _int64 {
+        expect_wire(5);
+        v : _int64 = fixed_value(4);
+        if(v >= 2147483648) {
+            v = v - 4294967296;
+        }
+        return v;
+    }
+
+    /** a fixed64 (its 64 bits) */
+    def read_fixed64() : _int64 {
+        expect_wire(1);
+        return fixed_value(8);
+    }
+
+    /** an sfixed64 */
+    def read_sfixed64() : _int64 {
+        expect_wire(1);
+        return fixed_value(8);
+    }
+
+    /** a float (single precision, as a number) */
+    def read_float() : decimal {
+        expect_wire(5);
+        return msgpack_floats.float32_of_bits(fixed_value(4));
+    }
+
+    /** a double */
+    def read_double() : decimal {
+        expect_wire(1);
+        if(end - p < 8) {
+            fail("the bytes stop inside a double", p);
+        }
+        scratch.clear();
+        for(i : _int64 = 0; i < 8; i++) {
+            scratch.put_int8(u8(p + i));
+        }
+        p += 8;
+        return scratch.get_float64();
+    }
+
+    /* ---- length-delimited ---- */
+
+    /** the length of the length-delimited value at `p`, past its length; checked against what is left */
+    private def take_length() : _int64 {
+        at : _int64 = p;
+        length : _int64 = varint_value();
+        if(length < 0 || length > end - p) {
+            fail("the length " + io_strings.int_to_string(length) + " is more than the " + io_strings.int_to_string(end - p) + " bytes that are left", at);
+        }
+        return length;
+    }
+
+    /** a string */
+    def read_string() : string {
+        expect_wire(2);
+        length := take_length();
+        text := new string(d, p, p + length);
+        if(validate_utf8 && length > 0) {
+            bad := format_text.invalid_utf8_at(text.data!!, length);
+            if(bad >= 0) {
+                fail("the string of field " + io_strings.int_to_string(number) + " is not valid UTF-8 (byte " + io_strings.int_to_string(bad) + " of it)", p + bad);
+            }
+        }
+        p += length;
+        return text;
+    }
+
+    /** bytes, as a new array */
+    def read_bytes() : _int8[] {
+        expect_wire(2);
+        length := take_length();
+        result := new _int8[length];
+        if(length > 0) {
+            memcopy(d, result, 0, p, p + length);
+        }
+        p += length;
+        return result;
+    }
+
+    /** a reader over the message that is the value of this length-delimited field (nothing is copied) */
+    def message_reader() : proto_reader {
+        expect_wire(2);
+        if(depth + 1 > max_depth) {
+            fail("messages are nested deeper than " + io_strings.int_to_string(max_depth) + " levels (set_max_depth() raises the limit)", p);
+        }
+        length := take_length();
+        sub := new proto_reader(d, p, p + length);
+        sub.depth = depth + 1;
+        sub.max_depth = max_depth;
+        sub.validate_utf8 = validate_utf8;
+        p += length;
+        return sub;
+    }
+
+    /** a reader over the packed run that is the value of this length-delimited field: each read_... takes one value, with no tag before it */
+    def packed_reader() : proto_reader {
+        expect_wire(2);
+        length := take_length();
+        sub := new proto_reader(d, p, p + length);
+        sub.depth = depth;
+        sub.max_depth = max_depth;
+        sub.checking = false;
+        p += length;
+        return sub;
+    }
+
+    /* ---- fields that are not wanted ---- */
+
+    /**
+     * Past the value of the field that next_field() found, whatever it is. A group is passed with everything inside it,
+     * without recursion; its end-group tag has to match.
+     */
+    def skip_field() {
+        if(wire == 0) {
+            varint_value();
+        } else if(wire == 1) {
+            fixed_value(8);
+        } else if(wire == 2) {
+            length := take_length();
+            p += length;
+        } else if(wire == 5) {
+            fixed_value(4);
+        } else if(wire == 3) {
+            skip_group(number);
+        }
+    }
+
+    /** past a group's content and its end tag, for the group `group_number` whose start tag was read */
+    private def skip_group(group_number: _int64) {
+        stack := new _int64[max_depth + 2];
+        sp : _int64 = 0;
+        stack[0] = group_number;
+        sp = 1;
+        while(sp > 0) {
+            at : _int64 = p;
+            if(p >= end) {
+                fail("the bytes stop inside a group", at);
+            }
+            tag : _int64 = varint_value();
+            w : _int64 = tag & 7;
+            n : _int64 = (tag >> 3) & 0x1FFFFFFF;
+            if(n == 0 || w > 5) {
+                fail("a field with number " + io_strings.int_to_string(n) + " and wire type " + io_strings.int_to_string(w) + " is not valid", at);
+            }
+            if(w == 0) {
+                varint_value();
+            } else if(w == 1) {
+                fixed_value(8);
+            } else if(w == 2) {
+                length := take_length();
+                p += length;
+            } else if(w == 5) {
+                fixed_value(4);
+            } else if(w == 3) {
+                if(sp > max_depth) {
+                    fail("groups are nested deeper than " + io_strings.int_to_string(max_depth) + " levels", at);
+                }
+                stack[sp] = n;
+                sp++;
+            } else {
+                if(stack[sp - 1] != n) {
+                    fail("the end of group " + io_strings.int_to_string(n) + " does not match the start of group " + io_strings.int_to_string(stack[sp - 1]), at);
+                }
+                sp--;
+            }
+        }
+    }
+
+    /** the field next_field() found, kept in `into` as it is (for the fields a class does not know), and passed */
+    def keep_field(into: proto_unknown) {
+        if(wire == 0) {
+            into.add_varint(number, varint_value());
+        } else if(wire == 1) {
+            into.add_bytes(number, 1, take_raw(8));
+        } else if(wire == 5) {
+            into.add_bytes(number, 5, take_raw(4));
+        } else if(wire == 2) {
+            length := take_length();
+            into.add_bytes(number, 2, take_raw(length));
+        } else if(wire == 3) {
+            first : _int64 = p;
+            skip_group(number);
+            // the inside of the group: everything up to its end tag (which is the last tag read)
+            stop : _int64 = p;
+            tag_length : _int64 = 1;
+            probe : _int64 = (number << 3) | 4;
+            while(probe >= 128) {
+                tag_length++;
+                probe = probe >> 7;
+            }
+            into.add_bytes(number, 3, take_range(first, stop - tag_length));
+        }
+    }
+
+    private def take_raw(length: _int64) : _int8[] {
+        if(length > end - p) {
+            fail("the bytes stop inside a value", p);
+        }
+        result := new _int8[length];
+        if(length > 0) {
+            memcopy(d, result, 0, p, p + length);
+        }
+        p += length;
+        return result;
+    }
+
+    private def take_range(from: _int64, to: _int64) : _int8[] {
+        result := new _int8[to - from];
+        if(to > from) {
+            memcopy(d, result, 0, from, to);
+        }
+        return result;
+    }
+}

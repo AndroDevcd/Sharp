@@ -194,7 +194,9 @@ static std::string load(const std::string &name) {
     if(!refused.empty()) return refused;
     return "no such file. Looked for:" + looked +
            "\n    Give load_library the path of the library file (a path that is not absolute starts at the folder"
-           "\n    `sharp` is run in); the ending (.dll, .so) may be left off. No other folder is searched.";
+           "\n    `sharp` is run in); the ending (.dll, .so) may be left off. No other folder is searched."
+           "\n    A program that was copied to another place needs the library files that were in its build/outputs"
+           "\n    folder beside it: copy them with it.";
 }
 
 void sni_load_library(const std::string &name) {

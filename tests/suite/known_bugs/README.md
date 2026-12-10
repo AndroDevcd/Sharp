@@ -54,6 +54,7 @@ python3 test.py try my_program.sharp
 
 | Bug | File |
 |---|---|
+| A class that implements two interfaces that both declare a function of the same name and signature can be called through the first, but a call through the second throws `runtime_exception: delegate function has no subscribers!` (found 2026-12-10, 0.6.29; the second interface's other functions work) | `two_interfaces_same_function.sharp` |
 | The directory call returns only the regular files of a whole tree and skips every name that starts with a dot (`runtime/interrupts/native/file_system.cpp`); read-file returns null for an empty file and a missing one alike (not retested). | worked around in `std/io/files` |
 
 ## Checked on 2026-11-25 (what left the list)

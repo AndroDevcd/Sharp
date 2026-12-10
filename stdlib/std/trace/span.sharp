@@ -1,0 +1,256 @@
+mod std.trace;
+
+import ( std.io, std.data )
+
+/** one attribute of a span or an event: a name and a text, a number or a yes/no */
+class span_attribute {
+    /** "string", "int", "double" or "bool" */
+    kind : string;
+    key : string;
+    text : string = "";
+    number : decimal = 0;
+    flag : bool = false;
+
+    span_attribute(key: string, text: string) {
+        self->key = key;
+        self->text = text;
+        kind = "string";
+    }
+
+    span_attribute(key: string, number: decimal) {
+        self->key = key;
+        self->number = number;
+        kind = (number == floor_of(number) && number > 0 - 9.0e15 && number < 9.0e15) ? "int" : "double";
+    }
+
+    span_attribute(key: string, flag: bool) {
+        self->key = key;
+        self->flag = flag;
+        kind = "bool";
+    }
+
+    private static def floor_of(value: decimal) : decimal {
+        if(value != value) { return value; }
+        whole : _int64 = value as _int64;
+        if(whole > value) { whole = whole - 1; }
+        return whole;
+    }
+
+    /** the value as text */
+    def value_text() : string {
+        if(kind == "string") { return text; }
+        if(kind == "bool") { return flag ? "true" : "false"; }
+        return "" + number;
+    }
+}
+
+/** something that happened during a span, with the time it did (nanoseconds since 1970) */
+class span_event {
+    name : string;
+    at_nanos : _int64;
+    attributes : list<span_attribute> = new list<span_attribute>();
+
+    span_event(name: string, at_nanos: _int64) {
+        self->name = name;
+        self->at_nanos = at_nanos;
+    }
+
+    def attribute(key: string, value: string) : span_event { attributes.add(new span_attribute(key, value)); return self; }
+    def attribute(key: string, value: decimal) : span_event { attributes.add(new span_attribute(key, value)); return self; }
+}
+
+/** a pointer from a span to another span, of the same trace or not (a batch job that handles many messages links to the span of each) */
+class span_link {
+    context : trace_context;
+    attributes : list<span_attribute> = new list<span_attribute>();
+
+    span_link(context: trace_context) { self->context = context; }
+
+    def attribute(key: string, value: string) : span_link { attributes.add(new span_attribute(key, value)); return self; }
+}
+
+/**
+ * A SPAN: one piece of work in a trace - a request handled, a query run, a call to another service - with when it began and ended, what it
+ * was, how it went and what is worth knowing about it. Spans of one trace form a tree through `parent_id`.
+ *
+ *      span := tracer.shared().start("load user");
+ *      span.attribute("user.id", 7).attribute("db.system", "sqlite");
+ *      span.event("cache miss");
+ *      span.end();                                                     // the span is finished and handed to the exporters
+ *
+ *      tracer.shared().in_span("handle order") {                       // the usual way: the span is current inside the block,
+ *          it.attribute("order.id", id);                               // children made there are its children, and it ends by itself
+ *          charge(card);                                               // (an exception ends it with status error and goes on)
+ *      };
+ *
+ * THE FIELDS are the OpenTelemetry span: trace id and span id (hex), the parent's span id ("" for a root), a name, a `kind` ("internal",
+ * "server", "client", "producer", "consumer"), start and end in nanoseconds since 1970, a status ("unset", "ok", "error" + a message), attributes,
+ * events and links. LIMITS keep a runaway span small: 128 attributes, 128 events, 32 links, an attribute text of 4096 bytes (the rest is cut);
+ * what was left out is counted in `dropped_attributes`, `dropped_events` and `dropped_links`.
+ *
+ * A span that the sampler did not choose (`is_recording()` false) is still made, and still has an id, so that the context (with the sampled flag off)
+ * goes on to the calls it makes; but it keeps nothing and `end()` exports nothing. Attributes cost nothing on it.
+ * `end()` twice is harmless (the first counts). Methods return the span, so they chain.
+ *
+ *      Java/Kotlin comparison: OpenTelemetry's Span and tracer.spanBuilder(...).startSpan(); Go: trace.Span.
+ */
+class span {
+    static const MOST_ATTRIBUTES : _int64 = 128;
+    static const MOST_EVENTS : _int64 = 128;
+    static const MOST_LINKS : _int64 = 32;
+    static const LONGEST_TEXT : _int64 = 4096;
+
+    name : string;
+    kind : string = "internal";
+    trace_id : string;
+    span_id : string;
+    /** the span id of the parent; "" for the root of a trace */
+    parent_id : string = "";
+    /** true when the parent came from another service */
+    parent_is_remote : bool = false;
+    start_nanos : _int64 = 0;
+    end_nanos : _int64 = 0;
+    /** "unset", "ok" or "error" */
+    status : string = "unset";
+    status_message : string = "";
+    attributes : list<span_attribute> = new list<span_attribute>();
+    events : list<span_event> = new list<span_event>();
+    links : list<span_link> = new list<span_link>();
+    dropped_attributes : _int64 = 0;
+    dropped_events : _int64 = 0;
+    dropped_links : _int64 = 0;
+
+    private flags : _int64 = 0;
+    private recording : bool = true;
+    private finished : bool = false;
+    private state : trace_state = new trace_state();
+    private owner : tracer? = null;
+    private guard : object = new _object_();
+
+    /** (for tracer.start) */
+    span(owner: tracer?, name: string, context: trace_context, recording: bool, start_nanos: _int64) {
+        self->owner = owner;
+        self->name = name;
+        trace_id = context.trace_id;
+        span_id = context.span_id;
+        flags = context.flags;
+        state = context.state;
+        self->recording = recording;
+        self->start_nanos = start_nanos;
+    }
+
+    /** the context to send on: this span's ids, its sampled flag and the tracestate */
+    def context() : trace_context {
+        made := new trace_context(trace_id, span_id, flags);
+        made.state = state;
+        return made;
+    }
+
+    /** the `traceparent` header for a call made from this span */
+    def traceparent() : string { return context().to_header(); }
+
+    def is_recording() : bool { return recording && !finished; }
+    def is_ended() : bool { return finished; }
+    def is_sampled() : bool { return (flags & trace_context.SAMPLED) != 0; }
+
+    /** nanoseconds from start to end (to now while it runs) */
+    def duration_nanos() : _int64 {
+        if(finished) { return end_nanos - start_nanos; }
+        return nano_time().value - start_nanos;
+    }
+
+    private static def cut(text: string) : string {
+        if(sizeof(text.data) <= LONGEST_TEXT) { return text; }
+        return text.substring(0, LONGEST_TEXT);
+    }
+
+    private def keep(one: span_attribute) {
+        lock(guard) {
+            if(finished) { return; }
+            for(i : _int64 = 0; i < attributes.size(); i++) {
+                if(attributes.at(i).key == one.key) { attributes.put(i, one); return; }
+            }
+            if(attributes.size() >= MOST_ATTRIBUTES) { dropped_attributes++; return; }
+            attributes.add(one);
+        }
+    }
+
+    /** an attribute (the same name again replaces its value) */
+    def attribute(key: string, value: string) : span {
+        if(recording) { keep(new span_attribute(key, cut(value))); }
+        return self;
+    }
+
+    def attribute(key: string, value: decimal) : span {
+        if(recording) { keep(new span_attribute(key, value)); }
+        return self;
+    }
+
+    def attribute(key: string, value: bool) : span {
+        if(recording) { keep(new span_attribute(key, value)); }
+        return self;
+    }
+
+    /** something that happened now */
+    def event(name: string) : span_event {
+        made := new span_event(name, nano_time().value);
+        if(!recording) { return made; }
+        lock(guard) {
+            if(finished) { return made; }
+            if(events.size() >= MOST_EVENTS) { dropped_events++; } else { events.add(made); }
+        }
+        return made;
+    }
+
+    /** a link to another span (up to 32) */
+    def link(context: trace_context) : span_link {
+        made := new span_link(context);
+        if(!recording) { return made; }
+        lock(guard) {
+            if(finished) { return made; }
+            if(links.size() >= MOST_LINKS) { dropped_links++; } else { links.add(made); }
+        }
+        return made;
+    }
+
+    /** the work went well (a status of "ok" is final: error() cannot take it back) */
+    def ok() : span {
+        lock(guard) { if(!finished && recording) { status = "ok"; status_message = ""; } }
+        return self;
+    }
+
+    /** the work failed, and why */
+    def error(message: string) : span {
+        lock(guard) {
+            if(!finished && recording && status != "ok") { status = "error"; status_message = cut(message); }
+        }
+        return self;
+    }
+
+    /** an exception happened: an event "exception" with its type's text and message, and the status error */
+    def record_exception(problem: throwable) : span {
+        if(!recording) { return self; }
+        message : string = "" + problem.get_message();
+        event("exception").attribute("exception.message", message);
+        return error(message);
+    }
+
+    /** the span is over: the end time is now; the exporters get it. (Ending a second time does nothing.) */
+    def end() {
+        end_at(nano_time().value);
+    }
+
+    /** the span is over at `at` (nanoseconds since 1970) */
+    def end_at(at: _int64) {
+        lock(guard) {
+            if(finished) { return; }
+            finished = true;
+            end_nanos = at;
+        }
+        if(recording && owner != null) { owner!!.ended(self); }
+    }
+
+    override def to_string() : string? {
+        return name + " " + trace_id + "/" + span_id + " " + status;
+    }
+}

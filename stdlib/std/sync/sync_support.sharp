@@ -1,0 +1,94 @@
+mod std.sync;
+
+import (
+    std.io,
+    std.io.fiber,
+    std.io.coroutines
+)
+
+/**
+ * sync_support - the little helpers the classes of std.sync share. Not meant
+ * to be called from a program.
+ *
+ * WAKING MANY
+ *   drain(queue, state)  under the lock: claim EVERY waiter of a wait_queue
+ *                        with `state` and chain them (through waiter.next,
+ *                        which is free once a waiter left its queue)
+ *   unpark_chain(chain)  after the lock is released: wake them
+ *
+ * THE NESTING MARKS
+ *   The block functions of this module (with_read, with_write, with_key,
+ *   once.run, ...) run user code in-line. Like mutex.with_lock they refuse to
+ *   be used inside THEMSELVES on one fiber: a runtime bug stops a fiber for
+ *   good when it is switched out while one function is on its call stack twice
+ *   (std/io/coroutines/scope/scopes.sharp, THE NESTING RULE). The bits 128 and up are
+ *   ours; 1 to 64 belong to coroutines.
+ *
+ * Nothing here suspends.
+ */
+class sync_support {
+
+    /** nesting bits (see above) */
+    static const WITH_READ : _int64 = 128;
+    static const WITH_WRITE : _int64 = 256;
+    static const ONCE_RUN : _int64 = 512;
+    static const WITH_KEY : _int64 = 1024;
+    static const SELECT_RUN : _int64 = 2048;
+    static const CONTEXT_RUN : _int64 = 4096;
+    static const POOL_USE : _int64 = 8192;
+    static const FLIGHT_DO : _int64 = 16384;
+    static const MAP_COMPUTE : _int64 = 32768;
+
+    /** the state of the shuffle generator (a 31 bit linear congruence, advanced without a lock) */
+    private static seed : atomic_int = new atomic_int(12345);
+
+    /** Claim every waiter of `q` with `state`; the chain of the claimed ones. Call under the lock of the queue. */
+    static def drain(q: wait_queue, state: _int64) : waiter? {
+        chain : waiter? = null;
+        for( ;; ) {
+            w := q.pop_waiting(state);
+            if(w == null) {
+                break;
+            }
+            w!!.next = chain;
+            chain = w;
+        }
+        return chain;
+    }
+
+    /** wake a chain made by drain(). No lock held. */
+    static def unpark_chain(chain: waiter?) {
+        current := chain;
+        while(current != null) {
+            following := current!!.next;
+            current!!.next = null;
+            current!!.unpark();
+            current = following;
+        }
+    }
+
+    /** a number in 0 <= result < bound, for shuffling and for picking a shard; any thread */
+    static def random_below(bound: _int64) : _int64 {
+        if(bound <= 1) {
+            return 0;
+        }
+        made : _int64 = seed.update({ s: _int64 -> (s * 1103515245 + 12345) % 2147483648 });
+        return (made / 65536) % bound;
+    }
+
+    /** the time in milliseconds, from the runtime's steady clock */
+    static def now() : decimal {
+        return waiter.now_millis();
+    }
+
+    /** Wait on `w` (already queued, no lock held) and take it out of `q` when the wait did not end with a hand-over. Returns waiter.RESUMED / CANCELLED / TIMED_OUT / CLOSED. */
+    static def wait_on(w: waiter, q: wait_queue, guard: object, ms: decimal) : _int64 {
+        outcome : _int64 = await_waiter(w, ms);
+        if(outcome == 2 || outcome == 3) {
+            lock(guard) {
+                q.remove(w);
+            }
+        }
+        return outcome;
+    }
+}

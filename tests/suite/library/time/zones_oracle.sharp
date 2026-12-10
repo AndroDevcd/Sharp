@@ -1,0 +1,208 @@
+mod suite.library.time.zones_oracle;
+
+import ( std.testing, std.time, std.io )
+
+/**
+ * The time zone rules against an INDEPENDENT computation: Python's zoneinfo (zones_oracle_data.sharp, made by
+ * tools/tzdata/generate_test_data.py). Python reads the same IANA release but shares no code with std.time, so
+ * every row here is a check of the TZif decoding, the transition search and the POSIX rules for the far future.
+ *
+ *   instants  3,900 moments from 1850 to 2200 (random and right at transitions): offset, daylight saving, abbreviation
+ *   edges     every change of offset from 1990 to 2040, to the second, in 50 zones
+ *   locals    local date-times near transitions: the valid offsets (none in a gap, two in an overlap)
+ */
+
+/** the rows of a table, as "zone" and the list of its items */
+def rows_of(table: string[], zone_index: _int64): list<string> {
+    return io_strings.split(io_strings.split(table[zone_index], '|').at(1), ' ');
+}
+
+def zone_of(table: string[], zone_index: _int64): string {
+    return io_strings.split(table[zone_index], '|').at(0);
+}
+
+def number(text: string): decimal {
+    return io_strings.parse_int(text);
+}
+
+tests "suite.library.time.zones_oracle" {
+    test "the tables are filled" {
+        expect_true(sizeof(zones_oracle_data.instants) > 40);
+        expect(sizeof(zones_oracle_data.edges)).named("zones with edges").should_be(sizeof(zones_oracle_data.instants));
+        expect(sizeof(zones_oracle_data.locals)).named("zones with locals").should_be(sizeof(zones_oracle_data.instants));
+    }
+
+    test "offset at 3900 moments from 1850 to 2200 equals Python's" {
+        checked : _int64 = 0;
+        first_failure : string = "";
+        for(z : _int64 = 0; z < sizeof(zones_oracle_data.instants); z++) {
+            name : string = zone_of(zones_oracle_data.instants, z);
+            rules : zone_rules = zone_id.of(name).rules();
+            items : list<string> = rows_of(zones_oracle_data.instants, z);
+            for(i : _int64 = 0; i < items.size(); i++) {
+                parts : list<string> = io_strings.split(items.at(i), ':');
+                epoch : decimal = number(parts.at(0));
+                got : decimal = rules.offset_at_epoch_second(epoch).total_seconds();
+                if(got != number(parts.at(1)) && first_failure == "") {
+                    first_failure = name + " at " + epoch + ": offset " + got + ", Python says " + parts.at(1);
+                }
+                checked++;
+            }
+        }
+        expect(first_failure).should_be("");
+        expect_true(checked > 3000);
+    }
+
+    test "daylight saving flag at the same moments equals Python's" {
+        first_failure : string = "";
+        for(z : _int64 = 0; z < sizeof(zones_oracle_data.instants); z++) {
+            name : string = zone_of(zones_oracle_data.instants, z);
+            rules : zone_rules = zone_id.of(name).rules();
+            items : list<string> = rows_of(zones_oracle_data.instants, z);
+            for(i : _int64 = 0; i < items.size(); i++) {
+                parts : list<string> = io_strings.split(items.at(i), ':');
+                epoch : decimal = number(parts.at(0));
+                expected : bool = number(parts.at(2)) == 1;
+                got : bool = rules.is_daylight_saving(instant.of_epoch_second(epoch));
+                if(got != expected && first_failure == "") {
+                    first_failure = name + " at " + epoch + ": is_daylight_saving " + got + ", Python says " + expected;
+                }
+            }
+        }
+        expect(first_failure).should_be("");
+    }
+
+    test "abbreviation at the same moments equals Python's tzname" {
+        first_failure : string = "";
+        for(z : _int64 = 0; z < sizeof(zones_oracle_data.instants); z++) {
+            name : string = zone_of(zones_oracle_data.instants, z);
+            rules : zone_rules = zone_id.of(name).rules();
+            items : list<string> = rows_of(zones_oracle_data.instants, z);
+            for(i : _int64 = 0; i < items.size(); i++) {
+                parts : list<string> = io_strings.split(items.at(i), ':');
+                epoch : decimal = number(parts.at(0));
+                got : string = rules.abbreviation_at(instant.of_epoch_second(epoch));
+                if(got != parts.at(3) && first_failure == "") {
+                    first_failure = name + " at " + epoch + ": abbreviation " + got + ", Python says " + parts.at(3);
+                }
+            }
+        }
+        expect(first_failure).should_be("");
+    }
+
+    test "every change of offset from 1990 to 2040 is found, to the second" {
+        first_failure : string = "";
+        total : _int64 = 0;
+        from : instant = instant.of_epoch_second(631152000);     // 1990-01-01
+        to : instant = instant.of_epoch_second(2208988800);      // 2040-01-01
+        for(z : _int64 = 0; z < sizeof(zones_oracle_data.edges); z++) {
+            name : string = zone_of(zones_oracle_data.edges, z);
+            expected : list<string> = rows_of(zones_oracle_data.edges, z);
+            found : list<zone_offset_transition> = zone_id.of(name).rules().transitions_between(from, to);
+            expected_count : _int64 = expected.size();
+            if(expected_count == 1 && expected.at(0) == "") { expected_count = 0; }
+            if(found.size() != expected_count && first_failure == "") {
+                first_failure = name + ": " + found.size() + " transitions, Python finds " + expected_count;
+            }
+            for(i : _int64 = 0; i < expected_count && i < found.size(); i++) {
+                if(found.at(i).epoch_second() != number(expected.at(i)) && first_failure == "") {
+                    first_failure = name + " transition " + i + ": " + found.at(i).epoch_second() + ", Python says " + expected.at(i);
+                }
+                total++;
+            }
+        }
+        expect(first_failure).should_be("");
+        expect_true(total > 2500);
+    }
+
+    test "next_transition walks the same list" {
+        first_failure : string = "";
+        for(z : _int64 = 0; z < sizeof(zones_oracle_data.edges); z++) {
+            name : string = zone_of(zones_oracle_data.edges, z);
+            expected : list<string> = rows_of(zones_oracle_data.edges, z);
+            if(expected.size() == 1 && expected.at(0) == "") { continue; }
+            rules : zone_rules = zone_id.of(name).rules();
+            t : zone_offset_transition? = rules.next_transition(instant.of_epoch_second(631152000));
+            for(i : _int64 = 0; i < expected.size(); i++) {
+                if(t == null && first_failure == "") { first_failure = name + ": no transition number " + i; }
+                if(t == null) { break; }
+                if(t!!.epoch_second() != number(expected.at(i)) && first_failure == "") {
+                    first_failure = name + " next_transition " + i + ": " + t!!.epoch_second() + ", Python says " + expected.at(i);
+                }
+                t = rules.next_transition(t!!.instant());
+            }
+        }
+        expect(first_failure).should_be("");
+    }
+
+    test "previous_transition walks the list backwards" {
+        first_failure : string = "";
+        for(z : _int64 = 0; z < sizeof(zones_oracle_data.edges); z++) {
+            name : string = zone_of(zones_oracle_data.edges, z);
+            expected : list<string> = rows_of(zones_oracle_data.edges, z);
+            if(expected.size() == 1 && expected.at(0) == "") { continue; }
+            rules : zone_rules = zone_id.of(name).rules();
+            // start one second after the last expected transition and walk back
+            last : decimal = number(expected.at(expected.size() - 1));
+            t : zone_offset_transition? = rules.previous_transition(instant.of_epoch_second(last + 1));
+            for(i : _int64 = expected.size() - 1; i >= 0; i--) {
+                if(t == null && first_failure == "") { first_failure = name + ": no previous transition number " + i; }
+                if(t == null) { break; }
+                if(t!!.epoch_second() != number(expected.at(i)) && first_failure == "") {
+                    first_failure = name + " previous_transition " + i + ": " + t!!.epoch_second() + ", Python says " + expected.at(i);
+                }
+                t = rules.previous_transition(t!!.instant());
+            }
+        }
+        expect(first_failure).should_be("");
+    }
+
+    test "valid offsets of local date-times near transitions equal Python's" {
+        first_failure : string = "";
+        gaps : _int64 = 0;
+        overlaps : _int64 = 0;
+        for(z : _int64 = 0; z < sizeof(zones_oracle_data.locals); z++) {
+            name : string = zone_of(zones_oracle_data.locals, z);
+            rules : zone_rules = zone_id.of(name).rules();
+            items : list<string> = rows_of(zones_oracle_data.locals, z);
+            for(i : _int64 = 0; i < items.size(); i++) {
+                parts : list<string> = io_strings.split(items.at(i), ':');
+                local_seconds : decimal = number(parts.at(0));
+                wall : date_time = date_time.of_epoch_second(local_seconds, 0, zone_offset.utc);
+                valid : list<zone_offset> = rules.valid_offsets(wall);
+                text : string = "";
+                for(k : _int64 = 0; k < valid.size(); k++) {
+                    if(k > 0) { text = text + ","; }
+                    text = text + valid.at(k).total_seconds();
+                }
+                if(text != parts.at(1) && first_failure == "") {
+                    first_failure = name + " local " + wall.to_string() + ": offsets \"" + text + "\", Python says \"" + parts.at(1) + "\"";
+                }
+                if(valid.size() == 0) { gaps++; }
+                if(valid.size() == 2) { overlaps++; }
+            }
+        }
+        expect(first_failure).should_be("");
+        expect_true(gaps > 20);
+        expect_true(overlaps > 20);
+    }
+
+    test "a zoned_date_time built from every local row round trips through its instant" {
+        first_failure : string = "";
+        for(z : _int64 = 0; z < sizeof(zones_oracle_data.locals); z++) {
+            name : string = zone_of(zones_oracle_data.locals, z);
+            zone : zone_id = zone_id.of(name);
+            items : list<string> = rows_of(zones_oracle_data.locals, z);
+            for(i : _int64 = 0; i < items.size(); i++) {
+                parts : list<string> = io_strings.split(items.at(i), ':');
+                wall : date_time = date_time.of_epoch_second(number(parts.at(0)), 0, zone_offset.utc);
+                a : zoned_date_time = zoned_date_time.of(wall, zone);
+                b : zoned_date_time = zoned_date_time.of_instant(a.to_instant(), zone);
+                if(!(a == b) && first_failure == "") {
+                    first_failure = name + " " + wall.to_string() + ": " + a.to_string() + " vs " + b.to_string();
+                }
+            }
+        }
+        expect(first_failure).should_be("");
+    }
+}

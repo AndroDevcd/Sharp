@@ -1,0 +1,123 @@
+mod std.data;
+
+import ( std.io )
+
+/**
+ * The few text helpers that the readers and writers of the data formats (toml, msgpack, protobuf, and the yaml package) share:
+ * UTF-8 from a character number, a printable name for a character in an error message, the place of a byte in
+ * a text as line and column. Strings in this language are bytes, so everything here works on bytes.
+ *
+ * Everything is static.
+ */
+class format_text {
+    /** append the character with the Unicode number `code` as UTF-8 bytes (1 to 4 of them) */
+    static def append_utf8(buf: char_buffer, code: _int64) {
+        if(code < 0x80) {
+            buf.append_char(code);
+        } else if(code < 0x800) {
+            buf.append_char(0xC0 + (code >> 6));
+            buf.append_char(0x80 + (code & 0x3F));
+        } else if(code < 0x10000) {
+            buf.append_char(0xE0 + (code >> 12));
+            buf.append_char(0x80 + ((code >> 6) & 0x3F));
+            buf.append_char(0x80 + (code & 0x3F));
+        } else {
+            buf.append_char(0xF0 + (code >> 18));
+            buf.append_char(0x80 + ((code >> 12) & 0x3F));
+            buf.append_char(0x80 + ((code >> 6) & 0x3F));
+            buf.append_char(0x80 + (code & 0x3F));
+        }
+    }
+
+    /** a character for an error message: 'x', or its code when it cannot be printed; the end of the text is "the end of the text" */
+    static def describe(ch: _int64) : string {
+        if(ch < 0) {
+            return "the end of the text";
+        }
+        code : _int64 = ch & 0xff;
+        if(code < 32 || code > 126) {
+            return "the character with code " + io_strings.int_to_string(code);
+        }
+        return "'" + io_strings.from_char(code) + "'";
+    }
+
+    /** the value of a hexadecimal digit, or -1 when `ch` is none */
+    static def hex_value(ch: _int64) : _int64 {
+        if(ch >= '0' && ch <= '9') { return ch - '0'; }
+        if(ch >= 'a' && ch <= 'f') { return ch - 'a' + 10; }
+        if(ch >= 'A' && ch <= 'F') { return ch - 'A' + 10; }
+        return 0 - 1;
+    }
+
+    /** the line (from 1) of the byte at `position` in `chars` (only the first `count` bytes count) */
+    static def line_of(chars: _int8[], count: _int64, position: _int64) : _int64 {
+        line : _int64 = 1;
+        for(i : _int64 = 0; i < position && i < count; i++) {
+            if(chars[i] == '\n') {
+                line++;
+            }
+        }
+        return line;
+    }
+
+    /** the column (from 1, in bytes) of the byte at `position` in `chars` */
+    static def column_of(chars: _int8[], count: _int64, position: _int64) : _int64 {
+        column : _int64 = 1;
+        for(i : _int64 = 0; i < position && i < count; i++) {
+            if(chars[i] == '\n') {
+                column = 1;
+            } else {
+                column++;
+            }
+        }
+        return column;
+    }
+
+    /**
+     * The index of the first byte of `chars` (its first `count` bytes) that is not valid UTF-8, or -1 when all of
+     * it is: no overlong forms, no surrogates, nothing above U+10FFFF, no sequence that is cut short.
+     */
+    static def invalid_utf8_at(chars: _int8[], count: _int64) : _int64 {
+        i : _int64 = 0;
+        while(i < count) {
+            a : _int64 = chars[i] & 255;
+            if(a < 0x80) {
+                i++;
+                continue;
+            }
+            need : _int64 = 0;
+            low : _int64 = 0x80;
+            high : _int64 = 0xBF;
+            if(a >= 0xC2 && a <= 0xDF) {
+                need = 1;
+            } else if(a >= 0xE0 && a <= 0xEF) {
+                need = 2;
+                if(a == 0xE0) { low = 0xA0; }
+                if(a == 0xED) { high = 0x9F; }
+            } else if(a >= 0xF0 && a <= 0xF4) {
+                need = 3;
+                if(a == 0xF0) { low = 0x90; }
+                if(a == 0xF4) { high = 0x8F; }
+            } else {
+                return i;
+            }
+            if(i + need >= count) {
+                return i;
+            }
+            for(k : _int64 = 1; k <= need; k++) {
+                b : _int64 = chars[i + k] & 255;
+                lo : _int64 = 0x80;
+                hi : _int64 = 0xBF;
+                if(k == 1) {
+                    lo = low;
+                    hi = high;
+                }
+                if(b < lo || b > hi) {
+                    return i;
+                }
+            }
+            i += need + 1;
+        }
+        return 0 - 1;
+    }
+}

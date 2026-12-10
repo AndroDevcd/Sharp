@@ -1,0 +1,209 @@
+mod std.net.api;
+
+import ( std.io, std.time, std.util )
+
+/**
+ * ONE RATE LIMIT FOR MANY SERVERS, ON ANY PLATFORM
+ *
+ * A limit shared by several processes or machines needs somewhere they all can read and write. Which platform that is - Redis,
+ * Postgres, MySQL, DynamoDB, memcached, etcd, a REST service of yours, a file on a shared disk - changes, and so do the rules
+ * about what it can do. So the shared limit is built on two SMALL CONTRACTS, and a platform needs only ONE of them:
+ *
+ *   rate_cas_backend      "change this value, atomically" - the platform can replace a value only if nobody changed it
+ *                         meanwhile (compare-and-set: SQL `update ... where version = ?`, DynamoDB conditional puts, etcd
+ *                         transactions, memcached `cas`, Redis WATCH, HTTP `If-Match`, S3 conditional writes). EXACT: every
+ *                         rule of std.net.api, the fixed window anchored at the first call too. cas_rate_store runs the algorithm.
+ *
+ *   rate_counter_backend  "add to this counter, atomically" - the platform can add to a number and give back the result
+ *                         (Redis INCRBY, memcached incr, DynamoDB `ADD`, SQL `insert ... on conflict do update set n = n + ?`).
+ *                         Almost every platform has it. Both windows are SLIDING there (counter_rate_store), the fixed window
+ *                         anchored at a caller's first call is not possible - it is read as a sliding one.
+ *
+ * A platform that can do neither (or can do the whole check in one round trip, a stored function, a Lua script) implements
+ * rate_store (rate_store.sharp) itself: one atomic function.
+ *
+ *      limits.use_cas(my_backend);           // a rate_cas_backend
+ *      limits.use_counters(my_backend);      // a rate_counter_backend
+ *      limits.use_redis("redis://...");      // Redis, which is both: the exact one
+ *
+ * WRITING A BACKEND: implement the interface (three or four small functions), then run the conformance kit:
+ *
+ *      problems := rate_backend_kit.check_cas(my_backend);         // or check_counters
+ *      // an empty list: the backend does what the limit relies on, atomicity under threads included
+ *
+ * Keys are text without spaces or control characters (`ratelimit:bucket:ip:203.0.113.7`); a caller's secret (an API key) is
+ * only ever in them as a SHA-256 fingerprint. Values are short ASCII text.
+ */
+interface rate_cas_backend {
+    /**
+     * Replace the value under `key` - atomically: `change` is given the value now there (null when there is none) and
+     * says the new one, and the new one is kept only if nobody else changed the key since `change` was given it. If somebody
+     * did, `change` is given the NEW value and asked again. So `change` must only work out the new value from the old: it may
+     * be called several times, and the last answer is the one that was kept. The key is forgotten `ttl_ms` after this update.
+     * Returns the value that was kept.
+     * Throws when the platform cannot be reached (io_exception, or what it throws) - the limit then refuses the call, or
+     * lets it through, as its settings say (`fail_open`).
+     */
+    def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string;
+
+    /** the platform's own clock, milliseconds since 1970, so that machines whose clocks differ agree; -1 when it has none */
+    def clock_ms() : _int64;
+
+    /** let go of connections and the like */
+    def close();
+}
+
+interface rate_counter_backend {
+    /** add `delta` (it may be negative) to the counter `key` - a counter that is not there is 0 - atomically; it is forgotten `ttl_ms` after this call; returns the value after */
+    def add(key: string, delta: _int64, ttl_ms: _int64) : _int64;
+
+    /** the counter `key` (read, because `get` is a reserved word); 0 when there is none */
+    def read(key: string) : _int64;
+
+    /** the platform's own clock, milliseconds since 1970; -1 when it has none */
+    def clock_ms() : _int64;
+
+    def close();
+}
+
+/** what one thread of the conformance kit does: `rounds` updates or adds of 1 to one key */
+class rate_kit_worker {
+    static def cas(args: object[]) : int {
+        backend := args[0] as rate_cas_backend;
+        key : string = (args[1] as string);
+        rounds : _int64 = io_strings.parse_int(args[2] as string);
+        for(i : _int64 = 0; i < rounds; i++) {
+            backend.update(key, 60000, { old -> "" + ((old == null ? 0 : io_strings.parse_int(old!!)) + 1) });
+        }
+        return 0;
+    }
+
+    static def counters(args: object[]) : int {
+        backend := args[0] as rate_counter_backend;
+        key : string = (args[1] as string);
+        rounds : _int64 = io_strings.parse_int(args[2] as string);
+        for(i : _int64 = 0; i < rounds; i++) { backend.add(key, 1, 60000); }
+        return 0;
+    }
+}
+
+/**
+ * THE CONFORMANCE KIT: what a backend must do for the limits built on it to be right. Each check gives the list of what is
+ * wrong, in words; an empty list means the backend conforms. It uses keys that begin with `ratelimit-kit:` and leaves them
+ * to expire (a minute).
+ *
+ * The important one is the last: THREADS CANNOT LOSE AN UPDATE. Without it two servers can both read "4 of 5 used", both
+ * let a call through and both write "5" - and a limit is not a limit.
+ */
+class rate_backend_kit {
+    /** a key no other run uses */
+    private static def fresh(name: string) : string {
+        return "ratelimit-kit:" + name + ":" + uuid.random().to_string()!!;
+    }
+
+    /**
+     * Check a rate_cas_backend. `with_expiry` also checks that a key is forgotten after its `ttl_ms` (it waits 300 ms; a
+     * platform whose timeouts are coarse - seconds - passes false). `threads` threads each make `rounds` updates to one key.
+     */
+    static def check_cas(backend: rate_cas_backend, with_expiry: bool, threads: _int64, rounds: _int64) : list<string> {
+        problems := new list<string>();
+        key : string = fresh("cas");
+
+        seen := new list<string>();
+        kept : string = backend.update(key, 60000, { old: string? -> (string) seen.add(old == null ? "<none>" : old!!); return "first"; });
+        if(kept != "first") { problems.add("update returned `" + kept + "`, not the value `change` gave (`first`)"); }
+        if(seen.size() == 0 || seen.at(0) != "<none>") { problems.add("`change` was not given null for a key that is not there"); }
+
+        seen.clear();
+        backend.update(key, 60000, { old: string? -> (string) seen.add(old == null ? "<none>" : old!!); return "second"; });
+        if(seen.size() == 0 || seen.at(seen.size() - 1) != "first") { problems.add("`change` was not given the value kept by the update before (`first`)"); }
+
+        tail : string = backend.update(key, 60000, { old -> old == null ? "?" : old!! });
+        if(tail != "second") { problems.add("a value that cannot have changed was lost or altered: `" + tail + "` where `second` was kept"); }
+
+        odd : string = "0123,|;:=+/ a~é";
+        stored : string = backend.update(fresh("odd"), 60000, { old -> odd });
+        if(stored != odd) { problems.add("a value with commas, bars, spaces and a non-ASCII character came back as `" + stored + "`"); }
+
+        clock : _int64 = backend.clock_ms();
+        if(clock != 0 - 1) {
+            real : _int64 = system_clock.instance.nanos() / 1000000;
+            if(clock < 1000000000000 || clock > real + 86400000 * 3650) { problems.add("clock_ms() says " + clock + ", which is not milliseconds since 1970"); }
+        }
+
+        if(with_expiry) {
+            short : string = fresh("ttl");
+            backend.update(short, 100, { old -> "x" });
+            thread.sleep(400);
+            gone := new list<string>();
+            backend.update(short, 60000, { old: string? -> (string) gone.add(old == null ? "<none>" : old!!); return "y"; });
+            if(gone.size() == 0 || gone.at(0) != "<none>") { problems.add("a key was still there 300 ms after its ttl of 100 ms"); }
+        }
+
+        // the one a limit stands on: no update is lost
+        shared : string = fresh("race");
+        workers := new list<thread>();
+        for(i : _int64 = 0; i < threads; i++) {
+            worker := new thread("kit " + i, 1, rate_kit_worker.cas);
+            workers.add(worker);
+            worker.start(new object[] { backend, shared, "" + rounds });
+        }
+        foreach(worker in workers) { worker.join(); }
+        total : string = backend.update(shared, 60000, { old -> old == null ? "0" : old!! });
+        if(total != "" + (threads * rounds)) {
+            problems.add("" + threads + " threads each added 1 to one key " + rounds + " times and the key holds " + total + ", not " + (threads * rounds)
+                + ": updates were LOST - the platform's compare-and-set is not atomic here (or `change` was not asked again after a conflict)");
+        }
+        return problems;
+    }
+
+    /** `check_cas` with the usual numbers: expiry checked, 4 threads of 50 updates */
+    static def check_cas(backend: rate_cas_backend) : list<string> {
+        return check_cas(backend, true, 4, 50);
+    }
+
+    /** Check a rate_counter_backend (the same meanings as check_cas). */
+    static def check_counters(backend: rate_counter_backend, with_expiry: bool, threads: _int64, rounds: _int64) : list<string> {
+        problems := new list<string>();
+        key : string = fresh("counter");
+
+        if(backend.read(key) != 0) { problems.add("read() of a counter that is not there is not 0"); }
+        first : _int64 = backend.add(key, 5, 60000);
+        if(first != 5) { problems.add("add(key, 5) on a new counter gave " + first + ", not 5"); }
+        second : _int64 = backend.add(key, 3, 60000);
+        if(second != 8) { problems.add("add(key, 3) on 5 gave " + second + ", not 8"); }
+        taken : _int64 = backend.add(key, 0 - 2, 60000);
+        if(taken != 6) { problems.add("add(key, -2) on 8 gave " + taken + ", not 6 (a negative delta takes back)"); }
+        if(backend.read(key) != 6) { problems.add("read() gave " + backend.read(key) + " after adding up to 6"); }
+        negative : _int64 = backend.add(fresh("negative"), 0 - 3, 60000);
+        if(negative != 0 - 3) { problems.add("add(key, -3) on a new counter gave " + negative + ", not -3"); }
+
+        clock : _int64 = backend.clock_ms();
+        if(clock != 0 - 1 && clock < 1000000000000) { problems.add("clock_ms() says " + clock + ", which is not milliseconds since 1970"); }
+
+        if(with_expiry) {
+            short : string = fresh("ttl");
+            backend.add(short, 7, 100);
+            thread.sleep(400);
+            if(backend.read(short) != 0) { problems.add("a counter was still there 300 ms after its ttl of 100 ms"); }
+            if(backend.add(short, 1, 60000) != 1) { problems.add("a counter that expired did not start again from 0"); }
+        }
+
+        shared : string = fresh("race");
+        workers := new list<thread>();
+        for(i : _int64 = 0; i < threads; i++) {
+            worker := new thread("kit " + i, 1, rate_kit_worker.counters);
+            workers.add(worker);
+            worker.start(new object[] { backend, shared, "" + rounds });
+        }
+        foreach(worker in workers) { worker.join(); }
+        if(backend.read(shared) != threads * rounds) {
+            problems.add("" + threads + " threads each added 1 " + rounds + " times and the counter holds " + backend.read(shared) + ", not " + (threads * rounds) + ": adds were LOST - add() is not atomic");
+        }
+        return problems;
+    }
+
+    static def check_counters(backend: rate_counter_backend) : list<string> {
+        return check_counters(backend, true, 4, 50);
+    }
+}

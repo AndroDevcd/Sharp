@@ -1,0 +1,93 @@
+mod std.image;
+
+/**
+ * HOW A PICTURE IS WRITTEN: the choices of the encoders in one object, every function returns it so the calls chain.
+ *
+ *     bytes := pic.to_jpeg(new encode_options().quality(85).chroma_subsampled(false));       // 4:4:4, sharp colour edges
+ *     bytes := pic.to_png(new encode_options().png_level(9).png_palette());                  // the smallest, if <= 256 colours
+ *     pic.save("small.gif", new encode_options().gif_colors(64).gif_dither(true));
+ *
+ * What each format uses (the rest is ignored):
+ *   PNG    png_level, png_filter, png_color. Without a say the colour type is picked from the pixels: gray when every pixel
+ *          is gray and opaque, a palette when there are at most 256 colours, else RGB, or RGBA if something is transparent.
+ *   JPEG   quality, chroma_subsampled, jpeg_gray, background. JPEG has no transparency: the picture is laid over `background`.
+ *   GIF    gif_colors, gif_dither. 256 colours at most in a frame (chosen by median cut, exact if the frame has few); a pixel
+ *          is transparent or not (alpha under 128 is transparent).
+ *   BMP    nothing: a 32-bit BMP with alpha.
+ */
+class encode_options {
+    quality_value : _int64 = 90;
+    chroma_value : _int64 = -1;
+    gray_value : bool = false;
+    background_value : _int64 = 0xFFFFFF;
+    level_value : _int64 = 6;
+    filter_value : _int64 = -1;
+    color_value : _int64 = -1;
+    colors_value : _int64 = 256;
+    dither_value : bool = false;
+
+    /** JPEG quality 1 (smallest) to 100 (best); 90 */
+    def quality(n: _int64) : self {
+        if(n < 1 || n > 100) { throw new illegal_argument_exception("encode_options.quality: 1 to 100, not " + n); }
+        quality_value = n;
+        return self;
+    }
+
+    /** JPEG: true keeps the colour at half the resolution (4:2:0, smaller files); false keeps it whole (4:4:4). Without a say: 4:2:0 up to quality 90 */
+    def chroma_subsampled(on: bool) : self {
+        chroma_value = on ? 1 : 0;
+        return self;
+    }
+
+    /** JPEG: write only the brightness (a gray picture, a third of the data) */
+    def jpeg_gray(on: bool) : self {
+        gray_value = on;
+        return self;
+    }
+
+    /** JPEG: the colour a transparent picture is laid over, 0xRRGGBB; white */
+    def background(rgb: _int64) : self {
+        background_value = rgb & 0xFFFFFF;
+        return self;
+    }
+
+    /** PNG: how hard the compressor works, 1 (quick) to 9 (small); 6 */
+    def png_level(n: _int64) : self {
+        if(n < 1 || n > 9) { throw new illegal_argument_exception("encode_options.png_level: 1 to 9, not " + n); }
+        level_value = n;
+        return self;
+    }
+
+    /** PNG: one filter for every row: 0 none, 1 sub, 2 up, 3 average, 4 paeth; -1 (the way it starts) picks the best for each row */
+    def png_filter(n: _int64) : self {
+        if(n < -1 || n > 4) { throw new illegal_argument_exception("encode_options.png_filter: -1 to 4, not " + n); }
+        filter_value = n;
+        return self;
+    }
+
+    /** PNG: the colour type is picked from the pixels (how it starts) */
+    def png_automatic() : self { color_value = -1; return self; }
+    /** PNG: 8-bit gray (the brightness of the pixels; alpha is dropped) */
+    def png_gray() : self { color_value = 0; return self; }
+    /** PNG: 8-bit gray with alpha */
+    def png_gray_alpha() : self { color_value = 4; return self; }
+    /** PNG: 8-bit RGB (alpha is dropped) */
+    def png_rgb() : self { color_value = 2; return self; }
+    /** PNG: 8-bit RGBA */
+    def png_rgba() : self { color_value = 6; return self; }
+    /** PNG: a palette (1, 2, 4 or 8 bits a pixel by the number of colours); throws image_exception when there are more than 256 colours */
+    def png_palette() : self { color_value = 3; return self; }
+
+    /** GIF: most colours of a frame, 2 to 256; 256 */
+    def gif_colors(n: _int64) : self {
+        if(n < 2 || n > 256) { throw new illegal_argument_exception("encode_options.gif_colors: 2 to 256, not " + n); }
+        colors_value = n;
+        return self;
+    }
+
+    /** GIF: spread the error of the colours that were not exact over the neighbours (Floyd-Steinberg): smoother gradients, noisier flat areas */
+    def gif_dither(on: bool) : self {
+        dither_value = on;
+        return self;
+    }
+}

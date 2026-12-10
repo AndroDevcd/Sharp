@@ -1,0 +1,31 @@
+mod two_interfaces_same_function;
+
+import ( std.io )
+
+/*
+ * EXPECTED TO FAIL (found 2026-12-10, building std.net.api's shared rate limit backends; Sharp 0.6.29, VM 4.0.41):
+ * a class that implements two interfaces which both declare a function of the SAME NAME AND SIGNATURE can be called through
+ * the first interface, but a call through the second one throws
+ *
+ *      runtime_exception: delegate function has no subscribers!
+ *
+ * The second interface's own functions (`only_second`) work. Run by hand:  sharp two_interfaces_same_function  (after sharpc).
+ * std.net.api works around it: memory_backend and redis_backend give `cas()` / `counters()` views, one class for each interface.
+ */
+interface first { def same() : _int64; def only_first() : _int64; }
+interface second { def same() : _int64; def only_second() : _int64; }
+
+class both : first, second {
+    override def same() : _int64 { return 7; }
+    override def only_first() : _int64 { return 1; }
+    override def only_second() : _int64 { return 2; }
+}
+
+def main(args: string[]) {
+    one : first = new both();
+    two : second = new both();
+    println("first.same " + one.same());            // 7
+    println("first.only " + one.only_first());      // 1
+    println("second.only " + two.only_second());    // 2
+    println("second.same " + two.same());           // expected 7; throws "delegate function has no subscribers!"
+}

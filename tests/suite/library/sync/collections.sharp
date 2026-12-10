@@ -1,0 +1,579 @@
+mod suite.library.sync.collections;
+
+import (
+    std,
+    std.testing,
+    std.io,
+    std.sync,
+    std.io.coroutines
+)
+
+/**
+ * std.sync: single_flight, object_pool, sharded_map.
+ *
+ * (A lambda sees the variables of its function by reference and a loop body
+ * does not make new ones per round: what a task needs per round is passed
+ * through the parameters of a helper function.)
+ */
+
+class state {
+    count : atomic_int = new atomic_int();
+    wrong : atomic_int = new atomic_int();
+    peak : atomic_int = new atomic_int();
+    inside : atomic_int = new atomic_int();
+    ran : atomic_int = new atomic_int();
+}
+
+class page {
+    n : _int64 = 0;
+    page(n: _int64) { self->n = n; }
+}
+
+warmed_up : decimal = 0;
+
+def warm_up() {
+    if(warmed_up == 1) { return; }
+    warmed_up = 1;
+    run_blocking({ ->
+        for(i : decimal = 0; i < 20; i++) {
+            w := async<int>.start({ -> (int) delay(1); return 10; });
+            w.await();
+            k := launch({ -> yield(); delay(1); });
+            k.join();
+        }
+    });
+}
+
+def spawn(g: wait_group, block: ()()) {
+    g.add(1);
+    global_scope.launch({ ->
+        try { block(); } catch(e: throwable) { }
+        g.done();
+    });
+}
+
+/** a caller of the flight for `key`; the result goes into `seen` (an array of objects) at `at` */
+def call_flight(g: wait_group, f: single_flight<page>, s: state, key: string, seen: page[], at: _int64, ms: decimal) {
+    spawn(g, { ->
+        seen[at] = f.call(key, { -> (page) s.ran.increment(); delay(ms); return new page(1); });
+    });
+}
+
+def failing_flight(g: wait_group, f: single_flight<page>, s: state, key: string) {
+    spawn(g, { ->
+        try {
+            f.call(key, { -> (page) s.ran.increment(); delay(40); throw new illegal_state_exception("flight failed"); });
+        } catch(e: illegal_state_exception) {
+            s.count.increment();
+        }
+    });
+}
+
+def use_pool(g: wait_group, p: object_pool<page>, s: state) {
+    spawn(g, { ->
+        for(i : decimal = 0; i < 40; i++) {
+            p.with_item({ x: page ->
+                now_inside := s.inside.increment();
+                s.peak.raise_to(now_inside);
+                x.n = x.n + 1;
+                delay(0);
+                s.inside.decrement();
+            });
+        }
+    });
+}
+
+def bump_map(g: wait_group, m: sharded_map<string, int>, key: string, times: decimal) {
+    spawn(g, { ->
+        for(i : decimal = 0; i < times; i++) {
+            m.compute(key, { old: int? -> (int?) if(old == null) return 1; return old!!.value + 1; });
+        }
+    });
+}
+
+tests "suite.library.sync.collections" {
+    before_each {
+        warm_up();
+    }
+
+    tests "single_flight" {
+        test "one caller runs the work and gets the result; the next call starts a new flight" {
+            f := new single_flight<page>();
+            s := new state();
+            a := f.call("k", { -> (page) s.ran.increment(); return new page(1); });
+            b := f.call("k", { -> (page) s.ran.increment(); return new page(2); });
+            expect(a.n).should_be(1);
+            expect(b.n).should_be(2);
+            expect(s.ran.read()).should_be(2);
+            expect(f.in_flight()).should_be(0);
+        }
+
+        test "40 callers of one key at the same time run the work ONCE and all get the same object" {
+            f := new single_flight<page>();
+            s := new state();
+            g := new wait_group();
+            seen := new page[40];
+            for(i : _int64 = 0; i < 40; i++) { call_flight(g, f, s, "page", seen, i, 80); }
+            expect_true(g.wait_for(20000));
+            expect(s.ran.read()).should_be(1);
+            for(i : _int64 = 0; i < 40; i++) {
+                if(seen[i] == null || (seen[i] as object) != (seen[0] as object)) { s.wrong.increment(); }
+            }
+            expect(s.wrong.read()).should_be(0);
+            expect(f.in_flight()).should_be(0);
+        }
+
+        test "different keys fly side by side" {
+            f := new single_flight<page>();
+            s := new state();
+            g := new wait_group();
+            seen := new page[3];
+            call_flight(g, f, s, "a", seen, 0, 60);
+            call_flight(g, f, s, "b", seen, 1, 60);
+            call_flight(g, f, s, "c", seen, 2, 60);
+            expect_true(g.wait_for(20000));
+            expect(s.ran.read()).should_be(3);
+        }
+
+        test "an error is given to every caller of the flight, and the key is free afterwards" {
+            f := new single_flight<page>();
+            s := new state();
+            g := new wait_group();
+            for(i : decimal = 0; i < 10; i++) { failing_flight(g, f, s, "bad"); }
+            expect_true(g.wait_for(20000));
+            expect(s.ran.read()).should_be(1);
+            expect(s.count.read()).should_be(10);
+            r := f.call("bad", { -> (page) return new page(3); });
+            expect(r.n).should_be(3);
+        }
+
+        test "when the leader is cancelled the followers are not: one of them starts the work again" {
+            f := new single_flight<page>();
+            s := new state();
+            run_blocking({ ->
+                leader := launch({ -> f.call("k", { -> (page) s.ran.increment(); delay(60000); return new page(1); }); });
+                delay(30);
+                follower := launch({ -> r := f.call("k", { -> (page) s.ran.increment(); return new page(7); }); s.count.add(r.n); });
+                delay(30);
+                leader.cancel_and_join();
+                follower.join();
+            });
+            expect(s.count.read()).named("the follower's own result").should_be(7);
+            expect(s.ran.read()).should_be(2);
+        }
+
+        test "call_for: a follower gives up waiting with timeout_exception, the flight goes on" {
+            f := new single_flight<page>();
+            s := new state();
+            g := new wait_group();
+            seen := new page[1];
+            call_flight(g, f, s, "slow", seen, 0, 200);
+            delay(30);
+            expect_throws<timeout_exception>() { f.call_for("slow", 30, { -> (page) return new page(9); }); };
+            expect_true(g.wait_for(20000));
+            expect(seen[0].n).should_be(1);
+        }
+
+        test "a cancelled follower leaves, the others still get the result" {
+            f := new single_flight<page>();
+            s := new state();
+            run_blocking({ ->
+                launch({ -> f.call("k", { -> (page) delay(80); return new page(1); }); });
+                delay(20);
+                doomed := launch({ -> f.call("k", { -> (page) return new page(2); }); s.wrong.increment(); });
+                launch({ -> r := f.call("k", { -> (page) return new page(3); }); s.count.add(r.n); });
+                delay(20);
+                doomed.cancel_and_join();
+            });
+            expect(s.wrong.read()).should_be(0);
+            expect(s.count.read()).should_be(1);
+        }
+
+        test "forget lets a new flight start while the old one runs" {
+            f := new single_flight<page>();
+            s := new state();
+            g := new wait_group();
+            seen := new page[2];
+            call_flight(g, f, s, "k", seen, 0, 120);
+            delay(30);
+            f.forget("k");
+            call_flight(g, f, s, "k", seen, 1, 10);
+            expect_true(g.wait_for(20000));
+            expect(s.ran.read()).should_be(2);
+        }
+
+        test "a call inside the work of another call on the same fiber is refused" {
+            f := new single_flight<page>();
+            g := new single_flight<page>();
+            s := new state();
+            r := f.call("a", { ->
+                (page)
+                expect_throws<illegal_state_exception>() { g.call("b", { -> (page) s.wrong.increment(); return new page(0); }); };
+                return new page(5);
+            });
+            expect(r.n).should_be(5);
+            expect(s.wrong.read()).should_be(0);
+            expect(g.in_flight()).should_be(0);
+        }
+
+        test "plain threads: 6 threads race for one key, the work runs once per flight" {
+            f := new single_flight<page>();
+            s := new state();
+            threads := new thread[6];
+            for(t : decimal = 0; t < 6; t++) {
+                threads[t] = new thread("caller", { args: object[] -> (int)
+                    r := f.call("shared", { -> (page) s.ran.increment(); delay(100); return new page(1); });
+                    if(r.n != 1) { s.wrong.increment(); }
+                    return 0;
+                });
+                threads[t].start();
+            }
+            for(t : decimal = 0; t < 6; t++) { threads[t].join(); }
+            expect(s.wrong.read()).should_be(0);
+            expect_true(s.ran.read() >= 1);
+            expect_true(s.ran.read() <= 3);
+        }
+
+        test "no lost wake-up: 200 flights of 5 callers each" {
+            f := new single_flight<page>();
+            s := new state();
+            for(round : decimal = 0; round < 200; round++) {
+                g := new wait_group();
+                seen := new page[5];
+                for(i : _int64 = 0; i < 5; i++) { call_flight(g, f, s, "k", seen, i, 1); }
+                if(!g.wait_for(10000)) { s.wrong.increment(); }
+            }
+            expect(s.wrong.read()).should_be(0);
+            expect(f.in_flight()).should_be(0);
+        }
+    }
+
+    tests "object_pool" {
+        test "take makes an object, give keeps it, the next take gets the same one back" {
+            s := new state();
+            p := new object_pool<page>({ -> (page) s.ran.increment(); return new page(0); }, 4);
+            a := p.take();
+            p.give(a);
+            b := p.take();
+            expect_true((a as object) == (b as object));
+            expect(s.ran.read()).should_be(1);
+            expect(p.created_count()).should_be(1);
+        }
+
+        test "more than max_idle given back are dropped" {
+            p := new object_pool<page>({ -> (page) return new page(0); }, 2);
+            items := new page[5];
+            for(i : decimal = 0; i < 5; i++) { items[i] = p.take(); }
+            for(i : decimal = 0; i < 5; i++) { p.give(items[i]); }
+            expect(p.idle_count()).should_be(2);
+        }
+
+        test "set_reset runs on every object given back" {
+            s := new state();
+            p := new object_pool<page>({ -> (page) return new page(0); }, 2).set_reset({ x: page -> x.n = 0; s.ran.increment(); });
+            a := p.take();
+            a.n = 55;
+            p.give(a);
+            expect(s.ran.read()).should_be(1);
+            expect(p.take().n).should_be(0);
+        }
+
+        test "a maker that throws gives the exception to the taker and leaves the pool usable" {
+            s := new state();
+            p := object_pool<page>.bounded({ -> (page) if(s.ran.increment() == 1) { throw new illegal_state_exception("no object"); } return new page(1); }, 1);
+            expect_throws<illegal_state_exception>() { p.take(); };
+            expect(p.alive_count()).named("the slot is free again").should_be(0);
+            expect(p.take().n).should_be(1);
+        }
+
+        test "a bounded pool never makes more than its size, and take waits for a give" {
+            s := new state();
+            p := object_pool<page>.bounded({ -> (page) s.ran.increment(); return new page(0); }, 2);
+            a := p.take();
+            b := p.take();
+            expect_true(p.take_for(30) == null);
+            g := new wait_group();
+            spawn(g, { -> delay(40); p.give(a); });
+            c := p.take();
+            expect_true((c as object) == (a as object));
+            expect(s.ran.read()).should_be(2);
+            expect_true(g.wait_for(5000));
+            p.give(b);
+            p.give(c);
+            expect(p.idle_count()).should_be(2);
+        }
+
+        test "discard frees the slot: a waiting taker makes a new object" {
+            s := new state();
+            p := object_pool<page>.bounded({ -> (page) s.ran.increment(); return new page(s.ran.read()); }, 1);
+            a := p.take();
+            g := new wait_group();
+            seen := new page[1];
+            spawn(g, { -> seen[0] = p.take(); });
+            delay(40);
+            expect(p.waiting_count()).should_be(1);
+            p.discard(a);
+            expect_true(g.wait_for(5000));
+            expect(seen[0].n).should_be(2);
+            expect(p.alive_count()).should_be(1);
+        }
+
+        test "waiters are served first come first served" {
+            p := object_pool<page>.bounded({ -> (page) return new page(0); }, 1);
+            held := p.take();
+            g := new wait_group();
+            s := new state();
+            served := new atomic_int[3];
+            for(i : _int64 = 0; i < 3; i++) {
+                served[i] = new atomic_int();
+                taker_in_order(g, p, s, served[i]);
+                delay(20);
+            }
+            p.give(held);
+            expect_true(g.wait_for(10000));
+            expect(served[0].read()).should_be(1);
+            expect(served[1].read()).should_be(2);
+            expect(served[2].read()).should_be(3);
+        }
+
+        test "a cancelled waiter leaves and the object goes to the next" {
+            p := object_pool<page>.bounded({ -> (page) return new page(0); }, 1);
+            held := p.take();
+            s := new state();
+            run_blocking({ ->
+                doomed := launch({ -> p.take(); s.wrong.increment(); });
+                delay(20);
+                launch({ -> x := p.take(); s.count.increment(); p.give(x); });
+                delay(20);
+                doomed.cancel_and_join();
+                p.give(held);
+            });
+            expect(s.wrong.read()).should_be(0);
+            expect(s.count.read()).should_be(1);
+            expect(p.waiting_count()).should_be(0);
+        }
+
+        test "with_item gives the object back when the block throws" {
+            p := new object_pool<page>({ -> (page) return new page(0); }, 1);
+            expect_throws<illegal_state_exception>() { p.with_item({ x: page -> throw new illegal_state_exception("inside"); }); };
+            expect(p.idle_count()).should_be(1);
+        }
+
+        test "a bounded pool refuses a give that would put more objects in than it has room for" {
+            p := object_pool<page>.bounded({ -> (page) return new page(0); }, 1);
+            a := p.take();
+            p.give(a);
+            expect_throws<illegal_state_exception>() { p.give(a); };
+        }
+
+        test "30 coroutines share a pool of 4: never more than 4 in use at a time, objects are reused" {
+            s := new state();
+            p := object_pool<page>.bounded({ -> (page) s.ran.increment(); return new page(0); }, 4);
+            g := new wait_group();
+            for(i : decimal = 0; i < 30; i++) { use_pool(g, p, s); }
+            expect_true(g.wait_for(60000));
+            expect_true(s.peak.read() <= 4);
+            expect(s.ran.read()).should_be(4);
+            expect(p.idle_count()).should_be(4);
+            total : _int64 = 0;
+            for(i : decimal = 0; i < 4; i++) { total = total + p.take().n; }
+            expect(total).named("every use counted on some object").should_be(30 * 40);
+        }
+
+        test "plain threads share a bounded pool of 3" {
+            s := new state();
+            p := object_pool<page>.bounded({ -> (page) s.ran.increment(); return new page(0); }, 3);
+            threads := new thread[6];
+            for(t : decimal = 0; t < 6; t++) {
+                threads[t] = new thread("user", { args: object[] -> (int)
+                    for(i : decimal = 0; i < 100; i++) {
+                        x := p.take();
+                        n := s.inside.increment();
+                        s.peak.raise_to(n);
+                        x.n = x.n + 1;
+                        s.inside.decrement();
+                        p.give(x);
+                    }
+                    return 0;
+                });
+                threads[t].start();
+            }
+            for(t : decimal = 0; t < 6; t++) { threads[t].join(); }
+            expect_true(s.peak.read() <= 3);
+            expect_true(s.ran.read() >= 1);
+            expect_true(s.ran.read() <= 3);
+        }
+    }
+
+    tests "sharded_map" {
+        test "put, at, contains_key, remove, size" {
+            m := new sharded_map<string, int>();
+            expect_true(m.put("a", 1));
+            expect_false(m.put("a", 2));
+            expect(m.at("a")!!.value).should_be(2);
+            expect_true(m.at("b") == null);
+            expect_true(m.contains_key("a"));
+            expect_false(m.contains_key("b"));
+            expect(m.size()).should_be(1);
+            expect(m.remove("a")!!.value).should_be(2);
+            expect_true(m.remove("a") == null);
+            expect_true(m.is_empty());
+        }
+
+        test "put_if_absent keeps the first value" {
+            m := new sharded_map<string, int>();
+            expect_true(m.put_if_absent("a", 1));
+            expect_false(m.put_if_absent("a", 2));
+            expect(m.at("a")!!.value).should_be(1);
+        }
+
+        test "a shard count of 1 works, 0 is refused" {
+            m := new sharded_map<string, int>(1);
+            for(i : decimal = 0; i < 100; i++) { m.put("k" + i, 1); }
+            expect(m.size()).should_be(100);
+            expect_throws<illegal_argument_exception>() { new sharded_map<string, int>(0); };
+        }
+
+        test "whole-number keys" {
+            m := new sharded_map<int, string>();
+            for(i : decimal = 0; i < 500; i++) { m.put(i, "v" + i); }
+            expect(m.size()).should_be(500);
+            expect(m.at(123)!!).should_be("v123");
+            expect(m.keys().size()).should_be(500);
+        }
+
+        test "compute: absent gives null to the block, a null result removes the key" {
+            m := new sharded_map<string, int>();
+            r := m.compute("n", { old: int? -> (int?) if(old == null) return 10; return old!!.value + 1; });
+            expect(r!!.value).should_be(10);
+            r2 := m.compute("n", { old: int? -> (int?) if(old == null) return 10; return old!!.value + 1; });
+            expect(r2!!.value).should_be(11);
+            m.compute("n", { old: int? -> (int?) return null; });
+            expect_false(m.contains_key("n"));
+        }
+
+        test "an exception of the compute block is thrown and the map is unchanged and still usable" {
+            m := new sharded_map<string, int>();
+            m.put("a", 1);
+            expect_throws<illegal_state_exception>() { m.compute("a", { old: int? -> (int?) throw new illegal_state_exception("block"); }); };
+            expect(m.at("a")!!.value).should_be(1);
+            m.put("a", 2);
+            expect(m.at("a")!!.value).should_be(2);
+        }
+
+        test "get_or_create runs the maker once per key" {
+            m := new sharded_map<string, page>();
+            s := new state();
+            a := m.get_or_create("k", { -> (page) s.ran.increment(); return new page(1); });
+            b := m.get_or_create("k", { -> (page) s.ran.increment(); return new page(2); });
+            expect_true((a as object) == (b as object));
+            expect(s.ran.read()).should_be(1);
+        }
+
+        test "a compute inside a compute on one fiber is refused" {
+            m := new sharded_map<string, int>();
+            s := new state();
+            m.compute("a", { old: int? ->
+                (int?)
+                expect_throws<illegal_state_exception>() { m.compute("b", { o: int? -> (int?) s.wrong.increment(); return 1; }); };
+                return 1;
+            });
+            expect(s.wrong.read()).should_be(0);
+        }
+
+        test "entries, keys, for_each and clear" {
+            m := new sharded_map<string, int>();
+            for(i : decimal = 0; i < 50; i++) { m.put("k" + i, i); }
+            sum : decimal = 0;
+            m.for_each({ k: string, v: int -> sum = sum + v.value; });
+            expect(sum).should_be(1225);
+            expect(m.entries().size()).should_be(50);
+            m.clear();
+            expect(m.size()).should_be(0);
+        }
+
+        test "8 coroutines add to the same 4 keys with compute: not one increment is lost" {
+            m := new sharded_map<string, int>();
+            g := new wait_group();
+            for(i : decimal = 0; i < 8; i++) {
+                bump_map(g, m, "a", 250);
+                bump_map(g, m, "b", 250);
+                bump_map(g, m, "c", 250);
+                bump_map(g, m, "d", 250);
+            }
+            expect_true(g.wait_for(60000));
+            expect(m.at("a")!!.value).should_be(2000);
+            expect(m.at("b")!!.value).should_be(2000);
+            expect(m.at("c")!!.value).should_be(2000);
+            expect(m.at("d")!!.value).should_be(2000);
+        }
+
+        test "plain threads put 400 keys each into one map and remove half of them: the final contents are exact" {
+            m := new sharded_map<int, int>();
+            threads := new thread[6];
+            for(t : decimal = 0; t < 6; t++) {
+                threads[t] = writer_thread(m, t);
+                threads[t].start();
+            }
+            for(t : decimal = 0; t < 6; t++) { threads[t].join(); }
+            expect(m.size()).should_be(1200);
+            expect_true(m.contains_key(7));
+            expect_false(m.contains_key(0));
+        }
+
+        test "plain threads: 6 threads get_or_create the same 200 keys, every key's maker ran once" {
+            m := new sharded_map<string, page>();
+            s := new state();
+            threads := new thread[6];
+            for(t : decimal = 0; t < 6; t++) {
+                threads[t] = new thread("creator", { args: object[] -> (int)
+                    for(i : decimal = 0; i < 200; i++) {
+                        m.get_or_create("key" + i, { -> (page) s.ran.increment(); return new page(1); });
+                    }
+                    return 0;
+                });
+                threads[t].start();
+            }
+            for(t : decimal = 0; t < 6; t++) { threads[t].join(); }
+            expect(s.ran.read()).should_be(200);
+            expect(m.size()).should_be(200);
+        }
+
+        test "readers and writers at once: a value is always whole" {
+            m := new sharded_map<string, page>();
+            s := new state();
+            m.put("k", new page(0));
+            g := new wait_group();
+            for(w : decimal = 0; w < 2; w++) {
+                spawn(g, { -> for(i : decimal = 0; i < 300; i++) { m.put("k", new page(i)); } });
+            }
+            for(r : decimal = 0; r < 4; r++) {
+                spawn(g, { -> for(i : decimal = 0; i < 300; i++) { x := m.at("k"); if(x == null) { s.wrong.increment(); } } });
+            }
+            expect_true(g.wait_for(60000));
+            expect(s.wrong.read()).should_be(0);
+        }
+    }
+}
+
+/** takes an object, notes its position in the order of serving, gives it back */
+def taker_in_order(g: wait_group, p: object_pool<page>, s: state, position: atomic_int) {
+    spawn(g, { ->
+        x := p.take();
+        position.write(s.count.increment());
+        p.give(x);
+    });
+}
+
+/** a thread that puts 400 keys offset, offset + 6, ... and removes every second of them */
+def writer_thread(m: sharded_map<int, int>, offset: decimal) : thread {
+    return new thread("writer", { args: object[] -> (int)
+        for(i : decimal = 0; i < 400; i++) {
+            m.put((i * 6) + offset, 1);
+        }
+        for(i : decimal = 0; i < 400; i += 2) {
+            m.remove((i * 6) + offset);
+        }
+        return 0;
+    });
+}

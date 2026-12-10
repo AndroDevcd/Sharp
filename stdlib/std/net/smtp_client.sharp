@@ -1,0 +1,513 @@
+mod std.net;
+
+import ( std.io, std.data, std.crypto )
+
+/** the server said no (or something that is not an SMTP answer): `code` is its three digit code (0: the connection ended, or the answer was no SMTP answer) */
+class smtp_exception base io_exception {
+    code : _int64;
+
+    public smtp_exception(code: _int64, message: string?) -> base(message) {
+        self->code = code;
+    }
+
+    /** 4xx: the server says try again later */
+    def is_temporary() : bool { return code >= 400 && code < 500; }
+}
+
+/** one answer of the server: its code and its lines (the text after the code, one per line of a multi-line answer) */
+class smtp_reply {
+    code : _int64;
+    lines : list<string>;
+
+    smtp_reply(code: _int64, lines: list<string>) {
+        self->code = code;
+        self->lines = lines;
+    }
+
+    def text() : string { return io_strings.join(lines, "\n"); }
+    def is_positive() : bool { return code >= 200 && code < 300; }
+    def is_intermediate() : bool { return code >= 300 && code < 400; }
+}
+
+/**
+ * AN SMTP CLIENT: sends mail through a mail server (RFC 5321), with TLS and the logins servers ask for
+ *
+ *      smtp := new smtp_client("smtp.example.com", 587);               // submission: STARTTLS (required) is the default
+ *      smtp.login("noreply@example.com", "app password");
+ *      smtp.send(message);                                              // a mail_message (mail_message.sharp)
+ *      smtp.close();
+ *
+ *      new smtp_client("smtp.example.com", 465, smtp_client.IMPLICIT_TLS)      // TLS from the first byte (the "smtps" port)
+ *      smtp.login_oauth("me@gmail.com", access_token);                  // XOAUTH2, for the providers that want a token
+ *      smtp.send_raw("from@example.com", recipients, message_bytes);   // a message you have already as bytes
+ *
+ * THE STEPS of the first send (or open()): connect, read the greeting, EHLO (HELO when the server does not know EHLO),
+ * STARTTLS and EHLO again, AUTH, then for each message MAIL FROM, RCPT TO for each recipient, DATA, the message
+ * with every line starting with "." doubled, and "." alone to end it. A connection stays open for more messages
+ * until close().
+ *
+ * SECURITY
+ *   - `security` says how the connection is protected. STARTTLS (the default) REQUIRES it: when the server does not offer
+ *     it, open() throws - the mail is never sent in the clear because an attacker removed a line from the server's
+ *     answer. NONE sends everything plain (a test server, a relay on this machine). STARTTLS_IF_OFFERED uses TLS when the server
+ *     has it and goes on in the clear when it does not: that can be stripped by anyone on the path and is for relays you
+ *     do not trust with a password anyway. IMPLICIT_TLS connects with TLS (port 465). Certificates are checked (tls.sharp).
+ *   - what the server sent before it agreed to STARTTLS is thrown away, and any bytes that arrive after its "220 go ahead" in
+ *     the same packet make the connection fail (the "STARTTLS response injection" attack: the plain-text bytes would be read as
+ *     if they came over TLS).
+ *   - a password goes out only over TLS, unless `allow_plain_auth` is set - except CRAM-MD5, which never sends it.
+ *   - AUTH PLAIN, LOGIN, CRAM-MD5 and XOAUTH2 are done; the one used is the first of the server's list in the order
+ *     XOAUTH2 (when a token was given), PLAIN, LOGIN, CRAM-MD5 that the connection allows; `auth_method` ("PLAIN" ...) forces one.
+ *   - every line of the server is at most 4096 characters, an answer at most 200 lines; a malformed answer is an smtp_exception.
+ *   - addresses are checked (mail_address.check) before they are written: no space, `<`, `>` or line break can reach a command.
+ *   - the message is made CRLF throughout before it is sent (a bare LF or CR becomes CRLF): servers that treat "\n.\n" as the end of
+ *     the data are the way mail is smuggled ("SMTP smuggling").
+ *
+ * LIMITS: when the server announces `SIZE` and the message is larger, nothing is sent (smtp_exception 552). `most_size` is your own
+ * limit. Recipients the server rejects: by default the whole send fails (RSET, smtp_exception with the code of the first rejection);
+ * with `reject_partial = false` the message goes to the others and send() returns the rejected addresses. PIPELINING (RFC 2920)
+ * is used for MAIL FROM and the RCPT TOs when the server has it (`pipelining`).
+ *
+ * NOT DONE: SMTPUTF8 (addresses and headers in UTF-8), DSN, CHUNKING/BDAT, AUTH SCRAM, NTLM, GSSAPI, a connection pool, sending over
+ * a proxy. `STARTTLS` needs a tcp_socket (or a hook: on_upgrade) to start TLS on.
+ *
+ *      Java comparison: Jakarta Mail's Transport.send / SMTPTransport. Python: smtplib.SMTP / SMTP_SSL. Go: net/smtp.
+ */
+class smtp_client {
+    static const NONE : _int64 = 0;
+    static const STARTTLS : _int64 = 1;
+    static const IMPLICIT_TLS : _int64 = 2;
+    static const STARTTLS_IF_OFFERED : _int64 = 3;
+
+    /** how the connection is protected (see above); STARTTLS without saying */
+    security : _int64 = 1;
+    /** the name this client says in EHLO: a domain, or an address in brackets ("[192.0.2.1]"); "localhost" without saying */
+    hello_name : string = "localhost";
+    /** milliseconds of silence after which a read gives up (30000) */
+    timeout_ms : _int64 = 30000;
+    /** send a password over a connection without TLS (false) */
+    allow_plain_auth : bool = false;
+    /** force "PLAIN", "LOGIN", "CRAM-MD5" or "XOAUTH2" ("" chooses) */
+    auth_method : string = "";
+    /** use PIPELINING when the server has it (true) */
+    pipelining : bool = true;
+    /** the biggest message to send, in bytes (0: no limit of ours) */
+    most_size : _int64 = 0;
+    /** fail when a recipient is rejected (true) instead of sending to the others */
+    reject_partial : bool = true;
+
+    private host : string;
+    private port : _int64;
+    private wire : connection? = null;
+    private secure : bool = false;
+    private user : string = "";
+    private secret : string = "";
+    private is_token : bool = false;
+    private extensions := new list<string>();
+    private largest : _int64 = 0;
+    private logged_in : bool = false;
+    private upgrade : (connection)(connection)? = null;
+    // what was read and not used yet
+    private chunk : _int8[] = new _int8[0];
+    private chunk_at : _int64 = 0;
+    private chunk_end : _int64 = 0;
+    private static const MOST_LINE : _int64 = 4096;
+
+    /** a client for the server at `host`, `port` (587 submission with STARTTLS, 465 with IMPLICIT_TLS, 25 between servers) */
+    smtp_client(host: string, port: _int64) {
+        self->host = host;
+        self->port = port;
+        if(port == 465) { security = 2; }
+    }
+
+    smtp_client(host: string, port: _int64, security: _int64) {
+        self->host = host;
+        self->port = port;
+        self->security = security;
+    }
+
+    /** a client on a connection that exists (a test's, or one you opened); the greeting is read by open() */
+    static def over(wire: connection, host: string) : smtp_client {
+        made := new smtp_client(host, 0, 0);
+        made.wire = wire;
+        return made;
+    }
+
+    /** the account for AUTH: a user and a password */
+    def login(user: string, password: string) : self {
+        self->user = user;
+        secret = password;
+        is_token = false;
+        return self;
+    }
+
+    /** the account for AUTH XOAUTH2: a user and an OAuth 2 access token */
+    def login_oauth(user: string, token: string) : self {
+        self->user = user;
+        secret = token;
+        is_token = true;
+        return self;
+    }
+
+    /** how TLS is started on a plain connection (STARTTLS): the default is tls_socket.over on a tcp_socket; for tests and for other transports */
+    def on_upgrade(start: (connection)(connection)) : self {
+        upgrade = start;
+        return self;
+    }
+
+    /** the extensions the server announced in its last EHLO (upper case: "STARTTLS", "AUTH PLAIN LOGIN", "SIZE 35882577", ...) */
+    def server_extensions() : list<string> { return extensions; }
+    def is_open() : bool { return wire != null; }
+    /** is the connection protected by TLS right now? */
+    def is_secure() : bool { return secure; }
+    /** was the login done? */
+    def is_logged_in() : bool { return logged_in; }
+
+    // ================================================================ the conversation
+
+    private def write_text(text: string) {
+        if(wire == null) { throw new smtp_exception(0, "the connection is closed"); }
+        bytes : _int8[] = text.data ?: new _int8[0];
+        wire!!.write(bytes, sizeof(bytes));
+    }
+
+    /** one command line: `text` and CRLF (a CR or LF in the text is refused) */
+    private def command(text: string) {
+        for(i : _int64 = 0; i < sizeof(text.data); i++) {
+            if(text.data!![i] == 13 || text.data!![i] == 10 || text.data!![i] == 0) { throw new illegal_argument_exception("an SMTP command cannot hold a line break"); }
+        }
+        write_text(text + "\r\n");
+    }
+
+    /** the next line of the server, without its line end */
+    private def read_line() : string {
+        line := new char_buffer();
+        while(true) {
+            if(chunk_at >= chunk_end) {
+                if(wire == null) { throw new smtp_exception(0, "the connection is closed"); }
+                chunk = wire!!.read(4096);
+                chunk_at = 0;
+                chunk_end = sizeof(chunk);
+                if(chunk_end == 0) { throw new smtp_exception(0, "the server closed the connection" + (line.length() > 0 ? " in the middle of a line" : "")); }
+            }
+            ch : _int64 = chunk[chunk_at] & 0xFF;
+            chunk_at++;
+            if(ch == 10) { break; }
+            if(line.length() >= MOST_LINE) { throw new smtp_exception(0, "the server sent a line of more than " + MOST_LINE + " characters"); }
+            line.append_char(ch);
+        }
+        if(line.length() > 0 && line.last() == 13) { line.drop_last(); }
+        return line.build();
+    }
+
+    /** the whole answer: lines "250-..." until one "250 ..." */
+    private def read_reply() : smtp_reply {
+        lines := new list<string>();
+        code : _int64 = 0 - 1;
+        while(true) {
+            line : string = read_line();
+            n : _int64 = sizeof(line.data);
+            if(n < 3 || line.data!![0] < '2' || line.data!![0] > '5' || line.data!![1] < '0' || line.data!![1] > '9' || line.data!![2] < '0' || line.data!![2] > '9') {
+                throw new smtp_exception(0, "the server's answer is not SMTP: `" + shown(line) + "`");
+            }
+            this_code : _int64 = (line.data!![0] - '0') * 100 + (line.data!![1] - '0') * 10 + (line.data!![2] - '0');
+            if(code >= 0 && this_code != code) { throw new smtp_exception(0, "the lines of one answer have different codes: `" + shown(line) + "`"); }
+            code = this_code;
+            if(n > 3 && line.data!![3] != ' ' && line.data!![3] != '-') { throw new smtp_exception(0, "the server's answer is not SMTP: `" + shown(line) + "`"); }
+            lines.add(n > 4 ? io_strings.slice_from(line, 4) : "");
+            if(lines.size() > 200) { throw new smtp_exception(0, "the server's answer has more than 200 lines"); }
+            if(n == 3 || line.data!![3] == ' ') { break; }
+        }
+        return new smtp_reply(code, lines);
+    }
+
+    private static def shown(text: string) : string {
+        if(sizeof(text.data) > 80) { return io_strings.slice(text, 0, 80) + "..."; }
+        return text;
+    }
+
+    /** a command and its answer, which must have a code in `first` to `last` */
+    private def ask(text: string, first: _int64, last: _int64) : smtp_reply {
+        command(text);
+        return expect_code(read_reply(), first, last, text);
+    }
+
+    private static def expect_code(answer: smtp_reply, first: _int64, last: _int64, what: string) : smtp_reply {
+        if(answer.code < first || answer.code > last) {
+            name : string = what;
+            space : _int64 = io_strings.index_of(what, ' ') as _int64;
+            if(space > 0) { name = io_strings.slice(what, 0, space); }
+            if(io_strings.starts_with(what, "AUTH")) { name = "AUTH"; }
+            throw new smtp_exception(answer.code, name + " was answered " + answer.code + " " + shown(answer.text()));
+        }
+        return answer;
+    }
+
+    // ================================================================ opening
+
+    /** connect (when not connected yet), greet, protect the connection, log in; the first send does it for you */
+    def open() {
+        if(logged_in || (wire != null && extensions.size() > 0)) { return; }
+        if(sizeof(hello_name.data) == 0 || io_strings.contains(hello_name, " ")) { throw new illegal_argument_exception("hello_name is a domain or an address in brackets"); }
+        if(wire == null) {
+            try {
+                if(security == IMPLICIT_TLS) {
+                    line : tls_socket = tls_socket.connect(host, port);
+                    line.set_timeout(timeout_ms);
+                    wire = line;
+                    secure = true;
+                } else {
+                    line : tcp_socket = tcp_socket.connect(host, port);
+                    line.set_timeout(timeout_ms);
+                    wire = line;
+                }
+            } catch(unreachable: socket_exception) {
+                throw new smtp_exception(0, host + ":" + port + ": " + unreachable.get_message());
+            }
+        }
+        chunk_at = 0;
+        chunk_end = 0;
+        greeting : smtp_reply = read_reply();
+        expect_code(greeting, 220, 220, "the greeting");
+        hello();
+        if(security == STARTTLS || security == STARTTLS_IF_OFFERED) {
+            if(!secure) {
+                if(has_extension("STARTTLS")) { start_tls(); }
+                else if(security == STARTTLS) {
+                    close_quietly();
+                    throw new smtp_exception(0, "the server does not offer STARTTLS and `security` demands it: nothing was sent");
+                }
+            }
+        }
+        if(sizeof(user.data) > 0) { authenticate(); }
+    }
+
+    private def has_extension(name: string) : bool {
+        for(i : _int64 = 0; i < extensions.size(); i++) {
+            word : string = extensions.at(i);
+            if(word == name || io_strings.starts_with(word, name + " ")) { return true; }
+        }
+        return false;
+    }
+
+    /** EHLO, and HELO when the server does not know it */
+    private def hello() {
+        extensions.clear();
+        largest = 0;
+        command("EHLO " + hello_name);
+        answer : smtp_reply = read_reply();
+        if(answer.code == 500 || answer.code == 501 || answer.code == 502 || answer.code == 504) {
+            expect_code(ask("HELO " + hello_name, 250, 250), 250, 250, "HELO");
+            extensions.add("");         // (`open` asks "was hello done": a server of HELO has no extensions, but it is open)
+            return;
+        }
+        expect_code(answer, 250, 250, "EHLO");
+        for(i : _int64 = 1; i < answer.lines.size(); i++) { extensions.add(io_strings.to_upper(io_strings.trim(answer.lines.at(i)))); }
+        if(answer.lines.size() == 1) { extensions.add(""); }
+        for(i : _int64 = 0; i < extensions.size(); i++) {
+            if(io_strings.starts_with(extensions.at(i), "SIZE ")) {
+                digits : string = io_strings.trim(io_strings.slice_from(extensions.at(i), 5));
+                if(io_strings.is_int(digits)) { largest = io_strings.parse_int(digits) as _int64; }
+            }
+        }
+    }
+
+    private def start_tls() {
+        ask("STARTTLS", 220, 220);
+        if(chunk_at < chunk_end) {
+            close_quietly();
+            throw new smtp_exception(0, "the server sent bytes after its answer to STARTTLS before TLS began: the connection is refused (response injection)");
+        }
+        try {
+            if(upgrade != null) { wire = upgrade!!(wire!!); }
+            else if(wire is tcp_socket) { wire = tls_socket.over(wire as tcp_socket, host); }
+            else { throw new smtp_exception(0, "STARTTLS needs a tcp_socket to start TLS on (or on_upgrade)"); }
+        } catch(unsafe: tls_exception) {
+            close_quietly();
+            throw new smtp_exception(0, "TLS could not be started: " + unsafe.get_message());
+        }
+        secure = true;
+        chunk_at = 0;
+        chunk_end = 0;
+        hello();            // what the server said before the TLS began means nothing now
+    }
+
+    // ================================================================ logging in
+
+    private def authenticate() {
+        if(logged_in) { return; }
+        offered : string = "";
+        for(i : _int64 = 0; i < extensions.size(); i++) {
+            if(io_strings.starts_with(extensions.at(i), "AUTH ") || io_strings.starts_with(extensions.at(i), "AUTH=")) { offered = offered + " " + io_strings.slice_from(extensions.at(i), 5) + " "; }
+        }
+        if(sizeof(offered.data) == 0) { throw new smtp_exception(0, "the server offers no AUTH, and a login was set"); }
+        chosen : string = io_strings.to_upper(auth_method);
+        if(sizeof(chosen.data) == 0) {
+            if(is_token) { chosen = "XOAUTH2"; }
+            else if((secure || allow_plain_auth) && io_strings.contains(offered, " PLAIN ")) { chosen = "PLAIN"; }
+            else if((secure || allow_plain_auth) && io_strings.contains(offered, " LOGIN ")) { chosen = "LOGIN"; }
+            else if(io_strings.contains(offered, " CRAM-MD5 ")) { chosen = "CRAM-MD5"; }
+            else {
+                close_quietly();
+                throw new smtp_exception(0, "no login method is possible: the server offers" + offered + "and a password is not sent over a connection without TLS (allow_plain_auth)");
+            }
+        }
+        if(!io_strings.contains(offered, " " + chosen + " ")) { close_quietly(); throw new smtp_exception(0, "the server does not offer AUTH " + chosen + " (it offers" + offered + ")"); }
+        if((chosen == "PLAIN" || chosen == "LOGIN" || chosen == "XOAUTH2") && !secure && !allow_plain_auth) {
+            close_quietly();
+            throw new smtp_exception(0, "AUTH " + chosen + " would send the secret over a connection without TLS: refused (allow_plain_auth)");
+        }
+        nul : string = io_strings.from_char(0);
+        if(chosen == "PLAIN") {
+            ask("AUTH PLAIN " + base64.encode(nul + user + nul + secret), 235, 235);
+        } else if(chosen == "LOGIN") {
+            expect_code(ask("AUTH LOGIN", 334, 334), 334, 334, "AUTH");
+            expect_code(ask(base64.encode(user), 334, 334), 334, 334, "AUTH");
+            ask(base64.encode(secret), 235, 235);
+        } else if(chosen == "CRAM-MD5") {
+            challenge : smtp_reply = ask("AUTH CRAM-MD5", 334, 334);
+            decoded : _int8[]? = null;
+            try { decoded = base64.decode_bytes(challenge.text()); } catch(bad: parse_exception) { decoded = null; }
+            if(decoded == null) { throw new smtp_exception(0, "the CRAM-MD5 challenge is not base64"); }
+            digest : string = hex.encode_bytes(hmac.md5(secret.data, decoded));
+            ask(base64.encode(user + " " + digest), 235, 235);
+        } else if(chosen == "XOAUTH2") {
+            one : string = io_strings.from_char(1);
+            command("AUTH XOAUTH2 " + base64.encode("user=" + user + one + "auth=Bearer " + secret + one + one));
+            answer : smtp_reply = read_reply();
+            if(answer.code == 334) {
+                // an error in JSON: an empty line answers it, and the server then says why with 535
+                command("");
+                answer = read_reply();
+            }
+            expect_code(answer, 235, 235, "AUTH");
+        } else {
+            throw new illegal_argument_exception("auth_method `" + auth_method + "` is not PLAIN, LOGIN, CRAM-MD5 or XOAUTH2");
+        }
+        logged_in = true;
+    }
+
+    // ================================================================ sending
+
+    /**
+     * Send `message` (mail_message.sharp): the sender and every recipient (To, Cc, Bcc) of its envelope. Returns the addresses
+     * the server rejected - always empty unless `reject_partial` is false.
+     */
+    def send(message: mail_message) : list<string> {
+        return send_raw(message.envelope_from(), message.envelope_recipients(), message.build());
+    }
+
+    /**
+     * Send `data` - a complete message with its headers - from `from` ("" is the empty return path of a bounce) to the
+     * `recipients`. The bytes are made CRLF throughout and dot-stuffed here.
+     */
+    def send_raw(from: string, recipients: list<string>, data: _int8[]) : list<string> {
+        if(recipients.size() == 0) { throw new illegal_argument_exception("a message needs at least one recipient"); }
+        if(sizeof(from.data) > 0) { mail_address.check(from); }
+        for(i : _int64 = 0; i < recipients.size(); i++) { mail_address.check(recipients.at(i)); }
+        open();
+        body : _int8[] = normalised(data);
+        if(most_size > 0 && sizeof(body) > most_size) { throw new smtp_exception(0, "the message is " + sizeof(body) + " bytes, more than most_size (" + most_size + "): nothing was sent"); }
+        if(largest > 0 && sizeof(body) > largest) { throw new smtp_exception(552, "the message is " + sizeof(body) + " bytes and the server takes " + largest + " at most: nothing was sent"); }
+
+        mail_from : string = "MAIL FROM:<" + from + ">";
+        if(largest > 0 || has_extension("SIZE")) { mail_from = mail_from + " SIZE=" + sizeof(body); }
+        rejected := new list<string>();
+        first_problem : smtp_reply? = null;
+        accepted : _int64 = 0;
+        if(pipelining && has_extension("PIPELINING")) {
+            batch := new char_buffer();
+            batch.append(mail_from).append("\r\n");
+            for(i : _int64 = 0; i < recipients.size(); i++) { batch.append("RCPT TO:<").append(recipients.at(i)).append(">\r\n"); }
+            write_text(batch.build());
+            mail_answer : smtp_reply = read_reply();
+            replies := new list<smtp_reply>();
+            for(i : _int64 = 0; i < recipients.size(); i++) { replies.add(read_reply()); }
+            if(mail_answer.code < 200 || mail_answer.code > 299) { reset_quietly(); throw new smtp_exception(mail_answer.code, "MAIL FROM was answered " + mail_answer.code + " " + shown(mail_answer.text())); }
+            for(i : _int64 = 0; i < recipients.size(); i++) {
+                if(replies.at(i).code >= 200 && replies.at(i).code <= 299) { accepted++; }
+                else { rejected.add(recipients.at(i)); if(first_problem == null) { first_problem = replies.at(i); } }
+            }
+        } else {
+            try {
+                ask(mail_from, 250, 250);
+            } catch(refused: smtp_exception) {
+                if(refused.code > 0) { reset_quietly(); }
+                throw refused;
+            }
+            for(i : _int64 = 0; i < recipients.size(); i++) {
+                command("RCPT TO:<" + recipients.at(i) + ">");
+                answer : smtp_reply = read_reply();
+                if(answer.code >= 200 && answer.code <= 299) { accepted++; }
+                else { rejected.add(recipients.at(i)); if(first_problem == null) { first_problem = answer; } }
+            }
+        }
+        if(accepted == 0 || (rejected.size() > 0 && reject_partial)) {
+            reset_quietly();
+            throw new smtp_exception(first_problem!!.code, "RCPT TO " + rejected.at(0) + " was answered " + first_problem!!.code + " " + shown(first_problem!!.text())
+                + (rejected.size() > 1 ? " (and " + (rejected.size() - 1) + " more were rejected)" : ""));
+        }
+        try {
+            ask("DATA", 354, 354);
+        } catch(refused: smtp_exception) {
+            if(refused.code > 0) { reset_quietly(); }
+            throw refused;
+        }
+        wire!!.write(body, sizeof(body));
+        expect_code(read_reply(), 250, 250, "the message");
+        return rejected;
+    }
+
+    /** `data` with CRLF for every line end, the lines that begin with "." doubled, ending with CRLF "." CRLF */
+    static def stuffed(data: _int8[]) : _int8[] {
+        return normalised(data);
+    }
+
+    private static def normalised(data: _int8[]) : _int8[] {
+        out := new byte_buffer(sizeof(data) + sizeof(data) / 40 + 16);
+        at_line_start : bool = true;
+        n : _int64 = sizeof(data);
+        i : _int64 = 0;
+        while(i < n) {
+            ch : _int64 = data[i] & 0xFF;
+            if(ch == 13 || ch == 10) {
+                if(ch == 13 && i + 1 < n && (data[i + 1] & 0xFF) == 10) { i++; }
+                out.put_int8(13).put_int8(10);
+                at_line_start = true;
+                i++;
+                continue;
+            }
+            if(at_line_start && ch == '.') { out.put_int8('.'); }
+            out.put_int8(ch);
+            at_line_start = false;
+            i++;
+        }
+        if(!at_line_start) { out.put_int8(13).put_int8(10); }
+        out.put_int8('.').put_int8(13).put_int8(10);
+        return out.to_array() ?: new _int8[0];
+    }
+
+    private def reset_quietly() {
+        try { ask("RSET", 250, 250); } catch(ignored: io_exception) { }
+    }
+
+    private def close_quietly() {
+        if(wire != null) {
+            try { wire!!.close(); } catch(ignored: io_exception) { }
+        }
+        wire = null;
+        extensions.clear();
+        logged_in = false;
+    }
+
+    /** QUIT and close the connection (twice does nothing) */
+    def close() {
+        if(wire == null) { return; }
+        try {
+            command("QUIT");
+            read_reply();
+        } catch(ignored: io_exception) {
+        }
+        close_quietly();
+    }
+}

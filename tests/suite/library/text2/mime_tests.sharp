@@ -1,0 +1,267 @@
+mod suite.library.text2.mime_tests;
+
+import ( std.testing, std.text, std.io )
+
+/** bytes from hex, "89 50 4E 47" */
+def hex_bytes(text: string) : _int8[] {
+    parts := io_strings.split(text, 32);
+    out := new _int8[parts.size()];
+    count : _int64 = 0;
+    for(i : _int64 = 0; i < parts.size(); i++) {
+        p := parts.at(i);
+        if(p != "") {
+            v : _int64 = 0;
+            for(k : _int64 = 0; k < sizeof(p.data); k++) {
+                c : _int64 = p.data!![k];
+                if(c >= 65) { c = c - 55; } else { c = c - 48; }
+                v = v * 16 + c;
+            }
+            if(v > 127) { v = v - 256; }
+            out[count] = v;
+            count++;
+        }
+    }
+    shortened := new _int8[count];
+    for(i : _int64 = 0; i < count; i++) { shortened[i] = out[i]; }
+    return shortened;
+}
+
+/** the bytes of an ASCII text followed by the bytes in hex */
+def mixed(text: string, hex: string) : _int8[] {
+    a := utf8.bytes_of(text);
+    b := hex_bytes(hex);
+    out := new _int8[sizeof(a) + sizeof(b)];
+    for(i : _int64 = 0; i < sizeof(a); i++) { out[i] = a[i]; }
+    for(i : _int64 = 0; i < sizeof(b); i++) { out[sizeof(a) + i] = b[i]; }
+    return out;
+}
+
+/** the bytes of an ASCII text */
+def ascii_bytes(text: string) : _int8[] {
+    return utf8.bytes_of(text);
+}
+
+/** bytes of `prefix` (hex) followed by `count` zero bytes: a file that begins like that */
+def padded(prefix: string, count: _int64) : _int8[] {
+    head := hex_bytes(prefix);
+    out := new _int8[sizeof(head) + count];
+    for(i : _int64 = 0; i < sizeof(head); i++) { out[i] = head[i]; }
+    return out;
+}
+
+def sniffed(data: _int8[]) : string {
+    found := mime.sniff(data);
+    if(found == null) { return "(none)"; }
+    return found!!;
+}
+
+tests "suite.library.text2.mime_tests" {
+    tests "extensions" {
+        test "common extensions" {
+            expect(mime.type_for_extension("png")).should_be("image/png");
+            expect(mime.type_for_extension(".PNG")).should_be("image/png");
+            expect(mime.type_for_extension("photo.png")).should_be("image/png");
+            expect(mime.type_for_extension("dir/photo.JPG")).should_be("image/jpeg");
+            expect(mime.type_for_extension("html")).should_be("text/html");
+            expect(mime.type_for_extension("css")).should_be("text/css");
+            expect(mime.type_for_extension("js")).should_be("text/javascript");
+            expect(mime.type_for_extension("json")).should_be("application/json");
+            expect(mime.type_for_extension("svg")).should_be("image/svg+xml");
+            expect(mime.type_for_extension("woff2")).should_be("font/woff2");
+            expect(mime.type_for_extension("wasm")).should_be("application/wasm");
+            expect(mime.type_for_extension("sharp")).should_be("text/x-sharp");
+            expect(mime.type_for_extension("docx")).should_be("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+            expect(mime.type_for_extension("pdf")).should_be("application/pdf");
+            expect(mime.type_for_extension("mp4")).should_be("video/mp4");
+            expect(mime.type_for_extension("webp")).should_be("image/webp");
+            expect(mime.type_for_extension("zip")).should_be("application/zip");
+        }
+        test "unknown extensions are null" {
+            expect_true(mime.type_for_extension("nosuchext") == null);
+            expect_true(mime.type_for_extension("") == null);
+            expect_true(mime.type_for_path("README") == null);
+            expect_true(mime.type_for_path(".bashrc") == null);
+            expect_true(mime.type_for_path("dir.d/file") == null);
+            expect_true(mime.type_for_path("x.") == null);
+        }
+        test "paths" {
+            expect(mime.type_for_path("report.PDF")).should_be("application/pdf");
+            expect(mime.type_for_path("/a/b/c.tar.gz")).should_be("application/gzip");
+            expect(mime.type_for_path("C:\\dir\\pic.gif")).should_be("image/gif");
+            expect(mime.type_for_path("a.b.c.css")).should_be("text/css");
+            expect(mime.type_for_path_or("x.unknown", "application/octet-stream")).should_be("application/octet-stream");
+            expect(mime.type_for_path_or("x.txt", "other")).should_be("text/plain");
+            expect(mime.extension_of("a/b.tar.GZ")).should_be("gz");
+            expect(mime.extension_of(".bashrc")).should_be("");
+            expect(mime.extension_of("noext")).should_be("");
+            expect(mime.extension_of("dir.x/file")).should_be("");
+        }
+        test "the other direction" {
+            expect(mime.extension_for_type("image/jpeg")).should_be("jpg");
+            expect(mime.extension_for_type("IMAGE/PNG")).should_be("png");
+            expect(mime.extension_for_type("text/html; charset=utf-8")).should_be("html");
+            expect(mime.extension_for_type("application/pdf")).should_be("pdf");
+            expect_true(mime.extension_for_type("x/unknown") == null);
+            exts := mime.extensions_for_type("image/jpeg");
+            expect(exts.size()).should_be(3);
+            expect(exts.at(0)).should_be("jpg");
+            expect(exts.at(1)).should_be("jpeg");
+            expect(mime.extensions_for_type("nothing/here").size()).should_be(0);
+        }
+        test "every extension in the table maps to a type that maps back to an extension of that type" {
+            exts := new string[] { "html", "htm", "css", "js", "json", "xml", "txt", "md", "csv", "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "tiff", "svg", "mp3", "wav", "ogg", "flac",
+                "mp4", "webm", "mov", "avi", "mkv", "woff", "woff2", "ttf", "otf", "zip", "gz", "bz2", "xz", "zst", "7z", "rar", "tar", "jar", "pdf", "rtf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+                "odt", "epub", "wasm", "exe", "sqlite", "yaml", "toml", "sql", "py", "java", "kt", "c", "cpp", "go", "rs", "ts", "sharp" };
+            for(i : _int64 = 0; i < sizeof(exts); i++) {
+                kind := mime.type_for_extension(exts[i]);
+                expect_true(kind != null);
+                back := mime.extension_for_type(kind!!);
+                expect_true(back != null);
+                expect(mime.type_for_extension(back!!)).should_be(kind!!);
+            }
+        }
+        test "essence, charset and categories" {
+            expect(mime.essence("Text/HTML; charset=UTF-8")).should_be("text/html");
+            expect(mime.essence("  image/png ")).should_be("image/png");
+            expect(mime.charset_of("text/html; charset=UTF-8")).should_be("utf-8");
+            expect(mime.charset_of("text/html; charset=\"ISO-8859-1\"; x=y")).should_be("iso-8859-1");
+            expect(mime.charset_of("text/html; charset=utf-8; boundary=x")).should_be("utf-8");
+            expect_true(mime.charset_of("text/html") == null);
+            expect(mime.with_charset("text/html")).should_be("text/html; charset=utf-8");
+            expect(mime.with_charset("text/html; charset=latin1")).should_be("text/html; charset=latin1");
+            expect(mime.with_charset("image/png")).should_be("image/png");
+            expect(mime.with_charset("application/json")).should_be("application/json; charset=utf-8");
+            expect(mime.category("image/png")).should_be("image");
+            expect_true(mime.is_image("image/webp"));
+            expect_true(mime.is_audio("audio/mpeg"));
+            expect_true(mime.is_video("video/mp4"));
+            expect_true(mime.is_text("text/x-sharp"));
+            expect_true(mime.is_text("application/json"));
+            expect_true(mime.is_text("application/ld+json"));
+            expect_false(mime.is_text("image/png"));
+        }
+    }
+
+    tests "sniffing" {
+        test "images" {
+            expect(sniffed(padded("89 50 4E 47 0D 0A 1A 0A", 8))).should_be("image/png");
+            expect(sniffed(padded("FF D8 FF E0", 8))).should_be("image/jpeg");
+            expect(sniffed(ascii_bytes("GIF89a......"))).should_be("image/gif");
+            expect(sniffed(ascii_bytes("GIF87a......"))).should_be("image/gif");
+            expect(sniffed(ascii_bytes("RIFF....WEBPVP8 "))).should_be("image/webp");
+            expect(sniffed(padded("42 4D 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 4))).should_be("image/bmp");
+            expect(sniffed(padded("00 00 01 00 01 00", 8))).should_be("image/vnd.microsoft.icon");
+            expect(sniffed(padded("49 49 2A 00", 8))).should_be("image/tiff");
+            expect(sniffed(padded("4D 4D 00 2A", 8))).should_be("image/tiff");
+            expect(sniffed(mixed("8BPS", "00"))).should_be("image/vnd.adobe.photoshop");
+            expect(sniffed(hex_bytes("00 00 00 1C 66 74 79 70 61 76 69 66 00 00 00 00"))).should_be("image/avif");
+            expect(sniffed(hex_bytes("00 00 00 18 66 74 79 70 68 65 69 63 00 00 00 00"))).should_be("image/heic");
+        }
+        test "documents and archives" {
+            expect(sniffed(ascii_bytes("%PDF-1.7\n"))).should_be("application/pdf");
+            expect(sniffed(ascii_bytes("%!PS-Adobe-3.0"))).should_be("application/postscript");
+            expect(sniffed(ascii_bytes("{\\rtf1\\ansi"))).should_be("application/rtf");
+            expect(sniffed(padded("50 4B 03 04", 8))).should_be("application/zip");
+            expect(sniffed(padded("50 4B 05 06", 18))).should_be("application/zip");
+            expect(sniffed(padded("1F 8B 08", 8))).should_be("application/gzip");
+            expect(sniffed(ascii_bytes("BZh91AY"))).should_be("application/x-bzip2");
+            expect(sniffed(padded("FD 37 7A 58 5A 00", 8))).should_be("application/x-xz");
+            expect(sniffed(padded("28 B5 2F FD", 8))).should_be("application/zstd");
+            expect(sniffed(padded("37 7A BC AF 27 1C", 8))).should_be("application/x-7z-compressed");
+            expect(sniffed(mixed("Rar!", "1A 07"))).should_be("application/vnd.rar");
+            tar := new _int8[512];
+            ustar := ascii_bytes("ustar");
+            for(i : _int64 = 0; i < 5; i++) { tar[257 + i] = ustar[i]; }
+            expect(sniffed(tar)).should_be("application/x-tar");
+        }
+        test "audio, video and fonts" {
+            expect(sniffed(mixed("ID3", "04 00"))).should_be("audio/mpeg");
+            expect(sniffed(padded("FF FB 90 00", 8))).should_be("audio/mpeg");
+            expect(sniffed(ascii_bytes("RIFF....WAVEfmt "))).should_be("audio/wav");
+            expect(sniffed(ascii_bytes("RIFF....AVI LIST"))).should_be("video/x-msvideo");
+            expect(sniffed(mixed("OggS", "00 02"))).should_be("audio/ogg");
+            expect(sniffed(mixed("fLaC", "00 00"))).should_be("audio/flac");
+            expect(sniffed(mixed("MThd", "00 00"))).should_be("audio/midi");
+            expect(sniffed(ascii_bytes("FORM....AIFFCOMM"))).should_be("audio/aiff");
+            expect(sniffed(hex_bytes("00 00 00 20 66 74 79 70 69 73 6F 6D 00 00 02 00"))).should_be("video/mp4");
+            expect(sniffed(hex_bytes("00 00 00 14 66 74 79 70 71 74 20 20 00 00 00 00"))).should_be("video/quicktime");
+            expect(sniffed(hex_bytes("00 00 00 20 66 74 79 70 4D 34 41 20 00 00 00 00"))).should_be("audio/mp4");
+            expect(sniffed(padded("1A 45 DF A3", 8))).should_be("video/webm");
+            expect(sniffed(mixed("wOFF", "00 01"))).should_be("font/woff");
+            expect(sniffed(mixed("wOF2", "00 01"))).should_be("font/woff2");
+            expect(sniffed(padded("00 01 00 00 00 10", 8))).should_be("font/ttf");
+            expect(sniffed(mixed("OTTO", "00 0B"))).should_be("font/otf");
+        }
+        test "programs and databases" {
+            expect(sniffed(padded("7F 45 4C 46 02 01", 8))).should_be("application/x-elf");
+            expect(sniffed(padded("4D 5A 90 00", 8))).should_be("application/vnd.microsoft.portable-executable");
+            expect(sniffed(padded("CF FA ED FE", 8))).should_be("application/x-mach-binary");
+            expect(sniffed(padded("00 61 73 6D 01 00 00 00", 4))).should_be("application/wasm");
+            expect(sniffed(padded("CA FE BA BE 00 00 00 34", 4))).should_be("application/java-vm");
+            expect(sniffed(mixed("SQLite format 3", "00"))).should_be("application/vnd.sqlite3");
+        }
+        test "markup, after white space and a byte order mark" {
+            expect(sniffed(ascii_bytes("<!DOCTYPE html><html>"))).should_be("text/html");
+            expect(sniffed(ascii_bytes("  \n\t<!doctype HTML>"))).should_be("text/html");
+            expect(sniffed(ascii_bytes("<HTML><BODY>"))).should_be("text/html");
+            expect(sniffed(ascii_bytes("<script>alert(1)</script>"))).should_be("text/html");
+            expect(sniffed(ascii_bytes("<?xml version=\"1.0\"?><root/>"))).should_be("text/xml");
+            expect(sniffed(ascii_bytes("<?xml version=\"1.0\"?><svg xmlns=\"x\"/>"))).should_be("image/svg+xml");
+            expect(sniffed(ascii_bytes("<svg width=\"1\"></svg>"))).should_be("image/svg+xml");
+            expect(sniffed(hex_bytes("EF BB BF 3C 68 74 6D 6C 3E"))).should_be("text/html");
+        }
+        test "no definite answer" {
+            expect(sniffed(new _int8[0])).should_be("(none)");
+            expect(sniffed(ascii_bytes("just some words"))).should_be("(none)");
+            expect(sniffed(ascii_bytes("{\"a\":1}"))).should_be("(none)");
+            expect(sniffed(hex_bytes("01 02 03 04 05"))).should_be("(none)");
+            expect(sniffed(ascii_bytes("GIF"))).should_be("(none)");
+            expect(sniffed(hex_bytes("89 50 4E 47"))).should_be("(none)");
+            expect(sniffed(hex_bytes("FF D8"))).should_be("(none)");
+        }
+        test "sniff_or_text always answers" {
+            expect(mime.sniff_or_text(ascii_bytes("hello, world\n"))).should_be("text/plain");
+            expect(mime.sniff_or_text(hex_bytes("01 02 03"))).should_be("application/octet-stream");
+            expect(mime.sniff_or_text(padded("89 50 4E 47 0D 0A 1A 0A", 4))).should_be("image/png");
+            expect(mime.sniff_or_text(new _int8[0])).should_be("text/plain");
+            expect(mime.sniff_or_text(hex_bytes("68 69 00 6F"))).should_be("application/octet-stream");
+            expect_true(mime.is_text_content(ascii_bytes("tab\tand\nlines\r\n")));
+            expect_false(mime.is_text_content(hex_bytes("00 01 02")));
+        }
+        test "truncated and random content never throws" {
+            seed : _int64 = 5;
+            for(round : _int64 = 0; round < 200; round++) {
+                n : _int64 = round % 30;
+                data := new _int8[n];
+                for(i : _int64 = 0; i < n; i++) {
+                    seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+                    v : _int64 = (seed >> 8) & 255;
+                    if(v > 127) { v = v - 256; }
+                    data[i] = v;
+                }
+                found := mime.sniff_or_text(data);
+                expect_true(sizeof(found.data) > 3);
+            }
+        }
+    }
+
+    tests "detect" {
+        test "content wins over a wrong name, a precise name wins over a container" {
+            expect(mime.detect("photo.txt", padded("89 50 4E 47 0D 0A 1A 0A", 4))).should_be("image/png");
+            expect(mime.detect("doc.docx", padded("50 4B 03 04", 8))).should_be("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+            expect(mime.detect("lib.jar", padded("50 4B 03 04", 8))).should_be("application/java-archive");
+            expect(mime.detect("archive.zip", padded("50 4B 03 04", 8))).should_be("application/zip");
+            expect(mime.detect("page.txt", ascii_bytes("<html><body>x"))).should_be("text/plain");
+            expect(mime.detect("pic.svg", ascii_bytes("<?xml version=\"1.0\"?><svg/>"))).should_be("image/svg+xml");
+            expect(mime.detect("song.ogg", mixed("OggS", "00 02"))).should_be("audio/ogg");
+            expect(mime.detect("clip.ogv", mixed("OggS", "00 02"))).should_be("video/ogg");
+        }
+        test "without a usable name the content decides, then the look of the bytes" {
+            expect(mime.detect("noext", padded("89 50 4E 47 0D 0A 1A 0A", 4))).should_be("image/png");
+            expect(mime.detect("noext", ascii_bytes("plain words"))).should_be("text/plain");
+            expect(mime.detect("noext", hex_bytes("00 01 02"))).should_be("application/octet-stream");
+            expect(mime.detect("notes.md", ascii_bytes("# title"))).should_be("text/markdown");
+            expect(mime.detect("x.unknownext", hex_bytes("00 01 02"))).should_be("application/octet-stream");
+        }
+    }
+}

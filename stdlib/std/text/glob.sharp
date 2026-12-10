@@ -1,0 +1,432 @@
+mod std.text;
+
+import ( std.io )
+
+/**
+ * glob
+ *
+ * Shell-style patterns for file names and paths: "*.sharp", "src/ ** /test_*.sharp", "photo_{2019,2020}_??.[jp][pn]g". A pattern is
+ * read once into a glob_pattern and then matched against any number of texts; the static helpers do both at once. Go's path.Match
+ * and filepath.Glob, Python's fnmatch and pathlib.match, gitignore and the shells have the same idea; this follows the "globstar"
+ * rules of Bash and gitignore. Matching is on the TEXT of a path; nothing here touches the disk.
+ *
+ *     glob.matches("*.sharp", "main.sharp")             true
+ *     glob.matches("*.sharp", "src/main.sharp")         false       (a "*" never crosses a "/")
+ *     glob.matches("** /x.sharp", "src/a/x.sharp")       true        ("**" does)
+ *     glob.matches("data_{a,b}.[0-9]", "data_b.7")      true
+ *     glob.matches("file\\*", "file*")                   true        (a backslash makes the next character plain)
+ *     glob.filter("*.png", names)                       the names that match
+ *     p := new glob_pattern("src/ ** /a.{c,h}");  p.matches(path)       when the same pattern is used many times
+ *
+ * THE LANGUAGE
+ *   ?          one character (not "/")
+ *   *          any number of characters, none included, but not "/"
+ *   **         as a whole path segment (between slashes, or at an end): any number of characters INCLUDING "/": "a/ ** /b" matches
+ *              "a/b", "a/x/b", "a/x/y/b"; "** /x" matches "x" and "d/x"; "a/ **" matches "a/" and everything below it; "**" matches everything.
+ *              Anywhere else "**" is like "*"
+ *   [abc]      one of these characters;   [a-z] a range (by code point);   [!abc] or [^abc] any character that is not (and not "/")
+ *              "]" first in the brackets is itself: []a] ; "-" first or last is itself
+ *   {a,b,c}    one of the alternatives, each a pattern of its own and may hold wildcards and further braces: "{*.c,*.h}", "x{a,{b,c}}"
+ *   \x         the character x as it is (\* \? \[ \{ \\ ...)
+ *   anything else matches itself, by code point: "é" is one character, a "?" matches all of it
+ *
+ * (In the examples of this comment a space is put between "**" and a neighbouring slash: the real pattern has none, but a comment cannot hold the two together.)
+ * Case matters (matches_ignore_case folds the simple case). A leading dot is not special (unlike a shell, "*" matches ".hidden").
+ * The separator is "/": convert Windows paths first (path.normalize in std.io, or replace "\" by "/").
+ *
+ * LIMITS. A malformed pattern ("[abc" with no closing bracket, "{a,b" with no closing brace, a lone trailing backslash) throws illegal_argument_exception when
+ * the pattern is made. Braces expand to at most 4096 alternatives. Not in this language: POSIX classes ([[:alpha:]]), extglobs (@(a|b), !(x)), a "!" in front of a whole pattern,
+ * and character classes that match "/" (a class never matches the separator). Matching is O(length of text * length of pattern) however many stars there are:
+ * there is no pattern that takes exponential time.
+ */
+class glob_pattern {
+    // the token kinds
+    private static const LITERAL : _int64 = 0;
+    private static const ANY_ONE : _int64 = 1;
+    private static const STAR : _int64 = 2;
+    private static const GLOBSTAR : _int64 = 3;
+    private static const DEEP : _int64 = 4;
+    private static const SET : _int64 = 5;
+
+    private source_text : string;
+    // one list of tokens for each alternative the braces expanded to: kinds[i][k] and values[i][k]
+    private kinds : list<glob_row> = new list<glob_row>();
+    private values : list<glob_row> = new list<glob_row>();
+    // the sets: sets[v] = [negated (0 or 1), lo, hi, lo, hi ...]
+    private sets : list<glob_row> = new list<glob_row>();
+
+    /** the pattern `pattern`, read. Throws illegal_argument_exception for a malformed one (see glob) */
+    glob_pattern(pattern: string) {
+        source_text = pattern;
+        points := utf8.code_points(utf8.scrub(pattern));
+        alternatives := expand(points, 0, sizeof(points), 0);
+        for(i : _int64 = 0; i < alternatives.size(); i++) {
+            read_tokens(alternatives.at(i).items);
+        }
+    }
+
+    /** the pattern as it was written */
+    def source() : string {
+        return source_text;
+    }
+
+    // ---------------------------------------------------------------------------------------- braces
+
+    /** the index of the "}" that closes the "{" at `open`, or -1; escapes and brackets are skipped */
+    private static def closing_brace(points: _int64[], open: _int64, end: _int64) : _int64 {
+        depth : _int64 = 0;
+        i : _int64 = open;
+        while(i < end) {
+            c : _int64 = points[i];
+            if(c == 92) {
+                i++;
+            } else if(c == 91) {
+                j : _int64 = set_end(points, i, end);
+                if(j > 0) { i = j; }
+            } else if(c == 123) {
+                depth++;
+            } else if(c == 125) {
+                depth--;
+                if(depth == 0) { return i; }
+            }
+            i++;
+        }
+        return 0 - 1;
+    }
+
+    /** the index of the "]" that closes the "[" at `open`, or -1 when there is none */
+    private static def set_end(points: _int64[], open: _int64, end: _int64) : _int64 {
+        i : _int64 = open + 1;
+        if(i < end && (points[i] == 33 || points[i] == 94)) { i++; }
+        if(i < end && points[i] == 93) { i++; }
+        while(i < end) {
+            if(points[i] == 92) { i++; }
+            else if(points[i] == 93) { return i; }
+            i++;
+        }
+        return 0 - 1;
+    }
+
+    /** every pattern the braces in points[from, end) stand for, each as code points */
+    private static def expand(points: _int64[], from: _int64, end: _int64, depth: _int64) : list<glob_row> {
+        if(depth > 32) { throw new illegal_argument_exception("glob: braces nested more than 32 deep"); }
+        result := new list<glob_row>();
+        i : _int64 = from;
+        while(i < end) {
+            c : _int64 = points[i];
+            if(c == 92) {
+                if(i + 1 >= end) { throw new illegal_argument_exception("glob: a pattern cannot end in a single backslash"); }
+                i += 2;
+            } else if(c == 91) {
+                j : _int64 = set_end(points, i, end);
+                if(j < 0) { throw new illegal_argument_exception("glob: a [ is never closed"); }
+                i = j + 1;
+            } else if(c == 123) {
+                close : _int64 = closing_brace(points, i, end);
+                if(close < 0) { throw new illegal_argument_exception("glob: a { is never closed"); }
+                // the alternatives between the braces: split at the commas of this level
+                parts := new list<glob_row>();
+                start : _int64 = i + 1;
+                level : _int64 = 0;
+                k : _int64 = i + 1;
+                while(k <= close) {
+                    d : _int64 = points[k];
+                    if(k == close || (d == 44 && level == 0)) {
+                        piece := new _int64[k - start];
+                        for(m : _int64 = start; m < k; m++) { piece[m - start] = points[m]; }
+                        parts.add(new glob_row(piece));
+                        start = k + 1;
+                    } else if(d == 92) {
+                        k++;
+                    } else if(d == 91) {
+                        j : _int64 = set_end(points, k, close);
+                        if(j > 0) { k = j; }
+                    } else if(d == 123) {
+                        level++;
+                    } else if(d == 125) {
+                        level--;
+                    }
+                    k++;
+                }
+                prefix := new _int64[i - from];
+                for(m : _int64 = from; m < i; m++) { prefix[m - from] = points[m]; }
+                tails := expand(points, close + 1, end, depth + 1);
+                for(p : _int64 = 0; p < parts.size(); p++) {
+                    part := parts.at(p).items;
+                    heads := expand(part, 0, sizeof(part), depth + 1);
+                    for(h : _int64 = 0; h < heads.size(); h++) {
+                        head := heads.at(h).items;
+                        for(t : _int64 = 0; t < tails.size(); t++) {
+                            tail := tails.at(t).items;
+                            joined := new _int64[sizeof(prefix) + sizeof(head) + sizeof(tail)];
+                            at : _int64 = 0;
+                            for(m : _int64 = 0; m < sizeof(prefix); m++) { joined[at] = prefix[m]; at++; }
+                            for(m : _int64 = 0; m < sizeof(head); m++) { joined[at] = head[m]; at++; }
+                            for(m : _int64 = 0; m < sizeof(tail); m++) { joined[at] = tail[m]; at++; }
+                            result.add(new glob_row(joined));
+                            if(result.size() > 4096) { throw new illegal_argument_exception("glob: the braces expand to more than 4096 patterns"); }
+                        }
+                    }
+                }
+                return result;
+            } else {
+                i++;
+            }
+        }
+        piece := new _int64[end - from];
+        for(m : _int64 = from; m < end; m++) { piece[m - from] = points[m]; }
+        result.add(new glob_row(piece));
+        return result;
+    }
+
+    // ---------------------------------------------------------------------------------------- tokens
+
+    /** one alternative (no braces left) as tokens */
+    private def read_tokens(points: _int64[]) {
+        n : _int64 = sizeof(points);
+        token_kinds := new _int64[n + 1];
+        token_values := new _int64[n + 1];
+        count : _int64 = 0;
+        i : _int64 = 0;
+        while(i < n) {
+            c : _int64 = points[i];
+            if(c == 92) {
+                token_kinds[count] = 0;
+                token_values[count] = points[i + 1];
+                count++;
+                i += 2;
+            } else if(c == 63) {
+                token_kinds[count] = 1;
+                count++;
+                i++;
+            } else if(c == 42) {
+                j : _int64 = i;
+                while(j < n && points[j] == 42) { j++; }
+                starts_segment : bool = i == 0 || points[i - 1] == 47;
+                ends_segment : bool = j == n || points[j] == 47;
+                if(j - i >= 2 && starts_segment && ends_segment) {
+                    if(j < n) {
+                        // two stars and a slash: zero or more whole directories
+                        token_kinds[count] = 4;
+                        count++;
+                        j++;
+                    } else {
+                        token_kinds[count] = 3;
+                        count++;
+                    }
+                } else {
+                    token_kinds[count] = 2;
+                    count++;
+                }
+                i = j;
+            } else if(c == 91) {
+                close : _int64 = set_end(points, i, n);
+                members := new list<_int64>();
+                negated : _int64 = 0;
+                k : _int64 = i + 1;
+                if(points[k] == 33 || points[k] == 94) { negated = 1; k++; }
+                first : bool = true;
+                while(k < close) {
+                    lo : _int64 = points[k];
+                    if(lo == 92 && k + 1 < close) { k++; lo = points[k]; }
+                    hi : _int64 = lo;
+                    if(k + 2 < close && points[k + 1] == 45) {
+                        hi = points[k + 2];
+                        if(hi == 92 && k + 3 < close) { hi = points[k + 3]; k++; }
+                        k += 2;
+                    }
+                    if(hi < lo) { throw new illegal_argument_exception("glob: the range " + utf8.from_code_point(lo) + "-" + utf8.from_code_point(hi) + " is backwards"); }
+                    members.add(lo);
+                    members.add(hi);
+                    k++;
+                }
+                member_set := new _int64[members.size() + 1];
+                member_set[0] = negated;
+                for(m : _int64 = 0; m < members.size(); m++) { member_set[m + 1] = members.at(m); }
+                token_kinds[count] = 5;
+                token_values[count] = sets.size();
+                sets.add(new glob_row(member_set));
+                count++;
+                i = close + 1;
+            } else {
+                token_kinds[count] = 0;
+                token_values[count] = c;
+                count++;
+                i++;
+            }
+        }
+        shortened_kinds := new _int64[count];
+        shortened_values := new _int64[count];
+        for(m : _int64 = 0; m < count; m++) { shortened_kinds[m] = token_kinds[m]; shortened_values[m] = token_values[m]; }
+        kinds.add(new glob_row(shortened_kinds));
+        values.add(new glob_row(shortened_values));
+    }
+
+    private def in_set(set_index: _int64, c: _int64, fold: bool) : bool {
+        member_set := sets.at(set_index).items;
+        found : bool = false;
+        k : _int64 = 1;
+        while(k + 1 < sizeof(member_set) + 0 && !found) {
+            if(c >= member_set[k] && c <= member_set[k + 1]) { found = true; }
+            if(fold && !found) {
+                lower : _int64 = unicode.to_lower(c);
+                upper : _int64 = unicode.to_upper(c);
+                if((lower >= member_set[k] && lower <= member_set[k + 1]) || (upper >= member_set[k] && upper <= member_set[k + 1])) { found = true; }
+            }
+            k += 2;
+        }
+        if(member_set[0] == 1) { return !found; }
+        return found;
+    }
+
+    // ---------------------------------------------------------------------------------------- matching
+
+    private def match_one(alternative: _int64, text: _int64[], fold: bool) : bool {
+        token_kinds := kinds.at(alternative).items;
+        token_values := values.at(alternative).items;
+        n : _int64 = sizeof(text);
+        // cur[j]: the tokens so far can match text[0, j)
+        cur := new _int8[n + 1];
+        next := new _int8[n + 1];
+        cur[0] = 1;
+        for(t : _int64 = 0; t < sizeof(token_kinds); t++) {
+            kind : _int64 = token_kinds[t];
+            for(j : _int64 = 0; j <= n; j++) { next[j] = 0; }
+            if(kind == 0 || kind == 1 || kind == 5) {
+                for(j : _int64 = 0; j < n; j++) {
+                    if(cur[j] == 1) {
+                        c : _int64 = text[j];
+                        ok : bool = false;
+                        if(kind == 0) {
+                            ok = c == token_values[t];
+                            if(!ok && fold) { ok = unicode.to_lower(c) == unicode.to_lower(token_values[t]); }
+                        } else if(kind == 1) {
+                            ok = c != 47;
+                        } else {
+                            ok = c != 47 && in_set(token_values[t], c, fold);
+                            if(set_negates(token_values[t]) && c == 47) { ok = false; }
+                        }
+                        if(ok) { next[j + 1] = 1; }
+                    }
+                }
+            } else if(kind == 2) {
+                for(j : _int64 = 0; j <= n; j++) {
+                    if(cur[j] == 1) { next[j] = 1; }
+                    if(j > 0 && next[j - 1] == 1 && text[j - 1] != 47) { next[j] = 1; }
+                }
+            } else if(kind == 3) {
+                for(j : _int64 = 0; j <= n; j++) {
+                    if(cur[j] == 1) { next[j] = 1; }
+                    if(j > 0 && next[j - 1] == 1) { next[j] = 1; }
+                }
+            } else {
+                // DEEP: nothing, or anything that ends with a "/"
+                seen : bool = false;
+                for(j : _int64 = 0; j <= n; j++) {
+                    if(cur[j] == 1) { next[j] = 1; }
+                    if(j > 0 && text[j - 1] == 47 && seen) { next[j] = 1; }
+                    if(cur[j] == 1) { seen = true; }
+                }
+            }
+            swap := cur;
+            cur = next;
+            next = swap;
+        }
+        return cur[n] == 1;
+    }
+
+    private def set_negates(set_index: _int64) : bool {
+        member_set := sets.at(set_index).items;
+        return member_set[0] == 1;
+    }
+
+    /** true when the whole of `text` matches the pattern */
+    def matches(text: string) : bool {
+        return matches_points(utf8.code_points(utf8.scrub(text)), false);
+    }
+
+    /** true when the whole of `text` matches, letters compared without regard to (simple) case */
+    def matches_ignore_case(text: string) : bool {
+        return matches_points(utf8.code_points(utf8.scrub(text)), true);
+    }
+
+    private def matches_points(points: _int64[], fold: bool) : bool {
+        for(i : _int64 = 0; i < kinds.size(); i++) {
+            if(match_one(i, points, fold)) { return true; }
+        }
+        return false;
+    }
+
+    /** the texts of `names` that match, in their order */
+    def filter(names: list<string>) : list<string> {
+        out := new list<string>();
+        for(i : _int64 = 0; i < names.size(); i++) {
+            if(matches(names.at(i))) { out.add(names.at(i)); }
+        }
+        return out;
+    }
+
+    /** how many patterns the braces made of this one (1 when there are none) */
+    def alternative_count() : _int64 {
+        return kinds.size();
+    }
+}
+
+/**
+ * glob (the static helpers of glob_pattern)
+ *
+ * The same language, for a pattern that is used once. See the description at the top of this file: the class `glob_pattern` holds the
+ * language, this class has the functions that read a pattern and use it in one call.
+ */
+class glob {
+    /** true when the whole of `text` matches `pattern` (see the language above); throws illegal_argument_exception for a malformed pattern */
+    static def matches(pattern: string, text: string) : bool {
+        return new glob_pattern(pattern).matches(text);
+    }
+
+    /** matches without regard to the case of letters */
+    static def matches_ignore_case(pattern: string, text: string) : bool {
+        return new glob_pattern(pattern).matches_ignore_case(text);
+    }
+
+    /** the names that match `pattern`, in their order */
+    static def filter(pattern: string, names: list<string>) : list<string> {
+        return new glob_pattern(pattern).filter(names);
+    }
+
+    /** true when `text` has a character that a pattern reads as more than itself: * ? [ { or a backslash */
+    static def is_pattern(text: string) : bool {
+        data := utf8.bytes_of(text);
+        for(i : _int64 = 0; i < sizeof(data); i++) {
+            c : _int64 = data[i];
+            if(c == 42 || c == 63 || c == 91 || c == 123 || c == 92) { return true; }
+        }
+        return false;
+    }
+
+    /** `text` as a pattern that matches exactly that text: every character that means something has a backslash put in front of it */
+    static def escape(text: string) : string {
+        data := utf8.bytes_of(text);
+        out := new string_builder("");
+        start : _int64 = 0;
+        for(i : _int64 = 0; i < sizeof(data); i++) {
+            c : _int64 = data[i];
+            if(c == 42 || c == 63 || c == 91 || c == 93 || c == 123 || c == 125 || c == 92 || c == 44) {
+                out.append(text.substring(start, i));
+                out.append("\\");
+                start = i;
+            }
+        }
+        out.append(text.substring(start, sizeof(data)));
+        return out.build();
+    }
+}
+
+/** a row of numbers: lists of arrays are not possible in Sharp, so the arrays of glob_pattern are kept in these */
+class glob_row {
+    items : _int64[];
+
+    glob_row(numbers: _int64[]) {
+        items = numbers;
+    }
+}

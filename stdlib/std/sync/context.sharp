@@ -1,0 +1,564 @@
+mod std.sync;
+
+import (
+    std.io,
+    std.io.fiber,
+    std.collections,
+    std.io.coroutines
+)
+
+/** What a context ends with when somebody cancelled it (context.cancel()), or its parent was cancelled. */
+class context_cancelled_exception base cancellation_exception {
+    public context_cancelled_exception(message: string?) -> base(message) {}
+}
+
+/** What a context ends with when its deadline passed. It is a context_cancelled_exception too. */
+class deadline_exceeded_exception base context_cancelled_exception {
+    public deadline_exceeded_exception(message: string?) -> base(message) {}
+}
+
+/**
+ * context - the "stop, you are not needed any more" signal that travels with a
+ * piece of work: it can be cancelled, it can have a deadline, it carries
+ * values, and cancelling a parent cancels every context made from it.
+ *
+ * USAGE
+ *     root := context.background();                     // never cancelled: the start of every chain
+ *     request := context.with_timeout(root, 5000);      // cancelled by itself after 5 s
+ *     user := context.with_value(request, "user", alice);
+ *
+ *     // in the code that does the work: look at it, or wait together with it
+ *     for(i : _int64 = 0; i < rows; i++) {
+ *         user.check();                                  // throws when the context is done
+ *         crunch(i);
+ *     }
+ *     new selector().receive(replies, { r: reply? -> use(r); }).on_done(user, { -> give_up(); }).run();
+ *
+ *     // in the code that owns the work: cancel when it is not needed (it is idempotent)
+ *     request.cancel();                                  // children are cancelled with it
+ *
+ *     // run a block so that cancelling the context interrupts it:
+ *     request.run({ -> download(url); delay(1000); });  // throws deadline_exceeded_exception when the 5 s pass
+ *
+ * WHAT A CONTEXT IS
+ *   - `background()`: a context that is never done.
+ *   - `with_cancel(parent)`: done when its cancel() is called, or when the
+ *     parent is done (it then has the parent's exception).
+ *   - `with_timeout(parent, ms)` / `with_deadline(parent, at)`: as with_cancel,
+ *     and done by itself when the time has come. A child never outlives the
+ *     deadline of its parent: its deadline is the earlier of the two.
+ *   - `with_value(parent, key, value)`: the same cancellation as `parent`
+ *     (it IS the parent as far as cancelling goes) plus one value. value(key)
+ *     looks through the chain from the inside out. Keys are texts: put the name
+ *     of your library in them ("myapp.user", not "user").
+ *   - ALWAYS cancel a context you made with with_cancel/with_timeout when the
+ *     work is over (a try / finally): it takes the context out of its parent
+ *     and stops its timer. A forgotten context is only collected when its
+ *     parent is.
+ *
+ * HOW A BLOCK LEARNS THAT IT IS DONE (cancellation is cooperative, as it is
+ * everywhere in Sharp: nothing is killed)
+ *   check()              throws context_cancelled_exception / deadline_exceeded_exception
+ *   is_done()            asks
+ *   done()               an `event` for selector.on_event / wait / wait_for
+ *   on_cancel(hook)      runs `hook` when the context ends (right away when it has);
+ *                        the hook runs on the fiber that cancels: keep it short, it must not suspend
+ *   attach(job)          cancels a coroutine's job when the context ends: its
+ *                        delay / channel / mutex waits then end with cancellation_exception
+ *   run(block)           block in-line in a scope of its own that is cancelled with the context
+ *   err()                why it is done: null, or the exception
+ *
+ * THREADS AND COROUTINES: everything works from both; the deadline timer is a
+ * coroutine of the global scope that sleeps (delay), so it costs no thread.
+ *
+ * CONTEXT FOR HTTP HANDLERS: a handler makes `context.with_timeout(context.background(), 3000)`
+ * (or one with the server's shutdown context as parent), passes it down, and
+ * cancels it in a finally; std.net.http does not do it for you (yet).
+ *
+ * Go equivalent: the context package (Background, WithCancel, WithTimeout,
+ * WithDeadline, WithValue, ctx.Done(), ctx.Err()). Kotlin: a Job plus
+ * withTimeout. Java: none (CompletableFuture.orTimeout, Thread.interrupt).
+ *
+ * LOCKING DISCIPLINE
+ *   `lk` (a lock stripe) guards state, cause, children, hooks and timer; it is
+ *   never held while another context's lock is taken, while a hook runs or
+ *   while another context is cancelled (the parent's lock is taken only
+ *   after the child's was released). Nothing suspends under it.
+ */
+class context {
+
+    private static guard : object = new _object_();
+    private static root : context?;
+
+    private lk : object = lock_stripes.next();
+    /** the context this one was made from */
+    private parent : context?;
+    /** for a value context: the context whose cancellation it shares; null for the others */
+    private core : context?;
+    /** the cancellable context this one is registered with (null for background and value contexts) */
+    private anchor : context?;
+    private key : string?;
+    private held : object?;
+
+    /** 0 not done, 1 cancelled, 2 deadline exceeded */
+    private state : _int64 = 0;
+    private cause : throwable?;
+    private signal : event = new event();
+    private children : list<context>?;
+    private hooks : list<cancel_hook>?;
+    private timer : job?;
+    /** the steady clock reading (milliseconds) of the deadline, or -1 */
+    private deadline_at : decimal = 0 - 1;
+    /** true for background() */
+    private never : bool = false;
+
+    private context() {}
+
+    // ------------------------------------------------------------------------------
+    // making contexts
+    // ------------------------------------------------------------------------------
+
+    /** The context that is never done. Every chain starts here (or at a context handed in). */
+    static def background() : context {
+        result : context? = null;
+        lock(guard) {
+            if(root == null) {
+                made := new context();
+                made.never = true;
+                root = made;
+            }
+            result = root;
+        }
+        return result!!;
+    }
+
+    /** a context that is done when `cancel()` is called or `parent` is done */
+    static def with_cancel(parent: context) : context {
+        return derive(parent, 0 - 1);
+    }
+
+    /** with_cancel() that is also done by itself after `ms` milliseconds (or earlier when the parent's deadline is) */
+    static def with_timeout(parent: context, ms: decimal) : context {
+        return derive(parent, now() + ms);
+    }
+
+    /**
+     * with_cancel() that is also done at the moment `at` of the steady clock
+     * (context.now() + ms); a moment that has passed makes the context done at once.
+     */
+    static def with_deadline(parent: context, at: decimal) : context {
+        return derive(parent, at);
+    }
+
+    /** a context with the cancellation of `parent` and one more value, see value() */
+    static def with_value(parent: context, key: string, value: object?) : context {
+        made := new context();
+        made.parent = parent;
+        made.core = parent.cancellable();
+        made.key = key;
+        made.held = value;
+        return made;
+    }
+
+    /** the steady clock the deadlines are measured on, in milliseconds (what with_deadline wants) */
+    static def now() : decimal {
+        return sync_support.now();
+    }
+
+    private static def derive(parent: context, at: decimal) : context {
+        up := parent.cancellable();
+        made := new context();
+        made.parent = parent;       // values are looked up through this one,
+        made.anchor = up;           // cancellation comes from this one
+
+        own : decimal = at;
+        inherited : decimal = up.deadline_at;
+        wants_timer : bool = at >= 0;
+        if(inherited >= 0 && (at < 0 || inherited <= at)) {
+            own = inherited;
+            wants_timer = false;       // the parent's deadline comes first and cancels this one
+        }
+        made.deadline_at = own;
+
+        // join the parent; when it is done already this one is born done
+        born_cause : throwable? = null;
+        born_state : _int64 = 0;
+        if(!up.never) {
+            lock(up.lk) {
+                if(up.state != 0) {
+                    born_cause = up.cause;
+                    born_state = up.state;
+                } else {
+                    if(up.children == null) {
+                        up.children = new list<context>();
+                    }
+                    up.children!!.add(made);
+                }
+            }
+        }
+
+        if(born_state != 0) {
+            made.end(born_state, born_cause!!);
+            return made;
+        }
+
+        if(wants_timer) {
+            remaining : decimal = at - now();
+            if(remaining <= 0) {
+                made.end(2, new deadline_exceeded_exception("the deadline has passed"));
+            } else {
+                started := global_scope.launch(new deadline_timer(made, remaining));
+                stale : _int64 = 0;
+                lock(made.lk) {
+                    if(made.state == 0) {
+                        made.timer = started;
+                    } else {
+                        stale = 1;
+                    }
+                }
+                if(stale != 0) {
+                    started.cancel();
+                }
+            }
+        }
+        return made;
+    }
+
+    /** the context that carries the cancellation: this one, or for a value context the one it forwards to */
+    private def cancellable() : context {
+        if(core != null) {
+            return core!!;
+        }
+        return self;
+    }
+
+    // ------------------------------------------------------------------------------
+    // ending
+    // ------------------------------------------------------------------------------
+
+    /** End the context: its done() event fires, children and hooks follow. Harmless when it is done already. */
+    def cancel() {
+        cancel("context cancelled");
+    }
+
+    /** cancel() with a reason that goes into the exception */
+    def cancel(reason: string) {
+        target := cancellable();
+        if(target.never) {
+            throw new illegal_state_exception("background() cannot be cancelled");
+        }
+        if(core != null) {
+            throw new illegal_state_exception("a context made with with_value cannot be cancelled: cancel the context it was made from");
+        }
+        end(1, new context_cancelled_exception(reason));
+    }
+
+    /** the deadline passed (called by the deadline timer; harmless when the context is done) */
+    def expire() {
+        end(2, new deadline_exceeded_exception("the deadline has passed"));
+    }
+
+    /** the one place a context ends: state 1 cancelled, 2 deadline exceeded */
+    private def end(new_state: _int64, why: throwable) {
+        kids : list<context>? = null;
+        todo : list<cancel_hook>? = null;
+        pending_timer : job? = null;
+        first : _int64 = 0;
+
+        lock(lk) {
+            if(state == 0) {
+                state = new_state;
+                cause = why;
+                kids = children;
+                children = null;
+                todo = hooks;
+                hooks = null;
+                pending_timer = timer;
+                timer = null;
+                first = 1;
+            }
+        }
+        if(first == 0) {
+            return;
+        }
+
+        signal.fire();
+        if(pending_timer != null) {
+            pending_timer!!.cancel();
+        }
+
+        // leave the parent's list, so a long-lived parent does not collect the dead
+        up := anchor;
+        if(up != null) {
+            up!!.forget(self);
+        }
+
+        if(kids != null) {
+            for(i : _int64 = 0; i < kids!!.size(); i++) {
+                kids!!.at(i).end(new_state, why);
+            }
+        }
+        if(todo != null) {
+            for(i : _int64 = 0; i < todo!!.size(); i++) {
+                todo!!.at(i).fire();
+            }
+        }
+    }
+
+    private def forget(child: context) {
+        lock(lk) {
+            if(children != null) {
+                for(i : _int64 = 0; i < children!!.size(); i++) {
+                    if((children!!.at(i) as object) == (child as object)) {
+                        children!!.remove_at(i);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------
+    // asking
+    // ------------------------------------------------------------------------------
+
+    /** true when the context was cancelled or its deadline passed */
+    def is_done() : bool {
+        target := cancellable();
+        seen : _int64 = 0;
+        lock(target.lk) {
+            seen = target.state;
+        }
+        return seen != 0;
+    }
+
+    /** true when the context was cancelled (not by a deadline) */
+    def is_cancelled() : bool {
+        target := cancellable();
+        seen : _int64 = 0;
+        lock(target.lk) {
+            seen = target.state;
+        }
+        return seen == 1;
+    }
+
+    /** true when the context ended because its deadline passed */
+    def is_deadline_exceeded() : bool {
+        target := cancellable();
+        seen : _int64 = 0;
+        lock(target.lk) {
+            seen = target.state;
+        }
+        return seen == 2;
+    }
+
+    /** why the context is done: context_cancelled_exception or deadline_exceeded_exception; null while it is not. Go: ctx.Err() */
+    def err() : throwable? {
+        target := cancellable();
+        seen : throwable? = null;
+        lock(target.lk) {
+            seen = target.cause;
+        }
+        return seen;
+    }
+
+    /**
+     * Throw err() when the context is done; return otherwise. The cheapest
+     * cancellation point of a long loop. Never suspends.
+     */
+    def check() {
+        why := err();
+        if(why != null) {
+            throw why!!;
+        }
+    }
+
+    /** the event that fires when the context is done (never, for background()). Go: ctx.Done() */
+    def done() : event {
+        return cancellable().signal;
+    }
+
+    /**
+     * Wait until the context is done, at most `ms` milliseconds (negative: for
+     * ever). True when it is done. SUSPENDS; a cancellation point.
+     */
+    def wait_done(ms: decimal) : bool {
+        return done().wait_for(ms);
+    }
+
+    /** the deadline as a reading of the steady clock (context.now() + ms), or -1 when there is none. Go: ctx.Deadline() */
+    def deadline() : decimal {
+        return cancellable().deadline_at;
+    }
+
+    /** milliseconds until the deadline (0 when it has passed), or -1 when there is no deadline */
+    def remaining() : decimal {
+        at : decimal = cancellable().deadline_at;
+        if(at < 0) {
+            return 0 - 1;
+        }
+        left : decimal = at - now();
+        if(left < 0) {
+            return 0;
+        }
+        return left;
+    }
+
+    /** the value of `key` in this context or the nearest one above it that has it; null when none has */
+    def value(key: string) : object? {
+        c : context? = self;
+        while(c != null) {
+            if(c!!.key != null) {
+                if(c!!.key!! == key) {
+                    return c!!.held;
+                }
+            }
+            c = c!!.parent;
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------------------
+    // reacting
+    // ------------------------------------------------------------------------------
+
+    /**
+     * Run `hook` when the context is done: at once, on this fiber, when it is
+     * done already; otherwise on the fiber that cancels it (or the deadline
+     * timer). Hooks run in the order they were registered; one that throws is
+     * ignored. Keep a hook short and non-suspending.
+     * @return the registration; remove() takes the hook back
+     */
+    def on_cancel(hook: ()()) : cancel_hook {
+        target := cancellable();
+        registration := new cancel_hook(hook, target);
+        run_now : _int64 = 0;
+        lock(target.lk) {
+            if(target.state != 0) {
+                run_now = 1;
+            } else {
+                if(target.hooks == null) {
+                    target.hooks = new list<cancel_hook>();
+                }
+                target.hooks!!.add(registration);
+            }
+        }
+        if(run_now != 0) {
+            registration.fire();
+        }
+        return registration;
+    }
+
+    /** cancel the coroutine `j` when this context is done (see job.cancel). The registration can be removed. */
+    def attach(j: job) : cancel_hook {
+        return on_cancel({ -> j.cancel("context done"); });
+    }
+
+    /** called by cancel_hook.remove() */
+    def drop(registration: cancel_hook) {
+        lock(lk) {
+            if(hooks != null) {
+                for(i : _int64 = 0; i < hooks!!.size(); i++) {
+                    if((hooks!!.at(i) as object) == (registration as object)) {
+                        hooks!!.remove_at(i);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Run `block` in-line; when the context is done before the block has
+     * finished, the block is interrupted at its next cancellation point
+     * (delay, channel and lock waits, ensure_active ...) and run() throws the
+     * context's exception. Coroutines the block launches are cancelled too, and
+     * run() returns only after they stopped.
+     *
+     * Throws at once (the block does not run) when the context is done already.
+     * SUSPENDS as long as the block does.
+     * @throws context_cancelled_exception / deadline_exceeded_exception
+     * @throws illegal_state_exception directly inside another context.run { }
+     *         of the same fiber (THE NESTING RULE, std/io/coroutines/scope/scopes.sharp)
+     */
+    def run(block: ()()) {
+        check_scope_nesting(sync_support.CONTEXT_RUN, "context.run");
+        check();
+
+        scope_job := open_scope(0);
+        registration := on_cancel({ -> scope_job.cancel("context done"); });
+
+        outer := current_job();
+        failure : throwable? = null;
+        cancellation : _int64 = 0;
+
+        mark_scope(sync_support.CONTEXT_RUN);
+        set_current_job(scope_job);
+        try {
+            block();
+        } catch(c: cancellation_exception) {
+            failure = c;
+            cancellation = 1;
+        } catch(t: throwable) {
+            failure = t;
+        }
+        set_current_job(outer);
+        unmark_scope(sync_support.CONTEXT_RUN);
+        registration.remove();
+
+        try {
+            close_scope(scope_job, failure, cancellation);
+        } catch(late: cancellation_exception) {
+            why := err();
+            if(why != null) {
+                throw why!!;
+            }
+            throw late;
+        }
+    }
+}
+
+/** A registration made by context.on_cancel(): remove() takes the hook back. */
+class cancel_hook {
+    private action : ()();
+    private owner : context;
+    private fired : atomic_bool = new atomic_bool();
+
+    cancel_hook(action: ()(), owner: context) {
+        self->action = action;
+        self->owner = owner;
+    }
+
+    /** run the hook, once; an exception is dropped */
+    def fire() {
+        if(fired.compare_and_set(false, true)) {
+            try {
+                action();
+            } catch(t: throwable) {
+            }
+        }
+    }
+
+    /** the hook will not run any more (when it has not run yet) */
+    def remove() {
+        fired.write(true);
+        owner.drop(self);
+    }
+}
+
+/** the coroutine behind a deadline: sleeps, then ends the context (cancelled with the context) */
+class deadline_timer : coroutine_body {
+    private target : context;
+    private ms : decimal = 0;
+
+    deadline_timer(target: context, ms: decimal) {
+        self->target = target;
+        self->ms = ms;
+    }
+
+    override def run_body() {
+        // (std.io.fiber has a delay() too, one that cannot be cancelled: this is the cancellable one)
+        std.io.coroutines#delay(ms);
+        target.expire();
+    }
+}

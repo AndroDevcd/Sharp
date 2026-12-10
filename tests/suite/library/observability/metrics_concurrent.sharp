@@ -1,0 +1,176 @@
+mod suite.library.observability.metrics_concurrent;
+
+import ( std.testing, std.io, std.metrics, std.math )
+
+/**
+ * std.metrics from many threads at once: totals are exact (no lock on the counters, the gauge and the histogram's cells), a labelled metric made by
+ * several threads has each series once, the cap holds under a race, and a scrape in the middle of the counting sees totals that never go back.
+ */
+
+class plan {
+    static const THREADS : _int64 = 8;
+    static const EACH : _int64 = 5000;
+}
+
+def count_up(args: object[]) : int {
+    c := args[0] as counter;
+    for(i : _int64 = 0; i < plan.EACH; i++) { c.increment(); }
+    return 0;
+}
+
+def count_halves(args: object[]) : int {
+    c := args[0] as counter;
+    for(i : _int64 = 0; i < plan.EACH; i++) { c.add(0.5); }
+    return 0;
+}
+
+def move_gauge(args: object[]) : int {
+    g := args[0] as gauge;
+    for(i : _int64 = 0; i < plan.EACH; i++) {
+        g.add(2);
+        g.subtract(1);
+    }
+    return 0;
+}
+
+def observe_four(args: object[]) : int {
+    h := args[0] as histogram;
+    for(i : _int64 = 0; i < plan.EACH; i++) {
+        h.observe(0.5);
+        h.observe(1.5);
+        h.observe(2.5);
+        h.observe(9);
+    }
+    return 0;
+}
+
+def touch_series(args: object[]) : int {
+    v := args[0] as counter_vec;
+    for(round : _int64 = 0; round < 100; round++) {
+        for(i : _int64 = 0; i < 50; i++) { v.with("s" + i).increment(); }
+    }
+    return 0;
+}
+
+def flood_series(args: object[]) : int {
+    v := args[0] as counter_vec;
+    offset : _int64 = (args[1] as atomic_int).increment() * 1000;
+    for(i : _int64 = 0; i < 200; i++) { v.with("u" + (offset + i)).increment(); }
+    return 0;
+}
+
+def observe_summary(args: object[]) : int {
+    s := args[0] as summary;
+    for(i : _int64 = 1; i <= 2500; i++) { s.observe(i); }
+    return 0;
+}
+
+def register_many(args: object[]) : int {
+    reg := args[0] as registry;
+    mine : _int64 = (args[1] as atomic_int).increment();
+    for(i : _int64 = 0; i < 25; i++) { reg.counter("m" + mine + "_" + i + "_total", "x").increment(); }
+    return 0;
+}
+
+/** start `plan.THREADS` threads of `work` with the same arguments and wait for them */
+def run_all(work: (object[])(int), args: object[]) {
+    started := new list<thread>();
+    for(i : _int64 = 0; i < plan.THREADS; i++) {
+        one := new thread("metrics worker", 1, work);
+        one.start(args);
+        started.add(one);
+    }
+    for(i : _int64 = 0; i < started.size(); i++) { started.at(i).join(); }
+}
+
+def scrape_while(args: object[]) : int {
+    c := args[0] as counter;
+    last : decimal = 0;
+    reg := args[1] as registry;
+    ok : decimal = 1;
+    for(i : _int64 = 0; i < 40; i++) {
+        text : string = reg.prometheus();
+        now : decimal = c.value();
+        if(now < last) { ok = 0; }
+        last = now;
+        if(!text.contains("scraped_total")) { ok = 0; }
+    }
+    (args[2] as atomic_int).write(ok);
+    return 0;
+}
+
+tests "suite.library.observability.metrics_concurrent" {
+    test "eight threads counting: the total is exact" {
+        c := new counter("c_total", "x");
+        run_all(count_up, new object[] { c });
+        expect(c.value()).should_be(plan.THREADS * plan.EACH);
+    }
+
+    test "eight threads adding fractions: the total is exact" {
+        c := new counter("c_total", "x");
+        run_all(count_halves, new object[] { c });
+        expect(c.value()).should_be(plan.THREADS * plan.EACH * 0.5);
+    }
+
+    test "a gauge moved up and down by eight threads" {
+        g := new gauge("g", "x");
+        run_all(move_gauge, new object[] { g });
+        expect(g.value()).should_be(plan.THREADS * plan.EACH);
+    }
+
+    test "a histogram observed by eight threads: counts, buckets and sum are exact" {
+        h := new histogram("h", "x", new decimal[] { 1, 2, 3 });
+        run_all(observe_four, new object[] { h });
+        each : _int64 = plan.THREADS * plan.EACH;
+        expect(h.count()).should_be(each * 4);
+        expect(h.sum()).should_be(each * 13.5);
+        text := exposition.prometheus(h);
+        expect(text).should_contain("h_bucket{le=\"1\"} " + each);
+        expect(text).should_contain("h_bucket{le=\"2\"} " + (each * 2));
+        expect(text).should_contain("h_bucket{le=\"3\"} " + (each * 3));
+        expect(text).should_contain("h_bucket{le=\"+Inf\"} " + (each * 4));
+        expect(text).should_contain("h_count " + (each * 4));
+    }
+
+    test "series made by several threads at once exist once, and every count is kept" {
+        v := new counter_vec("a_total", "x", new string[] { "id" });
+        run_all(touch_series, new object[] { v });
+        expect(v.series().size()).should_be(50);
+        for(i : _int64 = 0; i < 50; i++) { expect(v.with("s" + i).value()).should_be(plan.THREADS * 100); }
+    }
+
+    test "the cap holds when threads race to make series" {
+        v := new counter_vec("a_total", "x", new string[] { "id" });
+        v.series().set_max_series(100);
+        run_all(flood_series, new object[] { v, new atomic_int(0) });
+        expect(v.series().size()).should_be(101);
+        expect(v.series().dropped()).should_be(plan.THREADS * 200 - 100);
+        expect(v.with("overflow").value()).should_be(plan.THREADS * 200 - 100);
+    }
+
+    test "a summary observed by several threads" {
+        s := new summary("s", "x", new decimal[] { 0.5 });
+        run_all(observe_summary, new object[] { s });
+        expect(s.count()).should_be(plan.THREADS * 2500);
+        expect(s.sum()).should_be(plan.THREADS * 2500 * 2501 / 2);
+        expect_true(abs(s.quantile(0.5) - 1250.5) < 40);
+    }
+
+    test "metrics registered from several threads are all there" {
+        reg := new registry();
+        run_all(register_many, new object[] { reg, new atomic_int(0) });
+        expect(reg.families().size()).should_be(plan.THREADS * 25);
+    }
+
+    test "scraping while others count: totals never go back" {
+        reg := new registry();
+        c := reg.counter("scraped_total", "x");
+        verdict := new atomic_int(0);
+        scraper := new thread("scraper", 1, scrape_while);
+        scraper.start(new object[] { c, reg, verdict });
+        run_all(count_up, new object[] { c });
+        scraper.join();
+        expect(verdict.read()).should_be(1);
+        expect(c.value()).should_be(plan.THREADS * plan.EACH);
+    }
+}

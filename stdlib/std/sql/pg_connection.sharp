@@ -1,0 +1,985 @@
+mod std.sql;
+
+import ( std.io, std.data, std.crypto, std.net )
+
+/**
+ * A POSTGRESQL CONNECTION (wire protocol 3, written in Sharp over std.net's tcp and tls)
+ *
+ *      pool := databases.open("postgres://app:secret@db.internal/shop?sslmode=require");
+ *      pool.sql("select id, name from users where id = any(?)").with_array(ids).list();
+ *
+ *      conn := pool.acquire().connection() as pg_connection;     // PostgreSQL's own extras:
+ *      conn.listen("orders");  n := conn.wait_for_notification(5000);       // LISTEN / NOTIFY
+ *      conn.copy_in("copy items (name, price) from stdin", "lamp\t19.5\n".data);
+ *
+ * WHAT IT SPEAKS
+ *   - Startup, TLS (SSLRequest; sslmode disable / prefer / require / verify in db_settings), the logins cleartext,
+ *     md5 and SCRAM-SHA-256 (SCRAM-SHA-256-PLUS and GSS / SSPI / Kerberos are not).
+ *   - The simple query protocol for statements without values (several statements may be in one text; results are
+ *     in the text format) and the extended protocol (Parse / Bind / Execute / Sync) for statements with values:
+ *     parameters travel as text (bytea as raw bytes), results in the BINARY format for every type pg_types reads
+ *     in it and in text for the rest. A statement is parsed once and kept by name (an LRU cache of 64, option
+ *     `statement_cache`; 0 turns it off): the second run of the same text is one round trip.
+ *   - Rows are read from the connection as the cursor asks (streaming); notices (RAISE NOTICE, warnings) are
+ *     kept - last 100 - in notices(); NOTIFY messages in notifications.
+ *   - Errors carry the SQLSTATE, severity, detail and hint of the ErrorResponse; the connection goes on after an
+ *     error (inside a transaction it must be rolled back: PostgreSQL answers every statement with 25P02 until then).
+ *
+ * TIMEOUTS AND CANCELLATION. set_timeout(ms) is the longest the server may be silent. When it runs out, the
+ * connection sends a CancelRequest (a second, plain connection, with the process id and key given at login) so the
+ * server stops working, and is closed: db_timeout. cancel() does the same on demand from another thread.
+ *
+ * WHAT IS NOT HERE: SASLprep of non-ASCII passwords, channel binding, replication, the large object protocol, the
+ * function call message, protocol 3.2 (the key of a cancel request is read up to 256 bytes, the 8 of 3.0 are sent), a
+ * connect timeout (the connection attempt waits for what the system allows), a unix socket, several hosts. Binary
+ * parameters for types other than bytea (the server parses the text). Checked against the documented messages and
+ * fake servers only - see doc/SQL.md for what a test against a real PostgreSQL should cover.
+ *
+ *      Java comparison: pgjdbc; Go: lib/pq and pgx; Python: psycopg.
+ */
+class pg_field {
+    name : string = "";
+    table_oid : _int64 = 0;
+    column_number : _int64 = 0;
+    type_oid : _int64 = 0;
+    size : _int64 = 0;
+    modifier : _int64 = 0;
+    /** 0: text, 1: binary - how the values of this column come */
+    format : _int64 = 0;
+}
+
+/** a statement the server has parsed: its name there, the types of its parameters and the columns it gives */
+class pg_statement {
+    name : string = "";
+    text : string = "";
+    parameters : _int64[] = new _int64[0];
+    fields : pg_field[] = new pg_field[0];
+    pinned : bool = false;
+}
+
+class pg_notification {
+    pid : _int64 = 0;
+    channel : string = "";
+    payload : string = "";
+}
+
+class pg_connection : db_connection {
+    private stream : db_stream;
+    private settings : db_settings;
+    private server_params := new hash_map<string, string>();
+    private process_id : _int64 = 0;
+    private secret : _int64 = 0;
+    private secret_bytes : _int8[]? = null;
+    private status : _int64 = 'I';
+    private closed : bool = false;
+    private active : pg_cursor? = null;
+    private statements := new hash_map<string, pg_statement>();
+    private order := new list<string>();
+    private doomed := new list<string>();
+    private counter : _int64 = 0;
+    private cache_limit : _int64 = 64;
+    private binary_results : bool = true;
+    private max_message : _int64 = 268435456;
+    private timeout_ms : _int64 = 0;
+    private notice_list := new list<string>();
+    private waiting := new list<pg_notification>();
+    private busy_notifying : bool = false;
+
+    pg_connection(stream: db_stream, settings: db_settings) {
+        self->stream = stream;
+        self->settings = settings;
+        cache : string = settings.option_or("statement_cache", "64");
+        if(io_strings.is_int(cache)) { cache_limit = io_strings.parse_int(cache); }
+        binary_results = settings.option_or("binary", "true") != "false";
+        limit : string = settings.option_or("max_message_bytes", "");
+        if(limit.size() > 0 && io_strings.is_int(limit)) { max_message = io_strings.parse_int(limit); }
+    }
+
+    // ================================================================ connecting
+
+    /** connect to the server of the settings and log in; throws db_error (db_connection_lost when it cannot be reached) */
+    static def connect(settings: db_settings) : pg_connection {
+        port : _int64 = settings.port_or(5432);
+        wire : tcp_socket? = null;
+        try {
+            wire = tcp_socket.connect(settings.host, port);
+        } catch(problem: socket_exception) {
+            throw new db_connection_lost("could not connect to " + settings.host + ":" + port + ": " + problem.get_message());
+        }
+        made := new pg_connection(new db_stream(wire!!), settings);
+        try {
+            if(settings.tls != db_settings.TLS_DISABLE) { made.negotiate_tls(wire!!); }
+            made.startup();
+        } catch(problem: throwable) {
+            made.stream.close();
+            throw problem;
+        }
+        return made;
+    }
+
+    /** log in over a connection that exists (no TLS is asked for): for tests and for tunnels */
+    static def over(wire: connection, settings: db_settings) : pg_connection {
+        made := new pg_connection(new db_stream(wire), settings);
+        try {
+            made.startup();
+        } catch(problem: throwable) {
+            made.stream.close();
+            throw problem;
+        }
+        return made;
+    }
+
+    private def negotiate_tls(wire: tcp_socket) {
+        stream.set_timeout(settings.connect_timeout_ms);
+        stream.write_all(pg_protocol.ssl_request());
+        answer : _int64 = stream.take_byte();
+        // whatever follows the one byte of an answer is not the server's: it would be read as TLS data (CVE-2021-23222)
+        if(stream.held() > 0) { throw new db_protocol_error("the server sent more than one byte as the answer to the TLS request"); }
+        if(answer == 'S') {
+            try {
+                stream.use_wire(tls_socket.over(wire, settings.host));
+            } catch(problem: socket_exception) {
+                throw new db_connection_lost("TLS could not be started: " + problem.get_message());
+            }
+        } else if(answer == 'N') {
+            if(settings.tls >= db_settings.TLS_REQUIRE) { throw new db_error("the server does not do TLS and the settings require it"); }
+        } else {
+            throw new db_protocol_error("the answer to the TLS request was `" + io_strings.from_char(answer) + "`, not S or N");
+        }
+    }
+
+    private def startup() {
+        stream.set_timeout(settings.connect_timeout_ms);
+        stream.write_all(pg_protocol.startup_message(settings));
+        scram : pg_scram? = null;
+        while(true) {
+            m : pg_message = read_raw();
+            if(m.kind == 'E') { throw fail_from(m); }
+            if(m.kind == 'N') { remember_notice(m); continue; }
+            if(m.kind != 'R') { throw bad("a message of the type `" + m.type_text() + "` during login"); }
+            reader := new pg_reader(m.body);
+            code : _int64 = reader.int32();
+            if(code == 0) { break; }
+            if(code == 3) {
+                send_password(require_password());
+            } else if(code == 5) {
+                salt : _int8[] = reader.bytes(4);
+                send_password(pg_protocol.md5_password(settings.user, require_password(), salt));
+            } else if(code == 10) {
+                found : bool = false;
+                while(reader.remaining() > 0) {
+                    name : string = reader.cstring();
+                    if(name.size() == 0) { break; }
+                    if(name == "SCRAM-SHA-256") { found = true; }
+                }
+                if(!found) { throw new db_error("the server offers no SASL method this client knows (SCRAM-SHA-256)"); }
+                scram = new pg_scram("", require_password());
+                out := new byte_buffer();
+                start : _int64 = pg_protocol.begin_message(out, 'p');
+                pg_protocol.put_cstring(out, "SCRAM-SHA-256");
+                first : string = scram!!.first_message();
+                out.put_int32(sizeof(first.data));
+                out.put_string(first);
+                pg_protocol.end_message(out, start);
+                stream.write_all(out);
+            } else if(code == 11) {
+                if(scram == null) { throw bad("SASL continue without SASL start"); }
+                rest_bytes : _int8[] = reader.rest();
+                reply : string = scram!!.final_message(new string(rest_bytes, 0, sizeof(rest_bytes)));
+                out := new byte_buffer();
+                start : _int64 = pg_protocol.begin_message(out, 'p');
+                out.put_string(reply);
+                pg_protocol.end_message(out, start);
+                stream.write_all(out);
+            } else if(code == 12) {
+                if(scram == null) { throw bad("SASL final without SASL start"); }
+                rest_bytes : _int8[] = reader.rest();
+                scram!!.verify_server(new string(rest_bytes, 0, sizeof(rest_bytes)));
+            } else {
+                throw new db_error("the server wants a login method (code " + code + ") that this client does not have (cleartext, md5 and SCRAM-SHA-256 it has)");
+            }
+        }
+        // parameters, key data, then ReadyForQuery
+        while(true) {
+            m : pg_message = read_raw();
+            if(m.kind == 'Z') { status = sizeof(m.body) > 0 ? m.body[0] & 0xFF : 'I'; break; }
+            if(m.kind == 'S') { remember_parameter(m); continue; }
+            if(m.kind == 'K') {
+                reader := new pg_reader(m.body);
+                process_id = reader.int32();
+                secret_bytes = reader.rest();
+                if(sizeof(secret_bytes) >= 4) { secret = db_bytes.be32_signed(secret_bytes!!, 0); }
+                continue;
+            }
+            if(m.kind == 'N') { remember_notice(m); continue; }
+            if(m.kind == 'E') { throw fail_from(m); }
+            throw bad("a message of the type `" + m.type_text() + "` at the end of login");
+        }
+        stream.set_timeout(0);
+    }
+
+    private def require_password() : string {
+        if(settings.password.size() == 0) {
+            made := db_error.of("28P01", 0, "FATAL", "the server asks for a password and none was given");
+            throw made;
+        }
+        return settings.password;
+    }
+
+    private def send_password(text: string) {
+        out := new byte_buffer();
+        start : _int64 = pg_protocol.begin_message(out, 'p');
+        pg_protocol.put_cstring(out, text);
+        pg_protocol.end_message(out, start);
+        stream.write_all(out);
+    }
+
+    // ================================================================ messages
+
+    private def bad(text: string) : db_protocol_error {
+        closed = true;
+        stream.close();
+        return new db_protocol_error("PostgreSQL protocol error: " + text);
+    }
+
+    /** one message, whatever it is */
+    private def read_raw() : pg_message {
+        try {
+            header : _int8[] = stream.take(5);
+            made := new pg_message();
+            made.kind = header[0] & 0xFF;
+            length : _int64 = db_bytes.be32_signed(header, 1);
+            if(length < 4) { throw bad("a message with the length " + length); }
+            if(length - 4 > max_message) { throw bad("a message of " + (length - 4) + " bytes (the limit is " + max_message + ")"); }
+            made.body = stream.take(length - 4);
+            return made;
+        } catch(problem: db_timeout) {
+            closed = true;
+            quietly_cancel();
+            stream.close();
+            throw problem;
+        } catch(problem: db_connection_lost) {
+            closed = true;
+            throw problem;
+        }
+    }
+
+    private def remember_notice(m: pg_message) {
+        fields := pg_error_fields.read(m.body);
+        notice_list.add(fields.severity + ": " + fields.message);
+        if(notice_list.size() > 100) { notice_list.remove_at(0); }
+    }
+
+    private def remember_parameter(m: pg_message) {
+        reader := new pg_reader(m.body);
+        name : string = reader.cstring();
+        server_params.put(name, reader.cstring());
+    }
+
+    private def remember_notification(m: pg_message) {
+        reader := new pg_reader(m.body);
+        made := new pg_notification();
+        made.pid = reader.int32();
+        made.channel = reader.cstring();
+        made.payload = reader.cstring();
+        waiting.add(made);
+        if(waiting.size() > 1000) { waiting.remove_at(0); }
+    }
+
+    /** the next message the conversation is about: notices, parameter changes and notifications are taken care of here */
+    def next_message() : pg_message {
+        while(true) {
+            m : pg_message = read_raw();
+            if(m.kind == 'N') { remember_notice(m); continue; }
+            if(m.kind == 'S') { remember_parameter(m); continue; }
+            if(m.kind == 'A') { remember_notification(m); continue; }
+            return m;
+        }
+        throw bad("unreachable");
+    }
+
+    /** the error of an ErrorResponse; a FATAL one means the server is closing the connection */
+    def fail_from(m: pg_message) : db_error {
+        fields := pg_error_fields.read(m.body);
+        if(fields.is_fatal()) {
+            closed = true;
+            stream.close();
+        }
+        return fields.to_error();
+    }
+
+    def protocol_error(text: string) : db_protocol_error { return bad(text); }
+    def max_message_bytes() : _int64 { return max_message; }
+
+    /** (for the cursor) the conversation reached ReadyForQuery */
+    def ready(state: _int64) {
+        status = state;
+        active = null;
+    }
+
+    /** are we in a transaction (true also for one that failed) */
+    def in_transaction() : bool { return status != 'I'; }
+    def transaction_failed() : bool { return status == 'E'; }
+
+    // ================================================================ asking
+
+    private def usable() {
+        if(closed || stream.is_broken()) { throw new db_connection_lost("the connection is closed"); }
+        if(active != null) { throw new db_error("a result of this connection is still being read: read it to its end or close() it first"); }
+    }
+
+    private def send(out: byte_buffer) {
+        try {
+            stream.write_all(out);
+        } catch(problem: db_connection_lost) {
+            closed = true;
+            throw problem;
+        }
+    }
+
+    /** a statement text sent in the simple protocol, its first result ready to be read */
+    private def simple_cursor(text: string) : pg_cursor {
+        out := new byte_buffer();
+        start : _int64 = pg_protocol.begin_message(out, 'Q');
+        pg_protocol.put_cstring(out, text);
+        pg_protocol.end_message(out, start);
+        send(out);
+        made := new pg_cursor(self, new pg_field[0], text);
+        active = made;
+        made.prime();
+        return made;
+    }
+
+    private def remember(statement: pg_statement) {
+        if(cache_limit <= 0) { statement.pinned = false; doomed.add(statement.name); return; }
+        statements.put(statement.text, statement);
+        order.add(statement.text);
+        while(order.size() > cache_limit) {
+            oldest : string = order.at(0);
+            order.remove_at(0);
+            gone : pg_statement? = statements.at(oldest);
+            statements.remove(oldest);
+            if(gone != null && !gone!!.pinned) { doomed.add(gone!!.name); }
+        }
+    }
+
+    /** the closes of statements the cache let go, to be sent in front of the next request */
+    private def put_closes(out: byte_buffer) {
+        for(i : _int64 = 0; i < doomed.size(); i++) {
+            start : _int64 = pg_protocol.begin_message(out, 'C');
+            out.put_int8('S');
+            pg_protocol.put_cstring(out, doomed.at(i));
+            pg_protocol.end_message(out, start);
+        }
+        doomed.clear();
+    }
+
+    /** parse the statement on the server and learn its parameters and columns (Parse, Describe, Sync) */
+    private def describe(text: string, name: string) : pg_statement {
+        out := new byte_buffer();
+        put_closes(out);
+        start : _int64 = pg_protocol.begin_message(out, 'P');
+        pg_protocol.put_cstring(out, name);
+        pg_protocol.put_cstring(out, text);
+        out.put_int16(0);
+        pg_protocol.end_message(out, start);
+        start = pg_protocol.begin_message(out, 'D');
+        out.put_int8('S');
+        pg_protocol.put_cstring(out, name);
+        pg_protocol.end_message(out, start);
+        start = pg_protocol.begin_message(out, 'S');
+        pg_protocol.end_message(out, start);
+        send(out);
+
+        made := new pg_statement();
+        made.name = name;
+        made.text = text;
+        pending : db_error? = null;
+        while(true) {
+            m : pg_message = next_message();
+            if(m.kind == '1' || m.kind == '3' || m.kind == 'n') { continue; }
+            if(m.kind == 't') {
+                reader := new pg_reader(m.body);
+                count : _int64 = reader.int16();
+                made.parameters = new _int64[count];
+                for(i : _int64 = 0; i < count; i++) { made.parameters[i] = reader.uint32(); }
+            } else if(m.kind == 'T') {
+                made.fields = fields_of(m);
+                for(i : _int64 = 0; i < sizeof(made.fields); i++) {
+                    if(binary_results && pg_types.binary_ok(made.fields[i].type_oid)) { made.fields[i].format = 1; }
+                }
+            } else if(m.kind == 'E') {
+                pending = fail_from(m);
+                if(closed) { throw pending!!; }
+            } else if(m.kind == 'Z') {
+                status = sizeof(m.body) > 0 ? m.body[0] & 0xFF : 'I';
+                break;
+            } else {
+                throw bad("a message of the type `" + m.type_text() + "` answering Parse");
+            }
+        }
+        if(pending != null) { throw pending!!; }
+        return made;
+    }
+
+    /** the columns of a RowDescription */
+    def fields_of(m: pg_message) : pg_field[] {
+        reader := new pg_reader(m.body);
+        count : _int64 = reader.int16();
+        made := new pg_field[count];
+        for(i : _int64 = 0; i < count; i++) {
+            field := new pg_field();
+            field.name = reader.cstring();
+            field.table_oid = reader.uint32();
+            field.column_number = reader.int16();
+            field.type_oid = reader.uint32();
+            field.size = reader.int16_signed();
+            field.modifier = reader.int32();
+            field.format = reader.int16();
+            made[i] = field;
+        }
+        return made;
+    }
+
+    /** Bind and Execute of a parsed statement with these values, the rows ready to be read */
+    private def run_statement(statement: pg_statement, args: db_value[], text: string) : pg_cursor {
+        if(sizeof(args) != sizeof(statement.parameters)) {
+            throw new db_error("the statement takes " + sizeof(statement.parameters) + " value(s) and was given " + sizeof(args)).in_statement(text);
+        }
+        out := new byte_buffer();
+        put_closes(out);
+        start : _int64 = pg_protocol.begin_message(out, 'B');
+        pg_protocol.put_cstring(out, "");
+        pg_protocol.put_cstring(out, statement.name);
+        // the formats of the values: text, but raw bytes for bytea
+        binary_values : bool = false;
+        for(i : _int64 = 0; i < sizeof(args); i++) {
+            if(args[i].kind == db_value.BYTES && statement.parameters[i] == pg_types.BYTEA) { binary_values = true; }
+        }
+        if(binary_values) {
+            out.put_int16(sizeof(args));
+            for(i : _int64 = 0; i < sizeof(args); i++) {
+                if(args[i].kind == db_value.BYTES && statement.parameters[i] == pg_types.BYTEA) { out.put_int16(1); } else { out.put_int16(0); }
+            }
+        } else {
+            out.put_int16(0);
+        }
+        out.put_int16(sizeof(args));
+        for(i : _int64 = 0; i < sizeof(args); i++) {
+            value : db_value = args[i];
+            if(value.is_null()) { out.put_int32(0 - 1); continue; }
+            if(value.kind == db_value.BYTES && statement.parameters[i] == pg_types.BYTEA) {
+                out.put_int32(sizeof(value.bytes));
+                out.put_bytes(value.bytes);
+            } else {
+                raw : string = pg_types.encode_text(value);
+                for(k : _int64 = 0; k < raw.size(); k++) {
+                    if(raw.data!![k] == 0) { throw new db_error("a text with a zero byte cannot be sent to PostgreSQL").in_statement(text); }
+                }
+                out.put_int32(sizeof(raw.data));
+                out.put_bytes(raw.data);
+            }
+        }
+        wants_binary : bool = false;
+        for(i : _int64 = 0; i < sizeof(statement.fields); i++) { if(statement.fields[i].format == 1) { wants_binary = true; } }
+        if(wants_binary) {
+            out.put_int16(sizeof(statement.fields));
+            for(i : _int64 = 0; i < sizeof(statement.fields); i++) { out.put_int16(statement.fields[i].format); }
+        } else {
+            out.put_int16(0);
+        }
+        pg_protocol.end_message(out, start);
+        start = pg_protocol.begin_message(out, 'E');
+        pg_protocol.put_cstring(out, "");
+        out.put_int32(0);
+        pg_protocol.end_message(out, start);
+        start = pg_protocol.begin_message(out, 'S');
+        pg_protocol.end_message(out, start);
+        send(out);
+        made := new pg_cursor(self, statement.fields, text);
+        active = made;
+        made.prime();
+        return made;
+    }
+
+    private def extended_cursor(text: string, args: db_value[]) : pg_cursor {
+        if(sizeof(args) > 65535) { throw new db_error("a statement takes at most 65535 values, not " + sizeof(args)); }
+        numbered : string = pg_protocol.numbered(text);
+        statement : pg_statement? = statements.at(numbered);
+        fresh : bool = false;
+        if(statement == null) {
+            counter++;
+            statement = describe(numbered, "sharp_s" + counter);
+            remember(statement!!);
+            fresh = true;
+        }
+        try {
+            return run_statement(statement!!, args, text);
+        } catch(problem: db_error) {
+            // a table changed under a cached statement: the server will not run it again; parse it anew, once
+            if(!fresh && problem.sqlstate == "0A000" && io_strings.contains(problem.server_message, "cached plan") && status == 'I' && !closed) {
+                forget(numbered);
+                counter++;
+                again : pg_statement = describe(numbered, "sharp_s" + counter);
+                remember(again);
+                return run_statement(again, args, text);
+            }
+            throw problem;
+        }
+    }
+
+    private def forget(numbered: string) {
+        gone : pg_statement? = statements.at(numbered);
+        if(gone == null) { return; }
+        statements.remove(numbered);
+        order.remove(numbered);
+        doomed.add(gone!!.name);
+    }
+
+    override def query(text: string, args: db_value[]) : db_cursor {
+        usable();
+        try {
+            if(sizeof(args) == 0) { return simple_cursor(text); }
+            return extended_cursor(text, args);
+        } catch(problem: db_error) {
+            if(problem.statement.size() == 0 && problem.sqlstate.size() > 0) { problem.in_statement(text); }
+            throw problem;
+        }
+    }
+
+    override def execute(text: string, args: db_value[]) : db_outcome {
+        cursor : db_cursor = query(text, args);
+        cursor.close();
+        return cursor.outcome();
+    }
+
+    override def prepare(text: string) : db_prepared {
+        usable();
+        numbered : string = pg_protocol.numbered(text);
+        counter++;
+        statement : pg_statement = describe(numbered, "sharp_s" + counter);
+        statement.pinned = true;
+        return new pg_prepared(self, statement, text);
+    }
+
+    /** (for pg_prepared) */
+    def run_prepared(statement: pg_statement, args: db_value[], text: string) : pg_cursor {
+        usable();
+        return run_statement(statement, args, text);
+    }
+
+    /** (for pg_prepared) the statement is not needed on the server any more */
+    def release_prepared(statement: pg_statement) {
+        if(!closed) { doomed.add(statement.name); }
+    }
+
+    // ================================================================ transactions
+
+    override def begin(level: _int64, read_only: bool) {
+        text : string = "BEGIN";
+        shown : string = db_isolation.sql_text(level);
+        if(shown.size() > 0) { text = text + " ISOLATION LEVEL " + shown; }
+        if(read_only) { text = text + " READ ONLY"; }
+        execute(text, new db_value[0]);
+    }
+
+    override def commit() {
+        cursor : db_cursor = query("COMMIT", new db_value[0]);
+        cursor.close();
+        // a failed transaction does not commit: the server says ROLLBACK and no error
+        if((cursor as pg_cursor).command_tag() == "ROLLBACK") {
+            throw db_error.of("25P02", 0, "ERROR", "the transaction had failed and was rolled back instead of committed");
+        }
+    }
+
+    override def rollback() {
+        execute("ROLLBACK", new db_value[0]);
+    }
+
+    override def ping() : bool {
+        if(closed || stream.is_broken()) { return false; }
+        try {
+            execute("", new db_value[0]);
+            return true;
+        } catch(problem: throwable) {
+            close();
+            return false;
+        }
+    }
+
+    override def close() {
+        if(closed && stream.is_broken()) { return; }
+        if(!closed) {
+            closed = true;
+            try {
+                out := new byte_buffer();
+                start : _int64 = pg_protocol.begin_message(out, 'X');
+                pg_protocol.end_message(out, start);
+                stream.write_all(out);
+            } catch(problem: throwable) { }
+        }
+        stream.close();
+    }
+
+    override def is_open() : bool { return !closed && !stream.is_broken(); }
+
+    override def server_version() : string {
+        return server_params.at_or_default("server_version", "");
+    }
+
+    override def set_timeout(milliseconds: _int64) {
+        timeout_ms = milliseconds;
+        if(!closed) { stream.set_timeout(milliseconds); }
+    }
+
+    /** ask the server to stop what it is doing for this connection (a CancelRequest on a connection of its own) */
+    override def cancel() : bool {
+        if(process_id == 0) { return false; }
+        return send_cancel();
+    }
+
+    private def quietly_cancel() {
+        try { send_cancel(); } catch(problem: throwable) { }
+    }
+
+    private def send_cancel() : bool {
+        try {
+            wire := tcp_socket.connect(settings.host, settings.port_or(5432));
+            wire.set_timeout(2000);
+            packet := new byte_buffer();
+            total : _int64 = 12 + (sizeof(secret_bytes) > 0 ? sizeof(secret_bytes) : 4);
+            packet.put_int32(total);
+            packet.put_int32(pg_protocol.CANCEL_REQUEST);
+            packet.put_int32(process_id);
+            if(sizeof(secret_bytes) > 0) { packet.put_bytes(secret_bytes); } else { packet.put_int32(secret); }
+            bytes : _int8[]? = packet.to_array();
+            wire.write(bytes!!, sizeof(bytes));
+            try { wire.read(1); } catch(problem: throwable) { }
+            wire.close();
+            return true;
+        } catch(problem: throwable) {
+            return false;
+        }
+    }
+
+    // ================================================================ what PostgreSQL has beyond the interface
+
+    /** the server's run-time parameter (server_version, TimeZone, server_encoding ...) as the server last said, or "" */
+    def parameter(name: string) : string { return server_params.at_or_default(name, ""); }
+    def backend_process_id() : _int64 { return process_id; }
+    /** the notices (RAISE NOTICE, warnings) the server sent, the last 100 */
+    def notices() : list<string> { return notice_list; }
+
+    /** `"my table"` as an identifier */
+    static def quote_identifier(name: string) : string {
+        return "\"" + io_strings.replace_text(name, "\"", "\"\"") + "\"";
+    }
+
+    def listen(channel: string) { execute("LISTEN " + quote_identifier(channel), new db_value[0]); }
+    def unlisten(channel: string) { execute("UNLISTEN " + quote_identifier(channel), new db_value[0]); }
+
+    /** NOTIFY on a channel (the payload goes as a value, not pasted into the text) */
+    def notify(channel: string, payload: string) {
+        args := new db_value[2];
+        args[0] = db_value.of_text(channel);
+        args[1] = db_value.of_text(payload);
+        execute("SELECT pg_notify(?, ?)", args);
+    }
+
+    /** the notifications that arrived since the last call (they arrive with any answer of the server) */
+    def take_notifications() : list<pg_notification> {
+        made := waiting;
+        waiting = new list<pg_notification>();
+        return made;
+    }
+
+    /**
+     * Wait for a notification for at most `milliseconds` (0: only look at what has come); null when none came. The
+     * connection must be idle (no result open).
+     */
+    def wait_for_notification(milliseconds: _int64) : pg_notification? {
+        usable();
+        if(waiting.size() == 0 && milliseconds > 0) {
+            stream.set_timeout(milliseconds);
+            try {
+                while(waiting.size() == 0) {
+                    if(!stream.wait_for(5)) { break; }
+                    m : pg_message = read_raw();
+                    if(m.kind == 'A') { remember_notification(m); }
+                    else if(m.kind == 'N') { remember_notice(m); }
+                    else if(m.kind == 'S') { remember_parameter(m); }
+                    else if(m.kind == 'E') { throw fail_from(m); }
+                    else { throw bad("a message of the type `" + m.type_text() + "` while waiting for a notification"); }
+                }
+            } finally {
+                if(!closed) { stream.set_timeout(timeout_ms); }
+            }
+        }
+        if(waiting.size() == 0) { return null; }
+        first : pg_notification = waiting.at(0);
+        waiting.remove_at(0);
+        return first;
+    }
+
+    /**
+     * COPY ... FROM STDIN: send `data` (text or CSV or binary format, as the COPY statement says); the rows copied.
+     *
+     *      conn.copy_in("copy items (name, price) from stdin", "lamp\t19.5\nchair\t40\n".data);
+     */
+    def copy_in(statement: string, data: _int8[]) : _int64 {
+        usable();
+        out := new byte_buffer();
+        start : _int64 = pg_protocol.begin_message(out, 'Q');
+        pg_protocol.put_cstring(out, statement);
+        pg_protocol.end_message(out, start);
+        send(out);
+        pending : db_error? = null;
+        // CopyInResponse - or an error
+        while(true) {
+            m : pg_message = next_message();
+            if(m.kind == 'G') { break; }
+            if(m.kind == 'E') { pending = fail_from(m); if(closed) { throw pending!!; } continue; }
+            if(m.kind == 'Z') { status = sizeof(m.body) > 0 ? m.body[0] & 0xFF : 'I'; if(pending != null) { throw pending!!; } throw bad("COPY FROM STDIN was not started by the statement"); }
+            if(m.kind == 'C' || m.kind == 'I') { continue; }
+            throw bad("a message of the type `" + m.type_text() + "` answering COPY FROM STDIN");
+        }
+        total : _int64 = sizeof(data);
+        at : _int64 = 0;
+        while(at < total) {
+            part : _int64 = total - at;
+            if(part > 65536) { part = 65536; }
+            chunk := new byte_buffer(part + 8);
+            s : _int64 = pg_protocol.begin_message(chunk, 'd');
+            chunk.put_bytes(copy(data, at, at + part));
+            pg_protocol.end_message(chunk, s);
+            send(chunk);
+            at = at + part;
+        }
+        done := new byte_buffer();
+        s2 : _int64 = pg_protocol.begin_message(done, 'c');
+        pg_protocol.end_message(done, s2);
+        send(done);
+        rows : _int64 = 0;
+        while(true) {
+            m : pg_message = next_message();
+            if(m.kind == 'C') { rows = pg_protocol.rows_of_tag(new pg_reader(m.body).cstring()); }
+            else if(m.kind == 'E') { pending = fail_from(m); if(closed) { throw pending!!; } }
+            else if(m.kind == 'Z') { status = sizeof(m.body) > 0 ? m.body[0] & 0xFF : 'I'; break; }
+            else { throw bad("a message of the type `" + m.type_text() + "` after COPY data"); }
+        }
+        if(pending != null) { throw pending!!; }
+        return rows;
+    }
+
+    /** COPY ... TO STDOUT: the bytes the server sends, all in memory (for a table too large for that, read it in parts with a query) */
+    def copy_out(statement: string) : _int8[] {
+        usable();
+        out := new byte_buffer();
+        start : _int64 = pg_protocol.begin_message(out, 'Q');
+        pg_protocol.put_cstring(out, statement);
+        pg_protocol.end_message(out, start);
+        send(out);
+        got := new byte_buffer();
+        pending : db_error? = null;
+        started : bool = false;
+        while(true) {
+            m : pg_message = next_message();
+            if(m.kind == 'H') { started = true; }
+            else if(m.kind == 'd') { if(!started) { throw bad("COPY data before CopyOutResponse"); } got.put_bytes(m.body); }
+            else if(m.kind == 'c' || m.kind == 'C' || m.kind == 'I') { }
+            else if(m.kind == 'E') { pending = fail_from(m); if(closed) { throw pending!!; } }
+            else if(m.kind == 'Z') { status = sizeof(m.body) > 0 ? m.body[0] & 0xFF : 'I'; break; }
+            else { throw bad("a message of the type `" + m.type_text() + "` during COPY TO STDOUT"); }
+        }
+        if(pending != null) { throw pending!!; }
+        return got.to_array() ?: new _int8[0];
+    }
+}
+
+/** the rows of one statement, read off the connection as fetch() asks */
+class pg_cursor : db_cursor {
+    private owner : pg_connection;
+    private fields : pg_field[];
+    private text : string;
+    private columns_made : db_column[]? = null;
+    private held : pg_message? = null;
+    private done : bool = false;
+    private tag : string = "";
+    private pending : db_error? = null;
+    private results : _int64 = 0;
+    private rows_seen : _int64 = 0;
+
+    pg_cursor(owner: pg_connection, fields: pg_field[], text: string) {
+        self->owner = owner;
+        self->fields = fields;
+        self->text = text;
+    }
+
+    def command_tag() : string { return tag; }
+
+    /** read up to where the result's columns (or its end) are known */
+    def prime() {
+        while(!done) {
+            m : pg_message = owner.next_message();
+            if(m.kind == '1' || m.kind == '2' || m.kind == '3' || m.kind == 'n' || m.kind == 't') { continue; }
+            if(m.kind == 'T') {
+                results++;
+                if(results == 1) {
+                    fields = owner.fields_of(m);
+                    for(i : _int64 = 0; i < sizeof(fields); i++) {
+                        if(fields[i].format != 0 && fields[i].format != 1) { throw owner.protocol_error("a column with the format code " + fields[i].format); }
+                    }
+                    return;
+                }
+                continue;
+            }
+            if(m.kind == 'D') { held = m; return; }
+            if(m.kind == 'C') { note_tag(m); return; }
+            if(m.kind == 'I') { results++; return; }
+            if(m.kind == 'E') { error_seen(m); continue; }
+            if(m.kind == 'Z') { finish(m); return; }
+            if(m.kind == 'G' || m.kind == 'H' || m.kind == 'W') { throw owner.protocol_error("COPY inside a query: use copy_in or copy_out"); }
+            throw owner.protocol_error("a message of the type `" + m.type_text() + "` answering a query");
+        }
+    }
+
+    /** an ErrorResponse: kept until the statement is over - a FATAL one ends the connection, so it is thrown now */
+    private def error_seen(m: pg_message) {
+        pending = owner.fail_from(m);
+        if(!owner.is_open()) {
+            problem : db_error = pending!!;
+            pending = null;
+            done = true;
+            throw problem.in_statement(text);
+        }
+    }
+
+    private def note_tag(m: pg_message) {
+        results++;
+        tag = new pg_reader(m.body).cstring();
+    }
+
+    private def finish(m: pg_message) {
+        state : _int64 = 'I';
+        if(sizeof(m.body) > 0) { state = m.body[0] & 0xFF; }
+        done = true;
+        owner.ready(state);
+        if(pending != null) {
+            problem : db_error = pending!!;
+            pending = null;
+            throw problem.in_statement(text);
+        }
+    }
+
+    override def columns() : db_column[] {
+        if(columns_made == null) {
+            made := new db_column[sizeof(fields)];
+            for(i : _int64 = 0; i < sizeof(fields); i++) {
+                made[i] = db_column.of(fields[i].name, pg_types.name_of(fields[i].type_oid), pg_types.kind_of(fields[i].type_oid));
+            }
+            columns_made = made;
+        }
+        return columns_made!!;
+    }
+
+    private def decode(m: pg_message) : db_value[] {
+        reader := new pg_reader(m.body);
+        count : _int64 = reader.int16();
+        if(count != sizeof(fields)) { throw owner.protocol_error("a row of " + count + " values for " + sizeof(fields) + " columns"); }
+        values := new db_value[count];
+        data : _int8[] = m.body;
+        for(i : _int64 = 0; i < count; i++) {
+            length : _int64 = reader.int32();
+            if(length == 0 - 1) { values[i] = db_value.nothing(); continue; }
+            if(length < 0 || length > reader.remaining()) { throw owner.protocol_error("a value of " + length + " bytes in a row with " + reader.remaining() + " left"); }
+            at : _int64 = reader.position();
+            try {
+                if(fields[i].format == 1) { values[i] = pg_types.decode_binary(fields[i].type_oid, data, at, length); }
+                else { values[i] = pg_types.decode_text(fields[i].type_oid, data, at, length); }
+            } catch(problem: db_protocol_error) {
+                throw owner.protocol_error(problem.get_message() + " (column `" + fields[i].name + "`)");
+            }
+            reader.skip(length);
+        }
+        return values;
+    }
+
+    override def fetch() : db_value[]? {
+        while(!done) {
+            m : pg_message = held ?: owner.next_message();
+            held = null;
+            if(m.kind == 'D') {
+                if(results > 1 || tag.size() > 0) { continue; }         // a later result of several statements: not read
+                rows_seen++;
+                return decode(m);
+            }
+            if(m.kind == 'C') { note_tag(m); continue; }
+            if(m.kind == 'T') { results++; continue; }
+            if(m.kind == 'I' || m.kind == '1' || m.kind == '2' || m.kind == '3' || m.kind == 'n' || m.kind == 't' || m.kind == 's') { continue; }
+            if(m.kind == 'E') { error_seen(m); continue; }
+            if(m.kind == 'Z') { finish(m); break; }
+            throw owner.protocol_error("a message of the type `" + m.type_text() + "` in the middle of a result");
+        }
+        return null;
+    }
+
+    override def close() {
+        while(!done) {
+            m : pg_message = owner.next_message();
+            if(m.kind == 'C') { note_tag(m); }
+            else if(m.kind == 'E') { error_seen(m); }
+            else if(m.kind == 'Z') { finish(m); }
+        }
+    }
+
+    override def outcome() : db_outcome {
+        made := db_outcome.of(pg_protocol.rows_of_tag(tag), 0 - 1);
+        made.command = tag;
+        if(tag.size() == 0) { made.rows_affected = 0; }
+        return made;
+    }
+}
+
+class pg_prepared : db_prepared {
+    private owner : pg_connection;
+    private statement : pg_statement;
+    private text : string;
+    private closed : bool = false;
+
+    pg_prepared(owner: pg_connection, statement: pg_statement, text: string) {
+        self->owner = owner;
+        self->statement = statement;
+        self->text = text;
+    }
+
+    override def execute(args: db_value[]) : db_outcome {
+        cursor : pg_cursor = query_cursor(args);
+        cursor.close();
+        return cursor.outcome();
+    }
+
+    override def query(args: db_value[]) : db_cursor {
+        return query_cursor(args);
+    }
+
+    private def query_cursor(args: db_value[]) : pg_cursor {
+        if(closed) { throw new db_error("the prepared statement is closed"); }
+        return owner.run_prepared(statement, args, text);
+    }
+
+    override def parameter_count() : _int64 { return sizeof(statement.parameters); }
+
+    override def close() {
+        if(closed) { return; }
+        closed = true;
+        owner.release_prepared(statement);
+    }
+}
+
+class pg_driver : db_driver {
+    override def name() : string { return "postgres"; }
+
+    override def open(settings: db_settings) : db_connection {
+        return pg_connection.connect(settings);
+    }
+}

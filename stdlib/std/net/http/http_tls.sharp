@@ -1,0 +1,89 @@
+mod std.net;
+
+import ( std.io )
+
+/**
+ * THE LIMITS OF AN HTTP SERVER on what a client may do - http or https, the same - so that a client that is slow, silent, greedy or hostile cannot
+ * hold the server's threads and memory:
+ *
+ *      web := new http_server();
+ *      web.limits.header_wait = 5000;          // a request's head must be complete 5 seconds after its first byte
+ *      web.limits.most_header = 16384;         // and be no longer than 16 KB
+ *      web.most_body = 1024 * 1024;            // (on http_server itself: the largest body, 16 MB unless said)
+ *
+ * WHAT HAPPENS. A client that goes over a limit is answered where an answer can still be given and then dropped:
+ *
+ *      header_wait   a head (the request line and the headers) not complete in time  - 408, closed. This is the defence against "slowloris":
+ *                    a client that sends one header byte every few seconds holds a connection for as long as it likes without it - the
+ *                    per-read `idle_wait` of http_server alone does not stop that, this deadline for the WHOLE head does.
+ *      most_header   a head longer than this many bytes, or a single line longer - 431, closed
+ *      most_headers  more header lines than this - 400, closed
+ *      body_wait     a body not complete in time: this much, plus time for its size at `slowest_body` - 408, closed
+ *      write_wait    a write of an answer that the client does not take (it does not read) for this long - the connection is dropped
+ *      http_server.idle_wait   a connection silent between requests - closed without an answer (as before)
+ *      http_server.most_body   a body larger than this - 413, closed
+ *      http_server.most_connections   more open connections than this - the new one is answered 503 and closed
+ *      tls_context.handshake_wait   a TLS handshake not done in time - dropped (https only)
+ *
+ * WHAT IT DOES NOT DO. `write_wait` bounds each WRITE the server makes, not the whole answer (a client that takes one byte per write-wait is not
+ * stopped by it); there is no limit per client address (that is what a firewall, or rate limiting - std.net.api rate_limit - is for); a request
+ * is read in memory up to `most_body`.
+ */
+class http_limits {
+    /** milliseconds a request's head may take, from its first byte (10000) */
+    header_wait : _int64 = 10000;
+    /** the most bytes of a head - the request line and all the headers - and of any one line of it (65536) */
+    most_header : _int64 = 65536;
+    /** the most header lines (500) */
+    most_headers : _int64 = 500;
+    /** milliseconds a body may take over what its size needs at `slowest_body` (30000) */
+    body_wait : _int64 = 30000;
+    /** the slowest a client may send a body, in bytes a second (1024): a body of 1 MB may take 1024 s more than body_wait */
+    slowest_body : _int64 = 1024;
+    /** milliseconds a single write to the client may block (30000) */
+    write_wait : _int64 = 30000;
+
+    /** the milliseconds a body of `size` bytes may take */
+    def body_time(size: _int64) : _int64 {
+        rate : _int64 = slowest_body < 1 ? 1 : slowest_body;
+        return body_wait + size * 1000 / rate;
+    }
+}
+
+/**
+ * HTTPS HELPERS
+ *
+ *      https.redirect_server(443).serve(80);          // plain http on port 80: every request is sent on to https (308)
+ *      https.hsts(web, 31536000);                     // tell browsers to use https for a year: Strict-Transport-Security on every answer
+ */
+class https {
+    /**
+     * An http_server that answers every request with "go to the same address over https" (308, the method and body kept). `https_port` is the
+     * port the https server listens on (443: the address has no port). It still has to be started: .serve(80) or .start(80).
+     */
+    static def redirect_server(https_port: _int64) : http_server {
+        made := new http_server();
+        made.before { it.redirect(https.address(it, https_port)); it.status(308); };
+        return made;
+    }
+
+    /** where `it` (a request) is, over https: the host of its Host header, the port `https_port` (none for 443), the path and the query */
+    static def address(it: http_exchange, https_port: _int64) : string {
+        host : string = it.header("Host") ?: "localhost";
+        // the host without its port ("[::1]:80" and "example.com:80")
+        colon : _int64 = io_strings.last_index_of(host, ':');
+        if(colon > 0 && io_strings.index_of(io_strings.slice_from(host, colon + 1), ']') < 0) { host = io_strings.slice(host, 0, colon); }
+        text := new char_buffer();
+        text.append("https://").append(host);
+        if(https_port != 443) { text.append(":").append_int(https_port); }
+        text.append(it.path());
+        query : string = it.query_string();
+        if(sizeof(query.data) > 0) { text.append("?").append(query); }
+        return text.build();
+    }
+
+    /** every answer of `server` carries Strict-Transport-Security: browsers then use https for this host for `seconds` seconds */
+    static def hsts(server: http_server, seconds: _int64) {
+        server.after { it.header("Strict-Transport-Security", "max-age=" + seconds); };
+    }
+}

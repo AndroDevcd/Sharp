@@ -1,0 +1,186 @@
+mod suite.library.image_exif;
+
+import ( std.testing, std.image, std.io )
+
+/**
+ * The EXIF orientation of a JPEG (values 1 to 8), read from the header and applied by decode_upright: for each of the eight, a
+ * picture is stored the way a camera would store it, the orientation tag is put in, and the upright result must be the original.
+ */
+
+/** the upright picture: 24 x 16, in blocks of 8 x 8 pixels of six colours, so that JPEG's loss does not matter */
+def upright() : image {
+    colors := new _int64[] { image.rgba(255, 0, 0, 255), image.rgba(0, 255, 0, 255), image.rgba(0, 0, 255, 255), image.rgba(255, 255, 0, 255), image.rgba(0, 255, 255, 255), image.rgba(255, 0, 255, 255) };
+    pic := new image(24, 16);
+    for(y : _int64 = 0; y < 16; y++) {
+        for(x : _int64 = 0; x < 24; x++) { pic.put(x, y, colors[(x / 8) + (y / 8) * 3]); }
+    }
+    return pic;
+}
+
+/** the picture as it is STORED when the camera says `orientation`: where each upright pixel (x, y) lies in the stored picture */
+def stored(u: image, orientation: _int64) : image {
+    w := u.width;
+    h := u.height;
+    swaps := orientation >= 5;
+    s := swaps ? new image(h, w) : new image(w, h);
+    for(y : _int64 = 0; y < h; y++) {
+        for(x : _int64 = 0; x < w; x++) {
+            sx : _int64 = x;
+            sy : _int64 = y;
+            if(orientation == 2) { sx = w - 1 - x; }
+            else if(orientation == 3) { sx = w - 1 - x; sy = h - 1 - y; }
+            else if(orientation == 4) { sy = h - 1 - y; }
+            else if(orientation == 5) { sx = y; sy = x; }
+            else if(orientation == 6) { sx = y; sy = w - 1 - x; }
+            else if(orientation == 7) { sx = h - 1 - y; sy = w - 1 - x; }
+            else if(orientation == 8) { sx = h - 1 - y; sy = x; }
+            s.put(sx, sy, u.pixel(x, y));
+        }
+    }
+    return s;
+}
+
+/** a JPEG with an APP1 EXIF block holding the orientation, in front of the JPEG's own blocks */
+def with_exif(jpeg: _int8[], orientation: _int64, little: bool, extra_tags: bool) : _int8[] {
+    body := new list<_int64>();
+    exif := new _int8[] { 0x45, 0x78, 0x69, 0x66, 0, 0 };
+    for(i : _int64 = 0; i < 6; i++) { body.add(exif[i] & 0xff); }
+    if(little) { body.add(0x49); body.add(0x49); body.add(0x2A); body.add(0); body.add(8); body.add(0); body.add(0); body.add(0); }
+    else { body.add(0x4D); body.add(0x4D); body.add(0); body.add(0x2A); body.add(0); body.add(0); body.add(0); body.add(8); }
+    count := extra_tags ? 3 : 1;
+    if(little) { body.add(count); body.add(0); } else { body.add(0); body.add(count); }
+    if(extra_tags) {
+        // a tag before (ImageDescription 0x010E, an ASCII value stored elsewhere) and one after (Software 0x0131)
+        if(little) { body.add(0x0E); body.add(0x01); body.add(2); body.add(0); body.add(4); body.add(0); body.add(0); body.add(0); body.add(0x61); body.add(0x62); body.add(0x63); body.add(0); }
+        else { body.add(0x01); body.add(0x0E); body.add(0); body.add(2); body.add(0); body.add(0); body.add(0); body.add(4); body.add(0x61); body.add(0x62); body.add(0x63); body.add(0); }
+    }
+    if(little) { body.add(0x12); body.add(0x01); body.add(3); body.add(0); body.add(1); body.add(0); body.add(0); body.add(0); body.add(orientation); body.add(0); body.add(0); body.add(0); }
+    else { body.add(0x01); body.add(0x12); body.add(0); body.add(3); body.add(0); body.add(0); body.add(0); body.add(1); body.add(0); body.add(orientation); body.add(0); body.add(0); }
+    if(extra_tags) {
+        if(little) { body.add(0x31); body.add(0x01); body.add(2); body.add(0); body.add(4); body.add(0); body.add(0); body.add(0); body.add(0x78); body.add(0x79); body.add(0x7A); body.add(0); }
+        else { body.add(0x01); body.add(0x31); body.add(0); body.add(2); body.add(0); body.add(0); body.add(0); body.add(4); body.add(0x78); body.add(0x79); body.add(0x7A); body.add(0); }
+    }
+    body.add(0); body.add(0); body.add(0); body.add(0);          // no next directory
+    length := body.size() + 2;
+    out := new _int8[sizeof(jpeg) + body.size() + 4];
+    out[0] = jpeg[0];
+    out[1] = jpeg[1];
+    out[2] = 0xFF;
+    out[3] = 0xE1;
+    out[4] = (length >> 8) & 255;
+    out[5] = length & 255;
+    for(i : _int64 = 0; i < body.size(); i++) { out[6 + i] = body.at(i); }
+    for(i : _int64 = 2; i < sizeof(jpeg); i++) { out[body.size() + 4 + i] = jpeg[i]; }
+    return out;
+}
+
+def worst(a: image, b: image) : _int64 {
+    if(a.width != b.width || a.height != b.height) { return 1000000; }
+    w : _int64 = 0;
+    for(i : _int64 = 0; i < sizeof(a.pixels); i++) {
+        d := (a.pixels[i] & 0xff) - (b.pixels[i] & 0xff);
+        if(d < 0) { d = 0 - d; }
+        if(d > w) { w = d; }
+    }
+    return w;
+}
+
+def sharp_jpeg(pic: image) : _int8[] {
+    return pic.to_jpeg(new encode_options().quality(100).chroma_subsampled(false));
+}
+
+tests "suite.library.image.exif" {
+    test "the header says the orientation, for each of the eight, in both byte orders" {
+        plain_jpeg := sharp_jpeg(upright());
+        for(o : _int64 = 1; o <= 8; o++) {
+            expect(image_info.of(with_exif(plain_jpeg, o, true, false)).orientation).named("little endian " + o).should_be(o);
+            expect(image_info.of(with_exif(plain_jpeg, o, false, false)).orientation).named("big endian " + o).should_be(o);
+            expect(image_info.of(with_exif(plain_jpeg, o, true, true)).orientation).named("little endian, other tags " + o).should_be(o);
+            expect(image_info.of(with_exif(plain_jpeg, o, false, true)).orientation).named("big endian, other tags " + o).should_be(o);
+        }
+    }
+    test "a file with no EXIF is orientation 1" {
+        expect(image_info.of(sharp_jpeg(upright())).orientation).should_be(1);
+        expect(image_info.of(upright().to_png()).orientation).should_be(1);
+        expect(image_info.of(upright().to_gif()).orientation).should_be(1);
+        expect(image_info.of(upright().to_bmp()).orientation).should_be(1);
+    }
+    test "decode_upright makes every orientation upright" {
+        u := upright();
+        for(o : _int64 = 1; o <= 8; o++) {
+            s := stored(u, o);
+            file := with_exif(sharp_jpeg(s), o, o % 2 == 0, o > 4);
+            unturned := image.decode(file);
+            expect(unturned.width).named("stored width of " + o).should_be(s.width);
+            expect(unturned.height).named("stored height of " + o).should_be(s.height);
+            upright_pic := image.decode_upright(file);
+            expect(upright_pic.width).named("width of " + o).should_be(24);
+            expect(upright_pic.height).named("height of " + o).should_be(16);
+            expect(worst(upright_pic, u) <= 14, "orientation " + o + ": worst " + worst(upright_pic, u));
+        }
+    }
+    test "decode without the turn leaves the picture as stored" {
+        u := upright();
+        s := stored(u, 6);
+        plain := image.decode(with_exif(sharp_jpeg(s), 6, true, false));
+        expect(worst(plain, s) <= 14);
+        expect(plain.width).should_be(16);
+    }
+    test "apply_orientation on a decoded picture is the same turn" {
+        u := upright();
+        for(o : _int64 = 1; o <= 8; o++) {
+            expect(stored(u, o).apply_orientation(o).same_as(u), "orientation " + o);
+        }
+    }
+    test "orientation 1 returns the very picture" {
+        u := upright();
+        expect(u.apply_orientation(1)).should_be(u);
+        expect(u.apply_orientation(0)).should_be(u);
+        expect(u.apply_orientation(9)).should_be(u);
+    }
+    test "a value that is not 1 to 8 counts as none" {
+        plain_jpeg := sharp_jpeg(upright());
+        expect(image_info.of(with_exif(plain_jpeg, 0, true, false)).orientation).should_be(1);
+        expect(image_info.of(with_exif(plain_jpeg, 9, true, false)).orientation).should_be(1);
+        expect(image_info.of(with_exif(plain_jpeg, 200, false, false)).orientation).should_be(1);
+    }
+    test "a broken EXIF block is ignored, not an error" {
+        plain_jpeg := sharp_jpeg(upright());
+        good := with_exif(plain_jpeg, 6, true, false);
+        for(cut : _int64 = 0; cut < 32; cut++) {
+            // damage the EXIF block's bytes one by one
+            broken := new _int8[sizeof(good)];
+            for(i : _int64 = 0; i < sizeof(good); i++) { broken[i] = good[i]; }
+            broken[6 + cut] = 0x7F;
+            o := image_info.of(broken).orientation;
+            expect(o >= 1 && o <= 8, "orientation " + o + " after damaging byte " + cut);
+        }
+        // a block that is too short for what it says
+        short := new _int8[] { 0xFF, 0xD8, 0xFF, 0xE1, 0, 10, 0x45, 0x78, 0x69, 0x66, 0, 0, 0xFF, 0xD9 };
+        expect_throws<image_exception>() { image_info.of(short); };
+    }
+    test "EXIF that names a directory far outside the block is ignored" {
+        plain_jpeg := sharp_jpeg(upright());
+        good := with_exif(plain_jpeg, 6, true, false);
+        far := new _int8[sizeof(good)];
+        for(i : _int64 = 0; i < sizeof(good); i++) { far[i] = good[i]; }
+        // the offset of the first directory, at 6 + 6 + 4
+        far[6 + 6 + 4] = 0xFF;
+        far[6 + 6 + 5] = 0xFF;
+        far[6 + 6 + 6] = 0xFF;
+        far[6 + 6 + 7] = 0x7F;
+        expect(image_info.of(far).orientation).should_be(1);
+        expect(image.decode_upright(far).width).should_be(24);
+    }
+    test "a thousand directory entries that go nowhere do not hang the reader" {
+        plain_jpeg := sharp_jpeg(upright());
+        good := with_exif(plain_jpeg, 6, true, false);
+        many := new _int8[sizeof(good)];
+        for(i : _int64 = 0; i < sizeof(good); i++) { many[i] = good[i]; }
+        // the number of entries of the directory: 65535
+        many[6 + 6 + 8] = 0xFF;
+        many[6 + 6 + 9] = 0xFF;
+        o := image_info.of(many).orientation;
+        expect(o >= 1 && o <= 8);
+    }
+}

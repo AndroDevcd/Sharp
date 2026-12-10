@@ -1,0 +1,273 @@
+mod std.compress;
+
+import ( std.io, std.util, platform.kernel )
+
+/**
+ * BZIP2: the format of `.bz2` files - slower than gzip, smaller on text
+ *
+ *      small := bzip2.compress(bytes);                     // block size 9 (900 kB blocks), what `bzip2 file` does
+ *      small := bzip2.compress(bytes, 1);                  // block size 1: less memory, a little larger
+ *      same := bzip2.decompress(small);                    // 256 MiB at the most (compress_limits.output)
+ *      same := bzip2.decompress(small, 1024 * 1024);       // a limit of your own
+ *
+ *      bzip2.compress_text("...")   bzip2.decompress_text(bytes)
+ *      bzip2.compress_file(source, target)   bzip2.decompress_file(source, target)
+ *      bzip2.is_bzip2(bytes)
+ *
+ * Bzip2 sorts the data (the Burrows-Wheeler transform) and codes it with Huffman codes; it compresses text better than gzip
+ * at several times the time, and decompression is slower than gzip's too. It has no dictionary and no way to skip: use
+ * zstd (zstd.sharp) for new work, bzip2 for reading and writing what others made.
+ *
+ * Every bzip2 stream carries a CRC-32 of its data and of each block: damage is noticed (compress_exception). Several streams
+ * one after the other (what `cat a.bz2 b.bz2` makes) give their contents joined. The one-shot decompress guards against
+ * decompression bombs as the others do (compress_limits.output); a stream object takes `limit` and `ratio`.
+ *
+ * The compression itself is libbzip2 1.0.8 (a BSD-style licence) in the VM's native library; its memory (one block of the VM's,
+ * 0.4 - 9 MB by the block size) is let go with the object - there is nothing to close.
+ *
+ *      Java comparison: Apache Commons Compress BZip2CompressorOutputStream; Python: bz2.compress / bz2.BZ2Decompressor; Go: compress/bzip2 (reads only).
+ */
+class bzip2 {
+    static const DEFAULT_BLOCK_SIZE : _int64 = 9;
+
+    /** does the data start as a bzip2 stream does ("BZh" and a block size 1 - 9) */
+    static def is_bzip2(data: _int8[]?) : bool {
+        if(sizeof(data) < 4) { return false; }
+        d : _int8[] = data!!;
+        return d[0] == 66 && d[1] == 90 && d[2] == 104 && d[3] >= 49 && d[3] <= 57;
+    }
+
+    static def compress(data: _int8[]?) : _int8[] {
+        return compress(data, DEFAULT_BLOCK_SIZE);
+    }
+
+    /** `block_size` 1 - 9: the data is cut in blocks of that many hundred kilobytes */
+    static def compress(data: _int8[]?, block_size: _int64) : _int8[] {
+        packer := new bzip2_compressor(block_size);
+        first : _int8[] = packer.write(data);
+        last : _int8[] = packer.finish();
+        return compress_bytes.join(first, last);
+    }
+
+    /** every stream of the data, joined; at most `compress_limits.output` bytes (compress_limit_exception) */
+    static def decompress(data: _int8[]?) : _int8[] {
+        return decompress(data, compress_limits.output);
+    }
+
+    /** at most `limit` bytes of result (-1: no limit) */
+    static def decompress(data: _int8[]?, limit: _int64) : _int8[] {
+        unpacker := new bzip2_decompressor().limit(limit);
+        first : _int8[] = unpacker.feed(data);
+        last : _int8[] = unpacker.finish();
+        return compress_bytes.join(first, last);
+    }
+
+    static def compress_text(text: string) : _int8[] {
+        return compress(text.data);
+    }
+
+    static def decompress_text(data: _int8[]?) : string {
+        bytes : _int8[] = decompress(data);
+        if(sizeof(bytes) == 0) { return ""; }
+        return new string(bytes, 0, sizeof(bytes));
+    }
+
+    static def compress_file(source: file, target: file) {
+        target.write_bytes(compress(source.read_bytes()));
+    }
+
+    static def decompress_file(source: file, target: file) {
+        target.write_bytes(decompress(source.read_bytes()));
+    }
+
+    static def message_of(found: native_answer, what: string) : string {
+        if(found.made != null) {
+            bytes : _int8[] = found.made as _int8[];
+            return what + ": " + new string(bytes, 0, sizeof(bytes));
+        }
+        return what + " failed (" + found.answer + ")";
+    }
+}
+
+/**
+ * BZIP2 COMPRESSION IN PIECES
+ *
+ *      packer := new bzip2_compressor(9);
+ *      out.write_all(packer.write(piece));   ...   out.write_all(packer.finish());
+ *
+ * Bzip2 works on blocks of up to 900 kB: output comes only when a block is full (or at flush() / finish()), so write() often
+ * gives nothing. flush() ends the block early. A decompressor can read that block once the bytes after it have come: the last bits
+ * of a block share a byte with the start of the next one (or the end of the stream), and bzip2 has no marker that lets a reader go
+ * further than that - unlike DEFLATE's sync flush or zstd's flush, which are readable at once.
+ */
+class bzip2_compressor : stream_compressor {
+    private level_value : _int64;
+    private space : _int8[]? = null;
+    private finished : bool = false;
+    private total_in : _int64 = 0;
+    private total_out : _int64 = 0;
+
+    bzip2_compressor() {
+        level_value = bzip2.DEFAULT_BLOCK_SIZE;
+    }
+
+    bzip2_compressor(block_size: _int64) {
+        if(block_size < 1 || block_size > 9) { throw new illegal_argument_exception("the block size of bzip2 is 1 to 9, not " + block_size); }
+        level_value = block_size;
+    }
+
+    override def bytes_in() : _int64 { return total_in; }
+    override def bytes_out() : _int64 { return total_out; }
+    override def is_finished() : bool { return finished; }
+
+    private def start() : _int8[] {
+        if(space != null) { return space!!; }
+        native_compress.need("bzip2");
+        need : _int64 = compress_door.number_only(220, 0, level_value).answer;
+        made := new _int8[need];
+        started : native_answer = compress_door.with_one(221, made, level_value, 0);
+        if(started.answer != 1) { throw new compress_exception("bzip2 could not start (" + started.answer + ")"); }
+        space = made;
+        return made;
+    }
+
+    private def run(data: _int8[]?, mode: _int64) : _int8[] {
+        if(finished) { throw new illegal_state_exception("the compressor is finished"); }
+        made : _int8[] = start();
+        found : native_answer = compress_door.with_two(222, made, compress_bytes.or_empty(data), 0, mode);
+        if(found.answer != 1) { throw new compress_exception(bzip2.message_of(found, "bzip2")); }
+        out : _int8[] = compress_bytes.or_empty(found.made as _int8[]?);
+        total_in = total_in + sizeof(data);
+        total_out = total_out + sizeof(out);
+        return out;
+    }
+
+    override def write(data: _int8[]?) : _int8[] { return run(data, 0); }
+    override def flush() : _int8[] { return run(null, 2); }
+
+    override def finish() : _int8[] {
+        out : _int8[] = run(null, 1);
+        finished = true;
+        space = null;
+        return out;
+    }
+}
+
+/**
+ * BZIP2 DECOMPRESSION IN PIECES
+ *
+ *      unpacker := new bzip2_decompressor();
+ *      foreach(piece in pieces) { out.put_bytes(unpacker.feed(piece)); }
+ *      unpacker.finish();                                  // throws when the stream was cut off
+ *
+ * Reads every stream of the data one after the other; what follows the last one and is not a bzip2 stream is `unused()`.
+ * `small()` makes the decoder use about half the memory at half the speed (for a VM with little of it).
+ */
+class bzip2_decompressor : stream_decompressor {
+    private guard := new output_guard();
+    private use_small : bool = false;
+    private space : _int8[]? = null;
+    private source : _int8[] = new _int8[0];
+    private at : _int64 = 0;
+    private streams : _int64 = 0;
+    private ended : bool = false;       // something that is no stream came after a stream
+    private total_in : _int64 = 0;
+    private total_out : _int64 = 0;
+
+    def limit(most: _int64) : self { guard.limit(most); return self; }
+    def ratio(most: _int64) : self { guard.ratio(most); return self; }
+    def small() : self { use_small = true; return self; }
+
+    /** how many streams were read completely */
+    def stream_count() : _int64 { return streams; }
+
+    override def bytes_in() : _int64 { return total_in; }
+    override def bytes_out() : _int64 { return total_out; }
+
+    override def is_done() : bool {
+        return ended || (space == null && streams > 0 && at >= sizeof(source));
+    }
+
+    override def unused() : _int8[] {
+        if(space != null) { return new _int8[0]; }
+        return compress_bytes.slice(source, at, sizeof(source));
+    }
+
+    override def feed(data: _int8[]?) : _int8[] {
+        native_compress.need("bzip2");
+        d : _int8[] = compress_bytes.or_empty(data);
+        n : _int64 = sizeof(d);
+        if(n > 0) {
+            total_in = total_in + n;
+            guard.put_in(n);
+            if(at >= sizeof(source)) { source = d; at = 0; }
+            else { source = compress_bytes.join(compress_bytes.slice(source, at, sizeof(source)), d); at = 0; }
+        }
+        out := new byte_buffer();
+        advance(out);
+        made : _int8[] = out.to_array() ?: new _int8[0];
+        total_out = total_out + sizeof(made);
+        return made;
+    }
+
+    override def finish() : _int8[] {
+        native_compress.need("bzip2");
+        out := new byte_buffer();
+        advance(out);
+        if(space != null || (!ended && at < sizeof(source)) || streams == 0) {
+            throw new compress_exception("the bzip2 data ends in the middle (cut off)");
+        }
+        made : _int8[] = out.to_array() ?: new _int8[0];
+        total_out = total_out + sizeof(made);
+        return made;
+    }
+
+    private def advance(out: byte_buffer) {
+        while(true) {
+            have : _int64 = sizeof(source) - at;
+            if(space == null) {
+                if(have < 4) {
+                    // the start of a stream is "BZh" and a digit: a clear mismatch is known before all four are here
+                    if(have >= 1 && source[at] != 66 && !(streams > 0)) { throw new compress_exception("this is not bzip2 data"); }
+                    return;
+                }
+                if(source[at] != 66 || source[at + 1] != 90 || source[at + 2] != 104 || source[at + 3] < 49 || source[at + 3] > 57) {
+                    if(streams == 0) { throw new compress_exception("this is not bzip2 data"); }
+                    ended = true;
+                    return;
+                }
+                level : _int64 = source[at + 3] - 48;
+                need : _int64 = compress_door.number_only(220, use_small ? 2 : 1, level).answer;
+                made := new _int8[need];
+                started : native_answer = compress_door.with_one(224, made, use_small ? 1 : 0, 0);
+                if(started.answer != 1) { throw new compress_exception("bzip2 could not start (" + started.answer + ")"); }
+                space = made;
+            }
+            most : _int64 = guard.room() + 1;
+            if(most > 1048576) { most = 1048576; }
+            found : native_answer = compress_door.with_two(225, space!!, source, at, most);
+            if(found.answer < 0) {
+                if(found.answer == -5) { throw new compress_exception("the bzip2 data is damaged (a block that does not begin as it should)"); }
+                throw new compress_exception(bzip2.message_of(found, "bzip2"));
+            }
+            took : _int64 = found.answer & 0xFFFFFFFF;
+            complete : bool = ((found.answer >> 32) & 1) != 0;
+            produced : _int64 = 0;
+            if(found.made != null) {
+                bytes : _int8[] = found.made as _int8[];
+                produced = sizeof(bytes);
+                guard.put_out(produced);
+                out.put_bytes(bytes);
+            }
+            at = at + took;
+            if(complete) {
+                streams++;
+                space = null;
+            } else if(took == 0 && produced == 0) {
+                return;
+            } else if(took == have && produced < most) {
+                return;
+            }
+        }
+    }
+}

@@ -1,0 +1,204 @@
+mod std.trace;
+
+import ( std.io, std.time )
+
+/** the span the fiber that is running works in (one for each fiber - or thread: every thread runs on a fiber -, see tracer) */
+localized active_span : span?;
+
+/**
+ * A TRACER makes spans and hands the finished ones to exporters. A trace follows one request through every part of a program and every service it
+ * calls: this is how to see where its time went and where it failed.
+ *
+ *      t := tracer.shared();                                       // one for the program (or `new tracer("shop")` for a private one)
+ *      t.add_exporter(new otlp_http_exporter("http://collector:4318/v1/traces", "shop"));
+ *      t.use_sampler(new parent_sampler(new ratio_sampler(0.05)));
+ *
+ *      t.in_span("checkout") {                                     // a span, current inside the block, ended after it
+ *          it.attribute("cart.items", 3);
+ *          t.in_span("charge card") { gateway.charge(card); };     // a child of "checkout": the span current is the parent
+ *      };
+ *
+ *      span := t.start("checkout");                                // or by hand: you end it
+ *      ...                                                         // (a span started by hand is NOT current; `t.run_in(span) { ... }` makes it so)
+ *      span.end();
+ *
+ *      t.shutdown();                                               // the program is ending: export what is queued
+ *
+ * THE CURRENT SPAN is kept per fiber, in a `localized` variable (the language's thread-local: every fiber has a copy of its own, and every
+ * thread and every coroutine runs on a fiber, so it is also the "context" of a coroutine): `t.current()` is the span the code running now
+ * belongs to, null outside any. It is shared by every tracer of the program: the span current is the span current, whoever made it. A span made without saying a parent is a child of the current one, or the root of a new
+ * trace. A NEW fiber or thread starts with no current span: `t.carry(work)` returns a function that runs `work` as a child of the span current when
+ * `carry` was called, which is what to give to `thread`, `launch` or anything that continues the work elsewhere:
+ *
+ *      continued := t.carry({ -> send_email(order); });
+ *      launch { continued(); };                                    // its spans are in the trace of the one that launched it
+ *
+ * WITHOUT AN EXPORTER spans are made, kept for a moment and forgotten: the cost is about a dozen small objects for each, and a sampler that says no
+ * (never_sampler) brings it down to the ids. A program that never traces pays nothing - nothing here runs until `start`.
+ *
+ * Limits, honestly: ids are random, not secret; span times are the system clock (the runtime has no monotonic clock: a clock that steps shows up as
+ * a span with a wrong length); there is no metrics-to-trace link (exemplars) and no baggage propagation.
+ *
+ *      Java/Kotlin comparison: OpenTelemetry's Tracer + SdkTracerProvider; Go: otel.Tracer("...").Start(ctx, name).
+ */
+class tracer {
+    private static the_shared : tracer = new tracer("");
+
+    private service : string;
+    private chosen : sampler = new parent_sampler(new always_sampler());
+    private processors : list<span_processor> = new list<span_processor>();
+    private guard : object = new _object_();
+
+    /** a tracer; `service_name` names the program in what exporters write (the exporters have their own too) */
+    tracer(service_name: string) {
+        service = service_name;
+    }
+
+    /** the tracer of the whole program */
+    static def shared() : tracer { return the_shared; }
+
+    def service_name() : string { return service; }
+
+    /** decide with `choice` which traces are recorded (see sampler); a parent_sampler(always_sampler()) without saying */
+    def use_sampler(choice: sampler) : tracer {
+        chosen = choice;
+        return self;
+    }
+
+    /** finished spans go to `exporter` in batches (a batch_processor with the usual numbers); returns the processor, to flush it or read its counts */
+    def add_exporter(exporter: span_exporter) : batch_processor {
+        made := new batch_processor(exporter);
+        add_processor(made);
+        return made;
+    }
+
+    /** finished spans go to this processor */
+    def add_processor(processor: span_processor) {
+        lock(guard) { processors.add(processor); }
+    }
+
+    /** export what is queued, now, and wait for it */
+    def flush() {
+        foreach(one in all_processors()) { one.flush(); }
+    }
+
+    /** flush, and stop the processors' threads: call it when the program ends */
+    def shutdown() {
+        foreach(one in all_processors()) { one.shutdown(); }
+    }
+
+    private def all_processors() : list<span_processor> {
+        copy := new list<span_processor>();
+        lock(guard) { copy.add_all(processors); }
+        return copy;
+    }
+
+    /** (for span.end) a recording span has ended */
+    def ended(finished: span) {
+        foreach(one in all_processors()) { one.on_end(finished); }
+    }
+
+    // ================================================================ making spans
+
+    /** the span the code running now belongs to; null when there is none */
+    def current() : span? { return active_span; }
+
+    /** a span, a child of the current span (or the root of a new trace), kind "internal" */
+    def start(name: string) : span {
+        return start(name, "internal", current_context(), false);
+    }
+
+    /** ... with the kind "server", "client", "producer", "consumer" or "internal" */
+    def start(name: string, kind: string) : span {
+        return start(name, kind, current_context(), false);
+    }
+
+    /** a span whose parent is `parent` - the context a traceparent header carried, or a span's context (null: the root of a new trace) */
+    def start_from(name: string, kind: string, parent: trace_context?) : span {
+        return start(name, kind, parent, parent != null && parent!!.remote);
+    }
+
+    private def current_context() : trace_context? {
+        found : span? = active_span;
+        if(found == null) { return null; }
+        return found!!.context();
+    }
+
+    private def start(name: string, kind: string, parent: trace_context?, remote: bool) : span {
+        trace_id : string = parent == null ? trace_ids.trace_id() : parent!!.trace_id;
+        span_id : string = trace_ids.span_id();
+        wanted : bool = chosen.should_sample(parent, trace_id, name);
+        flags : _int64 = wanted ? trace_context.SAMPLED : 0;
+        if(parent != null) { flags = (parent!!.flags & 254) | flags; }
+        context := new trace_context(trace_id, span_id, flags);
+        if(parent != null) { context.state = parent!!.state; }
+        made := new span(self, name, context, wanted, nano_time().value);
+        made.kind = kind;
+        if(parent != null) {
+            made.parent_id = parent!!.span_id;
+            made.parent_is_remote = remote;
+        }
+        return made;
+    }
+
+    /** the current span is `one` while `work` runs; what was current before is back after it - also when `work` throws */
+    def run_in(one: span, work: ()()) {
+        before : span? = active_span;
+        active_span = one;
+        try {
+            work();
+        } catch(problem: throwable) {
+            active_span = before;
+            throw problem;
+        }
+        active_span = before;
+    }
+
+    /**
+     * THE USUAL WAY: a span for the block (a child of the current one), current inside it, ended after it. `it` is the span. When the block
+     * throws, the exception is recorded on the span (status error), the span ends, and the exception goes on.
+     */
+    def in_span(name: string, work: (span)()) {
+        in_span(name, "internal", work);
+    }
+
+    def in_span(name: string, kind: string, work: (span)()) {
+        made : span = start(name, kind);
+        run_span(made, work);
+    }
+
+    /** like in_span, for a span of a known parent (a request that came with a traceparent) */
+    def in_span_from(name: string, kind: string, parent: trace_context?, work: (span)()) {
+        made : span = start_from(name, kind, parent);
+        run_span(made, work);
+    }
+
+    private def run_span(made: span, work: (span)()) {
+        try {
+            run_in(made, { -> work(made); });
+        } catch(problem: throwable) {
+            made.record_exception(problem);
+            made.end();
+            throw problem;
+        }
+        made.end();
+    }
+
+    /** a function that runs `work` with the span that is current NOW as current (to run on another fiber or thread; see the top of this file) */
+    def carry(work: ()()) : ()() {
+        inherited : span? = active_span;
+        return { -> run_carried(inherited, work); };
+    }
+
+    private def run_carried(parent: span?, work: ()()) {
+        before : span? = active_span;
+        active_span = parent;
+        try {
+            work();
+        } catch(problem: throwable) {
+            active_span = before;
+            throw problem;
+        }
+        active_span = before;
+    }
+}

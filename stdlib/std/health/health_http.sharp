@@ -1,0 +1,55 @@
+mod std.health;
+
+import ( std.io, std.net, std.data )
+
+/**
+ * THE PROBES AS HTTP PAGES, for http_server (nothing of the server is changed):
+ *
+ *      health_http.mount(server);                      // the shared `health`: GET /health /live /ready /startup
+ *      health_http.mount(server, my_health);           // another registry
+ *      health_http.mount(server, my_health, true);     // ... with each check's message and details (not for a public port)
+ *
+ *      GET /live       the checks of kind "live"       200 {"status":"up","checks":{}}
+ *      GET /ready      the checks of kind "ready"      503 {"status":"down","checks":{"database":{"status":"down","duration_ms":2001}}}
+ *      GET /startup    the checks of kind "startup"    503 until set_started(true)
+ *      GET /health     every check
+ *
+ * The status is 200 for "up" and "degraded", 503 for "down", the body is health_report.to_json(): the answer a load balancer
+ * reads is the status code, the body is for the person who looks. `Cache-Control: no-store` is set: a probe's answer is never a cached one.
+ * HEAD asks the same and gets no body. `verbose` adds each check's message, details and whether its answer was cached; leave it off
+ * on a port the world can reach, since messages are written for the people who run the service.
+ *
+ * (The paths are the usual ones: /health, /healthz and /livez /readyz are the other common spellings - `mount_at` takes your own.)
+ */
+class health_http {
+    static def mount(server: http_server) {
+        mount(server, health.shared(), false);
+    }
+
+    static def mount(server: http_server, source: health, verbose: bool) {
+        mount_at(server, "/health", source, "all", verbose);
+        mount_at(server, "/live", source, "live", verbose);
+        mount_at(server, "/ready", source, "ready", verbose);
+        mount_at(server, "/startup", source, "startup", verbose);
+    }
+
+    static def mount(server: http_server, source: health) {
+        mount(server, source, false);
+    }
+
+    /** GET and HEAD of `path` answer the report of the probe `kind` ("live", "ready", "startup" or "all") */
+    static def mount_at(server: http_server, path: string, source: health, kind: string, verbose: bool) {
+        server.GET(path, handler(source, kind, verbose));
+        server.add("HEAD", path, handler(source, kind, verbose));
+    }
+
+    /** the handler itself, for a route you register another way */
+    static def handler(source: health, kind: string, verbose: bool) : (http_exchange)() {
+        return { call: http_exchange ->
+            report : health_report = source.run(kind);
+            call.header("Cache-Control", "no-store");
+            call.status(report.http_status());
+            call.bytes(report.to_json(verbose).to_string()!!.data, "application/json");
+        };
+    }
+}

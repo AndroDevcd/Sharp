@@ -1,0 +1,760 @@
+mod suite.library.net2.client_extras;
+
+import ( std.testing, std.io, std.net, std.system, std.data )
+
+/** an http_engine that answers from a script and writes down what it was asked */
+class fake_engine : http_engine {
+    seen := new list<http_request>();
+    seen_headers := new list<http_headers>();
+    private statuses := new list<_int64>();
+    private extra_names := new list<string>();
+    private extra_values := new list<string>();
+    private problems := new list<string>();
+
+    def answer(status: _int64) : fake_engine { return answer_with(status, "", ""); }
+
+    def answer_with(status: _int64, name: string, value: string) : fake_engine {
+        statuses.add(status);
+        extra_names.add(name);
+        extra_values.add(value);
+        problems.add("");
+        return self;
+    }
+
+    def fail(message: string) : fake_engine {
+        statuses.add(0);
+        extra_names.add("");
+        extra_values.add("");
+        problems.add(message);
+        return self;
+    }
+
+    override def send(asked: http_request) : http_response {
+        seen.add(asked);
+        seen_headers.add(asked.headers.copy_all());
+        at : _int64 = seen.size() - 1;
+        if(at >= statuses.size()) { at = statuses.size() - 1; }
+        if(sizeof(problems.at(at).data) > 0) { throw new http_exception(problems.at(at)); }
+        made := new http_response(statuses.at(at), "");
+        if(sizeof(extra_names.at(at).data) > 0) { made.headers.add(extra_names.at(at), extra_values.at(at)); }
+        made.set_text("answer " + (at + 1));
+        return made;
+    }
+
+    def count() : _int64 { return seen.size(); }
+    def method_at(i: _int64) : string { return seen.at(i).method; }
+    def address_at(i: _int64) : string { return seen.at(i).address; }
+    def header_at(i: _int64, name: string) : string { return seen_headers.at(i).find_or(name, "(none)"); }
+}
+
+/** two headers on the answer: for the redirects that set a cookie */
+class two_headers_engine : http_engine {
+    seen := new list<http_request>();
+    seen_headers := new list<http_headers>();
+    override def send(asked: http_request) : http_response {
+        seen.add(asked);
+        seen_headers.add(asked.headers.copy_all());
+        made : http_response = new http_response(302, "");
+        if(seen.size() == 1) {
+            made.headers.add("Location", "/landing");
+            made.headers.add("Set-Cookie", "sid=abc; Path=/");
+            made.headers.add("Set-Cookie", "theme=dark; Path=/");
+        } else {
+            made = new http_response(200, "");
+            made.set_text("landed");
+        }
+        return made;
+    }
+}
+
+class jar_clock {
+    static now : _int64 = 1000000;
+}
+
+class waits {
+    static list_of := new list<_int64>();
+}
+
+def fresh_jar() : cookie_jar {
+    return new cookie_jar().set_clock({ -> jar_clock.now });
+}
+
+def put(jar: cookie_jar, address: string, header: string) : bool {
+    return jar.store(url.parse(address), header);
+}
+
+def sent(jar: cookie_jar, address: string) : string {
+    return jar.header_for(url.parse(address));
+}
+
+def retrying(engine: fake_engine) : retrying_http {
+    waits.list_of.clear();
+    client : retrying_http = new retrying_http(engine);
+    client.jitter = 0;
+    client.pause({ ms -> waits.list_of.add(ms) });
+    return client;
+}
+
+def get_request(address: string) : http_request {
+    return new http_request("GET", address);
+}
+
+/** a connection that gives its bytes one at a time, so a test can see how many of them were taken */
+class scripted_wire : connection {
+    private data : _int8[];
+    at : _int64 = 0;
+    written := new char_buffer();
+
+    scripted_wire(text: string) {
+        data = text.data!!;
+    }
+
+    override def read(most: _int64) : _int8[] {
+        if(at >= sizeof(data)) { return new _int8[0]; }
+        taken := new _int8[1];
+        taken[0] = data[at];
+        at++;
+        return taken;
+    }
+
+    override def write(bytes: _int8[], count: _int64) : _int64 {
+        written.append(new string(bytes, 0, count));
+        return count;
+    }
+
+    override def close() { }
+}
+
+/** std.net client additions: http_proxy (settings, NO_PROXY, CONNECT), cookie_jar and jar_http, redirect_policy, retrying_http */
+tests "suite.library.net2.client_extras" {
+    tests "proxy_settings" {
+        test "parse forms" {
+            a : http_proxy = http_proxy.parse("http://proxy.example:3128");
+            expect(a.host).should_be("proxy.example");
+            expect(a.port).should_be(3128);
+            expect(a.authorization()).should_be("");
+            b : http_proxy = http_proxy.parse("user:p%40ss@proxy.example");
+            expect(b.port).should_be(8080);
+            expect(b.user).should_be("user");
+            expect(b.password).should_be("p@ss");
+            expect(b.authorization()).should_be("Basic " + base64.encode("user:p@ss"));
+            c : http_proxy = http_proxy.parse("  HTTP://10.0.0.5:81/  ");
+            expect(c.host).should_be("10.0.0.5");
+            expect(c.port).should_be(81);
+        }
+        test "schemes that are not spoken are refused, not ignored" {
+            expect_throws<illegal_argument_exception>() { http_proxy.parse("socks5://proxy.example:1080"); };
+            expect_throws<illegal_argument_exception>() { http_proxy.parse("https://proxy.example:443"); };
+            expect_throws<illegal_argument_exception>() { http_proxy.parse("proxy.example:notaport"); };
+            expect_throws<illegal_argument_exception>() { http_proxy.parse("proxy.example:0"); };
+            expect_throws<illegal_argument_exception>() { http_proxy.parse("proxy.example:70000"); };
+            expect_throws<illegal_argument_exception>() { http_proxy.parse(""); };
+            expect_throws<illegal_argument_exception>() { new http_proxy("evil\r\nhost", 80); };
+            expect_throws<illegal_argument_exception>() { new http_proxy("a b", 80); };
+        }
+        test "NO_PROXY rules" {
+            p : http_proxy = http_proxy.parse("proxy.example:3128");
+            p.no_proxy("example.com, .internal.test  10.0.0.0/8,192.168.1.5,host.example:8080, fd00::/8");
+            expect_false(p.applies_to("example.com", 80));
+            expect_false(p.applies_to("www.example.com", 443));
+            expect_false(p.applies_to("WWW.Example.COM", 80));
+            expect_true(p.applies_to("notexample.com", 80));
+            expect_true(p.applies_to("example.com.evil.net", 80));
+            expect_false(p.applies_to("a.internal.test", 80));
+            expect_true(p.applies_to("internal.test", 80));
+            expect_false(p.applies_to("10.1.2.3", 80));
+            expect_true(p.applies_to("11.1.2.3", 80));
+            expect_false(p.applies_to("192.168.1.5", 80));
+            expect_true(p.applies_to("192.168.1.6", 80));
+            expect_false(p.applies_to("host.example", 8080));
+            expect_true(p.applies_to("host.example", 80));
+            expect_false(p.applies_to("fd12::1", 80));
+            expect_true(p.applies_to("other.org", 80));
+        }
+        test "a star and localhost" {
+            p : http_proxy = http_proxy.parse("proxy.example:3128");
+            expect_true(p.applies_to("anything.org", 80));
+            expect_false(p.applies_to("localhost", 80));
+            expect_false(p.applies_to("LOCALHOST", 80));
+            expect_false(p.applies_to("app.localhost", 80));
+            expect_false(p.applies_to("127.0.0.1", 80));
+            expect_false(p.applies_to("127.5.5.5", 80));
+            expect_false(p.applies_to("::1", 80));
+            expect_false(p.applies_to("[::1]", 80));
+            p.no_proxy("*");
+            expect_false(p.applies_to("anything.org", 80));
+        }
+        test "the CONNECT request" {
+            p : http_proxy = http_proxy.parse("proxy.example:3128");
+            expect(p.connect_request("secure.example", 443)).should_be("CONNECT secure.example:443 HTTP/1.1\r\nHost: secure.example:443\r\nProxy-Connection: Keep-Alive\r\n\r\n");
+            q : http_proxy = http_proxy.parse("u:p@proxy.example:3128");
+            expect(q.connect_request("a.example", 8443)).should_be("CONNECT a.example:8443 HTTP/1.1\r\nHost: a.example:8443\r\nProxy-Authorization: Basic dTpw\r\nProxy-Connection: Keep-Alive\r\n\r\n");
+            expect(p.connect_request("2001:db8::1", 443)).should_be("CONNECT [2001:db8::1]:443 HTTP/1.1\r\nHost: [2001:db8::1]:443\r\nProxy-Connection: Keep-Alive\r\n\r\n");
+        }
+        test "a CONNECT target cannot carry a second request" {
+            p : http_proxy = http_proxy.parse("proxy.example:3128");
+            expect_throws<illegal_argument_exception>() { p.connect_request("a.example\r\nX: y", 443); };
+            expect_throws<illegal_argument_exception>() { p.connect_request("a.example HTTP/1.1\r\nGET /", 443); };
+            expect_throws<illegal_argument_exception>() { p.connect_request("a.example", 0); };
+        }
+        test "the tunnel takes exactly the proxy's head and not a byte of the tunnel" {
+            wire := new scripted_wire("HTTP/1.1 200 Connection established\r\nVia: 1.1 proxy\r\n\r\nSERVERHELLO");
+            http_proxy.parse("proxy.example:3128").tunnel(wire, "secure.example", 443);
+            expect(wire.at).should_be(sizeof("HTTP/1.1 200 Connection established\r\nVia: 1.1 proxy\r\n\r\n".data));
+            expect_true(io_strings.starts_with(wire.written.build(), "CONNECT secure.example:443 HTTP/1.1\r\n"));
+        }
+        test "a bare LF head also ends" {
+            wire := new scripted_wire("HTTP/1.0 200 OK\n\nTLS");
+            http_proxy.parse("proxy.example:3128").tunnel(wire, "secure.example", 443);
+            expect(wire.at).should_be(sizeof("HTTP/1.0 200 OK\n\n".data));
+        }
+        test "a proxy that refuses" {
+            p : http_proxy = http_proxy.parse("proxy.example:3128");
+            e : http_exception? = null;
+            try { p.tunnel(new scripted_wire("HTTP/1.1 407 Proxy Authentication Required\r\n\r\n"), "secure.example", 443); } catch(caught: http_exception) { e = caught; }
+            expect_true(io_strings.contains(e!!.get_message()!!, "407"));
+            expect_throws<http_exception>() { p.tunnel(new scripted_wire("HTTP/1.1 403 Forbidden\r\n\r\n"), "secure.example", 443); };
+            expect_throws<http_exception>() { p.tunnel(new scripted_wire("HTTP/1.1 502 Bad Gateway\r\n\r\n"), "secure.example", 443); };
+            expect_throws<http_exception>() { p.tunnel(new scripted_wire("HTTP/1.1 301 Moved\r\n\r\n"), "secure.example", 443); };
+        }
+        test "garbage, a closed proxy and a head that never ends" {
+            p : http_proxy = http_proxy.parse("proxy.example:3128");
+            expect_throws<http_exception>() { p.tunnel(new scripted_wire("SSH-2.0-OpenSSH\r\n\r\n"), "secure.example", 443); };
+            expect_throws<http_exception>() { p.tunnel(new scripted_wire("HTTP/1.1 200 OK\r\nX: y"), "secure.example", 443); };
+            expect_throws<http_exception>() { p.tunnel(new scripted_wire(""), "secure.example", 443); };
+            expect_throws<http_exception>() { p.tunnel(new scripted_wire("HTTP/1.1 200 OK\r\n" + io_strings.repeat("X: y\r\n", 5000)), "secure.example", 443); };
+            expect_throws<http_exception>() { p.tunnel(new scripted_wire("HTTP/1.1 OK\r\n\r\n"), "secure.example", 443); };
+        }
+        test "the environment" {
+            // (Windows has one name for HTTP_PROXY and http_proxy, so a test uses one spelling at a time)
+            environment.remove("HTTP_PROXY"); environment.remove("HTTPS_PROXY"); environment.remove("NO_PROXY"); environment.remove("REQUEST_METHOD");
+            expect(http_proxy.from_environment(false) == null);
+            expect(http_proxy.from_environment(true) == null);
+            environment.put("HTTP_PROXY", "http://plain.proxy:3128");
+            environment.put("HTTPS_PROXY", "secure.proxy:8443");
+            environment.put("NO_PROXY", "skip.example");
+            plain : http_proxy? = http_proxy.from_environment(false);
+            expect(plain!!.host).should_be("plain.proxy");
+            expect_false(plain!!.applies_to("skip.example", 80));
+            secure : http_proxy? = http_proxy.from_environment(true);
+            expect(secure!!.host).should_be("secure.proxy");
+            expect(secure!!.port).should_be(8443);
+            environment.put("REQUEST_METHOD", "GET");
+            expect(http_proxy.from_environment(false) == null);
+            expect(http_proxy.from_environment(true) != null);
+            environment.put("HTTPS_PROXY", "socks5://nope:1");
+            expect(http_proxy.from_environment(true) == null);
+            environment.put("HTTPS_PROXY", "   ");
+            expect(http_proxy.from_environment(true) == null);
+            environment.remove("HTTP_PROXY"); environment.remove("HTTPS_PROXY"); environment.remove("NO_PROXY"); environment.remove("REQUEST_METHOD");
+        }
+        test "the lower case names are read too" {
+            environment.remove("HTTP_PROXY"); environment.remove("HTTPS_PROXY"); environment.remove("NO_PROXY");
+            environment.put("https_proxy", "lower.proxy:1234");
+            expect(http_proxy.from_environment(true)!!.host).should_be("lower.proxy");
+            environment.remove("https_proxy");
+        }
+    }
+
+    tests "proxy_in_the_client" {
+        net : mock_network_hal;
+        before_each { net = test_network(); }
+
+        test "a plain request goes to the proxy with the whole address and the login" {
+            proxy := net.tcp("10.9.9.9", 3128);
+            proxy.on_data { it.respond.text("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi"); };
+            client := new http_client();
+            client.proxy = http_proxy.parse("u:p@10.9.9.9:3128");
+            answer : http_response = client.send(new http_request("GET", "http://site.example/a/b?x=1"));
+            expect(answer.text()).should_be("hi");
+            text : string = proxy.received_text();
+            expect_true(io_strings.starts_with(text, "GET http://site.example/a/b?x=1 HTTP/1.1\r\n"));
+            expect_true(io_strings.contains(text, "Host: site.example\r\n"));
+            expect_true(io_strings.contains(text, "Proxy-Authorization: Basic dTpw\r\n"));
+        }
+        test "https goes through a CONNECT tunnel" {
+            proxy := net.tcp("10.9.9.9", 3128);
+            proxy.on_data {
+                if(io_strings.starts_with(it.request.text(), "CONNECT")) { it.respond.text("HTTP/1.1 200 Connection established\r\n\r\n"); }
+                else { it.respond.text("HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nsecret"); }
+            };
+            client := new http_client();
+            client.proxy = http_proxy.parse("10.9.9.9:3128");
+            answer : http_response = client.send(new http_request("GET", "https://secure.example/page"));
+            expect(answer.text()).should_be("secret");
+            text : string = proxy.received_text();
+            expect_true(io_strings.starts_with(text, "CONNECT secure.example:443 HTTP/1.1\r\nHost: secure.example:443\r\n"));
+            expect_true(io_strings.contains(text, "GET /page HTTP/1.1\r\n"));
+            expect_false(io_strings.contains(text, "GET https://"));
+        }
+        test "a proxy that refuses CONNECT is an http_exception" {
+            proxy := net.tcp("10.9.9.9", 3128);
+            proxy.on_data { it.respond.text("HTTP/1.1 403 Forbidden\r\n\r\n"); };
+            client := new http_client();
+            client.proxy = http_proxy.parse("10.9.9.9:3128");
+            expect_throws<http_exception>() { client.send(new http_request("GET", "https://secure.example/")); };
+        }
+        test "hosts in NO_PROXY are asked directly" {
+            proxy := net.tcp("10.9.9.9", 3128);
+            proxy.on_data { it.respond.text("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nproxy"); };
+            direct := net.tcp("93.184.216.34", 80);
+            direct.on_data { it.respond.text("HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\ndirect"); };
+            client := new http_client();
+            client.proxy = http_proxy.parse("10.9.9.9:3128");
+            client.proxy!!.no_proxy("93.184.216.34");
+            expect(client.send(new http_request("GET", "http://93.184.216.34/")).text()).should_be("direct");
+            expect(proxy.received_text()).should_be("");
+        }
+        test "without a proxy nothing changes" {
+            direct := net.tcp("93.184.216.34", 80);
+            direct.on_data { it.respond.text("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"); };
+            client := new http_client();
+            expect(client.send(new http_request("GET", "http://93.184.216.34/x")).text()).should_be("ok");
+            expect_true(io_strings.starts_with(direct.received_text(), "GET /x HTTP/1.1\r\n"));
+        }
+        test "a redirect from https to http is refused" {
+            server := net.tcp("93.184.216.34", 443);
+            server.on_data { it.respond.text("HTTP/1.1 302 Found\r\nLocation: http://93.184.216.34/plain\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); };
+            client := new http_client();
+            expect_throws<http_exception>() { client.send(new http_request("GET", "https://93.184.216.34/")); };
+            client.refuse_downgrade = false;
+            plain := net.tcp("93.184.216.34", 80);
+            plain.on_data { it.respond.text("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"); };
+            expect(client.send(new http_request("GET", "https://93.184.216.34/")).text()).should_be("ok");
+        }
+        test "the secrets stay behind when a redirect leaves the origin" {
+            first := net.tcp("93.184.216.1", 80);
+            first.on_data { it.respond.text("HTTP/1.1 302 Found\r\nLocation: http://93.184.216.2/next\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); };
+            second := net.tcp("93.184.216.2", 80);
+            second.on_data { it.respond.text("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"); };
+            client := new http_client();
+            client.send(new http_request("GET", "http://93.184.216.1/").header("Authorization", "Bearer x").header("Cookie", "a=b").header("Proxy-Authorization", "Basic eHg="));
+            expect_true(io_strings.contains(first.received_text(), "Authorization: Bearer x"));
+            expect_true(io_strings.contains(first.received_text(), "Cookie: a=b"));
+            expect_false(io_strings.contains(second.received_text(), "Authorization"));
+            expect_false(io_strings.contains(second.received_text(), "Cookie"));
+        }
+    }
+
+    tests "cookie_jar" {
+        before_each { jar_clock.now = 1000000; }
+
+        test "a cookie goes back to the host that set it" {
+            jar : cookie_jar = fresh_jar();
+            expect_true(put(jar, "https://shop.example/login", "sid=abc; Path=/"));
+            expect(sent(jar, "https://shop.example/cart")).should_be("sid=abc");
+            expect(sent(jar, "https://other.example/cart")).should_be("");
+            expect(sent(jar, "https://sub.shop.example/cart")).should_be("");
+        }
+        test "a domain cookie goes to subdomains" {
+            jar : cookie_jar = fresh_jar();
+            put(jar, "https://www.shop.example/", "a=1; Domain=shop.example");
+            expect(sent(jar, "https://shop.example/")).should_be("a=1");
+            expect(sent(jar, "https://img.shop.example/")).should_be("a=1");
+            expect(sent(jar, "https://notshop.example/")).should_be("");
+            expect(sent(jar, "https://shop.example.evil.net/")).should_be("");
+        }
+        test "domains the host does not belong to are refused" {
+            jar : cookie_jar = fresh_jar();
+            expect_false(put(jar, "https://a.shop.example/", "a=1; Domain=other.example"));
+            expect_false(put(jar, "https://shop.example/", "a=1; Domain=a.shop.example"));
+            expect_false(put(jar, "https://a.shop.example/", "a=1; Domain=com"));
+            expect_false(put(jar, "https://a.shop.example/", "a=1; Domain=example"));
+            expect_false(put(jar, "https://10.1.2.3/", "a=1; Domain=10.1.2.3"));
+            expect_false(put(jar, "https://10.1.2.3/", "a=1; Domain=2.3"));
+            expect(jar.size()).should_be(0);
+            expect_true(put(jar, "https://10.1.2.3/", "a=1"));
+            expect(sent(jar, "https://10.1.2.3/")).should_be("a=1");
+        }
+        test "paths" {
+            jar : cookie_jar = fresh_jar();
+            put(jar, "https://h.example/shop/item", "a=1; Path=/shop");
+            put(jar, "https://h.example/", "b=2; Path=/");
+            put(jar, "https://h.example/shop/cart/", "c=3; Path=/shop/cart");
+            expect(sent(jar, "https://h.example/")).should_be("b=2");
+            expect(sent(jar, "https://h.example/shop")).should_be("a=1; b=2");
+            expect(sent(jar, "https://h.example/shop/cart/x")).should_be("c=3; a=1; b=2");
+            expect(sent(jar, "https://h.example/shopping")).should_be("b=2");
+            expect(sent(jar, "https://h.example/other")).should_be("b=2");
+        }
+        test "the default path is the directory of the request" {
+            jar : cookie_jar = fresh_jar();
+            put(jar, "https://h.example/a/b/c", "x=1");
+            expect(sent(jar, "https://h.example/a/b/d")).should_be("x=1");
+            expect(sent(jar, "https://h.example/a/other")).should_be("");
+            expect(cookie_jar.default_path("/a/b/c")).should_be("/a/b");
+            expect(cookie_jar.default_path("/a")).should_be("/");
+            expect(cookie_jar.default_path("/")).should_be("/");
+            expect(cookie_jar.default_path("")).should_be("/");
+            expect_true(cookie_jar.path_matches("/a/b", "/a"));
+            expect_true(cookie_jar.path_matches("/a/b", "/a/"));
+            expect_false(cookie_jar.path_matches("/ab", "/a"));
+            expect_true(cookie_jar.path_matches("/a", "/a"));
+        }
+        test "secure cookies need https both ways" {
+            jar : cookie_jar = fresh_jar();
+            expect_false(put(jar, "http://h.example/", "a=1; Secure"));
+            expect_true(put(jar, "https://h.example/", "b=2; Secure"));
+            expect(sent(jar, "https://h.example/")).should_be("b=2");
+            expect(sent(jar, "http://h.example/")).should_be("");
+        }
+        test "the prefixes" {
+            jar : cookie_jar = fresh_jar();
+            expect_false(put(jar, "https://h.example/", "__Secure-a=1"));
+            expect_false(put(jar, "http://h.example/", "__Secure-a=1; Secure"));
+            expect_true(put(jar, "https://h.example/", "__Secure-a=1; Secure"));
+            expect_false(put(jar, "https://h.example/", "__Host-b=1; Secure; Path=/app"));
+            expect_false(put(jar, "https://www.h.example/", "__Host-b=1; Secure; Path=/; Domain=h.example"));
+            expect_false(put(jar, "https://h.example/", "__Host-b=1; Path=/"));
+            expect_true(put(jar, "https://h.example/", "__Host-b=1; Secure; Path=/"));
+            expect(jar.size()).should_be(2);
+        }
+        test "expiry, Max-Age and deletion" {
+            jar : cookie_jar = fresh_jar();
+            put(jar, "https://h.example/", "a=1; Max-Age=60");
+            put(jar, "https://h.example/", "b=2");
+            put(jar, "https://h.example/", "c=3; Expires=" + net_dates.http(jar_clock.now + 120));
+            expect(sent(jar, "https://h.example/")).should_be("a=1; b=2; c=3");
+            jar_clock.now = jar_clock.now + 61;
+            expect(sent(jar, "https://h.example/")).should_be("b=2; c=3");
+            jar_clock.now = jar_clock.now + 100;
+            expect(sent(jar, "https://h.example/")).should_be("b=2");
+            expect_true(put(jar, "https://h.example/", "b=; Max-Age=0"));
+            expect(sent(jar, "https://h.example/")).should_be("");
+            expect(jar.size()).should_be(0);
+        }
+        test "Max-Age wins over Expires" {
+            jar : cookie_jar = fresh_jar();
+            put(jar, "https://h.example/", "a=1; Max-Age=10; Expires=" + net_dates.http(jar_clock.now + 100000));
+            jar_clock.now = jar_clock.now + 11;
+            expect(sent(jar, "https://h.example/")).should_be("");
+        }
+        test "an Expires in the past deletes" {
+            jar : cookie_jar = fresh_jar();
+            put(jar, "https://h.example/", "a=1");
+            put(jar, "https://h.example/", "a=; Expires=Thu, 01 Jan 1970 00:00:01 GMT");
+            expect(jar.size()).should_be(0);
+        }
+        test "the same name, domain and path replaces" {
+            jar : cookie_jar = fresh_jar();
+            put(jar, "https://h.example/", "a=1");
+            put(jar, "https://h.example/", "a=2");
+            expect(sent(jar, "https://h.example/")).should_be("a=2");
+            put(jar, "https://h.example/", "a=3; Path=/x");
+            expect(jar.size()).should_be(2);
+            expect(sent(jar, "https://h.example/x")).should_be("a=3; a=2");
+        }
+        test "bad Set-Cookie headers are not kept" {
+            jar : cookie_jar = fresh_jar();
+            expect_false(put(jar, "https://h.example/", "novalue"));
+            expect_false(put(jar, "https://h.example/", "=x"));
+            expect_false(put(jar, "https://h.example/", "a b=c"));
+            expect_false(put(jar, "https://h.example/", "a=b c"));
+            expect(jar.size()).should_be(0);
+        }
+        test "the limits per domain and in all" {
+            jar : cookie_jar = fresh_jar();
+            for(i : _int64 = 0; i < 80; i++) { put(jar, "https://h.example/", "c" + i + "=v"); }
+            expect(jar.size()).should_be(50);
+            header : string = sent(jar, "https://h.example/");
+            expect_false(io_strings.contains(header, "c0=v;"));
+            expect_true(io_strings.contains(header, "c79=v"));
+        }
+        test "store_all counts and clear forgets" {
+            jar : cookie_jar = fresh_jar();
+            values := new list<string>();
+            values.add("a=1"); values.add("bad"); values.add("b=2");
+            expect(jar.store_all(url.parse("https://h.example/"), values)).should_be(2);
+            jar.clear();
+            expect(jar.size()).should_be(0);
+        }
+    }
+
+    tests "jar_http" {
+        before_each { jar_clock.now = 1000000; }
+
+        test "cookies of one answer go with the next request" {
+            engine := new fake_engine().answer_with(200, "Set-Cookie", "sid=abc; Path=/").answer(200);
+            client := new jar_http(engine, fresh_jar());
+            client.send(get_request("https://h.example/login"));
+            client.send(get_request("https://h.example/cart"));
+            expect(engine.header_at(0, "Cookie")).should_be("(none)");
+            expect(engine.header_at(1, "Cookie")).should_be("sid=abc");
+        }
+        test "a cookie header of the request is kept and the jar's are added" {
+            jar : cookie_jar = fresh_jar();
+            put(jar, "https://h.example/", "sid=abc");
+            engine := new fake_engine().answer(200);
+            new jar_http(engine, jar).send(get_request("https://h.example/").header("Cookie", "mine=1"));
+            expect(engine.header_at(0, "Cookie")).should_be("mine=1; sid=abc");
+        }
+        test "cookies set on the way by a redirect are sent on" {
+            engine := new two_headers_engine();
+            client := new jar_http(engine, fresh_jar());
+            answer : http_response = client.send(get_request("https://h.example/start"));
+            expect(answer.text()).should_be("landed");
+            expect(engine.seen.size()).should_be(2);
+            expect(engine.seen.at(1).address).should_be("https://h.example/landing");
+            expect_true(io_strings.contains(engine.seen_headers.at(1).find_or("Cookie", ""), "sid=abc"));
+            expect_true(io_strings.contains(engine.seen_headers.at(1).find_or("Cookie", ""), "theme=dark"));
+        }
+        test "the inner engine is asked not to follow redirects" {
+            engine := new fake_engine().answer(200);
+            new jar_http(engine, fresh_jar()).send(get_request("https://h.example/"));
+            expect_false(engine.seen.at(0).redirects);
+        }
+        test "follow_redirects(false) returns the redirect" {
+            engine := new fake_engine().answer_with(302, "Location", "/elsewhere").answer(200);
+            answer : http_response = new jar_http(engine, fresh_jar()).send(get_request("https://h.example/").follow_redirects(false));
+            expect(answer.status).should_be(302);
+            expect(engine.count()).should_be(1);
+        }
+        test "methods after redirects" {
+            engine := new fake_engine().answer_with(302, "Location", "/two").answer(200);
+            new jar_http(engine, fresh_jar()).send(new http_request("POST", "https://h.example/one").body("data", "text/plain"));
+            expect(engine.method_at(1)).should_be("GET");
+            kept := new fake_engine().answer_with(307, "Location", "/two").answer(200);
+            new jar_http(kept, fresh_jar()).send(new http_request("POST", "https://h.example/one").body("data", "text/plain"));
+            expect(kept.method_at(1)).should_be("POST");
+            expect(kept.seen.at(1).resolved_body() != null);
+            see_other := new fake_engine().answer_with(303, "Location", "/two").answer(200);
+            new jar_http(see_other, fresh_jar()).send(new http_request("PUT", "https://h.example/one").body("data", "text/plain"));
+            expect(see_other.method_at(1)).should_be("GET");
+            head := new fake_engine().answer_with(303, "Location", "/two").answer(200);
+            new jar_http(head, fresh_jar()).send(new http_request("HEAD", "https://h.example/one"));
+            expect(head.method_at(1)).should_be("HEAD");
+        }
+        test "secrets do not follow a redirect to another origin" {
+            engine := new fake_engine().answer_with(302, "Location", "https://other.example/x").answer(200);
+            new jar_http(engine, fresh_jar()).send(get_request("https://h.example/").header("Authorization", "Bearer s").header("Cookie", "mine=1").header("Proxy-Authorization", "Basic eA=="));
+            expect(engine.header_at(0, "Authorization")).should_be("Bearer s");
+            expect(engine.header_at(1, "Authorization")).should_be("(none)");
+            expect(engine.header_at(1, "Cookie")).should_be("(none)");
+            expect(engine.header_at(1, "Proxy-Authorization")).should_be("(none)");
+        }
+        test "they stay on the same origin" {
+            engine := new fake_engine().answer_with(302, "Location", "/x").answer(200);
+            new jar_http(engine, fresh_jar()).send(get_request("https://h.example/").header("Authorization", "Bearer s"));
+            expect(engine.header_at(1, "Authorization")).should_be("Bearer s");
+        }
+        test "a downgrade is refused" {
+            engine := new fake_engine().answer_with(302, "Location", "http://h.example/plain").answer(200);
+            expect_throws<http_exception>() { new jar_http(engine, fresh_jar()).send(get_request("https://h.example/")); };
+            expect(engine.count()).should_be(1);
+            allowed := new fake_engine().answer_with(302, "Location", "http://h.example/plain").answer(200);
+            client := new jar_http(allowed, fresh_jar());
+            client.policy.allow_downgrade = true;
+            client.send(get_request("https://h.example/"));
+            expect(allowed.count()).should_be(2);
+        }
+        test "too many redirects" {
+            engine := new fake_engine().answer_with(302, "Location", "/again");
+            client := new jar_http(engine, fresh_jar());
+            client.policy.most = 3;
+            expect_throws<http_exception>() { client.send(get_request("https://h.example/")); };
+            expect(engine.count()).should_be(4);
+        }
+        test "same origin only" {
+            engine := new fake_engine().answer_with(302, "Location", "https://other.example/").answer(200);
+            client := new jar_http(engine, fresh_jar());
+            client.policy.same_origin_only = true;
+            expect_throws<http_exception>() { client.send(get_request("https://h.example/")); };
+        }
+        test "a redirect to another kind of address is refused" {
+            targets := new list<string>();
+            targets.add("file:///etc/passwd"); targets.add("ftp://h.example/x"); targets.add("javascript:alert(1)"); targets.add("gopher://h.example/");
+            for(i : _int64 = 0; i < targets.size(); i++) {
+                engine := new fake_engine().answer_with(302, "Location", targets.at(i)).answer(200);
+                expect_throws<http_exception>() { new jar_http(engine, fresh_jar()).send(get_request("https://h.example/")); };
+            }
+        }
+        test "relative redirects are resolved" {
+            engine := new fake_engine().answer_with(301, "Location", "../up?x=1").answer(200);
+            new jar_http(engine, fresh_jar()).send(get_request("https://h.example/a/b/c"));
+            expect(engine.address_at(1)).should_be("https://h.example/a/up?x=1");
+        }
+        test "the scheme of a link" {
+            expect(redirect_policy.scheme_of("file:///etc/passwd")).should_be("file");
+            expect(redirect_policy.scheme_of("JavaScript:alert(1)")).should_be("javascript");
+            expect(redirect_policy.scheme_of("https://a.example/")).should_be("https");
+            expect(redirect_policy.scheme_of("/a:b")).should_be("");
+            expect(redirect_policy.scheme_of("a/b:c")).should_be("");
+            expect(redirect_policy.scheme_of("?q=1:2")).should_be("");
+            expect(redirect_policy.scheme_of(":x")).should_be("");
+            expect(redirect_policy.scheme_of("1http://x")).should_be("");
+            expect(redirect_policy.scheme_of("")).should_be("");
+        }
+        test "dot segments" {
+            expect(url.remove_dot_segments("/a/b/../c/./d")).should_be("/a/c/d");
+            expect(url.remove_dot_segments("/a/b/..")).should_be("/a/");
+            expect(url.remove_dot_segments("/a/b/.")).should_be("/a/b/");
+            expect(url.remove_dot_segments("/../../x")).should_be("/x");
+            expect(url.remove_dot_segments("/a/./b")).should_be("/a/b");
+            expect(url.remove_dot_segments("/plain/path")).should_be("/plain/path");
+            expect(url.remove_dot_segments("/")).should_be("/");
+            expect(url.parse("https://h.example/a/b/c").resolve("../../../../x").path).should_be("/x");
+            expect(url.parse("https://h.example/a/b/c").resolve("./d").path).should_be("/a/b/d");
+        }
+        test "the policy decides the method and the secrets" {
+            policy := new redirect_policy();
+            expect(policy.method_after(301, "POST")).should_be("GET");
+            expect(policy.method_after(302, "DELETE")).should_be("GET");
+            expect(policy.method_after(303, "POST")).should_be("GET");
+            expect(policy.method_after(307, "POST")).should_be("POST");
+            expect(policy.method_after(308, "PUT")).should_be("PUT");
+            expect(policy.method_after(301, "GET")).should_be("GET");
+            expect_true(policy.strips(url.parse("https://a.example/"), url.parse("https://b.example/")));
+            expect_true(policy.strips(url.parse("https://a.example/"), url.parse("https://a.example:8443/")));
+            expect_true(policy.strips(url.parse("https://a.example/"), url.parse("http://a.example/")));
+            expect_false(policy.strips(url.parse("https://a.example/x"), url.parse("https://a.example/y")));
+        }
+    }
+
+    tests "retrying_http" {
+        test "a busy server is tried again" {
+            engine := new fake_engine().answer(503).answer(503).answer(200);
+            client : retrying_http = retrying(engine);
+            expect(client.send(get_request("https://h.example/")).status).should_be(200);
+            expect(engine.count()).should_be(3);
+            expect(waits.list_of.size()).should_be(2);
+        }
+        test "the wait doubles, and is capped" {
+            engine := new fake_engine().answer(503);
+            client : retrying_http = retrying(engine);
+            client.attempts = 6;
+            client.first_wait = 100;
+            client.longest_wait = 500;
+            client.send(get_request("https://h.example/"));
+            expect(waits.list_of.size()).should_be(5);
+            expect(waits.list_of.at(0)).should_be(100);
+            expect(waits.list_of.at(1)).should_be(200);
+            expect(waits.list_of.at(2)).should_be(400);
+            expect(waits.list_of.at(3)).should_be(500);
+            expect(waits.list_of.at(4)).should_be(500);
+        }
+        test "jitter takes only a part off" {
+            engine := new fake_engine().answer(503);
+            client : retrying_http = retrying(engine);
+            client.jitter = 0.5;
+            client.attempts = 2;
+            client.first_wait = 1000;
+            for(i : _int64 = 0; i < 40; i++) {
+                waits.list_of.clear();
+                engine = new fake_engine().answer(503);
+                client = retrying(engine);
+                client.jitter = 0.5;
+                client.attempts = 2;
+                client.first_wait = 1000;
+                client.send(get_request("https://h.example/"));
+                expect_true(waits.list_of.at(0) >= 500 && waits.list_of.at(0) <= 1000);
+            }
+        }
+        test "the last answer is returned when the tries run out" {
+            engine := new fake_engine().answer(503);
+            client : retrying_http = retrying(engine);
+            answer : http_response = client.send(get_request("https://h.example/"));
+            expect(answer.status).should_be(503);
+            expect(engine.count()).should_be(3);
+        }
+        test "statuses that are not listed are answers" {
+            engine := new fake_engine().answer(404).answer(200);
+            expect(retrying(engine).send(get_request("https://h.example/")).status).should_be(404);
+            expect(engine.count()).should_be(1);
+            boom := new fake_engine().answer(500).answer(200);
+            expect(retrying(boom).send(get_request("https://h.example/")).status).should_be(500);
+            listed := new fake_engine().answer(500).answer(200);
+            client : retrying_http = retrying(listed);
+            client.statuses.add(500);
+            expect(client.send(get_request("https://h.example/")).status).should_be(200);
+        }
+        test "a POST is not repeated, unless said" {
+            engine := new fake_engine().answer(503).answer(200);
+            expect(retrying(engine).send(new http_request("POST", "https://h.example/pay").body("x", "text/plain")).status).should_be(503);
+            expect(engine.count()).should_be(1);
+            allowed := new fake_engine().answer(503).answer(200);
+            client : retrying_http = retrying(allowed);
+            client.retry_unsafe = true;
+            expect(client.send(new http_request("POST", "https://h.example/pay").body("x", "text/plain")).status).should_be(200);
+            expect(allowed.count()).should_be(2);
+        }
+        test "which methods may be repeated" {
+            expect_true(retrying_http.is_repeatable("get"));
+            expect_true(retrying_http.is_repeatable("HEAD"));
+            expect_true(retrying_http.is_repeatable("PUT"));
+            expect_true(retrying_http.is_repeatable("DELETE"));
+            expect_true(retrying_http.is_repeatable("OPTIONS"));
+            expect_false(retrying_http.is_repeatable("POST"));
+            expect_false(retrying_http.is_repeatable("PATCH"));
+            expect_false(retrying_http.is_repeatable("CONNECT"));
+        }
+        test "a failed connection is tried again and then thrown" {
+            engine := new fake_engine().fail("connection refused").fail("connection refused").answer(200);
+            expect(retrying(engine).send(get_request("https://h.example/")).status).should_be(200);
+            dead := new fake_engine().fail("connection refused");
+            client : retrying_http = retrying(dead);
+            expect_throws<http_exception>() { client.send(get_request("https://h.example/")); };
+            expect(dead.count()).should_be(3);
+        }
+        test "a failed POST is not repeated" {
+            engine := new fake_engine().fail("reset").answer(200);
+            expect_throws<http_exception>() { retrying(engine).send(new http_request("POST", "https://h.example/pay")); };
+            expect(engine.count()).should_be(1);
+        }
+        test "one try means no retry" {
+            engine := new fake_engine().answer(503).answer(200);
+            client : retrying_http = retrying(engine);
+            client.attempts = 1;
+            expect(client.send(get_request("https://h.example/")).status).should_be(503);
+            expect(engine.count()).should_be(1);
+        }
+        test "Retry-After in seconds is respected" {
+            engine := new fake_engine().answer_with(429, "Retry-After", "7").answer(200);
+            retrying(engine).send(get_request("https://h.example/"));
+            expect(waits.list_of.at(0)).should_be(7000);
+        }
+        test "a Retry-After that is too long is not waited for" {
+            engine := new fake_engine().answer_with(503, "Retry-After", "3600").answer(200);
+            answer : http_response = retrying(engine).send(get_request("https://h.example/"));
+            expect(answer.status).should_be(503);
+            expect(engine.count()).should_be(1);
+            expect(waits.list_of.size()).should_be(0);
+        }
+        test "Retry-After as a date and the parser" {
+            expect(retrying_http.retry_after_ms("120", 0)).should_be(120000);
+            expect(retrying_http.retry_after_ms("0", 0)).should_be(0);
+            expect(retrying_http.retry_after_ms(net_dates.http(1000 + 5), 1000)).should_be(5000);
+            expect(retrying_http.retry_after_ms(net_dates.http(10), 1000)).should_be(0);
+            expect(retrying_http.retry_after_ms("soon", 0)).should_be(0 - 1);
+            expect(retrying_http.retry_after_ms("", 0)).should_be(0 - 1);
+            expect(retrying_http.retry_after_ms(null, 0)).should_be(0 - 1);
+            expect(retrying_http.retry_after_ms("99999999999999", 0)).should_be(0 - 1);
+        }
+        test "the retries are told" {
+            engine := new fake_engine().answer(502).fail("reset").answer(200);
+            client : retrying_http = retrying(engine);
+            client.attempts = 4;
+            reasons := new list<string>();
+            client.on_retry({ e -> reasons.add("" + e.attempt + ":" + e.reason) });
+            client.send(get_request("https://h.example/"));
+            expect(reasons.size()).should_be(2);
+            expect(reasons.at(0)).should_be("1:status 502");
+            expect_true(io_strings.starts_with(reasons.at(1), "2:connection failed"));
+        }
+        test "the same request is sent each time" {
+            engine := new fake_engine().answer(503).answer(200);
+            client : retrying_http = retrying(engine);
+            client.retry_unsafe = true;
+            client.send(new http_request("PUT", "https://h.example/x").header("Idempotency-Key", "k1").body("payload", "text/plain"));
+            expect(engine.header_at(0, "Idempotency-Key")).should_be("k1");
+            expect(engine.header_at(1, "Idempotency-Key")).should_be("k1");
+            expect(engine.seen.at(1).resolved_body() != null);
+        }
+        test "it stacks on the cookie jar" {
+            engine := new fake_engine().answer_with(503, "Set-Cookie", "sid=zz; Path=/").answer(200);
+            client : retrying_http = retrying(engine);
+            outer := new jar_http(client, fresh_jar());
+            outer.send(get_request("https://h.example/"));
+            expect(engine.count()).should_be(2);
+        }
+    }
+}

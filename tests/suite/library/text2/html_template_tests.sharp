@@ -1,0 +1,185 @@
+mod suite.library.text2.html_template_tests;
+
+import ( std.testing, std.text, std.io )
+
+/** one placeholder {v} put and the page rendered */
+def render_one(source: string, value: string) : string {
+    page := new html_template(source);
+    page.put("v", value);
+    return page.render();
+}
+
+tests "suite.library.text2.html_template_tests" {
+    tests "text_and_attributes" {
+        test "between tags a value is escaped as text" {
+            expect(render_one("<p>{v}</p>", "<b>&\"'")).should_be("<p>&lt;b&gt;&amp;\"'</p>");
+            expect(render_one("{v}", "x")).should_be("x");
+            expect(render_one("<textarea>{v}</textarea>", "</textarea><b>")).should_be("<textarea>&lt;/textarea&gt;&lt;b&gt;</textarea>");
+        }
+        test "in double quotes, single quotes and without quotes" {
+            expect(render_one("<a title=\"{v}\">", "x\"y'z<")).should_be("<a title=\"x&quot;y&#39;z&lt;\">");
+            expect(render_one("<a title='{v}'>", "x\"y'z<")).should_be("<a title='x&quot;y&#39;z&lt;'>");
+            expect(render_one("<a title={v}>", "a b=c\"")).should_be("<a title=a&#x20;b&#x3D;c&#x22;>");
+            expect(render_one("<input value=\"a {v} b\" disabled>", "\"><script>")).should_be("<input value=\"a &quot;&gt;&lt;script&gt; b\" disabled>");
+        }
+        test "a value that tries to leave the attribute stays inside it" {
+            out := render_one("<a title=\"{v}\" href=\"/x\">t</a>", "\" onmouseover=\"alert(1)");
+            expect(out).should_be("<a title=\"&quot; onmouseover=&quot;alert(1)\" href=\"/x\">t</a>");
+        }
+        test "a comment drops the value" {
+            expect(render_one("a<!-- {v} -->b", "--><script>")).should_be("a<!--  -->b");
+        }
+        test "the same name in two places is escaped for each" {
+            page := new html_template("<a title=\"{n}\">{n}</a>");
+            page.put("n", "<&");
+            expect(page.render()).should_be("<a title=\"&lt;&amp;\">&lt;&amp;</a>");
+            lines := page.contexts();
+            expect(lines.size()).should_be(2);
+            expect(lines.at(0)).should_be("n: in an attribute, double quoted (line 1)");
+            expect(lines.at(1)).should_be("n: between tags (line 1)");
+        }
+        test "braces and spaces in the template follow the template engine" {
+            page := new html_template("{{literal}} { v } {v}");
+            page.put("v", "<");
+            expect(page.render()).should_be("{literal} &lt; &lt;");
+            expect(render_one("{ not a placeholder }", "x")).should_be("{ not a placeholder }");
+            expect(render_one("{}", "x")).should_be("{}");
+        }
+    }
+
+    tests "urls" {
+        test "at the start the scheme is checked" {
+            expect(render_one("<a href=\"{v}\">", "javascript:alert(1)")).should_be("<a href=\"#\">");
+            expect(render_one("<a href=\"{v}\">", "http://a.com/?x=1&y=2")).should_be("<a href=\"http://a.com/?x=1&amp;y=2\">");
+            expect(render_one("<a href='{v}'>", "mailto:me@a.com")).should_be("<a href='mailto:me@a.com'>");
+            expect(render_one("<img src=\"{v}\">", "data:image/png;base64,AAA")).should_be("<img src=\"#\">");
+            expect(render_one("<a href={v}>", "/path with space")).should_be("<a href=&#x2F;path&#x25;20with&#x25;20space>");
+        }
+        test "in the path characters are percent-encoded" {
+            expect(render_one("<a href=\"/user/{v}\">", "7 8")).should_be("<a href=\"/user/7%208\">");
+            expect(render_one("<a href=\"/user/{v}\">", "../x\"y")).should_be("<a href=\"/user/../x%22y\">");
+        }
+        test "in the query a value is one component" {
+            expect(render_one("<a href=\"/s?q={v}\">", "a&b c=d")).should_be("<a href=\"/s?q=a%26b%20c%3Dd\">");
+            expect(render_one("<a href=\"/s#{v}\">", "x y")).should_be("<a href=\"/s#x%20y\">");
+        }
+        test "other URL attributes are treated alike" {
+            expect(render_one("<form action=\"{v}\">", "javascript:x")).should_be("<form action=\"#\">");
+            expect(render_one("<script src=\"{v}\"></script>", "vbscript:x")).should_be("<script src=\"#\"></script>");
+        }
+    }
+
+    tests "scripts" {
+        test "in an expression a text is a string literal" {
+            expect(render_one("<script>var n = {v};</script>", "a</script>")).should_be("<script>var n = \"a\\u003C/script\\u003E\";</script>");
+        }
+        test "in a string the string escapes are used" {
+            expect(render_one("<script>var s = \"{v}\";</script>", "x\"y")).should_be("<script>var s = \"x\\u0022y\";</script>");
+            expect(render_one("<script>var s = '{v}';</script>", "it's")).should_be("<script>var s = 'it\\u0027s';</script>");
+            expect(render_one("<script>var s = \"a\\\"{v}\";</script>", "q")).should_be("<script>var s = \"a\\\"q\";</script>");
+        }
+        test "numbers, booleans and JSON keep their kind" {
+            page := new html_template("<script>var n = {n}; var f = {f}; var d = {d}; var t = {t};</script>");
+            page.put_int("n", 5).put_bool("f", false).put_json("d", "{\"a\":\"</script>\"}").put("t", "5");
+            expect(page.render()).should_be("<script>var n = 5; var f = false; var d = {\"a\":\"\\u003c/script\\u003e\"}; var t = \"5\";</script>");
+            page2 := new html_template("<p>{n}</p>");
+            page2.put_int("n", 7);
+            expect(page2.render()).should_be("<p>7</p>");
+        }
+        test "after a comment or a string the reader knows where it is" {
+            expect(render_one("<script>// {v}\nvar a = {v};</script>", "x")).should_be("<script>// \nvar a = \"x\";</script>");
+            expect(render_one("<script>/* {v} */ var a = {v};</script>", "x")).should_be("<script>/*  */ var a = \"x\";</script>");
+            expect(render_one("<script>var a = \"//\"; var b = {v};</script>", "x")).should_be("<script>var a = \"//\"; var b = \"x\";</script>");
+        }
+        test "an event handler attribute is JavaScript inside an attribute" {
+            expect(render_one("<a onclick=\"go('{v}')\">", "a'b")).should_be("<a onclick=\"go('a\\u0027b')\">");
+            expect(render_one("<a onclick=\"go({v})\">", "x\"")).should_be("<a onclick=\"go(&quot;x\\u0022&quot;)\">");
+        }
+        test "the script ends only at its own closing tag" {
+            expect(render_one("<script>var a = {v};</script><p>{v}</p>", "<")).should_be("<script>var a = \"\\u003C\";</script><p>&lt;</p>");
+        }
+    }
+
+    tests "styles" {
+        test "in a style element and attribute" {
+            expect(render_one("<style>p { color: {v}; }</style>", "red")).should_be("<style>p { color: red; }</style>");
+            expect(render_one("<style>p { color: {v}; }</style>", "red;}x{")).should_be("<style>p { color: unsafe_value; }</style>");
+            expect(render_one("<style>p { content: \"{v}\"; }</style>", "a\"b")).should_be("<style>p { content: \"a\\22 b\"; }</style>");
+            expect(render_one("<p style=\"width: {v}\">", "10px")).should_be("<p style=\"width: 10px\">");
+            expect(render_one("<p style=\"width: {v}\">", "expression(alert(1))")).should_be("<p style=\"width: unsafe_value\">");
+            expect(render_one("<style>/* {v} */ p {}</style>", "x")).should_be("<style>/*  */ p {}</style>");
+        }
+    }
+
+    tests "refusals" {
+        test "places where nothing can make a value safe throw when the template is made" {
+            expect_throws<illegal_argument_exception>() { new html_template("<{v}>"); };
+            expect_throws<illegal_argument_exception>() { new html_template("<a {v}>x</a>"); };
+            expect_throws<illegal_argument_exception>() { new html_template("<a href=\"x\" {v}=\"1\">"); };
+            expect_throws<illegal_argument_exception>() { new html_template("<script>var a = `{v}`;</script>"); };
+            expect_throws<illegal_argument_exception>() { new html_template("<img srcset=\"{v}\">"); };
+            expect_throws<illegal_argument_exception>() { new html_template("</{v}>"); };
+        }
+        test "the message names the placeholder and the line" {
+            caught := "";
+            try {
+                new html_template("<p>fine</p>\n<{tag}>");
+            } catch(e: illegal_argument_exception) {
+                caught = e.get_message();
+            }
+            expect_true(caught.contains("{tag}"));
+            expect_true(caught.contains("line 2"));
+        }
+    }
+
+    tests "values" {
+        test "missing values are nothing, or an error when strict" {
+            page := new html_template("a{v}b");
+            expect(page.render()).should_be("ab");
+            page.set_strict(true);
+            expect_throws<illegal_state_exception>() { page.render(); };
+            page.put("v", "-");
+            expect(page.render()).should_be("a-b");
+        }
+        test "a value replaced, and the template rendered twice" {
+            page := new html_template("<p>{v}</p>");
+            page.put("v", "one");
+            expect(page.render()).should_be("<p>one</p>");
+            page.put("v", "two<");
+            expect(page.render()).should_be("<p>two&lt;</p>");
+            expect_true(page.has("v"));
+            expect_false(page.has("w"));
+        }
+        test "put_html is written as it is between tags and escaped elsewhere" {
+            page := new html_template("<div>{h}</div><a title=\"{h}\">x</a>");
+            page.put_html("h", "<b>x</b>");
+            expect(page.render()).should_be("<div><b>x</b></div><a title=\"&lt;b&gt;x&lt;/b&gt;\">x</a>");
+        }
+        test "the static render" {
+            expect(html_template.render("<p>{a} {b}</p>", new string[] { "a", "b" }, new string[] { "<", ">" })).should_be("<p>&lt; &gt;</p>");
+            expect_throws<illegal_argument_exception>() { html_template.render("{a}", new string[] { "a" }, new string[0]); };
+        }
+        test "a value that holds a placeholder is not filled in again" {
+            page := new html_template("<p>{a} {b}</p>");
+            page.put("a", "{b}").put("b", "B");
+            expect(page.render()).should_be("<p>{b} B</p>");
+        }
+        test "no value, however hostile, adds a tag to the page" {
+            hostile := new string[] { "<script>alert(1)</script>", "\"><img src=x onerror=alert(1)>", "'-alert(1)-'", "javascript:alert(1)", "</style><script>", "--><script>", "\\\"; alert(1); //" };
+            for(i : _int64 = 0; i < sizeof(hostile); i++) {
+                page := new html_template("<p>{v}</p><a title=\"{v}\" href=\"{v}\" onclick=\"f('{v}')\">x</a><script>var a = '{v}'; var b = {v};</script><style>p{content:\"{v}\"; color:{v}}</style>");
+                page.put("v", hostile[i]);
+                out := page.render();
+                // the only tags are the ones of the template
+                expect_false(out.contains("<script>alert"));
+                expect_false(out.contains("<img"));
+                expect_false(out.contains("</style><script>"));
+                expect_false(out.contains("\"><"));
+                expect_false(out.contains("--><script"));
+                expect_false(out.contains("href=\"javascript"));
+                stripped := html.strip_tags(out);
+                expect_false(stripped.contains("alert(1)</script>"));
+            }
+        }
+    }
+}

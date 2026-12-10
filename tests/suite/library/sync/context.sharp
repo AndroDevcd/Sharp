@@ -1,0 +1,554 @@
+mod suite.library.sync.context;
+
+import (
+    std,
+    std.testing,
+    std.io,
+    std.sync,
+    std.io.coroutines
+)
+
+/**
+ * std.sync: context and error_group.
+ *
+ * (A lambda sees the variables of its function by reference and a loop body
+ * does not make new ones per round: what a task needs per round is passed
+ * through the parameters of a helper function.)
+ */
+
+class state {
+    count : atomic_int = new atomic_int();
+    wrong : atomic_int = new atomic_int();
+    peak : atomic_int = new atomic_int();
+    inside : atomic_int = new atomic_int();
+    ran : atomic_int = new atomic_int();
+    order : string = "";
+}
+
+warmed_up : decimal = 0;
+
+def warm_up() {
+    if(warmed_up == 1) { return; }
+    warmed_up = 1;
+    run_blocking({ ->
+        for(i : decimal = 0; i < 20; i++) {
+            w := async<int>.start({ -> (int) delay(1); return 10; });
+            w.await();
+            k := launch({ -> yield(); delay(1); });
+            k.join();
+        }
+    });
+}
+
+def count_hook(ctx: context, s: state) {
+    ctx.on_cancel({ -> s.count.increment(); });
+}
+
+def failing_task(g: error_group, ms: decimal, message: string) {
+    g.go({ -> delay(ms); throw new illegal_state_exception(message); });
+}
+
+def sleeping_task(g: error_group, s: state) {
+    g.go({ ->
+        try {
+            delay(30000);
+        } catch(c: cancellation_exception) {
+            s.count.increment();
+            throw c;
+        }
+    });
+}
+
+def limited_task(g: error_group, s: state) {
+    g.go({ ->
+        n := s.inside.increment();
+        s.peak.raise_to(n);
+        delay(15);
+        s.inside.decrement();
+        s.ran.increment();
+    });
+}
+
+def cancel_later(ctx: context, ms: decimal) {
+    global_scope.launch({ -> delay(ms); ctx.cancel(); });
+}
+
+tests "suite.library.sync.context" {
+    before_each {
+        warm_up();
+    }
+
+    tests "context" {
+        test "background is never done, has no deadline, and refuses to be cancelled" {
+            b := context.background();
+            expect_false(b.is_done());
+            expect_true(b.err() == null);
+            expect(b.deadline()).should_be(0 - 1);
+            expect(b.remaining()).should_be(0 - 1);
+            expect_throws<illegal_state_exception>() { b.cancel(); };
+            b.check();
+        }
+
+        test "cancel makes the context done: err, check, done() and is_cancelled all say so" {
+            c := context.with_cancel(context.background());
+            expect_false(c.is_done());
+            expect_false(c.done().is_set());
+            c.cancel();
+            expect_true(c.is_done());
+            expect_true(c.is_cancelled());
+            expect_false(c.is_deadline_exceeded());
+            expect_true(c.done().is_set());
+            expect_true(c.err() is context_cancelled_exception);
+            expect_throws<context_cancelled_exception>() { c.check(); };
+        }
+
+        test "cancel is idempotent and the first reason wins" {
+            c := context.with_cancel(context.background());
+            c.cancel("first");
+            c.cancel("second");
+            expect(c.err()!!.get_message()).should_be("first");
+        }
+
+        test "cancelling a parent cancels children and grandchildren, not siblings, and a child does not cancel its parent" {
+            parent := context.with_cancel(context.background());
+            sibling := context.with_cancel(context.background());
+            child := context.with_cancel(parent);
+            grandchild := context.with_cancel(child);
+            other := context.with_cancel(parent);
+            child.cancel();
+            expect_true(grandchild.is_done());
+            expect_false(parent.is_done());
+            expect_false(other.is_done());
+            parent.cancel();
+            expect_true(other.is_done());
+            expect_false(sibling.is_done());
+        }
+
+        test "a child of a context that is done is born done, with the parent's exception" {
+            parent := context.with_cancel(context.background());
+            parent.cancel("gone");
+            child := context.with_cancel(parent);
+            expect_true(child.is_done());
+            expect(child.err()!!.get_message()).should_be("gone");
+        }
+
+        test "with_timeout ends by itself: deadline_exceeded_exception, which is a context_cancelled_exception too" {
+            c := context.with_timeout(context.background(), 60);
+            expect_false(c.is_done());
+            expect_true(c.remaining() > 0);
+            expect_true(c.remaining() <= 60);
+            started := context.now();
+            expect_true(c.wait_done(5000));
+            expect_true(context.now() - started < 2000);
+            expect_true(c.is_deadline_exceeded());
+            expect_false(c.is_cancelled());
+            expect_true(c.err() is deadline_exceeded_exception);
+            expect_true(c.err() is context_cancelled_exception);
+            expect(c.remaining()).should_be(0);
+        }
+
+        test "a child of a context with an earlier deadline has that deadline" {
+            parent := context.with_timeout(context.background(), 50);
+            child := context.with_timeout(parent, 100000);
+            expect_true(child.deadline() <= parent.deadline());
+            expect_true(child.wait_done(5000));
+            expect_true(child.is_deadline_exceeded());
+        }
+
+        test "with_deadline in the past is done at once" {
+            c := context.with_deadline(context.background(), context.now() - 5);
+            expect_true(c.is_done());
+            expect_true(c.is_deadline_exceeded());
+        }
+
+        test "cancelling before the deadline stops the timer: the context stays cancelled, not deadline exceeded" {
+            c := context.with_timeout(context.background(), 80);
+            c.cancel();
+            delay(150);
+            expect_true(c.is_cancelled());
+            expect_false(c.is_deadline_exceeded());
+        }
+
+        test "wait_done gives false when time runs out" {
+            c := context.with_cancel(context.background());
+            expect_false(c.wait_done(30));
+            c.cancel();
+            expect_true(c.wait_done(30));
+        }
+
+        test "values: found from the inside out, shadowed by a closer one, absent is null" {
+            root := context.background();
+            a := context.with_value(root, "user", "alice");
+            b := context.with_value(a, "request", "r1");
+            c := context.with_value(b, "user", "bob");
+            expect(a.value("user") as string).should_be("alice");
+            expect(b.value("user") as string).should_be("alice");
+            expect(b.value("request") as string).should_be("r1");
+            expect(c.value("user") as string).should_be("bob");
+            expect(c.value("request") as string).should_be("r1");
+            expect_true(c.value("missing") == null);
+            expect_true(root.value("user") == null);
+        }
+
+        test "a value context shares the cancellation of its parent, and cannot be cancelled itself" {
+            parent := context.with_cancel(context.background());
+            v := context.with_value(parent, "k", "v");
+            expect_false(v.is_done());
+            expect_throws<illegal_state_exception>() { v.cancel(); };
+            parent.cancel();
+            expect_true(v.is_done());
+            expect_true(v.done().is_set());
+            below := context.with_cancel(v);
+            expect_true(below.is_done());
+        }
+
+        test "values survive through cancellable children" {
+            a := context.with_value(context.background(), "user", "alice");
+            child := context.with_timeout(a, 10000);
+            expect(child.value("user") as string).should_be("alice");
+            child.cancel();
+        }
+
+        test "on_cancel hooks run once, in order, on cancel; at once when already done; a hook that throws is ignored" {
+            s := new state();
+            c := context.with_cancel(context.background());
+            c.on_cancel({ -> s.order = s.order + "a"; });
+            c.on_cancel({ -> throw new illegal_state_exception("hook"); });
+            c.on_cancel({ -> s.order = s.order + "b"; });
+            expect(s.order).should_be("");
+            c.cancel();
+            c.cancel();
+            expect(s.order).should_be("ab");
+            c.on_cancel({ -> s.order = s.order + "c"; });
+            expect(s.order).should_be("abc");
+        }
+
+        test "a removed hook does not run" {
+            s := new state();
+            c := context.with_cancel(context.background());
+            h := c.on_cancel({ -> s.count.increment(); });
+            c.on_cancel({ -> s.ran.increment(); });
+            h.remove();
+            c.cancel();
+            expect(s.count.read()).should_be(0);
+            expect(s.ran.read()).should_be(1);
+        }
+
+        test "attach cancels a coroutine's job: its long delay ends at once" {
+            s := new state();
+            ctx := context.with_cancel(context.background());
+            run_blocking({ ->
+                j := launch({ -> try { delay(60000); } catch(c: cancellation_exception) { s.count.increment(); throw c; } });
+                ctx.attach(j);
+                delay(20);
+                ctx.cancel();
+                j.join();
+                expect_true(j.is_cancelled());
+            });
+            expect(s.count.read()).should_be(1);
+        }
+
+        test "run: a block that sleeps is interrupted when the deadline passes, and run throws deadline_exceeded_exception" {
+            ctx := context.with_timeout(context.background(), 60);
+            s := new state();
+            started := context.now();
+            expect_throws<deadline_exceeded_exception>() {
+                ctx.run({ -> delay(60000); s.wrong.increment(); });
+            };
+            expect_true(context.now() - started < 3000);
+            expect(s.wrong.read()).should_be(0);
+        }
+
+        test "run: a block that finishes in time returns, and a cancel from another fiber interrupts it" {
+            s := new state();
+            ctx := context.with_cancel(context.background());
+            ctx.run({ -> delay(5); s.ran.increment(); });
+            expect(s.ran.read()).should_be(1);
+            expect_false(ctx.is_done());
+            cancel_later(ctx, 40);
+            expect_throws<context_cancelled_exception>() { ctx.run({ -> delay(60000); s.wrong.increment(); }); };
+            expect(s.wrong.read()).should_be(0);
+        }
+
+        test "run on a context that is done throws at once and does not run the block" {
+            ctx := context.with_cancel(context.background());
+            ctx.cancel();
+            s := new state();
+            expect_throws<context_cancelled_exception>() { ctx.run({ -> s.wrong.increment(); }); };
+            expect(s.wrong.read()).should_be(0);
+        }
+
+        test "run: coroutines launched by the block are cancelled with it" {
+            s := new state();
+            ctx := context.with_timeout(context.background(), 60);
+            expect_throws<deadline_exceeded_exception>() {
+                ctx.run({ ->
+                    launch({ -> try { delay(60000); } catch(c: cancellation_exception) { s.count.increment(); throw c; } });
+                    delay(60000);
+                });
+            };
+            expect(s.count.read()).should_be(1);
+        }
+
+        test "run inside run on the same fiber is refused" {
+            a := context.with_cancel(context.background());
+            b := context.with_cancel(context.background());
+            s := new state();
+            a.run({ ->
+                expect_throws<illegal_state_exception>() { b.run({ -> s.wrong.increment(); }); };
+            });
+            expect(s.wrong.read()).should_be(0);
+        }
+
+        test "a plain thread waits on done() and wakes at the deadline" {
+            s := new state();
+            ctx := context.with_timeout(context.background(), 50);
+            t := new thread("watcher", { args: object[] -> (int)
+                ctx.done().wait();
+                s.count.increment();
+                return 0;
+            });
+            t.start();
+            t.join();
+            expect(s.count.read()).should_be(1);
+        }
+
+        test "a cancellation storm: 600 children, 6 threads cancel them in turn, the parent is cancelled meanwhile; every hook ran exactly once" {
+            s := new state();
+            parent := context.with_cancel(context.background());
+            kids := new context[600];
+            for(i : decimal = 0; i < 600; i++) {
+                kids[i] = context.with_cancel(parent);
+                count_hook(kids[i], s);
+            }
+            threads := new thread[7];
+            for(t : decimal = 0; t < 6; t++) {
+                threads[t] = new thread("canceller", { args: object[] -> (int)
+                    for(i : decimal = 0; i < 600; i++) {
+                        kids[i].cancel();
+                    }
+                    return 0;
+                });
+            }
+            threads[6] = new thread("parent", { args: object[] -> (int) parent.cancel(); return 0; });
+            for(t : decimal = 0; t < 7; t++) { threads[t].start(); }
+            for(t : decimal = 0; t < 7; t++) { threads[t].join(); }
+            expect(s.count.read()).should_be(600);
+            for(i : decimal = 0; i < 600; i++) {
+                if(!kids[i].is_done()) { s.wrong.increment(); }
+            }
+            expect(s.wrong.read()).should_be(0);
+        }
+
+        test "300 contexts with timeouts of 1 to 40 ms all end, and their timers are gone" {
+            s := new state();
+            baseline := global_scope.active_count();
+            all := new context[300];
+            for(i : decimal = 0; i < 300; i++) {
+                all[i] = context.with_timeout(context.background(), 1 + (i % 40));
+                count_hook(all[i], s);
+            }
+            for(i : decimal = 0; i < 300; i++) {
+                if(!all[i].wait_done(10000)) { s.wrong.increment(); }
+            }
+            expect(s.wrong.read()).should_be(0);
+            expect(s.count.read()).should_be(300);
+            delay(100);
+            expect_true(global_scope.active_count() <= baseline + 1);
+        }
+
+        test "100 timeout contexts cancelled at once leave no running timer behind" {
+            baseline := global_scope.active_count();
+            all := new context[100];
+            for(i : decimal = 0; i < 100; i++) {
+                all[i] = context.with_timeout(context.background(), 600000);
+            }
+            expect_true(global_scope.active_count() >= baseline + 50);
+            for(i : decimal = 0; i < 100; i++) { all[i].cancel(); }
+            delay(200);
+            expect_true(global_scope.active_count() <= baseline + 1);
+        }
+
+        test "done() works in a select with a channel and a time out" {
+            s := new state();
+            ctx := context.with_cancel(context.background());
+            ch := new select_channel<state>();
+            cancel_later(ctx, 40);
+            at := new selector()
+                .receive(ch, { x: state? -> s.wrong.increment(); })
+                .on_event(ctx.done(), { -> s.count.increment(); })
+                .after(5000, { -> s.wrong.increment(); })
+                .run();
+            expect(at).should_be(1);
+            expect(s.count.read()).should_be(1);
+            expect(s.wrong.read()).should_be(0);
+        }
+    }
+
+    tests "error_group" {
+        test "all tasks succeed: wait returns and every task ran" {
+            g := new error_group();
+            s := new state();
+            run_blocking({ ->
+                for(i : decimal = 0; i < 20; i++) { g.go({ -> delay(2); s.ran.increment(); }); }
+                g.wait();
+                expect(s.ran.read()).should_be(20);
+            });
+        }
+
+        test "no tasks: wait returns at once" {
+            new error_group().wait();
+            expect_true(new error_group().wait_result() == null);
+        }
+
+        test "wait throws the first error, as the very object the task threw" {
+            g := new error_group();
+            s := new state();
+            message : string = "";
+            run_blocking({ ->
+                failing_task(g, 10, "first");
+                failing_task(g, 300, "second");
+                try {
+                    g.wait();
+                } catch(e: illegal_state_exception) {
+                    message = e.get_message();
+                }
+            });
+            expect(message).should_be("first");
+        }
+
+        test "the first error cancels the other running tasks: a task that sleeps 30 seconds ends at once" {
+            g := new error_group();
+            s := new state();
+            started := context.now();
+            run_blocking({ ->
+                for(i : decimal = 0; i < 5; i++) { sleeping_task(g, s); }
+                failing_task(g, 30, "boom");
+                try { g.wait(); } catch(e: illegal_state_exception) { s.ran.increment(); }
+            });
+            expect(s.ran.read()).named("wait threw").should_be(1);
+            expect(s.count.read()).named("sleepers cancelled").should_be(5);
+            expect_true(context.now() - started < 5000);
+        }
+
+        test "wait_result gives the error without throwing" {
+            g := new error_group();
+            run_blocking({ ->
+                failing_task(g, 5, "quiet");
+                err := g.wait_result();
+                expect_true(err != null);
+                expect(err!!.get_message()).should_be("quiet");
+            });
+        }
+
+        test "with_context: the group's context is cancelled by the first error, and a task that watches it stops" {
+            parent := context.background();
+            g := error_group.with_context(parent);
+            s := new state();
+            run_blocking({ ->
+                g.go_with({ c: context -> c.done().wait(); s.count.increment(); });
+                failing_task(g, 20, "stop all");
+                try { g.wait(); } catch(e: illegal_state_exception) { s.ran.increment(); }
+            });
+            expect(s.count.read()).should_be(1);
+            expect(s.ran.read()).should_be(1);
+            expect_true(g.get_context().is_done());
+            expect_false(parent.is_done());
+        }
+
+        test "with_context: cancelling the parent cancels the tasks and wait throws the cancellation" {
+            parent := context.with_cancel(context.background());
+            g := error_group.with_context(parent);
+            s := new state();
+            cancel_later(parent, 40);
+            run_blocking({ ->
+                sleeping_task(g, s);
+                sleeping_task(g, s);
+                try { g.wait(); } catch(e: cancellation_exception) { s.ran.increment(); }
+            });
+            expect(s.count.read()).should_be(2);
+            expect(s.ran.read()).should_be(1);
+        }
+
+        test "wait cancels the group's own context when it returns" {
+            g := error_group.with_context(context.background());
+            run_blocking({ -> g.go({ -> delay(1); }); g.wait(); });
+            expect_true(g.get_context().is_done());
+        }
+
+        test "set_limit(3): never more than 3 tasks at the same time, and all 30 run" {
+            g := new error_group();
+            g.set_limit(3);
+            s := new state();
+            run_blocking({ ->
+                for(i : decimal = 0; i < 30; i++) { limited_task(g, s); }
+                g.wait();
+            });
+            expect(s.ran.read()).should_be(30);
+            expect(s.peak.read()).should_be(3);
+        }
+
+        test "try_go says false while all slots are in use" {
+            g := new error_group();
+            g.set_limit(2);
+            s := new state();
+            run_blocking({ ->
+                expect_true(g.try_go({ -> delay(100); }));
+                expect_true(g.try_go({ -> delay(100); }));
+                expect_false(g.try_go({ -> s.wrong.increment(); }));
+                g.wait();
+                expect_true(g.try_go({ -> s.ran.increment(); }));
+                g.wait();
+            });
+            expect(s.wrong.read()).should_be(0);
+            expect(s.ran.read()).should_be(1);
+        }
+
+        test "after a failure go returns null and the task does not run; a task waiting for a slot does not run either" {
+            g := new error_group();
+            g.set_limit(1);
+            s := new state();
+            run_blocking({ ->
+                failing_task(g, 20, "down");
+                waiting := launch({ -> g.go({ -> s.wrong.increment(); }); });
+                waiting.join();
+                try { g.wait(); } catch(e: illegal_state_exception) { s.ran.increment(); }
+                expect_true(g.go({ -> s.wrong.increment(); }) == null);
+            });
+            expect(s.wrong.read()).should_be(0);
+            expect(s.ran.read()).should_be(1);
+        }
+
+        test "wait_for says false while tasks run, then reports" {
+            g := new error_group();
+            run_blocking({ ->
+                g.go({ -> delay(150); });
+                expect_false(g.wait_for(30));
+                expect_true(g.wait_for(5000));
+            });
+        }
+
+        test "used from a plain thread (tasks run in the global scope)" {
+            g := new error_group();
+            s := new state();
+            for(i : decimal = 0; i < 10; i++) { g.go({ -> delay(2); s.ran.increment(); }); }
+            g.wait();
+            expect(s.ran.read()).should_be(10);
+        }
+
+        test "100 rounds of a failing group: no lost wake-up, the error is always the one that came first" {
+            s := new state();
+            for(round : decimal = 0; round < 100; round++) {
+                g := new error_group();
+                run_blocking({ ->
+                    failing_task(g, 1, "early");
+                    g.go({ -> delay(60000); });
+                    try { g.wait(); } catch(e: illegal_state_exception) {
+                        if(e.get_message() == "early") { s.ran.increment(); }
+                    }
+                });
+            }
+            expect(s.ran.read()).should_be(100);
+        }
+    }
+}

@@ -264,7 +264,8 @@ struct compressor {
         if(literal_or_length.size() >= (size_t) BLOCK_SYMBOLS && more_follows) write_block(false);
     }
 
-    size_t run(int level) {
+    /** `start`: the first `start` bytes of the input are history (an earlier part of the stream): repeats may point into them, they are not written again; `last_block` false ends with an empty stored block (a sync flush) instead of the end of the stream */
+    size_t run(int level, bool last_block = true, int64_t start = 0) {
         if(level < 1) level = 1;
         if(level > 9) level = 9;
         // per level, as zlib sets them: a repeat this long is "good" (the next look is a quarter as
@@ -321,7 +322,8 @@ struct compressor {
             return best >= MIN_MATCH ? best : 0;
         };
 
-        int64_t p = 0;
+        for(int64_t q = 0; q < start; q++) note(q);
+        int64_t p = start;
         int ahead_length = -1, ahead_back = 0;           // the repeat found for p already (lazy), -1: not looked yet
         while(p < n) {
             int back = 0, length;
@@ -356,8 +358,13 @@ struct compressor {
                 p++;
             }
         }
-        write_block(true);
-        out.finish();
+        write_block(last_block);
+        if(!last_block) {
+            out.put(0, 3);                                  // an empty stored block that is not the last: the bytes so far can be read
+            out.finish();
+            out.put(0, 16);
+            out.put(0xFFFF, 16);
+        } else out.finish();
         return out.full ? 0 : out.at;
     }
 };
@@ -373,4 +380,9 @@ size_t sn_deflate_bound(size_t count) {
 size_t sn_deflate(const uint8_t *in, size_t count, uint8_t *out, size_t room, int level) {
     compressor work(in, count, out, room);
     return work.run(level);
+}
+
+size_t sn_deflate_part(const uint8_t *in, size_t total, size_t start, uint8_t *out, size_t room, int level, bool last_block) {
+    compressor work(in, total, out, room);
+    return work.run(level, last_block, (int64_t) start);
 }

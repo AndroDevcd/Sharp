@@ -1,0 +1,19 @@
+BearSSL (the TLS library used for the SERVER side of https, std.net tls_context / tls_socket.accept)
+upstream:   https://www.bearssl.org/  (git: https://www.bearssl.org/git/BearSSL)
+commit:     7bea48e5e850ab4cafbe68d3765cdaba13a86d6f  (2026-04-06; the 0.6 line)
+taken from: `git archive --format=tar HEAD` of that commit, sha256 a7bb7a7400524ce184b22f784a7ee860a4cdea8d3d682d302fa3489c16e201c3
+date:       2026-12-10
+licence:    MIT (see LICENSE)
+
+What is here: the headers of inc/ (bearssl*.h), src/inner.h and src/config.h, and the .c files of src/ that the TLS server needs
+(the closure of what runtime/interrupts/native/area_tls.cpp calls), all in ONE folder: the build compiles the .c files of a folder
+of runtime/third_party with `-Iruntime/third_party` only, and the files include "inner.h" and "bearssl.h" from their own folder.
+No upstream file is changed. (Not taken: the client, the X.509 validation, PEM, the tests, the samples, the T0 compiler.)
+Parts that need an option of the compiler to be used (AES-NI, PCLMUL, POWER8, RDRAND) are in their portable form: BearSSL selects at
+run time, and without BR_ENABLE_INTRINSICS in the file they are stubs. Everything that touches secrets is constant-time (aes_ct64,
+ghash_ctmul64, chacha20_ct, poly1305_ctmul, the i31/i62 big integers).
+TLS 1.2 is the newest version it speaks (no TLS 1.3); session resumption is not used by Sharp.
+
+2026-12-10, added for 32-bit systems (ARM32 links the non-64-bit variants): aes_ct.c, aes_ct_cbcdec.c, aes_ct_cbcenc.c,
+aes_ct_ctr.c, aes_ct_ctrcbc.c, aes_ct_dec.c, aes_ct_enc.c, ghash_ctmul.c, ghash_ctmul32.c, ec_c25519_m31.c, poly1305_ctmul32.c
+(same commit, unchanged files).

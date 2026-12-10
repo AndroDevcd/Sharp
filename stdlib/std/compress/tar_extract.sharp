@@ -1,0 +1,389 @@
+mod std.compress;
+
+import ( std.io, std.util, platform.kernel )
+
+/**
+ * THE SAFE PATH OF AN ARCHIVE ENTRY
+ *
+ * Names in an archive are text the attacker wrote. `tar_paths.safe` turns one into a relative path with `/` separators that
+ * cannot leave the folder it is joined to, or throws tar_unsafe_exception:
+ *
+ *      tar_paths.safe("docs/readme.txt", 0)                // "docs/readme.txt"
+ *      tar_paths.safe("./docs//readme.txt", 0)             // "docs/readme.txt"  (`.` and empty parts are dropped)
+ *      tar_paths.safe("project/docs/readme.txt", 1)        // "docs/readme.txt"  (the first part stripped, as `tar --strip-components=1`)
+ *      tar_paths.safe("../x", 0)                           // throws: `..`
+ *      tar_paths.safe("/etc/passwd", 0)                    // throws: absolute
+ *      tar_paths.safe("C:/x", 0)                           // throws: a drive
+ *      tar_paths.safe("a\\b", 0)                           // throws: a backslash (a separator on Windows)
+ *
+ * Returns "" for a name that is nothing after the stripping (the folder itself, or an entry above the strip depth): skip it.
+ */
+class tar_paths {
+    static def safe(name: string, strip: _int64) : string {
+        bytes : _int8[] = name.data!!;
+        n : _int64 = sizeof(bytes);
+        if(n == 0) { throw new tar_unsafe_exception("an entry has an empty name"); }
+        for(i : _int64 = 0; i < n; i++) {
+            if(bytes[i] == 0) { throw new tar_unsafe_exception("an entry name holds a 0 byte: " + shown(name)); }
+            if(bytes[i] == 92) { throw new tar_unsafe_exception("an entry name holds a backslash: " + shown(name)); }
+        }
+        if(bytes[0] == 47) { throw new tar_unsafe_exception("an entry has an absolute path: " + shown(name)); }
+        if(n >= 2 && bytes[1] == 58) { throw new tar_unsafe_exception("an entry name begins with a drive: " + shown(name)); }
+        parts := new list<string>();
+        start : _int64 = 0;
+        for(i : _int64 = 0; i <= n; i++) {
+            if(i == n || bytes[i] == 47) {
+                if(i > start) {
+                    part : string = new string(bytes, start, i);
+                    if(part == "..") { throw new tar_unsafe_exception("an entry name leaves the folder (`..`): " + shown(name)); }
+                    if(part != ".") { parts.add(part); }
+                }
+                start = i + 1;
+            }
+        }
+        if(parts.size() <= strip) { return ""; }
+        out := new char_buffer();
+        for(i : _int64 = strip; i < parts.size(); i++) {
+            if(i > strip) { out.append("/"); }
+            out.append(parts.at(i));
+        }
+        return out.build();
+    }
+
+    private static def shown(name: string) : string {
+        if(sizeof(name.data!!) > 80) { return "`" + name.substring(0, 80) + "...`"; }
+        return "`" + name + "`";
+    }
+}
+
+/**
+ * HOW AN ARCHIVE IS EXTRACTED: the settings of tar.extract
+ *
+ *      tar.extract(bytes, "/tmp/out", new tar_extract_options().strip(1).without_times());
+ */
+class tar_extract_options {
+    private strip_value : _int64 = 0;
+    private overwrite_value : bool = true;
+    private times_value : bool = true;
+    private executable_value : bool = true;
+    private skip_special_value : bool = false;
+    private limits_value := new tar_limits();
+    private filter_value : (tar_entry)(bool)? = null;
+
+    /** leave off the first `count` parts of every path (`tar --strip-components`) */
+    def strip(count: _int64) : self { strip_value = count; return self; }
+
+    /** an existing file is an error (tar_exception) and not replaced */
+    def keep_existing() : self { overwrite_value = false; return self; }
+
+    /** do not set the times of the files to the ones in the archive */
+    def without_times() : self { times_value = false; return self; }
+
+    /** do not give files the executable bit the archive says they have */
+    def without_executable_bit() : self { executable_value = false; return self; }
+
+    /** links, devices and fifos are skipped without a word instead of throwing tar_unsafe_exception */
+    def skip_special() : self { skip_special_value = true; return self; }
+
+    def limits(value: tar_limits) : self { limits_value = value; return self; }
+
+    /** only the entries for which `accept` answers true are extracted (it sees the entry with its name as in the archive) */
+    def only(accept: (tar_entry)(bool)) : self { filter_value = accept; return self; }
+
+    def strip_count() : _int64 { return strip_value; }
+    def overwrites() : bool { return overwrite_value; }
+    def sets_times() : bool { return times_value; }
+    def sets_executable() : bool { return executable_value; }
+    def skips_special() : bool { return skip_special_value; }
+    def limits_of() : tar_limits { return limits_value; }
+    def filter() : (tar_entry)(bool)? { return filter_value; }
+}
+
+/**
+ * WRITES THE EVENTS OF A tar_reader INTO A FOLDER
+ *
+ *      extractor := new tar_extractor("/tmp/out", options);
+ *      foreach(event in reader.feed(piece)) { extractor.handle(event); }
+ *
+ * Every entry is checked before anything is made (tar_paths.safe; the kind of the entry), directories are made, files are
+ * written piece by piece (nothing is held in memory), and a file that fails half way is removed. The names of what was written
+ * are in `written()`.
+ */
+class tar_extractor {
+    private root : string;
+    private options : tar_extract_options;
+    private stream : file_stream? = null;
+    private target : file? = null;
+    private skipping : bool = false;
+    private entry_time : _int64 = 0;
+    private entry_executable : bool = false;
+    private names := new list<string>();
+
+    tar_extractor(directory: string, options: tar_extract_options) {
+        root = directory;
+        self->options = options;
+        new file(root).mkdirs();
+    }
+
+    /** the paths written so far, relative to the folder */
+    def written() : list<string> { return names; }
+
+    def handle(event: tar_event) {
+        if(event.kind == tar_event.ENTRY) { begin(event.entry!!); }
+        else if(event.kind == tar_event.DATA) {
+            if(stream != null) { stream!!.write(event.data!!); }
+        }
+        else if(event.kind == tar_event.ENTRY_END) { end(); }
+    }
+
+    private def begin(e: tar_entry) {
+        skipping = false;
+        accept : (tar_entry)(bool)? = options.filter();
+        if(accept != null && !accept!!(e)) { skipping = true; return; }
+        if(e.kind != tar_entry.FILE && e.kind != tar_entry.DIRECTORY) {
+            if(options.skips_special()) { skipping = true; return; }
+            what : string = e.is_link() ? "a link" : "a special file";
+            throw new tar_unsafe_exception("the entry `" + e.name + "` is " + what + ", which extraction refuses (skip_special() skips such entries)");
+        }
+        relative : string = tar_paths.safe(e.name, options.strip_count());
+        if(sizeof(relative.data!!) == 0) { skipping = true; return; }
+        destination := new file(root).child(relative);
+        if(e.kind == tar_entry.DIRECTORY) {
+            destination.mkdirs();
+            names.add(relative);
+            skipping = true;
+            return;
+        }
+        if(destination.is_directory()) { throw new tar_exception("the entry `" + e.name + "` is a file, but a folder of that name exists"); }
+        if(destination.exists() && !options.overwrites()) { throw new tar_exception("the file `" + relative + "` exists already (keep_existing)"); }
+        parent : file? = destination.parent();
+        if(parent != null) { parent!!.mkdirs(); }
+        target = destination;
+        entry_time = e.mtime;
+        entry_executable = (e.mode & 0x49) != 0;
+        stream = file_stream.open(destination.path, "w");
+        names.add(relative);
+    }
+
+    private def end() {
+        if(stream != null) {
+            stream!!.close();
+            stream = null;
+            f : file = target!!;
+            if(options.sets_executable() && entry_executable) { f.set_executable(true); }
+            if(options.sets_times() && entry_time > 0) { f.set_last_modified(entry_time); }
+            target = null;
+        }
+        skipping = false;
+    }
+
+    /** closes a file left half written and removes it (call it when the extraction fails) */
+    def abort() {
+        if(stream != null) {
+            stream!!.close();
+            stream = null;
+            if(target != null) { target!!.remove(); }
+            target = null;
+        }
+    }
+}
+
+/**
+ * TAR, the whole-archive functions (the pieces are tar_reader, tar_writer, tar_extractor)
+ */
+class tar {
+    /** every entry of the archive with its content, in memory; the limits of `tar_limits` apply (8 GiB per entry is far too much to hold: lower `max_entry_size`) */
+    static def read(data: _int8[]?) : list<tar_item> {
+        return read(data, new tar_limits().max_entry_size(compress_limits.output).max_total_size(compress_limits.output));
+    }
+
+    static def read(data: _int8[]?, limits: tar_limits) : list<tar_item> {
+        items := new list<tar_item>();
+        reader := new tar_reader().limits(limits);
+        collector := new tar_collector(items);
+        collector.take(reader.feed(data));
+        collector.take(reader.finish());
+        return items;
+    }
+
+    /** the entries only (names, sizes, kinds), with no content kept */
+    static def list_entries(data: _int8[]?) : list<tar_entry> {
+        entries := new list<tar_entry>();
+        reader := new tar_reader();
+        foreach(event in reader.feed(data)) { if(event.kind == tar_event.ENTRY) { entries.add(event.entry!!); } }
+        foreach(event in reader.finish()) { if(event.kind == tar_event.ENTRY) { entries.add(event.entry!!); } }
+        return entries;
+    }
+
+    /** extract into the folder `directory` (made when it is not there) with the protections described in tar.sharp */
+    static def extract(data: _int8[]?, directory: string) {
+        extract(data, directory, new tar_extract_options());
+    }
+
+    static def extract(data: _int8[]?, directory: string, options: tar_extract_options) {
+        reader := new tar_reader().limits(options.limits_of());
+        extractor := new tar_extractor(directory, options);
+        try {
+            foreach(event in reader.feed(data)) { extractor.handle(event); }
+            foreach(event in reader.finish()) { extractor.handle(event); }
+        } catch(e: exception) {
+            extractor.abort();
+            throw e;
+        }
+    }
+
+    /**
+     * the archive is compressed: gzip, bzip2, zstd or lz4, found out by its first bytes, or not compressed at all; the
+     * decompressed bytes (at most `limit`, -1: no limit)
+     */
+    static def uncompressed(data: _int8[]?, limit: _int64) : _int8[] {
+        if(gzip.is_gzip(data)) { return gzip.decompress(data, limit); }
+        if(bzip2.is_bzip2(data)) { return bzip2.decompress(data, limit); }
+        if(zstd.is_zstd(data)) { return zstd.decompress(data, limit); }
+        if(lz4.is_lz4(data)) { return lz4.decompress(data, limit); }
+        return compress_bytes.or_empty(data);
+    }
+
+    /** read an archive that may be compressed in any of the four ways; the DECOMPRESSED size is limited by `compress_limits.output` */
+    static def read_compressed(data: _int8[]?) : list<tar_item> {
+        return read(uncompressed(data, compress_limits.output));
+    }
+
+    /** the decompressor for data that begins with `head` (gzip, bzip2, zstd or lz4 by the magic number); null for plain tar */
+    static def decompressor_for(head: _int8[]?) : stream_decompressor? {
+        if(gzip.is_gzip(head)) { return new deflate_decompressor(deflate_format.GZIP); }
+        if(bzip2.is_bzip2(head)) { return new bzip2_decompressor(); }
+        if(zstd.is_zstd(head)) { return new zstd_decompressor(); }
+        if(lz4.is_lz4(head)) { return new lz4_decompressor(); }
+        return null;
+    }
+
+    /**
+     * extract a `.tar`, `.tar.gz`, `.tar.bz2`, `.tar.zst` or `.tar.lz4` file into a folder. The file is read, decompressed and
+     * written in pieces of 64 KiB: memory stays small however large the archive is, and the limits of `options` (what a header
+     * says, before the content is read) stop a bomb.
+     */
+    static def extract_file(source: file, directory: string) {
+        extract_file(source, directory, new tar_extract_options());
+    }
+
+    static def extract_file(source: file, directory: string, options: tar_extract_options) {
+        input := file_stream.open(source.path, "r");
+        try {
+            extract_pieces(input, directory, options);
+        } catch(e: exception) {
+            input.close();
+            throw e;
+        }
+        input.close();
+    }
+
+    /** the same for a gzip file (the name says what it is for; the format is found out anyway) */
+    static def extract_gzip(source: file, directory: string) {
+        extract_file(source, directory, new tar_extract_options());
+    }
+
+    /** extract the archive (compressed or not) that is the content of `data`, streaming through the decompressor */
+    static def extract_compressed(data: _int8[]?, directory: string, options: tar_extract_options) {
+        d : _int8[] = compress_bytes.or_empty(data);
+        reader := new tar_reader().limits(options.limits_of());
+        extractor := new tar_extractor(directory, options);
+        engine : stream_decompressor? = decompressor_for(d);
+        try {
+            at : _int64 = 0;
+            while(at < sizeof(d)) {
+                stop : _int64 = at + 65536 > sizeof(d) ? sizeof(d) : at + 65536;
+                piece : _int8[] = compress_bytes.slice(d, at, stop);
+                if(engine != null) { piece = engine!!.feed(piece); }
+                foreach(event in reader.feed(piece)) { extractor.handle(event); }
+                at = stop;
+            }
+            if(engine != null) {
+                foreach(event in reader.feed(engine!!.finish())) { extractor.handle(event); }
+            }
+            foreach(event in reader.finish()) { extractor.handle(event); }
+        } catch(e: exception) {
+            extractor.abort();
+            throw e;
+        }
+    }
+
+    private static def extract_pieces(input: file_stream, directory: string, options: tar_extract_options) {
+        reader := new tar_reader().limits(options.limits_of());
+        extractor := new tar_extractor(directory, options);
+        engine : stream_decompressor? = null;
+        first : bool = true;
+        try {
+            while(true) {
+                piece : _int8[] = input.read(65536);
+                if(sizeof(piece) == 0) { break; }
+                if(first) { engine = decompressor_for(piece); first = false; }
+                if(engine != null) { piece = engine!!.feed(piece); }
+                foreach(event in reader.feed(piece)) { extractor.handle(event); }
+            }
+            if(engine != null) {
+                foreach(event in reader.feed(engine!!.finish())) { extractor.handle(event); }
+            }
+            foreach(event in reader.finish()) { extractor.handle(event); }
+        } catch(e: exception) {
+            extractor.abort();
+            throw e;
+        }
+    }
+
+    /**
+     * An archive of everything below `directory` (files and folders; the paths are relative to `directory` and begin with
+     * `prefix` when it is not empty). Times are kept; owners are not (uid and gid 0). Links are not followed: a symbolic
+     * link is read as what it points to, as the file system gives it.
+     */
+    static def pack(directory: file, prefix: string) : _int8[] {
+        writer := new tar_writer();
+        out := new byte_buffer();
+        top : string = directory.path;
+        foreach(item in directory.walk()) {
+            relative : string = path.to_unix(path.relative_to(item.path, top));
+            name : string = sizeof(prefix.data!!) == 0 ? relative : prefix + "/" + relative;
+            if(item.is_directory()) {
+                e := tar_entry.directory(name);
+                e.mtime = item.last_modified();
+                out.put_bytes(writer.add_entry(e));
+            } else {
+                out.put_bytes(writer.add_file(name, item.read_bytes() ?: new _int8[0], item.is_executable() ? 493 : 420, item.last_modified()));
+            }
+        }
+        out.put_bytes(writer.finish());
+        return out.to_array() ?: new _int8[0];
+    }
+
+    /** `pack` and gzip it into `target` */
+    static def pack_gzip(directory: file, target: file) {
+        target.write_bytes(gzip.compress(pack(directory, "")));
+    }
+}
+
+/** gathers the content of each entry for tar.read */
+class tar_collector {
+    private items : list<tar_item>;
+    private buffer : byte_buffer? = null;
+    private entry : tar_entry? = null;
+
+    tar_collector(items: list<tar_item>) {
+        self->items = items;
+    }
+
+    def take(events: list<tar_event>) {
+        foreach(event in events) {
+            if(event.kind == tar_event.ENTRY) {
+                entry = event.entry;
+                buffer = new byte_buffer();
+            } else if(event.kind == tar_event.DATA) {
+                buffer!!.put_bytes(event.data);
+            } else if(event.kind == tar_event.ENTRY_END) {
+                content : _int8[] = buffer!!.to_array() ?: new _int8[0];
+                items.add(new tar_item(entry!!, content));
+                buffer = null;
+                entry = null;
+            }
+        }
+    }
+}

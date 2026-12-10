@@ -1,0 +1,391 @@
+mod std.time;
+
+/**
+ * A date and time in a TIME ZONE: "10 March 2024, 03:30 in New York". The analogue of java.time.ZonedDateTime
+ * (Python: an aware datetime with zoneinfo, Go: time.Time with a Location). It holds three things that always
+ * agree: the local date and time, the zone, and the offset the zone has at that moment ("-04:00") - so it
+ * names exactly one moment on the time line, and also says what the wall clock showed.
+ *
+ *     ny := zone_id.of("America/New_York");
+ *     a := zoned_date_time.of(date_time.of(2024, 3, 9, 12, 0), ny);       // Saturday noon, -05:00
+ *     a.plus_days(1).to_string()      // "2024-03-10T12:00:00-04:00[America/New_York]"  same local time, 23 hours later
+ *     a.plus_hours(24).to_string()    // "2024-03-10T13:00:00-04:00[America/New_York]"  24 real hours later
+ *     a.to_instant()                  // 2024-03-09T17:00:00Z
+ *     a.with_zone_same_instant(zone_id.of("Europe/Paris")).to_string()   // "2024-03-09T18:00:00+01:00[Europe/Paris]"
+ *
+ * DAYLIGHT SAVING, the rules of java.time (they are not obvious, so they are written down):
+ *   - A local time that does not exist (the GAP, 02:30 on 2024-03-10 in New York) is moved FORWARD by the length of
+ *     the gap: of(2024-03-10T02:30, ny) is 03:30-04:00.
+ *   - A local time that exists twice (the OVERLAP, 01:30 on 2024-11-03 in New York) takes the EARLIER offset
+ *     (the first time the clock shows it, -04:00) unless you name the offset you prefer (of_local) or ask
+ *     with_later_offset_at_overlap() for the second.
+ *   - plus_days / weeks / months / years and plus(period) work on the LOCAL date and time and then resolve it as above: a
+ *     day is "the same time tomorrow", whatever its length (23, 24 or 25 hours).
+ *   - plus_hours / minutes / seconds / nanos and plus(duration) work on the TIME LINE: exactly that much time passes,
+ *     the local time follows the zone.
+ *   - the same split holds for minus and for truncated_to_days (local: midnight of that local day).
+ *
+ * TEXT. to_string gives the ISO form with the zone in brackets: "2024-03-10T03:30:00-04:00[America/New_York]"
+ * (no brackets when the zone is just an offset). parse reads it back. format(pattern) and parse(text, pattern) take
+ * the pattern letters of date_time_formatter plus the zone letters of zone_text: `VV` the zone id
+ * (Europe/Paris), `z` the short name (CET, CEST, EST, PST), `O` / `OOOO` "GMT+2" / "GMT+02:00", and `X x Z` for offsets.
+ *
+ * Comparing: is_before / is_after / is_same_instant look only at the moment on the time line. compare_to and the
+ * operators (< <= > >= == !=) order by the moment, then by the local date-time, then by the zone id, so that
+ * `==` is true only for the same moment, the same local fields AND the same zone (like java's equals); two values on
+ * the same moment in different zones are `!=` but is_same_instant.
+ *
+ * A zoned_date_time is immutable. It is accurate to the nanosecond, while zones only change on whole seconds.
+ */
+class zoned_date_time {
+    private local_part : date_time;
+    private offset_part : zone_offset;
+    private zone_part : zone_id;
+
+    private zoned_date_time(wall: date_time, offset: zone_offset, zone: zone_id) {
+        local_part = wall;
+        offset_part = offset;
+        zone_part = zone;
+    }
+
+    // ------------------------------------------------------------------
+    //  creating
+    // ------------------------------------------------------------------
+
+    /**
+     * The local date and time in `zone`. A local time that does not exist (the gap) moves forward by the length of
+     * the gap; one that exists twice (the overlap) takes the earlier offset.
+     */
+    static def of(wall: date_time, zone: zone_id) : zoned_date_time {
+        return resolve(wall, zone, null);
+    }
+
+    /** a calendar date and time of day in `zone` (the rules of the other `of` apply) */
+    static def of(day: date, at: time_of_day, zone: zone_id) : zoned_date_time {
+        return resolve(date_time.of(day, at), zone, null);
+    }
+
+    /** year-month-day hour:minute:second.nano in `zone` (the rules of the other `of` apply) */
+    static def of(year: decimal, month_number: decimal, day: decimal, hour: decimal, minute: decimal, second: decimal, nano: decimal,
+                  zone: zone_id) : zoned_date_time {
+        return resolve(date_time.of(year, month_number, day, hour, minute, second, nano), zone, null);
+    }
+
+    /**
+     * Like `of`, but when the local time exists twice, `preferred` picks the offset if it is one of the two
+     * (null: the earlier). Gaps still move forward.
+     */
+    static def of_local(wall: date_time, zone: zone_id, preferred: zone_offset?) : zoned_date_time {
+        return resolve(wall, zone, preferred);
+    }
+
+    /** the moment `moment` as the clocks of `zone` show it */
+    static def of_instant(moment: instant, zone: zone_id) : zoned_date_time {
+        offset : zone_offset = zone.rules().offset_at(moment);
+        return new zoned_date_time(date_time.of_instant(moment, offset), offset, zone);
+    }
+
+    /** the moment `epoch_second` seconds (+ `nano` nanoseconds) after 1970-01-01T00:00:00Z as the clocks of `zone` show it */
+    static def of_epoch_second(epoch_second: decimal, nano: decimal, zone: zone_id) : zoned_date_time {
+        return of_instant(instant.of_epoch_second(epoch_second, nano), zone);
+    }
+
+    /** a moment given as date and offset (an offset_date_time) shown in `zone` */
+    static def of_offset_date_time(value: offset_date_time, zone: zone_id) : zoned_date_time {
+        return of_instant(value.to_instant(), zone);
+    }
+
+    /**
+     * The local date and time at exactly this offset in `zone`.
+     * @throws date_time_exception when the zone does not have that offset at that local time (it is in the gap, or the
+     *         zone had another offset then)
+     */
+    static def of_strict(wall: date_time, offset: zone_offset, zone: zone_id) : zoned_date_time {
+        valid : list<zone_offset> = zone.rules().valid_offsets(wall);
+        for(i : _int64 = 0; i < valid.size(); i++) {
+            if(valid.at(i) == offset) {
+                return new zoned_date_time(wall, offset, zone);
+            }
+        }
+        if(valid.size() == 0) {
+            throw new date_time_exception("the wall time " + wall.to_string() + " does not exist in " + zone.id() + " (daylight saving gap)");
+        }
+        throw new date_time_exception("the offset " + offset.to_string() + " is not valid for " + wall.to_string() + " in " + zone.id());
+    }
+
+    /** the current moment in `zone`, from the system clock */
+    static def now(zone: zone_id) : zoned_date_time {
+        return of_instant(instant.now(), zone);
+    }
+
+    /** the current moment of `source` in `zone` (a manual_clock makes tests exact) */
+    static def now(source: clock, zone: zone_id) : zoned_date_time {
+        return of_instant(source.now(), zone);
+    }
+
+    /** the current moment in the zone of this machine */
+    static def now() : zoned_date_time {
+        return of_instant(instant.now(), zone_id.system_default());
+    }
+
+    /** resolves a local date-time in a zone: the one place that knows the gap and the overlap rules */
+    private static def resolve(wall: date_time, zone: zone_id, preferred: zone_offset?) : zoned_date_time {
+        rules : zone_rules = zone.rules();
+        valid : list<zone_offset> = rules.valid_offsets(wall);
+        if(valid.size() == 1) {
+            return new zoned_date_time(wall, valid.at(0), zone);
+        }
+        if(valid.size() == 0) {
+            t : zone_offset_transition? = rules.transition_at(wall);
+            if(t == null) {
+                throw new date_time_exception("no offset for " + wall.to_string() + " in " + zone.id());
+            }
+            moved : date_time = wall.plus_seconds(t!!.offset_after().total_seconds() - t!!.offset_before().total_seconds());
+            return new zoned_date_time(moved, t!!.offset_after(), zone);
+        }
+        if(preferred != null) {
+            for(i : _int64 = 0; i < valid.size(); i++) {
+                if(valid.at(i) == preferred!!) {
+                    return new zoned_date_time(wall, valid.at(i), zone);
+                }
+            }
+        }
+        return new zoned_date_time(wall, valid.at(0), zone);
+    }
+
+    // ------------------------------------------------------------------
+    //  reading
+    // ------------------------------------------------------------------
+
+    /** the local date and time (what the wall clock shows) */
+    def to_date_time() : date_time { return local_part; }
+    def to_date() : date { return local_part.to_date(); }
+    def to_time() : time_of_day { return local_part.to_time(); }
+
+    /** the offset from UTC at this moment, such as -04:00 */
+    def offset() : zone_offset { return offset_part; }
+
+    /** the zone */
+    def zone() : zone_id { return zone_part; }
+
+    def year() : decimal { return local_part.year(); }
+    def month_value() : decimal { return local_part.month_value(); }
+    def month_of_year() : month { return local_part.month_of_year(); }
+    def day() : decimal { return local_part.day(); }
+    def day_of_week() : day_of_week { return local_part.day_of_week(); }
+    def day_of_year() : decimal { return local_part.day_of_year(); }
+    def hour() : decimal { return local_part.hour(); }
+    def minute() : decimal { return local_part.minute(); }
+    def second() : decimal { return local_part.second(); }
+    def nano() : decimal { return local_part.nano(); }
+
+    /** whole seconds since 1970-01-01T00:00:00Z (negative before) */
+    def to_epoch_second() : decimal { return local_part.to_epoch_second(offset_part); }
+
+    /** the moment on the time line */
+    def to_instant() : instant { return local_part.to_instant(offset_part); }
+
+    /** the same moment as a date and time with a fixed offset (the zone is dropped) */
+    def to_offset_date_time() : offset_date_time { return offset_date_time.of(local_part, offset_part); }
+
+    /** true when daylight saving is in force at this moment */
+    def is_daylight_saving() : bool { return zone_part.rules().is_daylight_saving(to_instant()); }
+
+    /** the short name of the zone now: "CET", "CEST", "EDT", "+0530" (see zone_rules.abbreviation_at) */
+    def abbreviation() : string { return zone_part.rules().abbreviation_at(to_instant()); }
+
+    // ------------------------------------------------------------------
+    //  changing the zone or the offset
+    // ------------------------------------------------------------------
+
+    /** the SAME MOMENT in another zone: the local fields change (12:00 in New York is 18:00 in Paris) */
+    def with_zone_same_instant(zone: zone_id) : zoned_date_time {
+        if(zone == zone_part) {
+            return self;
+        }
+        return of_instant(to_instant(), zone);
+    }
+
+    /** the SAME LOCAL FIELDS in another zone: the moment changes (12:00 in New York becomes 12:00 in Paris) */
+    def with_zone_same_local(zone: zone_id) : zoned_date_time {
+        if(zone == zone_part) {
+            return self;
+        }
+        return resolve(local_part, zone, offset_part);
+    }
+
+    /** when the local time exists twice, the first of the two moments; otherwise unchanged */
+    def with_earlier_offset_at_overlap() : zoned_date_time {
+        valid : list<zone_offset> = zone_part.rules().valid_offsets(local_part);
+        if(valid.size() == 2 && valid.at(0) != offset_part) {
+            return new zoned_date_time(local_part, valid.at(0), zone_part);
+        }
+        return self;
+    }
+
+    /** when the local time exists twice, the second of the two moments; otherwise unchanged */
+    def with_later_offset_at_overlap() : zoned_date_time {
+        valid : list<zone_offset> = zone_part.rules().valid_offsets(local_part);
+        if(valid.size() == 2 && valid.at(1) != offset_part) {
+            return new zoned_date_time(local_part, valid.at(1), zone_part);
+        }
+        return self;
+    }
+
+    /** this moment with a zone that is just its offset (no daylight saving rules any more) */
+    def with_fixed_offset_zone() : zoned_date_time {
+        return new zoned_date_time(local_part, offset_part, zone_id.of_offset(offset_part));
+    }
+
+    // ------------------------------------------------------------------
+    //  arithmetic on the LOCAL date and time (a day is "the same time tomorrow")
+    // ------------------------------------------------------------------
+
+    private def local_change(changed: date_time) : zoned_date_time {
+        return resolve(changed, zone_part, offset_part);
+    }
+
+    def plus_days(days: decimal) : zoned_date_time { return local_change(local_part.plus_days(days)); }
+    def plus_weeks(weeks: decimal) : zoned_date_time { return local_change(local_part.plus_weeks(weeks)); }
+    def plus_months(months: decimal) : zoned_date_time { return local_change(local_part.plus_months(months)); }
+    def plus_years(years: decimal) : zoned_date_time { return local_change(local_part.plus_years(years)); }
+    def minus_days(days: decimal) : zoned_date_time { return plus_days(0 - days); }
+    def minus_weeks(weeks: decimal) : zoned_date_time { return plus_weeks(0 - weeks); }
+    def minus_months(months: decimal) : zoned_date_time { return plus_months(0 - months); }
+    def minus_years(years: decimal) : zoned_date_time { return plus_years(0 - years); }
+    def plus(amount: period) : zoned_date_time { return local_change(local_part.plus(amount)); }
+    def minus(amount: period) : zoned_date_time { return local_change(local_part.minus(amount)); }
+
+    /** the same moment of the day on another date (resolved like plus_days) */
+    def with_date(day: date) : zoned_date_time { return local_change(local_part.with_date(day)); }
+
+    /** the same date at another time of day (resolved like plus_days) */
+    def with_time(at: time_of_day) : zoned_date_time { return local_change(local_part.with_time(at)); }
+
+    def truncated_to_seconds() : zoned_date_time { return local_change(local_part.truncated_to_seconds()); }
+    def truncated_to_minutes() : zoned_date_time { return local_change(local_part.truncated_to_minutes()); }
+    def truncated_to_hours() : zoned_date_time { return local_change(local_part.truncated_to_hours()); }
+
+    /** midnight at the start of this local day (a day that starts in a gap starts at the first valid time, e.g. 01:00) */
+    def truncated_to_days() : zoned_date_time { return local_change(local_part.truncated_to_days()); }
+
+    // ------------------------------------------------------------------
+    //  arithmetic on the TIME LINE (exactly that much time passes)
+    // ------------------------------------------------------------------
+
+    private def line_change(moment: instant) : zoned_date_time {
+        return of_instant(moment, zone_part);
+    }
+
+    def plus(amount: duration) : zoned_date_time { return line_change(to_instant().plus(amount)); }
+    def minus(amount: duration) : zoned_date_time { return line_change(to_instant().minus(amount)); }
+    def plus_hours(hours: decimal) : zoned_date_time { return plus(duration.of_hours(hours)); }
+    def plus_minutes(minutes: decimal) : zoned_date_time { return plus(duration.of_minutes(minutes)); }
+    def plus_seconds(seconds: decimal) : zoned_date_time { return line_change(to_instant().plus_seconds(seconds)); }
+    def plus_nanos(nanos: decimal) : zoned_date_time { return line_change(to_instant().plus_nanos(nanos)); }
+    def minus_hours(hours: decimal) : zoned_date_time { return plus_hours(0 - hours); }
+    def minus_minutes(minutes: decimal) : zoned_date_time { return plus_minutes(0 - minutes); }
+    def minus_seconds(seconds: decimal) : zoned_date_time { return plus_seconds(0 - seconds); }
+    def minus_nanos(nanos: decimal) : zoned_date_time { return plus_nanos(0 - nanos); }
+
+    def operator+(amount: duration) : zoned_date_time { return plus(amount); }
+    def operator-(amount: duration) : zoned_date_time { return minus(amount); }
+
+    /** the time that passes from this moment to `other` (negative when other is earlier) */
+    def until(other: zoned_date_time) : duration {
+        return duration.between(to_instant(), other.to_instant());
+    }
+
+    // ------------------------------------------------------------------
+    //  comparing
+    // ------------------------------------------------------------------
+
+    /**
+     * Orders by the moment, then by the local date-time, then by the zone id (so that two values on the same
+     * moment in different zones are not "equal" for a sorted collection). 0 only when the three agree.
+     */
+    def compare_to(other: zoned_date_time) : decimal {
+        c : decimal = to_instant().compare_to(other.to_instant());
+        if(c != 0) { return c; }
+        c = local_part.compare_to(other.local_part);
+        if(c != 0) { return c; }
+        return zone_database.compare_text(zone_part.id(), other.zone_part.id());
+    }
+
+    def is_before(other: zoned_date_time) : bool { return to_instant().compare_to(other.to_instant()) < 0; }
+    def is_after(other: zoned_date_time) : bool { return to_instant().compare_to(other.to_instant()) > 0; }
+
+    /** true when both are the same moment, whatever the zones (the question you usually mean) */
+    def is_same_instant(other: zoned_date_time) : bool { return to_instant().compare_to(other.to_instant()) == 0; }
+
+    def operator==(other: zoned_date_time) : bool { return compare_to(other) == 0; }
+    def operator!=(other: zoned_date_time) : bool { return compare_to(other) != 0; }
+    def operator<(other: zoned_date_time) : bool { return compare_to(other) < 0; }
+    def operator<=(other: zoned_date_time) : bool { return compare_to(other) <= 0; }
+    def operator>(other: zoned_date_time) : bool { return compare_to(other) > 0; }
+    def operator>=(other: zoned_date_time) : bool { return compare_to(other) >= 0; }
+
+    override def hash_code() : _int64 {
+        return (local_part.hash_code() * 31 + zone_part.hash_code()) % 2147483647;
+    }
+
+    // ------------------------------------------------------------------
+    //  text
+    // ------------------------------------------------------------------
+
+    /**
+     * ISO-8601 with the zone in brackets: "2024-03-10T03:30:00-04:00[America/New_York]". When the zone is only
+     * an offset the brackets are left out: "2024-03-10T03:30:00+02:00".
+     */
+    override def to_string() : string? {
+        text : string = to_offset_date_time().to_string()!!;
+        if(zone_part.is_region() || zone_part.id() != offset_part.to_string()) {
+            return text + "[" + zone_part.id() + "]";
+        }
+        return text;
+    }
+
+    /**
+     * Reads the form to_string writes: "2024-03-10T03:30:00-04:00[America/New_York]".
+     *   - with offset AND zone, the text names a MOMENT: it is shown in the zone (so an offset that the zone did not have
+     *     then is corrected, as java.time does)
+     *   - an offset without a zone gives a fixed-offset zone
+     *   - a zone without an offset ("2024-03-10T03:30[America/New_York]") resolves the local time like `of`
+     * @throws date_time_exception for any other shape, an unknown zone, or a field out of range
+     */
+    static def parse(text: string) : zoned_date_time {
+        size : _int64 = sizeof(text.data);
+        open : _int64 = 0 - 1;
+        for(i : _int64 = 0; i < size; i++) {
+            if(text.data!![i] == '[') {
+                open = i;
+                break;
+            }
+        }
+        if(open < 0) {
+            value : offset_date_time = offset_date_time.parse(text);
+            return new zoned_date_time(value.to_date_time(), value.offset(), zone_id.of_offset(value.offset()));
+        }
+        if(text.data!![size - 1] != ']') {
+            throw new date_time_exception("zoned date-time \"" + text + "\": the zone in [...] must end the text");
+        }
+        zone : zone_id = zone_id.of(text.substring(open + 1, size - 1));
+        head : string = text.substring(0, open);
+        try {
+            value : offset_date_time = offset_date_time.parse(head);
+            return of_instant(value.to_instant(), zone);
+        } catch(e: date_time_exception) {
+        }
+        return resolve(date_time.parse(head), zone, null);
+    }
+
+    /** the text of this value in the pattern (the letters of date_time_formatter plus VV, z, O: see zone_text) */
+    def format(pattern: string) : string {
+        return zone_text.format(self, pattern);
+    }
+
+    /** reads text in the shape of a pattern that has `VV` (the zone id) or an offset letter (X, x, Z); see zone_text */
+    static def parse(text: string, pattern: string) : zoned_date_time {
+        return zone_text.parse(text, pattern);
+    }
+}

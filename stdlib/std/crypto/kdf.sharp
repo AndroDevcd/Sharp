@@ -1,0 +1,118 @@
+mod std.crypto;
+
+import ( std.io, std.data, platform.kernel )
+
+/**
+ * MESSAGE AUTHENTICATION with any SHA-2 hash (HMAC, RFC 2104), beside the sha256 / sha1 / md5 versions of hmac.sharp
+ *
+ *      mac.hmac_sha512(key, message)                  64 bytes, key and message as bytes
+ *      mac.hmac_sha384_hex("key", "message")          as text
+ *      mac.hmac(hash_kind.SHA224, key, message)       by the kind of hash
+ *      mac.verify(hash_kind.SHA256, key, message, tag)    true when `tag` is right: takes the same time wherever it differs
+ *
+ * A tag that only a holder of the KEY can make: a server that signs what it hands out can check that it comes back unchanged.
+ * A key can be any length (a key longer than the hash's block is hashed first, as the RFC says); 32 random bytes or more is right.
+ * The core is the VM's crypto area (BearSSL); a VM without it throws a crypto_exception. Java: Mac "HmacSHA512"; Go: hmac.New(sha512.New, key).
+ */
+class mac {
+    /** the HMAC of `message` under `key` with the hash `kind` (hash_kind.SHA256 and its siblings) */
+    static def hmac(kind: _int64, key: _int8[]?, message: _int8[]?) : _int8[] {
+        hash_kind.size_of(kind);
+        return native_crypto.bytes_of(native_crypto.call(105, key, message, null, null, kind, 0));
+    }
+
+    static def hmac_sha224(key: _int8[]?, message: _int8[]?) : _int8[] { return hmac(hash_kind.SHA224, key, message); }
+    static def hmac_sha384(key: _int8[]?, message: _int8[]?) : _int8[] { return hmac(hash_kind.SHA384, key, message); }
+    static def hmac_sha512(key: _int8[]?, message: _int8[]?) : _int8[] { return hmac(hash_kind.SHA512, key, message); }
+
+    static def hmac_sha224_hex(key: string, message: string) : string { return hex.encode_bytes(hmac(hash_kind.SHA224, key.data, message.data)); }
+    static def hmac_sha384_hex(key: string, message: string) : string { return hex.encode_bytes(hmac(hash_kind.SHA384, key.data, message.data)); }
+    static def hmac_sha512_hex(key: string, message: string) : string { return hex.encode_bytes(hmac(hash_kind.SHA512, key.data, message.data)); }
+
+    /** is `tag` the HMAC of `message` under `key`? (constant time) */
+    static def verify(kind: _int64, key: _int8[]?, message: _int8[]?, tag: _int8[]?) : bool {
+        return crypto.same(hmac(kind, key, message), tag);
+    }
+}
+
+/**
+ * HKDF (RFC 5869): from one secret (a shared secret of a key agreement, a master key) make as many keys as you need.
+ *
+ *      okm := hkdf.derive(hash_kind.SHA256, secret, salt, "app v1 encryption".data, 32);       // 32 bytes of key
+ *      mac_key := hkdf.derive(hash_kind.SHA256, secret, salt, "app v1 authentication".data, 32);   // another, unrelated key
+ *
+ * `secret` must already be random-looking (the output of X25519 / ECDH, a random master key): HKDF is NOT for passwords (use
+ * password.derive / argon2 for those). `salt` is optional (null: zeros) and may be public; `info` names what the key is for - use a
+ * different `info` for every key you derive. Two steps if you need them: extract (secret + salt -> a pseudorandom key) and expand
+ * (pseudorandom key + info -> as many bytes as asked, at most 255 times the hash size).
+ * Java: no standard class (HKDF in Bouncy Castle); Go: golang.org/x/crypto/hkdf.
+ */
+class hkdf {
+    /** the whole of it: extract then expand. `length` is at most 255 times the hash size. */
+    static def derive(kind: _int64, secret: _int8[]?, salt: _int8[]?, info: _int8[]?, length: _int64) : _int8[] {
+        return expand(kind, extract(kind, salt, secret), info, length);
+    }
+
+    static def sha256(secret: _int8[]?, salt: _int8[]?, info: _int8[]?, length: _int64) : _int8[] {
+        return derive(hash_kind.SHA256, secret, salt, info, length);
+    }
+
+    static def sha512(secret: _int8[]?, salt: _int8[]?, info: _int8[]?, length: _int64) : _int8[] {
+        return derive(hash_kind.SHA512, secret, salt, info, length);
+    }
+
+    /** step 1: a pseudorandom key of the hash's size from the secret (HMAC(salt, secret)); a null or empty salt is a string of zeros */
+    static def extract(kind: _int64, salt: _int8[]?, secret: _int8[]?) : _int8[] {
+        size : _int64 = hash_kind.size_of(kind);
+        key : _int8[]? = salt;
+        if(sizeof(salt) == 0) { key = new _int8[size]; }
+        return mac.hmac(kind, key, secret);
+    }
+
+    /** step 2: `length` bytes from the pseudorandom key and `info` */
+    static def expand(kind: _int64, prk: _int8[]?, info: _int8[]?, length: _int64) : _int8[] {
+        size : _int64 = hash_kind.size_of(kind);
+        if(length < 0 || length > 255 * size) { throw new crypto_exception("hkdf makes at most 255 times the hash size (" + (255 * size) + " bytes) of key"); }
+        if(sizeof(prk) < size) { throw new crypto_exception("the pseudorandom key of hkdf is at least as long as the hash"); }
+        made := new _int8[length];
+        previous : _int8[] = new _int8[0];
+        have : _int64 = 0;
+        counter : _int64 = 1;
+        while(have < length) {
+            ni : _int64 = sizeof(info);
+            input := new _int8[sizeof(previous) + ni + 1];
+            for(i : _int64 = 0; i < sizeof(previous); i++) { input[i] = previous[i]; }
+            for(i : _int64 = 0; i < ni; i++) { input[sizeof(previous) + i] = info!![i]; }
+            input[sizeof(previous) + ni] = counter;
+            previous = mac.hmac(kind, prk, input);
+            take : _int64 = size;
+            if(length - have < take) { take = length - have; }
+            for(i : _int64 = 0; i < take; i++) { made[have + i] = previous[i]; }
+            have = have + take;
+            counter++;
+        }
+        return made;
+    }
+}
+
+/**
+ * PBKDF2 (RFC 8018) with any SHA hash, in the VM's crypto area: the same as pbkdf2.sha256 of hmac.sharp (which stays for the
+ * VMs without the area) but not slow, and for SHA-1, SHA-224/384/512 too.
+ *
+ *      key := pbkdf2_hmac.derive(hash_kind.SHA512, password, salt, 210000, 32);
+ *
+ * It costs only time to attack, no memory: for passwords prefer argon2id or scrypt (password.sharp). OWASP's figure for PBKDF2-
+ * HMAC-SHA256 is 600000 rounds, for SHA-512 210000. `salt` 16 random bytes or more, new for every password.
+ */
+class pbkdf2_hmac {
+    static def derive(kind: _int64, password: _int8[]?, salt: _int8[]?, rounds: _int64, length: _int64) : _int8[] {
+        hash_kind.size_of(kind);
+        if(rounds < 1 || rounds > 4294967295) { throw new crypto_exception("pbkdf2: 1 to 4294967295 rounds"); }
+        if(length < 1 || length > 67108864) { throw new crypto_exception("pbkdf2: the key is 1 byte to 64 MiB"); }
+        return native_crypto.bytes_of(native_crypto.call(104, password, salt, null, null, kind, rounds | (length << 32)));
+    }
+
+    static def sha256_hex(password: string, salt: _int8[]?, rounds: _int64, length: _int64) : string {
+        return hex.encode_bytes(derive(hash_kind.SHA256, password.data, salt, rounds, length));
+    }
+}

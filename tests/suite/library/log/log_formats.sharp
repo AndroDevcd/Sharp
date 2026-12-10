@@ -1,0 +1,459 @@
+mod suite.library.log.log_formats;
+
+import ( std.testing, std.io, std.log, std.time )
+
+/**
+ * std.log: what a record looks like as a line. Exact text of the logfmt handler and of the json handler - escaping of quotes,
+ * backslashes, newlines, control characters, unicode and bytes that are not UTF-8, very long values, groups, every
+ * attribute type - and the names of the levels.
+ *
+ * The clock of every logger here says 1790000000123 ms = 2026-09-21T14:13:20.123Z.
+ */
+
+/** the head of every line with a time: `time=... level=INFO ` */
+def stamp() : string {
+    return "time=2026-09-21T14:13:20.123Z ";
+}
+
+def clocked(handler: log_handler) : slog {
+    return new slog(handler).set_clock({ -> 1790000000123 });
+}
+
+def contents(out: string_writer) : string {
+    return out.to_string()!!;
+}
+
+/** text lines without the time, for shorter expectations */
+def plain_text(out: string_writer) : text_handler {
+    h := new text_handler(out);
+    h.options().show_time(false);
+    return h;
+}
+
+def plain_json(out: string_writer) : json_handler {
+    h := new json_handler(out);
+    h.options().show_time(false);
+    return h;
+}
+
+/** a string from bytes (each given as 0 .. 255) */
+def from_bytes(values: _int64[]) : string {
+    raw := new _int8[sizeof(values)];
+    for(i : _int64 = 0; i < sizeof(values); i++) {
+        v : _int64 = values[i];
+        if(v > 127) { v = v - 256; }
+        raw[i] = v;
+    }
+    return new string(raw, 0, sizeof(values));
+}
+
+/** the number of lines in `text` (line ends) */
+def line_count(text: string) : _int64 {
+    n : _int64 = 0;
+    for(i : _int64 = 0; i < sizeof(text.data); i++) {
+        if(text.data[i] == '\n') { n++; }
+    }
+    return n;
+}
+
+tests "suite.library.log.log_formats" {
+    tests "levels" {
+        test "the usual levels have their names" {
+            expect(log_level.name(log_level.trace)).should_be("TRACE");
+            expect(log_level.name(log_level.debug)).should_be("DEBUG");
+            expect(log_level.name(log_level.info)).should_be("INFO");
+            expect(log_level.name(log_level.warn)).should_be("WARN");
+            expect(log_level.name(log_level.error)).should_be("ERROR");
+            expect(log_level.name(log_level.off)).should_be("OFF");
+        }
+        test "a level in between is named by the one below it and the distance" {
+            expect(log_level.name(log_level.info + 2)).should_be("INFO+2");
+            expect(log_level.name(log_level.warn + 1)).should_be("WARN+1");
+            expect(log_level.name(log_level.debug + 3)).should_be("DEBUG+3");
+            expect(log_level.name(log_level.error + 5)).should_be("ERROR+5");
+            expect(log_level.name(log_level.trace + 2)).should_be("TRACE+2");
+            expect(log_level.name(0 - 12)).should_be("TRACE-4");
+        }
+        test "of() reads names in any case, with a distance, and plain numbers" {
+            expect(log_level.of("debug")).should_be(0 - 4);
+            expect(log_level.of(" WARN ")).should_be(4);
+            expect(log_level.of("warning")).should_be(4);
+            expect(log_level.of("Error")).should_be(8);
+            expect(log_level.of("info+2")).should_be(2);
+            expect(log_level.of("warn-1")).should_be(3);
+            expect(log_level.of("12")).should_be(12);
+            expect(log_level.of("-3")).should_be(0 - 3);
+            expect(log_level.of("off")).should_be(log_level.off);
+        }
+        test "of() and name() are each other's reverse" {
+            for(n : _int64 = 0 - 20; n < 30; n++) {
+                expect(log_level.of(log_level.name(n))).named("level " + n).should_be(n);
+            }
+        }
+        test "of() refuses what is not a level" {
+            expect_throws<illegal_argument_exception>() { log_level.of("loud"); };
+            expect_throws<illegal_argument_exception>() { log_level.of(""); };
+            expect_throws<illegal_argument_exception>() { log_level.of("info+x"); };
+            expect_throws<illegal_argument_exception>() { log_level.of("off+1"); };
+        }
+    }
+
+    tests "text" {
+        test "a record with every kind of attribute" {
+            out := new string_writer();
+            clocked(new text_handler(out)).info("hello world", new attr[] {
+                attr.text("path", "/u/7"), attr.integer("n", 5), attr.number("r", 0.25), attr.flag("ok", true),
+                attr.millis("took", 12), attr.moment("at", 1790000000000)
+            });
+            expect(contents(out)).should_be(stamp() + "level=INFO msg=\"hello world\" path=/u/7 n=5 r=0.25 ok=true took=12ms at=2026-09-21T14:13:20.000Z\n");
+        }
+        test "a message without spaces is not quoted" {
+            out := new string_writer();
+            clocked(new text_handler(out)).info("started");
+            expect(contents(out)).should_be(stamp() + "level=INFO msg=started\n");
+        }
+        test "the level is written by name, also for levels in between" {
+            out := new string_writer();
+            l := clocked(new text_handler(out).set_level(log_level.trace));
+            l.trace("a");
+            l.log(log_level.info + 2, "b");
+            l.error("c");
+            expect(contents(out)).should_be(stamp() + "level=TRACE msg=a\n" + stamp() + "level=INFO+2 msg=b\n" + stamp() + "level=ERROR msg=c\n");
+        }
+        test "an empty value and a value with a space, an equals sign or a quote are quoted" {
+            out := new string_writer();
+            h := plain_text(out);
+            new slog(h).info("m", new attr[] { attr.text("a", ""), attr.text("b", "x y"), attr.text("c", "k=v"), attr.text("d", "say \"hi\""), attr.text("e", "plain") });
+            expect(contents(out)).should_be("level=INFO msg=m a=\"\" b=\"x y\" c=\"k=v\" d=\"say \\\"hi\\\"\" e=plain\n");
+        }
+        test "a backslash makes a value quoted and is doubled" {
+            out := new string_writer();
+            new slog(plain_text(out)).info("m", attr.text("path", "C:\\temp\\x"));
+            expect(contents(out)).should_be("level=INFO msg=m path=\"C:\\\\temp\\\\x\"\n");
+        }
+        test "a newline, a tab and a carriage return are written as escapes, so a record stays one line" {
+            out := new string_writer();
+            new slog(plain_text(out)).info("two\nlines", new attr[] { attr.text("k", "a\tb\r\nc") });
+            expect(contents(out)).should_be("level=INFO msg=\"two\\nlines\" k=\"a\\tb\\r\\nc\"\n");
+            expect(line_count(contents(out))).should_be(1);
+        }
+        test "other control characters become u00xx escapes" {
+            out := new string_writer();
+            new slog(plain_text(out)).info("m", attr.text("k", "a\ab\bc\fd\ve"));
+            expect(contents(out)).should_be("level=INFO msg=m k=\"a\\u0007b\\bc\\fd\\u000be\"\n");
+        }
+        test "the byte 127 and spaces: 127 is quoted, written as it is" {
+            out := new string_writer();
+            new slog(plain_text(out)).info("m", attr.text("k", from_bytes(new _int64[] { 97, 127, 98 })));
+            expect(sizeof(contents(out).data)).should_be(sizeof("level=INFO msg=m k=\"a\"b\"\n".data) - 0);
+        }
+        test "valid UTF-8 is written as it is, quoted only when something else needs it" {
+            out := new string_writer();
+            e_acute := from_bytes(new _int64[] { 195, 169 });
+            cjk := from_bytes(new _int64[] { 230, 151, 165, 230, 156, 172 });
+            emoji := from_bytes(new _int64[] { 240, 159, 152, 128 });
+            new slog(plain_text(out)).info("m", new attr[] { attr.text("a", e_acute), attr.text("b", cjk), attr.text("c", emoji), attr.text("d", e_acute + " " + e_acute) });
+            expect(contents(out)).should_be("level=INFO msg=m a=" + e_acute + " b=" + cjk + " c=" + emoji + " d=\"" + e_acute + " " + e_acute + "\"\n");
+        }
+        test "bytes that are not UTF-8 are written as ufffd and the value is quoted" {
+            out := new string_writer();
+            h := plain_text(out);
+            l := new slog(h);
+            l.info("m", attr.text("lone", from_bytes(new _int64[] { 97, 255, 98 })));
+            l.info("m", attr.text("cut", from_bytes(new _int64[] { 97, 195 })));
+            l.info("m", attr.text("overlong", from_bytes(new _int64[] { 192, 128 })));
+            l.info("m", attr.text("surrogate", from_bytes(new _int64[] { 237, 160, 128 })));
+            l.info("m", attr.text("toohigh", from_bytes(new _int64[] { 244, 144, 128, 128 })));
+            l.info("m", attr.text("stray", from_bytes(new _int64[] { 128, 65 })));
+            expect(contents(out)).should_be(
+                "level=INFO msg=m lone=\"a\\ufffdb\"\n" +
+                "level=INFO msg=m cut=\"a\\ufffd\"\n" +
+                "level=INFO msg=m overlong=\"\\ufffd\\ufffd\"\n" +
+                "level=INFO msg=m surrogate=\"\\ufffd\\ufffd\\ufffd\"\n" +
+                "level=INFO msg=m toohigh=\"\\ufffd\\ufffd\\ufffd\\ufffd\"\n" +
+                "level=INFO msg=m stray=\"\\ufffdA\"\n");
+        }
+        test "a key that needs it is quoted too" {
+            out := new string_writer();
+            new slog(plain_text(out)).info("m", new attr[] { attr.text("my key", "1"), attr.text("a=b", "2"), attr.text("", "3") });
+            expect(contents(out)).should_be("level=INFO msg=m \"my key\"=1 \"a=b\"=2 \"\"=3\n");
+        }
+        test "a very long value is written whole" {
+            big := new char_buffer(100000);
+            for(i : _int64 = 0; i < 100000; i++) { big.append_char('a' + (i % 26)); }
+            text : string = big.build();
+            out := new string_writer();
+            new slog(plain_text(out)).info("m", attr.text("big", text));
+            expect(contents(out)).should_be("level=INFO msg=m big=" + text + "\n");
+        }
+        test "max_value_size cuts a value and marks it" {
+            out := new string_writer();
+            h := plain_text(out);
+            h.options().max_value_size(10);
+            new slog(h).info("m", attr.text("k", "abcdefghijklmnopqrstuvwxyz"));
+            expect(contents(out)).should_be("level=INFO msg=m k=\"abcdefghij...\"\n");
+        }
+        test "max_value_size never cuts a character in two" {
+            out := new string_writer();
+            h := plain_text(out);
+            h.options().max_value_size(3);
+            e3 := from_bytes(new _int64[] { 195, 169, 195, 169, 195, 169 });
+            new slog(h).info("m", attr.text("k", e3));
+            expect(contents(out)).should_be("level=INFO msg=m k=\"" + from_bytes(new _int64[] { 195, 169 }) + "...\"\n");
+        }
+        test "max_value_size leaves a short value alone and cuts the message too" {
+            out := new string_writer();
+            h := plain_text(out);
+            h.options().max_value_size(5);
+            new slog(h).info("a long message", attr.text("k", "abcde"));
+            expect(contents(out)).should_be("level=INFO msg=\"a lon...\" k=abcde\n");
+        }
+        test "groups are written with the names joined by a point" {
+            out := new string_writer();
+            new slog(plain_text(out)).info("m", new attr[] {
+                attr.group("user", new attr[] { attr.text("name", "ann"), attr.group("address", new attr[] { attr.text("city", "Oslo") }) }),
+                attr.integer("after", 1)
+            });
+            expect(contents(out)).should_be("level=INFO msg=m user.name=ann user.address.city=Oslo after=1\n");
+        }
+        test "an empty group and a group of empty groups leave no trace" {
+            out := new string_writer();
+            new slog(plain_text(out)).info("m", new attr[] {
+                attr.group("a", new attr[0]), attr.group("b", new attr[] { attr.group("c", new attr[0]) }), attr.integer("x", 1)
+            });
+            expect(contents(out)).should_be("level=INFO msg=m x=1\n");
+        }
+        test "numbers: whole, fractions, negative, not a number, infinity" {
+            out := new string_writer();
+            new slog(plain_text(out)).info("m", new attr[] {
+                attr.number("a", 3), attr.number("b", 0 - 1.5), attr.number("c", 0.0 / 0.0), attr.number("d", 1.0 / 0.0), attr.number("e", 0 - 1.0 / 0.0),
+                attr.integer("f", 0 - 1000000000 * 1000000000), attr.integer("g", 1000000000 * 1000000000)
+            });
+            expect(contents(out)).should_be("level=INFO msg=m a=3 b=-1.5 c=NaN d=+Inf e=-Inf f=-1000000000000000000 g=1000000000000000000\n");
+        }
+        test "durations are written the way Go writes them" {
+            expect(log_format.duration_text(0)).should_be("0s");
+            expect(log_format.duration_text(950)).should_be("950ns");
+            expect(log_format.duration_text(1500)).should_be("1.5us");
+            expect(log_format.duration_text(12000)).should_be("12us");
+            expect(log_format.duration_text(1500000)).should_be("1.5ms");
+            expect(log_format.duration_text(12345678)).should_be("12.345678ms");
+            expect(log_format.duration_text(999999999)).should_be("999.999999ms");
+            expect(log_format.duration_text(1000000000)).should_be("1s");
+            expect(log_format.duration_text(2500000000)).should_be("2.5s");
+            expect(log_format.duration_text(90000000000)).should_be("1m30s");
+            expect(log_format.duration_text(7200000000000)).should_be("2h0m0s");
+            expect(log_format.duration_text(3723500000000)).should_be("1h2m3.5s");
+            expect(log_format.duration_text(0 - 3000000)).should_be("-3ms");
+        }
+        test "duration attributes come from nanoseconds, milliseconds and a std.time duration" {
+            out := new string_writer();
+            new slog(plain_text(out)).info("m", new attr[] {
+                attr.nanos("a", 250), attr.millis("b", 1500), attr.elapsed("c", duration.of_seconds(61)), attr.elapsed("d", duration.of_millis(5))
+            });
+            expect(contents(out)).should_be("level=INFO msg=m a=250ns b=1.5s c=1m1s d=5ms\n");
+        }
+        test "times are RFC 3339 in UTC with milliseconds" {
+            expect(log_format.rfc3339(0)).should_be("1970-01-01T00:00:00.000Z");
+            expect(log_format.rfc3339(951782400000)).should_be("2000-02-29T00:00:00.000Z");
+            expect(log_format.rfc3339(1790000000123)).should_be("2026-09-21T14:13:20.123Z");
+            expect(log_format.rfc3339(4102444799999)).should_be("2099-12-31T23:59:59.999Z");
+        }
+        test "show_time(false) and the names of the fixed keys can be changed" {
+            out := new string_writer();
+            h := new text_handler(out);
+            h.options().time_key("ts").level_key("severity").message_key("message");
+            clocked(h).warn("careful");
+            expect(contents(out)).should_be("ts=2026-09-21T14:13:20.123Z severity=WARN message=careful\n");
+        }
+        test "an exception gives its message, and its stack trace under key_stack" {
+            out := new string_writer();
+            new slog(plain_text(out)).error("failed", attr.problem("error", new io_exception("disk full")));
+            text : string = contents(out);
+            expect_true(text.starts_with("level=ERROR msg=failed error=\"disk full\" error_stack=\""));
+            expect(line_count(text)).should_be(1);
+            expect_true(text.contains("Source"));
+        }
+        test "stack_traces(false) leaves the stack out" {
+            out := new string_writer();
+            h := plain_text(out);
+            h.options().stack_traces(false);
+            new slog(h).error("failed", new io_exception("disk full"));
+            expect(contents(out)).should_be("level=ERROR msg=failed error=\"disk full\"\n");
+        }
+    }
+
+    tests "json" {
+        test "a record with every kind of attribute, keys in the order given" {
+            out := new string_writer();
+            clocked(new json_handler(out)).info("hello world", new attr[] {
+                attr.text("path", "/u/7"), attr.integer("n", 5), attr.number("r", 0.25), attr.flag("ok", true), attr.flag("no", false),
+                attr.millis("took", 12), attr.moment("at", 1790000000000)
+            });
+            expect(contents(out)).should_be("{\"time\":\"2026-09-21T14:13:20.123Z\",\"level\":\"INFO\",\"msg\":\"hello world\",\"path\":\"/u/7\",\"n\":5,\"r\":0.25,\"ok\":true,\"no\":false,\"took\":12000000,\"at\":\"2026-09-21T14:13:20.000Z\"}\n");
+        }
+        test "the key order is the same on every line" {
+            out := new string_writer();
+            l := new slog(plain_json(out));
+            for(i : _int64 = 0; i < 20; i++) {
+                l.info("m", new attr[] { attr.integer("z", i), attr.integer("a", i), attr.integer("m", i) });
+            }
+            lines := io_strings.split_lines(contents(out));
+            expect_true(lines.size() >= 20);
+            for(i : _int64 = 0; i < 20; i++) {
+                expect(lines.at(i)).should_be("{\"level\":\"INFO\",\"msg\":\"m\",\"z\":" + i + ",\"a\":" + i + ",\"m\":" + i + "}");
+            }
+        }
+        test "quotes, backslashes and the usual escapes" {
+            out := new string_writer();
+            new slog(plain_json(out)).info("say \"hi\"", new attr[] { attr.text("p", "C:\\x"), attr.text("w", "a\nb\tc\rd\be\ff") });
+            expect(contents(out)).should_be("{\"level\":\"INFO\",\"msg\":\"say \\\"hi\\\"\",\"p\":\"C:\\\\x\",\"w\":\"a\\nb\\tc\\rd\\be\\ff\"}\n");
+        }
+        test "every control character below 32 is escaped" {
+            out := new string_writer();
+            for(c : _int64 = 1; c < 32; c++) {
+                new slog(plain_json(out)).info("m", attr.text("k", "x" + io_strings.from_char(c) + "y"));
+            }
+            text : string = contents(out);
+            expect(line_count(text)).should_be(31);
+            bad : _int64 = 0;
+            for(i : _int64 = 0; i < sizeof(text.data); i++) {
+                c : _int64 = text.data[i];
+                if(c >= 0 && c < 32 && c != 10) { bad++; }
+            }
+            expect(bad).should_be(0);
+            expect_true(text.contains("\"x\\u0001y\""));
+            expect_true(text.contains("\"x\\u001fy\""));
+            expect_true(text.contains("\"x\\u000by\""));
+        }
+        test "valid UTF-8 stays, bytes that are not UTF-8 become ufffd" {
+            out := new string_writer();
+            e_acute := from_bytes(new _int64[] { 195, 169 });
+            new slog(plain_json(out)).info("m", new attr[] { attr.text("ok", e_acute), attr.text("bad", from_bytes(new _int64[] { 97, 255, 98 })) });
+            expect(contents(out)).should_be("{\"level\":\"INFO\",\"msg\":\"m\",\"ok\":\"" + e_acute + "\",\"bad\":\"a\\ufffdb\"}\n");
+        }
+        test "the byte 127 is written as it is (json allows it)" {
+            out := new string_writer();
+            new slog(plain_json(out)).info("m", attr.text("k", from_bytes(new _int64[] { 97, 127 })));
+            expect(contents(out)).should_be("{\"level\":\"INFO\",\"msg\":\"m\",\"k\":\"a" + from_bytes(new _int64[] { 127 }) + "\"}\n");
+        }
+        test "keys are escaped like values" {
+            out := new string_writer();
+            new slog(plain_json(out)).info("m", attr.text("a\"b\n", "v"));
+            expect(contents(out)).should_be("{\"level\":\"INFO\",\"msg\":\"m\",\"a\\\"b\\n\":\"v\"}\n");
+        }
+        test "groups are objects, empty groups are left out and the commas stay right" {
+            out := new string_writer();
+            new slog(plain_json(out)).info("m", new attr[] {
+                attr.group("empty", new attr[0]),
+                attr.group("user", new attr[] { attr.group("none", new attr[0]), attr.text("name", "ann"), attr.group("address", new attr[] { attr.text("city", "Oslo") }) }),
+                attr.group("also_empty", new attr[] { attr.group("x", new attr[0]) }),
+                attr.integer("after", 1)
+            });
+            expect(contents(out)).should_be("{\"level\":\"INFO\",\"msg\":\"m\",\"user\":{\"name\":\"ann\",\"address\":{\"city\":\"Oslo\"}},\"after\":1}\n");
+        }
+        test "not a number and infinity are texts, other numbers are numbers" {
+            out := new string_writer();
+            new slog(plain_json(out)).info("m", new attr[] {
+                attr.number("a", 3), attr.number("b", 0 - 1.5), attr.number("c", 0.0 / 0.0), attr.number("d", 1.0 / 0.0), attr.number("e", 0 - 1.0 / 0.0)
+            });
+            expect(contents(out)).should_be("{\"level\":\"INFO\",\"msg\":\"m\",\"a\":3,\"b\":-1.5,\"c\":\"NaN\",\"d\":\"+Inf\",\"e\":\"-Inf\"}\n");
+        }
+        test "an exception gives its message and key_stack" {
+            out := new string_writer();
+            new slog(plain_json(out)).error("failed", new io_exception("disk \"full\""));
+            text : string = contents(out);
+            expect_true(text.starts_with("{\"level\":\"ERROR\",\"msg\":\"failed\",\"error\":\"disk \\\"full\\\"\",\"error_stack\":\""));
+            expect(line_count(text)).should_be(1);
+        }
+        test "show_time(false) and renamed keys" {
+            out := new string_writer();
+            h := new json_handler(out);
+            h.options().time_key("ts").level_key("severity").message_key("message");
+            clocked(h).error("boom");
+            expect(contents(out)).should_be("{\"ts\":\"2026-09-21T14:13:20.123Z\",\"severity\":\"ERROR\",\"message\":\"boom\"}\n");
+        }
+        test "max_value_size applies to json strings too" {
+            out := new string_writer();
+            h := plain_json(out);
+            h.options().max_value_size(4);
+            new slog(h).info("m", attr.text("k", "abcdefgh"));
+            expect(contents(out)).should_be("{\"level\":\"INFO\",\"msg\":\"m\",\"k\":\"abcd...\"}\n");
+        }
+        test "a very long message is written whole on one line" {
+            big := new char_buffer(200000);
+            for(i : _int64 = 0; i < 200000; i++) { big.append_char('a' + (i % 26)); }
+            text : string = big.build();
+            out := new string_writer();
+            new slog(plain_json(out)).info(text);
+            expect(contents(out)).should_be("{\"level\":\"INFO\",\"msg\":\"" + text + "\"}\n");
+        }
+    }
+
+    tests "adversarial" {
+        test "random text, in both formats, is always exactly one line with no raw control character" {
+            seed : _int64 = 12345;
+            text_out := new string_writer();
+            json_out := new string_writer();
+            t := new slog(plain_text(text_out));
+            j := new slog(plain_json(json_out));
+            for(round : _int64 = 0; round < 300; round++) {
+                size : _int64 = 0;
+                seed = (seed * 1103515245 + 12345) % 2147483648;
+                size = seed % 40;
+                raw := new _int64[size];
+                for(k : _int64 = 0; k < size; k++) {
+                    seed = (seed * 1103515245 + 12345) % 2147483648;
+                    raw[k] = (seed / 65536) % 256;
+                }
+                value : string = from_bytes(raw);
+                t.info("msg", attr.text("k", value));
+                j.info("msg", attr.text("k", value));
+            }
+            expect(line_count(contents(text_out))).should_be(300);
+            expect(line_count(contents(json_out))).should_be(300);
+            both : string = contents(text_out) + contents(json_out);
+            bad : _int64 = 0;
+            for(i : _int64 = 0; i < sizeof(both.data); i++) {
+                c : _int64 = both.data[i];
+                if(c >= 0 && c < 32 && c != 10) { bad++; }
+            }
+            expect(bad).should_be(0);
+        }
+        test "in json every line has its quotes in pairs" {
+            seed : _int64 = 777;
+            out := new string_writer();
+            l := new slog(plain_json(out));
+            for(round : _int64 = 0; round < 200; round++) {
+                raw := new _int64[30];
+                for(k : _int64 = 0; k < 30; k++) {
+                    seed = (seed * 1103515245 + 12345) % 2147483648;
+                    raw[k] = 32 + (seed / 65536) % 95;
+                }
+                l.info(from_bytes(raw));
+            }
+            lines := io_strings.split_lines(contents(out));
+            checked : _int64 = 0;
+            for(i : _int64 = 0; i < lines.size(); i++) {
+                line : string = lines.at(i);
+                if(sizeof(line.data) == 0) { continue; }
+                quotes : _int64 = 0;
+                k : _int64 = 0;
+                while(k < sizeof(line.data)) {
+                    if(line.data[k] == '\\') { k += 2; continue; }
+                    if(line.data[k] == '"') { quotes++; }
+                    k++;
+                }
+                expect(quotes % 2).named("line " + i).should_be(0);
+                checked++;
+            }
+            expect(checked).should_be(200);
+        }
+        test "a message made of a log line cannot forge a second line" {
+            out := new string_writer();
+            new slog(plain_text(out)).info("hello\nlevel=ERROR msg=forged");
+            expect(line_count(contents(out))).should_be(1);
+            expect(contents(out)).should_be("level=INFO msg=\"hello\\nlevel=ERROR msg=forged\"\n");
+        }
+    }
+}

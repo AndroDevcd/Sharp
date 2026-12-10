@@ -1,0 +1,50 @@
+mod std.data;
+
+import ( std.io )
+
+/**
+ * CBOR (RFC 8949) in one place: a json_value to bytes and back.
+ *
+ *     bytes := cbor.encode(doc);                       // _int8[]
+ *     doc := cbor.decode(bytes);
+ *     cbor.save(doc, new file("data.cbor"));
+ *     doc := cbor.load(new file("data.cbor"));
+ *
+ * The value is the json_value the JSON classes use, so a class written with `@json` goes to CBOR through its value
+ * (`cbor.encode(user.to_json_value())`, `user.from_json(cbor.decode(bytes))`). What a tree cannot say - byte strings, tags,
+ * undefined, simple values, indefinite lengths, a float of one size or another, an integer beyond 2^53 - is written and read
+ * with cbor_writer and cbor_reader piece by piece; the mapping encode() and decode() use is described there. A reader
+ * checks every length against the bytes that are left, so bytes from the network can be decoded without further care.
+ *
+ * Everything is static.
+ */
+class cbor {
+    /** the CBOR bytes of `value` */
+    static def encode(value: json_value) : _int8[] {
+        return cbor_writer.encode(value);
+    }
+
+    /** the one item in `bytes`. Throws cbor_exception for bytes that are not CBOR, or when more than one item is there. */
+    static def decode(bytes: _int8[]) : json_value {
+        return cbor_reader.decode(bytes);
+    }
+
+    /** all the items in `bytes` (a CBOR sequence), in order */
+    static def decode_all(bytes: _int8[]) : list<json_value> {
+        return cbor_reader.decode_all(bytes);
+    }
+
+    /** the file `target` gets the CBOR bytes of `value` */
+    static def save(value: json_value, target: file) {
+        target.write_bytes(cbor_writer.encode(value));
+    }
+
+    /** the one item in the file `source` */
+    static def load(source: file) : json_value {
+        bytes := source.read_bytes();
+        if(bytes == null) {
+            throw new io_exception("cbor: the file could not be read");
+        }
+        return cbor_reader.decode(bytes!!);
+    }
+}

@@ -1,0 +1,607 @@
+mod std.pki;
+
+import ( std.io, std.data, std.crypto, std.time )
+
+/**
+ * A SET OF TRUSTED ROOT CERTIFICATES (trust anchors): what a chain must end in to be believed. Make one from a PEM bundle (the
+ * "ca-certificates.crt" of Linux, Mozilla's cacert.pem, your own CA's file) or add certificates one by one.
+ *
+ *      roots := trust_store.from_file(new dir_fs("/etc/ssl/certs"), "ca-certificates.crt");
+ *      roots := trust_store.from_pem(bundle_text);                 // lenient: a block that is not a certificate is skipped and counted
+ *      roots := trust_store.from_pem(bundle_text, true);           // strict: any bad block throws
+ *      own := new trust_store().add(my_ca_certificate);            // chained: add returns the store
+ *      roots.size();   roots.skipped();                            // how many were read, how many blocks were not certificates
+ *
+ * Duplicates (the same bytes) are kept once. A store may be shared between threads once it is filled (do not add while others
+ * verify). Java: KeyStore of trust anchors / TrustManagerFactory; Go: x509.CertPool.
+ */
+class trust_store {
+    private certificates : list<x509_certificate> = new list<x509_certificate>();
+    private skipped_count : _int64 = 0;
+
+    trust_store() {}
+
+    /** a store from the CERTIFICATE blocks of a PEM text; with `strict`, a block that cannot be read throws (otherwise it is counted in skipped()) */
+    static def from_pem(text: string, strict: bool) : trust_store {
+        made := new trust_store();
+        made.add_pem(text, strict);
+        return made;
+    }
+
+    static def from_pem(text: string) : trust_store { return from_pem(text, false); }
+
+    /** a store from a PEM bundle file on this file system */
+    static def from_file(files: fs, path: string) : trust_store {
+        return from_pem(streams_text(files, path), false);
+    }
+
+    private static def streams_text(files: fs, path: string) : string {
+        bytes : _int8[] = files.read_file(path);
+        if(sizeof(bytes) == 0) { return ""; }
+        return new string(bytes);
+    }
+
+    /** adds a certificate (unless the same one is there); returns the store */
+    def add(cert: x509_certificate) : self {
+        for(i : _int64 = 0; i < certificates.size(); i++) { if(certificates.at(i).same_as(cert)) { return self; } }
+        certificates.add(cert);
+        return self;
+    }
+
+    /** adds the CERTIFICATE blocks of a PEM text; returns how many were added or already there */
+    def add_pem(text: string, strict: bool) : _int64 {
+        blocks : list<pem_block> = pem_codec.blocks_with_label(text, "CERTIFICATE");
+        found : _int64 = 0;
+        for(i : _int64 = 0; i < blocks.size(); i++) {
+            try {
+                add(x509_certificate.parse_der(blocks.at(i).bytes));
+                found++;
+            } catch(e: certificate_exception) {
+                if(strict) { throw e; }
+                skipped_count++;
+            }
+        }
+        return found;
+    }
+
+    def add_pem(text: string) : _int64 { return add_pem(text, false); }
+
+    /** how many certificates are in the store */
+    def size() : _int64 { return certificates.size(); }
+
+    /** how many CERTIFICATE blocks of the PEM texts added were not readable certificates */
+    def skipped() : _int64 { return skipped_count; }
+
+    /** the certificates (a copy of the list) */
+    def roots() : list<x509_certificate> {
+        made := new list<x509_certificate>();
+        for(i : _int64 = 0; i < certificates.size(); i++) { made.add(certificates.at(i)); }
+        return made;
+    }
+
+    /** the certificates of the store whose subject is the issuer of `cert` */
+    def issuers_of(cert: x509_certificate) : list<x509_certificate> {
+        made := new list<x509_certificate>();
+        for(i : _int64 = 0; i < certificates.size(); i++) {
+            if(x509_verifier.could_issue(certificates.at(i), cert)) { made.add(certificates.at(i)); }
+        }
+        return made;
+    }
+
+    /** is exactly this certificate in the store? */
+    def contains(cert: x509_certificate) : bool {
+        for(i : _int64 = 0; i < certificates.size(); i++) { if(certificates.at(i).same_as(cert)) { return true; } }
+        return false;
+    }
+}
+
+/** A chain that was verified: the certificate that was asked about first, the trusted root last. */
+class x509_chain {
+    private links : list<x509_certificate>;
+
+    x509_chain(links: list<x509_certificate>) {
+        self->links = links;
+    }
+
+    /** the certificates, the leaf first and the trust anchor last */
+    def certificates() : list<x509_certificate> {
+        made := new list<x509_certificate>();
+        for(i : _int64 = 0; i < links.size(); i++) { made.add(links.at(i)); }
+        return made;
+    }
+
+    def leaf() : x509_certificate { return links.at(0); }
+    def root() : x509_certificate { return links.at(links.size() - 1); }
+    def size() : _int64 { return links.size(); }
+
+    /** one line per certificate: its subject */
+    override def to_string() : string? {
+        out := new string_builder("");
+        for(i : _int64 = 0; i < links.size(); i++) {
+            if(i > 0) { out.append(" <- "); }
+            out.append(links.at(i).subject().to_string()!!);
+        }
+        return out.build();
+    }
+}
+
+/**
+ * VERIFIES A CERTIFICATE: builds a chain from it through the intermediates you give to a root you trust and checks every link, the
+ * way a browser or Go's `Certificate.Verify` does.
+ *
+ *      verifier := new x509_verifier(roots)
+ *                      .add_intermediates_pem(sent_by_the_server)        // the certificates the peer sent after its own
+ *                      .hostname("www.example.com");                     // the name the connection was made to
+ *      chain := verifier.verify(leaf);                                   // certificate_exception (reason ...) when it cannot be trusted
+ *      ok := verifier.is_valid(leaf);                                    // the same as a bool
+ *
+ * WHAT IS CHECKED, in every certificate of the chain unless said: the signature of each link (by the next certificate's key;
+ * MD5 never, SHA-1 only with `allow_sha1`); the time (`at_time`, or the clock: a certificate not yet valid or past its end);
+ * every CRITICAL extension is one we know ("critical_extension" otherwise; certificatePolicies is known and not evaluated); each
+ * issuer is a CA (basicConstraints cA, keyCertSign when it has a key usage, "not_a_ca" / "key_usage"); path length constraints
+ * ("path_length"); extended key usage of every certificate that has one (`usage`, server authentication by default: "usage"); the
+ * key usage of the leaf fits the purpose ("key_usage"); name constraints of every CA, on the leaf's and the intermediates' subject
+ * alternative names and subject names ("name_constraint"); the host name when one is set ("hostname": subject alternative names
+ * only, RFC 6125 wildcard rules, see `x509_hostname`).
+ *
+ * The chain is BUILT by search: every issuer candidate with the right name (and key identifier, when both certificates have one)
+ * is tried, depth first, trusted roots first, so a cross-signed intermediate or a server that sends its certificates in the wrong
+ * order works. The first path that passes every check is the answer; when none does, the exception names the failure of the most
+ * complete path tried (a path that reached a root and failed a check beats "unknown_authority").
+ *
+ * NOT DONE: revocation (CRL and OCSP are not asked - a revoked certificate verifies), policy mapping and policy constraints,
+ * name constraints in the form of otherName, certificate transparency, the common name as a host name (never used), IDN hosts in
+ * U-label form (give the xn-- form).
+ */
+class x509_verifier {
+    private store : trust_store;
+    private pool : list<x509_certificate> = new list<x509_certificate>();
+    private moment : _int64 = 0 - 1;
+    private source : clock = system_clock.instance;
+    private host : string? = null;
+    private purpose : string = x509_certificate.SERVER_AUTH;
+    private depth_limit : _int64 = 10;
+    private sha1_ok : bool = false;
+
+    /** a verifier that trusts these roots */
+    x509_verifier(store: trust_store) {
+        self->store = store;
+    }
+
+    /** an intermediate certificate that may be used to build chains (does not make it trusted) */
+    def add_intermediate(cert: x509_certificate) : self {
+        pool.add(cert);
+        return self;
+    }
+
+    def add_intermediates(certs: list<x509_certificate>) : self {
+        for(i : _int64 = 0; i < certs.size(); i++) { pool.add(certs.at(i)); }
+        return self;
+    }
+
+    /** the CERTIFICATE blocks of a PEM text as intermediates (a block that is not a certificate throws) */
+    def add_intermediates_pem(text: string) : self {
+        return add_intermediates(x509_certificate.parse_pem_all(text));
+    }
+
+    /** check the certificates at this time (seconds since 1970) instead of now */
+    def at_time(seconds: _int64) : self {
+        moment = seconds;
+        return self;
+    }
+
+    /** take "now" from this clock (the default is the system clock) */
+    def use_clock(source: clock) : self {
+        self->source = source;
+        return self;
+    }
+
+    /** the leaf must be valid for this host name or IP address (subject alternative names only) */
+    def hostname(name: string) : self {
+        host = name;
+        return self;
+    }
+
+    /** the purpose the leaf must allow: x509_certificate.SERVER_AUTH (the default), CLIENT_AUTH, CODE_SIGNING, EMAIL_PROTECTION ... */
+    def usage(purpose: string) : self {
+        self->purpose = purpose;
+        return self;
+    }
+
+    /** do not check the purpose at all */
+    def any_usage() : self {
+        purpose = "";
+        return self;
+    }
+
+    /** the most intermediate certificates between the leaf and the root (10 by default) */
+    def most_depth(count: _int64) : self {
+        depth_limit = count;
+        return self;
+    }
+
+    /** accept signatures made with SHA-1 (broken since 2017: only for old private PKIs); MD5 is never accepted */
+    def allow_sha1(allowed: bool) : self {
+        sha1_ok = allowed;
+        return self;
+    }
+
+    /** the chain from `leaf` to a trusted root; certificate_exception (see its reason) when there is none */
+    def verify(leaf: x509_certificate) : x509_chain {
+        now : _int64 = moment;
+        if(now < 0) { now = pki_util.seconds_of(source); }
+        state := new search_state();
+        links := new list<x509_certificate>();
+        links.add(leaf);
+        // a leaf that IS a trusted root is its own chain
+        if(store.contains(leaf)) {
+            alone := new list<x509_certificate>();
+            alone.add(leaf);
+            check_chain(alone, now);
+            return new x509_chain(alone);
+        }
+        found : list<x509_certificate>? = extend(links, now, state);
+        if(found != null) { return new x509_chain(found!!); }
+        if(state.failure != null) { throw state.failure!!; }
+        throw new certificate_exception("unknown_authority", "no chain from " + leaf.subject().to_string()!! + " to a trusted root");
+    }
+
+    /** the chain, or null when the certificate cannot be trusted */
+    def try_verify(leaf: x509_certificate) : x509_chain? {
+        try { return verify(leaf); } catch(e: certificate_exception) { return null; }
+    }
+
+    def is_valid(leaf: x509_certificate) : bool { return try_verify(leaf) != null; }
+
+    // ---------------------------------------------------------------- building
+
+    private def extend(links: list<x509_certificate>, now: _int64, state: search_state) : list<x509_certificate>? {
+        current : x509_certificate = links.at(links.size() - 1);
+        state.steps++;
+        if(state.steps > 5000) { return null; }
+        roots : list<x509_certificate> = store.issuers_of(current);
+        for(i : _int64 = 0; i < roots.size(); i++) {
+            root : x509_certificate = roots.at(i);
+            if(in_chain(links, root)) { continue; }
+            if(!signature_ok(current, root, state)) { continue; }
+            made := new list<x509_certificate>();
+            for(k : _int64 = 0; k < links.size(); k++) { made.add(links.at(k)); }
+            made.add(root);
+            try {
+                check_chain(made, now);
+                return made;
+            } catch(e: certificate_exception) {
+                state.note(e);
+            }
+        }
+        if(links.size() - 1 >= depth_limit) {
+            state.note(new certificate_exception("too_deep", "the chain is longer than " + depth_limit + " intermediate certificates"));
+            return null;
+        }
+        for(i : _int64 = 0; i < pool.size(); i++) {
+            candidate : x509_certificate = pool.at(i);
+            if(!could_issue(candidate, current)) { continue; }
+            if(in_chain(links, candidate)) { continue; }
+            if(store.contains(candidate)) { continue; }
+            if(!signature_ok(current, candidate, state)) { continue; }
+            links.add(candidate);
+            result : list<x509_certificate>? = extend(links, now, state);
+            links.pop_back();
+            if(result != null) { return result; }
+        }
+        return null;
+    }
+
+    private def signature_ok(child: x509_certificate, parent: x509_certificate, state: search_state) : bool {
+        try {
+            if(child.verify_signature(parent.public_key(), sha1_ok)) { return true; }
+            state.note(new certificate_exception("signature", "the signature of " + child.subject().to_string()!! + " does not verify with the key of " + parent.subject().to_string()!!));
+            return false;
+        } catch(e: certificate_exception) {
+            state.note(e);
+            return false;
+        }
+    }
+
+    private static def in_chain(links: list<x509_certificate>, cert: x509_certificate) : bool {
+        for(i : _int64 = 0; i < links.size(); i++) { if(links.at(i).same_as(cert)) { return true; } }
+        return false;
+    }
+
+    /** could `issuer` have issued `cert` (its subject is the other's issuer, and the key identifiers agree when both are there)? */
+    static def could_issue(issuer: x509_certificate, cert: x509_certificate) : bool {
+        if(!issuer.subject().matches(cert.issuer())) { return false; }
+        wanted : _int8[]? = cert.authority_key_id();
+        have : _int8[]? = issuer.subject_key_id();
+        if(wanted != null && have != null && !crypto.same(wanted, have)) { return false; }
+        return true;
+    }
+
+    // ---------------------------------------------------------------- checking a whole chain
+
+    private def check_chain(chain: list<x509_certificate>, now: _int64) {
+        last : _int64 = chain.size() - 1;
+        for(i : _int64 = 0; i <= last; i++) {
+            cert : x509_certificate = chain.at(i);
+            if(now < cert.not_before()) { throw new certificate_exception("not_yet_valid", "the certificate of " + cert.subject().to_string()!! + " is valid from " + pki_util.iso_of(cert.not_before())); }
+            if(now > cert.not_after()) { throw new certificate_exception("expired", "the certificate of " + cert.subject().to_string()!! + " expired on " + pki_util.iso_of(cert.not_after())); }
+            exts : list<x509_extension> = cert.extensions();
+            for(k : _int64 = 0; k < exts.size(); k++) {
+                if(exts.at(k).critical && !is_known(exts.at(k).oid)) {
+                    throw new certificate_exception("critical_extension", "the certificate of " + cert.subject().to_string()!! + " has a critical extension nobody here understands: " + exts.at(k).oid);
+                }
+            }
+            if(i > 0) { check_authority(chain, i); }
+            if(purpose.size() > 0 && !cert.allows_usage(purpose)) {
+                throw new certificate_exception("usage", "the certificate of " + cert.subject().to_string()!! + " does not allow the purpose " + purpose);
+            }
+        }
+        leaf : x509_certificate = chain.at(0);
+        if(purpose.size() > 0) { check_leaf_key_usage(leaf); }
+        check_name_constraints(chain);
+        if(host != null) {
+            if(!x509_hostname.matches(leaf, host!!)) {
+                throw new certificate_exception("hostname", "the certificate of " + leaf.subject().to_string()!! + " is not valid for " + host!!);
+            }
+        }
+    }
+
+    private static def is_known(oid: string) : bool {
+        return oid == x509_certificate.EXT_BASIC_CONSTRAINTS || oid == x509_certificate.EXT_KEY_USAGE || oid == x509_certificate.EXT_EXTENDED_KEY_USAGE
+            || oid == x509_certificate.EXT_SUBJECT_ALT_NAME || oid == x509_certificate.EXT_SUBJECT_KEY_ID || oid == x509_certificate.EXT_AUTHORITY_KEY_ID
+            || oid == x509_certificate.EXT_NAME_CONSTRAINTS || oid == x509_certificate.EXT_AUTHORITY_INFO_ACCESS || oid == x509_certificate.EXT_CRL_DISTRIBUTION
+            || oid == x509_certificate.EXT_CERTIFICATE_POLICIES;
+    }
+
+    /** the checks of the certificate at `index` in its role as an issuer of the one before it */
+    private def check_authority(chain: list<x509_certificate>, index: _int64) {
+        cert : x509_certificate = chain.at(index);
+        is_anchor : bool = index == chain.size() - 1;
+        // a version 1 root has no extensions at all: it is what its place in the store says
+        if(is_anchor && cert.version() == 1 && cert.extensions().size() == 0) { return; }
+        if(!cert.is_ca()) {
+            throw new certificate_exception("not_a_ca", "the certificate of " + cert.subject().to_string()!! + " signed another certificate but is not a CA");
+        }
+        if(cert.has_key_usage_extension() && !cert.has_key_usage(x509_certificate.KEY_CERT_SIGN)) {
+            throw new certificate_exception("key_usage", "the certificate of " + cert.subject().to_string()!! + " signed another certificate but its key usage lacks keyCertSign");
+        }
+        if(cert.path_length() >= 0) {
+            between : _int64 = 0;
+            for(j : _int64 = 1; j < index; j++) { if(!chain.at(j).is_self_issued()) { between++; } }
+            if(between > cert.path_length()) {
+                throw new certificate_exception("path_length", "the certificate of " + cert.subject().to_string()!! + " allows " + cert.path_length() + " intermediate certificates below it, the chain has " + between);
+            }
+        }
+    }
+
+    private def check_leaf_key_usage(leaf: x509_certificate) {
+        if(!leaf.has_key_usage_extension()) { return; }
+        ok : bool = true;
+        if(purpose == x509_certificate.SERVER_AUTH) {
+            ok = leaf.has_key_usage(x509_certificate.DIGITAL_SIGNATURE) || leaf.has_key_usage(x509_certificate.KEY_ENCIPHERMENT) || leaf.has_key_usage(x509_certificate.KEY_AGREEMENT);
+        } else if(purpose == x509_certificate.CLIENT_AUTH) {
+            ok = leaf.has_key_usage(x509_certificate.DIGITAL_SIGNATURE) || leaf.has_key_usage(x509_certificate.KEY_AGREEMENT);
+        } else if(purpose == x509_certificate.CODE_SIGNING || purpose == x509_certificate.TIME_STAMPING || purpose == x509_certificate.OCSP_SIGNING) {
+            ok = leaf.has_key_usage(x509_certificate.DIGITAL_SIGNATURE);
+        }
+        if(!ok) { throw new certificate_exception("key_usage", "the key usage of " + leaf.subject().to_string()!! + " does not fit the purpose " + purpose); }
+    }
+
+    private def check_name_constraints(chain: list<x509_certificate>) {
+        for(i : _int64 = 1; i < chain.size(); i++) {
+            ca : x509_certificate = chain.at(i);
+            if(!ca.has_constraints()) { continue; }
+            for(j : _int64 = 0; j < i; j++) {
+                below : x509_certificate = chain.at(j);
+                if(j > 0 && below.is_self_issued()) { continue; }
+                x509_constraints.check(ca, below);
+            }
+        }
+    }
+}
+
+/** What the chain search remembers: the best failure so far and how much work it has done. */
+class search_state {
+    failure : certificate_exception? = null;
+    rank : _int64 = 0;
+    steps : _int64 = 0;
+
+    search_state() {}
+
+    /** keeps the failure that says most: a check that failed on a complete path beats a bad signature, which beats nothing found */
+    def note(e: certificate_exception) {
+        score : _int64 = 1;
+        if(e.reason == "signature" || e.reason == "weak_algorithm" || e.reason == "unsupported") { score = 2; }
+        else if(e.reason != "too_deep") { score = 3; }
+        if(score > rank) { rank = score; failure = e; }
+    }
+}
+
+/**
+ * Host name checks for certificates (RFC 6125 and what browsers do): the names a certificate vouches for are its subject
+ * alternative names ONLY - the common name is not looked at (RFC 2818 deprecated that in 2000, browsers and Go removed it).
+ *
+ *      x509_hostname.matches(cert, "www.example.com");          // DNS names, wildcards included
+ *      x509_hostname.matches(cert, "192.0.2.7");                // an IP address: only iPAddress entries are looked at
+ *      x509_hostname.pattern_matches("*.example.com", "a.example.com");     // one pattern
+ *
+ * Rules: ASCII letters compare without case; one trailing dot (a fully qualified name) is ignored on both sides; a wildcard is
+ * only the WHOLE leftmost label ("*.example.com"; "f*.example.com", "*.*.example.com" and "www.*.example.com" never match), stands for exactly
+ * one non-empty label, and needs at least two more labels after it ("*.com" matches nothing); an IP address is not matched by a
+ * DNS entry, and a name with empty labels, spaces or a "*" in the host matches nothing. Internationalised names must be given
+ * in their ASCII form ("xn--bcher-kva.example").
+ */
+class x509_hostname {
+    /** does the certificate vouch for this host name or IP address? */
+    static def matches(cert: x509_certificate, host: string) : bool {
+        if(host.size() == 0) { return false; }
+        address : _int8[]? = pki_ip.parse(host);
+        names : list<general_name> = cert.alternative_names();
+        if(address != null) {
+            for(i : _int64 = 0; i < names.size(); i++) {
+                if(names.at(i).kind == general_name.IP && crypto.same(names.at(i).data, address)) { return true; }
+            }
+            return false;
+        }
+        for(i : _int64 = 0; i < names.size(); i++) {
+            if(names.at(i).kind == general_name.DNS && pattern_matches(names.at(i).text!!, host)) { return true; }
+        }
+        return false;
+    }
+
+    /** does one DNS name of a certificate (perhaps with a wildcard) match the host? */
+    static def pattern_matches(pattern: string, host: string) : bool {
+        p : string = pki_util.lower(strip_dot(pattern));
+        h : string = pki_util.lower(strip_dot(host));
+        if(p.size() == 0 || h.size() == 0) { return false; }
+        if(!plain_host(h)) { return false; }
+        pl : list<string> = io_strings.split(p, '.');
+        hl : list<string> = io_strings.split(h, '.');
+        if(pl.size() != hl.size()) { return false; }
+        for(i : _int64 = 0; i < pl.size(); i++) {
+            part : string = pl.at(i);
+            if(part.size() == 0 || hl.at(i).size() == 0) { return false; }
+            if(part.contains("*")) {
+                if(i != 0 || part != "*" || pl.size() < 3) { return false; }
+                continue;
+            }
+            if(part != hl.at(i)) { return false; }
+        }
+        return true;
+    }
+
+    private static def strip_dot(text: string) : string {
+        if(text.size() > 1 && text.ends_with(".")) { return text.substring(0, text.size() - 1); }
+        return text;
+    }
+
+    private static def plain_host(text: string) : bool {
+        for(i : _int64 = 0; i < sizeof(text.data); i++) {
+            c : _int64 = text.data[i] & 0xFF;
+            ok : bool = (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 45 || c == 46 || c == 95;
+            if(!ok) { return false; }
+        }
+        return true;
+    }
+}
+
+/** Name constraints (RFC 5280 4.2.1.10): the check of one certificate against the constraints of one CA above it. */
+class x509_constraints {
+    /** throws certificate_exception("name_constraint") when a name of `below` is outside what `ca` permits or inside what it excludes */
+    static def check(ca: x509_certificate, below: x509_certificate) {
+        permitted : list<general_name> = ca.permitted_subtrees();
+        excluded : list<general_name> = ca.excluded_subtrees();
+        names : list<general_name> = below.alternative_names();
+        for(i : _int64 = 0; i < names.size(); i++) { check_name(ca, names.at(i), permitted, excluded); }
+        if(!below.subject().is_empty()) { check_name(ca, general_name.directory(below.subject()), permitted, excluded); }
+        // an e-mail address in the subject (the old place for it)
+        mails : list<string> = below.subject().values(x509_name.EMAIL_ADDRESS);
+        for(i : _int64 = 0; i < mails.size(); i++) { check_name(ca, general_name.email(mails.at(i)), permitted, excluded); }
+    }
+
+    private static def check_name(ca: x509_certificate, name: general_name, permitted: list<general_name>, excluded: list<general_name>) {
+        for(i : _int64 = 0; i < excluded.size(); i++) {
+            if(excluded.at(i).kind == name.kind && inside(name, excluded.at(i), true)) {
+                throw new certificate_exception("name_constraint", "the name " + name.to_string()!! + " is excluded by the constraints of " + ca.subject().to_string()!!);
+            }
+        }
+        any_of_kind : bool = false;
+        found : bool = false;
+        for(i : _int64 = 0; i < permitted.size(); i++) {
+            if(permitted.at(i).kind != name.kind) { continue; }
+            any_of_kind = true;
+            if(inside(name, permitted.at(i), false)) { found = true; }
+        }
+        if(any_of_kind && !found) {
+            throw new certificate_exception("name_constraint", "the name " + name.to_string()!! + " is not among the names permitted by " + ca.subject().to_string()!!);
+        }
+    }
+
+    /** is the name in the subtree? `excluding`: a wildcard counts when ANY name it stands for could be inside */
+    private static def inside(name: general_name, tree: general_name, excluding: bool) : bool {
+        kind : _int64 = name.kind;
+        if(kind == general_name.DNS) {
+            host : string = pki_util.lower(name.text!!);
+            if(host.starts_with("*.")) {
+                rest : string = host.substring(2, host.size());
+                if(dns_inside("x." + rest, pki_util.lower(tree.text!!))) { return true; }
+                if(excluding) {
+                    c : string = pki_util.lower(tree.text!!);
+                    if(c.starts_with(".")) { c = c.substring(1, c.size()); }
+                    return c.ends_with("." + rest);
+                }
+                return false;
+            }
+            return dns_inside(host, pki_util.lower(tree.text!!));
+        }
+        if(kind == general_name.EMAIL) {
+            mail : string = name.text!!;
+            constraint : string = tree.text!!;
+            at : _int64 = io_strings.last_index_of(mail, 64);
+            if(at < 0) { return false; }
+            if(constraint.contains("@")) { return same_mailbox(mail, constraint); }
+            return host_inside(pki_util.lower(mail.substring(at + 1, mail.size())), pki_util.lower(constraint));
+        }
+        if(kind == general_name.URI) {
+            host : string? = uri_host(name.text!!);
+            if(host == null) { return false; }
+            return host_inside(pki_util.lower(host!!), pki_util.lower(tree.text!!));
+        }
+        if(kind == general_name.IP) {
+            address : _int8[] = name.data!!;
+            range : _int8[] = tree.data!!;
+            half : _int64 = sizeof(range) / 2;
+            if(sizeof(address) != half) { return false; }
+            for(i : _int64 = 0; i < half; i++) {
+                if(((address[i] ^ range[i]) & range[half + i]) != 0) { return false; }
+            }
+            return true;
+        }
+        if(kind == general_name.DIRECTORY) {
+            return tree.name!!.is_prefix_of(name.name!!);
+        }
+        return false;
+    }
+
+    private static def same_mailbox(mail: string, constraint: string) : bool {
+        at : _int64 = io_strings.last_index_of(mail, 64);
+        cat : _int64 = io_strings.last_index_of(constraint, 64);
+        if(at < 0 || cat < 0) { return false; }
+        return mail.substring(0, at) == constraint.substring(0, cat) && pki_util.lower(mail.substring(at + 1, mail.size())) == pki_util.lower(constraint.substring(cat + 1, constraint.size()));
+    }
+
+    /** a DNS name against a domain constraint: the domain itself and every name below it; ".x" only the names below */
+    private static def dns_inside(name: string, constraint: string) : bool {
+        n : string = name;
+        if(n.ends_with(".") && n.size() > 1) { n = n.substring(0, n.size() - 1); }
+        if(constraint.size() == 0) { return true; }
+        if(constraint.starts_with(".")) { return n.ends_with(constraint) && n.size() > constraint.size(); }
+        return n == constraint || n.ends_with("." + constraint);
+    }
+
+    /** a host of an e-mail address or a URI against a constraint: exactly that host, or with a leading "." every host below it */
+    private static def host_inside(host: string, constraint: string) : bool {
+        if(constraint.starts_with(".")) { return host.ends_with(constraint) && host.size() > constraint.size(); }
+        return host == constraint;
+    }
+
+    /** the host of a URI; null when it has none or is an IP literal */
+    private static def uri_host(uri: string) : string? {
+        marker : _int64 = pki_util.find(uri, "://");
+        if(marker < 0) { return null; }
+        rest : string = uri.substring(marker + 3, uri.size());
+        stop : _int64 = rest.size();
+        for(i : _int64 = 0; i < rest.size(); i++) {
+            c : _int64 = rest.data!![i] & 0xFF;
+            if(c == 47 || c == 63 || c == 35) { stop = i; break; }
+        }
+        authority : string = rest.substring(0, stop);
+        at : _int64 = io_strings.last_index_of(authority, 64);
+        if(at >= 0) { authority = authority.substring(at + 1, authority.size()); }
+        if(authority.starts_with("[")) { return null; }
+        colon : _int64 = io_strings.index_of(authority, 58);
+        if(colon >= 0) { authority = authority.substring(0, colon); }
+        if(authority.size() == 0 || pki_ip.parse(authority) != null) { return null; }
+        return authority;
+    }
+}

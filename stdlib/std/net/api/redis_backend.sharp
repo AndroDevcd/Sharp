@@ -1,0 +1,194 @@
+mod std.net.api;
+
+import ( std.io, std.net.redis )
+
+/** one connection of the pool of a redis_backend */
+class redis_slot {
+    client : redis_client? = null;
+}
+
+/**
+ * REDIS AS A SHARED BACKEND - both kinds, so `use_redis` is the exact limit and `use_redis_counters` the sliding one (`exact()` and
+ * `counters()` are the two views of one backend, for the reason memory_backend gives).
+ *
+ *      limits.use_redis("redis://:secret@cache.internal:6379/2");           // rate_cas_backend: exact
+ *      limits.use_redis_counters("redis://cache.internal:6379");            // rate_counter_backend: sliding windows, one command per step
+ *
+ * `update` is the transaction of Redis that does not lock, WATCH:
+ *
+ *      WATCH key / GET key                       (one round trip)
+ *      ... change(old) ...                       (in Sharp)
+ *      MULTI / SET key value PX n / EXEC         (one more)
+ *
+ * and when another client changed the key in between, EXEC answers nothing and `change` is asked again with what it left (64
+ * tries at most, then it is an error). `add` is INCRBY and PEXPIRE in one round trip; the clock is TIME.
+ *
+ * A POOL: several connections, each used by one thread at a time (4 without saying), so a busy server's calls do not queue on
+ * one socket. A connection that broke is made again at the next call.
+ *
+ * NOT THE SAME AS: Redis Cluster (one caller is one key, which lives on one node and works, but a resharding's redirects are
+ * not followed) and replicas that lag (use the master).
+ */
+class redis_backend {
+    private connector : ()(redis_client);
+    private slots := new list<redis_slot>();
+    private turn : _int64 = 0;
+
+    /** a backend that opens its connections with `connector` (it is called again for a connection that broke): `pool` of them */
+    redis_backend(connector: ()(redis_client), pool: _int64) {
+        self->connector = connector;
+        size : _int64 = pool < 1 ? 1 : pool;
+        for(i : _int64 = 0; i < size; i++) { slots.add(new redis_slot()); }
+    }
+
+    /** the Redis at `address` (`redis://[user:password@]host[:port][/database]`, `rediss://` for TLS), `pool` connections */
+    static def at(address: string, pool: _int64) : redis_backend {
+        return new redis_backend({ -> (redis_client) return redis_client.open(address); }, pool);
+    }
+
+    private def take_turn() : redis_slot {
+        picked : redis_slot = slots.at(0);
+        lock(self) {
+            picked = slots.at(turn % slots.size());
+            turn++;
+        }
+        return picked;
+    }
+
+    private def connected(slot: redis_slot) : redis_client {
+        if(slot.client == null || !slot.client!!.is_open()) {
+            slot.client = connector();
+        }
+        return slot.client!!;
+    }
+
+    /** a connection that failed is dropped: what is left of its conversation cannot be told from the next one's */
+    private def dropped(slot: redis_slot) {
+        if(slot.client != null) { slot.client!!.close(); }
+        slot.client = null;
+    }
+
+    def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string {
+        slot := take_turn();
+        kept : string? = null;
+        lock(slot) {
+            try {
+                client := connected(slot);
+                for(attempt : _int64 = 0; attempt < 64 && kept == null; attempt++) {
+                    watched := new list<list<string>>();
+                    watched.add(redis_client.words2("WATCH", key));
+                    watched.add(redis_client.words2("GET", key));
+                    seen := client.exchange(watched);
+                    if(seen.at(0).is_error()) { throw new redis_exception(seen.at(0).text_or("WATCH failed")); }
+                    current : redis_reply = seen.at(1);
+                    if(current.is_error()) { throw new redis_exception(current.text_or("GET failed")); }
+                    old : string? = null;
+                    if(!current.is_null()) { old = current.text(); }
+                    made : string = change(old);
+
+                    write := new list<list<string>>();
+                    write.add(redis_client.words1("MULTI"));
+                    command := redis_client.words4("SET", key, made, "PX");
+                    command.add("" + ttl_ms);
+                    write.add(command);
+                    write.add(redis_client.words1("EXEC"));
+                    done := client.exchange(write);
+                    executed : redis_reply = done.at(2);
+                    if(executed.is_error()) { throw new redis_exception(executed.text_or("EXEC failed")); }
+                    // nothing: another client changed the key between WATCH and EXEC - ask again from what it left
+                    if(!executed.is_null()) { kept = made; }
+                    else { thread.yield(); }
+                }
+                if(kept == null) { throw new redis_exception("`" + key + "` was changed by other clients under each of 64 tries"); }
+            } catch(problem: throwable) {
+                dropped(slot);
+                throw problem;
+            }
+        }
+        return kept!!;
+    }
+
+    def add(key: string, delta: _int64, ttl_ms: _int64) : _int64 {
+        slot := take_turn();
+        total : _int64 = 0;
+        lock(slot) {
+            try {
+                client := connected(slot);
+                asked := new list<list<string>>();
+                asked.add(redis_client.words3("INCRBY", key, "" + delta));
+                asked.add(redis_client.words3("PEXPIRE", key, "" + ttl_ms));
+                replies := client.exchange(asked);
+                if(replies.at(0).is_error()) { throw new redis_exception(replies.at(0).text_or("INCRBY failed")); }
+                total = replies.at(0).number();
+            } catch(problem: throwable) {
+                dropped(slot);
+                throw problem;
+            }
+        }
+        return total;
+    }
+
+    def read(key: string) : _int64 {
+        slot := take_turn();
+        total : _int64 = 0;
+        lock(slot) {
+            try {
+                client := connected(slot);
+                reply := client.command(redis_client.words2("GET", key));
+                if(!reply.is_null()) { total = io_strings.parse_int(reply.text_or("0")); }
+            } catch(problem: throwable) {
+                dropped(slot);
+                throw problem;
+            }
+        }
+        return total;
+    }
+
+    def clock_ms() : _int64 {
+        slot := take_turn();
+        found : _int64 = 0;
+        lock(slot) {
+            try {
+                found = connected(slot).time_ms();
+            } catch(problem: throwable) {
+                dropped(slot);
+                throw problem;
+            }
+        }
+        return found;
+    }
+
+    /** the exact view: a rate_cas_backend */
+    def exact() : rate_cas_backend {
+        return new redis_cas_view(self);
+    }
+
+    /** the sliding view: a rate_counter_backend */
+    def counters() : rate_counter_backend {
+        return new redis_counter_view(self);
+    }
+
+    def close() {
+        for(i : _int64 = 0; i < slots.size(); i++) {
+            slot := slots.at(i);
+            lock(slot) { dropped(slot); }
+        }
+    }
+}
+
+class redis_cas_view : rate_cas_backend {
+    private core : redis_backend;
+    redis_cas_view(core: redis_backend) { self->core = core; }
+    override def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string { return core.update(key, ttl_ms, change); }
+    override def clock_ms() : _int64 { return core.clock_ms(); }
+    override def close() { core.close(); }
+}
+
+class redis_counter_view : rate_counter_backend {
+    private core : redis_backend;
+    redis_counter_view(core: redis_backend) { self->core = core; }
+    override def add(key: string, delta: _int64, ttl_ms: _int64) : _int64 { return core.add(key, delta, ttl_ms); }
+    override def read(key: string) : _int64 { return core.read(key); }
+    override def clock_ms() : _int64 { return core.clock_ms(); }
+    override def close() { core.close(); }
+}

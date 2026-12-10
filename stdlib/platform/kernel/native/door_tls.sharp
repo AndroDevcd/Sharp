@@ -1,0 +1,182 @@
+mod platform.kernel;
+
+import (
+    std.io
+)
+
+/** what one round of `tls_door.pump` brought back */
+class tls_pumped {
+    /** [0] the state of the engine (1 closed, 2 has bytes to send, 4 wants bytes that arrived, 8 takes plain bytes, 16 has plain bytes), [1] how many of the arrived bytes
+     *  were taken, [2] how many of the plain ones were taken, [3] the error (0: none), [4] 1 once the handshake is done, [5] the protocol version */
+    status : _int64[];
+    /** the encrypted bytes to send to the other side (null: none) */
+    to_send : _int8[]?;
+    /** the plain bytes that were received (null: none) */
+    received : _int8[]?;
+
+    tls_pumped(status: _int64[], to_send: _int8[]?, received: _int8[]?) {
+        self->status = status;
+        self->to_send = to_send;
+        self->received = received;
+    }
+}
+
+/**
+ * THE DOOR TO THE VM'S TLS FOR SERVERS (native library `which` 401 to 407, runtime/interrupts/native/area_tls.cpp, the library BearSSL;
+ * the numbers and what they take are described at the top of that file). Used by std.net's tls_context and tls_socket only.
+ */
+class tls_door {
+    /** `which` 400: is the native area `misc` there? (when it is not, TLS for servers is not available) */
+    static def is_there() : bool {
+        which : _int64 = 400;
+        answer : _int64 = 0;
+        asm {
+            loadl ebx, [which]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+        return answer == 1;
+    }
+
+    /** `which` 401: certificates (each DER, a 4-byte length in front) and a private key (DER); a handle, or -2 (chain), -3 (key), -4 (key is not the first certificate's), -5 (memory) */
+    static def certificates(chain: _int8[], key: _int8[], protocols: _int8[]?) : _int64 {
+        c : _int8[] = chain;
+        k : _int8[] = key;
+        p : _int8[]? = protocols;
+        which : _int64 = 401;
+        answer : _int64 = 0;
+        asm {
+            pushl [c]
+            pushl [k]
+            pushl [p]
+            loadl ebx, [which]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+        return answer;
+    }
+
+    /** `which` 402 */
+    static def release_certificates(handle: _int64) {
+        which : _int64 = 402;
+        h : _int64 = handle;
+        answer : _int64 = 0;
+        asm {
+            loadl ebx, [which]
+            loadl ecx, [h]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+    }
+
+    /** `which` 403: a session for one connection (`entropy`: 32 bytes the system gave); a handle, or -5 */
+    static def session(certificates: _int64, entropy: _int8[]) : _int64 {
+        e : _int8[] = entropy;
+        h : _int64 = certificates;
+        which : _int64 = 403;
+        answer : _int64 = 0;
+        asm {
+            pushl [e]
+            loadl ebx, [which]
+            loadl ecx, [h]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+        return answer;
+    }
+
+    /** `which` 404 */
+    static def release_session(handle: _int64) {
+        which : _int64 = 404;
+        h : _int64 = handle;
+        answer : _int64 = 0;
+        asm {
+            loadl ebx, [which]
+            loadl ecx, [h]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+    }
+
+    /** `which` 405: give the session the bytes that arrived and the plain bytes to send; get what it wants sent and what it received (at most `most` plain bytes) */
+    static def pump(session: _int64, plain: _int8[]?, arrived: _int8[]?, most: _int64) : tls_pumped {
+        a : _int8[]? = arrived;
+        p : _int8[]? = plain;
+        h : _int64 = session;
+        wanted : _int64 = most;
+        which : _int64 = 405;
+        answer : _int64 = 0;
+        status : object? = null;
+        to_send : object? = null;
+        received : object? = null;
+        asm {
+            pushl [p]
+            pushl [a]
+            loadl ebx, [which]
+            loadl ecx, [h]
+            loadl egx, [wanted]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [status]
+            popObj
+            movl [to_send]
+            popObj
+            movl [received]
+            popObj
+        }
+        return new tls_pumped(status as _int64[], to_send as _int8[]?, received as _int8[]?);
+    }
+
+    /** `which` 406: start TLS's goodbye (the next pump hands over the bytes that say it) */
+    static def close(session: _int64) {
+        which : _int64 = 406;
+        h : _int64 = session;
+        answer : _int64 = 0;
+        asm {
+            loadl ebx, [which]
+            loadl ecx, [h]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+    }
+
+    /** `which` 407 with 1: the name the client asked for; with 2: the protocol agreed on (ALPN); "" for none */
+    static def text_of(session: _int64, what: _int64) : string {
+        h : _int64 = session;
+        w : _int64 = what;
+        which : _int64 = 407;
+        answer : _int64 = 0;
+        made : object? = null;
+        asm {
+            loadl ebx, [which]
+            loadl ecx, [h]
+            loadl egx, [w]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [made]
+            popObj
+        }
+        if(made == null) { return ""; }
+        bytes := made as _int8[];
+        return new string(bytes, 0, sizeof(bytes));
+    }
+
+    /** `which` 407 with 3: the cipher suite's number (TLS's registry) */
+    static def suite_of(session: _int64) : _int64 {
+        h : _int64 = session;
+        which : _int64 = 407;
+        w : _int64 = 3;
+        answer : _int64 = 0;
+        made : object? = null;
+        asm {
+            loadl ebx, [which]
+            loadl ecx, [h]
+            loadl egx, [w]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [made]
+            popObj
+        }
+        return answer;
+    }
+}

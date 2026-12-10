@@ -30,6 +30,7 @@ struct virtual_machine {
             constants(nullptr),
             staticHeap(nullptr),
             exitVal(0),
+            exitCalled(false),
             mdata(),
             state(VM_CREATED),
             nativeTypes(nullptr)
@@ -37,6 +38,7 @@ struct virtual_machine {
 
     manifest mf;
     int exitVal;
+    bool exitCalled;        // the program asked to end with exit(n): exitVal is that n, whatever the start function's frame holds
     sharp_class *classes;
     sharp_function *methods;
     string *strings;

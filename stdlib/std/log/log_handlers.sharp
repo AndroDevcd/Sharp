@@ -1,0 +1,235 @@
+mod std.log;
+
+import ( std.io, std.io.console )
+
+/**
+ * WHERE A LOG RECORD GOES: the part of std.log that writes. A logger (`slog`) makes a record for every line that
+ * its handler says is enabled, and hands it over; the handler writes it, drops it, passes it on, or queues it.
+ *
+ *      sink := new string_writer();                   // any std.io text_writer: a file, the console, a rotating file ...
+ *      h := new json_handler(sink);
+ *      h.set_level(log_level.debug);
+ *
+ * The handlers of std.log: text_handler (logfmt), json_handler, console_handler (colours, for people), multi_handler
+ * (several at once), and the wrappers in log_wrappers.sharp (level_filter, redacting_handler, sampling_handler) and
+ * async_handler.sharp. A handler of your own is a class with these four functions.
+ *
+ * RULES FOR A HANDLER
+ *      enabled(level)   cheap - it is asked before anything is built for a line that would be dropped
+ *      handle(record)   may be called from many threads at once; a line must reach its target whole
+ *      flush()          hand everything on that is held back
+ *      close()          flush, then finish with what the handler owns; handle() afterwards is not required to work
+ *
+ * Go analogue: slog.Handler (without WithAttrs / WithGroup, which the logger does itself).
+ */
+interface log_handler {
+    /** true when a record of `level` would be written (a logger asks before it builds the record) */
+    def enabled(level: _int64) : bool;
+
+    /** write (or queue, or drop) the record */
+    def handle(record: log_record);
+
+    /** hand on everything that is held back */
+    def flush();
+
+    /** flush and finish */
+    def close();
+}
+
+/**
+ * LOGFMT LINES - `time=2026-12-10T09:30:00.123Z level=INFO msg="request done" path=/users/7 took=12ms` - written to a
+ * text_writer, one line for each record. The escaping rules are in log_format. Writers are locked while a line is
+ * written, so several threads (and several handlers on one writer) never mix two lines.
+ *
+ *      log.set_default(new slog(new text_handler(new console_writer())));
+ *
+ * `close()` closes the writer too.
+ */
+class text_handler : log_handler {
+    private sink : text_writer;
+    private least : _int64 = 0;
+    private format := new format_options();
+
+    text_handler(sink: text_writer) {
+        self->sink = sink;
+    }
+
+    /** write records of `level` and above (log_level.info, the default) */
+    def set_level(level: _int64) : self { least = level; return self; }
+
+    /** how lines look (time, keys, stack traces, the size of values) */
+    def options() : format_options { return format; }
+
+    override def enabled(level: _int64) : bool { return level >= least; }
+
+    override def handle(record: log_record) {
+        line : string = log_format.text_line(record, format);
+        lock(sink) { sink.write_line(line); }
+    }
+
+    override def flush() { lock(sink) { sink.flush(); } }
+
+    override def close() {
+        lock(sink) { sink.flush(); sink.close(); }
+    }
+}
+
+/**
+ * JSON LINES - `{"time":"...","level":"INFO","msg":"request done","path":"/users/7","took":12000000}` - one object on
+ * one line for each record, to a text_writer. Escaping, key order and the types are described in log_format.
+ * `close()` closes the writer too.
+ */
+class json_handler : log_handler {
+    private sink : text_writer;
+    private least : _int64 = 0;
+    private format := new format_options();
+
+    json_handler(sink: text_writer) {
+        self->sink = sink;
+    }
+
+    /** write records of `level` and above (log_level.info, the default) */
+    def set_level(level: _int64) : self { least = level; return self; }
+
+    /** how lines look (time, keys, stack traces, the size of values) */
+    def options() : format_options { return format; }
+
+    override def enabled(level: _int64) : bool { return level >= least; }
+
+    override def handle(record: log_record) {
+        line : string = log_format.json_line(record, format);
+        lock(sink) { sink.write_line(line); }
+    }
+
+    override def flush() { lock(sink) { sink.flush(); } }
+
+    override def close() {
+        lock(sink) { sink.flush(); sink.close(); }
+    }
+}
+
+/**
+ * LINES FOR PEOPLE on the console: `09:30:00.123 INFO  request done  path=/users/7 took=12ms`, the time dim, the
+ * level in a colour (debug blue, info green, warn yellow, error red), the message bold from warn up.
+ *
+ *      new slog(new console_handler())                           // the console, colours on
+ *      new slog(new console_handler().colors(false))             // no escape codes (a pipe, a file)
+ *
+ * Colours are the escape codes of std.io.console `ansi`, so `ansi.set_enabled(false)` removes them everywhere; colors(false) here
+ * removes them from this handler only, and the default is `ansi.is_enabled()` when the handler is made. The
+ * time is the time of day (UTC), not the date. The text of values follows the logfmt rules of log_format.
+ */
+class console_handler : log_handler {
+    private sink : text_writer;
+    private least : _int64 = 0;
+    private paint : bool = true;
+    private format := new format_options();
+
+    /** the console, standard output */
+    console_handler() {
+        sink = new console_writer();
+        paint = ansi.is_enabled();
+    }
+
+    /** any text_writer instead of the console (a string_writer in a test) */
+    console_handler(sink: text_writer) {
+        self->sink = sink;
+        paint = ansi.is_enabled();
+    }
+
+    def set_level(level: _int64) : self { least = level; return self; }
+
+    /** codes for colours (true) or none at all (false) */
+    def colors(on: bool) : self { paint = on; return self; }
+
+    def options() : format_options { return format; }
+
+    override def enabled(level: _int64) : bool { return level >= least; }
+
+    override def handle(record: log_record) {
+        buf := new char_buffer(160);
+        name : string = io_strings.pad_right(log_level.name(record.level), 5, ' ');
+        if(format.with_time) {
+            clock : string = log_format.rfc3339(record.time_ms).substring(11, 23);
+            if(paint) { buf.append(ansi.styled(clock, ansi.dim)); } else { buf.append(clock); }
+            buf.append_char(' ');
+        }
+        if(paint) { buf.append(ansi.colored(name, color_of(record.level))); } else { buf.append(name); }
+        buf.append_char(' ');
+        if(paint && record.level >= log_level.warn) { buf.append(ansi.styled(record.message, ansi.bold)); } else { buf.append(record.message); }
+        if(sizeof(record.source.data) > 0) {
+            if(paint) { buf.append("  ").append(ansi.styled(record.source, ansi.dim)); } else { buf.append("  ").append(record.source); }
+        }
+        if(record.attrs.size() > 0) {
+            attrs := new char_buffer(64);
+            log_format.text_attrs(attrs, "", record.attrs, format);
+            if(attrs.length() > 0) {
+                if(paint) { buf.append(ansi.styled(attrs.build(), ansi.dim)); } else { buf.append(attrs.build()); }
+            }
+        }
+        line : string = buf.build();
+        lock(sink) { sink.write_line(line); }
+    }
+
+    private static def color_of(level: _int64) : _int64 {
+        if(level >= log_level.error) { return ansi.red; }
+        if(level >= log_level.warn) { return ansi.yellow; }
+        if(level >= log_level.info) { return ansi.green; }
+        return ansi.blue;
+    }
+
+    override def flush() { lock(sink) { sink.flush(); } }
+
+    override def close() { lock(sink) { sink.flush(); } }
+}
+
+/**
+ * SEVERAL HANDLERS AS ONE: every record goes to each handler that is enabled for its level (a json file for the machines
+ * and a console for people, each with a level of its own).
+ *
+ *      all := new multi_handler().add(new console_handler()).add(new json_handler(new file_writer(new file("app.log"), true)));
+ *
+ * A handler that throws does not keep the others from getting the record; the first exception is thrown after all have been tried.
+ */
+class multi_handler : log_handler {
+    private targets := new list<log_handler>();
+
+    multi_handler() {}
+
+    /** one more handler */
+    def add(target: log_handler) : self {
+        lock(targets) { targets.add(target); }
+        return self;
+    }
+
+    def count() : _int64 { return targets.size(); }
+
+    override def enabled(level: _int64) : bool {
+        for(i : _int64 = 0; i < targets.size(); i++) {
+            if(targets.at(i).enabled(level)) { return true; }
+        }
+        return false;
+    }
+
+    override def handle(record: log_record) {
+        problem : throwable? = null;
+        for(i : _int64 = 0; i < targets.size(); i++) {
+            target := targets.at(i);
+            if(!target.enabled(record.level)) { continue; }
+            try {
+                target.handle(record);
+            } catch(e: throwable) {
+                if(problem == null) { problem = e; }
+            }
+        }
+        if(problem != null) { throw problem!!; }
+    }
+
+    override def flush() {
+        for(i : _int64 = 0; i < targets.size(); i++) { targets.at(i).flush(); }
+    }
+
+    override def close() {
+        for(i : _int64 = 0; i < targets.size(); i++) { targets.at(i).close(); }
+    }
+}

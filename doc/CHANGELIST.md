@@ -281,7 +281,78 @@ not know the language: what can be done now, or what behaves differently.
           compiling system's math library gives: `sqrt`, `floor`, `ceil` and `abs` are the same
           everywhere; the others can differ in the last digit of sixteen from what another
           system would work out when the program runs there.
+        * The `native` setting of settings.json is one flat block, the same in a program and in a package, and it replaces `toolchain` and
+          `c_libraries` (which are gone: they are the ordinary "unknown setting" warning now). `sources`: C++ files or folders, compiled and
+          searched for headers; `flags`: as on the command line (`-O2`, `-Inative/include`: this replaces `include`; a relative `-I` / `-L`
+          folder starts at the project, in a package at the package's folder); `libraries`: a bare name is a system library to link (`"pq"`
+          is `-lpq`), a `.a` is linked as a file, and a path to a `.dll` / `.so` / `.dylib` is a ready-made library that `extern "vendor"`
+          finds by its base name (`vendor.dll`, `libvendor.so`, `libvendor.dylib`) and that is copied beside the program. A listed file
+          that is not there is an error at build time. The blocks `windows`, `linux`, `mac` and `x86`, `arm` (every Intel / AMD, every
+          ARM) take the same keys, count only on that system or processor, and nest in either order (`"linux": { "arm": { } }`); every
+          block that fits is added in the order top, system, processor, both, and the flags too
+        * The C++ compiler is no longer part of `native`: `"cxx": "g++"` in settings.json (the same as `-cxx`), then `SHARP_CXX`, then
+          the search, as before
+        * A block of `native` may say `required: true`: the package works only on a machine that fits at least one required block, else
+          the build stops with `github.com/x/y 1.2.0 needs an arm processor; this machine is x86-64.` (a system: `needs a windows
+          system; this machine is linux.`, both: `needs an arm processor on linux; this machine is x86-64 on windows.`)
+        * Packages (`hone`, doc/HONE.md): `sharpc -p` reads `packages.lock` (and `packages.local`, the links) beside settings.json and
+          builds the project with every locked package, each from its folder in the packages cache (`HONE_CACHE`, else
+          `%LOCALAPPDATA%\Sharp\packages` or `~/.sharp/packages`) or from the folder a link names. The compiler never uses the network;
+          a package that is not there is `package <address> <version> is not installed (run: hone install)`. A package's Sharp files
+          join the build as library source (a `main` in one is never the program's; its tests and build folders are left out), and its
+          generators run for the project's classes
+        * New settings of a package: `kind` (`"package"`: no `main`; a plain `sharpc -p` checks and compiles everything - generators run,
+          native parts build - and writes no executable; its tests run with `-tests` as usual), `package` (its address), `sharp` (the
+          lowest language version: a newer requirement than the compiler is an error, for the project and for every package it builds
+          with), `packages` (`{ "<address>": "<version>" }`, what `hone` writes; the compiler builds from the lock)
+        * The native build adds -mcrtdll=ucrt for MinGW compilers that accept it (and need it: a threaded probe is linked once per build, as build-scripts/steps/mingw.py does), before the project's flags
+* Every build verifies the lock: each package that comes from the cache is hashed (hone's recipe: sha256 over the files sorted by path, each as path, a 0 byte, the file's sha256, a newline; dot files count) and compared with the sha256 in packages.lock. A difference stops the build before anything is compiled: `github.com/x/y 1.2.0 is not the code this project was locked to` with help lines `the files in <folder> differ from what hone locked: someone changed them, or the download was not complete` and `run: hone install`. A lock entry without a version or without a sha256 of 64 hex digits is `packages.lock is damaged`. A linked package (packages.local) is never hashed. Cost: about 0.03 s for 20 MB (native sha256), so there is no marker file
+        * A package's C++ is built as a unit of its own, with the user's C++ compiler: its sources, the glue of the native groups its own
+          files declare, the project's flags and then its own; the library is named from the repository name
+          (the repository name only: `yaml.dll`; two packages with the same one are an error), built in `build/native/<name>/`, put beside the program, built again only when a source,
+          a header, a flag or the compiler changed, and a C++ error is reported as `in <address> <version>, native part`
+        * The editor check (`-ide`) knows packages: the files of a package count as library files (their warnings are left out of what
+          the editor shows, their errors are not), `ide.json` lists the packages of the build (`address`, `version`, `folder`, `linked`)
+          and every file entry says which package it is from (`package`, null for the project's own); `diagnostics.json` is unchanged
+        * `-watch` rebuilds when a file of a LINKED package (a working copy) changes and when `packages.lock` or `packages.local` change,
+          not for a cached package. It no longer watches the project's `build` folder, which every build rewrites (it used to rebuild
+          for ever), and it starts its builds on Windows when the compiler's folder has a space in its name
     # Standard library
+        * std.net.api: ONE RATE LIMIT FOR MANY SERVERS on any platform. Two small contracts - `rate_cas_backend` (change a value
+          atomically: SQL, DynamoDB, etcd, memcached, Redis WATCH, HTTP If-Match ...) and `rate_counter_backend` (add to a number
+          atomically: INCRBY, `ADD`, SQL upsert ...) - and a generic store on each: `cas_rate_store` (the exact limit, every rule) and
+          `counter_rate_store` (sliding windows). A backend is three or four functions; `rate_backend_kit.check_cas(...)` /
+          `check_counters(...)` say in words what a backend gets wrong (atomicity under threads included). `limits.use_cas(...)`,
+          `use_counters(...)`, `use_redis("redis://...")`, `use_redis_counters(...)`; the algorithm is given the backend's clock.
+          `memory_backend` is the reference, `redis_backend` a real one.
+        * std.net.redis: a Redis client (RESP2): `redis_client.open("redis://[user:password@]host[:port][/db]")` (`rediss://` for TLS),
+          `command(...)`, pipelined `exchange(...)`, `fetch` / `store` / `delete` / `time_ms`. Checked against a fake server and the
+          protocol's own examples, not yet against a real Redis.
+        * std.net.api: every store of the rate limit can be FILLED for tests (`rate_fillable`; `limits.fill("bucket", who, used)`): a
+          caller is put at any count in one step, to see that nobody gets over the limit.
+        * std.net.api: `@rate_limit(limit, per_ms, bucket, config)` on the routes of a `@server`: a long window (fixed and
+          anchored, or `sliding()`) and a burst window (sliding-window counter; 40% a minute without saying for a window of
+          two minutes or more), both asked in one atomic step and a refusal by either counts nowhere. A lambda sets the
+          rest: burst, key by header or function, costs, limit per plan, exemptions, `also` a second limit, shadow / off,
+          exposing `RateLimit-*` headers, fail open. 429 with `Retry-After` and a body that says which window refused and
+          nothing of the limit. Counts in memory (per process, bounded), in a SQLite file (shared by the processes or one each)
+          or in a Keystone connection; `served.rate_limits()` also has `trust_proxy` (the `X-Forwarded-For` header is read
+          only from proxies named) and `on_event`. Where `@rate_limit` may stand is checked while the program is compiled.
+          Modelled on Rolling Record's limiter; doc/RATE_LIMIT.md.
+        * std.data: `xml_document.parse(text)` / `load(file)` read XML into a tree of `xml_element`s: attributes,
+          text, CDATA, entities and character references, the declaration, children / `child` / `children_named`
+          / `find("a/b")` / `find_all`, `parent`, `to_string()` / `to_xml(indent)` to write it again. Errors
+          say the line and column. There are no entity definitions, so the "billion laughs" and external entity
+          attacks have nothing to work with; nesting is limited to 1000 levels; 37 MB a second.
+        * std.data: `csv_reader` keeps the text and the places in locals while it scans a row (6% faster).
+        * std.time: `rate_limiter.try_acquire()` is 3 times faster (114 ns, nearly all of it the clock): it counts
+          with plain numbers for windows and gaps below 46 days and keeps the exact way with durations for longer ones.
+        * std.util: `uuid.random()` takes its bits from the operating system (std.crypto#secure_random), so the
+          ids cannot be guessed; `uuid.random(generator)` stays reproducible and is not secure.
+        * std.data: `env_file` reads `.env` files: `KEY=value`, `export`, comments, quotes (double with escapes,
+          single and backtick as written), values over several lines, `$NAME` / `${NAME}` / `${NAME:-default}`
+          from earlier entries and the environment, a line number in every parse error; `apply()` puts the
+          entries into the environment without replacing what is set, `to_string()` / `save()` write it back.
         * std.net: `http_server.processes` serves one port from several processes (0: one per processor),
           `workers` is then per process; `@server(processes: 4, threads: 1)` (std.net.api).
         * std.net: http_server could stop answering for good under load.
@@ -444,7 +515,7 @@ not know the language: what can be done now, or what behaves differently.
           value of the wrong kind is a `json_exception` with its line and column.
         * `std.json`: JSON for a class. `@json` in front of a class gives it `to_json()` and
           `from_json(text)` (and `write_json(out)` / `read_json(from)` for text that is being
-          written or read, `to_json_value()` / `from_json_value(value)`), written while the program
+          written or read, `to_json_value()` / `from_json(value)`), written while the program
           is compiled - no reflection, nothing done when the program starts, and the same names in
           an obfuscated build. The text is written and read in one pass with no values in between;
           `benchmark/json` measures it against JavaScript. `@key("user_id")` in front of a field is its name in the text. A
@@ -559,112 +630,191 @@ not know the language: what can be done now, or what behaves differently.
           the call: `integer_at(n)`, `decimal_at(n)`, `text_at(n)`, `bool_at(n)`, `object_at(n)` read
           its arguments. A place the call does not have, or an argument read as what it is not,
           fails the test and says what the call was.
-    # Virtual machine
-        * A program built with `-profile` (or `-profile all`, `-profile locks`) watches its `lock(x) { }`
-          blocks and writes, when it ends or is asked to stop (Ctrl+C), for every place that has a lock: how
-          often the block was entered, how often it had to wait, how long it waited and how long it held
-          the lock; and the threads still waiting, with who holds what they wait for. Two threads that wait
-          for each other are reported the moment the second one starts to wait, with the place each waits
-          at. A program built without it pays nothing.
-        * A decimal is turned into text without making strings on the way and, for the ordinary ones (up to 6
-          places: prices, coordinates), without trying digit counts: 60 ns to 8 for one decimal, in printing,
-          `to_string()`, text + number and JSON alike. The text is the same as before (67 million values
-          compared). JSON writing looks at the characters of a text 8 at a time, asks memory for the objects
-          it will write ahead of time (a page of 20 users that were not just used: 53 Âµs to 47 Âµs), and writes
-          a whole list of objects in one call. Together a JSON-heavy answer is about twice as fast.
-        * Windows: the VM asks for a 1 ms timer for its process, and `thread.sleep` uses `Sleep` - a sleep of
-          1 ms took 15.6 ms before (a wait with a timeout in the system's `poll` too).
-        * Two instructions for the text of a string, compiled into machine code instead of an interrupt (about 25 ns
-          each): `strhash` (the hash `string.hash_code()` gives, one read of the string's header once it is
-          worked out) and `streq` (do two strings hold the same characters: the same object, a different length,
-          up to eight characters in one read, or two known hashes that differ end it without a call; longer texts
-          are compared by the runtime). Written in an `asm` block as `strhash ebx, [text]` and
-          `streq ecx, [left], [right]`; the x64 JIT inlines them, the ARM JIT calls the runtime, the interpreter
-          does the same. `string.hash_code()` and `string == string` use them: a hash is read from the header (21 ns -> 2 ns) and equal texts compare in 7 ns (23), so a lookup in a map of texts is about three times faster.
-        * Every object has `identity_hash()`: where it is in memory, the number that is its alone
-          while it lives (objects never move) - Java's identityHashCode.
-          A call of it is no call: the compiler writes the VM's instruction in its place (with and
-          without -O, in the interpreter and in machine code).
-        * `to_json()` of a class with `@json` is written by the VM itself, in one call: it walks
-          the object and writes the text. An order with five lines is written about three times
-          as fast. Text, bools, numbers, enums, other such classes and lists of those are done
-          this way; a class with a date or a time, a map, type parameters or a class above it
-          is written by the code in Sharp, as before, and gives the same text.
-        * `from_json(text)` of a class with `@json` is read by the VM too: it goes through the text and puts
-          every value straight into its field, asking the program only to make objects and lists (so their
-          constructors run) and to check the class's rules. About 2.5x as fast. Read in Sharp as before: date
-          and time, map, `@format`, type parameters, a base class, and any text that is refused - so errors say
-          what they said. Needs the VM and the library of the same state (VM 4.0.38).
-        * A program built with `-profile` also writes its table to a file when the environment
-          variable `SHARP_PROFILE_FILE` names one: a line a function, with its times, its calls
-          and the file and line it is written at (for tools; the table on the console is as ever).
-        * JSON is read by yyjson, built into the VM (runtime/interrupts/native/yyjson, version
-          0.13.0), and the document's values are made by the VM itself, straight from what it
-          read - no code of the library runs for a value. 200,000 small documents read and
-          written: 191 ms -> 99 ms (Node: 106); a megabyte: 14.5 -> 9.3 ms. A text that is not
-          JSON, one nested too deep, and an object that names a member twice are read by the
-          parser in Sharp, as before.
-        * The VM's own JSON scanner and its own loop for regular expressions are gone: yyjson and
-          PCRE2 do that work now.
-        * The native library writes JSON as well as reading it: `json_writer` (and so
-          `to_string()` of a document) hands the whole document to the VM, which walks it and
-          writes the text - on one line or indented, with or without characters outside ASCII. A
-          megabyte of JSON is written in 1.7 ms instead of 3.9. Sorted names are still written
-          in Sharp.
-        * Regular expressions are searched by PCRE2, the Perl-compatible library, built into the
-          VM (runtime/interrupts/native/pcre2, version 10.49) - in machine code made for the
-          pattern on x86-64 and ARM. `count`, `find_all`, `replace_all` and `replace_first` are
-          one call into it for all matches. A megabyte of log searched three ways: 17.7 ms ->
-          6.6 ms, level with Node.
-        * A thread coming back from a C function no longer takes a lock that the whole program
-          shares (it does so only while a collection is running). Threads that each talk to their
-          own socket or file no longer wait for each other: the http server at 64 connections
-          went from 52,000 to 102,000 requests a second by this alone.
-        * Three interrupts for the timing of functions (0x7b - 0x7d), asleep unless the program
-          was built with `-profile`.
-        * A native library inside the VM (`runtime/native_library`): SHA-256, SHA-1 and MD5,
-          CRC-32, DEFLATE both ways, the search of a regular expression, and the reading of JSON, done by the processor directly - SHA-256 with the
-          processor's own instructions for it where it has them. The folder stands on its own
-          (bytes and lengths in, bytes and numbers out; nothing of the VM), reached through one
-          file, so that it can be built as a shared library of its own later.
-        * `x is shape` and a cast (`x as shape`) are answered from one bit. Whether an object of
-          one class is another is worked out for every pair of classes when the program is loaded
-          (a table of bits: 280 KB for 1,500 classes); before, each test walked the class's bases
-          and interfaces, and machine code left for C++ to ask. In machine code on x64 the bit is
-          read in place: one `is` 66 -> 1.2 ns, one cast 11 -> 1.4 ns. A cast that is wrong still
-          raises its exception, with the same message.
-        * Three instructions, written by the compiler for choices that are looked up: `jtab_s`
-          (the number in a slot picks one of the jumps that follow it), `classof_s` (the number of
-          an object's class) and `vtab_s` (the number in a slot picks one of the numbers that
-          follow it). The interpreter and the machine-code compilers for x64 and ARM have them; in
-          machine code `jtab_s` is one indexed jump. A program built by this compiler needs this VM.
-        * The time never goes backward. `nano_time()`, the system clock and everything that reads
-          them still get the nanoseconds since 1970, but when the machine's date is corrected
-          backward while a program runs, the program's time goes on counting from where it was
-          instead of stepping back (a measured amount could be negative before). A correction
-          forward, and the time a machine slept, are followed. What the VM itself waits for (a
-          thread that is asked to stop inside C++, a sleeping thread) is measured on a clock
-          that does not jump at all.
-        * Holds the annotations of every class, field and function, for `std.reflect`.
-        * Calls between compiled functions are cheaper on x86-64 (4.0.24): a call no longer writes
-          the fiber's record of what runs (function, frame, call depth) on the way in and on the
-          way back - compiled code keeps it in registers and writes it only when the runtime is
-          about to look. A function that calls itself, or one compiled earlier, is called at its
-          address without asking whether it is compiled. Recursive fib(42): 2.71 s -> 1.59 s with
-          -O, 90 -> 61 machine instructions a call. (ARM is as before.)
-        * Windows: a program no longer uses a whole processor core while it does nothing. The
-          collector's helper thread sleeps half a millisecond between two looks, and on Windows
-          that sleep returned at once, so the thread ran without pause for as long as the program
-          lived - an idle server used 3 s of processor time in 3 s. A program that had to share
-          one core with it (a small cloud machine, a container) ran at half speed.
-        * Two instructions for a division by a number written in the program, `idiv_s` and
-          `imod_s` (the number is in the instruction): what the compiler writes for `x / 10`
-          and `x % 10` with `-O`.
-        * x86-64: a function whose loops keep more than four whole numbers going has six of them
-          in processor registers, where every function had four. Such a function keeps two of
-          the VM's own registers in memory, which code built with `-O` hardly uses in a loop.
-          A hand-written SHA-256 1.16 times as fast, scanning numbers out of text 1.5 times.
-          (`SHARP_X64_SIX_HOMES=0` in the environment: four, to compare.)
+        * std.crypto grows what Go's crypto packages give a server (manual: doc/CRYPTO.md). More hashes in the style of `sha256`: `sha224 sha384
+          sha512 sha512_224 sha512_256 sha3_224 sha3_256 sha3_384 sha3_512 shake128 shake256 blake2b blake2s`. `mac` (HMAC with any SHA-2), `hkdf`
+          (RFC 5869) and `pbkdf2_hmac` (any SHA, in the VM). AUTHENTICATED ENCRYPTION: `aead.xchacha20_poly1305(key)` (the default),
+          `aead.chacha20_poly1305(key)` and `aead.aes_gcm(key)`; `seal` / `open` choose and carry a random nonce, bind associated data, and give
+          the plaintext only when the tag is right (`authentication_exception`; `try_open`, `is_authentic`); `seal_with` / `open_with` take a
+          nonce you manage, with its size checked. `aes_ctr` and `aes_cbc` (PKCS#7) for formats that need them, documented as legacy.
+          KEYS: `x25519_private_key`, `ed25519_private_key`, `ec_private_key` (P-256, P-384, P-521: ECDSA with RFC 6979 deterministic nonces, raw
+          or DER signatures, ECDH), `rsa_private_key` (PKCS#1 v1.5, PSS, OAEP, key generation of 1024 to 8192 bits) and their public classes;
+          the interfaces `public_key`, `private_key`, `signer`, `verifier`; PEM and DER of PKCS#8, SPKI, PKCS#1 and SEC1 (read strictly,
+          written as OpenSSL writes them); `keys.public_key_from_pem / private_key_from_pem` read any kind; `der`, `der_reader` and `pem` are
+          public for certificate code. PASSWORDS: `password.hash` (argon2id, 64 MiB, 3 passes) / `verify` / `needs_rehash` / `derive`, reading
+          argon2, bcrypt and scrypt texts made elsewhere; `argon2`, `bcrypt` and `scrypt` themselves. A wrong signature is `false`, never an
+          exception. The new parts need the VM's crypto area and throw a `crypto_exception` without it.
+        * `std.net` TLS for SERVERS: `tls_context` (certificates and keys from PEM files or texts, RSA and ECDSA, several certificates chosen by host name / SNI with `*.domain`, `protocols()` for ALPN, `handshake_wait`), `tls_server` (listen and `accept()` encrypted `tls_socket`s), and the server end of `tls_socket` (`tls_socket.accept(socket, context)`, `handshake()`, `requested_host()`, `protocol()`, `version()`). TLS 1.2 with ECDHE and AES-GCM / ChaCha20-Poly1305 only. The cryptography is BearSSL (MIT) in the VM; everything else is Sharp. See doc/HTTPS.md.
+        * `http_server`: `tls(context)`, `serve_tls(port, context)`, `start_tls(port, context)`, `is_secure()` - the server is https; `shutdown(wait)` - a graceful stop (no new connections, idle ones closed, requests in progress finish with `Connection: close`, a deadline); `limits` (`http_limits`: `header_wait` - the slowloris defence, `most_header`, `most_headers`, `body_wait` + `slowest_body`, `write_wait`), answers 408 for a head or body that takes too long and 431 for a head that is too large; `http_exchange.query_string()`.
+        * `https.redirect_server(port)` (plain http that answers 308 to https) and `https.hsts(server, seconds)`.
+        * `http_line.set_deadline()` / `set_longest_line()`: a deadline for everything read, and the longest line, for the HTTP server's limits.
+        * Fixed: `tls_socket` on Windows (SChannel) returned the server's close_notify record as 31 bytes of data at the end of a stream read to its end.
+        * NEW PACKAGE std.pki (manual: doc/PKI.md): certificates, chains and tokens, all in Sharp on std.crypto. PEM files (`pem_codec`: strict and lenient reading,
+          bundles, encrypted PEM refused with a message) and ASN.1 values (`asn1`: booleans, signed integers, bit strings with unused bits, every character string
+          type, UTCTime and GeneralizedTime; `asn1_tree`: a strict DER tree with a depth limit).
+        * std.pki X.509: `x509_certificate` reads certificates strictly (names with RFC 4514 text and RFC 5280 comparison in `x509_name`, validity, RSA / EC / Ed25519
+          keys, basicConstraints, keyUsage, extKeyUsage, subjectAltName, key identifiers, authorityInfoAccess, crlDistributionPoints, nameConstraints, signatures with
+          RSA PKCS#1 v1.5, RSASSA-PSS, ECDSA and Ed25519; SHA-1 refused unless allowed, MD5 never). `trust_store` loads roots from PEM bundles or files;
+          `x509_verifier` builds chains by search (any order, extra and cross-signed certificates) and checks signatures, times, critical extensions, CA flags, key usage,
+          path length, extended key usage, name constraints and host names (`x509_hostname`: RFC 6125, subject alternative names only, wildcard rules) and fails with
+          a `certificate_exception` whose `reason` is a stable word. `x509_builder` makes self-signed and CA-signed certificates and `x509_request` reads and makes
+          PKCS#10 requests (OpenSSL accepts what they make).
+        * std.pki tokens: `jwk` / `jwk_set` (JSON Web Keys of RSA, EC P-256/384/521, Ed25519, X25519 and oct; RFC 7638 thumbprints; strict reading), `jws`
+          (HS256/384/512, RS256/384/512, PS256/384/512, ES256/384/512, EdDSA), `jwt_verifier` (the verifier is told the algorithms and keys; `none` refused; a public key is never an
+          HMAC secret; `jku` / `jwk` / `x5u` ignored; `crit` refused; duplicate members refused; size, depth and key size limits; exp / nbf / iat with leeway, iss, aud,
+          sub, typ, required claims, max age), `jwt.sign` / `jwt.claims`, `jwks_client` (fetch, cache, `Cache-Control`, rate limited refresh on an unknown key id, stale use during an outage).
+          JWE is not done.
+        * `std.sql`: databases through one interface (like Go's database/sql and JDBC), all of it Sharp code: `databases.open("postgres://user:pw@host/db?sslmode=require")` (also `mysql://`, `sqlite:///file.db`, `sqlite::memory:`) gives a `db_pool`; `pool.sql("... ?").with(v).run() / list() / rows() / all<t>() / first<t>() / whole() / text() / exists()`, `pool.transaction { tx -> }` (isolation levels, read only, `tx.savepoint { }`, `transaction_retrying`), `pool.with_connection { c -> }`; `?` is the placeholder for every database
+          * `db_pool`: max open / idle, idle timeout, max lifetime, health check (ping before hand-out), waiting in order of arrival with a timeout, `on_connect`, `stats()`, `prune()`; a connection that broke, was left in a transaction or half-read is thrown away
+          * results stream: `db_rows` reads the rows off the connection as `next()` asks; `db_row` reads by name or position, typed (`whole` is exact to the last digit, `text`, `number`, `flag`, `bytes`, `date_value`, ...) and refuses NULL unless asked (`maybe_text`, `text_or`); `all<t>()` maps rows to objects of a class
+          * `db_error` carries the SQLSTATE, the vendor code, the server's message, detail and hint, and the statement; `is_unique_violation()`, `is_deadlock()`, `is_retryable()` and others; `db_connection_lost`, `db_timeout`, `db_protocol_error`, `db_pool_error`
+          * a driver interface (`db_driver`, `db_connection`, `db_prepared`, `db_cursor`) and `databases.register(driver)`
+        * `std.sql` PostgreSQL driver (`pg_connection`): wire protocol 3 over tcp / tls: SSL request, logins cleartext, md5 and SCRAM-SHA-256, simple and extended protocol with a prepared statement cache, results in the text and the binary format (bool, ints, floats, numeric as exact text, text, bytea, dates, times, timestamps, uuid, json, jsonb, arrays), notices, `LISTEN` / `NOTIFY`, `COPY` in and out, cancel requests, timeouts
+        * `std.sql` MySQL / MariaDB driver (`mysql_connection`): client protocol over tcp / tls: handshake v10, `mysql_native_password`, `caching_sha2_password` (fast path; full path over TLS), authentication switch, text protocol and prepared statements (binary protocol) with a cache, common types, several results, `KILL QUERY` cancel, timeouts; LOCAL INFILE is never answered
+        * `std.sql` SQLite driver (`sqlite_driver`) over the `sqlite` class: streaming rows, exact types, SQLSTATEs worked out from SQLite's result codes
+        * Not in the drivers: the RSA key exchange of MySQL's `caching_sha2_password` without TLS, SASLprep, SCRAM channel binding, GSS / Kerberos; the network drivers were checked against the documented messages and fake servers, not a real PostgreSQL or MySQL (doc/SQL.md lists the smoke test)
+        * std.log: STRUCTURED LOGGING in the manner of Go's log/slog. A record is a time, a level, a message and typed
+          attributes (`attr.text / integer / number / flag / elapsed / nanos / millis / moment / problem / group / lazy`);
+          `slog` is the logger (`debug info warn error trace`, `log(level, ...)`, `with(attrs)`, `group(name)`, `enabled(level)`,
+          `with_source(true)` for the file and line of the call); a lazy attribute is worked out only for a line that is written,
+          and a disabled line allocates nothing. Levels are plain numbers (trace -8, debug -4, info 0, warn 4, error 8, and any
+          number between: `log_level.info + 2` is "INFO+2"). Handlers: `text_handler` (logfmt, `key=value`, quoted and escaped
+          so that a record is always one line), `json_handler` (one object per line, keys in a stable order, correct escaping,
+          bytes that are not UTF-8 written as �), `console_handler` (colours with `ansi`), `multi_handler`, `level_filter`,
+          `redacting_handler` (values of keys like password / token / authorization are replaced by [REDACTED]),
+          `sampling_handler` (the first N of a repeated message per window, then `suppressed=N`), `async_handler` (a queue and a
+          worker thread: with `drop_newest`, `drop_oldest` or `block` when it is full, a "log records dropped" note for a hole,
+          `flush()` and `close()` write what is queued), and `rotating_writer` (a text_writer that appends to a file and rotates it
+          by size, by day, or both, keeping the newest N). `log_context` keeps a request id and attributes per thread (`localized`)
+          that every record carries. `access_log.install(server, logger)` adds one access line per request to an `http_server`
+          through its before/after hooks (method, path, status, duration, bytes, remote) and a request id (the `X-Request-Id`
+          header of the request when it is safe, else a new one; set on the answer too). `system_logger_bridge.attach(old, new)`
+          sends a std.system `logger` into a `slog`. `log.info(...)` and the other helpers write to a default logger
+          (`log.set_default`, `log.flush_on_exit()`). Manual: doc/LOGGING.md. std.system's `logger` is unchanged.
+        * `std.sync` (new module, manual `doc/SYNC.md`): concurrency primitives and `context`, for threads and coroutines alike, built on
+          the runtime's wait queues (no busy waiting, every wait has a `_for(ms)` form)
+          * `rw_lock`: read-write lock, writer-preferring, `try_acquire_*`, `acquire_*_for(ms)`, `downgrade`, `with_read` / `with_write`
+          * `once`, `once_value<t>`: run / compute once; `once.retrying()`, `once_value<t>.retrying(...)`, `run_for`, `value_for`
+          * `wait_group` (`add`, `done`, `go`, `wait`, `wait_for`), `count_down_latch`, `cyclic_barrier` (with action, `barrier_broken_exception`, `reset`)
+          * `event` (one-shot broadcast signal), `select_channel<t>` and `selector`: `new selector().receive(c, {...}).send(c, v, {...}).on_event(e, {...}).on_done(ctx, {...}).after(ms, {...}).otherwise({...}).run()`; random choice among ready cases
+          * `context`: `background`, `with_cancel`, `with_timeout`, `with_deadline`, `with_value`, `cancel`, `check`, `err`, `done()`, `on_cancel`, `attach(job)`, `run(block)`; `context_cancelled_exception`, `deadline_exceeded_exception`
+          * `error_group` (`with_context`, `set_limit`, `go`, `go_with`, `try_go`, `wait`, `wait_result`): the first error cancels the rest
+          * `single_flight<t>`, `keyed_mutex` (`with_keys` locks in sorted order), `object_pool<t>` (plain and `bounded`), `sharded_map<k, v>` (`compute`, `get_or_create`)
+        * std.time: TIME ZONES. `zone_id` (`zone_id.of("Europe/Paris")`, `of_offset`, `utc()`, `system_default()`, `available_ids()`,
+          `of_windows_name("W. Europe Standard Time")`; also the ids "+02:00" and "UTC+2"), `zone_rules` (`offset_at`,
+          `valid_offsets` of a local time, `next_transition` / `previous_transition` / `transitions_between`, `is_daylight_saving`,
+          `standard_offset`, `daylight_saving`, `abbreviation_at` - CET, CEST, EST, PST), `zone_offset_transition` (a gap or an
+          overlap) and `zoned_date_time` with the rules of java.time: a time in a gap moves forward, a time in an overlap takes the earlier
+          offset (`with_earlier_offset_at_overlap` / `with_later_offset_at_overlap`), `plus_days` keeps the local time while `plus_hours`
+          keeps the moment, `with_zone_same_instant` / `with_zone_same_local`, ISO text with the zone in brackets
+          (`2024-03-10T03:30:00-04:00[America/New_York]`) and `parse`. Patterns get `VV` (the zone id), `z` (the short name) and `O`
+          (`GMT+2`): `zoned_date_time.format(pattern)` / `parse(text, pattern)`. `instant.at_zone`, `date_time.at_zone` and
+          `offset_date_time.at_zone_same_instant` make one from the older classes. The database is the IANA tz database 2026f, bundled
+          as Sharp source (`zone_database_data.sharp`, 143 KB, generated by `tools/tzdata/generate_zone_data.py` from the pinned release),
+          so Windows and Linux agree and nothing is read from the system; the far future follows the POSIX rule of each zone. The system
+          zone is found from `TZ`, `/etc/timezone`, `/etc/localtime` or `tzutil /g`. Manual: doc/TIME_ZONES.md. Tested against 3,900
+          moments, 2,800 transitions and 900 local times computed by Python's zoneinfo.
+        * YAML is a package, not part of the standard library: `github.com/androdevcd/yaml` (`hone install github.com/androdevcd/yaml`, then `import ( yaml )`; YAML 1.2 read into and written from the `json_value` tree like the other data formats, with its own tests; manual: its README)
+        * Data formats, all in Sharp, all on the `json_value` tree (so a class with `@json` goes through any of them with `to_json_value()` / `from_json()`); manual: doc/FORMATS.md
+          * `std.data` TOML 1.0 (`toml`, `toml_reader`, `toml_writer`, `toml_document`): the whole grammar, all string kinds, integers in every base with 64 bit range checks, floats with inf / nan, offset / local date-times, dates and times (checked), inline tables, arrays of tables, the redefinition rules of the specification, line/column errors; dates and whole floats keep their type through `toml_document`; a writer
+          * `std.data` MessagePack (`msgpack`, `msgpack_writer`, `msgpack_reader`, `msgpack_ext`, `msgpack_timestamp`): every type and width in the smallest form, the timestamp extension (4, 8, 12 bytes), float32, typed streaming reads (`has_value()` / `value_length()` cut a stream of pieces into values), strict bounds checks on every length, depth limit, UTF-8 validation
+          * `std.data` CBOR (`cbor`, `cbor_writer`, `cbor_reader`): RFC 8949 with the preferred serialization (shortest heads, shortest exact float16 / 32 / 64), indefinite lengths, tags, simple values, big numbers; every example of Appendix A is a test
+          * `std.proto` Protocol Buffers: `proto_writer` / `proto_reader` (the wire format: varints, zigzag, fixed, packed, groups, unknown fields, strict bounds, depth limit 100); `@proto_message` / `@proto_field(number, kind)` write `to_proto()`, `from_proto(bytes)`, `write_proto`, `read_proto`, `proto_unknown()` for a class (every scalar type, enums, messages, repeated with packing, maps, proto3 presence, unknown-field preservation); `proto_schema` reads a `.proto` file (proto2 / proto3) and encodes / decodes messages as `json_value`s without classes, `to_sharp(module)` writes the Sharp classes for it
+          * `format_text` (`std.data`): the few helpers the formats share (UTF-8 append and validation, hex digits, the line and column of a byte)
+          * `msgpack_floats`: float16 / float32 bits and numbers, used by CBOR, MessagePack and Protocol Buffers
+        * std.net: INTERNET ADDRESSES. `ip_address` parses and writes IPv4 and IPv6 (every RFC 4291 form, written the RFC 5952 way, an address inside
+          another `::ffff:a.b.c.d` with `unmap()`, zones with `parse_scoped`), says what an address is (`is_private`, `is_loopback`, `is_link_local`,
+          `is_multicast`, `is_shared`, `is_global`), converts to numbers and bytes and gives the reverse-DNS name; `ip_network` is a CIDR range
+          (`contains`, `overlaps`, `first`, `last`, `netmask`, `address_count`, strict or lenient parsing). Text that is ambiguous ("127.1", "010.0.0.1") is refused.
+        * std.net: DNS. `dns_resolver` is a real DNS client (RFC 1035): A, AAAA, MX, TXT, CNAME, SRV, NS and PTR lookups over UDP with a random id,
+          answers checked against the question and the server, retries across servers, TCP when an answer is truncated, CNAME chains, a TTL cache (and
+          negative caching), and the system's own name servers (`/etc/resolv.conf`, or `ipconfig` on Windows). `dns_message` reads and writes the wire format
+          and refuses hostile packets (looping or forward compression pointers, overlong names, lying lengths) with `dns_format_exception`.
+        * std.net: MAIL. `mail_message` builds e-mail (text and html alternatives, inline images, attachments, encoded-word headers, quoted-printable and
+          base64, correct folding, Message-ID and Date) and refuses header injection; `smtp_client` sends it (EHLO, STARTTLS required by default, implicit TLS,
+          AUTH PLAIN / LOGIN / CRAM-MD5 / XOAUTH2, pipelining, SIZE, dot-stuffing with line ends made CRLF against SMTP smuggling); `mail_mime` and `net_dates`
+          hold the encodings and the RFC 5322 / HTTP dates.
+        * std.net: HTTP MIDDLEWARE for `http_server`, each installed with `install(server)` on the server's before / after hooks: `static_files` (ETag, 304, one
+          range per request, directory index, path-traversal and Windows-name protection, symlink policy), `response_compression` (gzip / deflate by Accept-Encoding with
+          q-values, size and type rules, Vary), `sessions` with `csrf_protection` (signed id cookie, store interface and an in-memory store, regeneration, timeouts, secret
+          rotation), `cors` (origins and subdomain patterns, preflights, credentials rules), `security_headers` (nosniff, frame options, referrer policy, CSP, HSTS only over https),
+          `request_limits` (path, headers, body by path, methods) and `http_cookie`.
+        * std.net: HTTP CLIENT. `http_client.proxy` / `use_proxy_from_environment()` send requests through an HTTP proxy (CONNECT tunnel for https, HTTP_PROXY / HTTPS_PROXY /
+          NO_PROXY); `jar_http` with `cookie_jar` keeps cookies between requests and across redirects; `retrying_http` repeats safe requests with backoff and `Retry-After`;
+          `redirect_policy` limits redirects. The client now refuses a redirect from https to http (`refuse_downgrade`) and drops Authorization, Proxy-Authorization and Cookie
+          when a redirect leaves the origin. `url.resolve` now removes "." and ".." segments from a relative redirect.
+        * `std.compress`: streaming compression and decompression for every format, one interface (`stream_compressor` / `stream_decompressor`: write / flush / finish, feed / finish / is_done / unused)
+          * `deflate_compressor` / `deflate_decompressor` (raw, zlib, gzip: `deflate_format.RAW / ZLIB / GZIP`): flush modes, preset dictionaries (zlib), multi-member gzip, `gzip_header` (name, comment, time, system, extra field), checksums kept as the data passes, data cut anywhere
+          * `zstd` (+ `zstd_compressor`, `zstd_decompressor`): Zstandard 1.5.7, levels -7 to 22, dictionaries, checksums, concatenated and skippable frames, streams
+          * `bzip2` (+ streams): libbzip2 1.0.8, block sizes 1 - 9, several streams in one file, small-memory decoding
+          * `lz4` (+ streams): the LZ4 frame format (written in Sharp over liblz4 1.10.0's blocks), `lz4.compress_block` / `decompress_block`, `xxhash32_running`
+          * `tar_reader` / `tar_writer` / `tar_extractor` and `tar`: ustar, pax and GNU long names, base-256 numbers, streaming events, byte for byte what Python's tarfile writes in ustar; `tar.extract_file` reads `.tar`, `.tar.gz`, `.tar.bz2`, `.tar.zst`, `.tar.lz4` in pieces; `tar.pack`, `tar.pack_gzip`
+          * `crc32_running`, `adler32_running`, `compressing_writer`, `decompressing_reader` (std.io byte streams)
+        * `std.compress`: guards against hostile data. The one-shot `decompress` functions stop at `compress_limits.output` (256 MiB) with `compress_limit_exception` and take a limit of their own (`gzip.decompress(data, limit)`, `deflate.decompress(data, limit)`, `zstd.decompress(data, limit)`, ...); stream objects take `limit(n)` and `ratio(n)`; zstd refuses windows over 64 MiB; tar has `tar_limits` and refuses `..`, absolute paths, drive letters, backslashes, and links / devices on extraction (`tar_unsafe_exception`)
+        * `inflater` (deflate.sharp) has a `limit` (default `compress_limits.output`) and reads the stream through the native `which` 241 when the VM has the compress area
+        * `std.text`: Unicode, native tables (Unicode 18.0.0): `utf8` (validate, code points, scrub, UTF-16 / UTF-32), `unicode` (category, script, numeric value, width, simple case of one code point), `unicode_text` (normalization NFC / NFD / NFKC / NFKD, equivalence, full case mapping with the final sigma, case folding and caseless comparison, grapheme clusters, words and sentences by UAX #29 (rules in `unicode_boundaries`, Sharp), display width, truncate / pad / center / wrap by columns)
+          * verified against the official Unicode 18.0.0 test files (NormalizationTest, GraphemeBreakTest, WordBreakTest, SentenceBreakTest, CaseFolding, SpecialCasing)
+        * `std.text`: `html` (escape for text, attribute, URL, JavaScript and CSS contexts, the HTML Standard's character references incl. all 2125 named ones, `strip_tags` - not a sanitizer), `html_template` (the `template` placeholders with escaping by context, refuses places that cannot be made safe)
+        * `std.text`: `glob` / `glob_pattern` (`*`, `?`, `**`, classes, braces, escapes; linear-time matching), `mime` (about 150 extensions both ways, sniffing of about 40 magic numbers, `detect`), `text_diff` (Myers' lines and words, unified diff, patch apply and reverse), `idna` (Punycode RFC 3492, UTS #46 main steps for host names)
+        * std.io: byte streams in the manner of Go's `io`: `byte_reader` / `byte_writer`, `bytes_reader`, `bytes_sink`, `stream_reader` / `stream_writer`, `limit_reader`
+          (quiet or strict with `limit_exceeded_exception`), `tee_reader`, `multi_reader`, `multi_writer`, `section_reader`, `counting_reader` / `counting_writer`,
+          `streams.copy` / `copy_n` / `read_all(source, most)`; `pipe`, a synchronous in-memory pipe between threads or coroutines with close and error propagation.
+        * std.io: file systems as values (`fs`, `writable_fs`; Go's io/fs): `dir_fs`, `memory_fs`, `fs_zip` (a zip archive), `embedded_fs`, `fs_utils.sub` (a directory as a root),
+          `walk`, `copy_tree`, and `glob` over any of them (`*`, `?`, sets, `{a,b}`, two stars for any depth). Paths are cleaned and cannot leave the root.
+        * std.io: `@embed("file")` and `@embed_dir("folder")` (optionally with a glob) put files into the program while it is compiled, each stored as text, or deflated, or in base 64,
+          whichever is smaller, and unpacked when read; usable wherever an `fs` is accepted.
+        * std.testing: `benchmark` (warm-up, calibrated runs, samples until stable, ns/op, ops/s, bytes per run, comparison of two implementations, JSON / CSV output) and
+          `fuzzer` (mutation and structure-aware input, shrinking, a corpus folder replayed on every run, deterministic by seed) for use inside ordinary `test` blocks.
+        * std.cache (new module): `cache<k, v>` (LRU by count and weight, expiry after write / access, loading with single flight, eviction callbacks, stats), `ring_buffer<t>`,
+          `bloom_filter`, `expiring_set<t>`.
+        * std.schedule (new module): `cron_expression` (5 or 6 fields, names, ranges, steps, `L`, `W`, `#`, shorthands, `next_after`, `previous_before`) and `scheduler` (fixed delay, fixed rate,
+          cron, one-shot; overlap policies, failure isolation, graceful stop; testable with a manual clock).
+        * std.resilience (new module): `retry` (backoff, jitter, limits), `circuit_breaker` (rolling window, half-open probes, events), `bulkhead`, `timeout_guard`, `hedge`.
+        * std.image: PICTURES. `image` is width * height RGBA pixels (8 bits, one `_int8[]`) with `image.load / decode / save /
+          to_png / to_jpeg / to_gif / to_bmp / encode`, `pixel / put / fill / fill_rect / line / rect / circle / fill_circle`,
+          `crop / resize(filter) / scale / fit / rotate_90 / rotate_180 / rotate_270 / flip_horizontal / flip_vertical / transpose /
+          rotate(degrees, expand, background, smooth)`, `gray / brightness / contrast / gamma / invert / threshold / map_colors /
+          blur / flatten / histogram`, and `draw(other, x, y, mode, opacity)` with the Porter-Duff rules (`blend_mode`). Reads PNG
+          (every colour type and bit depth, interlaced), JPEG (baseline and progressive), GIF and BMP, found by their bytes; writes PNG
+          (gray / palette / RGB / RGBA picked from the pixels, filters, compression level), JPEG (quality, 4:4:4 or 4:2:0), GIF
+          (median cut, dither) and BMP. `animated_image` reads and writes GIF animations (delays, loop count). `image_info.of(bytes)`
+          gives format, size, frames and the EXIF orientation WITHOUT decoding; `image.decode_upright` applies the orientation.
+          Resizing has `nearest / bilinear / bicubic / lanczos / box` and filters properly when shrinking (premultiplied alpha).
+          SAFETY: the size is read from the header first and refused above `image_limits.max_pixels` (50 million) with
+          `image_limit_exception` before anything is allocated; GIF frames and animation pixels are limited too; a PNG stream that
+          expands past what its header says is stopped. `encode_options` chains the choices of the encoders. Manual: doc/IMAGES.md.
+        * std.metrics: METRICS for a server, in the Prometheus way. `counter`, `gauge`, `histogram` (the latency buckets, `linear`, `exponential`, or
+          your own), `summary` (quantiles over a sliding window in bounded memory - a merging t-digest) and the labelled forms `counter_vec`,
+          `gauge_vec`, `histogram_vec`, `summary_vec` (`with("GET", "200").increment()`), made through a `registry` (`registry.shared()`, or the `metrics`
+          class, which is the shared one shorter) with metric and label names checked as Prometheus checks them. Counting takes no lock - atomics: two
+          threads that count 100,000 each leave 200,000 (30 ns for a counter, 70 ns for a histogram observation). The number of series of a labelled
+          metric is capped (2000): the ones after it go to one `overflow` series and are counted, or throw. `exposition` writes the Prometheus text
+          format 0.0.4 and OpenMetrics text, with the exact escapes of both. `metrics_http.mount(server)` is `GET /metrics` (OpenMetrics when the request asks for it).
+          `http_metrics` counts requests, requests in flight, duration and the size of answers by method, route PATTERN and status,
+          either by wrapping the routes (`instrument(server)`, exact, also when a handler throws) or through the server's hooks (`attach`).
+          `process_metrics.install(registry)` adds the process (start time, uptime, CPU, resident memory, threads and open files on Linux) and
+          the runtime (memory, limit, pressure, collections young and full, pause times). Manual: doc/OBSERVABILITY.md.
+        * std.health: HEALTH CHECKS. `health.shared().check("database", { -> check_result.of(ping(), "no answer") })` with a timeout (a check that
+          is stuck is "down" at its timeout while the report goes on), `cache_for`, `depends_on` (a check whose dependency is down does not run),
+          `kinds("live" | "ready" | "startup")`, `not_critical`; the checks of a probe run at the same time. `health_http.mount(server)` is
+          `GET /health /live /ready /startup`: 200 for up and degraded, 503 for down, a JSON report (messages only with `verbose`).
+          `set_ready(false)` makes readiness say "draining" for a graceful shutdown.
+        * std.trace: TRACING. W3C Trace Context (`trace_context.parse` of `traceparent` with every invalid form of the specification refused,
+          `trace_state` for `tracestate`), spans (`tracer.shared().in_span("name") { ... }`: attributes, events, links, status, the current span of
+          each fiber, `carry` to hand it to another thread or coroutine), samplers (`always_sampler`, `never_sampler`, `ratio_sampler`,
+          `parent_sampler`), exporters (memory, console, JSON lines to a file, OTLP/HTTP JSON for any OpenTelemetry collector) behind a batch
+          processor with a bounded queue that DROPS spans instead of making the program wait, and `trace_http.instrument(tracer, server)` /
+          `trace_http.send(tracer, request)` to carry a trace from one server to the next. The current span is kept in a `localized` variable.
+        * std.vars: PUBLISHED VARIABLES (Go's expvar). `vars.shared().integer("jobs")`, `.text`, `.decimal_number`, `.counts`, `.function`;
+          `vars_http.mount(server)` is `GET /debug/vars` (all of them as one JSON object with the runtime's memory and collector figures) and
+          `GET /debug/profile` (the table of `-profile`), for requests from this machine only unless you give a rule.
+        * `http_server`: when a handler throws (`http_error(404)`, or any exception answered with 500) the `after` hooks now run
+          for the answer the server makes, so the access log, metrics, CORS, security headers and compression see error answers
+          too. A hook that throws in that case is passed over.
+        * `thread.join()` no longer returns at once for a thread that the machine has not got round to running yet. On a busy
+          computer a thread could still be waiting to start when the old code stopped waiting for it after about 50 ms; `join()`
+          then answered "failed" without waiting, and `start()` answered 255 for a thread that started fine a moment later.
+          Both now wait for the thread. (Found by a rare failure of a test that closes a channel after joining its producers.)
+
     # CLion plugin (0.5.19)
         * Typing the places of an `annotation` declaration - after `on`, and after each `,` - lists
           the ones not written yet (class, field, function, param, test), each with what it means.
@@ -700,6 +850,23 @@ not know the language: what can be done now, or what behaves differently.
         * Completion after a call that ends in a block: `names.filter { it.size() > 1 }.` now lists
           what the call gives, like `names.filter({ ... }).` did. The whole call no longer has to be
           put in parentheses first.
+        * Packages (hone): for a project with a settings.json the plugin reads `packages.lock` and `packages.local` beside it (and again whenever they or
+          settings.json change, also when `hone` changed them from a terminal) and lists the folder of every locked package under External Libraries
+          like the standard library: the folder a link names in packages.local, else `<cache>/<address>/<version>/` (the cache is `HONE_CACHE`, else
+          `%LOCALAPPDATA%\Sharp\packages` or `~/.sharp/packages`). A package's tests and build folders are left out, as the compiler leaves them out;
+          a package that is not in the cache is skipped. Completion, go to declaration, find usages and documentation for the package's names come from the
+          compiler's index as before
+        * A file of a package shows a banner: from the cache, `github.com/x/y 1.2.0 from the packages cache (read-only). To edit a package use: hone link
+          github.com/x/y <folder>`; from a linked folder, `linked working copy of github.com/x/y`
+        * New tool window "Sharp Packages": every package of the lock with its version, its status (installed, MISSING from the cache, linked to
+          <folder>), who needs it (this project, or the packages whose settings.json list it) and the lowest Sharp it says it needs. Buttons: Run hone
+          install (the output goes to the Run window, the panel reads again when it ends), Open in Explorer, Open settings.json
+        * A balloon when a project opens, and when the lock changes, if locked packages are not in the cache: `2 packages are not installed:
+          github.com/x/y 1.2.0, ...` with the action Run hone install (once per change; the same list is not said again; it goes away when everything is there).
+          The `hone` that runs is the one beside the configured Sharp (`bin/hone.cmd`, `bin/hone`), else the first on the PATH; if there is none the
+          plugin says so and how to install Sharp's newest build
+        * settings.json: a weak warning on a line of `packages` that packages.lock does not list (`not locked: run hone install`) or lists at another version
+          (`the lock has 1.2.0: run hone install`)
     # Tools
         * The latest snapshot is in the repository (snapshots/latest/sharp-snapshot.zip, kept
           with git LFS): every snapshot replaces it and is committed with its pin, so any commit
@@ -731,6 +898,24 @@ not know the language: what can be done now, or what behaves differently.
           `test.py only 8 9`, `test.py short`)
         * A Raspberry Pi builds and installs with `python3 build-scripts/install_from_source.py`
         * What a release's zip carries is unchanged: its installers are bash and cmd, and need no Python
+        * hone, the package manager of Sharp, written in Sharp (hone/, its own version number, its own suite: `python test.py hone`):
+          `hone install <package>[@version]`, `hone install` (everything settings.json lists, from the lock), `hone uninstall`, `hone update
+          [package]` (newest version of the same major number), `hone list` (who needs what, and a mark where a newer version exists),
+          `hone link <package> <folder>` / `hone unlink`, `hone check` (is a package ready to publish), `hone login` / `hone logout`
+          (a GitHub token, optional: `login` asks GitHub whether the token is good before it keeps it, and stores nothing when GitHub refuses it or cannot be reached), `hone --version`, `hone help`; `-p <project>` names the project. A package is a GitHub repository
+          (`github.com/<owner>/<repo>`, written in lower case everywhere), a version is a git tag `v1.2.3`; public repositories only, for now
+        * hone changes only the `packages` member of settings.json, as text (every other byte of the file stays: its indentation, arrays, line ends, final newline), and writes `packages.lock` (every package the build uses, also those that
+          came in through others, with the sha256 of its unpacked files); a command that fails changes nothing. Two packages that want
+          different versions of a third: the higher wins; never a newer one unless `hone update` moves it; two different major numbers is an
+          error naming who asked for which. A downloaded tree whose hash differs from the lock is refused ("is not the code this project was
+          locked to"). A package's settings are checked at install: `kind`, `package` (its address), `version` (its tag), `sharp` (not newer
+          than the installed Sharp), modules named after the package, and `required` blocks of `native` (an arm-only package is refused on x86
+          with the reason, and nothing is changed)
+        * hone reads tags from git's own list (`.git/info/refs?service=git-upload-pack`) and downloads the tag's zip: no GitHub REST API for
+          the usual work; the API is the fallback for the tag list only; "the anonymous limit is used up" says to run `hone login`
+        * hone goes through the proxy the environment names (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, the lower case names too) for every request: the tag list, the archive, the REST fallback and the token check. A login in the proxy address is used and never printed; a proxy that cannot be reached or refuses says `hone: could not reach GitHub through the proxy <host:port>`; the GitHub token goes only into the tunnelled request
+        * `python test.py hone [group]` runs hone's suite on Windows and Linux (no WSL needed); no test needs the internet except the group
+          `hone.live`, which skips itself when GitHub cannot be reached
 
 ##### Version 0.6.10 (December 4, 2026)
     # The standard library

@@ -1,0 +1,706 @@
+mod std.proto;
+
+import ( std.io, std.data, std.math )
+
+/**
+ * A schema: the messages and enums of one or more .proto files, resolved. It reads and writes messages WITHOUT a class
+ * for them, as json_value trees, and it writes the Sharp classes for them.
+ *
+ *     schema := proto_schema.parse("syntax = \"proto3\"; message Person { string name = 1; int32 id = 2; repeated string tags = 3; }");
+ *     bytes := schema.encode("Person", json_parser.parse(`{"name":"Ada","id":150,"tags":["a","b"]}`));
+ *     doc := schema.decode("Person", bytes);                     // {"name":"Ada","id":150,"tags":["a","b"]}
+ *     text := schema.to_sharp("shop.proto");                    // Sharp source: the classes with @proto_message
+ *
+ * THE JSON OF A MESSAGE (the mapping follows protobuf's JSON mapping where the tree can):
+ *   - a message is an object whose members are the fields, by their .proto names (the camelCase spelling is accepted
+ *     when encoding); a field that is not in the object (or is null) is not written; decoding gives the fields that were on the
+ *     wire, nothing for the others
+ *   - numbers are numbers; the 64 bit types too (exact up to 2^53; set_int64_as_text(true) reads them as texts, and
+ *     encoding accepts numbers written as texts either way); float and double also accept "NaN", "Infinity", "-Infinity"
+ *   - an enum is its value's name; encoding also takes the number, decoding gives the number for one the enum does not have
+ *   - bytes are standard Base64; a repeated field an array; a map an object (keys are texts)
+ *   - proto3 rules when writing: a singular field with its default value is not written (unless it is `optional` or in a
+ *     oneof); proto2: a field is written when it is in the object. Repeated numbers are written packed in proto3 and when
+ *     `[packed = true]`, one by one otherwise; both forms are read
+ *   - fields of the message that the schema does not know are dropped when decoding; an object member that is
+ *     no field is an error when encoding
+ *
+ * `to_sharp` writes one class per message (nested ones as `outer_inner`) and one enum per enum, with `@proto_message` and
+ * `@proto_field`, to be saved as a .sharp file: it is a function, not a step of the compiler, which makes it
+ * something a build script or a tool calls (`sharpc` runs the generator of the annotations; this one writes the
+ * classes that carry them). What it does with what Sharp cannot say is listed with it.
+ *
+ * Limits: messages nest at most 100 deep when reading and writing; a message name is looked up by its full name
+ * (`shop.Order`) or, when only one has it, by its short name.
+ *
+ * A schema is read only after it is made; it can be used by several threads.
+ */
+class proto_schema {
+    private all_messages : list<proto_message_def> = new list<proto_message_def>();
+    private all_enums : list<proto_enum_def> = new list<proto_enum_def>();
+    private top_messages : list<proto_message_def> = new list<proto_message_def>();
+    private top_enums : list<proto_enum_def> = new list<proto_enum_def>();
+    private message_index : hash_map<string, proto_message_def> = new hash_map<string, proto_message_def>();
+    private enum_index : hash_map<string, proto_enum_def> = new hash_map<string, proto_enum_def>();
+    private proto3_messages : hash_map<string, string> = new hash_map<string, string>();
+    private as_text : bool = false;
+    private max_depth : _int64 = 100;
+
+    /** an empty schema: add .proto texts with add() */
+    proto_schema() {
+    }
+
+    /** the schema of one .proto text. Throws proto_exception. */
+    static def parse(text: string) : proto_schema {
+        result := new proto_schema();
+        result.add(text);
+        result.resolve();
+        return result;
+    }
+
+    /** the schema of several .proto texts that refer to each other */
+    static def parse_all(texts: list<string>) : proto_schema {
+        result := new proto_schema();
+        for(i : _int64 = 0; i < texts.size(); i++) {
+            result.add(texts.at(i));
+        }
+        result.resolve();
+        return result;
+    }
+
+    /** the schema of the .proto file `source` */
+    static def load(source: file) : proto_schema {
+        return parse(source.read_text());
+    }
+
+    /** read one more .proto text into this schema (call resolve() after the last) */
+    def add(text: string) {
+        parsed := new proto_parser().read(text);
+        foreach_message(parsed.messages, parsed.syntax);
+        for(i : _int64 = 0; i < parsed.messages.size(); i++) {
+            top_messages.add(parsed.messages.at(i));
+        }
+        for(i : _int64 = 0; i < parsed.enums.size(); i++) {
+            all_enums.add(parsed.enums.at(i));
+            top_enums.add(parsed.enums.at(i));
+            index_enum(parsed.enums.at(i));
+        }
+    }
+
+    private def foreach_message(messages: list<proto_message_def>, syntax: string) {
+        for(i : _int64 = 0; i < messages.size(); i++) {
+            message := messages.at(i);
+            if(message_index.contains_key(message.full_name)) {
+                throw new proto_exception("protobuf: the message " + message.full_name + " is defined twice");
+            }
+            all_messages.add(message);
+            message_index.put(message.full_name, message);
+            proto3_messages.put(message.full_name, syntax);
+            for(k : _int64 = 0; k < message.enums.size(); k++) {
+                all_enums.add(message.enums.at(k));
+                index_enum(message.enums.at(k));
+            }
+            foreach_message(message.messages, syntax);
+        }
+    }
+
+    private def index_enum(found: proto_enum_def) {
+        if(enum_index.contains_key(found.full_name)) {
+            throw new proto_exception("protobuf: the enum " + found.full_name + " is defined twice");
+        }
+        enum_index.put(found.full_name, found);
+    }
+
+    /** check that every type a field names exists; throws proto_exception for one that does not */
+    def resolve() {
+        for(i : _int64 = 0; i < all_messages.size(); i++) {
+            message := all_messages.at(i);
+            for(k : _int64 = 0; k < message.fields.size(); k++) {
+                field := message.fields.at(k);
+                if(!is_scalar(field.type_name) && resolve_type(field.type_name, message.full_name) == "") {
+                    throw new proto_exception("protobuf: the type " + field.type_name + " of the field " + field.name + " in " + message.name + " is not defined");
+                }
+            }
+        }
+    }
+
+    /**
+     * Sharp source for the schema, in the module `module_name`: a class with @proto_message for every message, an enum for every
+     * enum. Save it as a .sharp file of the program; the compiler writes the to_proto() / from_proto() of the classes.
+     * See proto_code for how each .proto construct is written. Throws proto_exception for what cannot be written.
+     */
+    def to_sharp(module_name: string) : string {
+        return proto_code.write(self, module_name);
+    }
+
+    /** read 64 bit integers as texts (true) or numbers (false, the default) when decoding. Returns this schema. */
+    def set_int64_as_text(enabled: bool) : proto_schema {
+        as_text = enabled;
+        return self;
+    }
+
+    /** the top level messages, in the order of the files */
+    def messages() : list<proto_message_def> {
+        return top_messages;
+    }
+
+    /** the top level enums */
+    def enums() : list<proto_enum_def> {
+        return top_enums;
+    }
+
+    /** every message, nested ones too, outer before inner */
+    def all() : list<proto_message_def> {
+        return all_messages;
+    }
+
+    /** every enum, nested ones too */
+    def all_enum_defs() : list<proto_enum_def> {
+        return all_enums;
+    }
+
+    /** the message with this full name (`shop.Order`, `shop.Order.Line`) or short name (when one message has it); null when there is none */
+    def find_message(name: string) : proto_message_def? {
+        key : string = name;
+        if(key.size() > 0 && key.at(0).value == '.') {
+            key = key.substring(1, key.size());
+        }
+        found := message_index.at(key);
+        if(found != null) {
+            return found;
+        }
+        match : proto_message_def? = null;
+        for(i : _int64 = 0; i < all_messages.size(); i++) {
+            if(all_messages.at(i).name == key) {
+                if(match != null) {
+                    return null;
+                }
+                match = all_messages.at(i);
+            }
+        }
+        return match;
+    }
+
+    /** the enum with this full or short name, or null */
+    def find_enum(name: string) : proto_enum_def? {
+        found := enum_index.at(name);
+        if(found != null) {
+            return found;
+        }
+        match : proto_enum_def? = null;
+        for(i : _int64 = 0; i < all_enums.size(); i++) {
+            if(all_enums.at(i).name == name) {
+                if(match != null) {
+                    return null;
+                }
+                match = all_enums.at(i);
+            }
+        }
+        return match;
+    }
+
+    private def message_named(name: string) : proto_message_def {
+        found := find_message(name);
+        if(found == null) {
+            throw new proto_exception("protobuf: there is no message called " + name);
+        }
+        return found!!;
+    }
+
+    private static def is_scalar(type_name: string) : bool {
+        return type_name == "double" || type_name == "float" || type_name == "int32" || type_name == "int64" || type_name == "uint32"
+            || type_name == "uint64" || type_name == "sint32" || type_name == "sint64" || type_name == "fixed32" || type_name == "fixed64"
+            || type_name == "sfixed32" || type_name == "sfixed64" || type_name == "bool" || type_name == "string" || type_name == "bytes";
+    }
+
+    /**
+     * The full name that a type name written in the message `scope` stands for: tried from the message outwards, as
+     * protoc does (`Line` in `shop.Order` is `shop.Order.Line` or `shop.Line` or `Line`); "" when nothing has the name.
+     */
+    def resolve_type(type_name: string, scope: string) : string {
+        if(type_name.size() > 0 && type_name.at(0).value == '.') {
+            absolute := type_name.substring(1, type_name.size());
+            if(message_index.contains_key(absolute) || enum_index.contains_key(absolute)) {
+                return absolute;
+            }
+            return "";
+        }
+        current : string = scope;
+        while(true) {
+            candidate : string = type_name;
+            if(current != "") {
+                candidate = current + "." + type_name;
+            }
+            if(message_index.contains_key(candidate) || enum_index.contains_key(candidate)) {
+                return candidate;
+            }
+            if(current == "") {
+                return "";
+            }
+            cut : _int64 = io_strings.last_index_of(current, '.');
+            if(cut < 0) {
+                current = "";
+            } else {
+                current = current.substring(0, cut);
+            }
+        }
+        return "";
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* writing a message from a tree                                       */
+    /* ------------------------------------------------------------------ */
+
+    /** the message `message_name` written from the object `value`. Throws proto_exception when the object does not fit. */
+    def encode(message_name: string, value: json_value) : _int8[] {
+        message := message_named(message_name);
+        out := new proto_writer();
+        write_message(message, value, out, 1);
+        return out.to_bytes();
+    }
+
+    private static def camel(name: string) : string {
+        buf := new char_buffer(name.size() + 2);
+        up : bool = false;
+        for(i : _int64 = 0; i < name.size(); i++) {
+            c : _int64 = name.at(i).value;
+            if(c == '_' && i + 1 < name.size()) {
+                up = true;
+            } else if(up && c >= 'a' && c <= 'z') {
+                buf.append_char(c - 32);
+                up = false;
+            } else {
+                buf.append_char(c);
+                up = false;
+            }
+        }
+        return buf.build();
+    }
+
+    /** true when the message was declared in a file with `syntax = "proto3"` */
+    def is_proto3(message: proto_message_def) : bool {
+        found := proto3_messages.at(message.full_name);
+        return found != null && found!! == "proto3";
+    }
+
+    private def write_message(message: proto_message_def, value: json_value, out: proto_writer, level: _int64) {
+        if(level > max_depth) {
+            throw new proto_exception("protobuf: messages are nested deeper than " + io_strings.int_to_string(max_depth) + " levels");
+        }
+        if(!value.is_object()) {
+            throw new proto_exception("protobuf: the message " + message.name + " is written from an object, not " + value.kind_name());
+        }
+        keys := value.keys();
+        for(i : _int64 = 0; i < keys.size(); i++) {
+            known : bool = message.field_by_name(keys.at(i)) != null;
+            if(!known) {
+                for(k : _int64 = 0; k < message.fields.size(); k++) {
+                    if(camel(message.fields.at(k).name) == keys.at(i)) {
+                        known = true;
+                    }
+                }
+            }
+            if(!known) {
+                throw new proto_exception("protobuf: the message " + message.name + " has no field called " + keys.at(i));
+            }
+        }
+        // the fields in the order of their numbers
+        order := new list<proto_field_def>();
+        for(i : _int64 = 0; i < message.fields.size(); i++) {
+            field := message.fields.at(i);
+            at : _int64 = order.size();
+            while(at > 0 && order.at(at - 1).number > field.number) {
+                at--;
+            }
+            order.insert(at, field);
+        }
+        for(i : _int64 = 0; i < order.size(); i++) {
+            field := order.at(i);
+            member := value.find(field.name);
+            if(member == null) {
+                member = value.find(camel(field.name));
+            }
+            if(member == null || member!!.is_null()) {
+                continue;
+            }
+            write_field(message, field, member!!, out, level);
+        }
+    }
+
+    private def write_field(message: proto_message_def, field: proto_field_def, member: json_value, out: proto_writer, level: _int64) {
+        where : string = message.name + "." + field.name;
+        if(field.is_map) {
+            if(!member.is_object()) {
+                throw new proto_exception("protobuf: " + where + " is a map: it is written from an object");
+            }
+            names := member.keys();
+            for(i : _int64 = 0; i < names.size(); i++) {
+                entry := new proto_writer();
+                write_map_key(field.key_type, names.at(i), entry, where);
+                write_value(message, field.type_name, member.member(names.at(i)), 2, entry, level, true, where);
+                out.write_message(field.number, entry);
+            }
+            return;
+        }
+        if(field.label == proto_field_def.repeated) {
+            if(!member.is_array()) {
+                throw new proto_exception("protobuf: " + where + " is repeated: it is written from an array");
+            }
+            if(member.size() == 0) {
+                return;
+            }
+            kind : _int64 = wire_of(field.type_name, message.full_name);
+            packed : bool = kind != 2 && (field.packed == 1 || (field.packed < 0 && is_proto3(message)));
+            if(packed) {
+                run := new proto_writer();
+                for(i : _int64 = 0; i < member.size(); i++) {
+                    write_packed_item(message, field.type_name, member.at(i), run, where);
+                }
+                out.write_message(field.number, run);
+            } else {
+                for(i : _int64 = 0; i < member.size(); i++) {
+                    write_value(message, field.type_name, member.at(i), field.number, out, level, true, where);
+                }
+            }
+            return;
+        }
+        implicit : bool = is_proto3(message) && field.label == proto_field_def.singular && field.oneof_name == "";
+        write_value(message, field.type_name, member, field.number, out, level, !implicit, where);
+    }
+
+    /** 0 varint, 1 fixed64, 2 length-delimited, 5 fixed32: the wire type of a field type */
+    private def wire_of(type_name: string, scope: string) : _int64 {
+        if(type_name == "fixed64" || type_name == "sfixed64" || type_name == "double") { return 1; }
+        if(type_name == "fixed32" || type_name == "sfixed32" || type_name == "float") { return 5; }
+        if(type_name == "string" || type_name == "bytes") { return 2; }
+        if(is_scalar(type_name)) { return 0; }
+        full := resolve_type(type_name, scope);
+        if(enum_index.contains_key(full)) { return 0; }
+        return 2;
+    }
+
+    private def number_value(v: json_value, where: string) : decimal {
+        if(v.is_number()) {
+            return v.as_number();
+        }
+        if(v.is_string()) {
+            text := v.as_string();
+            if(io_strings.is_number(text)) {
+                return io_strings.parse_number(text);
+            }
+        }
+        throw new proto_exception("protobuf: " + where + " needs a number, not " + v.kind_name());
+    }
+
+    private def whole_value(v: json_value, low: decimal, high: decimal, where: string) : _int64 {
+        x := number_value(v, where);
+        if(x != floor(x) || x < low || x > high) {
+            throw new proto_exception("protobuf: " + where + " is " + io_strings.number_to_string(x) + ", which is not a whole number from " + io_strings.number_to_string(low) + " to " + io_strings.number_to_string(high));
+        }
+        whole : _int64 = x;
+        return whole;
+    }
+
+    private def float_value(v: json_value, where: string) : decimal {
+        if(v.is_string()) {
+            text := v.as_string();
+            if(text == "NaN") { return NaN; }
+            if(text == "Infinity") { return POSITIVE_INFINITY; }
+            if(text == "-Infinity") { return NEGATIVE_INFINITY; }
+        }
+        return number_value(v, where);
+    }
+
+    /** a value of the type `type_name` as field `number` (the tag, then the value); `always`: also when it is the default */
+    private def write_value(message: proto_message_def, type_name: string, v: json_value, number: _int64, out: proto_writer, level: _int64, always: bool, where: string) {
+        if(type_name == "string") {
+            if(!v.is_string()) { throw new proto_exception("protobuf: " + where + " needs a string, not " + v.kind_name()); }
+            if(always || v.as_string().size() > 0) { out.write_string(number, v.as_string()); }
+        } else if(type_name == "bytes") {
+            if(!v.is_string()) { throw new proto_exception("protobuf: " + where + " needs bytes as a Base64 string, not " + v.kind_name()); }
+            raw := base64.decode_bytes(v.as_string());
+            if(raw == null) { raw = new _int8[0]; }
+            if(always || sizeof(raw!!) > 0) { out.write_bytes(number, raw!!); }
+        } else if(type_name == "bool") {
+            if(!v.is_bool()) { throw new proto_exception("protobuf: " + where + " needs true or false, not " + v.kind_name()); }
+            if(always || v.as_bool()) { out.write_bool(number, v.as_bool()); }
+        } else if(type_name == "double" || type_name == "float") {
+            x := float_value(v, where);
+            if(always || x != 0) {
+                if(type_name == "double") { out.write_double(number, x); } else { out.write_float(number, x); }
+            }
+        } else if(is_scalar(type_name)) {
+            low : decimal = 0 - 9223372036854775808.0;
+            high : decimal = 9223372036854775807.0;
+            if(type_name == "int32" || type_name == "sint32" || type_name == "sfixed32") { low = 0 - 2147483648; high = 2147483647; }
+            if(type_name == "uint32" || type_name == "fixed32") { low = 0; high = 4294967295; }
+            if(type_name == "uint64" || type_name == "fixed64") { low = 0; high = 18446744073709549568.0; }
+            x := number_value(v, where);
+            if(x != floor(x) || x < low || x > high) {
+                throw new proto_exception("protobuf: " + where + " is " + io_strings.number_to_string(x) + ", which is no whole number in the range of " + type_name);
+            }
+            whole : _int64 = 0;
+            if(x >= 9223372036854775808.0) {
+                whole = x - 18446744073709551616.0;
+            } else {
+                whole = x;
+            }
+            if(always || whole != 0) { write_scalar(type_name, number, whole, out); }
+        } else {
+            full := resolve_type(type_name, message.full_name);
+            enum_def := enum_index.at(full);
+            if(enum_def != null) {
+                n := enum_number(enum_def!!, v, where);
+                if(always || n != 0) { out.write_enum(number, n); }
+            } else {
+                inner := new proto_writer();
+                write_message(message_index.at(full)!!, v, inner, level + 1);
+                out.write_message(number, inner);
+            }
+        }
+    }
+
+    private def write_scalar(type_name: string, number: _int64, v: _int64, out: proto_writer) {
+        if(type_name == "int32") { out.write_int32(number, v); }
+        else if(type_name == "int64") { out.write_int64(number, v); }
+        else if(type_name == "uint32") { out.write_uint32(number, v); }
+        else if(type_name == "uint64") { out.write_uint64(number, v); }
+        else if(type_name == "sint32") { out.write_sint32(number, v); }
+        else if(type_name == "sint64") { out.write_sint64(number, v); }
+        else if(type_name == "fixed32") { out.write_fixed32(number, v); }
+        else if(type_name == "fixed64") { out.write_fixed64(number, v); }
+        else if(type_name == "sfixed32") { out.write_sfixed32(number, v); }
+        else { out.write_sfixed64(number, v); }
+    }
+
+    private def enum_number(def_: proto_enum_def, v: json_value, where: string) : _int64 {
+        if(v.is_string()) {
+            found := def_.number_of(v.as_string());
+            if(found == null) {
+                throw new proto_exception("protobuf: " + where + ": " + v.as_string() + " is no value of the enum " + def_.name);
+            }
+            return found!!;
+        }
+        return whole_value(v, 0 - 2147483648, 2147483647, where);
+    }
+
+    /** one element of a packed run: the value without a tag */
+    private def write_packed_item(message: proto_message_def, type_name: string, v: json_value, run: proto_writer, where: string) {
+        // a one-field message written with number 1 and cut down to its value: the tag is the first byte
+        probe := new proto_writer();
+        write_value(message, type_name, v, 1, probe, 1, true, where);
+        bytes := probe.to_bytes();
+        run.write_raw_bytes(bytes, 1, sizeof(bytes));
+    }
+
+    private def write_map_key(key_type: string, text: string, entry: proto_writer, where: string) {
+        if(key_type == "string") {
+            entry.write_string(1, text);
+        } else if(key_type == "bool") {
+            if(text != "true" && text != "false") {
+                throw new proto_exception("protobuf: " + where + ": the key " + text + " is no bool");
+            }
+            entry.write_bool(1, text == "true");
+        } else {
+            if(!io_strings.is_number(text)) {
+                throw new proto_exception("protobuf: " + where + ": the key " + text + " is no number");
+            }
+            x := io_strings.parse_number(text);
+            if(x != floor(x)) {
+                throw new proto_exception("protobuf: " + where + ": the key " + text + " is no whole number");
+            }
+            whole : _int64 = x;
+            write_scalar(key_type, 1, whole, entry);
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* reading a message into a tree                                       */
+    /* ------------------------------------------------------------------ */
+
+    /** the message `message_name` in `bytes` as an object. Throws proto_exception for bytes that are not that message. */
+    def decode(message_name: string, bytes: _int8[]) : json_value {
+        message := message_named(message_name);
+        return read_message(message, new proto_reader(bytes), 1);
+    }
+
+    private def read_message(message: proto_message_def, r: proto_reader, level: _int64) : json_value {
+        if(level > max_depth) {
+            throw new proto_exception("protobuf: messages are nested deeper than " + io_strings.int_to_string(max_depth) + " levels");
+        }
+        result := json_value.new_object();
+        while(r.next_field()) {
+            field := message.field_by_number(r.field_number());
+            if(field == null) {
+                r.skip_field();
+                continue;
+            }
+            f : proto_field_def = field!!;
+            wire : _int64 = r.wire_type();
+            if(f.is_map) {
+                if(wire != 2) {
+                    r.skip_field();
+                    continue;
+                }
+                read_map_entry(message, f, r.message_reader(), result, level);
+                continue;
+            }
+            expected : _int64 = wire_of(f.type_name, message.full_name);
+            if(f.label == proto_field_def.repeated) {
+                if(!(wire == 2 && expected != 2) && wire != expected) {
+                    r.skip_field();
+                    continue;
+                }
+                held := result.find(f.name);
+                list_node : json_value;
+                if(held == null) {
+                    list_node = json_value.new_array();
+                    result.put(f.name, list_node);
+                } else {
+                    list_node = held!!;
+                }
+                if(wire == 2 && expected != 2) {
+                    run := r.packed_reader();
+                    while(run.has_remaining()) {
+                        list_node.add(read_value(message, f.type_name, run, level));
+                    }
+                } else {
+                    list_node.add(read_value(message, f.type_name, r, level));
+                }
+                continue;
+            }
+            if(wire == expected) {
+                result.put(f.name, read_value(message, f.type_name, r, level));
+            } else {
+                r.skip_field();
+            }
+        }
+        return result;
+    }
+
+    private def read_map_entry(message: proto_message_def, f: proto_field_def, entry: proto_reader, into: json_value, level: _int64) {
+        held := into.find(f.name);
+        target : json_value;
+        if(held == null) {
+            target = json_value.new_object();
+            into.put(f.name, target);
+        } else {
+            target = held!!;
+        }
+        key : string = "";
+        got_key : bool = false;
+        value_node : json_value? = null;
+        key_wire : _int64 = wire_of(f.key_type, "");
+        value_wire : _int64 = wire_of(f.type_name, message.full_name);
+        while(entry.next_field()) {
+            if(entry.field_number() == 1 && entry.wire_type() == key_wire) {
+                key = key_text(f.key_type, entry);
+                got_key = true;
+            } else if(entry.field_number() == 2 && entry.wire_type() == value_wire) {
+                value_node = read_value(message, f.type_name, entry, level);
+            } else {
+                entry.skip_field();
+            }
+        }
+        if(!got_key) {
+            key = f.key_type == "string" ? "" : (f.key_type == "bool" ? "false" : "0");
+        }
+        if(value_node == null) {
+            value_node = default_value(message, f.type_name);
+        }
+        target.put(key, value_node!!);
+    }
+
+    private def key_text(key_type: string, r: proto_reader) : string {
+        if(key_type == "string") { return r.read_string(); }
+        if(key_type == "bool") { return r.read_bool() ? "true" : "false"; }
+        return scalar_number(key_type, r).as_string_number();
+    }
+
+    private def default_value(message: proto_message_def, type_name: string) : json_value {
+        if(type_name == "string" || type_name == "bytes") { return json_value.of_string(""); }
+        if(type_name == "bool") { return json_value.of_bool(false); }
+        if(is_scalar(type_name)) { return json_value.of_number(0); }
+        full := resolve_type(type_name, message.full_name);
+        enum_def := enum_index.at(full);
+        if(enum_def != null) {
+            first := enum_def!!.name_of(0);
+            if(first != null) { return json_value.of_string(first!!); }
+            return json_value.of_number(0);
+        }
+        return json_value.new_object();
+    }
+
+    /** the number that a numeric field type holds, read from `r` */
+    private def scalar_number(type_name: string, r: proto_reader) : proto_number {
+        out := new proto_number();
+        if(type_name == "int32") { out.whole = r.read_int32(); }
+        else if(type_name == "int64") { out.whole = r.read_int64(); }
+        else if(type_name == "uint32") { out.whole = r.read_uint32(); }
+        else if(type_name == "uint64") { out.whole = r.read_uint64(); out.unsigned = true; }
+        else if(type_name == "sint32") { out.whole = r.read_sint32(); }
+        else if(type_name == "sint64") { out.whole = r.read_sint64(); }
+        else if(type_name == "fixed32") { out.whole = r.read_fixed32(); }
+        else if(type_name == "fixed64") { out.whole = r.read_fixed64(); out.unsigned = true; }
+        else if(type_name == "sfixed32") { out.whole = r.read_sfixed32(); }
+        else { out.whole = r.read_sfixed64(); }
+        return out;
+    }
+
+    /** the value of the type `type_name` that the reader `r` is at */
+    private def read_value(message: proto_message_def, type_name: string, r: proto_reader, level: _int64) : json_value {
+        if(type_name == "string") { return json_value.of_string(r.read_string()); }
+        if(type_name == "bytes") { return json_value.of_string(base64.encode_bytes(r.read_bytes())); }
+        if(type_name == "bool") { return json_value.of_bool(r.read_bool()); }
+        if(type_name == "double") { return json_value.of_number(r.read_double()); }
+        if(type_name == "float") { return json_value.of_number(r.read_float()); }
+        if(is_scalar(type_name)) {
+            number := scalar_number(type_name, r);
+            if(as_text && (type_name == "int64" || type_name == "uint64" || type_name == "sint64" || type_name == "fixed64" || type_name == "sfixed64")) {
+                return json_value.of_string(number.as_string_number());
+            }
+            return json_value.of_number(number.as_decimal());
+        }
+        full := resolve_type(type_name, message.full_name);
+        enum_def := enum_index.at(full);
+        if(enum_def != null) {
+            n := r.read_enum();
+            found := enum_def!!.name_of(n);
+            if(found != null) { return json_value.of_string(found!!); }
+            return json_value.of_number(n);
+        }
+        return read_message(message_index.at(full)!!, r.message_reader(), level + 1);
+    }
+}
+
+/** a whole number read from the wire: its 64 bits, and whether they are to be read as unsigned */
+class proto_number {
+    whole : _int64 = 0;
+    unsigned : bool = false;
+
+    /** the number as a native number (a uint64 of 2^63 or more as the nearest one) */
+    def as_decimal() : decimal {
+        if(unsigned && whole < 0) {
+            return whole + 18446744073709551616.0;
+        }
+        return whole;
+    }
+
+    /** the exact decimal text of the number */
+    def as_string_number() : string {
+        if(unsigned && whole < 0) {
+            // high * 2^32 + low, divided by 10^9 in two steps that stay inside 64 bits
+            high : _int64 = (whole >> 32) & 0xFFFFFFFF;
+            low : _int64 = whole & 0xFFFFFFFF;
+            remainder : _int64 = high % 1000000000;
+            step : _int64 = remainder * 4294967296 + low;
+            billions : _int64 = (high / 1000000000) * 4294967296 + step / 1000000000;
+            rest : _int64 = step % 1000000000;
+            if(billions == 0) {
+                return io_strings.int_to_string(rest);
+            }
+            return io_strings.int_to_string(billions) + io_strings.pad_left(io_strings.int_to_string(rest), 9, '0');
+        }
+        return io_strings.int_to_string(whole);
+    }
+}

@@ -1,0 +1,543 @@
+mod suite.library.net.https_tls;
+
+import ( std.testing, std.io, std.net, std.data, std.time, suite.library.net.https_fixtures )
+
+/**
+ * std.net: TLS for servers - tls_context (certificates, keys, the choice by host name), tls_server and the server end of tls_socket,
+ * against Sharp's own client (the operating system's TLS: SChannel on Windows, OpenSSL on Linux) over this machine's own address.
+ *
+ * The certificates are tests/suite/library/net/https_fixtures.sharp: a throwaway authority nobody trusts, so the client of these tests
+ * does not check certificates (tls_socket.trust_everyone) - except where a test is about exactly that.
+ */
+
+class tls_rig {
+    static last_host : string = "";
+    static last_protocol : string = "";
+    static last_version : decimal = 0;
+    static failures : decimal = 0;
+    static problem : string = "";
+    static served : decimal = 0;
+}
+
+class tls_count {
+    n : _int64;
+    tls_count(n: _int64) { self->n = n; }
+}
+
+/** accepts `n` connections, one after another, and echoes everything each sends until it closes; a client that fails its handshake is counted and the next one served */
+def echo_worker(args: object[]) : int {
+    server := args[0] as tls_server;
+    many : _int64 = (args[1] as tls_count).n;
+    for(i : _int64 = 0; i < many; i++) {
+        line : tls_socket? = null;
+        try {
+            line = server.accept();
+            line!!.set_timeout(5000);
+            line!!.handshake();
+            tls_rig.last_host = line!!.requested_host();
+            tls_rig.last_protocol = line!!.protocol();
+            tls_rig.last_version = line!!.version();
+            while(true) {
+                got := line!!.read(4096);
+                if(sizeof(got) == 0) { break; }
+                line!!.write(got, sizeof(got));
+            }
+            tls_rig.served++;
+        } catch(problem: throwable) {
+            tls_rig.failures++;
+            tls_rig.problem = problem.get_message();
+        }
+        if(line != null) { try { line!!.close(); } catch(gone: throwable) { } }
+    }
+    return 0;
+}
+
+def start_echo(server: tls_server, many: _int64) : thread {
+    worker := new thread("tls echo", 1, echo_worker);
+    worker.start(new object[] { server, new tls_count(many) });
+    return worker;
+}
+
+def rsa_context() : tls_context {
+    return tls_context.from_text(https_fixtures.server_rsa_pem(), https_fixtures.server_rsa_key());
+}
+
+def ec_context() : tls_context {
+    return tls_context.from_text(https_fixtures.server_ec_pem(), https_fixtures.server_ec_key());
+}
+
+/** a client that does not check certificates, connected to the server under the host name `host` (for SNI) */
+def client_of(server: tls_server, host: string) : tls_socket {
+    tls_socket.trust_everyone(true);
+    return tls_socket.over(tcp_socket.connect("127.0.0.1", server.port()), host);
+}
+
+def bytes_of_size(n: _int64) : _int8[] {
+    made := new _int8[n];
+    for(i : _int64 = 0; i < n; i++) { made[i] = ((i * 31 + (i >> 8)) & 0xFF) as _int8; }
+    return made;
+}
+
+/** a ClientHello with the given server name (null: no extension), built by hand */
+def hello_with(name: string?) : _int8[] {
+    body := new byte_buffer();
+    body.put_int8(3); body.put_int8(3);                     // version
+    for(i : _int64 = 0; i < 32; i++) { body.put_int8(i); }  // random
+    body.put_int8(0);                                       // no session id
+    body.put_int8(0); body.put_int8(4); body.put_int8(0xC0); body.put_int8(0x2F); body.put_int8(0xC0); body.put_int8(0x30);  // two suites
+    body.put_int8(1); body.put_int8(0);                     // compression: none
+    extras := new byte_buffer();
+    // an extension that is not the name, first
+    extras.put_int8(0); extras.put_int8(0x0B); extras.put_int8(0); extras.put_int8(2); extras.put_int8(1); extras.put_int8(0);
+    if(name != null) {
+        n : _int64 = sizeof(name!!.data);
+        extras.put_int8(0); extras.put_int8(0);
+        extras.put_int8(((n + 5) >> 8) & 0xFF); extras.put_int8((n + 5) & 0xFF);
+        extras.put_int8(((n + 3) >> 8) & 0xFF); extras.put_int8((n + 3) & 0xFF);
+        extras.put_int8(0);
+        extras.put_int8((n >> 8) & 0xFF); extras.put_int8(n & 0xFF);
+        extras.put_bytes(name!!.data);
+    }
+    body.put_int8((extras.size() >> 8) & 0xFF); body.put_int8(extras.size() & 0xFF);
+    body.put_bytes(extras.to_array());
+    hs := new byte_buffer();
+    hs.put_int8(1);
+    hs.put_int8((body.size() >> 16) & 0xFF); hs.put_int8((body.size() >> 8) & 0xFF); hs.put_int8(body.size() & 0xFF);
+    hs.put_bytes(body.to_array());
+    record := new byte_buffer();
+    record.put_int8(22); record.put_int8(3); record.put_int8(1);
+    record.put_int8((hs.size() >> 8) & 0xFF); record.put_int8(hs.size() & 0xFF);
+    record.put_bytes(hs.to_array());
+    return record.to_array()!!;
+}
+
+tests "suite.library.net.https_tls" {
+    before_each {
+        if(!tls_socket.client_available()) { skip_test("this system has no TLS client library (OpenSSL), which these tests speak with"); }
+        tls_rig.last_host = "";
+        tls_rig.last_protocol = "";
+        tls_rig.last_version = 0;
+        tls_rig.failures = 0;
+        tls_rig.problem = "";
+        tls_rig.served = 0;
+    }
+    after_each {
+        tls_socket.trust_everyone(false);
+    }
+
+    tests "pem" {
+        test "a certificate and a key are two blocks with their labels" {
+            blocks := tls_pem.parse(https_fixtures.server_rsa_pem() + "\n" + https_fixtures.server_rsa_key());
+            expect(blocks.size()).should_be(2);
+            expect(blocks.at(0).label).should_be("CERTIFICATE");
+            expect(blocks.at(1).label).should_be("PRIVATE KEY");
+            expect_true(sizeof(blocks.at(0).bytes) > 500);
+            expect(blocks.at(0).bytes[0]).should_be(0x30);        // a DER SEQUENCE
+        }
+        test "a chain has every certificate in order" {
+            blocks := tls_pem.parse(https_fixtures.server_rsa_pem() + "\n" + https_fixtures.ca_pem());
+            expect(blocks.size()).should_be(2);
+            expect(blocks.at(1).label).should_be("CERTIFICATE");
+        }
+        test "text with no block gives none" {
+            expect(tls_pem.parse("hello\nworld").size()).should_be(0);
+            expect(tls_pem.parse("").size()).should_be(0);
+        }
+        test "the old key forms have their own labels" {
+            expect(tls_pem.parse(https_fixtures.server_rsa_pkcs1_key()).at(0).label).should_be("RSA PRIVATE KEY");
+            expect(tls_pem.parse(https_fixtures.server_ec_sec1_key()).at(0).label).should_be("EC PRIVATE KEY");
+        }
+        test "base64 that is damaged is refused" {
+            expect_throws<tls_exception>() { tls_pem.parse("-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----"); };
+        }
+        test "a block with nothing in it is refused" {
+            expect_throws<tls_exception>() { tls_pem.parse("-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----"); };
+        }
+        test "an unterminated block is skipped, not read" {
+            expect(tls_pem.parse("-----BEGIN CERTIFICATE-----\nAAAA").size()).should_be(0);
+        }
+        test "windows line ends and spaces around lines are fine" {
+            text : string = https_fixtures.server_ec_pem();
+            crlf : string = io_strings.replace_text(text, "\n", "\r\n");
+            expect(tls_pem.parse("  " + crlf).size()).should_be(1);
+        }
+    }
+
+    tests "context" {
+        test "an RSA certificate and its key" {
+            context := rsa_context();
+            expect(context.size()).should_be(1);
+            context.close();
+        }
+        test "an ECDSA certificate and its key" {
+            context := ec_context();
+            expect(context.size()).should_be(1);
+            context.close();
+        }
+        test "keys in the old PKCS#1 and SEC1 forms" {
+            a := tls_context.from_text(https_fixtures.server_rsa_pem(), https_fixtures.server_rsa_pkcs1_key());
+            b := tls_context.from_text(https_fixtures.server_ec_pem(), https_fixtures.server_ec_sec1_key());
+            expect(a.size() + b.size()).should_be(2);
+            a.close();
+            b.close();
+        }
+        test "a key that is not the certificate's is refused" {
+            expect_throws<tls_exception>() { tls_context.from_text(https_fixtures.server_rsa_pem(), https_fixtures.other_key()); };
+        }
+        test "an RSA key for an ECDSA certificate is refused" {
+            expect_throws<tls_exception>() { tls_context.from_text(https_fixtures.server_ec_pem(), https_fixtures.server_rsa_key()); };
+        }
+        test "an ECDSA key for an RSA certificate is refused" {
+            expect_throws<tls_exception>() { tls_context.from_text(https_fixtures.server_rsa_pem(), https_fixtures.server_ec_key()); };
+        }
+        test "no certificate in the first text" {
+            expect_throws<tls_exception>() { tls_context.from_text("nothing here", https_fixtures.server_rsa_key()); };
+        }
+        test "no key in the second text" {
+            expect_throws<tls_exception>() { tls_context.from_text(https_fixtures.server_rsa_pem(), https_fixtures.server_rsa_pem()); };
+        }
+        test "a certificate that is not a certificate" {
+            bad : string = "-----BEGIN CERTIFICATE-----\nAAAAAAAA\n-----END CERTIFICATE-----";
+            expect_throws<tls_exception>() { tls_context.from_text(bad, https_fixtures.server_rsa_key()); };
+        }
+        test "a key that is not a key" {
+            bad : string = "-----BEGIN PRIVATE KEY-----\nAAAAAAAA\n-----END PRIVATE KEY-----";
+            expect_throws<tls_exception>() { tls_context.from_text(https_fixtures.server_rsa_pem(), bad); };
+        }
+        test "an encrypted key says so" {
+            encrypted : string = "-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAAAAAA\n-----END ENCRYPTED PRIVATE KEY-----";
+            expect_throws<tls_exception>() { tls_context.from_text(https_fixtures.server_rsa_pem(), encrypted); };
+            legacy : string = "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,00\n\nAAAAAAAA\n-----END RSA PRIVATE KEY-----";
+            expect_throws<tls_exception>() { tls_context.from_text(https_fixtures.server_rsa_pem(), legacy); };
+        }
+        test "files that are not there" {
+            expect_throws<tls_exception>() { tls_context.from_files("/tmp/sharp_no_such_cert.pem", "/tmp/sharp_no_such_key.pem"); };
+        }
+        test "certificate and key from files" {
+            new file("/tmp/sharp_tls_test_cert.pem").write_text(https_fixtures.server_ec_pem());
+            new file("/tmp/sharp_tls_test_key.pem").write_text(https_fixtures.server_ec_key());
+            context := tls_context.from_files("/tmp/sharp_tls_test_cert.pem", "/tmp/sharp_tls_test_key.pem");
+            expect(context.size()).should_be(1);
+            context.close();
+        }
+        test "the certificate for a host name: exact, wildcard, and the default" {
+            context := rsa_context();
+            context.add_text("other.test, *.shop.example.com", https_fixtures.other_pem(), https_fixtures.other_key());
+            expect(context.pick("other.test")).should_be(1);
+            expect(context.pick("OTHER.test")).should_be(1);
+            expect(context.pick("www.shop.example.com")).should_be(1);
+            expect(context.pick("a.b.shop.example.com")).should_be(0);      // a wildcard is ONE part
+            expect(context.pick("shop.example.com")).should_be(0);          // and at least one
+            expect(context.pick("localhost")).should_be(0);
+            expect(context.pick("unknown.example")).should_be(0);
+            expect(context.pick("")).should_be(0);
+            expect(context.pick(null)).should_be(0);
+            context.close();
+        }
+        test "protocols can be changed and certificates still work" {
+            context := rsa_context();
+            context.protocols("h2,http/1.1");
+            context.protocols("http/1.1");
+            expect(context.size()).should_be(1);
+            context.close();
+        }
+    }
+
+    tests "client_hello" {
+        test "the server name is found" {
+            data := hello_with("shop.example.com");
+            expect(tls_hello.server_name(data, sizeof(data))!!).should_be("shop.example.com");
+        }
+        test "no server name gives null" {
+            data := hello_with(null);
+            expect(tls_hello.server_name(data, sizeof(data)) == null);
+        }
+        test "cut at any length it never throws and never invents a name" {
+            data := hello_with("a.example.com");
+            for(cut : _int64 = 0; cut < sizeof(data); cut++) {
+                found := tls_hello.server_name(data, cut);
+                if(found != null) { expect(found!!).should_be("a.example.com"); }
+            }
+        }
+        test "bytes that are not a hello give null" {
+            junk := new _int8[200];
+            for(i : _int64 = 0; i < 200; i++) { junk[i] = (i * 7) as _int8; }
+            expect(tls_hello.server_name(junk, 200) == null);
+            junk[0] = 22;
+            expect(tls_hello.server_name(junk, 200) == null);
+            expect(tls_hello.server_name(new _int8[0], 0) == null);
+        }
+        test "lengths that lie are not believed" {
+            data := hello_with("a.example.com");
+            // the name's length says more than the extension holds
+            for(i : _int64 = 0; i < sizeof(data); i++) {
+                changed : _int8[] = copy(data, 0, sizeof(data))!!;
+                changed[i] = 0xFF;
+                found := tls_hello.server_name(changed, sizeof(changed));
+                if(found != null) { expect_true(sizeof(found!!.data) <= sizeof(data)); }
+            }
+        }
+    }
+
+    tests "the_handshake" {
+        test "an RSA server and the client's TLS speak, and what one writes the other reads" {
+            server := new tls_server(0, rsa_context(), true);
+            worker := start_echo(server, 1);
+            line := client_of(server, "localhost");
+            line.write_text("hello over tls");
+            expect(line.read_text(100)).should_be("hello over tls");
+            line.close();
+            worker.join();
+            server.close();
+            expect(tls_rig.failures).should_be(0);
+            expect(tls_rig.last_version).should_be(0x0303);
+            expect(tls_rig.last_host).should_be("localhost");
+            expect(tls_rig.last_protocol).should_be("");            // (the client's TLS does not ask for a protocol with ALPN)
+        }
+        test "an ECDSA server" {
+            server := new tls_server(0, ec_context(), true);
+            worker := start_echo(server, 1);
+            line := client_of(server, "localhost");
+            line.write_text("elliptic");
+            expect(line.read_text(100)).should_be("elliptic");
+            line.close();
+            worker.join();
+            server.close();
+            expect(tls_rig.failures).should_be(0);
+        }
+        test "the certificate is chosen by the host name the client asks for" {
+            context := rsa_context();
+            context.add_text("other.test", https_fixtures.other_pem(), https_fixtures.other_key());
+            server := new tls_server(0, context, true);
+            worker := start_echo(server, 2);
+            a := client_of(server, "other.test");
+            a.write_text("x");
+            expect(a.read_text(10)).should_be("x");
+            a.close();
+            b := client_of(server, "localhost");
+            b.write_text("y");
+            expect(b.read_text(10)).should_be("y");
+            b.close();
+            worker.join();
+            server.close();
+            expect(tls_rig.failures).should_be(0);
+            expect(tls_rig.last_host).should_be("localhost");       // (the last one served)
+        }
+        test "a client that checks certificates refuses one nobody trusts" {
+            server := new tls_server(0, rsa_context(), true);
+            worker := start_echo(server, 1);
+            tls_socket.trust_everyone(false);
+            expect_throws<tls_exception>() { tls_socket.connect("127.0.0.1", server.port()); };
+            worker.join();
+            server.close();
+            expect(tls_rig.failures).should_be(1);                  // the server saw the client leave
+        }
+        test "a client that speaks plain http to the port is told so" {
+            server := new tls_server(0, rsa_context(), true);
+            worker := start_echo(server, 1);
+            plain := tcp_socket.connect("127.0.0.1", server.port());
+            plain.write_text("GET / HTTP/1.1\r\nHost: x\r\n\r\n");
+            answer := plain.read_all_text();
+            plain.close();
+            worker.join();
+            server.close();
+            expect_true(io_strings.starts_with(answer, "HTTP/1.1 400"));
+            expect_true(io_strings.contains(answer, "https"));
+            expect(tls_rig.failures).should_be(1);
+        }
+        test "a client that sends bytes that are no TLS is dropped" {
+            server := new tls_server(0, rsa_context(), true);
+            worker := start_echo(server, 1);
+            junk := tcp_socket.connect("127.0.0.1", server.port());
+            junk.write(bytes_of_size(300));
+            junk.close();
+            worker.join();
+            server.close();
+            expect(tls_rig.failures).should_be(1);
+        }
+        test "a TLS record that claims to be huge is dropped" {
+            server := new tls_server(0, rsa_context(), true);
+            worker := start_echo(server, 1);
+            junk := tcp_socket.connect("127.0.0.1", server.port());
+            made := new _int8[10];
+            made[0] = 22; made[1] = 3; made[2] = 3; made[3] = 0x7F; made[4] = 0xFF;
+            junk.write(made);
+            junk.close();
+            worker.join();
+            server.close();
+            expect(tls_rig.failures).should_be(1);
+        }
+        test "a hello that is cut short, and then silence, is dropped when the handshake time is up" {
+            context := rsa_context();
+            context.handshake_wait = 400;
+            server := new tls_server(0, context, true);
+            worker := start_echo(server, 1);
+            stalled := tcp_socket.connect("127.0.0.1", server.port());
+            made := new _int8[3];
+            made[0] = 22; made[1] = 3; made[2] = 1;
+            stalled.write(made);
+            worker.join();                                          // (returns when the server gave up on it)
+            stalled.close();
+            server.close();
+            expect(tls_rig.failures).should_be(1);
+        }
+        test "a client that connects and says nothing is dropped when the handshake time is up" {
+            context := rsa_context();
+            context.handshake_wait = 300;
+            server := new tls_server(0, context, true);
+            worker := start_echo(server, 1);
+            silent := tcp_socket.connect("127.0.0.1", server.port());
+            worker.join();
+            silent.close();
+            server.close();
+            expect(tls_rig.failures).should_be(1);
+        }
+        test "a client that drips its hello a byte at a time cannot go past the handshake time" {
+            context := rsa_context();
+            context.handshake_wait = 500;
+            server := new tls_server(0, context, true);
+            worker := start_echo(server, 1);
+            dripper := tcp_socket.connect("127.0.0.1", server.port());
+            made := new _int8[1];
+            made[0] = 22;
+            started : decimal = system_clock.instance.millis();
+            try {
+                for(i : _int64 = 0; i < 40; i++) {
+                    dripper.write(made);
+                    made[0] = 3;
+                    thread.sleep(100);
+                }
+            } catch(gone: socket_exception) { }
+            worker.join();
+            dripper.close();
+            server.close();
+            expect(tls_rig.failures).should_be(1);
+            expect_true(system_clock.instance.millis() - started < 3000);
+        }
+    }
+
+    tests "data" {
+        test "a megabyte each way arrives whole" {
+            server := new tls_server(0, rsa_context(), true);
+            worker := start_echo(server, 1);
+            line := client_of(server, "localhost");
+            sent := bytes_of_size(1024 * 1024);
+            back := new byte_buffer();
+            // (a tls_socket is read and written by one thread at a time: so in turns, 16 KB each)
+            for(at : _int64 = 0; at < sizeof(sent); at = at + 16384) {
+                line.write(copy(sent, at, at + 16384)!!);
+                back.put_bytes(line.read_exactly(16384));
+            }
+            line.close();
+            worker.join();
+            server.close();
+            expect(back.size()).should_be(sizeof(sent));
+            same : bool = true;
+            got : _int8[] = back.to_array()!!;
+            for(i : _int64 = 0; i < sizeof(sent); i++) { if(got[i] != sent[i]) { same = false; break; } }
+            expect_true(same);
+            expect(tls_rig.failures).should_be(0);
+        }
+        test "one answer larger than the engine's buffers: the server writes 3 MB at once" {
+            server := new tls_server(0, ec_context(), true);
+            writer := new thread("tls big server", 1, big_server);
+            writer.start(new object[] { server });
+            line := client_of(server, "localhost");
+            total : _int64 = 0;
+            check : _int64 = 0;
+            while(true) {
+                part := line.read(65536);
+                if(sizeof(part) == 0) { break; }
+                for(i : _int64 = 0; i < sizeof(part); i++) { check = (check + (part[i] & 0xFF)) & 0xFFFFFF; }
+                total = total + sizeof(part);
+            }
+            line.close();
+            writer.join();
+            server.close();
+            expect(total).should_be(3 * 1024 * 1024);
+            expected : _int64 = 0;
+            blob := bytes_of_size(3 * 1024 * 1024);
+            for(i : _int64 = 0; i < sizeof(blob); i++) { expected = (expected + (blob[i] & 0xFF)) & 0xFFFFFF; }
+            expect(check).should_be(expected);
+        }
+        test "one byte, then none, then a few" {
+            server := new tls_server(0, ec_context(), true);
+            worker := start_echo(server, 1);
+            line := client_of(server, "localhost");
+            line.write_text("a");
+            expect(line.read_text(10)).should_be("a");
+            line.write_text("");
+            line.write_text("bcd");
+            expect(sizeof(line.read_exactly(3))).should_be(3);
+            line.close();
+            worker.join();
+            server.close();
+        }
+        test "the client closing is seen as the end by the server" {
+            server := new tls_server(0, rsa_context(), true);
+            worker := start_echo(server, 1);
+            line := client_of(server, "localhost");
+            line.write_text("last words");
+            expect(line.read_text(100)).should_be("last words");
+            line.close();
+            worker.join();                                          // returns because the server read the end
+            server.close();
+            expect(tls_rig.served).should_be(1);
+        }
+        test "ten connections after one another and eight at once" {
+            server := new tls_server(0, rsa_context(), true);
+            worker := start_echo(server, 18);
+            for(i : _int64 = 0; i < 10; i++) {
+                line := client_of(server, "localhost");
+                line.write_text("n" + i);
+                expect(line.read_text(10)).should_be("n" + i);
+                line.close();
+            }
+            clients := new list<thread>();
+            for(i : _int64 = 0; i < 8; i++) {
+                t := new thread("tls client " + i, 1, one_client);
+                t.start(new object[] { server });
+                clients.add(t);
+            }
+            for(i : _int64 = 0; i < clients.size(); i++) { clients.at(i).join(); }
+            worker.join();
+            server.close();
+            expect(tls_rig.failures).should_be(0);
+            expect(tls_rig.served).should_be(18);
+        }
+        test "using a closed connection throws" {
+            server := new tls_server(0, rsa_context(), true);
+            worker := start_echo(server, 1);
+            line := client_of(server, "localhost");
+            line.close();
+            worker.join();
+            server.close();
+            expect_throws<socket_exception>() { line.write_text("x"); };
+        }
+    }
+}
+
+def big_server(args: object[]) : int {
+    server := args[0] as tls_server;
+    try {
+        line := server.accept();
+        line.write(bytes_of_size(3 * 1024 * 1024));
+        line.close();
+    } catch(problem: throwable) {
+        tls_rig.problem = problem.get_message();
+    }
+    return 0;
+}
+
+def one_client(args: object[]) : int {
+    server := args[0] as tls_server;
+    try {
+        line := client_of(server, "localhost");
+        line.write_text("concurrent");
+        line.read_text(20);
+        line.close();
+    } catch(problem: throwable) {
+        tls_rig.problem = problem.get_message();
+    }
+    return 0;
+}

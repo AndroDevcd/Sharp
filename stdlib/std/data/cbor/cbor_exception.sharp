@@ -1,0 +1,22 @@
+mod std.data;
+
+/**
+ * Thrown by the CBOR classes: by cbor_reader for bytes that are not valid CBOR (a length that is longer than what is
+ * left, a break outside an indefinite item, a text that is not UTF-8, an unassigned simple value, nesting that is too deep,
+ * a value of another type than the one asked for), and by cbor_writer for what it cannot write. It is a parse_exception.
+ *
+ * `position` is the index in the bytes where the problem is (from 0), or -1 when it is not about bytes.
+ */
+class cbor_exception base parse_exception {
+    /** the index in the bytes of the value that is wrong (from 0), or -1 */
+    position : _int64 = 0 - 1;
+
+    /** an error that is not about a place in some bytes */
+    public cbor_exception(message: string) -> base(message) {
+    }
+
+    /** an error at a known place; the message already mentions it */
+    public cbor_exception(message: string, position: _int64) -> base(message) {
+        self->position = position;
+    }
+}

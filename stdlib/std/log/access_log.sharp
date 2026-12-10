@@ -1,0 +1,130 @@
+mod std.log;
+
+import ( std.io, std.net )
+
+/** when the request being served by this thread began (nanoseconds, the clock of nano_time) */
+localized access_started : _int64;
+
+/**
+ * ONE LOG LINE FOR EVERY REQUEST OF AN http_server, and a request id on every line the handler logs meanwhile.
+ *
+ *      server := new http_server();
+ *      access_log.install(server, log_to_file);                  // a slog
+ *      server.GET("/users/{id}") {
+ *          log.info("looking up a user");                        // ... request_id=3fa9c1d2-00001f   (the default logger)
+ *          ...
+ *      };
+ *
+ * It uses the server's own hooks (`before` and `after`): nothing in http_server is changed.
+ *
+ *   BEFORE the handler: the request id is the header `X-Request-Id` of the request when there is one that is safe (1 to 128
+ *   characters of letters, digits and - _ . : + / =), else a new one (log_context.new_request_id). It is put in log_context
+ *   (so every record logged on that thread, by any slog, carries `request_id`) and in the `X-Request-Id` header
+ *   of the answer, so the caller can quote it.
+ *
+ *   AFTER the handler: one record, "request", with method, path, status, duration (nanoseconds in json, "12ms" in text), bytes
+ *   (of the body) and remote (the address of the caller). Its level is info, warn for a 4xx status, error for 5xx - `levels(false)`
+ *   makes it info for all. The request id is the one in the context. The query string is not logged (it may hold secrets).
+ *
+ *      access_log.install(server, l).skip("/health").skip("/metrics");        // not logged: paths that begin so
+ *
+ * LIMITS - what this cannot see because of how the hooks work.
+ *   * Answers the server makes itself (a 503 for too many connections, a 400 for a bad request) never reach the hooks, so
+ *     they have no access line. A handler that throws (http_error 404 or a 500 from an exception) does get one: the server
+ *     runs the after hooks for the answer it makes after the throw.
+ *   * The time is from the first before hook that runs to the first after hook: other hooks installed before this one are
+ *     not counted. Install it first.
+ *   * The id of a request is not shared with other servers: an id from `X-Request-Id` is trusted as it is (it is only checked
+ *     for length and characters), which is how a chain of services follows one id - do not read meaning into it.
+ *
+ * Go / Java analogue: chi's middleware.RequestID + Logger, or Spring's CommonsRequestLoggingFilter.
+ */
+class access_log {
+    private target : slog;
+    private header_name : string = "X-Request-Id";
+    private believe : bool = true;
+    private by_status : bool = true;
+    private skipped := new list<string>();
+
+    private access_log(target: slog) {
+        self->target = target;
+    }
+
+    /** log the requests of `server` to `target` (hooks are added to the server; call it before serving). Returns the settings. */
+    static def install(server: http_server, target: slog) : access_log {
+        made := new access_log(target);
+        server.before({ exchange -> made.begin(exchange); });
+        server.after({ exchange -> made.end(exchange); });
+        return made;
+    }
+
+    /** the name of the header that carries the id ("X-Request-Id" by default) */
+    def request_id_header(name: string) : self {
+        header_name = name;
+        return self;
+    }
+
+    /** believe the id of the request when it has one (true, the default) or always make a new one */
+    def trust_request_id(on: bool) : self {
+        believe = on;
+        return self;
+    }
+
+    /** warn for 4xx and error for 5xx (true, the default) or info for every request */
+    def levels(on: bool) : self {
+        by_status = on;
+        return self;
+    }
+
+    /** do not log requests whose path begins with `prefix` (they still get their request id) */
+    def skip(prefix: string) : self {
+        skipped.add(prefix);
+        return self;
+    }
+
+    /** true when `id` is an id that may be believed and written to a log: 1 to 128 of letters, digits and - _ . : + / = */
+    static def is_safe_id(id: string) : bool {
+        n : _int64 = sizeof(id.data);
+        if(n < 1 || n > 128) { return false; }
+        for(i : _int64 = 0; i < n; i++) {
+            c : _int64 = id.data[i];
+            letter : bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+            if(!letter && c != '-' && c != '_' && c != '.' && c != ':' && c != '+' && c != '/' && c != '=') { return false; }
+        }
+        return true;
+    }
+
+    /** (the before hook) */
+    def begin(exchange: http_exchange) {
+        id : string = "";
+        given : string? = null;
+        if(believe) { given = exchange.header(header_name); }
+        if(given != null && is_safe_id(given!!)) { id = given!!; } else { id = log_context.new_request_id(); }
+        log_context.set_request_id(id);
+        access_started = nano_time().value;
+        exchange.header(header_name, id);
+    }
+
+    /** (the after hook) */
+    def end(exchange: http_exchange) {
+        path : string = exchange.path();
+        for(i : _int64 = 0; i < skipped.size(); i++) {
+            if(io_strings.starts_with(path, skipped.at(i))) { return; }
+        }
+        status : _int64 = exchange.answered_status();
+        if(status == 0) { status = 204; }
+        level : _int64 = log_level.info;
+        if(by_status && status >= 500) { level = log_level.error; }
+        else if(by_status && status >= 400) { level = log_level.warn; }
+        if(!target.enabled(level)) { return; }
+        took : _int64 = nano_time().value - access_started;
+        target.log(level, "request", new attr[] {
+            attr.text("method", exchange.method()),
+            attr.text("path", path),
+            attr.integer("status", status),
+            attr.nanos("duration", took),
+            attr.integer("bytes", sizeof(exchange.answered_body())),
+            attr.text("remote", exchange.remote())
+        });
+    }
+}

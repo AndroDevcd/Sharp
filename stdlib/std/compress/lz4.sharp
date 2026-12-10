@@ -1,0 +1,502 @@
+mod std.compress;
+
+import ( std.io, std.util, platform.kernel )
+
+/**
+ * LZ4: compression as fast as copying - the FRAME format (`.lz4` files, the lz4 command, Kafka, Hadoop, many databases)
+ *
+ *      small := lz4.compress(bytes);                       // a frame: fast, about 2x on text
+ *      small := lz4.compress(bytes, 9);                    // high compression (levels 2 - 12): slower to compress, as fast to read
+ *      same := lz4.decompress(small);                      // 256 MiB at the most (compress_limits.output)
+ *      same := lz4.decompress(small, 1024 * 1024);
+ *
+ *      lz4.compress_block(bytes)  lz4.decompress_block(block, size)    // the bare block format (no frame), where the size is known
+ *      lz4.is_lz4(bytes)
+ *
+ * LZ4 trades size for speed: it decompresses at memory speed (gigabytes a second) and compresses at several hundred MB/s,
+ * and the result is about a third larger than gzip's. It is the right choice for data that is read often and must be fast
+ * (caches, message queues); for the smallest size use zstd.
+ *
+ * The FRAME (a header, blocks, an end mark, a checksum of the content) is written and read here in Sharp, per the
+ * specification of the format (lz4_Frame_format.md); the blocks - the part that must be fast - are compressed and decompressed
+ * by liblz4 1.10.0 (BSD-2) in the VM's native library, the checksum xxHash32 by the same library's algorithm in that area.
+ * The compressor writes independent blocks (any decoder can start at any block); the decompressor reads linked blocks as well
+ * (what the lz4 command makes by default), skippable frames, concatenated frames, block and content checksums, content sizes,
+ * and a dictionary given with `with_dictionary`. A stored block (one that would not get smaller) is written as such.
+ *
+ *      Java comparison: lz4-java's LZ4FrameOutputStream; Python: lz4.frame; Go: pierrec/lz4.
+ */
+class lz4 {
+    static const MAGIC : _int64 = 0x184D2204;
+    static const DEFAULT_LEVEL : _int64 = 1;
+
+    static def is_lz4(data: _int8[]?) : bool {
+        if(sizeof(data) < 4) { return false; }
+        d : _int8[] = data!!;
+        value : _int64 = (d[0] & 0xFF) | ((d[1] & 0xFF) << 8) | ((d[2] & 0xFF) << 16) | ((d[3] & 0xFF) << 24);
+        return value == MAGIC || (value & 0xFFFFFFF0) == 0x184D2A50;
+    }
+
+    static def compress(data: _int8[]?) : _int8[] {
+        return compress(data, DEFAULT_LEVEL);
+    }
+
+    /** `level` 0 or 1: the fast way; 2 - 12: high compression */
+    static def compress(data: _int8[]?, level: _int64) : _int8[] {
+        packer := new lz4_compressor(level);
+        first : _int8[] = packer.write(data);
+        last : _int8[] = packer.finish();
+        return compress_bytes.join(first, last);
+    }
+
+    static def decompress(data: _int8[]?) : _int8[] {
+        return decompress(data, compress_limits.output);
+    }
+
+    static def decompress(data: _int8[]?, limit: _int64) : _int8[] {
+        unpacker := new lz4_decompressor().limit(limit);
+        first : _int8[] = unpacker.feed(data);
+        last : _int8[] = unpacker.finish();
+        return compress_bytes.join(first, last);
+    }
+
+    /** one block in the raw block format (no frame: the reader has to know the size of the original, see decompress_block); null when it does not fit in 2 GB */
+    static def compress_block(data: _int8[]?, level: _int64) : _int8[] {
+        native_compress.need("lz4");
+        d : _int8[] = compress_bytes.or_empty(data);
+        found : native_answer = compress_door.with_one(230, d, level, sizeof(d) << 32);
+        if(found.answer < 0) { throw new compress_exception("lz4 could not compress the block"); }
+        return compress_bytes.or_empty(found.made as _int8[]?);
+    }
+
+    /** one raw block back to its `size` bytes; throws compress_exception when the block is damaged or says more than `size` */
+    static def decompress_block(block: _int8[]?, size: _int64) : _int8[] {
+        native_compress.need("lz4");
+        if(size < 0 || size > compress_limits.output) { throw new compress_limit_exception("a block that decompresses to " + size + " bytes is more than the limit"); }
+        b : _int8[] = compress_bytes.or_empty(block);
+        found : native_answer = compress_door.with_two(231, new _int8[0], b, sizeof(b) << 32, size);
+        if(found.answer < 0) { throw new compress_exception("the lz4 block is damaged"); }
+        return compress_bytes.or_empty(found.made as _int8[]?);
+    }
+
+    /** xxHash32 of bytes (the checksum of the frame format) */
+    static def xxhash32(data: _int8[]?, seed: _int64) : _int64 {
+        native_compress.need("lz4");
+        state := new _int8[64];
+        compress_door.with_one(233, state, seed, 0);
+        d : _int8[] = compress_bytes.or_empty(data);
+        compress_door.with_two(234, state, d, sizeof(d) << 32, 0);
+        return compress_door.with_one(235, state, 0, 0).answer & 0xFFFFFFFF;
+    }
+
+    static def compress_text(text: string) : _int8[] {
+        return compress(text.data);
+    }
+
+    static def decompress_text(data: _int8[]?) : string {
+        bytes : _int8[] = decompress(data);
+        if(sizeof(bytes) == 0) { return ""; }
+        return new string(bytes, 0, sizeof(bytes));
+    }
+
+    static def compress_file(source: file, target: file) {
+        target.write_bytes(compress(source.read_bytes()));
+    }
+
+    static def decompress_file(source: file, target: file) {
+        target.write_bytes(decompress(source.read_bytes()));
+    }
+
+    /** the size in bytes the code 4 - 7 of a frame's descriptor stands for (64 KiB, 256 KiB, 1 MiB, 4 MiB) */
+    static def block_size_of(code: _int64) : _int64 {
+        if(code == 4) { return 65536; }
+        if(code == 5) { return 262144; }
+        if(code == 6) { return 1048576; }
+        if(code == 7) { return 4194304; }
+        throw new compress_exception("the lz4 frame has a block size that does not exist");
+    }
+}
+
+/** xxHash32 over bytes that come in pieces (the checksum of LZ4 frames) */
+class xxhash32_running {
+    private state := new _int8[64];
+
+    xxhash32_running() {
+        compress_door.with_one(233, state, 0, 0);
+    }
+
+    def update(data: _int8[]?) {
+        n : _int64 = sizeof(data);
+        if(n == 0) { return; }
+        compress_door.with_two(234, state, data!!, n << 32, 0);
+    }
+
+    def value() : _int64 {
+        return compress_door.with_one(235, state, 0, 0).answer & 0xFFFFFFFF;
+    }
+}
+
+/**
+ * LZ4 COMPRESSION IN PIECES: one frame
+ *
+ *      packer := new lz4_compressor(1);
+ *      out.write_all(packer.write(piece));   ...   out.write_all(packer.finish());
+ *
+ * Input is gathered into blocks (1 MiB unless `block_size` says another: 64 KiB, 256 KiB, 1 MiB or 4 MiB); a block goes out when it
+ * is full, at flush() and at finish(). The frame carries a checksum of its content (`without_checksum` leaves it out) and, when
+ * asked, one for each block (`with_block_checksums`).
+ */
+class lz4_compressor : stream_compressor {
+    private level_value : _int64;
+    private block_code : _int64 = 6;
+    private content_checksum : bool = true;
+    private block_checksums : bool = false;
+    private started : bool = false;
+    private finished : bool = false;
+    private pending : _int8[] = new _int8[0];
+    private pending_size : _int64 = 0;
+    private whole : xxhash32_running? = null;
+    private total_in : _int64 = 0;
+    private total_out : _int64 = 0;
+
+    lz4_compressor() {
+        level_value = lz4.DEFAULT_LEVEL;
+    }
+
+    lz4_compressor(level: _int64) {
+        if(level < 0 || level > 12) { throw new illegal_argument_exception("an lz4 level is 0 to 12, not " + level); }
+        level_value = level;
+    }
+
+    /** the size of the blocks in bytes: 65536, 262144, 1048576 or 4194304 */
+    def block_size(bytes: _int64) : self {
+        if(started) { throw new illegal_state_exception("this has to be set before the first write"); }
+        if(bytes == 65536) { block_code = 4; }
+        else if(bytes == 262144) { block_code = 5; }
+        else if(bytes == 1048576) { block_code = 6; }
+        else if(bytes == 4194304) { block_code = 7; }
+        else { throw new illegal_argument_exception("the block size of an lz4 frame is 65536, 262144, 1048576 or 4194304, not " + bytes); }
+        return self;
+    }
+
+    def without_checksum() : self {
+        if(started) { throw new illegal_state_exception("this has to be set before the first write"); }
+        content_checksum = false;
+        return self;
+    }
+
+    def with_block_checksums() : self {
+        if(started) { throw new illegal_state_exception("this has to be set before the first write"); }
+        block_checksums = true;
+        return self;
+    }
+
+    override def bytes_in() : _int64 { return total_in; }
+    override def bytes_out() : _int64 { return total_out; }
+    override def is_finished() : bool { return finished; }
+
+    private def put_header(out: byte_buffer) {
+        native_compress.need("lz4");
+        started = true;
+        if(content_checksum) { whole = new xxhash32_running(); }
+        pending = new _int8[lz4.block_size_of(block_code)];
+        flags : _int64 = 0x40 | 0x20;                       // version 1, blocks independent
+        if(block_checksums) { flags = flags | 0x10; }
+        if(content_checksum) { flags = flags | 0x04; }
+        descriptor := new _int8[2];
+        descriptor[0] = flags;
+        descriptor[1] = block_code << 4;
+        out.put_int32(0x184D2204);
+        out.put_int8(flags).put_int8(block_code << 4);
+        out.put_int8((lz4.xxhash32(descriptor, 0) >> 8) & 0xFF);
+    }
+
+    /** the pending bytes as one block; a block that did not get smaller is stored as it is (the size word has its top bit set) */
+    private def emit_block(out: byte_buffer) {
+        if(pending_size == 0) { return; }
+        found : native_answer = compress_door.with_one(230, pending, level_value, pending_size << 32);
+        if(found.answer > 0 && found.answer < pending_size) {
+            body : _int8[] = found.made as _int8[];
+            put_block(out, sizeof(body), body, 0, sizeof(body));
+        } else {
+            put_block(out, pending_size | 0x80000000, pending, 0, pending_size);
+        }
+        pending_size = 0;
+    }
+
+    private def put_block(out: byte_buffer, size_word: _int64, body: _int8[], from: _int64, to: _int64) {
+        out.put_int32(size_word);
+        out.put_bytes(compress_bytes.slice(body, from, to));
+        if(block_checksums) { out.put_int32(lz4.xxhash32(compress_bytes.slice(body, from, to), 0)); }
+    }
+
+    override def write(data: _int8[]?) : _int8[] {
+        if(finished) { throw new illegal_state_exception("the compressor is finished"); }
+        out := new byte_buffer().little_endian();
+        if(!started) { put_header(out); }
+        n : _int64 = sizeof(data);
+        if(n > 0) {
+            bytes : _int8[] = data!!;
+            if(whole != null) { whole!!.update(bytes); }
+            total_in = total_in + n;
+            at : _int64 = 0;
+            while(at < n) {
+                take : _int64 = sizeof(pending) - pending_size;
+                if(take > n - at) { take = n - at; }
+                memcopy(bytes, pending, pending_size, at, at + take);
+                pending_size = pending_size + take;
+                at = at + take;
+                if(pending_size == sizeof(pending)) { emit_block(out); }
+            }
+        }
+        return give(out);
+    }
+
+    override def flush() : _int8[] {
+        if(finished) { return new _int8[0]; }
+        out := new byte_buffer().little_endian();
+        if(!started) { put_header(out); }
+        emit_block(out);
+        return give(out);
+    }
+
+    override def finish() : _int8[] {
+        if(finished) { throw new illegal_state_exception("finish() was called already"); }
+        out := new byte_buffer().little_endian();
+        if(!started) { put_header(out); }
+        emit_block(out);
+        out.put_int32(0);                       // the end mark
+        if(whole != null) { out.put_int32(whole!!.value()); }
+        finished = true;
+        return give(out);
+    }
+
+    private def give(out: byte_buffer) : _int8[] {
+        made : _int8[] = out.to_array() ?: new _int8[0];
+        total_out = total_out + sizeof(made);
+        return made;
+    }
+}
+
+/**
+ * LZ4 DECOMPRESSION IN PIECES
+ *
+ *      unpacker := new lz4_decompressor().limit(64 * 1024 * 1024);
+ *      foreach(piece in pieces) { out.put_bytes(unpacker.feed(piece)); }
+ *      unpacker.finish();
+ *
+ * Reads every frame one after the other (skippable frames are skipped); a block is decoded when all of it is here. Checks the
+ * checksums the frame has (content, blocks) and the content size when the frame states it. What follows the last frame and is no
+ * frame is `unused()`.
+ */
+class lz4_decompressor : stream_decompressor {
+    private guard := new output_guard();
+    private dictionary_value : _int8[]? = null;
+
+    private static const WAIT : _int64 = 0;         // between frames
+    private static const HEAD : _int64 = 1;         // a frame's header is expected
+    private static const BLOCKS : _int64 = 2;       // inside a frame: the next thing is a block's size word
+    private static const TAIL : _int64 = 3;         // the end mark is read: the content checksum follows (if there is one)
+    private static const SKIP : _int64 = 4;
+    private static const ENDED : _int64 = 5;
+
+    private phase : _int64 = WAIT;
+    private source : _int8[] = new _int8[0];
+    private at : _int64 = 0;
+    private frames : _int64 = 0;
+    private skip_left : _int64 = 0;
+    private independent : bool = true;
+    private block_checksums : bool = false;
+    private content_checksum : bool = false;
+    private content_size : _int64 = -1;
+    private max_block : _int64 = 0;
+    private whole : xxhash32_running? = null;
+    private history : _int8[] = new _int8[0];
+    private base_history : _int8[] = new _int8[0];       // the dictionary: what every block may reach back to when blocks are independent
+    private frame_out : _int64 = 0;
+    private total_in : _int64 = 0;
+    private total_out : _int64 = 0;
+
+    def limit(most: _int64) : self { guard.limit(most); return self; }
+    def ratio(most: _int64) : self { guard.ratio(most); return self; }
+
+    /** bytes that came before the data of the first blocks (for a frame made with a dictionary) */
+    def with_dictionary(bytes: _int8[]) : self { dictionary_value = bytes; return self; }
+
+    def frame_count() : _int64 { return frames; }
+
+    override def bytes_in() : _int64 { return total_in; }
+    override def bytes_out() : _int64 { return total_out; }
+
+    override def is_done() : bool {
+        return phase == ENDED || (phase == WAIT && frames > 0 && at >= sizeof(source));
+    }
+
+    override def unused() : _int8[] {
+        if(phase != ENDED && !(phase == WAIT && frames > 0)) { return new _int8[0]; }
+        return compress_bytes.slice(source, at, sizeof(source));
+    }
+
+    override def feed(data: _int8[]?) : _int8[] {
+        native_compress.need("lz4");
+        d : _int8[] = compress_bytes.or_empty(data);
+        n : _int64 = sizeof(d);
+        if(n > 0) {
+            total_in = total_in + n;
+            guard.put_in(n);
+            if(at >= sizeof(source)) { source = d; at = 0; }
+            else { source = compress_bytes.join(compress_bytes.slice(source, at, sizeof(source)), d); at = 0; }
+        }
+        out := new byte_buffer();
+        advance(out);
+        made : _int8[] = out.to_array() ?: new _int8[0];
+        total_out = total_out + sizeof(made);
+        return made;
+    }
+
+    override def finish() : _int8[] {
+        native_compress.need("lz4");
+        out := new byte_buffer();
+        advance(out);
+        if(phase != ENDED && !(phase == WAIT && frames > 0 && at >= sizeof(source))) {
+            throw new compress_exception("the lz4 data ends in the middle (cut off)");
+        }
+        made : _int8[] = out.to_array() ?: new _int8[0];
+        total_out = total_out + sizeof(made);
+        return made;
+    }
+
+    private def byte_at(index: _int64) : _int64 { return source[at + index] & 0xFF; }
+
+    private def word_at(index: _int64) : _int64 {
+        return byte_at(index) | (byte_at(index + 1) << 8) | (byte_at(index + 2) << 16) | (byte_at(index + 3) << 24);
+    }
+
+    private def advance(out: byte_buffer) {
+        while(true) {
+            have : _int64 = sizeof(source) - at;
+            if(phase == WAIT) {
+                if(have < 4) {
+                    if(frames == 0 && have > 0) { check_start(have); }
+                    return;
+                }
+                magic : _int64 = word_at(0);
+                if(magic == lz4.MAGIC) { at = at + 4; phase = HEAD; }
+                else if((magic & 0xFFFFFFF0) == 0x184D2A50) {
+                    if(have < 8) { return; }
+                    skip_left = 8 + word_at(4);
+                    phase = SKIP;
+                } else {
+                    if(frames == 0) { throw new compress_exception("this is not lz4 data"); }
+                    phase = ENDED;
+                    return;
+                }
+            } else if(phase == SKIP) {
+                take : _int64 = have < skip_left ? have : skip_left;
+                at = at + take;
+                skip_left = skip_left - take;
+                if(skip_left > 0) { return; }
+                frames++;
+                phase = WAIT;
+            } else if(phase == HEAD) {
+                if(!read_descriptor(have)) { return; }
+                phase = BLOCKS;
+            } else if(phase == BLOCKS) {
+                if(!read_block(out, have)) { return; }
+            } else if(phase == TAIL) {
+                if(content_checksum) {
+                    if(have < 4) { return; }
+                    if(word_at(0) != whole!!.value()) { throw new compress_exception("the lz4 data is damaged: the checksum of its content does not fit"); }
+                    at = at + 4;
+                }
+                if(content_size >= 0 && content_size != frame_out) { throw new compress_exception("the lz4 data is damaged: its length does not fit"); }
+                frames++;
+                phase = WAIT;
+            } else {
+                return;
+            }
+        }
+    }
+
+    /** the first bytes of data that is not lz4 are known to be wrong before the fourth is here */
+    private def check_start(have: _int64) {
+        expected := new _int8[] { 4, 34, 77, 24 };
+        for(i : _int64 = 0; i < have; i++) {
+            if(byte_at(i) != (expected[i] & 0xFF) && !(i == 0 && (byte_at(0) & 0xF0) == 0x50)) { throw new compress_exception("this is not lz4 data"); }
+        }
+    }
+
+    /** the frame descriptor (after the magic number), when it is all here */
+    private def read_descriptor(have: _int64) : bool {
+        if(have < 3) { return false; }
+        flags : _int64 = byte_at(0);
+        code : _int64 = byte_at(1);
+        if((flags >> 6) != 1) { throw new compress_exception("the lz4 frame is of a version that does not exist"); }
+        if((flags & 2) != 0 || (code & 0x8F) != 0) { throw new compress_exception("the lz4 frame uses bits that are reserved"); }
+        length : _int64 = 3;
+        has_size : bool = (flags & 8) != 0;
+        has_dictionary : bool = (flags & 1) != 0;
+        if(has_size) { length = length + 8; }
+        if(has_dictionary) { length = length + 4; }
+        if(have < length) { return false; }
+        check : _int64 = lz4.xxhash32(compress_bytes.slice(source, at, at + length - 1), 0);
+        if(((check >> 8) & 0xFF) != byte_at(length - 1)) { throw new compress_exception("the lz4 frame header is damaged: its checksum does not fit"); }
+        independent = (flags & 0x20) != 0;
+        block_checksums = (flags & 0x10) != 0;
+        content_checksum = (flags & 4) != 0;
+        max_block = lz4.block_size_of((code >> 4) & 7);
+        content_size = -1;
+        if(has_size) {
+            content_size = word_at(2) | (word_at(6) << 32);
+            if(content_size < 0) { throw new compress_exception("the lz4 frame states an impossible size"); }
+        }
+        history = new _int8[0];
+        if(has_dictionary) {
+            if(dictionary_value == null) { throw new compress_exception("the lz4 frame needs a dictionary (with_dictionary)"); }
+            history = compress_bytes.tail_of(new _int8[0], dictionary_value!!, 65536);
+        }
+        base_history = history;
+        whole = null;
+        if(content_checksum) { whole = new xxhash32_running(); }
+        frame_out = 0;
+        at = at + length;
+        return true;
+    }
+
+    /** a block (its size word, the bytes, a checksum), when all of it is here; false when more is needed; the end mark moves on to the tail */
+    private def read_block(out: byte_buffer, have: _int64) : bool {
+        if(have < 4) { return false; }
+        word : _int64 = word_at(0);
+        if(word == 0) {
+            at = at + 4;
+            phase = TAIL;
+            return true;
+        }
+        stored : bool = (word & 0x80000000) != 0;
+        size : _int64 = word & 0x7FFFFFFF;
+        if(size > max_block) { throw new compress_exception("the lz4 data is damaged: a block larger than the frame allows"); }
+        total : _int64 = 4 + size + (block_checksums ? 4 : 0);
+        if(have < total) { return false; }
+        if(block_checksums) {
+            wanted : _int64 = word_at(4 + size);
+            if(lz4.xxhash32(compress_bytes.slice(source, at + 4, at + 4 + size), 0) != wanted) {
+                throw new compress_exception("the lz4 data is damaged: the checksum of a block does not fit");
+            }
+        }
+        made : _int8[] = new _int8[0];
+        if(stored) {
+            made = compress_bytes.slice(source, at + 4, at + 4 + size);
+        } else {
+            found : native_answer = compress_door.with_two(231, independent ? base_history : history, source, (at + 4) | (size << 32), max_block);
+            if(found.answer < 0) { throw new compress_exception("the lz4 data is damaged: a block does not decompress"); }
+            made = compress_bytes.or_empty(found.made as _int8[]?);
+        }
+        at = at + total;
+        guard.put_out(sizeof(made));
+        frame_out = frame_out + sizeof(made);
+        if(whole != null) { whole!!.update(made); }
+        out.put_bytes(made);
+        if(!independent) { history = compress_bytes.tail_of(history, made, 65536); }
+        return true;
+    }
+}

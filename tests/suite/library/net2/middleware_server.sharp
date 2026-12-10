@@ -1,0 +1,197 @@
+mod suite.library.net2.middleware_server;
+
+import ( std.testing, std.io, std.net, std.compress )
+
+site_root : string = "/tmp/sharp_suite_net2_server";
+
+def start_site() : http_server {
+    new file(site_root).delete_recursively();
+    new file(site_root + "/public").mkdirs();
+    new file(site_root + "/public/hello.txt").write_text("0123456789");
+    big := new char_buffer();
+    while(big.length() < 4000) { big.append("lorem ipsum dolor sit amet "); }
+    new file(site_root + "/public/big.html").write_text(big.build());
+    server := new http_server();
+    server.workers = 2;
+    return server;
+}
+
+def url_of(server: http_server, where: string) : string {
+    return "http://127.0.0.1:" + server.port() + where;
+}
+
+def fetch(client: http_client, address: string) : http_response {
+    return client.send(new http_request("GET", address).follow_redirects(false).header("Accept-Encoding", "identity"));
+}
+
+/** the raw bytes of the answer to a request that asks for gzip, as text */
+def raw_answer(server: http_server, request: string) : string {
+    line : tcp_socket = tcp_socket.connect("127.0.0.1", server.port());
+    line.set_timeout(5000);
+    line.write_text(request);
+    text : string = line.read_all_text();
+    line.close();
+    return text;
+}
+
+/**
+ * The middleware installed on a real http_server and asked over real connections: this is what proves the hooks are wired
+ * (install registers before and after hooks) and that the answers survive the server's own writing of them.
+ */
+tests "suite.library.net2.middleware_server" {
+    tests "installed" {
+        server : http_server;
+        client : http_client;
+        login : sessions;
+        before_each {
+            server = start_site();
+            client = new http_client();
+            login = sessions.with_secret("0123456789abcdef0123456789abcdef-secret").secure(false);
+            // the order matters: limits first, then cors (preflights), sessions, the routes, and the after hooks in the order installed
+            new request_limits().most_path(500).methods("GET, POST, OPTIONS, HEAD").install(server);
+            new cors().allow_origin("https://app.example.com").allow_credentials(true).install(server);
+            login.install(server);
+            static_files.at("/assets", site_root + "/public").install(server);
+            response_compression.defaults().install(server);
+            security_headers.defaults().install(server);
+            server.GET("/me") { it.text(login.of(it).value_or("user", "nobody")); };
+            server.POST("/login") {
+                s := login.of(it);
+                s.regenerate();
+                s.put("user", it.query_or("name", "ann"));
+                it.text("ok");
+            };
+            server.GET("/big") {
+                it.html(io_strings.repeat("<p>repeat</p>", 400));
+            };
+            server.start(0, true);
+        }
+        after_each {
+            server.stop();
+            client.close();
+            new file(site_root).delete_recursively();
+        }
+
+        test "a static file through the server, with the security headers" {
+            answer : http_response = fetch(client, url_of(server, "/assets/hello.txt"));
+            expect(answer.status).should_be(200);
+            expect(answer.text()).should_be("0123456789");
+            expect(answer.header("X-Content-Type-Options")!!).should_be("nosniff");
+            expect(answer.header("X-Frame-Options")!!).should_be("DENY");
+            expect_true(answer.header("ETag") != null);
+        }
+        test "a conditional request through the server is a 304" {
+            first : http_response = fetch(client, url_of(server, "/assets/hello.txt"));
+            again : http_response = client.send(new http_request("GET", url_of(server, "/assets/hello.txt")).header("If-None-Match", first.header("ETag")!!).header("Accept-Encoding", "identity"));
+            expect(again.status).should_be(304);
+            expect(sizeof(again.bytes())).should_be(0);
+        }
+        test "a range through the server" {
+            answer : http_response = client.send(new http_request("GET", url_of(server, "/assets/hello.txt")).header("Range", "bytes=2-4").header("Accept-Encoding", "identity"));
+            expect(answer.status).should_be(206);
+            expect(answer.text()).should_be("234");
+            expect(answer.header("Content-Range")!!).should_be("bytes 2-4/10");
+        }
+        test "traversal over the wire" {
+            text : string = raw_answer(server, "GET /assets/..%2fhello.txt/../../secret HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+            expect_true(io_strings.starts_with(text, "HTTP/1.1 404"));
+            text = raw_answer(server, "GET /assets/%2e%2e/%2e%2e/etc/passwd HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+            expect_true(io_strings.starts_with(text, "HTTP/1.1 404"));
+        }
+        test "compression over the wire" {
+            text : string = raw_answer(server, "GET /big HTTP/1.1\r\nHost: x\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n");
+            expect_true(io_strings.starts_with(text, "HTTP/1.1 200"));
+            expect_true(io_strings.contains(text, "Content-Encoding: gzip"));
+            expect_true(io_strings.contains(text, "Vary: Origin, Accept-Encoding"));
+            expect_true(io_strings.contains(text, "X-Content-Type-Options: nosniff"));
+            plain : string = raw_answer(server, "GET /big HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+            expect_false(io_strings.contains(plain, "Content-Encoding"));
+            expect_true(sizeof(text.data) < sizeof(plain.data) / 4);
+        }
+        test "the client unpacks what the server compressed" {
+            answer : http_response = client.send(new http_request("GET", url_of(server, "/assets/big.html")));
+            expect(answer.status).should_be(200);
+            expect_true(io_strings.starts_with(answer.text(), "lorem ipsum"));
+            expect_true(sizeof(answer.bytes()) >= 4000);
+        }
+        test "cors headers and a preflight over the wire" {
+            real : http_response = client.send(new http_request("GET", url_of(server, "/me")).header("Origin", "https://app.example.com").header("Accept-Encoding", "identity"));
+            expect(real.header("Access-Control-Allow-Origin") ?: "(none)").should_be("https://app.example.com");
+            expect(real.header("Access-Control-Allow-Credentials") ?: "(none)").should_be("true");
+            pre : http_response = client.send(new http_request("OPTIONS", url_of(server, "/me")).header("Origin", "https://app.example.com")
+                .header("Access-Control-Request-Method", "POST").header("Accept-Encoding", "identity"));
+            expect(pre.status).should_be(204);
+            denied : http_response = client.send(new http_request("OPTIONS", url_of(server, "/me")).header("Origin", "https://evil.example.net")
+                .header("Access-Control-Request-Method", "GET").header("Accept-Encoding", "identity"));
+            expect(denied.status).should_be(403);
+            ok : http_response = client.send(new http_request("OPTIONS", url_of(server, "/me")).header("Origin", "https://app.example.com")
+                .header("Access-Control-Request-Method", "GET").header("Accept-Encoding", "identity"));
+            expect(ok.status).should_be(204);
+            expect(ok.header("Access-Control-Allow-Methods")!!).should_be("GET, HEAD, POST");
+        }
+        test "a session across real requests" {
+            nobody : http_response = fetch(client, url_of(server, "/me"));
+            expect(nobody.text()).should_be("nobody");
+            expect(nobody.header("Set-Cookie") == null);
+            signed : http_response = client.send(new http_request("POST", url_of(server, "/login?name=bob")).header("Accept-Encoding", "identity"));
+            expect(signed.status).should_be(200);
+            set_cookie : string = signed.header("Set-Cookie")!!;
+            expect_true(io_strings.contains(set_cookie, "HttpOnly"));
+            cookie : string = io_strings.slice(set_cookie, 0, io_strings.index_of(set_cookie, ';') as _int64);
+            back : http_response = client.send(new http_request("GET", url_of(server, "/me")).header("Cookie", cookie).header("Accept-Encoding", "identity"));
+            expect(back.text()).should_be("bob");
+            forged : http_response = client.send(new http_request("GET", url_of(server, "/me")).header("Cookie", "sid=" + io_strings.repeat("a", 32) + "." + io_strings.repeat("b", 43)).header("Accept-Encoding", "identity"));
+            expect(forged.text()).should_be("nobody");
+        }
+        test "a method that is not allowed" {
+            answer : http_response = client.send(new http_request("DELETE", url_of(server, "/me")).header("Accept-Encoding", "identity"));
+            expect(answer.status).should_be(405);
+            expect(answer.header("Allow")!!).should_be("GET, POST, OPTIONS, HEAD");
+        }
+        test "a path that is too long" {
+            answer : http_response = fetch(client, url_of(server, "/" + io_strings.repeat("a", 600)));
+            expect(answer.status).should_be(414);
+        }
+        test "HEAD of a file" {
+            answer : http_response = client.send(new http_request("HEAD", url_of(server, "/assets/hello.txt")).header("Accept-Encoding", "identity"));
+            expect(answer.status).should_be(200);
+            expect(sizeof(answer.bytes())).should_be(0);
+            expect_true(answer.header("ETag") != null);
+        }
+    }
+
+    tests "csrf_over_the_wire" {
+        server : http_server;
+        client : http_client;
+        before_each {
+            server = start_site();
+            client = new http_client();
+            login := sessions.with_secret("0123456789abcdef0123456789abcdef-secret").secure(false);
+            protect := new csrf_protection(login);
+            login.install(server);
+            protect.install(server);
+            server.GET("/form") { it.text(protect.token(it)); };
+            server.POST("/save") { it.text("saved"); };
+            server.start(0, true);
+        }
+        after_each {
+            server.stop();
+            client.close();
+            new file(site_root).delete_recursively();
+        }
+
+        test "the token from the form page opens the post" {
+            page : http_response = fetch(client, url_of(server, "/form"));
+            token : string = page.text();
+            set_cookie : string = page.header("Set-Cookie")!!;
+            cookie : string = io_strings.slice(set_cookie, 0, io_strings.index_of(set_cookie, ';') as _int64);
+            refused : http_response = client.send(new http_request("POST", url_of(server, "/save")).header("Cookie", cookie).header("Accept-Encoding", "identity"));
+            expect(refused.status).should_be(403);
+            allowed : http_response = client.send(new http_request("POST", url_of(server, "/save")).header("Cookie", cookie).header("X-CSRF-Token", token).header("Accept-Encoding", "identity"));
+            expect(allowed.status).should_be(200);
+            expect(allowed.text()).should_be("saved");
+            as_form : http_response = client.send(new http_request("POST", url_of(server, "/save")).header("Cookie", cookie).form("_csrf", token).header("Accept-Encoding", "identity"));
+            expect(as_form.status).should_be(200);
+        }
+    }
+}

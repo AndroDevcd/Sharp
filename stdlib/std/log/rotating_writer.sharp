@@ -1,0 +1,226 @@
+mod std.log;
+
+import ( std.io, std.system )
+
+/**
+ * A LOG FILE THAT DOES NOT GROW WITHOUT END: a text_writer that appends lines to a file and starts a new file by
+ * SIZE, by DAY, or both. It is what to give a text_handler or json_handler as its sink.
+ *
+ *      sink := new rotating_writer("logs/app.log").by_size(10000000, 5).daily(14);
+ *      l := new slog(new json_handler(sink));
+ *
+ * BY SIZE - `by_size(most_bytes, keep)`: before a line that would take the file past `most_bytes`, the file is renamed
+ * `app.log.1`, the old `.1` becomes `.2`, and so on, the one after `keep` is deleted (keep 0: the full file is simply
+ * deleted) and a new app.log is started. One line is never split between two files, and a line longer than the limit
+ * gets a file to itself.
+ *
+ * BY DAY (UTC) - `daily(keep_days)`: when a line is the first of a new day, the file is renamed to `app.log.2026-12-10`
+ * (the day of its lines; a `-1`, `-2` is added when that name is taken), and a new app.log is started. Of those dated
+ * files the `keep_days` newest stay (0: all stay). A file that was there when the program began counts as the day it was last
+ * changed. Size and day can be used together; the numbered files (by size) and the dated files (by day) are pruned separately.
+ *
+ * Lines are appended (nothing already in the file is rewritten) and by default flushed one by one, so a crash loses
+ * nothing: `flush_each_line(false)` leaves it to `flush()` and the buffer of the C library, which is faster. The
+ * file is opened by the first line, so the settings can be made first. A writer is safe for many threads: a line
+ * is written whole. The time is the time of the machine unless `clock(source)` gives another (milliseconds since 1970).
+ *
+ * Limits. Only the process that owns the file rotates it; two processes writing one file would rotate over each
+ * other. Renaming an open file fails on some systems, so the file is closed first and a rename that did not work is
+ * passed over (the log goes on in a new file either way).
+ *
+ * Java analogue: logback's RollingFileAppender (SizeAndTimeBasedRollingPolicy), Python's RotatingFileHandler.
+ */
+class rotating_writer : text_writer {
+    private path : string;
+    private most : _int64 = 0;
+    private keep_numbered : _int64 = 0;
+    private by_day : bool = false;
+    private keep_dated : _int64 = 0;
+    private each_line : bool = true;
+    private source : ()(_int64)? = null;
+
+    private stream : file_stream? = null;
+    private size : _int64 = 0;
+    private day : _int64 = 0;
+    private closed : bool = false;
+
+    /** a rotating file at `path` (folders must exist); no rotation until by_size or daily is called */
+    rotating_writer(path: string) {
+        self->path = path;
+    }
+
+    /** start a new file when a line would take this one past `most_bytes`; keep `keep` full files */
+    def by_size(most_bytes: _int64, keep: _int64) : self {
+        if(most_bytes < 1) { throw new illegal_argument_exception("log: a rotating file needs room for at least one byte"); }
+        if(keep < 0) { throw new illegal_argument_exception("log: the number of old files to keep cannot be negative"); }
+        most = most_bytes;
+        keep_numbered = keep;
+        return self;
+    }
+
+    /** start a new file every day (UTC); keep the `keep_days` newest dated files (0: all) */
+    def daily(keep_days: _int64) : self {
+        if(keep_days < 0) { throw new illegal_argument_exception("log: the number of days to keep cannot be negative"); }
+        by_day = true;
+        keep_dated = keep_days;
+        return self;
+    }
+
+    /** flush after every line (true, the default) or only on flush() and close() */
+    def flush_each_line(on: bool) : self {
+        each_line = on;
+        return self;
+    }
+
+    /** take the time from `now` (milliseconds since 1970) - for tests */
+    def clock(now: ()(_int64)) : self {
+        source = now;
+        return self;
+    }
+
+    private def now() : _int64 {
+        if(source != null) {
+            read := source!!;
+            return read();
+        }
+        return nano_time().value / 1000000;
+    }
+
+    private static def day_of(mills: _int64) : _int64 {
+        if(mills < 0) { return 0 - ((86400000 - 1 - mills) / 86400000); }
+        return mills / 86400000;
+    }
+
+    /** the name of a day: "2026-12-10" */
+    static def date_name(day_number: _int64) : string {
+        return logger.format_time(day_number * 86400000).substring(0, 10);
+    }
+
+    // ================================================================ writing
+
+    override def write(text: string) {
+        put(text, false);
+    }
+
+    override def write_char(ch: _int64) {
+        put(io_strings.from_char(ch), false);
+    }
+
+    override def write_line(text: string) {
+        put(text, true);
+    }
+
+    private def put(text: string, line_end: bool) {
+        lock(self) {
+            if(closed) { throw new io_exception("log: the file " + path + " was closed"); }
+            moment : _int64 = now();
+            extra : _int64 = sizeof(text.data);
+            if(line_end) { extra++; }
+            if(stream == null) { open_file(moment); }
+            if(by_day && size > 0 && day_of(moment) != day) { roll_day(moment); }
+            if(most > 0 && size > 0 && size + extra > most) { roll_size(); }
+            out := stream!!;
+            out.write_text(text);
+            if(line_end) { out.write_text("\n"); }
+            size = size + extra;
+            if(each_line) { out.flush(); }
+        }
+    }
+
+    private def open_file(moment: _int64) {
+        opened := file_stream.open(path, "a");
+        stream = opened;
+        found := new file(path);
+        size = found.size();
+        day = day_of(moment);
+        if(size > 0) { day = day_of(found.last_modified() * 1000); }
+    }
+
+    private def close_stream() {
+        if(stream != null) { stream!!.close(); stream = null; }
+    }
+
+    /** app.log -> app.log.DATE; the dated files beyond the newest `keep_dated` are deleted; a new app.log */
+    private def roll_day(moment: _int64) {
+        close_stream();
+        stem : string = path + "." + date_name(day);
+        target : string = stem;
+        number : _int64 = 1;
+        while(new file(target).exists()) {
+            target = stem + "-" + number;
+            number++;
+        }
+        file_natives.rename(path, target);
+        prune_dated();
+        open_file(moment);
+        day = day_of(moment);
+        size = new file(path).size();
+    }
+
+    /** app.log -> app.log.1 -> app.log.2 ... ; the oldest is deleted; a new app.log */
+    private def roll_size() {
+        close_stream();
+        if(keep_numbered < 1) {
+            new file(path).remove();
+        } else {
+            oldest := new file(path + "." + keep_numbered);
+            if(oldest.exists()) { oldest.remove(); }
+            for(number : _int64 = keep_numbered - 1; number >= 1; number--) {
+                older := new file(path + "." + number);
+                if(older.exists()) { file_natives.rename(older.path, path + "." + (number + 1)); }
+            }
+            file_natives.rename(path, path + ".1");
+        }
+        moment : _int64 = now();
+        open_file(moment);
+        size = new file(path).size();
+    }
+
+    /** delete the oldest of the files `path.YYYY-MM-DD...` until `keep_dated` are left */
+    private def prune_dated() {
+        if(keep_dated < 1) { return; }
+        whole : file = new file(path);
+        folder : string = ".";
+        parent : string? = whole.parent_path();
+        if(parent != null && sizeof(parent!!.data) > 0) { folder = parent!!; }
+        prefix : string = whole.name() + ".";
+        found := new list<string>();
+        names : list<string> = new file(folder).list_names();
+        for(i : _int64 = 0; i < names.size(); i++) {
+            name : string = names.at(i);
+            if(io_strings.starts_with(name, prefix) && is_dated(name, sizeof(prefix.data))) { found.add(name); }
+        }
+        io_strings.sort(found);
+        excess : _int64 = found.size() - keep_dated;
+        for(i : _int64 = 0; i < excess; i++) {
+            new file(folder + "/" + found.at(i)).remove();
+        }
+    }
+
+    /** true when `name` has "dddd-dd-dd" at `from` (and maybe "-n" after it) */
+    private static def is_dated(name: string, from: _int64) : bool {
+        if(sizeof(name.data) < from + 10) { return false; }
+        for(i : _int64 = 0; i < 10; i++) {
+            c : _int64 = name.data[from + i];
+            if(i == 4 || i == 7) { if(c != '-') { return false; } }
+            else if(c < '0' || c > '9') { return false; }
+        }
+        return true;
+    }
+
+    override def flush() {
+        lock(self) {
+            if(stream != null) { stream!!.flush(); }
+        }
+    }
+
+    override def close() {
+        lock(self) {
+            close_stream();
+            closed = true;
+        }
+    }
+
+    /** the path given to the constructor */
+    def file_path() : string { return path; }
+}

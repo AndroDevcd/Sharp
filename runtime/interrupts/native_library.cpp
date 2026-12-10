@@ -40,6 +40,14 @@
 //      44  JSON, an object of a class read  pop: held (object[]), at (decimal[]), the text (a string); ebx: what
 //                                           is needed next - json_read.h says it (0: read, -1: not read here)
 //      46  JSON, a list of objects          pop: the plan of their class, the list; push: the text, as 43
+//      50  random bytes                     pop: an _int8[], filled with the operating system's random bytes;
+//                                           ebx: 1, or -1 when the system gave none (native_library/random.cpp)
+//      (60 to 63: the magnitudes of std.math#big_integer - arrays of limbs of 9 decimal digits, native_library/bigint.cpp;
+//       the divisor of 63 is not zero, the subtrahend of 61 is not the larger)
+//      60  add                              pop: b, a (_int64[]); push: a + b; ebx: 1
+//      61  subtract                         pop: b, a; push: a - b; ebx: 1
+//      62  multiply                         pop: b, a; push: a * b; ebx: 1
+//      63  divide                           pop: b, a; push: the remainder, then the quotient; ebx: 1
 //      anything else                        ebx: -1
 //
 // A function given what it cannot use (a state too short, bytes past the end) throws
@@ -48,11 +56,13 @@
 // that is after the work, when the result is copied into its array.
 //
 #include "interrupt_internal.h"
+#include "native_areas.h"
 #include "../native_library/sharp_native.h"
 #include "native/regex_pcre2.h"
 #include "native/json_yyjson.h"
 #include "native/json_read.h"
 #include "native/json_write.h"
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -77,6 +87,24 @@ static void push_bytes(const uint8_t *bytes, size_t count) {
     }
     sharp_object *made = create_object((Int) count, type_int8);
     memcpy(made->elements<uint8_t>(), bytes, count);
+    copy_object(&push_stack_object, made);
+}
+
+/** the limbs of a big integer's magnitude (an _int64[]) and how many are in use: leading zero limbs do not count */
+static const int64_t* limbs_of(sharp_object *data, size_t &count) {
+    if(data == nullptr || !data->is_number_array() || data->element_bytes() != 8 || data->length() == 0)
+        throw vm_exception(vm.ill_state_except, "the limbs of a big integer are an _int64[] of at least one limb");
+    const int64_t *limbs = data->elements<int64_t>();
+    count = data->length();
+    while(count > 1 && limbs[count - 1] == 0) count--;
+    return limbs;
+}
+
+/** a new _int64[] holding these limbs, pushed */
+static void push_limbs(const int64_t *limbs, size_t count) {
+    auto task = thread_self->task;
+    sharp_object *made = create_object((Int) count, type_int64);
+    memcpy(made->elements<int64_t>(), limbs, count * sizeof(int64_t));
     copy_object(&push_stack_object, made);
 }
 
@@ -269,5 +297,47 @@ void op_native_library(Int interrupt) {
         registers[EBX].i = json_read_step(text, at, held);
         return;
     }
+    if(which == 50) {
+        sharp_object *into = pop_stack_object.o;
+        if(into == nullptr || !into->holds_numbers() || !into->holds_bytes())
+            throw vm_exception(vm.ill_state_except, "random bytes are written into an array of bytes (an _int8[])");
+        registers[EBX].i = sn_random_bytes(into->elements<uint8_t>(), into->length()) ? 1 : -1;
+        return;
+    }
+    if(which >= 60 && which <= 63) {
+        size_t nb, na;
+        const int64_t *b = limbs_of(pop_stack_object.o, nb);
+        const int64_t *a = limbs_of(pop_stack_object.o, na);
+        std::vector<int64_t> out;
+        if(which == 60) {
+            out.resize(std::max(na, nb) + 1);
+            push_limbs(out.data(), sn_big_add(a, na, b, nb, out.data()));
+        } else if(which == 61) {
+            if(na < nb) throw vm_exception(vm.ill_state_except, "a big integer is subtracted from a smaller one");
+            out.resize(na);
+            push_limbs(out.data(), sn_big_subtract(a, na, b, nb, out.data()));
+        } else if(which == 62) {
+            out.resize(na + nb);
+            push_limbs(out.data(), sn_big_multiply(a, na, b, nb, out.data()));
+        } else {
+            if(nb == 1 && b[0] == 0) throw vm_exception(vm.ill_state_except, "a big integer is divided by zero");
+            std::vector<int64_t> rest(std::max(na, nb));
+            out.resize(na);
+            size_t quotient_limbs = 0, rest_limbs = 0;
+            sn_big_divide(a, na, b, nb, out.data(), &quotient_limbs, rest.data(), &rest_limbs);
+            // (the remainder goes onto the stack first: it is safe there while the quotient is made)
+            push_limbs(rest.data(), rest_limbs);
+            push_limbs(out.data(), quotient_limbs);
+        }
+        registers[EBX].i = 1;
+        return;
+    }
+    // the areas, one file each (runtime/interrupts/native_areas.h)
+    if(which >= 100 && which <= 199) { op_native_area_crypto(which); return; }
+    if(which >= 200 && which <= 249) { op_native_area_compress(which); return; }
+    if(which >= 250 && which <= 299) { op_native_area_text(which); return; }
+    if(which >= 300 && which <= 349) { op_native_area_image(which); return; }
+    if(which >= 350 && which <= 399) { op_native_area_serial(which); return; }
+    if(which >= 400 && which <= 449) { op_native_area_misc(which); return; }
     registers[EBX].i = -1;
 }

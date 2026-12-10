@@ -1,0 +1,43 @@
+mod std.net.api;
+
+import ( std.net )
+
+/**
+ * RATE LIMITS FOR A SERVER. `@rate_limit` in front of a route says how often it may be called:
+ *
+ *      @server
+ *      interface todo_service {
+ *          @GET("/todos") @rate_limit(1000, 3600000)                   // 1000 calls an hour, from each client address
+ *          def all() : list<todo>;
+ *
+ *          @POST("/todos") @status(201)
+ *          @rate_limit(limit: 100, per_ms: 3600000, bucket: "todo_add", config: { it ->
+ *              it.burst(10, 1000)                                      // and at most 10 in any second
+ *                .key_by_header("X-Api-Key")                           // counted by API key (the address when there is none)
+ *                .limit_for { call -> call.header("X-Plan") == "pro" ? 1000 : 100 };
+ *          })
+ *          def add(@body wanted: new_todo) : todo;
+ *      }
+ *
+ * `limit` calls in `per_ms` milliseconds (this is the LONG window); `bucket` names the limit (it is the route's class
+ * and function without saying; two routes with the same bucket share their counts, and must say the same limit);
+ * `config` is a lambda that is given the rate_settings, and says everything else: the burst window, how a caller is
+ * told from another, what a call costs, plans, exemptions, shadow mode (rate_settings.sharp lists them all).
+ *
+ * Values are written all by name or all by position - `@rate_limit(100, 3600000, "todo_add", { it -> ... })` - and
+ * only `limit` and `per_ms` are needed. In front of the CLASS or interface, it is the limit of every route that has none
+ * of its own (a `bucket` there is then shared by all of them).
+ *
+ * WHAT A CALL OVER ITS LIMIT GETS: 429 with `Retry-After`, and a body that says which window refused (rate_limiting.sharp).
+ * The check runs FIRST - before the guards and before anything of the request is read - so what is turned away
+ * costs nothing more. The counts are kept in memory, per process, unless the server says otherwise:
+ * `served.rate_limits().use_file("limits.db", true)` (rate_limiting.sharp, rate_store.sharp).
+ *
+ * `@rate_limit` goes only on a route of a class or interface with `@server`: anywhere else it would do nothing, so it
+ * is an error of the build.
+ */
+annotation rate_limit(limit: _int64, per_ms: _int64, bucket: string = "", config: (rate_settings)() = no_rate_config) on class, function
+
+/** what `config` is when none is written: it does nothing (the compiler tells a function written in the annotation from this one left out) */
+def no_rate_config(settings: rate_settings) {
+}

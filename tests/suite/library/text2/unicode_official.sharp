@@ -1,0 +1,332 @@
+mod suite.library.text2.unicode_official;
+
+import ( std.testing, std.io, std.text, suite.library.text2.unicode_data )
+
+/**
+ * The library's Unicode against the OFFICIAL test data of Unicode 18.0.0 (the version of its tables): NormalizationTest.txt,
+ * GraphemeBreakTest.txt, WordBreakTest.txt, SentenceBreakTest.txt, CaseFolding.txt, SpecialCasing.txt, and samples of
+ * UnicodeData.txt (categories, simple case), Scripts.txt, DerivedNumericValues.txt and EastAsianWidth.txt. The data is in
+ * unicode_data.sharp, written by generate_unicode_data.py from the files of unicode.org. Every row is checked, a failure
+ * is reported as the rows that failed (at most the first few) so that a wrong table can be found.
+ */
+
+def hex_digit(c: _int64) : _int64 {
+    if(c >= 48 && c <= 57) { return c - 48; }
+    if(c >= 65 && c <= 70) { return c - 55; }
+    if(c >= 97 && c <= 102) { return c - 87; }
+    return 0 - 1;
+}
+
+def hex_value(field: string) : _int64 {
+    data := utf8.bytes_of(field);
+    value : _int64 = 0;
+    for(i : _int64 = 0; i < sizeof(data); i++) { value = value * 16 + hex_digit(data[i]); }
+    return value;
+}
+
+/** "0041 0308" as the code points */
+def points_of(field: string) : _int64[] {
+    parts := io_strings.split(io_strings.trim(field), 32);
+    count : _int64 = 0;
+    for(i : _int64 = 0; i < parts.size(); i++) { if(parts.at(i) != "") { count++; } }
+    out := new _int64[count];
+    at : _int64 = 0;
+    for(i : _int64 = 0; i < parts.size(); i++) {
+        if(parts.at(i) != "") { out[at] = hex_value(parts.at(i)); at++; }
+    }
+    return out;
+}
+
+def text_of(field: string) : string {
+    return utf8.from_code_points(points_of(field));
+}
+
+/** the non-empty lines of a data set */
+def rows_of(data: string) : list<string> {
+    out := new list<string>();
+    all := io_strings.split(data, 10);
+    for(i : _int64 = 0; i < all.size(); i++) {
+        line := io_strings.trim(all.at(i));
+        if(line != "") { out.add(line); }
+    }
+    return out;
+}
+
+/** collects the rows that failed: at most the first six are kept, the number is complete */
+class failures {
+    count : _int64 = 0;
+    first : string = "";
+
+    def add(row: string, what: string) {
+        count++;
+        if(count <= 6) { first = first + "\n  [" + row + "] " + what; }
+    }
+
+    def report() : string {
+        if(count == 0) { return "none"; }
+        return "" + count + " rows failed, the first:" + first;
+    }
+}
+
+/** the code points of a text as hex, for the messages */
+def hexed(text: string) : string {
+    points := utf8.code_points(text);
+    out := "";
+    for(i : _int64 = 0; i < sizeof(points); i++) { out = out + " " + hex_text(points[i]); }
+    return out;
+}
+
+def hex_text(value: _int64) : string {
+    if(value < 16) { return "" + hex_char(value); }
+    return hex_text(value / 16) + hex_char(value % 16);
+}
+
+def hex_char(v: _int64) : string {
+    names := "0123456789ABCDEF";
+    return names.substring(v, v + 1);
+}
+
+/** a break test row "/ 0041 x 0308 /" as its code points and the flags before each of them and at the end */
+class break_row {
+    points : _int64[];
+    flags : _int8[];
+
+    break_row(line: string) {
+        parts := io_strings.split(line, 32);
+        n : _int64 = 0;
+        for(i : _int64 = 0; i < parts.size(); i++) { if(parts.at(i) != "/" && parts.at(i) != "x") { n++; } }
+        points = new _int64[n];
+        flags = new _int8[n + 1];
+        at : _int64 = 0;
+        for(i : _int64 = 0; i < parts.size(); i++) {
+            p := parts.at(i);
+            if(p == "/") {
+                flags[at] = 1;
+            } else if(p != "x") {
+                points[at] = hex_value(p);
+                at++;
+            }
+        }
+    }
+
+    /** the code points as a text */
+    def text() : string {
+        return utf8.from_code_points(points);
+    }
+
+    /** the pieces the text is cut into, as the hex of each joined by "|" */
+    def pieces() : string {
+        out := "";
+        start : _int64 = 0;
+        for(i : _int64 = 1; i <= sizeof(points); i++) {
+            if(flags[i] == 1) {
+                if(out != "") { out = out + "|"; }
+                for(k : _int64 = start; k < i; k++) { out = out + hex_text(points[k]) + " "; }
+                start = i;
+            }
+        }
+        return out;
+    }
+}
+
+def pieces_of(parts: list<string>) : string {
+    out := "";
+    for(i : _int64 = 0; i < parts.size(); i++) {
+        if(out != "") { out = out + "|"; }
+        points := utf8.code_points(parts.at(i));
+        for(k : _int64 = 0; k < sizeof(points); k++) { out = out + hex_text(points[k]) + " "; }
+    }
+    return out;
+}
+
+tests "suite.library.text2.unicode_official" {
+    tests "normalization" {
+        test "NormalizationTest.txt: NFC, NFD, NFKC and NFKD of every row" {
+            bad := new failures();
+            rows := rows_of(normalization_data());
+            expect_true(rows.size() > 1000);
+            for(i : _int64 = 0; i < rows.size(); i++) {
+                f := io_strings.split(rows.at(i), 59);
+                c1 := text_of(f.at(0));
+                c2 := text_of(f.at(1));
+                c3 := text_of(f.at(2));
+                c4 := text_of(f.at(3));
+                c5 := text_of(f.at(4));
+                if(unicode_text.nfc(c1) != c2 || unicode_text.nfc(c2) != c2 || unicode_text.nfc(c3) != c2) { bad.add(rows.at(i), "NFC of 1 2 3 should be 2"); }
+                if(unicode_text.nfc(c4) != c4 || unicode_text.nfc(c5) != c4) { bad.add(rows.at(i), "NFC of 4 5 should be 4"); }
+                if(unicode_text.nfd(c1) != c3 || unicode_text.nfd(c2) != c3 || unicode_text.nfd(c3) != c3) { bad.add(rows.at(i), "NFD of 1 2 3 should be 3"); }
+                if(unicode_text.nfd(c4) != c5 || unicode_text.nfd(c5) != c5) { bad.add(rows.at(i), "NFD of 4 5 should be 5"); }
+                if(unicode_text.nfkc(c1) != c4 || unicode_text.nfkc(c2) != c4 || unicode_text.nfkc(c3) != c4 || unicode_text.nfkc(c4) != c4 || unicode_text.nfkc(c5) != c4) { bad.add(rows.at(i), "NFKC should be 4"); }
+                if(unicode_text.nfkd(c1) != c5 || unicode_text.nfkd(c2) != c5 || unicode_text.nfkd(c3) != c5 || unicode_text.nfkd(c4) != c5 || unicode_text.nfkd(c5) != c5) { bad.add(rows.at(i), "NFKD should be 5"); }
+            }
+            expect(bad.report()).should_be("none");
+        }
+        test "canonical equivalence follows the data" {
+            bad := new failures();
+            rows := rows_of(normalization_data());
+            for(i : _int64 = 0; i < rows.size(); i += 3) {
+                f := io_strings.split(rows.at(i), 59);
+                if(!unicode_text.equivalent(text_of(f.at(0)), text_of(f.at(2)))) { bad.add(rows.at(i), "source and NFD should be equivalent"); }
+                if(!unicode_text.compatibly_equivalent(text_of(f.at(0)), text_of(f.at(4)))) { bad.add(rows.at(i), "source and NFKD should be compatibly equivalent"); }
+            }
+            expect(bad.report()).should_be("none");
+        }
+    }
+
+    tests "segmentation" {
+        test "GraphemeBreakTest.txt" {
+            bad := new failures();
+            rows := rows_of(grapheme_data());
+            expect_true(rows.size() > 500);
+            for(i : _int64 = 0; i < rows.size(); i++) {
+                row := new break_row(rows.at(i));
+                text := row.text();
+                offsets := unicode_text.grapheme_offsets(text);
+                // the expected byte offsets: before every code point with a flag, and the end
+                expected := "";
+                at : _int64 = 0;
+                for(k : _int64 = 0; k <= sizeof(row.points); k++) {
+                    if(row.flags[k] == 1) { expected = expected + at + ","; }
+                    if(k < sizeof(row.points)) { at += utf8.size_of_point(row.points[k]); }
+                }
+                got := "";
+                for(k : _int64 = 0; k < sizeof(offsets); k++) { got = got + offsets[k] + ","; }
+                if(got != expected) { bad.add(rows.at(i), "expected " + expected + " got " + got); }
+            }
+            expect(bad.report()).should_be("none");
+        }
+        test "WordBreakTest.txt" {
+            bad := new failures();
+            rows := rows_of(word_data());
+            expect_true(rows.size() > 1000);
+            for(i : _int64 = 0; i < rows.size(); i++) {
+                row := new break_row(rows.at(i));
+                got := pieces_of(unicode_text.words(row.text()));
+                if(got != row.pieces()) { bad.add(rows.at(i), "expected " + row.pieces() + " got " + got); }
+            }
+            expect(bad.report()).should_be("none");
+        }
+        test "SentenceBreakTest.txt" {
+            bad := new failures();
+            rows := rows_of(sentence_data());
+            expect_true(rows.size() > 300);
+            for(i : _int64 = 0; i < rows.size(); i++) {
+                row := new break_row(rows.at(i));
+                got := pieces_of(unicode_text.sentences(row.text()));
+                if(got != row.pieces()) { bad.add(rows.at(i), "expected " + row.pieces() + " got " + got); }
+            }
+            expect(bad.report()).should_be("none");
+        }
+    }
+
+    tests "case" {
+        test "CaseFolding.txt: the folds of status C and F (NFC of the fold)" {
+            bad := new failures();
+            rows := rows_of(folding_data());
+            expect_true(rows.size() > 1000);
+            for(i : _int64 = 0; i < rows.size(); i++) {
+                f := io_strings.split(rows.at(i), 59);
+                got := unicode_text.case_fold(text_of(f.at(0)));
+                want := unicode_text.nfc(text_of(f.at(1)));
+                if(got != want) { bad.add(rows.at(i), "got" + hexed(got)); }
+            }
+            expect(bad.report()).should_be("none");
+        }
+        test "SpecialCasing.txt: full lower and upper case of the unconditional lines" {
+            bad := new failures();
+            rows := rows_of(special_casing_data());
+            for(i : _int64 = 0; i < rows.size(); i++) {
+                f := io_strings.split(rows.at(i), 59);
+                source := text_of(f.at(0));
+                if(unicode_text.to_lower(source) != text_of(f.at(1))) { bad.add(rows.at(i), "lower: got" + hexed(unicode_text.to_lower(source))); }
+                if(unicode_text.to_upper(source) != text_of(f.at(3))) { bad.add(rows.at(i), "upper: got" + hexed(unicode_text.to_upper(source))); }
+            }
+            expect(bad.report()).should_be("none");
+        }
+        test "UnicodeData.txt: the simple case mappings" {
+            bad := new failures();
+            rows := rows_of(simple_case_data());
+            expect_true(rows.size() > 300);
+            for(i : _int64 = 0; i < rows.size(); i++) {
+                f := io_strings.split(rows.at(i), 59);
+                cp := hex_value(f.at(0));
+                up := cp;
+                low := cp;
+                title := cp;
+                if(f.at(1) != "") { up = hex_value(f.at(1)); }
+                if(f.at(2) != "") { low = hex_value(f.at(2)); }
+                if(f.at(3) != "") { title = hex_value(f.at(3)); }
+                if(unicode.to_upper(cp) != up) { bad.add(rows.at(i), "upper " + hex_text(unicode.to_upper(cp))); }
+                if(unicode.to_lower(cp) != low) { bad.add(rows.at(i), "lower " + hex_text(unicode.to_lower(cp))); }
+                if(unicode.to_title(cp) != title) { bad.add(rows.at(i), "title " + hex_text(unicode.to_title(cp))); }
+            }
+            expect(bad.report()).should_be("none");
+        }
+    }
+
+    tests "case_of_unmapped" {
+        test "letters without a simple mapping come back unchanged (the simple mappings are the standard's, nothing added)" {
+            bad := new failures();
+            rows := rows_of(unmapped_data());
+            expect_true(rows.size() > 200);
+            for(i : _int64 = 0; i < rows.size(); i++) {
+                cp := hex_value(rows.at(i));
+                if(unicode.to_upper(cp) != cp) { bad.add(rows.at(i), "upper " + hex_text(unicode.to_upper(cp))); }
+                if(unicode.to_lower(cp) != cp) { bad.add(rows.at(i), "lower " + hex_text(unicode.to_lower(cp))); }
+                if(unicode.to_title(cp) != cp) { bad.add(rows.at(i), "title " + hex_text(unicode.to_title(cp))); }
+            }
+            expect(bad.report()).should_be("none");
+        }
+    }
+
+    tests "properties" {
+        test "UnicodeData.txt: the general category" {
+            bad := new failures();
+            rows := rows_of(category_data());
+            expect_true(rows.size() > 1000);
+            for(i : _int64 = 0; i < rows.size(); i++) {
+                f := io_strings.split(rows.at(i), 59);
+                cp := hex_value(f.at(0));
+                if(unicode.category_name(cp) != f.at(1)) { bad.add(rows.at(i), "got " + unicode.category_name(cp)); }
+            }
+            expect(bad.report()).should_be("none");
+        }
+        test "Scripts.txt: the script" {
+            bad := new failures();
+            rows := rows_of(script_data());
+            expect_true(rows.size() > 300);
+            for(i : _int64 = 0; i < rows.size(); i++) {
+                f := io_strings.split(rows.at(i), 59);
+                cp := hex_value(f.at(0));
+                if(unicode.script(cp) != f.at(1)) { bad.add(rows.at(i), "got " + unicode.script(cp)); }
+            }
+            expect(bad.report()).should_be("none");
+        }
+        test "DerivedNumericValues.txt: the numeric value" {
+            bad := new failures();
+            rows := rows_of(numeric_data());
+            expect_true(rows.size() > 100);
+            for(i : _int64 = 0; i < rows.size(); i++) {
+                f := io_strings.split(rows.at(i), 59);
+                cp := hex_value(f.at(0));
+                n := io_strings.parse_number(f.at(1));
+                d := io_strings.parse_number(f.at(2));
+                if(!unicode.has_numeric_value(cp) || unicode.numeric_numerator(cp) != n || unicode.numeric_denominator(cp) != d) {
+                    bad.add(rows.at(i), "got " + unicode.numeric_numerator(cp) + "/" + unicode.numeric_denominator(cp));
+                }
+            }
+            expect(bad.report()).should_be("none");
+        }
+        test "EastAsianWidth.txt: wide and narrow characters" {
+            bad := new failures();
+            rows := rows_of(width_data());
+            expect_true(rows.size() > 200);
+            for(i : _int64 = 0; i < rows.size(); i++) {
+                f := io_strings.split(rows.at(i), 59);
+                cp := hex_value(f.at(0));
+                if(unicode.width(cp) != io_strings.parse_number(f.at(1))) { bad.add(rows.at(i), "got " + unicode.width(cp)); }
+            }
+            expect(bad.report()).should_be("none");
+        }
+    }
+}

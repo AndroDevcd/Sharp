@@ -1,0 +1,605 @@
+mod std.sql;
+
+import ( std.io, std.data, std.time, std.reflect )
+
+/**
+ * VALUES, ROWS AND RESULTS of std.sql
+ *
+ * db_value      one value going into a statement or coming out of a row: null, a flag, a whole number, a real
+ *               number, an exact decimal (kept as its text), a text, bytes, a date or time (as ISO text), a uuid, a
+ *               json text, or an array of values
+ * db_column     the name and type of one column of a result
+ * db_row        one row: values by column name or position, as what is asked for
+ * db_rows       a result being read row by row (streaming), closed when read to its end or by close()
+ * db_outcome    what a statement that gives no rows did: rows changed, the id it made
+ *
+ *      rows := db.sql("select id, name, born from people where age > ?").with(30).rows();
+ *      while(rows.next()) {
+ *          id := rows.row().whole("id");                   // exact to the last digit
+ *          name := rows.row().text("name");
+ *          born := rows.row().maybe_text("born");          // string?: null when the column is NULL
+ *      }                                                    // (read to the end: the connection is free again)
+ *
+ * TYPED ACCESS AND NULL. text(), whole(), number(), flag(), bytes() ... THROW a db_error when the column is NULL or
+ * cannot be read as that (a text that is not a number, 2.5 as a whole number): a surprise in the data is not turned
+ * into a 0. For columns that may be NULL: is_null(name), maybe_text(name), text_or(name, otherwise) and the like.
+ * Conversions that do hold: a whole number as text, a text as a number when it is one, a real number as a whole
+ * number when it has no fraction, a flag as 0 and 1, bytes as text (their UTF-8).
+ *
+ * WHAT A COLUMN COMES OUT AS (kind): PostgreSQL bool -> BOOL; int2 / int4 / int8 -> WHOLE; float4 / float8 -> REAL;
+ * numeric -> EXACT (text of the digits, so no cent is lost: number() reads it as a decimal, which has about 15
+ * digits); text, varchar, char, name -> TEXT; bytea -> BYTES; date -> DATE; time -> TIME; timestamp -> TIMESTAMP;
+ * timestamptz -> TIMESTAMP_ZONE; uuid -> UUID; json, jsonb -> JSON; arrays -> ARRAY. MySQL and SQLite likewise
+ * (MySQL tinyint(1) is WHOLE, not BOOL: the server does not say it is a flag). Dates and times are ISO text
+ * ("2024-01-31", "10:30:00", "2024-01-31T10:30:00", "2024-01-31T10:30:00+00:00"): date_value(),
+ * date_time_value(), offset_date_time_value() read them as std.time values.
+ *
+ * WHOLE NUMBERS are exact: a bigint comes out as the _int64 it is, not as a decimal that keeps 15 digits.
+ */
+class db_value {
+    static const NOTHING : _int64 = 0;
+    static const BOOL : _int64 = 1;
+    static const WHOLE : _int64 = 2;
+    static const REAL : _int64 = 3;
+    static const EXACT : _int64 = 4;
+    static const TEXT : _int64 = 5;
+    static const BYTES : _int64 = 6;
+    static const DATE : _int64 = 7;
+    static const TIME : _int64 = 8;
+    static const TIMESTAMP : _int64 = 9;
+    static const TIMESTAMP_ZONE : _int64 = 10;
+    static const UUID : _int64 = 11;
+    static const JSON : _int64 = 12;
+    static const ARRAY : _int64 = 13;
+    static const INTERVAL : _int64 = 14;
+
+    kind : _int64 = 0;
+    whole : _int64 = 0;                 // WHOLE, and BOOL (0 or 1)
+    real : decimal = 0;                 // REAL, and WHOLE as a decimal
+    text : string? = null;              // EXACT, TEXT, DATE, TIME, TIMESTAMP, TIMESTAMP_ZONE, UUID, JSON, INTERVAL
+    bytes : _int8[]? = null;            // BYTES
+    items : list<db_value>? = null;     // ARRAY
+
+    static def nothing() : db_value { return new db_value(); }
+
+    static def of_bool(value: bool) : db_value {
+        made := new db_value();
+        made.kind = BOOL;
+        if(value) { made.whole = 1; made.real = 1; }
+        return made;
+    }
+
+    static def of_whole(value: _int64) : db_value {
+        made := new db_value();
+        made.kind = WHOLE;
+        made.whole = value;
+        made.real = value;
+        return made;
+    }
+
+    static def of_real(value: decimal) : db_value {
+        made := new db_value();
+        made.kind = REAL;
+        made.real = value;
+        return made;
+    }
+
+    /** a number of the language: a whole one goes as a whole number, one with a fraction as a real number */
+    static def of_number(value: decimal) : db_value {
+        whole : _int64 = value as _int64;
+        if(whole == value) { return of_whole(whole); }
+        return of_real(value);
+    }
+
+    static def of_text(value: string) : db_value {
+        made := new db_value();
+        made.kind = TEXT;
+        made.text = value;
+        return made;
+    }
+
+    static def of_bytes(value: _int8[]?) : db_value {
+        made := new db_value();
+        made.kind = BYTES;
+        made.bytes = value ?: new _int8[0];
+        return made;
+    }
+
+    /** a value of a text kind (EXACT, DATE, TIME, TIMESTAMP, TIMESTAMP_ZONE, UUID, JSON, INTERVAL, TEXT) */
+    static def of_kind(kind: _int64, text: string) : db_value {
+        made := new db_value();
+        made.kind = kind;
+        made.text = text;
+        return made;
+    }
+
+    static def of_array(items: list<db_value>) : db_value {
+        made := new db_value();
+        made.kind = ARRAY;
+        made.items = items;
+        return made;
+    }
+
+    static def of_date(value: date) : db_value { return of_kind(DATE, "" + value); }
+    static def of_date_time(value: date_time) : db_value { return of_kind(TIMESTAMP, "" + value); }
+    static def of_offset_date_time(value: offset_date_time) : db_value { return of_kind(TIMESTAMP_ZONE, "" + value); }
+
+    def is_null() : bool { return kind == NOTHING; }
+
+    /** the name of the kind, for messages */
+    def kind_name() : string { return name_of_kind(kind); }
+
+    static def name_of_kind(kind: _int64) : string {
+        if(kind == NOTHING) { return "NULL"; }
+        if(kind == BOOL) { return "bool"; }
+        if(kind == WHOLE) { return "whole number"; }
+        if(kind == REAL) { return "real number"; }
+        if(kind == EXACT) { return "exact decimal"; }
+        if(kind == TEXT) { return "text"; }
+        if(kind == BYTES) { return "bytes"; }
+        if(kind == DATE) { return "date"; }
+        if(kind == TIME) { return "time"; }
+        if(kind == TIMESTAMP) { return "timestamp"; }
+        if(kind == TIMESTAMP_ZONE) { return "timestamp with time zone"; }
+        if(kind == UUID) { return "uuid"; }
+        if(kind == JSON) { return "json"; }
+        if(kind == ARRAY) { return "array"; }
+        if(kind == INTERVAL) { return "interval"; }
+        return "kind " + kind;
+    }
+
+    /** is the value held as text (the text kinds)? */
+    def is_textual() : bool {
+        return kind == TEXT || kind == EXACT || kind == DATE || kind == TIME || kind == TIMESTAMP || kind == TIMESTAMP_ZONE
+            || kind == UUID || kind == JSON || kind == INTERVAL;
+    }
+
+    /** as text; a number is written out, bytes are read as UTF-8, an array as `{a,b}`. NULL throws db_error. */
+    def as_text() : string {
+        if(kind == NOTHING) { throw new db_error("the value is NULL, not a text"); }
+        if(is_textual()) { return text ?: ""; }
+        if(kind == WHOLE) { return "" + whole; }
+        if(kind == REAL) { return io_strings.number_to_string(real); }
+        if(kind == BOOL) { if(whole != 0) { return "true"; } return "false"; }
+        if(kind == BYTES) {
+            if(sizeof(bytes) == 0) { return ""; }
+            return new string(bytes!!, 0, sizeof(bytes));
+        }
+        return array_literal();
+    }
+
+    /** an exact whole number: a whole number, a real number without a fraction, a text that is one, a flag */
+    def as_whole() : _int64 {
+        if(kind == WHOLE || kind == BOOL) { return whole; }
+        if(kind == NOTHING) { throw new db_error("the value is NULL, not a whole number"); }
+        if(kind == REAL) {
+            cut : _int64 = real as _int64;
+            if(cut == real) { return cut; }
+            throw new db_error("the real number " + io_strings.number_to_string(real) + " is not a whole number");
+        }
+        if(kind == EXACT || kind == TEXT || (kind == BYTES && sizeof(bytes) > 0)) {
+            shown : string = io_strings.trim(as_text());
+            found : _int64? = parse_whole(shown);
+            if(found != null) { return found!!; }
+            if(io_strings.is_number(shown)) {
+                number : decimal = io_strings.parse_number(shown);
+                cut : _int64 = number as _int64;
+                if(cut == number) { return cut; }
+            }
+            throw new db_error("`" + shown + "` is not a whole number");
+        }
+        throw new db_error("a " + kind_name() + " cannot be read as a whole number");
+    }
+
+    /** as a decimal (a number with about 15 digits: an exact column of more digits is read from text()) */
+    def as_number() : decimal {
+        if(kind == WHOLE || kind == REAL || kind == BOOL) { return real; }
+        if(kind == NOTHING) { throw new db_error("the value is NULL, not a number"); }
+        if(kind == EXACT || kind == TEXT) {
+            shown : string = io_strings.trim(as_text());
+            if(io_strings.is_number(shown)) { return io_strings.parse_number(shown); }
+            throw new db_error("`" + shown + "` is not a number");
+        }
+        throw new db_error("a " + kind_name() + " cannot be read as a number");
+    }
+
+    /** a flag: a bool, a number (0 is false), or a text "t" / "true" / "1" / "y" / "yes" / "on" and the opposites */
+    def as_flag() : bool {
+        if(kind == BOOL || kind == WHOLE) { return whole != 0; }
+        if(kind == NOTHING) { throw new db_error("the value is NULL, not a flag"); }
+        if(kind == REAL) { return real != 0; }
+        if(kind == TEXT) {
+            shown : string = io_strings.to_lower(io_strings.trim(as_text()));
+            if(shown == "t" || shown == "true" || shown == "1" || shown == "y" || shown == "yes" || shown == "on") { return true; }
+            if(shown == "f" || shown == "false" || shown == "0" || shown == "n" || shown == "no" || shown == "off") { return false; }
+            throw new db_error("`" + shown + "` is not a flag");
+        }
+        throw new db_error("a " + kind_name() + " cannot be read as a flag");
+    }
+
+    /** the bytes of bytes, or of a text */
+    def as_bytes() : _int8[] {
+        if(kind == BYTES) { return bytes ?: new _int8[0]; }
+        if(kind == NOTHING) { throw new db_error("the value is NULL, not bytes"); }
+        if(is_textual()) { return (text ?: "").data ?: new _int8[0]; }
+        throw new db_error("a " + kind_name() + " cannot be read as bytes");
+    }
+
+    /** the items of an array value */
+    def as_items() : list<db_value> {
+        if(kind != ARRAY) { throw new db_error("a " + kind_name() + " is not an array"); }
+        return items ?: new list<db_value>();
+    }
+
+    /** a whole number from digits: null when the text is not one or does not fit (exact for the whole _int64 range) */
+    static def parse_whole(text: string) : _int64? {
+        size : _int64 = text.size();
+        if(size == 0) { return null; }
+        at : _int64 = 0;
+        negative : bool = false;
+        if(text.data!![0] == '-') { negative = true; at = 1; }
+        else if(text.data!![0] == '+') { at = 1; }
+        digits : _int64 = size - at;
+        if(digits < 1 || digits > 19) { return null; }
+        if(digits == 19) {
+            limit : string = negative ? "9223372036854775808" : "9223372036854775807";
+            if(io_strings.compare(text.substring(at, size), limit) > 0) { return null; }
+        }
+        // negative accumulation: the smallest number has no positive twin
+        total : _int64 = 0;
+        for(i : _int64 = at; i < size; i++) {
+            ch : _int64 = text.data!![i];
+            if(ch < '0' || ch > '9') { return null; }
+            total = total * 10 - (ch - '0');
+        }
+        if(negative) { return total; }
+        return 0 - total;
+    }
+
+    /** `{1,2,3}` - the PostgreSQL way of writing an array, with quotes where an item needs them */
+    def array_literal() : string {
+        if(kind != ARRAY) { return as_text(); }
+        out := new list<string>();
+        foreach(item in items ?: new list<db_value>()) {
+            if(item.is_null()) { out.add("NULL"); }
+            else if(item.kind == ARRAY) { out.add(item.array_literal()); }
+            else if(item.kind == WHOLE || item.kind == REAL || item.kind == BOOL || item.kind == EXACT) {
+                out.add(item.as_text());
+            }
+            else {
+                raw : string = item.as_text();
+                out.add("\"" + io_strings.replace_text(io_strings.replace_text(raw, "\\", "\\\\"), "\"", "\\\"") + "\"");
+            }
+        }
+        return "{" + io_strings.join(out, ",") + "}";
+    }
+
+    /** as a test's query log shows it */
+    def shown() : string {
+        if(kind == NOTHING) { return "null"; }
+        if(kind == BYTES) { return "<" + sizeof(bytes) + " bytes>"; }
+        if(kind == WHOLE || kind == REAL || kind == BOOL || kind == EXACT) { return as_text(); }
+        if(kind == ARRAY) { return array_literal(); }
+        return "'" + as_text() + "'";
+    }
+
+    /** the same kind and the same content (a whole number is not equal to a real number: they are different kinds) */
+    def same_as(other: db_value) : bool {
+        if(kind != other.kind) { return false; }
+        if(kind == NOTHING) { return true; }
+        if(kind == WHOLE || kind == BOOL) { return whole == other.whole; }
+        if(kind == REAL) { return real == other.real; }
+        if(kind == BYTES) { return crypto_same(bytes, other.bytes); }
+        if(kind == ARRAY) {
+            mine : list<db_value> = items ?: new list<db_value>();
+            theirs : list<db_value> = other.items ?: new list<db_value>();
+            if(mine.size() != theirs.size()) { return false; }
+            for(i : _int64 = 0; i < mine.size(); i++) { if(!mine.at(i).same_as(theirs.at(i))) { return false; } }
+            return true;
+        }
+        return (text ?: "") == (other.text ?: "");
+    }
+
+    private static def crypto_same(a: _int8[]?, b: _int8[]?) : bool {
+        if(sizeof(a) != sizeof(b)) { return false; }
+        for(i : _int64 = 0; i < sizeof(a); i++) { if(a!![i] != b!![i]) { return false; } }
+        return true;
+    }
+
+    /** as a json value (a flag as a flag, numbers as numbers, bytes as base64, arrays as arrays, everything else as text) */
+    def to_json() : json_value {
+        if(kind == NOTHING) { return json_value.of_null(); }
+        if(kind == BOOL) { return json_value.of_bool(whole != 0); }
+        if(kind == WHOLE || kind == REAL) { return json_value.of_number(real); }
+        if(kind == EXACT) {
+            shown : string = text ?: "0";
+            if(io_strings.is_number(shown)) { return json_value.of_number(io_strings.parse_number(shown)); }
+            return json_value.of_string(shown);
+        }
+        if(kind == BYTES) { return json_value.of_string(base64.encode_bytes(bytes)); }
+        if(kind == ARRAY) {
+            made := json_value.new_array();
+            foreach(item in items ?: new list<db_value>()) { made.add(item.to_json()); }
+            return made;
+        }
+        return json_value.of_string(as_text());
+    }
+}
+
+/** one column of a result: its name, what the server calls its type, and the kind its values come out as */
+class db_column {
+    name : string = "";
+    type_name : string = "";
+    kind : _int64 = 0;
+
+    static def of(name: string, type_name: string, kind: _int64) : db_column {
+        made := new db_column();
+        made.name = name;
+        made.type_name = type_name;
+        made.kind = kind;
+        return made;
+    }
+}
+
+/** what a statement that gives no rows did */
+class db_outcome {
+    /** rows inserted, updated or deleted (0 for a statement that does not change rows) */
+    rows_affected : _int64 = 0;
+    /** the id a row was given (MySQL AUTO_INCREMENT, SQLite rowid); -1 when the system does not say (PostgreSQL: `returning id`) */
+    last_id : _int64 = 0 - 1;
+    /** PostgreSQL's command tag ("INSERT 0 1", "UPDATE 3"); "" for the others */
+    command : string = "";
+
+    static def of(rows_affected: _int64, last_id: _int64) : db_outcome {
+        made := new db_outcome();
+        made.rows_affected = rows_affected;
+        made.last_id = last_id;
+        return made;
+    }
+}
+
+/**
+ * ONE ROW of a result: values by column name (case does not matter) or by position (0 = the first)
+ *
+ *      row.text("name")   row.whole("id")   row.number("price")   row.flag("admin")   row.bytes("photo")
+ *      row.date_value("born")   row.date_time_value("created")   row.offset_date_time_value("seen")   row.json_text("settings")
+ *      row.is_null("email")   row.maybe_text("email")   row.text_or("email", "-")   row.whole_or("age", 0)
+ *      row.text_at(0)   row.whole_at(1)   row.value_at(2)   row.size()   row.name_at(0)
+ *
+ * See db_value for how a value is read as what is asked for. A column that is not in the result is a db_error.
+ */
+class db_row {
+    private names : string[];
+    private cells : db_value[];
+
+    db_row(names: string[], cells: db_value[]) {
+        self->names = names;
+        self->cells = cells;
+    }
+
+    def size() : _int64 { return sizeof(names); }
+    def name_at(index: _int64) : string { return names[index]; }
+
+    def has(name: string) : bool { return position(name) >= 0; }
+
+    /** where the column is, or -1 */
+    def position(name: string) : _int64 {
+        for(i : _int64 = 0; i < sizeof(names); i++) { if(names[i] == name) { return i; } }
+        for(i : _int64 = 0; i < sizeof(names); i++) { if(io_strings.equals_ignore_case(names[i], name)) { return i; } }
+        return 0 - 1;
+    }
+
+    private def find(name: string) : _int64 {
+        at : _int64 = position(name);
+        if(at < 0) { throw new db_error("the result has no column `" + name + "`"); }
+        return at;
+    }
+
+    private def cell(index: _int64) : db_value {
+        if(index < 0 || index >= sizeof(names)) { throw new db_error("the result has " + sizeof(names) + " column(s): there is no column " + index); }
+        return cells[index];
+    }
+
+    /** the value as the driver made it */
+    def value(name: string) : db_value { return cells[find(name)]; }
+    def value_at(index: _int64) : db_value { return cell(index); }
+
+    def is_null(name: string) : bool { return cells[find(name)].is_null(); }
+    def is_null_at(index: _int64) : bool { return cell(index).is_null(); }
+
+    def text(name: string) : string { return named(name).as_text(); }
+    def whole(name: string) : _int64 { return named(name).as_whole(); }
+    def number(name: string) : decimal { return named(name).as_number(); }
+    def flag(name: string) : bool { return named(name).as_flag(); }
+    def bytes(name: string) : _int8[] { return named(name).as_bytes(); }
+    def text_at(index: _int64) : string { return at(index).as_text(); }
+    def whole_at(index: _int64) : _int64 { return at(index).as_whole(); }
+    def number_at(index: _int64) : decimal { return at(index).as_number(); }
+    def flag_at(index: _int64) : bool { return at(index).as_flag(); }
+    def bytes_at(index: _int64) : _int8[] { return at(index).as_bytes(); }
+
+    /** a value that must not be NULL: the error names the column */
+    private def named(name: string) : db_value {
+        found := cells[find(name)];
+        if(found.is_null()) { throw new db_error("the column `" + name + "` is NULL: read it with maybe_... or ..._or(name, otherwise)"); }
+        return found;
+    }
+
+    private def at(index: _int64) : db_value {
+        found := cell(index);
+        if(found.is_null()) { throw new db_error("column " + index + " (`" + names[index] + "`) is NULL: read it with maybe_... or ..._or(name, otherwise)"); }
+        return found;
+    }
+
+    def maybe_text(name: string) : string? { v := cells[find(name)]; if(v.is_null()) { return null; } return v.as_text(); }
+    def maybe_whole(name: string) : _int64? { v := cells[find(name)]; if(v.is_null()) { return null; } return v.as_whole(); }
+    def maybe_number(name: string) : decimal? { v := cells[find(name)]; if(v.is_null()) { return null; } return v.as_number(); }
+    def maybe_flag(name: string) : bool? { v := cells[find(name)]; if(v.is_null()) { return null; } return v.as_flag(); }
+
+    def text_or(name: string, otherwise: string) : string { v := cells[find(name)]; if(v.is_null()) { return otherwise; } return v.as_text(); }
+    def whole_or(name: string, otherwise: _int64) : _int64 { v := cells[find(name)]; if(v.is_null()) { return otherwise; } return v.as_whole(); }
+    def number_or(name: string, otherwise: decimal) : decimal { v := cells[find(name)]; if(v.is_null()) { return otherwise; } return v.as_number(); }
+    def flag_or(name: string, otherwise: bool) : bool { v := cells[find(name)]; if(v.is_null()) { return otherwise; } return v.as_flag(); }
+
+    def date_value(name: string) : date { return date.parse(named(name).as_text()); }
+    def date_time_value(name: string) : date_time { return date_time.parse(named(name).as_text()); }
+    def offset_date_time_value(name: string) : offset_date_time { return offset_date_time.parse(named(name).as_text()); }
+    /** the text of a json or jsonb column (parse it with json.parse) */
+    def json_text(name: string) : string { return named(name).as_text(); }
+    def items(name: string) : list<db_value> { return named(name).as_items(); }
+
+    /** the row as a json object: a member per column */
+    def to_json() : json_value {
+        made := json_value.new_object();
+        for(i : _int64 = 0; i < sizeof(names); i++) { made.put(names[i], cells[i].to_json()); }
+        return made;
+    }
+
+    /** the row as an object of the class t: a column fills the field of its name (`created_at` fills created_at or createdAt) */
+    def to_object<t>() : t {
+        reflects<t>();
+        made := new t();
+        json_objects.fill_top(made, to_json());
+        return made;
+    }
+
+    override def to_string() : string? {
+        return to_json().to_string();
+    }
+}
+
+/**
+ * THE SPI A DRIVER WRITES: what a result gives, row by row. fetch() returns the next row's values, or null at the end;
+ * close() lets the connection go on (a driver reads the rest of the result away first). Closing twice is harmless.
+ */
+interface db_cursor {
+    def columns() : db_column[];
+    def fetch() : db_value[]?;
+    def close();
+    /** the outcome of the statement, valid once the cursor was read to its end (rows_affected of a select: the rows read) */
+    def outcome() : db_outcome;
+}
+
+/**
+ * A RESULT BEING READ, row by row. The rows of a network database are not held: they are read off the connection as
+ * next() asks, and the connection is busy until the result has been read to its end or close() is called (a pool
+ * connection goes back to the pool then). `list()` and `all<t>()` read everything and close.
+ *
+ *      rows := db.sql("select * from big_table").rows();
+ *      try { while(rows.next()) { use(rows.row()); } } finally { rows.close(); }
+ *
+ * (`each { }` and `list()` close for you.)
+ */
+class db_rows {
+    private source : db_cursor;
+    private names : string[];
+    private current : db_row? = null;
+    private finished : bool = false;
+    private after : ()()? = null;
+    private count : _int64 = 0;
+
+    db_rows(source: db_cursor, after: ()()?) {
+        self->source = source;
+        self->after = after;
+        columns := source.columns();
+        names = new string[sizeof(columns)];
+        for(i : _int64 = 0; i < sizeof(columns); i++) { names[i] = columns[i].name; }
+    }
+
+    /** the columns of the result */
+    def columns() : db_column[] { return source.columns(); }
+    def column_count() : _int64 { return sizeof(names); }
+    def column_name(index: _int64) : string { return names[index]; }
+
+    /** move to the next row; false when there is none (the result is then closed) */
+    def next() : bool {
+        if(finished) { return false; }
+        try {
+            values : db_value[]? = source.fetch();
+            if(values == null) {
+                close();
+                return false;
+            }
+            current = new db_row(names, values!!);
+            count++;
+            return true;
+        } catch(problem: throwable) {
+            finish();
+            throw problem;
+        }
+    }
+
+    /** the row next() moved to */
+    def row() : db_row {
+        if(current == null) { throw new db_error("there is no current row: call next() first"); }
+        return current!!;
+    }
+
+    /** how many rows next() has given so far */
+    def rows_read() : _int64 { return count; }
+
+    /** the outcome of the statement (complete once the result was read to its end) */
+    def outcome() : db_outcome { return source.outcome(); }
+
+    /** give the rest up: the connection is free for the next statement. Closing twice does nothing. */
+    def close() {
+        if(finished) { return; }
+        try { source.close(); } catch(problem: throwable) { finish(); throw problem; }
+        finish();
+    }
+
+    private def finish() {
+        if(finished) { return; }
+        finished = true;
+        current = null;
+        if(after != null) { done : ()() = after!!; after = null; done(); }
+    }
+
+    /** the first row (null when there is none); the result is closed */
+    def first_row() : db_row? {
+        found : db_row? = null;
+        if(next()) { found = row(); }
+        close();
+        return found;
+    }
+
+    /** the block once per row; the result is closed after the last (or when the block throws) */
+    def each(work: (db_row)()) {
+        try {
+            while(next()) { work(row()); }
+        } catch(problem: throwable) {
+            try { close(); } catch(again: throwable) { }
+            throw problem;
+        }
+        close();
+    }
+
+    /** every row, in a list; the result is closed */
+    def list() : list<db_row> {
+        found := new list<db_row>();
+        each { found.add(it); };
+        return found;
+    }
+
+    /** every row as an object of the class t */
+    def all<t>() : list<t> {
+        reflects<t>();
+        found := new list<t>();
+        each {
+            made := new t();
+            json_objects.fill_top(made, it.to_json());
+            found.add(made);
+        };
+        return found;
+    }
+
+    /** the first row as an object of t; null when there is none */
+    def first<t>() : t? {
+        reflects<t>();
+        row : db_row? = first_row();
+        if(row == null) { return null; }
+        made := new t();
+        json_objects.fill_top(made, row!!.to_json());
+        return made;
+    }
+}

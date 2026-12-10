@@ -1,0 +1,156 @@
+mod suite.library.log.log_speed;
+
+import ( std.testing, std.io, std.log, std.system )
+
+/**
+ * std.log: a micro-benchmark that is also a test. It writes the numbers with note() (lines per second for a disabled
+ * logger, for logfmt, for json, through an async handler, to a file) and asserts only what must hold on any machine:
+ * a disabled line allocates nothing and works nothing out, an enabled line is not absurdly slow, and the lines are
+ * really all written.
+ *
+ * Timing uses nano_time(), so a test machine that is busy only makes the numbers worse, never the asserts wrong:
+ * the bounds are far below what the VM does on any machine.
+ */
+
+base_dir : string = "/tmp/sharp_suite_log_speed";
+
+/** a writer that throws the line away (what the cost of formatting and locking is, without a disk) */
+class nowhere : text_writer {
+    lines : _int64 = 0;
+    override def write(text: string) {}
+    override def write_char(ch: _int64) {}
+    override def write_line(text: string) { lines++; }
+    override def flush() {}
+    override def close() {}
+}
+
+def rate(count: _int64, started: _int64) : _int64 {
+    took_us : _int64 = (nano_time().value - started) / 1000;
+    if(took_us < 1) { took_us = 1; }
+    return count * 1000000 / took_us;
+}
+
+def lazy_counter() : list<_int64> {
+    return new list<_int64>();
+}
+
+tests "suite.library.log.log_speed" {
+    test "a disabled line costs one call: nothing is allocated" {
+        out := new nowhere();
+        l := new slog(new text_handler(out));
+        // (a string literal written at the call makes a string object each time it runs - that is the VM, not the logger - so the message is a variable here)
+        message : string = "not written";
+        before : _int64 = 0;
+        after : _int64 = 0;
+        started : _int64 = 0;
+        l.debug(message);       // (the first call may make what the logger keeps per thread; it is not what is measured)
+        gc.during(gc_mode.manual) {
+            before = gc.allocated_since_collection();
+            started = nano_time().value;
+            for(i : _int64 = 0; i < 200000; i++) { l.debug(message); }
+            after = gc.allocated_since_collection();
+        };
+        note("disabled debug(): " + rate(200000, started) + " lines/s, bytes allocated: " + (after - before));
+        // (what the heap counts grows by pieces of 4 KB, and a collector made to run after every 40 objects adds a few of its own:
+        // a line that made even one 16-byte object would be 3 MB over these 200000 lines)
+        expect_true(after - before < 65536);
+        expect(out.lines).should_be(0);
+    }
+    test "a disabled line with a lazy attribute works nothing out" {
+        counter := lazy_counter();
+        l := new slog(new text_handler(new nowhere()));
+        for(i : _int64 = 0; i < 20000; i++) {
+            l.debug("not written", attr.lazy("k", { -> counter.add(1); return attr.text("k", "v"); }));
+        }
+        expect(counter.size()).should_be(0);
+    }
+    test "an enabled line allocates only what the line needs" {
+        out := new nowhere();
+        l := new slog(new text_handler(out));
+        before : _int64 = 0;
+        after : _int64 = 0;
+        gc.during(gc_mode.manual) {
+            before = gc.allocated_since_collection();
+            for(i : _int64 = 0; i < 1000; i++) { l.info("written"); }
+            after = gc.allocated_since_collection();
+        };
+        per_line : _int64 = (after - before) / 1000;
+        note("an enabled info() line allocates about " + per_line + " bytes");
+        expect(out.lines).should_be(1000);
+        expect_true(per_line > 0);
+        expect_true(per_line < 20000);
+    }
+    test "logfmt lines per second" {
+        out := new nowhere();
+        h := new text_handler(out);
+        l := new slog(h);
+        started : _int64 = nano_time().value;
+        for(i : _int64 = 0; i < 50000; i++) {
+            l.info("request done", new attr[] { attr.text("path", "/users/7"), attr.integer("status", 200), attr.millis("took", 12) });
+        }
+        note("logfmt, 3 attributes: " + rate(50000, started) + " lines/s");
+        expect(out.lines).should_be(50000);
+        expect_true(rate(50000, started) > 2000);
+    }
+    test "json lines per second" {
+        out := new nowhere();
+        l := new slog(new json_handler(out));
+        started : _int64 = nano_time().value;
+        for(i : _int64 = 0; i < 50000; i++) {
+            l.info("request done", new attr[] { attr.text("path", "/users/7"), attr.integer("status", 200), attr.millis("took", 12) });
+        }
+        note("json, 3 attributes: " + rate(50000, started) + " lines/s");
+        expect(out.lines).should_be(50000);
+        expect_true(rate(50000, started) > 2000);
+    }
+    test "with() and group() cost little more than the attributes themselves" {
+        out := new nowhere();
+        l := new slog(new json_handler(out)).with(attr.text("service", "billing")).group("req").with(attr.text("id", "7"));
+        started : _int64 = nano_time().value;
+        for(i : _int64 = 0; i < 50000; i++) { l.info("request done", attr.integer("status", 200)); }
+        note("json with with() and group(): " + rate(50000, started) + " lines/s");
+        expect(out.lines).should_be(50000);
+    }
+    test "the caller of an async handler does not wait for the writer" {
+        out := new nowhere();
+        a := new async_handler(new json_handler(out), 100000);
+        l := new slog(a);
+        started : _int64 = nano_time().value;
+        for(i : _int64 = 0; i < 50000; i++) {
+            l.info("request done", new attr[] { attr.text("path", "/users/7"), attr.integer("status", 200), attr.millis("took", 12) });
+        }
+        caller : _int64 = rate(50000, started);
+        a.flush();
+        total : _int64 = rate(50000, started);
+        note("async json: caller side " + caller + " lines/s, written " + total + " lines/s");
+        expect(out.lines).should_be(50000);
+        expect(a.dropped()).should_be(0);
+        a.close();
+    }
+    test "to a file, flushed on every line and not" {
+        new file(base_dir).delete_recursively();
+        new file(base_dir).mkdirs();
+        each := new rotating_writer(base_dir + "/each.log");
+        l := new slog(new json_handler(each));
+        started : _int64 = nano_time().value;
+        for(i : _int64 = 0; i < 5000; i++) { l.info("line", attr.integer("i", i)); }
+        l.close();
+        note("file, flush on every line: " + rate(5000, started) + " lines/s");
+        buffered := new rotating_writer(base_dir + "/buffered.log").flush_each_line(false);
+        l2 := new slog(new json_handler(buffered));
+        started = nano_time().value;
+        for(i : _int64 = 0; i < 5000; i++) { l2.info("line", attr.integer("i", i)); }
+        l2.close();
+        note("file, buffered: " + rate(5000, started) + " lines/s");
+        expect_true(io_strings.split_lines(new file(base_dir + "/each.log").read_text()).size() >= 5000);
+        new file(base_dir).delete_recursively();
+    }
+    test "sampling and redaction on the way cost little" {
+        out := new nowhere();
+        l := new slog(new redacting_handler(new sampling_handler(new json_handler(out), 1000000, 1000)));
+        started : _int64 = nano_time().value;
+        for(i : _int64 = 0; i < 20000; i++) { l.info("login", new attr[] { attr.text("user", "ann"), attr.text("password", "hunter2") }); }
+        note("redacting + sampling + json: " + rate(20000, started) + " lines/s");
+        expect(out.lines).should_be(20000);
+    }
+}

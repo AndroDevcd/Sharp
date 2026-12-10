@@ -1,0 +1,260 @@
+mod std.crypto;
+
+import ( std.io, std.data, platform.kernel )
+
+/**
+ * A PUBLIC KEY of any kind: what you can hand to anyone. Implemented by rsa_public_key, ec_public_key, ed25519_public_key and
+ * x25519_public_key (std.crypto). A key that checks signatures also implements `verifier`.
+ *
+ *      key := keys.public_key_from_pem(text);              // any kind: RSA, EC (P-256, P-384, P-521), Ed25519, X25519
+ *      print(key.algorithm());                             // "RSA", "EC P-256", "Ed25519" ...
+ *      text := key.to_pem();                               // "-----BEGIN PUBLIC KEY-----" ... (SubjectPublicKeyInfo, RFC 5280)
+ */
+interface public_key {
+    /** "RSA", "EC P-256", "EC P-384", "EC P-521", "Ed25519" or "X25519" */
+    def algorithm() : string;
+    /** the SubjectPublicKeyInfo of X.509 (RFC 5280): what every library reads */
+    def to_der() : _int8[];
+    /** the same as PEM, "PUBLIC KEY" */
+    def to_pem() : string;
+}
+
+/**
+ * A PRIVATE KEY of any kind: keep it secret. Implemented by rsa_private_key, ec_private_key, ed25519_private_key and
+ * x25519_private_key. A key that signs also implements `signer`.
+ *
+ *      key := ec_private_key.generate(ec_curve.P256);
+ *      store(key.to_pem());                                // "-----BEGIN PRIVATE KEY-----" ...: PKCS#8 (RFC 5958), not encrypted
+ *      public := key.public_part();
+ *
+ * to_der() / to_pem() give the key unencrypted: protect the file (permissions) or encrypt it with password.derive + aead. The
+ * key object keeps its secret in an ordinary array that the garbage collector does not wipe: there is no way to promise that
+ * nothing of a key stays in memory (same as Java and Go).
+ */
+interface private_key {
+    def algorithm() : string;
+    /** PKCS#8 PrivateKeyInfo (RFC 5958) */
+    def to_der() : _int8[];
+    /** the same as PEM, "PRIVATE KEY" */
+    def to_pem() : string;
+    /** the public key that goes with it */
+    def public_part() : public_key;
+}
+
+/**
+ * A key that can check a signature with its algorithm's usual scheme: RSA PKCS#1 v1.5 with SHA-256 ("RS256"), ECDSA with the hash of
+ * its curve (SHA-256 for P-256, SHA-384 for P-384, SHA-512 for P-521; the signature in DER, as X.509 and TLS write it), Ed25519.
+ * Every key class has the other schemes under their own names (verify_pss, verify_ecdsa, verify_raw ...).
+ * A wrong signature is not an exception: it is `false`. Only a key that cannot work at all throws.
+ */
+interface verifier {
+    def verify(message: _int8[]?, signature: _int8[]?) : bool;
+}
+
+/** A key that can sign with the same default schemes as `verifier`. */
+interface signer {
+    def sign(message: _int8[]?) : _int8[];
+}
+
+/**
+ * READING KEYS of any kind from their standard files, and the names (object identifiers) the formats use.
+ *
+ *      pub := keys.public_key_from_pem(File.read_text("server.pub"));
+ *      priv := keys.private_key_from_pem(text);                  // PKCS#8 "PRIVATE KEY", "RSA PRIVATE KEY" (PKCS#1), "EC PRIVATE KEY" (SEC1)
+ *      if(pub is rsa_public_key) { ... }
+ *
+ * What is read: public keys as SubjectPublicKeyInfo ("PUBLIC KEY") or PKCS#1 ("RSA PUBLIC KEY"); private keys as PKCS#8, PKCS#1 or
+ * SEC1; RSA, ECDSA/ECDH on P-256, P-384, P-521, Ed25519 and X25519. NOT read: encrypted private keys (PKCS#8 with PBES2, or PEM with
+ * "DEK-Info" headers: decrypt them first with openssl `pkcs8 -nocrypt`), RSA-PSS keys with parameters, other curves, DSA, keys in the
+ * JWK or SSH form. A malformed key is a crypto_exception that says where (never a crash).
+ */
+class keys {
+    static const OID_RSA : string = "1.2.840.113549.1.1.1";
+    static const OID_EC_PUBLIC_KEY : string = "1.2.840.10045.2.1";
+    static const OID_P256 : string = "1.2.840.10045.3.1.7";
+    static const OID_P384 : string = "1.3.132.0.34";
+    static const OID_P521 : string = "1.3.132.0.35";
+    static const OID_ED25519 : string = "1.3.101.112";
+    static const OID_X25519 : string = "1.3.101.110";
+
+    /** a public key from PEM text: "PUBLIC KEY" (any kind) or "RSA PUBLIC KEY" (PKCS#1) */
+    static def public_key_from_pem(text: string) : public_key {
+        block : pem_block? = pem.decode(text);
+        if(block == null) { throw new crypto_exception("no PEM block in the text"); }
+        b : pem_block = block!!;
+        if(b.label == "PUBLIC KEY") { return public_key_from_der(b.bytes); }
+        if(b.label == "RSA PUBLIC KEY") { return rsa_public_key.from_pkcs1_der(b.bytes); }
+        throw new crypto_exception("this PEM block is a " + b.label + ", not a public key");
+    }
+
+    /** a public key from a SubjectPublicKeyInfo (X.509): the kind is read from it */
+    static def public_key_from_der(bytes: _int8[]?) : public_key {
+        top : der_reader = der_reader.top(bytes);
+        algorithm : der_reader = top.read_sequence();
+        oid : string = algorithm.read_oid();
+        point : _int8[] = top.read_bit_string();
+        top.finish();
+        if(oid == OID_RSA) {
+            if(algorithm.has_more()) { algorithm.read(der.NULL); }
+            algorithm.finish();
+            return rsa_public_key.from_pkcs1_der(point);
+        }
+        if(oid == OID_EC_PUBLIC_KEY) {
+            curve : _int64 = ec_curve.from_oid(algorithm.read_oid());
+            algorithm.finish();
+            return ec_public_key.from_point(curve, point);
+        }
+        if(oid == OID_ED25519) {
+            algorithm.finish();
+            return ed25519_public_key.from_bytes(point);
+        }
+        if(oid == OID_X25519) {
+            algorithm.finish();
+            return x25519_public_key.from_bytes(point);
+        }
+        throw new crypto_exception("a public key of a kind that is not supported: " + oid);
+    }
+
+    /** a private key from PEM text: "PRIVATE KEY" (PKCS#8, any kind), "RSA PRIVATE KEY" (PKCS#1) or "EC PRIVATE KEY" (SEC1) */
+    static def private_key_from_pem(text: string) : private_key {
+        block : pem_block? = pem.decode(text);
+        if(block == null) { throw new crypto_exception("no PEM block in the text"); }
+        b : pem_block = block!!;
+        if(b.label == "PRIVATE KEY") { return private_key_from_der(b.bytes); }
+        if(b.label == "RSA PRIVATE KEY") { return rsa_private_key.from_pkcs1_der(b.bytes); }
+        if(b.label == "EC PRIVATE KEY") { return ec_private_key.from_sec1_der(b.bytes, 0); }
+        if(b.label == "ENCRYPTED PRIVATE KEY") { throw new crypto_exception("encrypted private keys are not supported: decrypt the file first (openssl pkcs8 -nocrypt)"); }
+        throw new crypto_exception("this PEM block is a " + b.label + ", not a private key");
+    }
+
+    /** a private key from a PKCS#8 PrivateKeyInfo: the kind is read from it */
+    static def private_key_from_der(bytes: _int8[]?) : private_key {
+        top : der_reader = der_reader.top(bytes);
+        version : _int64 = top.read_small_integer();
+        if(version != 0 && version != 1) { throw new crypto_exception("a PKCS#8 key of version " + version + " is not supported"); }
+        algorithm : der_reader = top.read_sequence();
+        oid : string = algorithm.read_oid();
+        inner : _int8[] = top.read_octet_string();
+        // (an optional [0] attributes part and a [1] public key of version 2 may follow: ignored)
+        if(oid == OID_RSA) {
+            return rsa_private_key.from_pkcs1_der(inner);
+        }
+        if(oid == OID_EC_PUBLIC_KEY) {
+            curve : _int64 = ec_curve.from_oid(algorithm.read_oid());
+            return ec_private_key.from_sec1_der(inner, curve);
+        }
+        if(oid == OID_ED25519) {
+            return ed25519_private_key.from_seed(new der_reader(inner).read_octet_string());
+        }
+        if(oid == OID_X25519) {
+            return x25519_private_key.from_bytes(new der_reader(inner).read_octet_string());
+        }
+        throw new crypto_exception("a private key of a kind that is not supported: " + oid);
+    }
+
+    /** a SubjectPublicKeyInfo: the algorithm (an object identifier and its parameters, or nothing) and the key bytes */
+    static def spki(oid: string, parameters: _int8[]?, key_bytes: _int8[]?) : _int8[] {
+        algorithm : _int8[] = der.sequence(native_crypto.join(der.oid(oid), parameters));
+        return der.sequence(native_crypto.join(algorithm, der.bit_string(key_bytes)));
+    }
+
+    /** a PKCS#8 PrivateKeyInfo around the bytes of a key in its own format */
+    static def pkcs8(oid: string, parameters: _int8[]?, inner: _int8[]?) : _int8[] {
+        algorithm : _int8[] = der.sequence(native_crypto.join(der.oid(oid), parameters));
+        return der.sequence(native_crypto.join3(der.integer(0), algorithm, der.octet_string(inner)));
+    }
+}
+
+/**
+ * The elliptic curves std.crypto has: NIST P-256 (secp256r1), P-384 and P-521, as numbers to pass around (ec_curve.P256).
+ * P-256 with SHA-256 is what almost everything uses (TLS, JWT "ES256", WebAuthn, passkeys); P-384 / P-521 where policy asks.
+ * Curve25519 is not here: it has its own classes (x25519_private_key, ed25519_private_key).
+ */
+class ec_curve {
+    static const P256 : _int64 = 1;
+    static const P384 : _int64 = 2;
+    static const P521 : _int64 = 3;
+
+    /** "P-256", "P-384" or "P-521" */
+    static def name_of(curve: _int64) : string {
+        if(curve == P256) { return "P-256"; }
+        if(curve == P384) { return "P-384"; }
+        if(curve == P521) { return "P-521"; }
+        throw new crypto_exception("not a curve: " + curve + " (ec_curve.P256, P384 or P521)");
+    }
+
+    /** the curve for a name: "P-256", "P256", "secp256r1", "prime256v1" and the like */
+    static def from_name(name: string) : _int64 {
+        text : string = io_strings.to_lower(name);
+        if(text == "p-256" || text == "p256" || text == "secp256r1" || text == "prime256v1") { return P256; }
+        if(text == "p-384" || text == "p384" || text == "secp384r1") { return P384; }
+        if(text == "p-521" || text == "p521" || text == "secp521r1") { return P521; }
+        throw new crypto_exception("not a curve this library has: " + name);
+    }
+
+    /** the bytes of a number of this curve (a private key, a coordinate): 32, 48 or 66 */
+    static def field_size(curve: _int64) : _int64 {
+        if(curve == P256) { return 32; }
+        if(curve == P384) { return 48; }
+        if(curve == P521) { return 66; }
+        throw new crypto_exception("not a curve: " + curve);
+    }
+
+    /** the object identifier the curve has in key files */
+    static def oid_of(curve: _int64) : string {
+        if(curve == P256) { return keys.OID_P256; }
+        if(curve == P384) { return keys.OID_P384; }
+        if(curve == P521) { return keys.OID_P521; }
+        throw new crypto_exception("not a curve: " + curve);
+    }
+
+    static def from_oid(oid: string) : _int64 {
+        if(oid == keys.OID_P256) { return P256; }
+        if(oid == keys.OID_P384) { return P384; }
+        if(oid == keys.OID_P521) { return P521; }
+        throw new crypto_exception("a curve that is not supported: " + oid + " (P-256, P-384 and P-521 are)");
+    }
+
+    /** the hash that goes with the curve by default: SHA-256, SHA-384, SHA-512 */
+    static def default_hash(curve: _int64) : _int64 {
+        if(curve == P256) { return hash_kind.SHA256; }
+        if(curve == P384) { return hash_kind.SHA384; }
+        if(curve == P521) { return hash_kind.SHA512; }
+        throw new crypto_exception("not a curve: " + curve);
+    }
+}
+
+/**
+ * ECDSA signatures in their two written forms, and the change between them:
+ *      raw   r followed by s, each as long as the curve's numbers (64 bytes for P-256): what JWT ("ES256"), WebAuthn raw, Go's
+ *            ecdsa.SignASN1 does NOT use, and what the native code gives;
+ *      der   SEQUENCE { INTEGER r, INTEGER s }: what X.509, TLS, openssl, Java and Go (SignASN1) use.
+ */
+class ecdsa_signature {
+    /** the DER form of a raw (r || s) signature on this curve */
+    static def to_der(curve: _int64, raw: _int8[]?) : _int8[] {
+        size : _int64 = ec_curve.field_size(curve);
+        if(sizeof(raw) != 2 * size) { throw new crypto_exception("a raw ECDSA signature of " + ec_curve.name_of(curve) + " is " + (2 * size) + " bytes"); }
+        r : _int8[] = native_crypto.slice(raw, 0, size);
+        s : _int8[] = native_crypto.slice(raw, size, size);
+        return der.sequence(native_crypto.join(der.integer_bytes(r), der.integer_bytes(s)));
+    }
+
+    /** the raw form of a DER signature; null when it is not a well formed one for this curve (a wrong signature, not an exception) */
+    static def to_raw(curve: _int64, signature: _int8[]?) : _int8[]? {
+        size : _int64 = ec_curve.field_size(curve);
+        try {
+            top : der_reader = der_reader.top(signature);
+            r : _int8[] = top.read_integer();
+            s : _int8[] = top.read_integer();
+            top.finish();
+            if(sizeof(r) > size || sizeof(s) > size) { return null; }
+            made := new _int8[2 * size];
+            for(i : _int64 = 0; i < sizeof(r); i++) { made[size - sizeof(r) + i] = r[i]; }
+            for(i : _int64 = 0; i < sizeof(s); i++) { made[2 * size - sizeof(s) + i] = s[i]; }
+            return made;
+        } catch(e: crypto_exception) {
+            return null;
+        }
+    }
+}

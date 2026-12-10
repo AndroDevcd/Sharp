@@ -1,0 +1,298 @@
+mod std.metrics;
+
+import ( std.io, std.math )
+
+/**
+ * A CUSTOM FAMILY: readings worked out when they are asked for (a scrape) - the size of a cache, the connections
+ * a pool holds, a number from the operating system. `producer` adds the metric_samples; it runs on every scrape, on the
+ * thread that scrapes, so it must be quick and may be called from several threads at once.
+ *
+ *      registry.shared().gauge_func("cache_entries", "Entries in the cache.", { -> cache.size() });
+ */
+class custom_family : metric_family {
+    private metric_name : string;
+    private metric_help : string;
+    private metric_kind : string;
+    private names : list<string>;
+    private producer : (list<metric_sample>)();
+
+    custom_family(name: string, help: string, kind: string, label_names: list<string>, producer: (list<metric_sample>)()) {
+        metric_rules.check_metric_name(name);
+        if(kind != "counter" && kind != "gauge" && kind != "untyped") {
+            throw new metrics_exception("a custom family is a \"counter\", a \"gauge\" or \"untyped\", not `" + kind + "`");
+        }
+        metric_name = name;
+        metric_help = help;
+        metric_kind = kind;
+        names = label_names;
+        self->producer = producer;
+    }
+
+    override def name() : string { return metric_name; }
+    override def help() : string { return metric_help; }
+    override def kind() : string { return metric_kind; }
+    override def labels() : list<string> { return names; }
+
+    override def collect(into: list<metric_sample>) {
+        make := producer;
+        make(into);
+    }
+}
+
+/**
+ * A REGISTRY: the metrics of a program (or of one part of it), by name. Metrics are made THROUGH the registry, which keeps
+ * them for the exposition:
+ *
+ *      reg := registry.shared();                               // the one registry of the program; `new registry()` makes a private one
+ *      served := reg.counter("http_requests_total", "Requests served.");
+ *      depth := reg.gauge("queue_depth", "Jobs waiting.");
+ *      took := reg.histogram("request_seconds", "Time to answer.");
+ *      by_route := reg.counter_vec("answers_total", "Answers given.", new string[] { "route", "code" });
+ *
+ *      println(reg.prometheus());                              // the text a Prometheus scrapes (exposition.sharp)
+ *
+ * A NAME can be used once: a second `counter("x", ...)` for a name already in the registry throws metrics_exception - and so
+ * does a name that clashes with another's parts (`x_count` beside a histogram `x`). Asking the registry for a metric
+ * that exists is `find`. A registry is thread safe: metrics can be made and read from any thread (a scrape does not stop
+ * the counting; see histogram for what a scrape sees of an observation in progress).
+ *
+ *      Go comparison: prometheus.Registry (and promauto); Java: Micrometer's MeterRegistry.
+ */
+class registry {
+    private static the_shared : registry = new registry();
+
+    private all : list<metric_family> = new list<metric_family>();
+    private by_name : hash_map<string, metric_family> = new hash_map<string, metric_family>();
+    private taken : hash_map<string, bool> = new hash_map<string, bool>();
+    private guard : object = new _object_();
+    private self_metrics : bool = false;
+
+    /** an empty registry */
+    registry() {}
+
+    /** the registry of the whole program (every function that says "registry.shared()" gets the same one) */
+    static def shared() : registry { return the_shared; }
+
+    /** the names a family's readings are written under (the name, and the parts of a histogram and a summary) */
+    private static def sample_names(family: metric_family) : list<string> {
+        names := new list<string>();
+        names.add(family.name());
+        if(family.kind() == "histogram") {
+            names.add(family.name() + "_bucket");
+            names.add(family.name() + "_sum");
+            names.add(family.name() + "_count");
+        } else if(family.kind() == "summary") {
+            names.add(family.name() + "_sum");
+            names.add(family.name() + "_count");
+        }
+        return names;
+    }
+
+    /** put `family` in the registry (what the functions below do for a metric they make); throws metrics_exception when its name is taken */
+    def register(family: metric_family) : metric_family {
+        metric_rules.check_metric_name(family.name());
+        names := sample_names(family);
+        lock(guard) {
+            for(i : _int64 = 0; i < names.size(); i++) {
+                if(taken.contains_key(names.at(i))) {
+                    throw new metrics_exception("the name `" + names.at(i) + "` is taken in this registry (by `" + owner_of(names.at(i)) + "`)");
+                }
+            }
+            for(i : _int64 = 0; i < names.size(); i++) { taken.put(names.at(i), true); }
+            all.add(family);
+            by_name.put(family.name(), family);
+        }
+        return family;
+    }
+
+    /** (under guard) which family's reading uses `sample_name` */
+    private def owner_of(sample_name: string) : string {
+        for(i : _int64 = 0; i < all.size(); i++) {
+            known := sample_names(all.at(i));
+            if(known.contains(sample_name)) { return all.at(i).name(); }
+        }
+        return sample_name;
+    }
+
+    /** take the metric `name` out of the registry; false when there is none by that name */
+    def unregister(name: string) : bool {
+        removed : bool = false;
+        lock(guard) {
+            found := by_name.at(name);
+            if(found != null) {
+                foreach(one in sample_names(found!!)) { taken.remove(one); }
+                all.remove(found!!);
+                by_name.remove(name);
+                removed = true;
+            }
+        }
+        return removed;
+    }
+
+    /** the metric registered as `name`, or null */
+    def find(name: string) : metric_family? {
+        found : metric_family? = null;
+        lock(guard) { found = by_name.at(name); }
+        return found;
+    }
+
+    /** every family, sorted by name */
+    def families() : list<metric_family> {
+        copy := new list<metric_family>();
+        lock(guard) { copy.add_all(all); }
+        copy.sort({ a: metric_family, b: metric_family -> (decimal) return io_strings.compare(a.name(), b.name()); });
+        return copy;
+    }
+
+    // ================================================================ making metrics
+
+    def counter(name: string, help: string) : counter {
+        made := new counter(name, help);
+        register(made);
+        return made;
+    }
+
+    def gauge(name: string, help: string) : gauge {
+        made := new gauge(name, help);
+        register(made);
+        return made;
+    }
+
+    /** a histogram with the latency buckets (histogram.latency()) */
+    def histogram(name: string, help: string) : histogram {
+        return histogram(name, help, histogram.latency());
+    }
+
+    def histogram(name: string, help: string, buckets: decimal[]) : histogram {
+        made := new histogram(name, help, buckets);
+        register(made);
+        return made;
+    }
+
+    /** a summary of the quantiles 0.5, 0.9 and 0.99 */
+    def summary(name: string, help: string) : summary {
+        return summary(name, help, new decimal[] { 0.5, 0.9, 0.99 });
+    }
+
+    def summary(name: string, help: string, quantiles: decimal[]) : summary {
+        made := new summary(name, help, quantiles);
+        register(made);
+        return made;
+    }
+
+    def counter_vec(name: string, help: string, label_names: string[]) : counter_vec {
+        made := new counter_vec(name, help, label_names);
+        register(made);
+        return made;
+    }
+
+    def gauge_vec(name: string, help: string, label_names: string[]) : gauge_vec {
+        made := new gauge_vec(name, help, label_names);
+        register(made);
+        return made;
+    }
+
+    def histogram_vec(name: string, help: string, label_names: string[]) : histogram_vec {
+        return histogram_vec(name, help, label_names, histogram.latency());
+    }
+
+    def histogram_vec(name: string, help: string, label_names: string[], buckets: decimal[]) : histogram_vec {
+        made := new histogram_vec(name, help, label_names, buckets);
+        register(made);
+        return made;
+    }
+
+    def summary_vec(name: string, help: string, label_names: string[], quantiles: decimal[]) : summary_vec {
+        made := new summary_vec(name, help, label_names, quantiles);
+        register(made);
+        return made;
+    }
+
+    /** a gauge that is `read` when scraped */
+    def gauge_func(name: string, help: string, read: ()(decimal)) {
+        custom(name, help, "gauge", { into: list<metric_sample> -> into.add(new metric_sample("", read())); });
+    }
+
+    /** a counter that is `read` when scraped (the number must only go up) */
+    def counter_func(name: string, help: string, read: ()(decimal)) {
+        custom(name, help, "counter", { into: list<metric_sample> -> into.add(new metric_sample("", read())); });
+    }
+
+    /** a family whose samples `producer` adds when scraped (custom_family) */
+    def custom(name: string, help: string, kind: string, producer: (list<metric_sample>)()) : metric_family {
+        made := new custom_family(name, help, kind, new list<string>(), producer);
+        register(made);
+        return made;
+    }
+
+    /**
+     * Show what the registry does about itself: `metrics_series_dropped_total{metric="..."}`, how often a labelled metric
+     * sent a reading to its "overflow" series because it had reached its cap (series_set). Call it once.
+     */
+    def expose_self_metrics() {
+        lock(guard) {
+            if(self_metrics) { return; }
+            self_metrics = true;
+        }
+        names := new list<string>();
+        names.add("metric");
+        custom("metrics_series_dropped_total", "Readings sent to the overflow series because a metric had too many label values.", "counter", names, { into: list<metric_sample> -> report_dropped(into); });
+    }
+
+    /** a family with labels: `producer` adds samples that carry the labels `label_names` (metric_sample.label) */
+    def custom(name: string, help: string, kind: string, label_names: list<string>, producer: (list<metric_sample>)()) : metric_family {
+        made := new custom_family(name, help, kind, label_names, producer);
+        register(made);
+        return made;
+    }
+
+    private def report_dropped(into: list<metric_sample>) {
+        foreach(family in families()) {
+            lost : _int64 = dropped_of(family);
+            if(lost >= 0) { into.add(new metric_sample("", lost).label("metric", family.name())); }
+        }
+    }
+
+    /** how many readings a labelled family sent to the overflow series; -1 for a family without labels */
+    private static def dropped_of(family: metric_family) : _int64 {
+        if(family is counter_vec) { return (family as counter_vec).series().dropped(); }
+        if(family is gauge_vec) { return (family as gauge_vec).series().dropped(); }
+        if(family is histogram_vec) { return (family as histogram_vec).series().dropped(); }
+        if(family is summary_vec) { return (family as summary_vec).series().dropped(); }
+        return 0 - 1;
+    }
+
+    // ================================================================ the exposition
+
+    /** the text of Prometheus exposition format 0.0.4 (exposition.sharp) */
+    def prometheus() : string { return exposition.prometheus(self); }
+
+    /** the text of OpenMetrics 1.0 (exposition.sharp) */
+    def openmetrics() : string { return exposition.openmetrics(self); }
+}
+
+/**
+ * THE METRICS OF THE PROGRAM, short: the functions of the shared registry (`registry.shared()`).
+ *
+ *      served := metrics.counter("http_requests_total", "Requests served.");
+ *
+ * Every function here is the one of the same name on registry.shared(), so a library can register its metrics
+ * without being handed a registry, and a program scrapes them all from one place.
+ */
+class metrics {
+    static def counter(name: string, help: string) : counter { return registry.shared().counter(name, help); }
+    static def gauge(name: string, help: string) : gauge { return registry.shared().gauge(name, help); }
+    static def histogram(name: string, help: string) : histogram { return registry.shared().histogram(name, help); }
+    static def histogram(name: string, help: string, buckets: decimal[]) : histogram { return registry.shared().histogram(name, help, buckets); }
+    static def summary(name: string, help: string) : summary { return registry.shared().summary(name, help); }
+    static def summary(name: string, help: string, quantiles: decimal[]) : summary { return registry.shared().summary(name, help, quantiles); }
+    static def counter_vec(name: string, help: string, label_names: string[]) : counter_vec { return registry.shared().counter_vec(name, help, label_names); }
+    static def gauge_vec(name: string, help: string, label_names: string[]) : gauge_vec { return registry.shared().gauge_vec(name, help, label_names); }
+    static def histogram_vec(name: string, help: string, label_names: string[]) : histogram_vec { return registry.shared().histogram_vec(name, help, label_names); }
+    static def histogram_vec(name: string, help: string, label_names: string[], buckets: decimal[]) : histogram_vec {
+        return registry.shared().histogram_vec(name, help, label_names, buckets);
+    }
+    static def summary_vec(name: string, help: string, label_names: string[], quantiles: decimal[]) : summary_vec {
+        return registry.shared().summary_vec(name, help, label_names, quantiles);
+    }
+}

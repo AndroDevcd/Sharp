@@ -1,0 +1,328 @@
+mod std.net;
+
+import ( std.io )
+
+/** one cookie the jar keeps, with where it came from */
+class jar_cookie {
+    cookie : http_cookie;
+    /** true: sent only to exactly `domain` (the cookie had no Domain attribute) */
+    host_only : bool;
+    domain : string;
+    path : string;
+    /** seconds since 1970; below 0: until the jar is dropped (a session cookie) */
+    expires : _int64;
+    order : _int64;
+
+    jar_cookie(cookie: http_cookie, host_only: bool, domain: string, path: string, expires: _int64, order: _int64) {
+        self->cookie = cookie;
+        self->host_only = host_only;
+        self->domain = domain;
+        self->path = path;
+        self->expires = expires;
+        self->order = order;
+    }
+}
+
+/**
+ * THE COOKIES A CLIENT KEEPS between requests (RFC 6265 section 5, a browser's rules in short)
+ *
+ *      jar := new cookie_jar();
+ *      client := new jar_http(new http_client(), jar);          // an http_engine: every request sends the jar's cookies, every answer's Set-Cookie goes in
+ *      client.send(new http_request("POST", "https://shop.example/login").form("user", "ann"));
+ *      client.send(new http_request("GET", "https://shop.example/cart"));        // sent with the session cookie
+ *      jar.header_for(url.parse("https://shop.example/cart"))                    // "sid=abc123" - what would be sent
+ *
+ * WHAT IS KEPT: a cookie from `Set-Cookie` of an answer, for the host that sent it (no Domain attribute: that host only) or for a Domain that the
+ * host is part of ("example.com" from "www.example.com", never the other way, never from an address given as numbers). It has a path (the Path attribute, or the
+ * directory of the request's path) and an end (Max-Age wins over Expires; Max-Age 0 or a date in the past deletes the cookie). A cookie of the same name, domain and path
+ * replaces the old one. `Secure` cookies are kept only when they arrive over https and are sent only over https; `__Secure-` and `__Host-` names must meet their rules
+ * or the cookie is dropped. At most 50 cookies per domain and 3000 in all (the oldest go first).
+ *
+ * WHAT IS SENT: the cookies whose domain and path fit the address, not expired, `Secure` ones only to https - longer paths first, then the older first - as one
+ * `Cookie: a=1; b=2` header. A `Cookie` header the request has already is kept and the jar's cookies are added to it.
+ *
+ * THE LIMITS: there is NO PUBLIC SUFFIX LIST: a page of "evil.co.uk" can set a cookie with `Domain=co.uk` and it will be sent to every .co.uk host. The one defence that is
+ * here is that a Domain without a dot ("com") is refused. SameSite is stored and not applied (a client that is not a browser has no "site" to compare with). The jar lives in
+ * memory (to_header_lines / load_lines write and read a simple text form if you need a file). Safe for several threads.
+ *
+ *      Java: CookieManager / CookieStore. Go: net/http/cookiejar. Python: requests.Session / http.cookiejar.
+ */
+class cookie_jar {
+    private kept := new list<jar_cookie>();
+    private counter : _int64 = 0;
+    private time_source : ()(_int64)? = null;
+    private static const MOST_PER_DOMAIN : _int64 = 50;
+    private static const MOST : _int64 = 3000;
+
+    /** the clock in seconds since 1970 (the system's without saying): for tests */
+    def set_clock(seconds: ()(_int64)) : self {
+        time_source = seconds;
+        return self;
+    }
+
+    private def now() : _int64 {
+        if(time_source != null) { return time_source!!(); }
+        return net_dates.now_seconds();
+    }
+
+    def size() : _int64 {
+        total : _int64 = 0;
+        lock(kept) { total = kept.size(); }
+        return total;
+    }
+
+    def clear() {
+        lock(kept) { kept.clear(); }
+    }
+
+    /** the cookies kept now (a copy of the list) */
+    def cookies() : list<jar_cookie> {
+        copy := new list<jar_cookie>();
+        lock(kept) {
+            purge();
+            for(i : _int64 = 0; i < kept.size(); i++) { copy.add(kept.at(i)); }
+        }
+        return copy;
+    }
+
+    private static def is_address(host: string) : bool {
+        return ip_address.try_parse(ip_address.strip_brackets(host)) != null;
+    }
+
+    /** RFC 6265 5.1.3: the host is the domain or ends in "." and the domain */
+    static def domain_matches(host: string, domain: string) : bool {
+        if(host == domain) { return true; }
+        return !is_address(host) && io_strings.ends_with(host, "." + domain);
+    }
+
+    /** RFC 6265 5.1.4: the cookie's path is the request's path or a directory above it */
+    static def path_matches(request_path: string, cookie_path: string) : bool {
+        if(request_path == cookie_path) { return true; }
+        if(!io_strings.starts_with(request_path, cookie_path)) { return false; }
+        if(io_strings.ends_with(cookie_path, "/")) { return true; }
+        return request_path.data!![sizeof(cookie_path.data)] == '/';
+    }
+
+    /** RFC 6265 5.1.4: the directory of a request path ("/a/b" is "/a", "/a" and "/" are "/") */
+    static def default_path(request_path: string) : string {
+        if(sizeof(request_path.data) == 0 || request_path.data!![0] != '/') { return "/"; }
+        last : _int64 = io_strings.last_index_of(request_path, '/') as _int64;
+        if(last == 0) { return "/"; }
+        return io_strings.slice(request_path, 0, last);
+    }
+
+    /** put the `Set-Cookie` header values of an answer from `address` in the jar; returns how many cookies were kept */
+    def store_all(address: url, header_values: list<string>) : _int64 {
+        count : _int64 = 0;
+        for(i : _int64 = 0; i < header_values.size(); i++) { if(store(address, header_values.at(i))) { count++; } }
+        return count;
+    }
+
+    /** one `Set-Cookie` header value from an answer from `address`; true when a cookie was kept (or deleted by it) */
+    def store(address: url, header_value: string) : bool {
+        current : _int64 = now();
+        parsed : http_cookie? = http_cookie.parse_set_cookie(header_value, current);
+        if(parsed == null) { return false; }
+        c : http_cookie = parsed!!;
+        host : string = io_strings.to_lower(address.host);
+        domain : string = host;
+        host_only : bool = true;
+        if(sizeof(c.domain.data) > 0) {
+            if(is_address(host) || !domain_matches(host, c.domain) || !io_strings.contains(c.domain, ".") || is_address(c.domain)) { return false; }
+            domain = c.domain;
+            host_only = false;
+        }
+        where : string = sizeof(c.path.data) > 0 ? c.path : default_path(address.path);
+        if(c.secure && !address.is_secure()) { return false; }
+        if(io_strings.starts_with(c.name, "__Secure-") && (!c.secure || !address.is_secure())) { return false; }
+        if(io_strings.starts_with(c.name, "__Host-") && (!c.secure || !address.is_secure() || !host_only || where != "/")) { return false; }
+        if(io_strings.to_lower(c.same_site) == "none" && !c.secure) { /* kept: a client has no sites */ }
+        ends : _int64 = c.expires;
+        gone : bool = c.max_age == 0 || (ends >= 0 && ends <= current);
+        lock(kept) {
+            for(i : _int64 = kept.size() - 1; i >= 0; i--) {
+                other : jar_cookie = kept.at(i);
+                if(other.cookie.name == c.name && other.domain == domain && other.path == where) { kept.remove_at(i); }
+            }
+            if(gone) { return true; }
+            purge();
+            counter++;
+            kept.add(new jar_cookie(c, host_only, domain, where, ends, counter));
+            // the limits: the oldest of a domain go first, then the oldest of all
+            same : _int64 = 0;
+            for(i : _int64 = 0; i < kept.size(); i++) { if(kept.at(i).domain == domain) { same++; } }
+            while(same > MOST_PER_DOMAIN) {
+                for(i : _int64 = 0; i < kept.size(); i++) { if(kept.at(i).domain == domain) { kept.remove_at(i); same--; break; } }
+            }
+            while(kept.size() > MOST) { kept.remove_at(0); }
+        }
+        return true;
+    }
+
+    /** (under the lock) the expired cookies go */
+    private def purge() {
+        current : _int64 = now();
+        for(i : _int64 = kept.size() - 1; i >= 0; i--) {
+            if(kept.at(i).expires >= 0 && kept.at(i).expires <= current) { kept.remove_at(i); }
+        }
+    }
+
+    /** the value of the `Cookie` header for a request to `address`; "" when there is none to send */
+    def header_for(address: url) : string {
+        host : string = io_strings.to_lower(address.host);
+        matches := new list<jar_cookie>();
+        lock(kept) {
+            purge();
+            for(i : _int64 = 0; i < kept.size(); i++) {
+                entry : jar_cookie = kept.at(i);
+                if(entry.host_only ? entry.domain != host : !domain_matches(host, entry.domain)) { continue; }
+                if(!path_matches(address.path, entry.path)) { continue; }
+                if(entry.cookie.secure && !address.is_secure()) { continue; }
+                // longer paths first, then the older first
+                at : _int64 = matches.size();
+                while(at > 0 && (sizeof(matches.at(at - 1).path.data) < sizeof(entry.path.data)
+                    || (sizeof(matches.at(at - 1).path.data) == sizeof(entry.path.data) && matches.at(at - 1).order > entry.order))) { at--; }
+                matches.insert(at, entry);
+            }
+        }
+        parts := new list<string>();
+        for(i : _int64 = 0; i < matches.size(); i++) { parts.add(matches.at(i).cookie.name + "=" + matches.at(i).cookie.value); }
+        return io_strings.join(parts, "; ");
+    }
+}
+
+/**
+ * HOW A CLIENT FOLLOWS REDIRECTS, and what it refuses
+ *
+ *      policy := new redirect_policy();                  // 10 redirects, https may not go back to http, no secrets to another origin
+ *      policy.most = 3;   policy.same_origin_only = true;
+ *
+ *   - more than `most` redirects: http_exception;
+ *   - from https to http ("downgrade"): refused unless `allow_downgrade` - a redirect from a secure page to a plain one would send what follows over the open network;
+ *   - `same_origin_only`: any redirect to another scheme, host or port is refused;
+ *   - to another ORIGIN the headers Authorization, Proxy-Authorization and Cookie are NOT sent on (strips()); the cookie jar adds the cookies that belong to the
+ *     new host itself;
+ *   - the method after a redirect, as browsers do: 303 becomes GET (and HEAD stays HEAD); 301 and 302 turn POST (and anything but GET and HEAD) into GET; 307 and 308
+ *     keep the method and the body.
+ * The addresses are http:// or https:// only (url.parse refuses every other scheme, `file:`, `ftp:`, `javascript:` - a redirect to `file:///etc/passwd` is an
+ * illegal_argument_exception turned into an http_exception here).
+ *
+ * http_client has its own redirect loop (most_redirects; it drops Authorization, Proxy-Authorization and Cookie when the origin changes, and refuses a redirect from
+ * https to http while `refuse_downgrade` is true, the default); jar_http uses this policy for its loop, which can be tuned.
+ */
+class redirect_policy {
+    most : _int64 = 10;
+    allow_downgrade : bool = false;
+    same_origin_only : bool = false;
+
+    /** throws http_exception when the redirect from `from` to `to` (the `hops`th) is not allowed */
+    def check(from: url, to: url, hops: _int64) {
+        if(hops > most) { throw new http_exception("more than " + most + " redirects (the last one to " + to.to_string()!! + ")"); }
+        if(from.scheme == "https" && to.scheme == "http" && !allow_downgrade) {
+            throw new http_exception("redirect from " + from.to_string()!! + " to " + to.to_string()!! + " refused: it would leave https");
+        }
+        if(same_origin_only && from.origin() != to.origin()) {
+            throw new http_exception("redirect from " + from.origin() + " to " + to.origin() + " refused: another origin");
+        }
+    }
+
+    /** the address `link` (a Location header) means on the page `from`; http_exception for a link that is no http(s) address */
+    def target(from: url, link: string) : url {
+        scheme : string = scheme_of(io_strings.trim(link));
+        if(sizeof(scheme.data) > 0 && scheme != "http" && scheme != "https") {
+            throw new http_exception("the redirect leads to a `" + scheme + ":` address, which is not followed");
+        }
+        try {
+            return from.resolve(link);
+        } catch(bad: illegal_argument_exception) {
+            throw new http_exception("the redirect's address cannot be followed: " + bad.get_message());
+        }
+    }
+
+    /** the scheme a link names ("file" for "file:///x", "javascript" for "javascript:f()"), lower case; "" for a link with none ("/x", "a/b:c", "?q=1:2") */
+    static def scheme_of(link: string) : string {
+        for(i : _int64 = 0; i < sizeof(link.data); i++) {
+            ch : _int64 = link.data!![i];
+            letter : bool = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+            if(ch == ':') { return i == 0 ? "" : io_strings.to_lower(io_strings.slice(link, 0, i)); }
+            if(letter || (i > 0 && ((ch >= '0' && ch <= '9') || ch == '+' || ch == '-' || ch == '.'))) { continue; }
+            return "";
+        }
+        return "";
+    }
+
+    /** must the secrets of the request stay behind when it goes from `from` to `to`? */
+    def strips(from: url, to: url) : bool {
+        return from.origin() != to.origin();
+    }
+
+    /** the method of the request after a redirect with this status */
+    def method_after(status: _int64, method: string) : string {
+        if(status == 303) { return method == "HEAD" ? "HEAD" : "GET"; }
+        if((status == 301 || status == 302) && method != "GET" && method != "HEAD") { return "GET"; }
+        return method;
+    }
+
+    static def is_redirect(status: _int64) : bool {
+        return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+    }
+}
+
+/**
+ * AN http_engine THAT KEEPS COOKIES (and follows redirects with a policy): wraps another engine, usually an http_client
+ *
+ *      client := new jar_http(new http_client(), new cookie_jar());
+ *      client.policy.most = 5;
+ *      answer := client.send(new http_request("GET", "https://example.com/"));
+ *
+ * Every request gets the jar's Cookie header; every answer's Set-Cookie headers are kept - also those of the redirects on the way, which is what makes a login that
+ * answers "302 + Set-Cookie" work. The redirects are followed HERE (the inner engine is asked with follow_redirects off), by `policy` (redirect_policy). It can be given
+ * to http_service / http.use(...) like any engine. Safe for several threads.
+ */
+class jar_http : http_engine {
+    jar : cookie_jar;
+    policy : redirect_policy = new redirect_policy();
+    private inner : http_engine;
+
+    jar_http(inner: http_engine, jar: cookie_jar) {
+        self->inner = inner;
+        self->jar = jar;
+    }
+
+    override def send(asked: http_request) : http_response {
+        where : url = url.parse(asked.resolved_address());
+        method : string = new string(io_strings.to_upper(asked.method));
+        headers : http_headers = asked.headers.copy_all();
+        body : _int8[]? = asked.resolved_body();
+        hops : _int64 = 0;
+        while(true) {
+            request := new http_request(method, where.to_string()!!);
+            request.headers = headers.copy_all();
+            if(body != null && method != "GET" && method != "HEAD") { request.body(body!!, headers.find_or("Content-Type", "application/octet-stream")); }
+            request.follow_redirects(false);
+            if(asked.wait >= 0) { request.timeout(asked.wait); }
+            stored : string = jar.header_for(where);
+            if(sizeof(stored.data) > 0) {
+                own : string? = headers.find("Cookie");
+                request.headers.put("Cookie", own == null ? stored : own!! + "; " + stored);
+            }
+            answer : http_response = inner.send(request);
+            jar.store_all(where, answer.headers.all("Set-Cookie"));
+            link : string? = answer.header("Location");
+            if(!asked.redirects || !redirect_policy.is_redirect(answer.status) || link == null) { return answer; }
+            hops++;
+            next : url = policy.target(where, link!!);
+            policy.check(where, next, hops);
+            if(policy.strips(where, next)) {
+                headers.remove("Authorization");
+                headers.remove("Proxy-Authorization");
+                headers.remove("Cookie");
+            }
+            changed : string = policy.method_after(answer.status, method);
+            if(changed != method) { body = null; headers.remove("Content-Type"); headers.remove("Content-Length"); }
+            method = new string(changed);
+            where = next;
+        }
+        return new http_response(0, "");
+    }
+}

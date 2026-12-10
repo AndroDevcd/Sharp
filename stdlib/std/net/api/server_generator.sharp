@@ -21,9 +21,24 @@ import ( std.io, std.generate )
  * In front of a class the routes and `serve`, `start` ... are added to the
  * class; in front of an interface a class `<interface>_server` is written
  * that asks an object of the interface.
+ *
+ * A route with `@rate_limit` (or in a class or interface that has one) gets, in front of everything else
+ * (the guards too), a check of its limit: rate_limiting.admit answers 429 itself when the call is over it.
+ *
+ *      sharp_api_limits_0 : std.net.api#rate_limiting = std.net.api#rate_limiting.of(into);
+ *      sharp_api_rate_0 : std.net.api#rate_route = std.net.api#rate_route.make("todo_add", 100, 3600000, { it -> ... });
+ *      into.POST("/todos") {
+ *          if(!sharp_api_limits_0.admit(it, sharp_api_rate_0)) { return; }
+ *          ...
  */
 class server_generator base generator<server> {
     private static const HOST : string = "std.net.api#api_server";
+
+    /** the rate limits written for the routes so far (their names are in the code, so each is its own) */
+    private rate_places : _int64 = 0;
+    /** the buckets of the routes so far and the limit each was given, as "limit|per_ms" - a bucket two routes share must say the same */
+    private rate_buckets := new list<string>();
+    private rate_rules := new list<string>();
 
     override def write(target: declared, code: generated_code) {
         settings := target.find<server>();
@@ -55,6 +70,13 @@ class server_generator base generator<server> {
         // ---- the guards of every route
         for_all : list<written_function> = guards_written(target.function_of<guard>("check"), target.functions_of<guards>("checks"));
 
+        // ---- the rate limit of every route that has none of its own
+        rate_places = 0;
+        rate_buckets.clear();
+        rate_rules.clear();
+        for_every : rate_limit? = target.find<rate_limit>();
+        every_config : written_function? = target.function_of<rate_limit>("config");
+
         // ---- processes and threads (said only when the annotation does: 1 process, threads as the server picks)
         processes : _int64 = settings!!.processes;
         threads : _int64 = settings!!.threads;
@@ -66,7 +88,7 @@ class server_generator base generator<server> {
         routes := new list<string>();
         foreach(function in target.functions) {
             if(function.is_static) { continue; }
-            written := route_written(target, function, callee, for_interface, prefix, for_all, code);
+            written := route_written(target, function, callee, for_interface, prefix, for_all, for_every, every_config, code);
             if(written == null) { return; }
             if(written!! != "") { routes.add(written!!); }
         }
@@ -107,7 +129,7 @@ class server_generator base generator<server> {
             code.error(target, "@server adds the routes to the class, and `" + target.name + "` is stable: nothing can be added to it");
             return;
         }
-        foreach(taken in new string[] { "routes", "host", "serve", "start", "stop", "before", "after", "sharp_api_host" }) {
+        foreach(taken in new string[] { "routes", "host", "serve", "start", "stop", "before", "after", "rate_limits", "sharp_api_host" }) {
             if(target.has_member(taken)) {
                 code.error(target, "@server writes `" + taken + "` for `" + target.name + "`, which has a `" + taken + "` of its own");
                 return;
@@ -144,13 +166,15 @@ class server_generator base generator<server> {
                 def before(hook: (std.net#http_exchange)()) { host().before(hook); }
                 /** runs after every route, the answer still open to change */
                 def after(hook: (std.net#http_exchange)()) { host().after(hook); }
+                /** the rate limits of this server: where the counts are kept, the proxies it trusts (std.net.api#rate_limiting) */
+                def rate_limits() : std.net.api#rate_limiting { return host().rate_limits(); }
             }
         `);
     }
 
     /** one function as a route; "" for a function of a class that is none; null when it cannot be written (said with code.error) */
     private def route_written(target: declared, function: declared_function, callee: string, must_be_one: bool, prefix: string,
-                              for_all: list<written_function>, code: generated_code) : string? {
+                              for_all: list<written_function>, for_every: rate_limit?, every_config: written_function?, code: generated_code) : string? {
         where : string = "`" + target.name + "." + function.name + "`";
 
         // ---- which request
@@ -186,10 +210,47 @@ class server_generator base generator<server> {
         filled := new list<string>();
         sends_body : bool = method == "POST" || method == "PUT" || method == "PATCH";
 
+        lines := new list<string>();
+
+        // ---- the rate limit: the route's own, or that of the class. FIRST - before the guards - so that a flood of calls the
+        // guards turn away is limited too, and nothing of the request has been read yet
+        rate_setup : string = "";
+        in_use : rate_limit? = function.find<rate_limit>();
+        config_in_use : written_function? = null;
+        if(in_use != null) { config_in_use = function.function_of<rate_limit>("config"); }
+        else if(for_every != null) { in_use = for_every; config_in_use = every_config; }
+        if(in_use != null) {
+            said : string = rate_problem(in_use!!);
+            bucket : string = in_use!!.bucket;
+            if(bucket == "") { bucket = target.name + "." + function.name; }
+            rule_text : string = "" + in_use!!.limit + "|" + in_use!!.per_ms;
+            if(said == "") {
+                at_bucket : _int64 = rate_buckets.index_of(bucket);
+                if(at_bucket >= 0 && rate_rules.at(at_bucket) != rule_text) {
+                    said = "the bucket `" + bucket + "` is given another limit by an earlier route: routes of one bucket share their counts, so they say the same `limit` and `per_ms`";
+                }
+            }
+            if(said != "") {
+                code.error(target, "@rate_limit of " + where + ": " + said);
+                return null;
+            }
+            if(rate_buckets.index_of(bucket) < 0) { rate_buckets.add(bucket); rate_rules.add(rule_text); }
+            config_text : string = "std.net.api#no_rate_config";
+            if(config_in_use != null) { config_text = config_in_use!!.reference(); }
+            rate_name : string = "sharp_api_rate_" + rate_places;
+            limits_name : string = "sharp_api_limits_" + rate_places;
+            rate_places++;
+            rate_setup = `
+                $limits_name : std.net.api#rate_limiting = std.net.api#rate_limiting.of(into);
+                $rate_name : std.net.api#rate_route = std.net.api#rate_route.make(${generated_code.literal(bucket)}, ${in_use!!.limit}, ${in_use!!.per_ms}, $config_text);
+                $limits_name.know($rate_name);
+            `;
+            lines.add(`if(!$limits_name.admit(it, $rate_name)) { return; }`);
+        }
+
         // ---- the guards: the server's, then the route's own; before anything of the request is read.
         // Each is what was written in the annotation - a name, a lambda - put where a function of a
         // guard's type is expected: there it is that function again (std.generate, written_values)
-        lines := new list<string>();
         asked := guards_written(null, for_all);
         foreach(one in guards_written(function.function_of<guard>("check"), function.functions_of<guards>("checks"))) {
             if(!is_among(one, asked)) { asked.add(one); }
@@ -368,10 +429,24 @@ class server_generator base generator<server> {
         }
 
         return `
+            $rate_setup
             into.$method(${generated_code.literal(prefix + route)}) {
                 ${generated_code.lines(lines)}
             };
         `;
+    }
+
+    /** what is wrong with the values of a @rate_limit, in a sentence; "" when nothing is */
+    private def rate_problem(given: rate_limit) : string {
+        if(given.limit < 1) { return "the limit is at least 1 call, not " + given.limit; }
+        if(given.per_ms < 1) { return "`per_ms` is the time in milliseconds, at least 1, not " + given.per_ms; }
+        name : string = given.bucket;
+        for(i : _int64 = 0; i < name.size(); i++) {
+            c : _int64 = name.at(i).value;
+            ok : bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-' || c == ':';
+            if(!ok) { return "the bucket `" + name + "` has a character outside letters, digits and `_ . - :`"; }
+        }
+        return "";
     }
 
     /** the guards one place names: `@guard(a)`, then those of `@guards({ ... })`; each once */

@@ -1,0 +1,68 @@
+mod std.health;
+
+import ( std.io, std.data )
+
+/**
+ * WHAT A HEALTH CHECK SAYS: up, degraded or down, a sentence, and anything worth showing next to it.
+ *
+ *      check_result.up()
+ *      check_result.up("3 connections").detail("pool", 3)
+ *      check_result.degraded("replica is 40 seconds behind")
+ *      check_result.down("cannot reach the database")
+ *
+ * `up`: it works. `degraded`: it works but not as it should - the service still takes traffic (HTTP 200). `down`: it does not
+ * work (HTTP 503 when the check is critical; a check that is not critical only degrades the service). A check that THROWS is
+ * `down`, with the exception's message; one that takes longer than its timeout is `down` with "timed out after N ms".
+ */
+class check_result {
+    static const UP : string = "up";
+    static const DEGRADED : string = "degraded";
+    static const DOWN : string = "down";
+
+    status : string = "up";
+    message : string = "";
+    private shown : json_value? = null;
+
+    check_result(status: string, message: string) {
+        self->status = status;
+        self->message = message;
+    }
+
+    static def up() : check_result { return new check_result(UP, ""); }
+    static def up(message: string) : check_result { return new check_result(UP, message); }
+    static def degraded(message: string) : check_result { return new check_result(DEGRADED, message); }
+    static def down(message: string) : check_result { return new check_result(DOWN, message); }
+
+    /** the result of a yes or no: up when `ok`, else down with `message` */
+    static def of(ok: bool, message: string) : check_result {
+        if(ok) { return up(); }
+        return down(message);
+    }
+
+    private def details_object() : json_value {
+        if(shown == null) { shown = json_value.new_object(); }
+        return shown!!;
+    }
+
+    /** a fact to show with the result (in the verbose report); returns the result */
+    def detail(name: string, value: string) : check_result {
+        details_object().put_string(name, value);
+        return self;
+    }
+
+    def detail(name: string, value: decimal) : check_result {
+        details_object().put_number(name, value);
+        return self;
+    }
+
+    def detail(name: string, value: bool) : check_result {
+        details_object().put_bool(name, value);
+        return self;
+    }
+
+    /** the facts shown with the result; null when there are none */
+    def details() : json_value? { return shown; }
+
+    def is_up() : bool { return status == UP; }
+    def is_down() : bool { return status == DOWN; }
+}

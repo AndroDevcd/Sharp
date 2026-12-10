@@ -1,0 +1,293 @@
+mod std.sync;
+
+import (
+    std.io,
+    std.io.fiber,
+    std.collections,
+    std.io.coroutines
+)
+
+/**
+ * object_pool<t> - keep objects that are costly to make (a connection, a big
+ * buffer, a parser) and hand them out again instead of making new ones.
+ *
+ * USAGE
+ *     buffers := new object_pool<byte_buffer>({ -> (byte_buffer) return new byte_buffer(65536); }, 16);
+ *     b := buffers.take();                 // an idle one, or a new one from the maker
+ *     try { use(b); } finally { buffers.give(b); }
+ *     buffers.with_item({ b: byte_buffer -> use(b); });     // the same, take and give around a block
+ *
+ *     // a pool that limits how many exist - a connection pool:
+ *     connections := object_pool<connection>.bounded({ -> (connection) return open_connection(); }, 10);
+ *     c := connections.take();             // WAITS when all ten are out
+ *     c2 := connections.take_for(500);     // null after half a second of waiting
+ *     connections.discard(c);              // a broken one: do not give it back, the pool makes room for a new one
+ *
+ * TWO KINDS
+ *   new object_pool<t>(maker, max_idle)   no limit on how many are out; at most
+ *                       `max_idle` kept ready - more that are given back are dropped
+ *                       (the pool's size follows the demand, like Go's sync.Pool
+ *                       but deterministic: nothing is dropped behind your back).
+ *   object_pool<t>.bounded(maker, size)    at most `size` objects exist, ever;
+ *                       take() waits for one to come back (first come first served,
+ *                       the object is handed over directly).
+ *
+ * RULES
+ *   - The maker runs with no lock held; it may be slow, it may throw (the
+ *     taker gets the exception, the pool stays consistent, a bounded pool's slot is
+ *     free again).
+ *   - Giving back an object that you did not take, or one twice, is a bug the pool cannot
+ *     see; the bounded pool refuses a give() that would exceed its size
+ *     (illegal_state_exception).
+ *   - `reset` (optional, set_reset) runs on every object that is given back, before it
+ *     is offered again - clear the buffer there.
+ *   - take_for(ms) waits at most `ms`; on a plain pool it never waits.
+ *   - Waits are cancellation points and suspend only the coroutine.
+ *   - `t` is an object type.
+ *
+ * Java: Apache Commons Pool / HikariCP's bag. Go: sync.Pool (unbounded, may be
+ * emptied by the GC) and the usual chan-as-pool idiom (the bounded kind).
+ *
+ * LOCKING DISCIPLINE: `lk` (a lock stripe) guards idle, alive and waiters;
+ * maker, reset and user blocks run outside it.
+ */
+class object_pool<t> {
+
+    private lk : object = lock_stripes.next();
+    private maker : ()(t);
+    private reset : (t)()?;
+    private idle : deque<t> = new deque<t>();
+    private waiters : wait_queue = new wait_queue();
+    private max_idle : _int64 = 0;
+    /** 0 = unbounded */
+    private limit : _int64 = 0;
+    /** bounded pools: objects that exist (idle + out) or are being made */
+    private alive : _int64 = 0;
+    private made : _int64 = 0;
+
+    /**
+     * @param maker  makes a new object
+     * @param max_idle how many unused objects are kept; 0 keeps none
+     */
+    object_pool(maker: ()(t), max_idle: _int64) {
+        if(max_idle < 0) {
+            throw new illegal_argument_exception("max_idle cannot be negative");
+        }
+        self->maker = maker;
+        self->max_idle = max_idle;
+    }
+
+    private object_pool(maker: ()(t), max_idle: _int64, limit: _int64) {
+        self->maker = maker;
+        self->max_idle = max_idle;
+        self->limit = limit;
+    }
+
+    /** a pool with at most `size` objects (take() waits when all are out) */
+    static def bounded(maker: ()(t), size: _int64) : object_pool<t> {
+        if(size < 1) {
+            throw new illegal_argument_exception("a bounded pool needs a size of at least 1");
+        }
+        return new object_pool<t>(maker, size, size);
+    }
+
+    /** `action` runs on every object that is given back, before it can be taken again */
+    def set_reset(action: (t)()) : self {
+        reset = action;
+        return self;
+    }
+
+    /**
+     * An object: an idle one, a new one, or (bounded pool, all out) the next
+     * one that comes back. SUSPENDS only on a bounded pool that is exhausted;
+     * a cancellation point then.
+     */
+    def take() : t {
+        got := take_for(0 - 1);
+        return got!!;
+    }
+
+    /**
+     * take() that waits at most `ms` milliseconds (negative: for ever).
+     * Null when the time ran out (only a bounded pool waits).
+     */
+    def take_for(ms: decimal) : t? {
+        if(limit > 0) {
+            ensure_active();
+        }
+
+        item : object? = null;
+        make : bool = false;
+        w : waiter? = null;
+
+        lock(lk) {
+            if(idle.size() > 0) {
+                item = idle.remove_first();
+            } else if(limit == 0) {
+                make = true;
+            } else if(alive < limit) {
+                alive++;
+                make = true;
+            } else {
+                w = new waiter(lk);
+                waiters.add(w!!);
+            }
+        }
+
+        if(item != null) {
+            return item as t;
+        }
+        if(make) {
+            return create();
+        }
+        if(w == null) {
+            return null;
+        }
+
+        outcome : _int64 = sync_support.wait_on(w!!, waiters, lk, ms);
+        if(outcome == 1) {
+            if(w!!.item == null) {
+                // a slot was freed by discard(): this taker makes the new object
+                return create();
+            }
+            return w!!.item as t;
+        }
+        if(outcome == 2) {
+            throw_cancellation();
+        }
+        return null;
+    }
+
+    /** run the maker for a slot that is reserved; give the slot back when it throws */
+    private def create() : t {
+        fresh : t? = null;
+        error : throwable? = null;
+        try {
+            fresh = maker();
+        } catch(e: throwable) {
+            error = e;
+        }
+        if(error != null) {
+            free_slot();
+            throw error!!;
+        }
+        lock(lk) {
+            made++;
+        }
+        return fresh!!;
+    }
+
+    /** a slot of a bounded pool is free: let the oldest waiter use it (it makes the object itself) */
+    private def free_slot() {
+        if(limit == 0) {
+            return;
+        }
+        next : waiter? = null;
+        lock(lk) {
+            next = waiters.pop_waiting_with(1, null);
+            if(next == null) {
+                alive--;
+            }
+        }
+        if(next != null) {
+            next!!.unpark();
+        }
+    }
+
+    /**
+     * Hand an object back. The oldest waiter gets it, else it is kept idle,
+     * else (more than max_idle idle) it is dropped.
+     * @throws illegal_state_exception when a bounded pool already has all its objects idle
+     */
+    def give(item: t) {
+        if(reset != null) {
+            reset!!(item);
+        }
+
+        next : waiter? = null;
+        bad : _int64 = 0;
+        lock(lk) {
+            next = waiters.pop_waiting_with(1, item as object?);
+            if(next == null) {
+                if(limit > 0 && idle.size() >= limit) {
+                    bad = 1;
+                } else if(idle.size() < max_idle) {
+                    idle.add_last(item);
+                } else if(limit > 0) {
+                    alive--;
+                }
+            }
+        }
+        if(bad != 0) {
+            throw new illegal_state_exception("give() into a pool that is full of idle objects: an object was given back twice");
+        }
+        if(next != null) {
+            next!!.unpark();
+        }
+    }
+
+    /** an object that is broken or not wanted any more: it is not kept, a bounded pool makes room for a new one */
+    def discard(item: t) {
+        free_slot();
+    }
+
+    /**
+     * take(), run `block` with the object, give() it back - also when the
+     * block throws.
+     * @throws illegal_state_exception directly inside another with_item { } of the same fiber (THE NESTING RULE)
+     */
+    def with_item(block: (t)()) {
+        check_scope_nesting(sync_support.POOL_USE, "object_pool.with_item");
+        item := take();
+
+        error : throwable? = null;
+        mark_scope(sync_support.POOL_USE);
+        try {
+            block(item);
+        } catch(e: throwable) {
+            error = e;
+        }
+        unmark_scope(sync_support.POOL_USE);
+
+        give(item);
+        if(error != null) {
+            throw error!!;
+        }
+    }
+
+    /** number of unused objects kept ready */
+    def idle_count() : _int64 {
+        seen : _int64 = 0;
+        lock(lk) {
+            seen = idle.size();
+        }
+        return seen;
+    }
+
+    /** how many objects the maker has made in all */
+    def created_count() : _int64 {
+        seen : _int64 = 0;
+        lock(lk) {
+            seen = made;
+        }
+        return seen;
+    }
+
+    /** bounded pools: how many objects exist (idle or out) */
+    def alive_count() : _int64 {
+        seen : _int64 = 0;
+        lock(lk) {
+            seen = alive;
+        }
+        return seen;
+    }
+
+    /** number of fibers waiting for an object */
+    def waiting_count() : _int64 {
+        seen : _int64 = 0;
+        lock(lk) {
+            seen = waiters.size();
+        }
+        return seen;
+    }
+}

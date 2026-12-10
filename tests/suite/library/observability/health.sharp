@@ -1,0 +1,466 @@
+mod suite.library.observability.health;
+
+import ( std.testing, std.io, std.net, std.health, std.data )
+
+/**
+ * std.health: results and reports, the probes (live, ready, startup), per-check timeouts (a stuck check does not stop the report), caching,
+ * dependencies, critical and not, the json, draining, and the pages asked over a real HTTP connection.
+ */
+
+/** how often the checks of these tests ran */
+class runs {
+    static database : atomic_int = new atomic_int(0);
+    static cache : atomic_int = new atomic_int(0);
+    static slow : atomic_int = new atomic_int(0);
+}
+
+def reset_runs() {
+    runs.database.write(0);
+    runs.cache.write(0);
+    runs.slow.write(0);
+}
+
+def now_ms() : _int64 {
+    return nano_time().value / 1000000;
+}
+
+tests "suite.library.observability.health" {
+    before_each { reset_runs(); }
+
+    tests "results" {
+        test "up, degraded and down" {
+            expect(check_result.up().status).should_be("up");
+            expect(check_result.degraded("slow").status).should_be("degraded");
+            expect(check_result.down("gone").status).should_be("down");
+            expect(check_result.down("gone").message).should_be("gone");
+            expect_true(check_result.up().is_up());
+            expect_true(check_result.down("x").is_down());
+        }
+        test "of makes up or down from a yes or no" {
+            expect(check_result.of(true, "no").status).should_be("up");
+            expect(check_result.of(false, "no").status).should_be("down");
+            expect(check_result.of(false, "no").message).should_be("no");
+        }
+        test "details are kept" {
+            made := check_result.up().detail("pool", 3).detail("host", "db1").detail("replica", false);
+            expect(made.details()!!.number_or("pool", 0)).should_be(3);
+            expect(made.details()!!.string_or("host", "")).should_be("db1");
+            expect_false(made.details()!!.bool_or("replica", true));
+            expect_true(check_result.up().details() == null);
+        }
+    }
+
+    tests "running" {
+        test "a check that is up" {
+            h := new health();
+            h.check("a", { -> check_result.up("fine") });
+            report := h.run("all");
+            expect(report.status()).should_be("up");
+            expect(report.http_status()).should_be(200);
+            expect(report.find("a")!!.result.message).should_be("fine");
+        }
+        test "no checks at all is up" {
+            expect(new health().run("ready").status()).should_be("up");
+            expect(new health().run("live").http_status()).should_be(200);
+        }
+        test "a check that is down makes the service down: 503" {
+            h := new health();
+            h.check("a", { -> check_result.up() });
+            h.check("b", { -> check_result.down("gone") });
+            report := h.run("all");
+            expect(report.status()).should_be("down");
+            expect(report.http_status()).should_be(503);
+        }
+        test "a check that is degraded makes the service degraded and still 200" {
+            h := new health();
+            h.check("a", { -> check_result.degraded("slow replica") });
+            report := h.run("all");
+            expect(report.status()).should_be("degraded");
+            expect(report.http_status()).should_be(200);
+        }
+        test "a check that is not critical only degrades" {
+            h := new health();
+            h.check("cache", { -> check_result.down("gone") }).not_critical();
+            h.check("db", { -> check_result.up() });
+            report := h.run("all");
+            expect(report.status()).should_be("degraded");
+            expect(report.http_status()).should_be(200);
+            expect(report.find("cache")!!.result.status).should_be("down");
+        }
+        test "a critical check down beats a degraded one" {
+            h := new health();
+            h.check("a", { -> check_result.degraded("x") });
+            h.check("b", { -> check_result.down("x") });
+            expect(h.run("all").status()).should_be("down");
+        }
+        test "a check that throws is down with the message" {
+            h := new health();
+            h.check("a", { -> throw new illegal_state_exception("driver exploded"); });
+            report := h.run("all");
+            expect(report.status()).should_be("down");
+            expect(report.find("a")!!.result.message).should_contain("driver exploded");
+        }
+        test "ping makes a check of a yes or no" {
+            h := new health();
+            h.ping("yes", { -> true });
+            h.ping("no", { -> false });
+            report := h.run("all");
+            expect(report.find("yes")!!.status()).should_be("up");
+            expect(report.find("no")!!.status()).should_be("down");
+        }
+        test "a check name is used once" {
+            h := new health();
+            h.check("a", { -> check_result.up() });
+            expect_throws<illegal_argument_exception>() { h.check("a", { -> check_result.up() }); };
+            expect_throws<illegal_argument_exception>() { h.check("", { -> check_result.up() }); };
+        }
+        test "the checks come back in the order they were added" {
+            h := new health();
+            h.check("first", { -> check_result.up() });
+            h.check("second", { -> check_result.up() });
+            h.check("third", { -> check_result.up() });
+            report := h.run("all");
+            expect(report.checks().at(0).name).should_be("first");
+            expect(report.checks().at(2).name).should_be("third");
+        }
+        test "the time a check took is told" {
+            h := new health();
+            h.check("a", { -> (check_result) thread.sleep(40); return check_result.up(); });
+            expect_true(h.run("all").find("a")!!.took_ms >= 30);
+        }
+    }
+
+    tests "probes" {
+        test "each probe runs its own checks" {
+            h := new health();
+            h.check("loop", { -> check_result.up() }).kinds("live");
+            h.check("db", { -> check_result.up() });
+            h.check("warm", { -> check_result.up() }).kinds("startup");
+            expect(h.run("live").checks().size()).should_be(1);
+            expect(h.run("live").checks().at(0).name).should_be("loop");
+            expect(h.run("ready").checks().size()).should_be(1);
+            expect(h.run("ready").checks().at(0).name).should_be("db");
+            expect(h.run("startup").checks().at(0).name).should_be("warm");
+            expect(h.run("all").checks().size()).should_be(3);
+        }
+        test "a check may belong to several probes" {
+            h := new health();
+            h.check("both", { -> check_result.up() }).kinds(new string[] { "live", "ready" });
+            expect(h.run("live").checks().size()).should_be(1);
+            expect(h.run("ready").checks().size()).should_be(1);
+            expect(h.run("startup").checks().size()).should_be(0);
+        }
+        test "a probe that its checks are not on does not run them" {
+            h := new health();
+            h.check("db", { -> (check_result) runs.database.increment(); return check_result.down("gone"); });
+            expect(h.run("live").status()).should_be("up");
+            expect(runs.database.read()).should_be(0);
+        }
+        test "a kind that does not exist is refused" {
+            h := new health();
+            expect_throws<illegal_argument_exception>() { h.check("a", { -> check_result.up() }).kinds("hungry"); };
+        }
+        test "draining: readiness is down at once and the checks are not run" {
+            h := new health();
+            h.check("db", { -> (check_result) runs.database.increment(); return check_result.up(); });
+            h.set_ready(false);
+            report := h.run("ready");
+            expect(report.http_status()).should_be(503);
+            expect(report.status()).should_be("down");
+            expect(runs.database.read()).should_be(0);
+            expect(h.run("live").status()).should_be("up");
+            h.set_ready(true);
+            expect(h.run("ready").status()).should_be("up");
+        }
+        test "startup is down until the program says it started" {
+            h := new health();
+            h.set_started(false);
+            expect(h.run("startup").http_status()).should_be(503);
+            expect(h.run("ready").status()).should_be("up");
+            h.set_started(true);
+            expect(h.run("startup").http_status()).should_be(200);
+            expect_true(h.has_started());
+        }
+    }
+
+    tests "timeouts" {
+        test "a check that takes too long is down and the report does not wait for it" {
+            h := new health();
+            h.check("stuck", { -> (check_result) thread.sleep(1500); return check_result.up(); }).timeout(100);
+            began : _int64 = now_ms();
+            report := h.run("all");
+            took : _int64 = now_ms() - began;
+            expect(report.status()).should_be("down");
+            expect(report.find("stuck")!!.result.message).should_contain("timed out after 100 ms");
+            expect_true(took < 1000);
+        }
+        test "the other checks still answer when one is stuck" {
+            h := new health();
+            h.check("stuck", { -> (check_result) thread.sleep(1500); return check_result.up(); }).timeout(100);
+            h.check("fine", { -> check_result.up("ok") });
+            report := h.run("all");
+            expect(report.find("fine")!!.status()).should_be("up");
+            expect(report.find("stuck")!!.status()).should_be("down");
+        }
+        test "a stuck check is not started again while it still runs" {
+            h := new health();
+            h.check("stuck", { -> (check_result) runs.slow.increment(); thread.sleep(600); return check_result.up(); }).timeout(50);
+            h.run("all");
+            h.run("all");
+            h.run("all");
+            expect(runs.slow.read()).should_be(1);
+        }
+        test "after the stuck run ends the check runs again" {
+            h := new health();
+            h.check("slow", { -> (check_result) runs.slow.increment(); thread.sleep(150); return check_result.up(); }).timeout(40);
+            expect(h.run("all").status()).should_be("down");
+            thread.sleep(400);
+            report := h.run("all");
+            expect(runs.slow.read()).should_be(2);
+            expect(report.status()).should_be("down");     // (the second run is also slower than 40 ms)
+        }
+        test "a check inside its timeout is up" {
+            h := new health();
+            h.check("ok", { -> (check_result) thread.sleep(30); return check_result.up(); }).timeout(2000);
+            expect(h.run("all").status()).should_be("up");
+        }
+        test "checks run at the same time: the report takes as long as the slowest" {
+            h := new health();
+            h.check("a", { -> (check_result) thread.sleep(250); return check_result.up(); });
+            h.check("b", { -> (check_result) thread.sleep(250); return check_result.up(); });
+            h.check("c", { -> (check_result) thread.sleep(250); return check_result.up(); });
+            h.check("d", { -> (check_result) thread.sleep(250); return check_result.up(); });
+            began : _int64 = now_ms();
+            expect(h.run("all").status()).should_be("up");
+            expect_true(now_ms() - began < 900);
+        }
+        test "a timeout under 1 is refused" {
+            h := new health();
+            expect_throws<illegal_argument_exception>() { h.check("a", { -> check_result.up() }).timeout(0); };
+        }
+    }
+
+    tests "caching" {
+        test "an answer is used again within cache_for" {
+            h := new health();
+            h.check("db", { -> (check_result) runs.database.increment(); return check_result.up(); }).cache_for(10000);
+            h.run("all");
+            h.run("all");
+            report := h.run("all");
+            expect(runs.database.read()).should_be(1);
+            expect_true(report.find("db")!!.cached);
+        }
+        test "without cache_for the check runs every time" {
+            h := new health();
+            h.check("db", { -> (check_result) runs.database.increment(); return check_result.up(); });
+            h.run("all");
+            h.run("all");
+            expect(runs.database.read()).should_be(2);
+            expect_false(h.run("all").find("db")!!.cached);
+        }
+        test "an answer older than cache_for is made again" {
+            h := new health();
+            h.check("db", { -> (check_result) runs.database.increment(); return check_result.up(); }).cache_for(80);
+            h.run("all");
+            thread.sleep(160);
+            h.run("all");
+            expect(runs.database.read()).should_be(2);
+        }
+        test "a down answer is cached as well" {
+            h := new health();
+            h.check("db", { -> (check_result) runs.database.increment(); return check_result.down("gone"); }).cache_for(10000);
+            expect(h.run("all").status()).should_be("down");
+            expect(h.run("all").status()).should_be("down");
+            expect(runs.database.read()).should_be(1);
+        }
+        test "a negative cache time is refused" {
+            h := new health();
+            expect_throws<illegal_argument_exception>() { h.check("a", { -> check_result.up() }).cache_for(0 - 1); };
+        }
+    }
+
+    tests "dependencies" {
+        test "a check whose dependency is down does not run and is down" {
+            h := new health();
+            h.check("network", { -> check_result.down("no route") });
+            h.check("cache", { -> (check_result) runs.cache.increment(); return check_result.up(); }).depends_on("network");
+            report := h.run("all");
+            expect(runs.cache.read()).should_be(0);
+            expect(report.find("cache")!!.status()).should_be("down");
+            expect(report.find("cache")!!.result.message).should_be("dependency network is down");
+            expect_true(report.find("cache")!!.skipped);
+        }
+        test "a check whose dependency is up runs, after it" {
+            h := new health();
+            h.check("network", { -> (check_result) thread.sleep(40); runs.database.increment(); return check_result.up(); });
+            h.check("cache", { -> (check_result) runs.cache.write(runs.database.read() * 10 + 5); return check_result.up(); }).depends_on("network");
+            h.run("all");
+            expect(runs.cache.read()).should_be(15);       // 15: it saw the network check done
+        }
+        test "a degraded dependency does not stop the check" {
+            h := new health();
+            h.check("network", { -> check_result.degraded("slow") });
+            h.check("cache", { -> (check_result) runs.cache.increment(); return check_result.up(); }).depends_on("network");
+            h.run("all");
+            expect(runs.cache.read()).should_be(1);
+        }
+        test "a chain of dependencies" {
+            h := new health();
+            h.check("a", { -> check_result.down("root") });
+            h.check("b", { -> (check_result) runs.cache.increment(); return check_result.up(); }).depends_on("a");
+            h.check("c", { -> (check_result) runs.cache.increment(); return check_result.up(); }).depends_on("b");
+            report := h.run("all");
+            expect(runs.cache.read()).should_be(0);
+            expect(report.find("c")!!.result.message).should_be("dependency b is down");
+        }
+        test "a dependency that is not in the probe does not hold the check back" {
+            h := new health();
+            h.check("loop", { -> check_result.down("x") }).kinds("live");
+            h.check("cache", { -> check_result.up() }).depends_on("loop");
+            expect(h.run("ready").find("cache")!!.status()).should_be("up");
+        }
+        test "independent checks of a round do not wait for each other" {
+            h := new health();
+            h.check("root", { -> check_result.up() });
+            h.check("slow1", { -> (check_result) thread.sleep(250); return check_result.up(); }).depends_on("root");
+            h.check("slow2", { -> (check_result) thread.sleep(250); return check_result.up(); }).depends_on("root");
+            began : _int64 = now_ms();
+            h.run("all");
+            expect_true(now_ms() - began < 450);
+        }
+    }
+
+    tests "report" {
+        test "json: the status and the checks" {
+            h := new health();
+            h.check("db", { -> check_result.up("3 connections") });
+            h.check("cache", { -> check_result.down("no answer") }).not_critical();
+            report := h.run("all");
+            made := report.to_json(false);
+            expect(made.string_or("status", "")).should_be("degraded");
+            expect(made.member("checks").member("db").string_or("status", "")).should_be("up");
+            expect(made.member("checks").member("cache").string_or("status", "")).should_be("down");
+            expect_false(made.member("checks").member("db").has("message"));
+            expect(made.to_string()!!).should_be("{\"status\":\"degraded\",\"checks\":{\"db\":{\"status\":\"up\",\"duration_ms\":" + report.find("db")!!.took_ms
+                + "},\"cache\":{\"status\":\"down\",\"duration_ms\":" + report.find("cache")!!.took_ms + "}}}");
+        }
+        test "verbose adds the message, the details, the cache and not critical" {
+            h := new health();
+            h.check("db", { -> check_result.up("3 connections").detail("pool", 3) }).cache_for(10000);
+            h.check("cache", { -> check_result.down("no answer") }).not_critical();
+            h.run("all");
+            made := h.run("all").to_json(true);
+            db := made.member("checks").member("db");
+            expect(db.string_or("message", "")).should_be("3 connections");
+            expect(db.member("details").number_or("pool", 0)).should_be(3);
+            expect_true(db.bool_or("cached", false));
+            expect_false(made.member("checks").member("cache").bool_or("critical", true));
+        }
+        test "an empty report" {
+            expect(new health().run("all").to_json().to_string()!!).should_be("{\"status\":\"up\",\"checks\":{}}");
+        }
+    }
+
+    tests "pages" {
+        server : http_server?;
+        root : string = "";
+        mine : health?;
+        before_each {
+            server = new http_server();
+            server!!.show_errors = false;
+            mine = new health();
+        }
+        after_each {
+            server!!.stop();
+            http.use(new http_client());
+        }
+
+        test "ready is 200 with the json while the checks are up" {
+            mine!!.check("db", { -> check_result.up("fine") });
+            health_http.mount(server!!, mine!!, false);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            answer := http.GET(root + "/ready");
+            expect(answer.status).should_be(200);
+            expect(answer.header("Content-Type")!!).should_be("application/json");
+            expect(answer.header("Cache-Control")!!).should_be("no-store");
+            expect(answer.json().string_or("status", "")).should_be("up");
+            expect(answer.json().member("checks").member("db").string_or("status", "")).should_be("up");
+            expect_false(answer.json().member("checks").member("db").has("message"));
+        }
+        test "ready is 503 when a critical check is down" {
+            mine!!.check("db", { -> check_result.down("gone") });
+            health_http.mount(server!!, mine!!, false);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            answer := http.GET(root + "/ready");
+            expect(answer.status).should_be(503);
+            expect(answer.json().string_or("status", "")).should_be("down");
+        }
+        test "live does not run the checks of other probes" {
+            mine!!.check("db", { -> (check_result) runs.database.increment(); return check_result.down("gone"); });
+            health_http.mount(server!!, mine!!, false);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(http.GET(root + "/live").status).should_be(200);
+            expect(runs.database.read()).should_be(0);
+        }
+        test "health runs every check" {
+            mine!!.check("db", { -> check_result.up() });
+            mine!!.check("loop", { -> check_result.up() }).kinds("live");
+            health_http.mount(server!!, mine!!, false);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(http.GET(root + "/health").json().member("checks").size()).should_be(2);
+        }
+        test "startup says 503 until started" {
+            mine!!.set_started(false);
+            health_http.mount(server!!, mine!!, false);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(http.GET(root + "/startup").status).should_be(503);
+            mine!!.set_started(true);
+            expect(http.GET(root + "/startup").status).should_be(200);
+        }
+        test "draining turns ready to 503 and leaves live alone" {
+            health_http.mount(server!!, mine!!, false);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(http.GET(root + "/ready").status).should_be(200);
+            mine!!.set_ready(false);
+            expect(http.GET(root + "/ready").status).should_be(503);
+            expect(http.GET(root + "/live").status).should_be(200);
+        }
+        test "verbose pages show the messages and the quiet ones do not" {
+            mine!!.check("db", { -> check_result.down("password for admin rejected") });
+            health_http.mount_at(server!!, "/quiet", mine!!, "ready", false);
+            health_http.mount_at(server!!, "/loud", mine!!, "ready", true);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect_false(http.GET(root + "/quiet").text().contains("password"));
+            expect(http.GET(root + "/loud").text()).should_contain("password for admin rejected");
+        }
+        test "HEAD answers the status without a body" {
+            mine!!.check("db", { -> check_result.down("gone") });
+            health_http.mount(server!!, mine!!, false);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            answer := http.HEAD(root + "/ready");
+            expect(answer.status).should_be(503);
+            expect(answer.text()).should_be("");
+        }
+        test "a stuck check makes the page 503 within its timeout" {
+            mine!!.check("db", { -> (check_result) thread.sleep(1500); return check_result.up(); }).timeout(100);
+            health_http.mount(server!!, mine!!, false);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            began : _int64 = now_ms();
+            answer := http.GET(root + "/ready");
+            expect(answer.status).should_be(503);
+            expect_true(now_ms() - began < 1000);
+        }
+        test "a check can ask a dependency over HTTP, like a real one" {
+            other := new http_server();
+            other.GET("/ping") { it.text("pong"); };
+            other_port := other.start(0, true);
+            mine!!.check("upstream", { -> check_result.of(http.GET("http://127.0.0.1:" + other_port + "/ping").text() == "pong", "no pong") });
+            health_http.mount(server!!, mine!!, false);
+            root = "http://127.0.0.1:" + server!!.start(0, true);
+            expect(http.GET(root + "/ready").status).should_be(200);
+            other.stop();
+            http.use(new http_client());
+            expect(http.GET(root + "/ready").status).should_be(503);
+        }
+    }
+}

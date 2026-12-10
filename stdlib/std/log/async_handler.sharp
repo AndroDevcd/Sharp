@@ -1,0 +1,198 @@
+mod std.log;
+
+import ( std.io )
+
+/**
+ * A HANDLER THAT NEVER MAKES THE CALLER WAIT: records are put in a queue and a thread of its own writes them with
+ * the handler behind it, in the order they were queued.
+ *
+ *      sink := new rotating_writer("app.log", 10000000, 5);
+ *      fast := new async_handler(new json_handler(sink), 10000);        // a queue of 10000 records
+ *      l := new slog(fast);
+ *      ...
+ *      l.close();                                                        // writes what is left, then closes the file
+ *
+ * WHEN THE QUEUE IS FULL (the reader of the log is slower than the program) the policy says what gives:
+ *
+ *      async_handler.drop_newest   the new record is dropped (the default: the cheapest, and the oldest lines are
+ *                                  the ones that say how it began)
+ *      async_handler.drop_oldest   the oldest waiting record is dropped, the new one is queued (the log shows the most recent lines)
+ *      async_handler.block         the caller waits until there is room (the only policy that loses nothing, and the only one
+ *                                  that can slow the program down - and wait for ever when the handler behind never returns)
+ *
+ * With a dropping policy handle() never waits for the disk. The records dropped are counted (`dropped()`), and the
+ * next time the worker writes it adds ONE record at level warn, "log records dropped", with `count=N` (the number since the
+ * last such record), so the log itself says that it has a hole.
+ *
+ * ORDER. Records are written in the order they were queued; records of one thread keep their order, those of
+ * several threads are in the order they got into the queue.
+ *
+ * FLUSHING. `flush()` waits until every queued record is written and the handler behind is flushed. `close()` does that,
+ * ends the worker and closes the handler behind. The worker is a DAEMON thread: it does not keep the program
+ * alive, and a program that just ends loses what is still queued - call `close()` or `flush()` at the end, or
+ * `log.flush_on_exit()` (which does it for the default logger on every kind of ending). After close() a record is not queued; it
+ * is counted as dropped.
+ *
+ * THE WORKER WAITS BY SLEEPING one millisecond when the queue is empty, so a record waits at most about that long
+ * before it is written and an idle logger costs a thread that wakes a thousand times a second. A handler behind that throws
+ * does not stop the worker: the record is lost and counted in `failed()`.
+ *
+ * Java analogue: logback's AsyncAppender (queueSize, discardingThreshold). Go: slog has none (people write one).
+ */
+class async_handler : log_handler {
+    static const drop_newest : _int64 = 0;
+    static const drop_oldest : _int64 = 1;
+    static const block : _int64 = 2;
+
+    private inner : log_handler;
+    private capacity : _int64;
+    private policy : _int64;
+    private slots := new list<log_record>();
+    private head : _int64 = 0;
+    private count : _int64 = 0;
+    private working : _int64 = 0;
+    private lost : _int64 = 0;
+    private lost_unreported : _int64 = 0;
+    private failures : _int64 = 0;
+    private ending : bool = false;
+    private done : bool = false;
+    private worker : thread;
+
+    /** a queue of `capacity` records in front of `inner`; drop_newest when it is full */
+    async_handler(inner: log_handler, capacity: _int64) {
+        setup(inner, capacity, drop_newest);
+    }
+
+    async_handler(inner: log_handler, capacity: _int64, policy: _int64) {
+        setup(inner, capacity, policy);
+    }
+
+    private def setup(inner: log_handler, capacity: _int64, policy: _int64) {
+        if(capacity < 1) { throw new illegal_argument_exception("log: the queue of an async handler holds at least one record"); }
+        if(policy < 0 || policy > 2) { throw new illegal_argument_exception("log: not a policy of async_handler: " + policy); }
+        self->inner = inner;
+        self->capacity = capacity;
+        self->policy = policy;
+        worker = new thread("log async", 1, async_handler.drain);
+        worker.start(new object[] { self });
+    }
+
+    /** how many records were dropped so far (queue full, or logged after close) */
+    def dropped() : _int64 { return lost; }
+
+    /** how many records the handler behind failed to write */
+    def failed() : _int64 { return failures; }
+
+    /** how many records wait right now */
+    def queued() : _int64 { return count; }
+
+    override def enabled(level: _int64) : bool { return inner.enabled(level); }
+
+    override def handle(record: log_record) {
+        while(true) {
+            queued_it : bool = false;
+            lock(self) {
+                if(ending) {
+                    lost++;
+                    lost_unreported++;
+                    queued_it = true;
+                } else if(count < capacity) {
+                    put_last(record);
+                    queued_it = true;
+                } else if(policy == drop_newest) {
+                    lost++;
+                    lost_unreported++;
+                    queued_it = true;
+                } else if(policy == drop_oldest) {
+                    slots.put(head, record);
+                    head = (head + 1) % capacity;
+                    lost++;
+                    lost_unreported++;
+                    queued_it = true;
+                }
+            }
+            if(queued_it) { return; }
+            thread.sleep(1);
+        }
+    }
+
+    /** (inside lock(self)) add at the end of the queue; count < capacity */
+    private def put_last(record: log_record) {
+        at : _int64 = (head + count) % capacity;
+        if(at >= slots.size()) { slots.add(record); } else { slots.put(at, record); }
+        count++;
+    }
+
+    /** the thread: write batches until the handler is closed and the queue is empty */
+    static def drain(args: object[]) : int {
+        owner := args[0] as async_handler;
+        owner.work();
+        return 0;
+    }
+
+    private def work() {
+        while(true) {
+            batch := new list<log_record>();
+            hole : _int64 = 0;
+            lock(self) {
+                taken : _int64 = count;
+                if(taken > 256) { taken = 256; }
+                for(i : _int64 = 0; i < taken; i++) {
+                    batch.add(slots.at(head));
+                    head = (head + 1) % capacity;
+                }
+                count = count - taken;
+                working = taken;
+                hole = lost_unreported;
+                lost_unreported = 0;
+            }
+            if(batch.size() == 0 && hole == 0) {
+                finished : bool = false;
+                lock(self) { finished = ending && count == 0; }
+                if(finished) { break; }
+                thread.sleep(1);
+                continue;
+            }
+            for(i : _int64 = 0; i < batch.size(); i++) {
+                try { inner.handle(batch.at(i)); } catch(e: throwable) { failures++; }
+            }
+            if(hole > 0) {
+                try {
+                    notice := new list<attr>();
+                    notice.add(attr.integer("count", hole));
+                    now : _int64 = nano_time().value / 1000000;
+                    inner.handle(new log_record(now, log_level.warn, "log records dropped", notice));
+                } catch(e: throwable) { failures++; }
+            }
+            idle : bool = false;
+            lock(self) { working = 0; idle = count == 0; }
+            if(idle) {
+                try { inner.flush(); } catch(e: throwable) { failures++; }
+            }
+        }
+        lock(self) { done = true; }
+    }
+
+    /** wait until everything queued so far is written, then flush the handler behind */
+    override def flush() {
+        while(true) {
+            quiet : bool = false;
+            lock(self) { quiet = (count == 0 && working == 0 && lost_unreported == 0) || done; }
+            if(quiet) { break; }
+            thread.sleep(1);
+        }
+        inner.flush();
+    }
+
+    /** write what is queued, stop the worker, close the handler behind. Closing twice is fine. */
+    override def close() {
+        already : bool = false;
+        lock(self) {
+            already = ending;
+            ending = true;
+        }
+        if(already) { return; }
+        worker.join();
+        inner.close();
+    }
+}

@@ -1,0 +1,136 @@
+mod std.net;
+
+import ( std.io, std.crypto, std.math )
+
+/**
+ * AN http_engine THAT TRIES AGAIN: retries with a growing, jittered wait, only where a second try is safe
+ *
+ *      client := new retrying_http(new http_client());
+ *      client.attempts = 4;                           // tries in all, the first included (3 without saying)
+ *      client.first_wait = 200;  client.longest_wait = 5000;      // milliseconds: 200, 400, 800 ... never more than 5000
+ *      client.on_retry({ e -> println("retry " + e.attempt + " in " + e.wait + " ms: " + e.reason); });
+ *      answer := client.send(new http_request("GET", "https://api.example.com/items"));
+ *
+ * WHAT IS RETRIED
+ *   - the METHODS that may be repeated without harm (RFC 9110 9.2.2: GET, HEAD, PUT, DELETE, OPTIONS, TRACE). A POST or a PATCH is NOT retried - a lost answer to
+ *     "pay 100" does not mean the payment did not happen - unless `retry_unsafe = true` (do that only when the server deduplicates, e.g. with an Idempotency-Key header
+ *     that you send: the same request is sent each time, header included).
+ *   - a failed CONNECTION or TIMEOUT: http_exception (also http_timeout) with no answer at all;
+ *   - an ANSWER with one of the statuses in `statuses` (429, 502, 503, 504): the server says it was too busy; the last answer is returned when the tries run out - a bad
+ *     status is never turned into an exception.
+ *   Nothing else: 404 and 500 are answers a second try will not change (a 500 may well be the server's bug: add it to `statuses` if you know better).
+ *
+ * THE WAIT is `first_wait` * 2 to the power (try - 1), at most `longest_wait`, with JITTER: a random part of it - `jitter` (0.5) of it - is taken off, so a thousand clients that failed
+ * together do not return together. A `Retry-After` header on the answer (seconds, or an HTTP date) replaces the computed wait when it is longer; one longer than
+ * `longest_retry_after` (30 seconds) is not waited for: the answer is returned as it is (the server asked for more patience than this client has).
+ *
+ * `pause` is how the program waits (thread.sleep); give it a function in a test and no test waits. The body of a request is sent again as it was each time.
+ * Redirects belong to the inner engine; cookies to jar_http (stack them: new retrying_http(new jar_http(...))).
+ *
+ *      Java: Resilience4j Retry, Spring Retry. Go: hashicorp/go-retryablehttp. Python: urllib3.Retry / requests' HTTPAdapter(max_retries).
+ */
+class retry_event {
+    /** the try that just failed (1 for the first) */
+    attempt : _int64 = 0;
+    /** milliseconds until the next try */
+    wait : _int64 = 0;
+    /** "connection failed: ..." or "status 503" */
+    reason : string = "";
+}
+
+class retrying_http : http_engine {
+    attempts : _int64 = 3;
+    first_wait : _int64 = 200;
+    longest_wait : _int64 = 5000;
+    /** the fraction of the wait that may be taken off at random (0 to 1) */
+    jitter : decimal = 0.5;
+    longest_retry_after : _int64 = 30000;
+    retry_unsafe : bool = false;
+    statuses := new list<_int64>();
+    private inner : http_engine;
+    private told : (retry_event)()? = null;
+    private waiter : (_int64)()? = null;
+
+    retrying_http(inner: http_engine) {
+        self->inner = inner;
+        statuses.add(429); statuses.add(502); statuses.add(503); statuses.add(504);
+    }
+
+    /** a function that hears of every retry */
+    def on_retry(hook: (retry_event)()) : self { told = hook; return self; }
+
+    /** how to wait `milliseconds` (thread.sleep without saying): for tests */
+    def pause(wait_for: (_int64)()) : self { waiter = wait_for; return self; }
+
+    /** may this method be sent again? */
+    static def is_repeatable(method: string) : bool {
+        upper : string = io_strings.to_upper(method);
+        return upper == "GET" || upper == "HEAD" || upper == "PUT" || upper == "DELETE" || upper == "OPTIONS" || upper == "TRACE";
+    }
+
+    /** the wait before try `next_try` (2 or more): doubling, capped, with jitter taken off */
+    def wait_for(next_try: _int64) : _int64 {
+        wait : _int64 = first_wait;
+        for(i : _int64 = 2; i < next_try && wait < longest_wait; i++) { wait = wait * 2; }
+        if(wait > longest_wait) { wait = longest_wait; }
+        if(jitter > 0 && wait > 0) {
+            part : decimal = jitter > 1 ? 1 : jitter;
+            wait = wait - floor(wait * part * secure_random.below(1000) / 1000);
+        }
+        return wait < 0 ? 0 : wait;
+    }
+
+    /** the milliseconds a Retry-After header asks for; -1 when it says nothing usable */
+    static def retry_after_ms(value: string?, now_seconds: _int64) : _int64 {
+        if(value == null) { return 0 - 1; }
+        text : string = io_strings.trim(value!!);
+        if(sizeof(text.data) > 0 && io_strings.is_int(text) && sizeof(text.data) < 10) { return io_strings.parse_int(text) * 1000; }
+        at : _int64 = net_dates.parse_http(text);
+        if(at < 0) { return 0 - 1; }
+        left : _int64 = (at - now_seconds) * 1000;
+        return left < 0 ? 0 : left;
+    }
+
+    override def send(asked: http_request) : http_response {
+        may_retry : bool = retry_unsafe || is_repeatable(asked.method);
+        tries : _int64 = may_retry && attempts > 1 ? attempts : 1;
+        last_problem : http_exception? = null;
+        last_answer : http_response? = null;
+        for(attempt : _int64 = 1; attempt <= tries; attempt++) {
+            reason : string = "";
+            answer : http_response? = null;
+            try {
+                answer = inner.send(asked);
+            } catch(failed: http_exception) {
+                last_problem = failed;
+                last_answer = null;
+                reason = "connection failed: " + failed.get_message();
+            }
+            wait : _int64 = 0;
+            if(answer != null) {
+                last_answer = answer;
+                last_problem = null;
+                listed : bool = false;
+                for(i : _int64 = 0; i < statuses.size(); i++) { if(statuses.at(i) == answer!!.status) { listed = true; } }
+                if(!listed) { return answer!!; }
+                reason = "status " + answer!!.status;
+                asked_for : _int64 = retry_after_ms(answer!!.header("Retry-After"), net_dates.now_seconds());
+                if(asked_for > longest_retry_after) { return answer!!; }
+                wait = asked_for;
+            }
+            if(attempt == tries) { break; }
+            computed : _int64 = wait_for(attempt + 1);
+            if(computed > wait) { wait = computed; }
+            if(told != null) {
+                event := new retry_event();
+                event.attempt = attempt;
+                event.wait = wait;
+                event.reason = reason;
+                told!!(event);
+            }
+            if(waiter != null) { waiter!!(wait); } else { thread.sleep(wait); }
+        }
+        if(last_answer != null) { return last_answer!!; }
+        throw last_problem!!;
+    }
+}

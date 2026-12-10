@@ -1,0 +1,200 @@
+mod std.sync;
+
+import (
+    std,
+    std.io,
+    std.io.fiber,
+    std.collections,
+    std.io.coroutines
+)
+
+/**
+ * single_flight<t> - collapse identical calls that are in flight at the same
+ * time into ONE: the first caller of a key does the work, the others wait for
+ * that one and get the same answer. The cure for "cache stampede" - a hundred
+ * requests for the same missing page that would all hit the database.
+ *
+ * USAGE
+ *     flights := new single_flight<page>();
+ *
+ *     // in every request handler (a hundred of them at once):
+ *     page := flights.call("page:" + id, { -> (page) return load_page_from_database(id); });
+ *     // load_page_from_database ran once; all callers got that very object.
+ *
+ *     flights.forget("page:" + id);            // the next call for this key starts a new flight even if one is running
+ *
+ * RULES
+ *   - "In flight" means: between the start of the work and its end. Calls
+ *     that come after the work ended start a new flight (this is not a cache;
+ *     put a cache in front, or inside the work).
+ *   - Keys are texts; different keys never wait for each other.
+ *   - If the work throws, EVERY caller of that flight gets the same exception
+ *     object, except: when the work ended because ITS caller was cancelled
+ *     (cancellation_exception), the others are not cancelled with it - they
+ *     start the work again, one of them becoming the new leader.
+ *   - The callers that wait share the result: if it is an object it is the same
+ *     object for all (do not change it, or copy it).
+ *   - A waiting caller is suspended (a cancellation point: it leaves alone,
+ *     the flight goes on for the others); call_for(key, ms, work) gives up
+ *     waiting after `ms` milliseconds with timeout_exception. The leader is
+ *     never interrupted by the waiters.
+ *   - The work runs on the fiber of the first caller, with NO lock held. It
+ *     must not call call() with the same key (it would wait for itself for
+ *     ever; use call_for if that can happen). Nested call() inside the work
+ *     of a call() on one fiber is refused (THE NESTING RULE,
+ *     std/io/coroutines/scope/scopes.sharp, illegal_state_exception): put the inner
+ *     call in a coroutine of its own.
+ *
+ * Go: golang.org/x/sync/singleflight (Group.Do; Forget). Java: ConcurrentHashMap.computeIfAbsent
+ * with a future (Caffeine's AsyncCache). Kotlin: a Deferred per key.
+ *
+ * LOCKING DISCIPLINE: `lk` (a lock stripe) guards `calls` and every flight's
+ * state and queue. The work runs outside it; waiters are woken after it is released.
+ */
+class single_flight<t> {
+
+    private lk : object = lock_stripes.next();
+    private calls : hash_map<string, flight> = new hash_map<string, flight>();
+
+    single_flight() {}
+
+    /**
+     * The result of `work` for `key`, computed once for all callers in flight.
+     * SUSPENDS while waiting for a flight that another caller leads; a
+     * cancellation point.
+     * @throws what the work threw
+     */
+    def call(key: string, work: ()(t)) : t {
+        return fly(key, work, 0 - 1);
+    }
+
+    /**
+     * call() whose WAIT for another caller's flight is limited to `ms`
+     * milliseconds. (A caller that leads runs the work to its end, however long.)
+     * @throws timeout_exception when it waited for `ms` milliseconds in vain
+     */
+    def call_for(key: string, ms: decimal, work: ()(t)) : t {
+        return fly(key, work, ms);
+    }
+
+    private def fly(key: string, work: ()(t), ms: decimal) : t {
+        // refused for waiting callers too: a fiber that waits inside the work of another call would be
+        // on the stack of `fly` twice while it sleeps (THE NESTING RULE)
+        check_scope_nesting(sync_support.FLIGHT_DO, "single_flight.call");
+        ensure_active();
+        started : decimal = sync_support.now();
+
+        for( ;; ) {
+            leader : bool = false;
+            w : waiter? = null;
+            current : flight? = null;
+
+            lock(lk) {
+                existing := calls.at(key);
+                if(existing == null) {
+                    current = new flight();
+                    calls.put(key, current!!);
+                    leader = true;
+                } else {
+                    current = existing;
+                    w = new waiter(lk);
+                    current!!.waiters.add(w!!);
+                }
+            }
+
+            if(leader) {
+                return lead(key, current!!, work);
+            }
+
+            left : decimal = ms;
+            if(ms >= 0) {
+                left = ms - (sync_support.now() - started);
+                if(left < 0) {
+                    left = 0;
+                }
+            }
+            outcome : _int64 = sync_support.wait_on(w!!, current!!.waiters, lk, left);
+            if(outcome == 2) {
+                throw_cancellation();
+            }
+            if(outcome == 3) {
+                throw new timeout_exception("single_flight: the flight of '" + key + "' did not end in time");
+            }
+
+            if(current!!.restart) {
+                continue;       // the leader was cancelled: one of us leads the next flight
+            }
+            if(current!!.error != null) {
+                throw current!!.error!!;
+            }
+            return current!!.result as t;
+        }
+        return null as t;
+    }
+
+    /** run the work as the leader of `current`, publish the outcome, wake the followers */
+    private def lead(key: string, current: flight, work: ()(t)) : t {
+        error : throwable? = null;
+        made : t? = null;
+
+        mark_scope(sync_support.FLIGHT_DO);
+        try {
+            made = work();
+        } catch(e: throwable) {
+            error = e;
+        }
+        unmark_scope(sync_support.FLIGHT_DO);
+
+        chain : waiter? = null;
+        lock(lk) {
+            existing := calls.at(key);
+            if(existing != null) {
+                if((existing as object) == (current as object)) {
+                    calls.take(key);
+                }
+            }
+            if(error == null) {
+                current.result = made as object?;
+            } else if(error is cancellation_exception) {
+                current.restart = true;
+            } else {
+                current.error = error;
+            }
+            chain = sync_support.drain(current.waiters, 1);
+        }
+        sync_support.unpark_chain(chain);
+
+        if(error != null) {
+            throw error!!;
+        }
+        return made as t;
+    }
+
+    /**
+     * Let the next call for `key` start a new flight even though one is running
+     * (the running one still serves the callers that joined it).
+     */
+    def forget(key: string) {
+        lock(lk) {
+            calls.take(key);
+        }
+    }
+
+    /** number of keys with a flight in progress */
+    def in_flight() : _int64 {
+        seen : _int64 = 0;
+        lock(lk) {
+            seen = calls.size();
+        }
+        return seen;
+    }
+}
+
+/** the callers waiting for one flight, and its outcome */
+class flight {
+    waiters : wait_queue = new wait_queue();
+    result : object?;
+    error : throwable?;
+    /** the leader was cancelled: the followers start over */
+    restart : bool = false;
+}

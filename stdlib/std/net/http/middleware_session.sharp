@@ -1,0 +1,539 @@
+mod std.net;
+
+import ( std.io, std.data, std.crypto )
+
+/** what a session store keeps for one visitor: the id, the values, when it was made and when it was last used (seconds since 1970) */
+class session_record {
+    id : string;
+    values : hash_map<string, string>;
+    created : _int64;
+    last_seen : _int64;
+
+    session_record(id: string, values: hash_map<string, string>, created: _int64, last_seen: _int64) {
+        self->id = id;
+        self->values = values;
+        self->created = created;
+        self->last_seen = last_seen;
+    }
+
+    /** a copy that shares nothing with this one */
+    def copy() : session_record {
+        made := new hash_map<string, string>();
+        keys : list<string> = values.keys();
+        for(i : _int64 = 0; i < keys.size(); i++) { made.put(keys.at(i), values.at(keys.at(i))!!); }
+        return new session_record(id, made, created, last_seen);
+    }
+}
+
+/**
+ * WHERE THE SESSIONS ARE KEPT: implement this for a database, Redis, a file. Every function may be called by several threads at once.
+ * `ttl_seconds` of save is how long the record may be kept without being saved again (the store may keep it longer; sessions checks its own
+ * limits on every load).
+ */
+interface session_store {
+    /** the record with that id; null when there is none (or it ran out) */
+    def load(id: string) : session_record?;
+    def save(record: session_record, ttl_seconds: _int64);
+    def remove(id: string);
+    /** how many sessions are kept */
+    def count() : _int64;
+}
+
+/**
+ * SESSIONS IN MEMORY: a hash map under a lock; records are copied in and out, so nobody changes a stored session by holding on to it.
+ * `most` sessions at most (100000): when more are saved, the ones that were used longest ago go. A session whose ttl has passed is gone the next time it
+ * is loaded (and is swept out when the store is full). The sessions are lost when the program ends and are not shared by the processes of a clustered
+ * server: use another store (session_store) for that.
+ */
+class memory_session_store : session_store {
+    private records := new hash_map<string, session_record>();
+    private deadlines := new hash_map<string, _int64>();
+    private most : _int64;
+    private time_source : ()(_int64)? = null;
+
+    memory_session_store(most: _int64) {
+        self->most = most < 1 ? 1 : most;
+    }
+
+    memory_session_store() {
+        most = 100000;
+    }
+
+    /** the clock in seconds (the system's without saying): for tests */
+    def set_clock(seconds: ()(_int64)) : self {
+        time_source = seconds;
+        return self;
+    }
+
+    private def now() : _int64 {
+        if(time_source != null) { return time_source!!(); }
+        return net_dates.now_seconds();
+    }
+
+    override def load(id: string) : session_record? {
+        found : session_record? = null;
+        lock(records) {
+            found = records.at(id);
+            if(found != null && deadlines.at(id)!! <= now()) {
+                records.remove(id);
+                deadlines.remove(id);
+                found = null;
+            }
+        }
+        if(found == null) { return null; }
+        return found!!.copy();
+    }
+
+    override def save(record: session_record, ttl_seconds: _int64) {
+        lock(records) {
+            if(records.at(record.id) == null && records.size() >= most) { make_room(); }
+            records.put(record.id, record.copy());
+            deadlines.put(record.id, now() + ttl_seconds);
+        }
+    }
+
+    /** (under the lock) the expired sessions go; when none had run out, the least recently used one */
+    private def make_room() {
+        current : _int64 = now();
+        keys : list<string> = records.keys();
+        oldest : string = "";
+        oldest_seen : _int64 = 0;
+        removed : bool = false;
+        for(i : _int64 = 0; i < keys.size(); i++) {
+            key : string = keys.at(i);
+            if(deadlines.at(key)!! <= current) { records.remove(key); deadlines.remove(key); removed = true; continue; }
+            seen : _int64 = records.at(key)!!.last_seen;
+            if(sizeof(oldest.data) == 0 || seen < oldest_seen) { oldest = key; oldest_seen = seen; }
+        }
+        if(!removed && sizeof(oldest.data) > 0) { records.remove(oldest); deadlines.remove(oldest); }
+    }
+
+    override def remove(id: string) {
+        lock(records) {
+            records.remove(id);
+            deadlines.remove(id);
+        }
+    }
+
+    override def count() : _int64 {
+        total : _int64 = 0;
+        lock(records) { total = records.size(); }
+        return total;
+    }
+}
+
+/**
+ * ONE VISITOR'S SESSION: values that stay between requests, found with `sessions.of(call)`
+ *
+ *      login := sessions.of(call);
+ *      login.regenerate();                      // a new id at the moment of logging in (see below)
+ *      login.put("user", "ann");
+ *      ...
+ *      sessions.of(call).value("user")          // "ann" on the next request of the same browser; null for a visitor who is not signed in
+ *      sessions.of(call).destroy();             // log out: the record is deleted and the cookie is deleted
+ *
+ * Values are texts. Put numbers and structures in as text (json). The session is saved at the end of the request when it was changed.
+ */
+class session {
+    private identity : string;
+    private values : hash_map<string, string>;
+    private made_at : _int64;
+    private seen_at : _int64;
+    private is_fresh : bool;
+    private changed : bool = false;
+    private rotated : bool = false;
+    private ended : bool = false;
+    private old_id : string = "";
+
+    session(record: session_record?, fresh_id: string, now: _int64) {
+        if(record != null) {
+            identity = record!!.id;
+            values = record!!.values;
+            made_at = record!!.created;
+            seen_at = record!!.last_seen;
+            is_fresh = false;
+        } else {
+            identity = fresh_id;
+            values = new hash_map<string, string>();
+            made_at = now;
+            seen_at = now;
+            is_fresh = true;
+        }
+    }
+
+    def id() : string { return identity; }
+    /** was it made by this request (the visitor had none, or an expired one)? */
+    def is_new() : bool { return is_fresh; }
+    def is_destroyed() : bool { return ended; }
+    def value(key: string) : string? { return values.at(key); }
+    def value_or(key: string, fallback: string) : string { return values.at(key) ?: fallback; }
+    def contains(key: string) : bool { return values.at(key) != null; }
+    def keys() : list<string> { return values.keys(); }
+    def size() : _int64 { return values.size(); }
+    def created() : _int64 { return made_at; }
+    def last_seen() : _int64 { return seen_at; }
+
+    def put(key: string, value: string) : self {
+        if(ended) { throw new illegal_state_exception("the session was destroyed in this request"); }
+        values.put(key, value);
+        changed = true;
+        return self;
+    }
+
+    def remove(key: string) : self {
+        values.remove(key);
+        changed = true;
+        return self;
+    }
+
+    /** every value goes; the session itself stays (and is deleted at the end of the request when it is empty) */
+    def clear() : self {
+        values.clear();
+        changed = true;
+        return self;
+    }
+
+    /**
+     * A NEW ID for the same values. Do it when the visitor's rights change - logging in, getting a role - so that an id an attacker planted in the
+     * browser beforehand (session fixation) is worth nothing afterwards. The old id is deleted from the store.
+     */
+    def regenerate() : self {
+        if(!rotated && !is_fresh) { old_id = identity; }
+        identity = secure_random.hex(16);
+        rotated = true;
+        changed = true;
+        return self;
+    }
+
+    /** log out: the record and the cookie go at the end of the request */
+    def destroy() {
+        ended = true;
+        values.clear();
+        changed = true;
+    }
+
+    // ---- for sessions (the middleware)
+    def needs_save() : bool { return changed || is_fresh && values.size() > 0; }
+    def was_rotated() : bool { return rotated; }
+    def replaced_id() : string { return old_id; }
+    def record(now: _int64) : session_record { return new session_record(identity, values, made_at, now); }
+}
+
+/**
+ * COOKIE SESSIONS for an http_server: an id in a signed cookie, the data in a store
+ *
+ *      login := sessions.with_secret(secure_random.token(32));      // the same secret in every process and after every restart, or sessions end
+ *      login.install(server);                                       // before hook (loads) and after hook (saves, sets the cookie)
+ *
+ *      server.POST("/login") {
+ *          account := check_password(it);
+ *          s := login.of(it);                                       // the session of this request
+ *          s.regenerate();                                          // against session fixation
+ *          s.put("user", account.name);
+ *          it.text("welcome");
+ *      };
+ *      server.GET("/me") { it.text(login.of(it).value_or("user", "nobody")); };
+ *
+ * THE COOKIE holds `<id>.<signature>`: a 128 bit random id from secure_random (never a counter, never something about the visitor) and the base64url
+ * HMAC-SHA256 of it under the secret. A cookie whose signature does not fit is treated as no cookie - the store is not even asked, so
+ * made-up ids cost nothing. The signature proves the id is one this server issued; the data is NOT in the cookie (nothing to read, change or replay
+ * but the id). Encrypting a cookie that carries data is not done: it is not needed this way.
+ *
+ * COOKIE FLAGS: `HttpOnly` (scripts cannot read it), `Secure` (only over https), `SameSite=Lax`, `Path=/`. Secure is ON because a session cookie
+ * is a password: behind a proxy that does the TLS the browser still talks https, so it works; for a plain http test server say `secure(false)`. The
+ * name is "sid" unless said; `__Host-sid` is the strictest (needs Secure, Path=/ and no Domain: the cookie can then not be planted from a
+ * subdomain).
+ *
+ * LIFETIME: `idle_timeout` (30 minutes without a request) and `absolute_timeout` (24 hours since the session was made, never extended) end a
+ * session on the server side whatever the cookie says. The cookie is a browser-session cookie (gone when the browser closes) unless `cookie_age(seconds)`.
+ * A session is saved only when it changed or - to keep the idle clock honest - when it was last saved more than a quarter of the idle timeout ago.
+ * A visitor with nothing in the session gets no cookie and no record.
+ *
+ * ROTATING THE SECRET: `rotate_secret(new)` makes the new secret the one that signs; cookies signed with the earlier ones are still accepted (and
+ * answered with a cookie under the new one). Drop a secret by building the sessions again without it.
+ *
+ * LIMITS: the sessions of a request are held in a table until its after hook runs; a handler that throws skips the after hooks of http_server, so that entry
+ * stays until it is swept (entries older than 10 minutes go when the table is touched), and the changes of that request are not saved. The id is
+ * handed to the handler through a header of the request that this class owns (`X-Sharp-Session-Ref`: a header of that name sent by a client is removed).
+ * Not done: encrypted cookies, flash messages, session data limits (keep values small), a store that is shared by a cluster (write a session_store).
+ *
+ *      Java comparison: Spring Session / Jakarta HttpSession. Go: gorilla/sessions, scs. Node: express-session. Python: Flask's session (signed cookie).
+ */
+class sessions {
+    private static const REF : string = "X-Sharp-Session-Ref";
+    private secrets := new list<string>();
+    private where_kept : session_store = new memory_session_store();
+    private name : string = "sid";
+    private path_text : string = "/";
+    private domain_text : string = "";
+    private cookie_secure : bool = true;
+    private same_site_text : string = "Lax";
+    private cookie_life : _int64 = 0 - 1;
+    private idle : _int64 = 1800;
+    private absolute : _int64 = 86400;
+    private rolling_cookie : bool = false;
+    private time_source : ()(_int64)? = null;
+    private open_requests := new hash_map<string, session>();
+    private open_since := new hash_map<string, _int64>();
+
+    private sessions(secret: string) {
+        check_secret(secret);
+        secrets.add(secret);
+    }
+
+    /** sessions signed with `secret` (at least 32 characters: `secure_random.token(32)`, kept the same between runs) */
+    static def with_secret(secret: string) : sessions { return new sessions(secret); }
+
+    private static def check_secret(secret: string) {
+        if(sizeof(secret.data) < 32) { throw new illegal_argument_exception("a session secret is at least 32 characters (secure_random.token(32) makes one)"); }
+    }
+
+    /** the secret that signs from now on; the ones before it still verify */
+    def rotate_secret(secret: string) : self {
+        check_secret(secret);
+        secrets.insert(0, secret);
+        return self;
+    }
+
+    def store(where: session_store) : self { where_kept = where; return self; }
+    def cookie_name(value: string) : self { http_cookie.check_name(value); name = value; return self; }
+    def cookie_path(value: string) : self { path_text = value; return self; }
+    def cookie_domain(value: string) : self { domain_text = value; return self; }
+    /** Secure (true): the cookie travels only over https */
+    def secure(yes: bool) : self { cookie_secure = yes; return self; }
+    /** "Lax" (default), "Strict" or "None" (needs secure) */
+    def same_site(value: string) : self { same_site_text = value; return self; }
+    /** a persistent cookie living this many seconds (without: a cookie that ends with the browser session) */
+    def cookie_age(seconds: _int64) : self { cookie_life = seconds; return self; }
+    def idle_timeout(seconds: _int64) : self { idle = seconds; return self; }
+    /** the longest a session lives from its making, however often it is used (0: no such limit) */
+    def absolute_timeout(seconds: _int64) : self { absolute = seconds; return self; }
+    /** send the cookie again on every response (so a persistent cookie's age restarts) */
+    def rolling(yes: bool) : self { rolling_cookie = yes; return self; }
+    /** the clock in seconds since 1970: for tests */
+    def set_clock(seconds: ()(_int64)) : self { time_source = seconds; return self; }
+
+    private def now() : _int64 {
+        if(time_source != null) { return time_source!!(); }
+        return net_dates.now_seconds();
+    }
+
+    // ================================================================ signing
+
+    /** a signature of `text` under the signing secret, for the purpose `purpose` (so one cannot be used for another): base64url */
+    def sign(purpose: string, text: string) : string {
+        return signed_with(secrets.at(0), purpose, text);
+    }
+
+    private static def signed_with(secret: string, purpose: string, text: string) : string {
+        return base64.encode_url_bytes(hmac.sha256(secret.data, (purpose + ":" + text).data));
+    }
+
+    /** is `signature` the signature of `text` for `purpose` under any of the secrets? (constant time) */
+    def verify(purpose: string, text: string, signature: string) : bool {
+        good : bool = false;
+        for(i : _int64 = 0; i < secrets.size(); i++) {
+            if(crypto.same(signed_with(secrets.at(i), purpose, text), signature)) { good = true; }
+        }
+        return good;
+    }
+
+    /** the id in a cookie value `<id>.<signature>`; null when it is not signed by one of the secrets */
+    def id_from_cookie(value: string) : string? {
+        dot : _int64 = io_strings.index_of(value, '.') as _int64;
+        if(dot != 32) { return null; }
+        id : string = io_strings.slice(value, 0, dot);
+        for(i : _int64 = 0; i < 32; i++) { if(character.digit_value(id.data!![i], 16) < 0) { return null; } }
+        if(!verify("session", id, io_strings.slice_from(value, dot + 1))) { return null; }
+        return id;
+    }
+
+    private def cookie_for(id: string) : http_cookie {
+        made := new http_cookie(name, id + "." + sign("session", id));
+        made.path = path_text;
+        made.domain = domain_text;
+        made.secure = cookie_secure;
+        made.http_only = true;
+        made.same_site = same_site_text;
+        if(cookie_life >= 0) { made.max_age = cookie_life; }
+        return made;
+    }
+
+    // ================================================================ the hooks
+
+    /** register with the server: a before hook (loads) and an after hook (saves and sets the cookie) */
+    def install(server: http_server) {
+        me : sessions = self;
+        server.before({ call -> me.begin(call) });
+        server.after({ call -> me.finish(call) });
+    }
+
+    /** (the before hook) find the visitor's session */
+    def begin(call: http_exchange) {
+        call.headers().remove(REF);
+        current : _int64 = now();
+        loaded : session_record? = null;
+        sent : http_cookie? = http_cookie.find_in(call.header("Cookie"), name);
+        if(sent != null) {
+            id : string? = id_from_cookie(sent!!.value);
+            if(id != null) {
+                found : session_record? = where_kept.load(id!!);
+                if(found != null) {
+                    expired : bool = (idle > 0 && current - found!!.last_seen > idle) || (absolute > 0 && current - found!!.created > absolute);
+                    if(expired) { where_kept.remove(id!!); } else { loaded = found; }
+                }
+            }
+        }
+        token : string = secure_random.token(12);
+        made := new session(loaded, secure_random.hex(16), current);
+        lock(open_requests) {
+            if(open_requests.size() > 1000) { sweep(current); }
+            open_requests.put(token, made);
+            open_since.put(token, current);
+        }
+        call.headers().put(REF, token);
+    }
+
+    /** (under the lock) requests that never finished (a handler threw) */
+    private def sweep(current: _int64) {
+        keys : list<string> = open_since.keys();
+        for(i : _int64 = 0; i < keys.size(); i++) {
+            if(current - open_since.at(keys.at(i))!! > 600) { open_requests.remove(keys.at(i)); open_since.remove(keys.at(i)); }
+        }
+    }
+
+    /** the session of this request (the sessions must be installed on the server); a visitor without one has a new, empty session */
+    def of(call: http_exchange) : session {
+        token : string? = call.header(REF);
+        found : session? = null;
+        if(token != null) { lock(open_requests) { found = open_requests.at(token!!); } }
+        if(found == null) { throw new illegal_state_exception("sessions.of: no session for this request - call sessions.install(server) before the routes run"); }
+        return found!!;
+    }
+
+    /** (the after hook) save what changed and set or delete the cookie */
+    def finish(call: http_exchange) {
+        token : string? = call.header(REF);
+        if(token == null) { return; }
+        made : session? = null;
+        lock(open_requests) {
+            made = open_requests.at(token!!);
+            open_requests.remove(token!!);
+            open_since.remove(token!!);
+        }
+        call.headers().remove(REF);
+        if(made == null) { return; }
+        s : session = made!!;
+        current : _int64 = now();
+        if(s.is_destroyed()) {
+            if(!s.is_new()) { where_kept.remove(s.id()); }
+            if(sizeof(s.replaced_id().data) > 0) { where_kept.remove(s.replaced_id()); }
+            gone : http_cookie = http_cookie.deleting(name, path_text, domain_text);
+            gone.secure = cookie_secure;
+            gone.http_only = true;
+            call.answered_headers().add("Set-Cookie", gone.to_header());
+            return;
+        }
+        if(s.size() == 0 && s.is_new()) { return; }
+        stale : bool = !s.is_new() && idle > 0 && current - s.last_seen() > idle / 4;
+        if(!s.needs_save() && !stale && !rolling_cookie) { return; }
+        life : _int64 = idle > 0 ? idle : 86400 * 30;
+        if(absolute > 0 && s.created() + absolute - current < life) { life = s.created() + absolute - current; }
+        if(life < 1) { life = 1; }
+        where_kept.save(s.record(current), life);
+        if(s.was_rotated() && sizeof(s.replaced_id().data) > 0) { where_kept.remove(s.replaced_id()); }
+        if(s.is_new() || s.was_rotated() || rolling_cookie) {
+            call.answered_headers().add("Set-Cookie", cookie_for(s.id()).to_header());
+        }
+    }
+}
+
+/**
+ * CSRF PROTECTION for the pages of a browser that rely on a session cookie: a token the page sends back with every change
+ *
+ *      protect := new csrf_protection(login);                   // login: the sessions of the server
+ *      protect.install(server);                                 // after login.install: refuses POST, PUT, PATCH, DELETE without the token (403)
+ *      server.GET("/form") { it.html("<form method=post><input type=hidden name=_csrf value=\"" + protect.token(it) + "\">...</form>"); };
+ *      // or a script: fetch(url, { method: "POST", headers: { "X-CSRF-Token": token } })
+ *
+ * THE TOKEN is `<nonce>.<signature>`: 16 random bytes and the HMAC of the session's id and the nonce, base64url. It is tied to the visitor's session (a
+ * token from another visitor, or from before the session was regenerated, is refused) and verified without a store, in constant time. Each call of token() makes a
+ * new nonce, so a page that shows it twice does not show the same text twice (which keeps BREACH-style compression guessing from having a fixed secret to
+ * find); every token of the session stays valid until the session ends. token() puts a value in the session (so it is kept and gets its cookie).
+ *
+ * WHAT IS CHECKED for a request whose method is not GET, HEAD, OPTIONS or TRACE: the token in the header `X-CSRF-Token` (or `X-XSRF-Token`) or the form field `_csrf`;
+ * and the `Origin` header, when the browser sent one, must be this server's own origin (the `Host` header) or a `trusted_origin`; `Sec-Fetch-Site:
+ * cross-site` from an origin not trusted is refused as well. Paths given to `exempt(prefix)` are not checked (an API that is called with an
+ * Authorization header and no cookies has no CSRF to fear).
+ *
+ * This is not a replacement for SameSite=Lax on the session cookie - use both. It protects sessions, so the sessions must be installed first.
+ */
+class csrf_protection {
+    private login : sessions;
+    private trusted := new list<string>();
+    private exempt_paths := new list<string>();
+
+    csrf_protection(login: sessions) {
+        self->login = login;
+    }
+
+    /** an origin ("https://admin.example.com") whose pages may send changes */
+    def trusted_origin(origin: string) : self { trusted.add(io_strings.to_lower(origin)); return self; }
+    /** paths that begin with `prefix` are not checked */
+    def exempt(prefix: string) : self { exempt_paths.add(prefix); return self; }
+
+    /** a token for the session of this request (for a form field or a script) */
+    def token(call: http_exchange) : string {
+        s : session = login.of(call);
+        if(!s.contains("_csrf")) { s.put("_csrf", "1"); }
+        nonce : string = secure_random.token(16);
+        return nonce + "." + login.sign("csrf", s.id() + ":" + nonce);
+    }
+
+    /** is `given` a token of the session of this request? */
+    def valid(call: http_exchange, given: string) : bool {
+        dot : _int64 = io_strings.index_of(given, '.') as _int64;
+        if(dot <= 0 || dot == sizeof(given.data) - 1 || sizeof(given.data) > 200) { return false; }
+        s : session = login.of(call);
+        return login.verify("csrf", s.id() + ":" + io_strings.slice(given, 0, dot), io_strings.slice_from(given, dot + 1));
+    }
+
+    private def origin_ok(call: http_exchange) : bool {
+        origin : string? = call.header("Origin");
+        site : string? = call.header("Sec-Fetch-Site");
+        if(origin == null) { return site == null || site!! != "cross-site"; }
+        lowered : string = io_strings.to_lower(origin!!);
+        for(i : _int64 = 0; i < trusted.size(); i++) { if(trusted.at(i) == lowered) { return true; } }
+        if(lowered == "null") { return false; }
+        marker : _int64 = io_strings.index_of_text(lowered, "://", 0) as _int64;
+        if(marker < 0) { return false; }
+        host : string? = call.header("Host");
+        return host != null && io_strings.slice_from(lowered, marker + 3) == io_strings.to_lower(host!!);
+    }
+
+    /** may this request go on? (safe methods and exempt paths always) */
+    def check(call: http_exchange) : bool {
+        method : string = call.method();
+        if(method == "GET" || method == "HEAD" || method == "OPTIONS" || method == "TRACE") { return true; }
+        for(i : _int64 = 0; i < exempt_paths.size(); i++) { if(io_strings.starts_with(call.path(), exempt_paths.at(i))) { return true; } }
+        if(!origin_ok(call)) { return false; }
+        given : string? = call.header("X-CSRF-Token");
+        if(given == null) { given = call.header("X-XSRF-Token"); }
+        if(given == null) {
+            try { given = call.form("_csrf"); } catch(unreadable: http_error) { given = null; }
+        }
+        if(given == null) { return false; }
+        return valid(call, given!!);
+    }
+
+    /** register with the server: a before hook that answers 403 when check() says no (install it after the sessions) */
+    def install(server: http_server) {
+        me : csrf_protection = self;
+        server.before({ call -> me.guard(call) });
+    }
+
+    /** (the before hook) */
+    def guard(call: http_exchange) {
+        if(!check(call)) { call.status(403).text("csrf check failed"); }
+    }
+}

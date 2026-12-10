@@ -29,6 +29,11 @@ import ( std.c, std.io, platform )
  *      tls_socket.over(socket, host)       start TLS on a socket that is connected already
  *      tls_socket.trust_everyone(true)     do NOT check certificates (a test server of your own; never in real use)
  *
+ *
+ * THE SERVER'S END of a connection is the same class: tls_socket.accept(socket, context) (or tls_server, which accepts for you) gives a
+ * tls_socket whose handshake is done with the certificates of a tls_context (tls_server.sharp; the cryptography there is BearSSL, in the VM).
+ * Everything written against `connection`, the HTTP server's included, works over either end.
+ *
  *      Java comparison: javax.net.ssl.SSLSocket; Python: ssl.wrap_socket.
  */
 class tls_exception base socket_exception {
@@ -108,6 +113,7 @@ class tls_socket : connection {
     private ended : bool = false;                           // the other side has said it is done
     private checked : bool = true;
     private bare : bool = false;                            // the wire is not a socket of the system: its bytes go as they are
+    private served : tls_server_connection?;                // the server's end (tls_socket.accept): tls_server.sharp does the encrypting then
 
     // ---- OpenSSL
     private ssl : pointer = 0;
@@ -171,6 +177,41 @@ class tls_socket : connection {
     }
 
     /**
+     * The SERVER'S end of a connection: `wire` is a socket a client connected to, `context` holds the certificates this server shows
+     * (tls_server.sharp). The handshake is done when the connection is first read or written, or by handshake().
+     */
+    static def accept(wire: tcp_socket, context: tls_context) : tls_socket {
+        made := new tls_socket(wire, "");
+        made.served = new tls_server_connection(wire, context);
+        made.open = true;
+        return made;
+    }
+
+    /** (server side) do the handshake now, rather than at the first read or write; throws tls_exception when the client does not agree */
+    def handshake() {
+        usable();
+        if(served != null) { served!!.handshake(); }
+    }
+
+    /** (server side) the host name the client asked for, which chose the certificate it got; "" when it named none */
+    def requested_host() : string {
+        if(served == null) { return ""; }
+        return served!!.host_asked_for();
+    }
+
+    /** (server side) the protocol agreed on with ALPN ("http/1.1"); "" when none */
+    def protocol() : string {
+        if(served == null) { return ""; }
+        return served!!.protocol();
+    }
+
+    /** (server side) the TLS version spoken, 0x0303 for TLS 1.2 */
+    def version() : _int64 {
+        if(served == null) { return 0; }
+        return served!!.version();
+    }
+
+    /**
      * true: connections made from now on do NOT check the server's
      * certificate - anyone can then pretend to be the server. For a test
      * server with a certificate of your own making, nothing else.
@@ -190,6 +231,7 @@ class tls_socket : connection {
     def set_timeout(milliseconds: _int64) : tls_socket {
         usable();
         wire.set_timeout(milliseconds);
+        if(served != null) { served!!.set_timeout(milliseconds); }
         return self;
     }
 
@@ -207,6 +249,7 @@ class tls_socket : connection {
     /** send the first `count` bytes of `data` */
     override def write(data: _int8[], count: _int64) : _int64 {
         usable();
+        if(served != null) { return served!!.write(data, count); }
         if(count > sizeof(data)) { count = sizeof(data); }
         if(count <= 0) { return 0; }
         if(bare) { return wire.write(data, count); }
@@ -236,6 +279,7 @@ class tls_socket : connection {
     override def read(most: _int64) : _int8[] {
         usable();
         if(most < 1) { return new _int8[0]; }
+        if(served != null) { return served!!.read(most); }
         if(bare) { return wire.read(most); }
         if(socket_system.is_windows()) { return read_schannel(most); }
         if(ended) { return new _int8[0]; }
@@ -292,6 +336,7 @@ class tls_socket : connection {
     override def close() {
         if(!open) { return; }
         open = false;
+        if(served != null) { served!!.close(); return; }
         if(bare) { wire.close(); return; }
         try {
             if(socket_system.is_windows()) { goodbye_schannel(); }
@@ -320,6 +365,17 @@ class tls_socket : connection {
         if(started) { return; }
         lock(start_guard) {
             if(!started) { open_openssl_library(); }
+        }
+    }
+
+    /** can this system speak TLS as a client? (Windows always can; elsewhere it needs OpenSSL, which is looked for here) */
+    static def client_available() : bool {
+        if(socket_system.is_windows()) { return true; }
+        try {
+            start_openssl_library();
+            return true;
+        } catch(problem: tls_exception) {
+            return false;
         }
     }
 
@@ -639,7 +695,7 @@ class tls_socket : connection {
                     for(i : _int64 = 0; i < 4; i++) {
                         kind : _int64 = buffers!!.uint32_at(i * 16 + 4);
                         size : _int64 = buffers!!.uint32_at(i * 16);
-                        if(kind == 1 && size > 0) {
+                        if(kind == 1 && size > 0 && status != EXPIRED) {         // (at the other side's goodbye the data buffer is the goodbye record itself, not bytes)
                             plain = c_memory.view(buffers!!.pointer_at(i * 16 + 8), size).bytes_at(0, size);
                             plain_at = 0;
                         } else if(kind == 5) {

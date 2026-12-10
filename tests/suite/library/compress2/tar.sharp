@@ -1,0 +1,577 @@
+mod suite.library.compress2;
+
+import ( std.testing, std.io, std.data, std.compress, std.util )
+
+/**
+ * tar: archives written by Python's tarfile in ustar, pax and GNU formats are read; ours are compared byte for byte with
+ * Python's ustar; extraction is attacked (.. and absolute names, backslashes, links, bombs, cut and damaged archives).
+ */
+
+def tr_events(data: _int8[], piece: _int64) : list<tar_event> {
+    reader := new tar_reader();
+    all := new list<tar_event>();
+    at : _int64 = 0;
+    while(at < sizeof(data)) {
+        stop : _int64 = at + piece;
+        if(stop > sizeof(data)) { stop = sizeof(data); }
+        foreach(e in reader.feed(compress_bytes.slice(data, at, stop))) { all.add(e); }
+        at = stop;
+    }
+    foreach(e in reader.finish()) { all.add(e); }
+    return all;
+}
+
+/** the entries with their content, read from pieces of `piece` bytes */
+def tr_items(data: _int8[], piece: _int64) : list<tar_item> {
+    items := new list<tar_item>();
+    collector := new tar_collector(items);
+    collector.take(tr_events(data, piece));
+    return items;
+}
+
+def tr_item(items: list<tar_item>, name: string) : tar_item? {
+    for(i : _int64 = 0; i < items.size(); i++) {
+        if(items.at(i).entry.name == name) { return items.at(i); }
+    }
+    return null;
+}
+
+/** a header block with its checksum written again (after a test changed a byte of it) */
+def tr_seal(data: _int8[], block: _int64) : _int8[] {
+    made := compress_bytes.slice(data, 0, sizeof(data));
+    start : _int64 = block * 512;
+    for(i : _int64 = 148; i < 156; i++) { made[start + i] = 32; }
+    sum : _int64 = 0;
+    for(i : _int64 = 0; i < 512; i++) { sum = sum + (made[start + i] & 0xFF); }
+    for(i : _int64 = 5; i >= 0; i--) {
+        made[start + 148 + i] = 48 + (sum & 7);
+        sum = sum >> 3;
+    }
+    made[start + 154] = 0;
+    made[start + 155] = 32;
+    return made;
+}
+
+def tr_dir(name: string) : file {
+    d := new file("/tmp/sharp_suite_compress2_tar_" + name);
+    if(d.exists()) { d.delete_recursively(); }
+    d.mkdirs();
+    return d;
+}
+
+def tr_problem(block: ()()) : string {
+    try { block(); }
+    catch(bad: tar_unsafe_exception) { return "unsafe: " + bad.get_message(); }
+    catch(bad: compress_limit_exception) { return "limit: " + bad.get_message(); }
+    catch(bad: tar_exception) { return "tar: " + bad.get_message(); }
+    catch(bad: compress_exception) { return "compress: " + bad.get_message(); }
+    catch(other: exception) { return "other: " + other.get_message(); }
+    return "";
+}
+
+def tr_full_entry(name: string, size: _int64, mode: _int64) : tar_entry {
+    return new tar_entry(name, size).with_mode(mode).with_time(1700000000).with_owner(1000, 1000).with_names("user", "group");
+}
+
+def tr_write_plain(w: tar_writer) : _int8[] {
+    out := new byte_buffer();
+    out.put_bytes(w.add_entry(tar_entry.directory("docs").with_time(1700000000).with_owner(1000, 1000).with_names("user", "group")));
+    out.put_bytes(w.begin(tr_full_entry("docs/readme.txt", 8, 420)));
+    out.put_bytes(w.data("read me\n".data!!));
+    out.put_bytes(w.end_entry());
+    out.put_bytes(w.begin(tr_full_entry("run.sh", 18, 493)));
+    out.put_bytes(w.data("#!/bin/sh\necho hi\n".data!!));
+    out.put_bytes(w.end_entry());
+    out.put_bytes(w.add_entry(tr_full_entry("empty.txt", 0, 420)));
+    text := fx_text();
+    out.put_bytes(w.begin(tr_full_entry("docs/big.txt", sizeof(text), 420)));
+    out.put_bytes(w.data(text));
+    out.put_bytes(w.end_entry());
+    out.put_bytes(w.finish());
+    return out.to_array() ?: new _int8[0];
+}
+
+def tr_check_plain(items: list<tar_item>, label: string) {
+    expect(items.size()).named(label + ": entries").should_be(5);
+    docs := tr_item(items, "docs")!!;
+    expect(docs.entry.is_directory(), label + ": docs is a directory");
+    expect(docs.entry.mode).named(label + ": docs mode").should_be(493);
+    readme := tr_item(items, "docs/readme.txt")!!;
+    expect(hp_text(readme.content)).named(label + ": readme").should_be("read me\n");
+    expect(readme.entry.mode).named(label + ": readme mode").should_be(420);
+    expect(readme.entry.mtime).named(label + ": readme time").should_be(1700000000);
+    expect(readme.entry.uname).named(label + ": uname").should_be("user");
+    expect(readme.entry.gname).named(label + ": gname").should_be("group");
+    expect(readme.entry.uid).named(label + ": uid").should_be(1000);
+    expect(readme.entry.size).named(label + ": size").should_be(8);
+    expect(tr_item(items, "run.sh")!!.entry.mode).named(label + ": run.sh mode").should_be(493);
+    expect(hp_text(tr_item(items, "run.sh")!!.content)).named(label + ": run.sh").should_be("#!/bin/sh\necho hi\n");
+    expect(sizeof(tr_item(items, "empty.txt")!!.content)).named(label + ": empty").should_be(0);
+    expect(hp_same(tr_item(items, "docs/big.txt")!!.content, fx_text()), label + ": big");
+}
+
+tests "suite.library.compress2.tar" {
+    tests "read_python_archives" {
+        test "ustar, pax and GNU archives of the same files read the same" {
+            tr_check_plain(tr_items(fx_tar_ustar(), 100000), "ustar");
+            tr_check_plain(tr_items(fx_tar_pax(), 100000), "pax");
+            tr_check_plain(tr_items(fx_tar_gnu(), 100000), "gnu");
+        }
+
+        test "in pieces of any size" {
+            pieces := new _int64[] { 1, 7, 100, 511, 512, 513, 4096, 70000 };
+            for(i : _int64 = 0; i < sizeof(pieces); i++) {
+                tr_check_plain(tr_items(fx_tar_pax(), pieces[i]), "pieces of " + pieces[i]);
+            }
+        }
+
+        test "the order and the events: entry, data, end of entry, end of archive" {
+            events := tr_events(fx_tar_ustar(), 512);
+            expect(events.at(0).kind).should_be(tar_event.ENTRY);
+            expect(events.at(0).entry!!.name).should_be("docs");
+            expect(events.at(1).kind).should_be(tar_event.ENTRY_END);
+            expect(events.at(2).entry!!.name).should_be("docs/readme.txt");
+            expect(events.at(3).kind).should_be(tar_event.DATA);
+            expect(hp_text(events.at(3).data!!)).should_be("read me\n");
+            expect(events.at(4).kind).should_be(tar_event.ENTRY_END);
+            expect(events.at(events.size() - 1).kind).should_be(tar_event.ARCHIVE_END);
+        }
+
+        test "long names in pax archives: a long path, a flat long name, unicode, a symlink, numbers beyond ustar" {
+            items := tr_items(fx_tar_pax_long(), 100000);
+            expect(items.size()).should_be(5);
+            long_name := "directory_with_a_long_name_0/directory_with_a_long_name_1/directory_with_a_long_name_2/directory_with_a_long_name_3/directory_with_a_long_name_4/directory_with_a_long_name_5/file.txt";
+            expect(hp_text(tr_item(items, long_name)!!.content)).should_be("long path\n");
+            flat := "";
+            for(i : _int64 = 0; i < 130; i++) { flat = flat + "a"; }
+            expect(hp_text(tr_item(items, flat + ".txt")!!.content)).should_be("long flat name\n");
+            expect(hp_text(tr_item(items, "café/日本語.txt")!!.content)).should_be("unicode\n");
+            link := tr_item(items, "link_to_readme")!!;
+            expect(link.entry.is_symlink());
+            expect(link.entry.link_name).should_be("docs/readme.txt");
+            expect(link.entry.size).should_be(0);
+            far := tr_item(items, "big_time.txt")!!;
+            expect(far.entry.mtime).should_be(20000000000);
+            expect(far.entry.uid).should_be(5000000);
+            expect(far.entry.uname.size()).should_be(40);
+            expect(hp_text(far.content)).should_be("far future\n");
+        }
+
+        test "GNU long names" {
+            items := tr_items(fx_tar_gnu_long(), 100000);
+            expect(items.size()).should_be(3);
+            expect(items.at(0).entry.name.size()).should_be(182);
+            expect(hp_text(items.at(0).content)).should_be("long path\n");
+            expect(items.at(1).entry.name.size()).should_be(134);
+            expect(items.at(2).entry.link_name).should_be("docs/readme.txt");
+        }
+
+        test "a ustar path that uses the prefix field" {
+            items := tr_items(fx_tar_ustar_long(), 100000);
+            expect(items.size()).should_be(1);
+            expect(items.at(0).entry.name.size()).should_be(150);
+            expect(items.at(0).entry.name.starts_with("directory_with_a_long_name_0/directory_with_a_long_name_1/"));
+            expect(hp_text(items.at(0).content)).should_be("prefix split\n");
+        }
+
+        test "hard links and symbolic links are entries of their own kind" {
+            items := tr_items(fx_tar_links(), 100000);
+            expect(items.size()).should_be(3);
+            expect(items.at(0).entry.kind).should_be(tar_entry.FILE);
+            expect(items.at(1).entry.kind).should_be(tar_entry.HARD_LINK);
+            expect(items.at(1).entry.link_name).should_be("original.txt");
+            expect(items.at(2).entry.kind).should_be(tar_entry.SYMLINK);
+            expect(items.at(2).entry.is_link());
+        }
+
+        test "tar.gz and tar.bz2 are read by read_compressed" {
+            tr_check_plain(tar.read_compressed(fx_tar_gz()), "tar.gz");
+            tr_check_plain(tar.read_compressed(fx_tar_bz2()), "tar.bz2");
+            tr_check_plain(tar.read_compressed(fx_tar_pax()), "plain");
+            tr_check_plain(tar.read_compressed(zstd.compress(fx_tar_pax())), "tar.zst");
+            tr_check_plain(tar.read_compressed(lz4.compress(fx_tar_pax())), "tar.lz4");
+        }
+
+        test "list_entries gives the headers only" {
+            entries := tar.list_entries(fx_tar_gnu());
+            expect(entries.size()).should_be(5);
+            expect(entries.at(3).name).should_be("empty.txt");
+        }
+
+        test "an archive without an end marker, with one zero block, and with garbage after the end all read" {
+            full := fx_tar_ustar();
+            body := compress_bytes.slice(full, 0, 512 + 512 + 512 + 512 * 3);
+            expect(tr_items(body, 1000).size() > 0);
+            // the whole content of the five entries ends where the two zero blocks begin
+            ends : _int64 = 0;
+            for(at : _int64 = sizeof(full) - 512; at >= 0; at = at - 512) {
+                if(!tar_blocks.is_zero(compress_bytes.slice(full, at, at + 512))) { ends = at + 512; break; }
+            }
+            expect(tr_items(compress_bytes.slice(full, 0, ends), 700).size()).should_be(5);
+            expect(tr_items(compress_bytes.slice(full, 0, ends + 512), 700).size()).should_be(5);
+            tr_check_plain(tr_items(compress_bytes.join(full, "garbage after the end marker".data!!), 1000), "garbage");
+            expect(tr_items(new _int8[0], 100).size()).should_be(0);
+            expect(tr_items(new _int8[1024], 100).size()).should_be(0);
+        }
+    }
+
+    tests "write" {
+        test "our ustar archive is byte for byte the one Python's tarfile writes" {
+            ours := tr_write_plain(new tar_writer());
+            theirs := fx_tar_ustar();
+            expect(sizeof(ours)).should_be(sizeof(theirs));
+            differences := "";
+            shown : _int64 = 0;
+            for(i : _int64 = 0; i < sizeof(ours) && i < sizeof(theirs) && shown < 12; i++) {
+                if(ours[i] != theirs[i]) { differences = differences + " " + i + ":" + (ours[i] & 0xFF) + "/" + (theirs[i] & 0xFF); shown++; }
+            }
+            expect(differences).should_be("");
+        }
+
+        test "what we write we read, in pax and in GNU long-name style" {
+            for(style : _int64 = 0; style < 2; style++) {
+                w := new tar_writer();
+                if(style == 1) { w.use_gnu_names(); }
+                out := new byte_buffer();
+                long_path := "";
+                for(i : _int64 = 0; i < 8; i++) { long_path = long_path + "some_directory_name_" + i + "/"; }
+                flat := "";
+                for(i : _int64 = 0; i < 120; i++) { flat = flat + "f"; }
+                out.put_bytes(w.add_file(long_path + "file.txt", "deep".data!!));
+                out.put_bytes(w.add_file(flat, "flat".data!!));
+                out.put_bytes(w.add_file("short.txt", "short".data!!, 420, 5));
+                out.put_bytes(w.add_directory("dir"));
+                out.put_bytes(w.add_symlink("lnk", "short.txt"));
+                out.put_bytes(w.add_file("café/日本語.txt", "unicode".data!!));
+                longlink := "";
+                for(i : _int64 = 0; i < 130; i++) { longlink = longlink + "t"; }
+                out.put_bytes(w.add_symlink("long_link", longlink));
+                out.put_bytes(w.finish());
+                archive := out.to_array() ?: new _int8[0];
+                expect(sizeof(archive) % 10240).should_be(0);
+                items := tr_items(archive, 3000);
+                expect(items.size()).named("style " + style).should_be(7);
+                expect(hp_text(tr_item(items, long_path + "file.txt")!!.content)).should_be("deep");
+                expect(hp_text(tr_item(items, flat)!!.content)).should_be("flat");
+                expect(tr_item(items, "short.txt")!!.entry.mtime).should_be(5);
+                expect(tr_item(items, "dir")!!.entry.is_directory());
+                expect(tr_item(items, "lnk")!!.entry.link_name).should_be("short.txt");
+                expect(hp_text(tr_item(items, "café/日本語.txt")!!.content)).should_be("unicode");
+                expect(tr_item(items, "long_link")!!.entry.link_name).should_be(longlink);
+            }
+        }
+
+        test "numbers beyond ustar go into pax headers and come back" {
+            w := new tar_writer();
+            e := new tar_entry("big.bin", 0);
+            e.mtime = 20000000000;
+            e.uid = 5000000;
+            e.gid = 3000000;
+            e.uname = "a_user_name_that_is_longer_than_thirty_two";
+            e.gname = "a_group_name_that_is_longer_than_thirty_two";
+            archive := compress_bytes.join(w.add_entry(e), w.finish());
+            items := tr_items(archive, 1000);
+            h := items.at(0).entry;
+            expect(h.mtime).should_be(20000000000);
+            expect(h.uid).should_be(5000000);
+            expect(h.gid).should_be(3000000);
+            expect(h.uname).should_be("a_user_name_that_is_longer_than_thirty_two");
+            expect(h.gname).should_be("a_group_name_that_is_longer_than_thirty_two");
+        }
+
+        test "a size of more than 8 GiB is a pax record, and the reader accepts it only within its limits" {
+            w := new tar_writer();
+            header := w.begin(new tar_entry("huge.bin", 10000000000));
+            expect(sizeof(header) > 512);
+            reader := new tar_reader().limits(new tar_limits().max_entry_size(20000000000));
+            events := reader.feed(header);
+            expect(events.size()).should_be(1);
+            expect(events.at(0).entry!!.size).should_be(10000000000);
+            expect(tr_problem({ -> new tar_reader().feed(header); })).should_be("limit: the entry `huge.bin` says it has 10000000000 bytes, more than the limit of 8589934592");
+        }
+
+        test "streaming: header, pieces, end" {
+            w := new tar_writer();
+            out := new byte_buffer();
+            out.put_bytes(w.begin(new tar_entry("stream.bin", 100000)));
+            for(i : _int64 = 0; i < 10; i++) { out.put_bytes(w.data(hp_noise(10000, i))); }
+            out.put_bytes(w.end_entry());
+            out.put_bytes(w.finish());
+            items := tr_items(out.to_array() ?: new _int8[0], 4096);
+            expect(items.size()).should_be(1);
+            expect(sizeof(items.at(0).content)).should_be(100000);
+            expect(hp_same(compress_bytes.slice(items.at(0).content, 30000, 40000), hp_noise(10000, 3)));
+        }
+
+        test "the writer refuses wrong use" {
+            w := new tar_writer();
+            expect_throws<illegal_state_exception>() { w.data("x".data!!); };
+            expect_throws<illegal_state_exception>() { w.end_entry(); };
+            w.begin(new tar_entry("a", 5));
+            expect_throws<illegal_state_exception>() { w.begin(new tar_entry("b", 1)); };
+            expect_throws<illegal_state_exception>() { w.finish(); };
+            expect_throws<illegal_argument_exception>() { w.data("too many bytes".data!!); };
+            w.data("123".data!!);
+            expect_throws<illegal_state_exception>() { w.end_entry(); };
+            w.data("45".data!!);
+            w.end_entry();
+            w.finish();
+            expect_throws<illegal_state_exception>() { w.finish(); };
+            expect_throws<illegal_state_exception>() { w.begin(new tar_entry("c", 1)); };
+            expect_throws<illegal_argument_exception>() { new tar_writer().begin(new tar_entry("", 1)); };
+            expect_throws<illegal_argument_exception>() { new tar_writer().begin(new tar_entry("n", 0 - 1)); };
+            expect_throws<illegal_argument_exception>() { new tar_writer().add_entry(new tar_entry("with content", 5)); };
+        }
+
+        test "the archive is a multiple of 10240 bytes and begins where the files do" {
+            w := new tar_writer();
+            archive := compress_bytes.join(w.add_file("a.txt", "A".data!!), w.finish());
+            expect(sizeof(archive)).should_be(10240);
+            expect(archive[512]).should_be(65);
+            expect(hp_text(compress_bytes.slice(archive, 0, 5))).should_be("a.txt");
+            expect(hp_text(compress_bytes.slice(archive, 257, 262))).should_be("ustar");
+            expect(w.bytes_out()).should_be(10240);
+        }
+    }
+
+    tests "extract" {
+        test "an archive is extracted with its folders, files and times" {
+            d := tr_dir("plain");
+            tar.extract(fx_tar_pax(), d.path);
+            expect(d.child("docs/readme.txt").read_text()).should_be("read me\n");
+            expect(d.child("run.sh").read_text()).should_be("#!/bin/sh\necho hi\n");
+            expect(d.child("empty.txt").size()).should_be(0);
+            expect(d.child("docs").is_directory());
+            expect(hp_same(d.child("docs/big.txt").read_bytes()!!, fx_text()));
+            expect(d.child("docs/readme.txt").last_modified()).should_be(1700000000);
+            d.delete_recursively();
+        }
+
+        test "ustar, GNU and the compressed forms extract the same" {
+            names := new string[] { "ustar", "gnu", "gz", "bz2" };
+            for(i : _int64 = 0; i < 4; i++) {
+                d := tr_dir("same_" + names[i]);
+                if(i == 0) { tar.extract(fx_tar_ustar(), d.path); }
+                else if(i == 1) { tar.extract(fx_tar_gnu(), d.path); }
+                else if(i == 2) { tar.extract_compressed(fx_tar_gz(), d.path, new tar_extract_options()); }
+                else { tar.extract_compressed(fx_tar_bz2(), d.path, new tar_extract_options()); }
+                expect(d.child("docs/readme.txt").read_text()).named(names[i]).should_be("read me\n");
+                expect(hp_same(d.child("docs/big.txt").read_bytes()!!, fx_text()), names[i] + " big");
+                d.delete_recursively();
+            }
+        }
+
+        test "extract_file reads a file of any of the four compressions and a plain one" {
+            d := tr_dir("files");
+            fixtures := d.child("fixtures");
+            fixtures.mkdirs();
+            fixtures.child("a.tar").write_bytes(fx_tar_pax());
+            fixtures.child("a.tar.gz").write_bytes(fx_tar_gz());
+            fixtures.child("a.tar.bz2").write_bytes(fx_tar_bz2());
+            fixtures.child("a.tar.zst").write_bytes(zstd.compress(fx_tar_pax()));
+            fixtures.child("a.tar.lz4").write_bytes(lz4.compress(fx_tar_pax()));
+            names := new string[] { "a.tar", "a.tar.gz", "a.tar.bz2", "a.tar.zst", "a.tar.lz4" };
+            for(i : _int64 = 0; i < 5; i++) {
+                out := d.child("out_" + i);
+                tar.extract_file(fixtures.child(names[i]), out.path);
+                expect(out.child("docs/readme.txt").read_text()).named(names[i]).should_be("read me\n");
+                expect(hp_same(out.child("docs/big.txt").read_bytes()!!, fx_text()), names[i] + " big");
+            }
+            d.delete_recursively();
+        }
+
+        test "strip, only, keep_existing, without_times" {
+            d := tr_dir("options");
+            tar.extract(fx_tar_strip(), d.path, new tar_extract_options().strip(1));
+            expect(d.child("src/main.txt").read_text()).should_be("main\n");
+            expect_false(d.child("top.txt").exists());
+            expect_false(d.child("project").exists());
+            only := tr_dir("only");
+            tar.extract(fx_tar_strip(), only.path, new tar_extract_options().only({ e: tar_entry -> e.name.ends_with(".txt") && e.name != "top.txt" }));
+            expect(only.child("project/src/main.txt").read_text()).should_be("main\n");
+            expect_false(only.child("top.txt").exists());
+            expect(tr_problem({ -> tar.extract(fx_tar_strip(), only.path, new tar_extract_options().keep_existing()); })).should_be("tar: the file `project/src/main.txt` exists already (keep_existing)");
+            tar.extract(fx_tar_strip(), only.path);
+            expect(only.child("top.txt").read_text()).should_be("top\n");
+            notimes := tr_dir("notimes");
+            tar.extract(fx_tar_pax(), notimes.path, new tar_extract_options().without_times());
+            expect(notimes.child("docs/readme.txt").last_modified() != 1700000000);
+            d.delete_recursively();
+            only.delete_recursively();
+            notimes.delete_recursively();
+        }
+
+        test "pack and extract round trip a folder tree" {
+            d := tr_dir("pack");
+            source := d.child("project");
+            source.child("src/deep").mkdirs();
+            source.child("a.txt").write_text("file a\n");
+            source.child("src/b.txt").write_text("file b\n");
+            source.child("src/deep/c.bin").write_bytes(hp_noise(70000, 2));
+            archive := tar.pack(source, "project");
+            items := tar.read(archive);
+            expect(hp_text(tr_item(items, "project/a.txt")!!.content)).should_be("file a\n");
+            expect(tr_item(items, "project/src")!!.entry.is_directory());
+            expect(hp_same(tr_item(items, "project/src/deep/c.bin")!!.content, hp_noise(70000, 2)));
+            target := d.child("project.tar.gz");
+            tar.pack_gzip(source, target);
+            expect(gzip.is_gzip(target.read_bytes()));
+            out := d.child("out");
+            tar.extract_gzip(target, out.path);
+            expect(out.child("a.txt").read_text()).should_be("file a\n");
+            expect(hp_same(out.child("src/deep/c.bin").read_bytes()!!, hp_noise(70000, 2)));
+            d.delete_recursively();
+        }
+    }
+
+    tests "path_safety" {
+        test "tar_paths.safe cleans and refuses" {
+            expect(tar_paths.safe("docs/readme.txt", 0)).should_be("docs/readme.txt");
+            expect(tar_paths.safe("./docs//readme.txt", 0)).should_be("docs/readme.txt");
+            expect(tar_paths.safe("docs/./a/", 0)).should_be("docs/a");
+            expect(tar_paths.safe("project/docs/readme.txt", 1)).should_be("docs/readme.txt");
+            expect(tar_paths.safe("project", 1)).should_be("");
+            expect(tar_paths.safe(".", 0)).should_be("");
+            expect(tar_paths.safe("a..b/..c/d..", 0)).should_be("a..b/..c/d..");
+            bad := new string[] { "../x", "a/../../x", "a/b/../../../x", "/etc/passwd", "C:/x", "c:x", "a\\b", "..\\x", "..", "a/..", "", "../" };
+            for(i : _int64 = 0; i < sizeof(bad); i++) {
+                problem := tr_problem({ -> tar_paths.safe(bad[i], 0); });
+                expect(problem.starts_with("unsafe: "), "`" + bad[i] + "` gave: " + problem);
+            }
+            expect(tr_problem({ -> tar_paths.safe(new string(new _int8[] { 97, 0, 98 }, 0, 3), 0); }).starts_with("unsafe: "));
+        }
+
+        test "an entry named with .. is refused and nothing is written" {
+            d := tr_dir("dotdot");
+            inner := d.child("inner");
+            expect(tr_problem({ -> tar.extract(fx_tar_dotdot(), inner.path); }).starts_with("unsafe: an entry name leaves the folder"));
+            expect_false(d.child("escape.txt").exists());
+            expect_false(inner.child("escape.txt").exists());
+            expect(tr_problem({ -> tar.extract(fx_tar_nested_dotdot(), inner.path); }).starts_with("unsafe: an entry name leaves the folder"));
+            expect_false(d.child("nested_escape.txt").exists());
+            d.delete_recursively();
+        }
+
+        test "absolute names and backslashes are refused" {
+            d := tr_dir("absolute");
+            expect(tr_problem({ -> tar.extract(fx_tar_absolute(), d.path); }).starts_with("unsafe: an entry has an absolute path"));
+            expect_false(new file("/tmp/absolute_escape.txt").exists());
+            expect(tr_problem({ -> tar.extract(fx_tar_backslash(), d.path); }).starts_with("unsafe: an entry name holds a backslash"));
+            d.delete_recursively();
+        }
+
+        test "a link is refused and skip_special skips it; nothing is made through it" {
+            d := tr_dir("links");
+            expect(tr_problem({ -> tar.extract(fx_tar_links(), d.path); }).starts_with("unsafe: the entry `copy.txt` is a link"));
+            expect_false(d.child("sym.txt").exists());
+            skip := tr_dir("links_skip");
+            tar.extract(fx_tar_links(), skip.path, new tar_extract_options().skip_special());
+            expect(skip.child("original.txt").read_text()).should_be("the original\n");
+            expect_false(skip.child("copy.txt").exists());
+            expect_false(skip.child("sym.txt").exists());
+            d.delete_recursively();
+            skip.delete_recursively();
+        }
+
+        test "a failed extraction leaves no half-written file" {
+            d := tr_dir("failed");
+            w := new tar_writer();
+            out := new byte_buffer();
+            out.put_bytes(w.add_file("good.txt", "good".data!!));
+            out.put_bytes(w.begin(new tar_entry("half.txt", 5000)));
+            out.put_bytes(w.data(hp_noise(1000, 1)));          // (the archive stops in the middle of this file)
+            expect(tr_problem({ -> tar.extract(out.to_array() ?: new _int8[0], d.path); }).starts_with("tar: the tar data ends in the middle of an entry"));
+            expect(d.child("good.txt").read_text()).should_be("good");
+            expect_false(d.child("half.txt").exists());
+            d.delete_recursively();
+        }
+    }
+
+    tests "limits_and_damage" {
+        test "limits: entries, size of an entry, total size, length of a path, size of a header" {
+            w := new tar_writer();
+            out := new byte_buffer();
+            for(i : _int64 = 0; i < 5; i++) { out.put_bytes(w.add_file("f" + i, hp_fill(1000, 65))); }
+            out.put_bytes(w.finish());
+            archive := out.to_array() ?: new _int8[0];
+            expect(tr_problem({ -> tar.read(archive, new tar_limits().max_entries(4)); })).should_be("limit: the archive has more than 4 entries, the limit set for it");
+            expect(tar.read(archive, new tar_limits().max_entries(5)).size()).should_be(5);
+            expect(tr_problem({ -> tar.read(archive, new tar_limits().max_entry_size(999)); })).should_be("limit: the entry `f0` says it has 1000 bytes, more than the limit of 999");
+            expect(tr_problem({ -> tar.read(archive, new tar_limits().max_total_size(4999)); })).should_be("limit: the archive holds more than 4999 bytes, the limit set for it");
+            expect(tar.read(archive, new tar_limits().max_total_size(5000)).size()).should_be(5);
+            deep := "";
+            for(i : _int64 = 0; i < 600; i++) { deep = deep + "directory/"; }
+            long := compress_bytes.join(new tar_writer().add_file(deep + "f", "x".data!!), new _int8[0]);
+            expect(tr_problem({ -> tar.read(long); }).starts_with("limit: a tar entry with a path of 6001 bytes"));
+            expect(tar.read(long, new tar_limits().max_path_length(7000)).size()).should_be(1);
+            e := new tar_entry("big_header", 0);
+            e.pax.put("comment.big", hp_text(hp_fill(2000000, 97)));
+            big := new tar_writer().add_entry(e);
+            expect(tr_problem({ -> tar.read(big); }).starts_with("limit: a tar extension header of"));
+        }
+
+        test "the limit is checked when the header is read, before the content" {
+            // 8 GiB entry with no content following: the limit stops it at the header
+            header := new tar_writer().begin(new tar_entry("claims.bin", 8000000000));
+            expect(tr_problem({ -> new tar_reader().limits(new tar_limits().max_entry_size(1000000)).feed(header); }).starts_with("limit: "));
+            expect(tr_problem({ -> new tar_reader().limits(new tar_limits().max_total_size(1000000)).feed(header); }).starts_with("limit: "));
+        }
+
+        test "a bad checksum, a bad number, a sparse file are named" {
+            full := fx_tar_ustar();
+            expect(tr_problem({ -> tar.read(hp_flip(full, 10, 0)); })).should_be("tar: the tar header is damaged: its checksum does not fit (is this a tar archive?)");
+            badnumber := tr_seal(hp_flip(full, 125, 1), 0);
+            badsize := compress_bytes.slice(full, 0, sizeof(full));
+            badsize[124] = 122;
+            badsize[125] = 122;
+            expect(tr_problem({ -> tar.read(tr_seal(badsize, 0)); })).should_be("tar: the tar header is damaged: the size is not a number");
+            sparse := compress_bytes.slice(full, 0, sizeof(full));
+            sparse[156] = 83;
+            expect(tr_problem({ -> tar.read(tr_seal(sparse, 0)); })).should_be("tar: sparse files (GNU type S) are not supported");
+            e := new tar_entry("sparse_by_pax", 0);
+            e.pax.put("GNU.sparse.major", "1");
+            expect(tr_problem({ -> tar.read(new tar_writer().add_entry(e)); })).should_be("tar: sparse files (GNU.sparse records) are not supported");
+            expect(tr_problem({ -> tar.read(hp_words(2000)); })).should_be("tar: the tar header is damaged: its checksum does not fit (is this a tar archive?)");
+        }
+
+        test "numbers in base 256 and a v7 header without the ustar magic are read" {
+            full := fx_tar_ustar();
+            // the size of the first file (docs/readme.txt, the second entry, block 1) in base 256: 0x80 and the number
+            made := compress_bytes.slice(full, 0, sizeof(full));
+            start : _int64 = 512 + 124;
+            for(i : _int64 = 0; i < 12; i++) { made[start + i] = 0; }
+            made[start] = 0x80 - 256;
+            made[start + 11] = 8;
+            items := tr_items(tr_seal(made, 1), 5000);
+            expect(hp_text(tr_item(items, "docs/readme.txt")!!.content)).should_be("read me\n");
+            v7 := compress_bytes.slice(full, 0, sizeof(full));
+            for(i : _int64 = 257; i < 512; i++) { v7[512 + i] = 0; }
+            old := tr_items(tr_seal(v7, 1), 5000);
+            expect(hp_text(tr_item(old, "docs/readme.txt")!!.content)).should_be("read me\n");
+        }
+
+        test "an archive cut inside an entry is an error, at any such place" {
+            full := fx_tar_ustar();
+            // the first 5 blocks: docs header, readme header, readme data, run.sh header, run.sh data
+            for(cut : _int64 = 1; cut < 512 * 5; cut = cut + 37) {
+                if(cut % 512 == 0 && (cut == 512 || cut == 1024 + 512 || cut == 512 * 4 + 512 - 512)) { continue; }
+                prefix := compress_bytes.slice(full, 0, cut);
+                problem := tr_problem({ -> tr_items(prefix, 100000); });
+                // a cut at the end of an entry is a (shorter) valid archive without the end marker
+                if(cut == 512 || cut == 1024 + 512 || cut == 512 * 4) { continue; }
+                expect(problem.starts_with("tar: the tar data ends in the middle"), "cut at " + cut + ": " + problem);
+            }
+        }
+
+        test "a long-name header with no entry after it is an error" {
+            w := new tar_writer().use_gnu_names();
+            long := "";
+            for(i : _int64 = 0; i < 120; i++) { long = long + "n"; }
+            full := w.add_file(long, "x".data!!);
+            // keep only the 'L' entry (header and one block of name)
+            only := compress_bytes.slice(full, 0, 1024);
+            expect(tr_problem({ -> tr_items(only, 1000); })).should_be("tar: the tar data ends after a long-name header, before the entry it belongs to");
+        }
+
+    }
+}

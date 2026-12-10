@@ -1,0 +1,296 @@
+mod std.crypto;
+
+import ( std.io, std.data, platform.kernel )
+
+/**
+ * AUTHENTICATED ENCRYPTION: keep data secret AND notice any change to it
+ *
+ *      key := aead.generate_key(aead.XCHACHA20_POLY1305);     // 32 random bytes; keep it where only your program can read it
+ *      box := aead.xchacha20_poly1305(key);
+ *
+ *      sealed := box.seal("the plan".data);                    // nonce + encrypted data + tag, one array: store or send it as it is
+ *      plain := box.open(sealed);                              // the plaintext, or an authentication_exception: never a guess
+ *
+ *      // data that belongs to the message but is not secret (a user id, a version) is bound to it as `associated data`:
+ *      sealed := box.seal(plaintext, "user=42".data);
+ *      box.open(sealed, "user=43".data);                       // throws: this message was sealed for another user
+ *
+ *      // opening without an exception, for data that may well be damaged
+ *      plain := box.try_open(sealed);                          // null when the tag is wrong
+ *
+ * THE THREE ALGORITHMS (all of them take 128 bits or more of key, give a 16 byte tag and need a NONCE for every message):
+ *
+ *      aead.xchacha20_poly1305(key)    key 32 bytes, nonce 24 bytes. THE DEFAULT. The nonce is so long that a random one never
+ *                                      repeats, so seal() can be called any number of times with one key.
+ *      aead.chacha20_poly1305(key)     key 32, nonce 12 (RFC 8439): what TLS 1.3, WireGuard, SSH use; fast on any processor.
+ *      aead.aes_gcm(key)               key 16, 24 or 32 bytes (AES-128/192/256), nonce 12 (NIST SP 800-38D): what TLS and
+ *                                      most hardware speaks. 12 bytes of random nonce repeat after about 2^32 messages, and a
+ *                                      repeated nonce with AES-GCM reveals the key material's authentication key and breaks
+ *                                      every message: so a box counts its seals and refuses the 2^32'th (use a new key by then).
+ *
+ * NONCE RULES - the whole difficulty of this kind of cryptography:
+ *      * seal() and open() choose and carry the nonce for you (a fresh random one in front of the sealed data). Use these.
+ *      * seal_with(nonce, ...) / open_with(nonce, ...) are for protocols that fix the nonce (a message counter, a test vector).
+ *        NEVER seal two different messages with the same key and the same nonce: with ChaCha20 or AES-GCM that gives the
+ *        attacker both plaintexts' XOR and the authentication key. The size of the nonce is checked; its uniqueness is yours.
+ *      * The tag is checked BEFORE any plaintext leaves the VM: open() returns the whole plaintext or throws.
+ *
+ * What this does not do: it does not hide the LENGTH of the data; it does not stop an old message from being replayed (put a
+ * counter or a time into the associated data); the key must be kept secret and random (derive it from a password with
+ * password.derive / argon2, not by using the password as the key). A box is cheap: it only holds the key. Safe to share between
+ * threads (it keeps nothing but the key and a counter that is locked).
+ *
+ *      Go: cipher.NewGCM(...), chacha20poly1305.NewX(key); Java: Cipher "AES/GCM/NoPadding", "ChaCha20-Poly1305"; Python: cryptography AESGCM, ChaCha20Poly1305.
+ */
+class aead {
+    static const AES_GCM : _int64 = 1;
+    static const CHACHA20_POLY1305 : _int64 = 2;
+    static const XCHACHA20_POLY1305 : _int64 = 3;
+
+    private static const SEAL_LIMIT : _int64 = 4294967296;
+
+    private algorithm : _int64;
+    private key : _int8[];
+    private seals : _int64 = 0;
+
+    private aead(algorithm: _int64, key: _int8[]) {
+        self->algorithm = algorithm;
+        self->key = key;
+    }
+
+    /** a box for AES-GCM; the key is 16, 24 or 32 bytes (AES-128, -192, -256) */
+    static def aes_gcm(key: _int8[]) : aead {
+        if(sizeof(key) != 16 && sizeof(key) != 24 && sizeof(key) != 32) {
+            throw new crypto_exception("an AES key is 16, 24 or 32 bytes, not " + sizeof(key));
+        }
+        return new aead(AES_GCM, native_crypto.copy_of(key));
+    }
+
+    /** a box for ChaCha20-Poly1305 (RFC 8439, nonce 12 bytes); the key is 32 bytes */
+    static def chacha20_poly1305(key: _int8[]) : aead {
+        if(sizeof(key) != 32) { throw new crypto_exception("a ChaCha20 key is 32 bytes, not " + sizeof(key)); }
+        return new aead(CHACHA20_POLY1305, native_crypto.copy_of(key));
+    }
+
+    /** a box for XChaCha20-Poly1305 (nonce 24 bytes, safe with random nonces); the key is 32 bytes */
+    static def xchacha20_poly1305(key: _int8[]) : aead {
+        if(sizeof(key) != 32) { throw new crypto_exception("an XChaCha20 key is 32 bytes, not " + sizeof(key)); }
+        return new aead(XCHACHA20_POLY1305, native_crypto.copy_of(key));
+    }
+
+    /** a new random key for the algorithm (32 bytes; for AES-GCM also aes_gcm_key(128 / 192 / 256)) */
+    static def generate_key(algorithm: _int64) : _int8[] {
+        if(algorithm < 1 || algorithm > 3) { throw new crypto_exception("not an aead algorithm: " + algorithm); }
+        return secure_random.bytes(32);
+    }
+
+    /** a new random AES key of 128, 192 or 256 bits */
+    static def aes_gcm_key(bits: _int64) : _int8[] {
+        if(bits != 128 && bits != 192 && bits != 256) { throw new crypto_exception("AES keys have 128, 192 or 256 bits"); }
+        return secure_random.bytes(bits / 8);
+    }
+
+    /** the length of the nonce this algorithm takes */
+    def nonce_size() : _int64 {
+        if(algorithm == XCHACHA20_POLY1305) { return 24; }
+        return 12;
+    }
+
+    /** what sealing adds to the data besides the nonce: the tag, 16 bytes */
+    def overhead() : _int64 { return 16; }
+
+    /** the name of the algorithm: "AES-GCM", "ChaCha20-Poly1305" or "XChaCha20-Poly1305" */
+    def name() : string {
+        if(algorithm == AES_GCM) { return "AES-GCM"; }
+        if(algorithm == CHACHA20_POLY1305) { return "ChaCha20-Poly1305"; }
+        return "XChaCha20-Poly1305";
+    }
+
+    /** seals with a fresh random nonce: nonce + encrypted data + tag */
+    def seal(plaintext: _int8[]?) : _int8[] {
+        return seal(plaintext, null);
+    }
+
+    /** seals with a fresh random nonce, binding `associated` (data that is not secret but must come back the same): nonce + encrypted data + tag */
+    def seal(plaintext: _int8[]?, associated: _int8[]?) : _int8[] {
+        count_this_seal();
+        nonce : _int8[] = secure_random.bytes(nonce_size());
+        return native_crypto.join(nonce, seal_with(nonce, plaintext, associated));
+    }
+
+    /** a text sealed the same way */
+    def seal_text(text: string) : _int8[] {
+        return seal(text.data, null);
+    }
+
+    /** opens what seal made; throws an authentication_exception when it was changed, cut or made with another key or `associated` */
+    def open(sealed: _int8[]?) : _int8[] {
+        return open(sealed, null);
+    }
+
+    def open(sealed: _int8[]?, associated: _int8[]?) : _int8[] {
+        n : _int64 = nonce_size();
+        if(sizeof(sealed) < n + 16) { throw new authentication_exception("the sealed data is too short to be authentic"); }
+        return open_with(native_crypto.slice(sealed, 0, n), native_crypto.slice(sealed, n, sizeof(sealed) - n), associated);
+    }
+
+    /** opens what seal_text made */
+    def open_text(sealed: _int8[]?) : string {
+        plain : _int8[] = open(sealed, null);
+        return new string(plain, 0, sizeof(plain));
+    }
+
+    /**
+     * like open, but null instead of the exception when the data is not authentic. (A plaintext of no bytes is an empty array, and
+     * an empty array is null in Sharp: when empty messages are possible use is_authentic or open.)
+     */
+    def try_open(sealed: _int8[]?) : _int8[]? {
+        return try_open(sealed, null);
+    }
+
+    def try_open(sealed: _int8[]?, associated: _int8[]?) : _int8[]? {
+        n : _int64 = nonce_size();
+        if(sizeof(sealed) < n + 16) { return null; }
+        answer : native_answer = open_raw(native_crypto.slice(sealed, 0, n), native_crypto.slice(sealed, n, sizeof(sealed) - n), associated);
+        if(answer.answer != 1) { return null; }
+        return native_crypto.bytes_of(answer);
+    }
+
+    /** is this sealed data authentic (made by seal with this key and these associated data, unchanged)? */
+    def is_authentic(sealed: _int8[]?, associated: _int8[]?) : bool {
+        n : _int64 = nonce_size();
+        if(sizeof(sealed) < n + 16) { return false; }
+        return open_raw(native_crypto.slice(sealed, 0, n), native_crypto.slice(sealed, n, sizeof(sealed) - n), associated).answer == 1;
+    }
+
+    /** seals with the nonce you give (nonce_size() bytes, never used before with this key): encrypted data + tag, WITHOUT the nonce */
+    def seal_with(nonce: _int8[]?, plaintext: _int8[]?, associated: _int8[]?) : _int8[] {
+        if(sizeof(nonce) != nonce_size()) {
+            throw new crypto_exception(name() + " takes a nonce of " + nonce_size() + " bytes, not " + sizeof(nonce));
+        }
+        which : _int64 = 112;
+        if(algorithm == AES_GCM) { which = 110; }
+        return native_crypto.bytes_of(native_crypto.call(which, key, nonce, associated, plaintext, 0, 0));
+    }
+
+    /** opens what seal_with made (nonce given separately); throws an authentication_exception when it is not authentic */
+    def open_with(nonce: _int8[]?, sealed: _int8[]?, associated: _int8[]?) : _int8[] {
+        answer : native_answer = open_raw(nonce, sealed, associated);
+        if(answer.answer != 1) { throw new authentication_exception("the sealed data is not authentic: it was changed, cut short, or made with another key, nonce or associated data"); }
+        return native_crypto.bytes_of(answer);
+    }
+
+    private def open_raw(nonce: _int8[]?, sealed: _int8[]?, associated: _int8[]?) : native_answer {
+        if(sizeof(nonce) != nonce_size()) {
+            throw new crypto_exception(name() + " takes a nonce of " + nonce_size() + " bytes, not " + sizeof(nonce));
+        }
+        which : _int64 = 113;
+        if(algorithm == AES_GCM) { which = 111; }
+        return native_crypto.call(which, key, nonce, associated, sealed, 0, 0);
+    }
+
+    private def count_this_seal() {
+        if(algorithm == XCHACHA20_POLY1305) { return; }
+        lock(self) {
+            if(seals >= SEAL_LIMIT) {
+                throw new crypto_exception("this key has sealed 2^32 messages with random nonces: use a new key (or xchacha20_poly1305)");
+            }
+            seals++;
+        }
+    }
+}
+
+/**
+ * AES in COUNTER MODE: a stream cipher made of AES. ONLY SECRECY, NO AUTHENTICATION: whoever can change the encrypted bytes
+ * changes the plaintext bit for bit, and you will not know. Use aead (aes_gcm) unless a format makes you use plain CTR
+ * (disk and file formats, some protocols, test vectors).
+ *
+ *      encrypted := aes_ctr.crypt(key, counter_block, data);       // the same call decrypts
+ *
+ * `counter_block` is 16 bytes: the start of a 128 bit counter that counts up (carries included) for every 16 bytes of data
+ * (NIST SP 800-38A). NEVER use a counter block twice with one key: that gives away the XOR of the plaintexts. A common layout: a
+ * 12 byte random nonce followed by 4 bytes of 0 (the block number); aes_ctr.random_block() makes one.
+ * Java: "AES/CTR/NoPadding"; Go: cipher.NewCTR.
+ */
+class aes_ctr {
+    /** encrypts or decrypts (the same operation); `key` is 16, 24 or 32 bytes, `counter_block` 16 */
+    static def crypt(key: _int8[]?, counter_block: _int8[]?, data: _int8[]?) : _int8[] {
+        if(sizeof(key) != 16 && sizeof(key) != 24 && sizeof(key) != 32) { throw new crypto_exception("an AES key is 16, 24 or 32 bytes, not " + sizeof(key)); }
+        if(sizeof(counter_block) != 16) { throw new crypto_exception("the counter block of AES-CTR is 16 bytes, not " + sizeof(counter_block)); }
+        return native_crypto.bytes_of(native_crypto.call(114, key, counter_block, data, null, 0, 0));
+    }
+
+    /** a counter block with a random 12 byte nonce and the counter at 0 */
+    static def random_block() : _int8[] {
+        made := new _int8[16];
+        random : _int8[] = secure_random.bytes(12);
+        for(i : _int64 = 0; i < 12; i++) { made[i] = random[i]; }
+        return made;
+    }
+}
+
+/**
+ * AES in CIPHER BLOCK CHAINING MODE with PKCS#7 padding. LEGACY: it is here because old files, databases and protocols use it.
+ *
+ *      iv := secure_random.bytes(16);                      // a NEW random iv for every message, sent along (it is not secret)
+ *      encrypted := aes_cbc.encrypt(key, iv, data);
+ *      data := aes_cbc.decrypt(key, iv, encrypted);        // a crypto_exception when the padding is wrong
+ *
+ * WARNINGS - read them before using it for anything new:
+ *      * NO AUTHENTICATION. Anyone who can change the encrypted bytes can change the plaintext in ways you cannot see, and
+ *        a server that tells a caller "bad padding" apart from "other error" can be asked questions until it has decrypted
+ *        everything (the padding oracle attack). If you must use CBC, put an HMAC over iv + encrypted and check it FIRST
+ *        (encrypt-then-MAC) - or better, use aead.aes_gcm.
+ *      * The iv must be unpredictable and new for every message (encrypt_random_iv does it).
+ *      * The data grows by 1 to 16 bytes of padding.
+ * Java: "AES/CBC/PKCS5Padding"; Go: cipher.NewCBCEncrypter (no padding built in).
+ */
+class aes_cbc {
+    /** encrypts `data` (padded to whole blocks, 1 to 16 bytes of padding added) with a 16 byte iv */
+    static def encrypt(key: _int8[]?, iv: _int8[]?, data: _int8[]?) : _int8[] {
+        check(key, iv);
+        count : _int64 = sizeof(data);
+        pad : _int64 = 16 - (count % 16);
+        padded := new _int8[count + pad];
+        for(i : _int64 = 0; i < count; i++) { padded[i] = data!![i]; }
+        for(i : _int64 = 0; i < pad; i++) { padded[count + i] = pad; }
+        return native_crypto.bytes_of(native_crypto.call(115, key, iv, padded, null, 0, 0));
+    }
+
+    /** decrypts and removes the padding; throws a crypto_exception when the data is not whole blocks or the padding is wrong */
+    static def decrypt(key: _int8[]?, iv: _int8[]?, encrypted: _int8[]?) : _int8[] {
+        check(key, iv);
+        count : _int64 = sizeof(encrypted);
+        if(count == 0 || count % 16 != 0) { throw new crypto_exception("the encrypted data is not a whole number of 16 byte blocks"); }
+        plain : _int8[] = native_crypto.bytes_of(native_crypto.call(116, key, iv, encrypted, null, 0, 0));
+        // the padding is checked without leaving early: the number of bytes of padding is the last byte, all of them equal it
+        pad : _int64 = plain[count - 1] & 0xFF;
+        bad : _int64 = 0;
+        if(pad < 1 || pad > 16) { bad = 1; }
+        for(i : _int64 = 0; i < 16; i++) {
+            inside : _int64 = 0;
+            if(i < pad) { inside = 1; }
+            different : _int64 = (plain[count - 1 - i] & 0xFF) ^ pad;
+            if(inside == 1 && different != 0) { bad = 1; }
+        }
+        if(bad != 0) { throw new crypto_exception("the padding is wrong: the key is wrong or the data was changed"); }
+        return native_crypto.slice(plain, 0, count - pad);
+    }
+
+    /** encrypts with a new random iv and gives iv + encrypted */
+    static def encrypt_random_iv(key: _int8[]?, data: _int8[]?) : _int8[] {
+        iv : _int8[] = secure_random.bytes(16);
+        return native_crypto.join(iv, encrypt(key, iv, data));
+    }
+
+    /** decrypts what encrypt_random_iv made */
+    static def decrypt_iv_prefixed(key: _int8[]?, ivd: _int8[]?) : _int8[] {
+        if(sizeof(ivd) < 32) { throw new crypto_exception("the data is too short to hold an iv and a block"); }
+        return decrypt(key, native_crypto.slice(ivd, 0, 16), native_crypto.slice(ivd, 16, sizeof(ivd) - 16));
+    }
+
+    private static def check(key: _int8[]?, iv: _int8[]?) {
+        if(sizeof(key) != 16 && sizeof(key) != 24 && sizeof(key) != 32) { throw new crypto_exception("an AES key is 16, 24 or 32 bytes, not " + sizeof(key)); }
+        if(sizeof(iv) != 16) { throw new crypto_exception("the iv of AES-CBC is 16 bytes, not " + sizeof(iv)); }
+    }
+}

@@ -1,0 +1,213 @@
+mod std.sync;
+
+import (
+    std.io,
+    std.io.fiber,
+    std.io.coroutines
+)
+
+/** Thrown by cyclic_barrier when a party gave up (time out, cancellation, a failing barrier action) or reset() was called while others waited. */
+class barrier_broken_exception base illegal_state_exception {
+    public barrier_broken_exception(message: string?) -> base(message) {}
+}
+
+/**
+ * cyclic_barrier - a meeting point: N fibers each call arrive_and_wait(), and
+ * none continues until all N have arrived. Then it starts over for the next round.
+ *
+ * USAGE
+ *     phase := new cyclic_barrier(4);                    // four parties
+ *     phase := new cyclic_barrier(4, { -> merge(); });   // the last one to arrive runs this before anybody continues
+ *
+ *     // in each of the four workers, round after round:
+ *     step_one();
+ *     phase.arrive_and_wait();                           // wait for the others
+ *     step_two();
+ *     phase.arrive_and_wait();
+ *
+ *     phase.arrive_and_wait_for(1000);                   // -1 when the others did not come in time
+ *
+ * RULES
+ *   - arrive_and_wait() returns the arrival number: parties - 1 for the first
+ *     to arrive, 0 for the last (Java's await()). The last one runs the
+ *     optional action, in its own fiber, before the others are released.
+ *   - THE BARRIER BREAKS when a party gives up: it times out
+ *     (arrive_and_wait_for), is cancelled, or the action throws. Everybody
+ *     waiting then gets barrier_broken_exception, and so does everybody who
+ *     arrives, until reset() is called - a barrier that silently goes on
+ *     with fewer parties would be wrong. The party that timed out gets -1,
+ *     the one whose action threw gets that exception, a cancelled one its
+ *     cancellation_exception.
+ *   - reset() breaks the round in progress (waiting parties get
+ *     barrier_broken_exception) and makes the barrier usable again.
+ *   - Reusable without any further care: a party that races ahead into the
+ *     next round waits for the next round's meeting.
+ *
+ * Works from coroutines and plain threads; waits suspend, never spin.
+ * Java: CyclicBarrier. Go: none (WaitGroup per round). C++: std::barrier.
+ *
+ * LOCKING DISCIPLINE: `lk` (a lock stripe) guards arrived, generation, broken
+ * and the queue. The action runs with no lock held; waking happens after
+ * the lock is released.
+ *
+ * Suspends: arrive_and_wait, arrive_and_wait_for. Cancellation points.
+ */
+class cyclic_barrier {
+
+    private lk : object = lock_stripes.next();
+    private parties : _int64 = 0;
+    private arrived : _int64 = 0;
+    private generation : _int64 = 0;
+    private broken : bool = false;
+    private waiters : wait_queue = new wait_queue();
+    private action : ()()?;
+
+    /** @throws illegal_argument_exception for fewer than one party */
+    cyclic_barrier(parties: _int64) {
+        if(parties < 1) {
+            throw new illegal_argument_exception("a barrier needs at least one party");
+        }
+        self->parties = parties;
+    }
+
+    /** a barrier whose last arrival runs `action` before the round is released */
+    cyclic_barrier(parties: _int64, action: ()()) {
+        if(parties < 1) {
+            throw new illegal_argument_exception("a barrier needs at least one party");
+        }
+        self->parties = parties;
+        self->action = action;
+    }
+
+    /** Wait for the other parties; returns the arrival number (see the top). SUSPENDS. */
+    def arrive_and_wait() : _int64 {
+        return arrive(0 - 1);
+    }
+
+    /**
+     * arrive_and_wait() with a time limit.
+     * @return the arrival number, or -1 when the time ran out (the barrier is broken then)
+     */
+    def arrive_and_wait_for(ms: decimal) : _int64 {
+        return arrive(ms);
+    }
+
+    private def arrive(ms: decimal) : _int64 {
+        ensure_active();
+
+        w : waiter? = null;
+        index : _int64 = 0;
+        my_round : _int64 = 0;
+        last : _int64 = 0;
+        failed : _int64 = 0;
+
+        lock(lk) {
+            if(broken) {
+                failed = 1;
+            } else {
+                arrived++;
+                index = parties - arrived;
+                my_round = generation;
+                if(arrived == parties) {
+                    last = 1;
+                } else {
+                    w = new waiter(lk);
+                    waiters.add(w!!);
+                }
+            }
+        }
+        if(failed != 0) {
+            throw new barrier_broken_exception("the barrier is broken");
+        }
+
+        if(last != 0) {
+            error : throwable? = null;
+            if(action != null) {
+                try {
+                    action!!();
+                } catch(t: throwable) {
+                    error = t;
+                }
+            }
+
+            chain : waiter? = null;
+            lock(lk) {
+                if(error != null) {
+                    broken = true;
+                    chain = sync_support.drain(waiters, 4);
+                } else {
+                    generation++;
+                    arrived = 0;
+                    chain = sync_support.drain(waiters, 1);
+                }
+            }
+            sync_support.unpark_chain(chain);
+            if(error != null) {
+                throw error!!;
+            }
+            return 0;
+        }
+
+        outcome : _int64 = await_waiter(w!!, ms);
+        if(outcome == 1) {
+            return index;
+        }
+        if(outcome == 4) {
+            throw new barrier_broken_exception("the barrier was broken while waiting");
+        }
+
+        // time out or cancelled: break the round - unless it was completed while we were giving up
+        chain : waiter? = null;
+        broke : _int64 = 0;
+        lock(lk) {
+            waiters.remove(w!!);
+            if(generation == my_round && !broken) {
+                broken = true;
+                broke = 1;
+                chain = sync_support.drain(waiters, 4);
+            }
+        }
+        sync_support.unpark_chain(chain);
+        if(outcome == 2) {
+            throw_cancellation();
+        }
+        if(broke == 0) {
+            return index;
+        }
+        return 0 - 1;
+    }
+
+    /** Break the round in progress (waiting parties get barrier_broken_exception) and start afresh. */
+    def reset() {
+        chain : waiter? = null;
+        lock(lk) {
+            chain = sync_support.drain(waiters, 4);
+            broken = false;
+            arrived = 0;
+            generation++;
+        }
+        sync_support.unpark_chain(chain);
+    }
+
+    /** true after a party gave up and before reset() */
+    def is_broken() : bool {
+        seen : bool = false;
+        lock(lk) {
+            seen = broken;
+        }
+        return seen;
+    }
+
+    /** number of parties that wait right now */
+    def waiting_count() : _int64 {
+        seen : _int64 = 0;
+        lock(lk) {
+            seen = arrived;
+        }
+        return seen;
+    }
+
+    def get_parties() : _int64 {
+        return parties;
+    }
+}

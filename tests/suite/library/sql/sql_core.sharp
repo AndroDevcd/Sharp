@@ -1,0 +1,483 @@
+mod suite.library.sql.sql_core;
+
+import ( std.testing, std.io, std.data, std.sql, std.time, suite.library.sql.fake_postgres, suite.library.sql.fake_mysql )
+
+/**
+ * THE GENERIC LAYER OF std.sql: addresses (URLs), the driver registry, values and rows, errors - and the pool and the query
+ * builder over the PostgreSQL and MySQL drivers (against the fakes), to show that the layers fit.
+ */
+
+class item {
+    id : _int64 = 0;
+    name : string = "";
+    price : decimal = 0;
+    in_stock : bool = false;
+}
+
+class echo_driver : db_driver {
+    private label : string;
+    opens := new _int64[1];
+
+    echo_driver(label: string) { self->label = label; }
+    override def name() : string { return label; }
+    override def open(settings: db_settings) : db_connection { opens[0] = opens[0] + 1; throw new db_error("echo driver: " + settings.host + ":" + settings.port + "/" + settings.database); }
+}
+
+tests "suite.library.sql.sql_core" {
+    tests "addresses" {
+        test "a full PostgreSQL address" {
+            s := db_settings.parse("postgres://app:s3cret@db.internal:6432/shop?sslmode=require&application_name=web&connect_timeout=7&search_path=tenant");
+            expect(s.driver).should_be("postgres");
+            expect(s.user).should_be("app");
+            expect(s.password).should_be("s3cret");
+            expect(s.host).should_be("db.internal");
+            expect(s.port).should_be(6432);
+            expect(s.database).should_be("shop");
+            expect(s.tls).should_be(db_settings.TLS_REQUIRE);
+            expect(s.application_name).should_be("web");
+            expect(s.connect_timeout_ms).should_be(7000);
+            expect(s.option_or("search_path", "")).should_be("tenant");
+            expect(s.port_or(5432)).should_be(6432);
+        }
+
+        test "the port, the database and the password are optional" {
+            s := db_settings.parse("postgres://db.internal");
+            expect(s.host).should_be("db.internal");
+            expect(s.port).should_be(0);
+            expect(s.port_or(5432)).should_be(5432);
+            expect(s.database).should_be("");
+            expect(s.user).should_be("");
+            expect(s.tls).should_be(db_settings.TLS_PREFER);
+            t := db_settings.parse("mysql://root@localhost/test");
+            expect(t.user).should_be("root");
+            expect(t.password).should_be("");
+            expect(t.database).should_be("test");
+            expect(t.port_or(3306)).should_be(3306);
+        }
+
+        test "user, password and database may be percent-encoded" {
+            s := db_settings.parse("postgres://a%40b:p%3Ass%2Fw%40rd@h/my%20db");
+            expect(s.user).should_be("a@b");
+            expect(s.password).should_be("p:ss/w@rd");
+            expect(s.database).should_be("my db");
+        }
+
+        test "an @ in a password that was not encoded: the last one ends the login" {
+            s := db_settings.parse("postgres://user:pa@ss@host/db");
+            expect(s.password).should_be("pa@ss");
+            expect(s.host).should_be("host");
+        }
+
+        test "an IPv6 host is in brackets" {
+            s := db_settings.parse("postgres://app@[::1]:5433/db");
+            expect(s.host).should_be("::1");
+            expect(s.port).should_be(5433);
+            expect(db_settings.parse("postgres://[fe80::1]/db").host).should_be("fe80::1");
+            expect_throws<illegal_argument_exception>() { db_settings.parse("postgres://[::1/db"); };
+            expect_throws<illegal_argument_exception>() { db_settings.parse("postgres://[::1]x/db"); };
+        }
+
+        test "the TLS words of both servers" {
+            expect(db_settings.parse("postgres://h/d?sslmode=disable").tls).should_be(db_settings.TLS_DISABLE);
+            expect(db_settings.parse("postgres://h/d?sslmode=allow").tls).should_be(db_settings.TLS_PREFER);
+            expect(db_settings.parse("postgres://h/d?sslmode=prefer").tls).should_be(db_settings.TLS_PREFER);
+            expect(db_settings.parse("postgres://h/d?sslmode=require").tls).should_be(db_settings.TLS_REQUIRE);
+            expect(db_settings.parse("postgres://h/d?sslmode=verify-ca").tls).should_be(db_settings.TLS_VERIFY);
+            expect(db_settings.parse("postgres://h/d?sslmode=verify-full").tls).should_be(db_settings.TLS_VERIFY);
+            expect(db_settings.parse("mysql://h/d?tls=true").tls).should_be(db_settings.TLS_PREFER);
+            expect(db_settings.parse("mysql://h/d?tls=false").tls).should_be(db_settings.TLS_DISABLE);
+            expect(db_settings.parse("mysql://h/d?tls=skip-verify").tls).should_be(db_settings.TLS_REQUIRE);
+            expect(db_settings.parse("mysql://h/d?ssl-mode=VERIFY_IDENTITY").tls).should_be(db_settings.TLS_VERIFY);
+            expect_throws<illegal_argument_exception>() { db_settings.parse("postgres://h/d?sslmode=maybe"); };
+        }
+
+        test "SQLite addresses: a path, a relative path, memory" {
+            expect(db_settings.parse("sqlite:///var/data/app.db").database).should_be("/var/data/app.db");
+            expect(db_settings.parse("sqlite:relative.db").database).should_be("relative.db");
+            expect(db_settings.parse("sqlite::memory:").database).should_be(":memory:");
+            expect(db_settings.parse("sqlite:///tmp/x.db?mode=ro").database).should_be("/tmp/x.db");
+            expect(db_settings.parse("SQLITE:///tmp/y.db").driver).should_be("sqlite");
+        }
+
+        test "bad addresses say what is wrong" {
+            expect_throws<illegal_argument_exception>() { db_settings.parse("localhost:5432/db"); };
+            expect_throws<illegal_argument_exception>() { db_settings.parse(""); };
+            expect_throws<illegal_argument_exception>() { db_settings.parse("postgres://h:abc/db"); };
+            expect_throws<illegal_argument_exception>() { db_settings.parse("postgres://h:0/db"); };
+            expect_throws<illegal_argument_exception>() { db_settings.parse("postgres://h:70000/db"); };
+            expect_throws<illegal_argument_exception>() { db_settings.parse("postgres://h/db?connect_timeout=soon"); };
+            expect_throws<illegal_argument_exception>() { db_settings.parse("postgres://h/db?statement_timeout=slow"); };
+        }
+
+        test "statement_timeout is the query timeout in milliseconds" {
+            expect(db_settings.parse("postgres://h/db?statement_timeout=2500").query_timeout_ms).should_be(2500);
+        }
+
+        test "the settings can also be built by hand, and chain" {
+            s := new db_settings().for_driver("mysql").at("db", 3307).as_user("u", "p").on_database("d").with_tls(db_settings.TLS_VERIFY)
+                .with_connect_timeout(500).with_query_timeout(900).with_application_name("app").with_option("k", "v");
+            expect(s.host).should_be("db");
+            expect(s.port).should_be(3307);
+            expect(s.password).should_be("p");
+            expect(s.tls).should_be(db_settings.TLS_VERIFY);
+            expect(s.connect_timeout_ms).should_be(500);
+            expect(s.query_timeout_ms).should_be(900);
+            expect(s.option_or("k", "-")).should_be("v");
+            expect(s.option_or("nope", "-")).should_be("-");
+        }
+    }
+
+    tests "registry" {
+        test "the three drivers are there, with their other names" {
+            expect(databases.driver("postgres").name()).should_be("postgres");
+            expect(databases.driver("PostgreSQL").name()).should_be("postgres");
+            expect(databases.driver("mysql").name()).should_be("mysql");
+            expect(databases.driver("mariadb").name()).should_be("mysql");
+            expect(databases.driver("sqlite").name()).should_be("sqlite");
+        }
+
+        test "an unknown driver says which are there" {
+            try {
+                databases.driver("oracle");
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect(problem.get_message()).should_contain("oracle");
+                expect(problem.get_message()).should_contain("register");
+            }
+        }
+
+        test "a driver of your own is registered by its name and used through open" {
+            driver := new echo_driver("echo_x1");
+            databases.register(driver);
+            pool := databases.open("echo_x1://me@somewhere:99/thing");
+            try {
+                pool.sql("select 1").run();
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect(problem.get_message()).should_be("echo driver: somewhere:99/thing");
+            }
+            expect(driver.opens[0]).should_be(1);
+            pool.close();
+        }
+
+        test "open makes a pool and connects to nothing until it is used" {
+            driver := new echo_driver("echo_x2");
+            databases.register(driver);
+            pool := databases.open("echo_x2://h/d");
+            expect(driver.opens[0]).should_be(0);
+            expect_false(pool.ping());
+            expect(driver.opens[0]).should_be(1);
+            pool.close();
+        }
+
+        test "connect gives one connection outside any pool" {
+            driver := new echo_driver("echo_x3");
+            databases.register(driver);
+            expect_throws<db_error>() { databases.connect("echo_x3://h/d"); };
+            expect(driver.opens[0]).should_be(1);
+        }
+    }
+
+    tests "values" {
+        test "a whole number from digits: the whole range, nothing outside it" {
+            expect_true(db_value.parse_whole("9223372036854775807")!! == 9223372036854775807);
+            expect_true(db_value.parse_whole("-9223372036854775808")!! == 0 - 9223372036854775807 - 1);
+            expect(db_value.parse_whole("0")!!).should_be(0);
+            expect(db_value.parse_whole("-0")!!).should_be(0);
+            expect(db_value.parse_whole("+5")!!).should_be(5);
+            expect(db_value.parse_whole("007")!!).should_be(7);
+            expect_true(db_value.parse_whole("9223372036854775808") == null);
+            expect_true(db_value.parse_whole("-9223372036854775809") == null);
+            expect_true(db_value.parse_whole("99999999999999999999") == null);
+            expect_true(db_value.parse_whole("") == null);
+            expect_true(db_value.parse_whole("-") == null);
+            expect_true(db_value.parse_whole("+") == null);
+            expect_true(db_value.parse_whole("12a") == null);
+            expect_true(db_value.parse_whole("1.5") == null);
+            expect_true(db_value.parse_whole(" 5") == null);
+        }
+
+        test "a number of the language is whole when it has no fraction" {
+            expect(db_value.of_number(5).kind).should_be(db_value.WHOLE);
+            expect(db_value.of_number(5.5).kind).should_be(db_value.REAL);
+            expect(db_value.of_number(0 - 3).as_whole()).should_be(0 - 3);
+        }
+
+        test "as_text writes every kind out" {
+            expect(db_value.of_whole(0 - 42).as_text()).should_be("-42");
+            expect(db_value.of_real(2.5).as_text()).should_be("2.5");
+            expect(db_value.of_bool(true).as_text()).should_be("true");
+            expect(db_value.of_bool(false).as_text()).should_be("false");
+            expect(db_value.of_bytes("abc".data).as_text()).should_be("abc");
+            expect(db_value.of_kind(db_value.UUID, "a0eebc99").as_text()).should_be("a0eebc99");
+            expect_throws<db_error>() { db_value.nothing().as_text(); };
+        }
+
+        test "as_whole reads whole numbers, whole reals, digits in text, flags - and refuses the rest" {
+            expect(db_value.of_text("  42 ").as_whole()).should_be(42);
+            expect_true(db_value.of_text("9007199254740993").as_whole() == 9007199254740993);
+            expect(db_value.of_text("4.0").as_whole()).should_be(4);
+            expect(db_value.of_real(7).as_whole()).should_be(7);
+            expect(db_value.of_bool(true).as_whole()).should_be(1);
+            expect_throws<db_error>() { db_value.of_text("4.5").as_whole(); };
+            expect_throws<db_error>() { db_value.of_real(4.5).as_whole(); };
+            expect_throws<db_error>() { db_value.of_text("abc").as_whole(); };
+            expect_throws<db_error>() { db_value.of_text("").as_whole(); };
+            expect_throws<db_error>() { db_value.nothing().as_whole(); };
+            expect_throws<db_error>() { db_value.of_array(new list<db_value>()).as_whole(); };
+        }
+
+        test "as_number and as_flag" {
+            expect(db_value.of_text("12.5").as_number()).should_be(12.5);
+            expect(db_value.of_whole(3).as_number()).should_be(3);
+            expect(db_value.of_kind(db_value.EXACT, "0.10").as_number()).should_be(0.1);
+            expect_throws<db_error>() { db_value.of_text("x").as_number(); };
+            expect_true(db_value.of_text("Yes").as_flag());
+            expect_true(db_value.of_text("t").as_flag());
+            expect_false(db_value.of_text("off").as_flag());
+            expect_true(db_value.of_whole(2).as_flag());
+            expect_false(db_value.of_whole(0).as_flag());
+            expect_throws<db_error>() { db_value.of_text("maybe").as_flag(); };
+        }
+
+        test "as_bytes reads bytes and text" {
+            expect(hex.encode_bytes(db_value.of_bytes(new _int8[] { 1, 2 }).as_bytes())).should_be("0102");
+            expect(hex.encode_bytes(db_value.of_text("A").as_bytes())).should_be("41");
+            expect_throws<db_error>() { db_value.of_whole(1).as_bytes(); };
+            expect_throws<db_error>() { db_value.nothing().as_bytes(); };
+        }
+
+        test "arrays are written the PostgreSQL way: quotes and backslashes escaped, NULL bare" {
+            items := new list<db_value>();
+            items.add(db_value.of_whole(1));
+            items.add(db_value.of_text("a b"));
+            items.add(db_value.of_text("q\"r"));
+            items.add(db_value.of_text("s\\t"));
+            items.add(db_value.nothing());
+            inner := new list<db_value>();
+            inner.add(db_value.of_whole(2));
+            items.add(db_value.of_array(inner));
+            expect(db_value.of_array(items).array_literal()).should_be("{1,\"a b\",\"q\\\"r\",\"s\\\\t\",NULL,{2}}");
+            expect(db_value.of_array(new list<db_value>()).as_text()).should_be("{}");
+        }
+
+        test "same_as compares kind and content" {
+            expect_true(db_value.of_whole(1).same_as(db_value.of_whole(1)));
+            expect_false(db_value.of_whole(1).same_as(db_value.of_real(1)));
+            expect_true(db_value.nothing().same_as(db_value.nothing()));
+            expect_true(db_value.of_bytes(new _int8[] { 1 }).same_as(db_value.of_bytes(new _int8[] { 1 })));
+            expect_false(db_value.of_bytes(new _int8[] { 1 }).same_as(db_value.of_bytes(new _int8[] { 2 })));
+            expect_true(db_value.of_text("a").same_as(db_value.of_text("a")));
+            expect_false(db_value.of_text("a").same_as(db_value.of_kind(db_value.JSON, "a")));
+        }
+
+        test "values have names and shapes for logs and json" {
+            expect(db_value.of_whole(1).kind_name()).should_be("whole number");
+            expect(db_value.nothing().kind_name()).should_be("NULL");
+            expect(db_value.of_text("x").shown()).should_be("'x'");
+            expect(db_value.of_bytes(new _int8[] { 1, 2, 3 }).shown()).should_be("<3 bytes>");
+            expect(db_value.nothing().shown()).should_be("null");
+            expect_true(db_value.of_bool(true).to_json().as_bool());
+            expect(db_value.of_kind(db_value.EXACT, "12.5").to_json().as_number()).should_be(12.5);
+            expect(db_value.of_bytes("hi".data).to_json().as_string()).should_be("aGk=");
+            expect_true(db_value.nothing().to_json().is_null());
+        }
+
+        test "dates travel as ISO text" {
+            expect(db_value.of_date(date.of(2024, 3, 9)).as_text()).should_be("2024-03-09");
+            expect(db_value.of_date(date.of(2024, 3, 9)).kind).should_be(db_value.DATE);
+            expect(db_value.of_date_time(date_time.of(2024, 3, 9, 8, 5, 3)).kind).should_be(db_value.TIMESTAMP);
+        }
+
+        test "a row of your own can be made from names and values" {
+            names := new string[3];
+            names[0] = "Id"; names[1] = "name"; names[2] = "gone";
+            cells := new db_value[3];
+            cells[0] = db_value.of_whole(5);
+            cells[1] = db_value.of_text("x");
+            cells[2] = db_value.nothing();
+            row := new db_row(names, cells);
+            expect(row.whole("id")).should_be(5);
+            expect(row.position("NAME")).should_be(1);
+            expect(row.position("zzz")).should_be(0 - 1);
+            expect(row.text_or("gone", "d")).should_be("d");
+            expect(row.to_string()!!).should_contain("\"name\"");
+        }
+    }
+
+    tests "errors" {
+        test "the family: db_timeout is a lost connection is a db_error is an io_exception" {
+            expect_throws<db_connection_lost>() { throw new db_timeout("late"); };
+            expect_throws<db_error>() { throw new db_protocol_error("odd"); };
+            expect_throws<io_exception>() { throw new db_pool_error("full"); };
+        }
+
+        test "an error made with its parts says them" {
+            e := db_error.of("23505", 1062, "ERROR", "duplicate").in_statement("insert ...");
+            expect(e.get_message()).should_be("duplicate (SQLSTATE 23505)");
+            expect(e.statement).should_be("insert ...");
+            expect(e.code).should_be(1062);
+            e2 := db_error.of("", 0, "", "no state");
+            expect(e2.get_message()).should_be("no state");
+        }
+
+        test "the classes of SQLSTATE" {
+            expect_true(db_error.of("42P01", 0, "", "x").is_syntax_error());
+            expect_true(db_error.of("08001", 0, "", "x").is_connection_failure());
+            expect_false(db_error.of("23505", 0, "", "x").is_syntax_error());
+            expect_true(db_error.of("40001", 0, "", "x").is_serialization_failure());
+            expect_true(db_error.of("40P01", 0, "", "x").is_deadlock());
+        }
+    }
+
+    tests "isolation" {
+        test "the levels are spelled out" {
+            expect(db_isolation.sql_text(db_isolation.DEFAULT)).should_be("");
+            expect(db_isolation.sql_text(db_isolation.READ_UNCOMMITTED)).should_be("READ UNCOMMITTED");
+            expect(db_isolation.sql_text(db_isolation.SERIALIZABLE)).should_be("SERIALIZABLE");
+            expect_throws<illegal_argument_exception>() { db_isolation.sql_text(7); };
+        }
+    }
+
+    tests "over_the_network_drivers" {
+        test "a pool over PostgreSQL maps rows to classes, with binary results" {
+            server := new fake_pg();
+            server.start();
+            server.add(fake_rule.of("select id, name, price, in_stock from items where price > $1").param(1700)
+                .column("id", 23).column("name", 25).column("price", 1700).column("in_stock", 16)
+                .row(four_pg("1", "lamp", "19.50", "t")).row(four_pg("2", "chair", "40.25", "f")));
+            pool := databases.open(server.address());
+            found := pool.sql("select id, name, price, in_stock from items where price > ?").with(10).all<item>();
+            expect(found.size()).should_be(2);
+            expect(found.at(0).name).should_be("lamp");
+            expect(found.at(0).price).should_be(19.5);
+            expect_true(found.at(0).in_stock);
+            expect_false(found.at(1).in_stock);
+            expect(found.at(1).price).should_be(40.25);
+            expect(pool.stats().in_use).should_be(0);
+            expect(server.logged("P:")).should_be(1);
+            pool.close();
+            server.stop();
+        }
+
+        test "a pool over PostgreSQL: a transaction with a savepoint" {
+            server := new fake_pg();
+            server.start();
+            server.add(fake_rule.of("insert into t values (1)").tag("INSERT 0 1"));
+            pool := databases.open(server.address());
+            pool.transaction(db_isolation.REPEATABLE_READ, false, { tx ->
+                tx.run("insert into t values (1)");
+                tx.savepoint { tx.run("insert into t values (1)"); };
+            });
+            expect(server.logged("Q:BEGIN ISOLATION LEVEL REPEATABLE READ")).should_be(1);
+            expect(server.logged("Q:SAVEPOINT sharp_savepoint_1")).should_be(1);
+            expect(server.logged("Q:RELEASE SAVEPOINT sharp_savepoint_1")).should_be(1);
+            expect(server.logged("Q:COMMIT")).should_be(1);
+            pool.close();
+            server.stop();
+        }
+
+        test "a pool over PostgreSQL: a failure rolls back and a lost connection is replaced" {
+            server := new fake_pg();
+            server.start();
+            server.add(fake_rule.of("insert into t values (1)").fails("23505", "duplicate"));
+            server.add(fake_rule.of("select 1").column("n", 23).row(one_value("1")));
+            pool := databases.open(server.address());
+            expect_throws<db_error>() { pool.transaction { tx -> tx.run("insert into t values (1)"); }; };
+            expect(server.logged("Q:ROLLBACK")).should_be(1);
+            expect(pool.sql("select 1").whole()).should_be(1);
+            expect(pool.stats().opened).should_be(1);
+            server.drop_connections();
+            thread.sleep(50);
+            expect_throws<db_connection_lost>() { pool.sql("select 1").whole(); };
+            expect(pool.stats().closed_broken).should_be(1);
+            expect(pool.sql("select 1").whole()).should_be(1);
+            expect(pool.stats().opened).should_be(2);
+            pool.close();
+            server.stop();
+        }
+
+        test "a pool over PostgreSQL: the health check replaces a connection the server dropped" {
+            server := new fake_pg();
+            server.start();
+            server.add(fake_rule.of("select 1").column("n", 23).row(one_value("1")));
+            clock := new _int64[1];
+            clock[0] = 100000;
+            pool := databases.open(server.address(), new db_pool_settings().health_check_after(1000).set_clock({ -> clock[0] }));
+            expect(pool.sql("select 1").whole()).should_be(1);
+            server.drop_connections();
+            thread.sleep(50);
+            clock[0] = clock[0] + 5000;
+            expect(pool.sql("select 1").whole()).should_be(1);
+            expect(pool.stats().failed_health_checks).should_be(1);
+            expect(pool.stats().opened).should_be(2);
+            pool.close();
+            server.stop();
+        }
+
+        test "a pool over MySQL maps rows to classes, with binary rows" {
+            server := new fake_mysql();
+            server.start();
+            server.add(my_rule.of("select id, name, price, in_stock from items where price > ?").column("id", 3).column("name", 253).column("price", 246).column("in_stock", 1)
+                .row(four_my("1", "lamp", "19.50", "1")).row(four_my("2", "chair", "40.25", "0")));
+            pool := databases.open("mysql://app:secret@127.0.0.1:" + server.port() + "/shop?tls=disable");
+            found := pool.sql("select id, name, price, in_stock from items where price > ?").with(10).all<item>();
+            expect(found.size()).should_be(2);
+            expect(found.at(0).name).should_be("lamp");
+            expect(found.at(0).price).should_be(19.5);
+            expect_true(found.at(0).in_stock);
+            expect_false(found.at(1).in_stock);
+            expect(server.logged("PREPARE:")).should_be(1);
+            pool.close();
+            server.stop();
+        }
+
+        test "a pool over MySQL: the id a row was given, a transaction, a savepoint" {
+            server := new fake_mysql();
+            server.start();
+            server.add(my_rule.of("insert into t (v) values (?)").changes(1, 41));
+            pool := databases.open("mysql://app:secret@127.0.0.1:" + server.port() + "/shop?tls=disable");
+            last : _int64 = 0;
+            pool.transaction { tx ->
+                last = tx.sql("insert into t (v) values (?)").with("a").execute().last_id;
+                tx.savepoint { tx.sql("insert into t (v) values (?)").with("b").run(); };
+            };
+            expect(last).should_be(41);
+            expect(server.logged("QUERY:START TRANSACTION")).should_be(1);
+            expect(server.logged("QUERY:SAVEPOINT sharp_savepoint_1")).should_be(1);
+            expect(server.logged("QUERY:COMMIT")).should_be(1);
+            pool.close();
+            server.stop();
+        }
+
+        test "a pool over MySQL: a deadlock is retried" {
+            server := new fake_mysql();
+            server.start();
+            server.add(my_rule.of("update a set x = ?").fails(1213, "40001", "Deadlock found when trying to get lock; try restarting transaction"));
+            pool := databases.open("mysql://app:secret@127.0.0.1:" + server.port() + "/shop?tls=disable");
+            attempts := new _int64[1];
+            expect_throws<db_error>() {
+                pool.transaction_retrying(3, db_isolation.DEFAULT, { tx ->
+                    attempts[0] = attempts[0] + 1;
+                    tx.sql("update a set x = ?").with(1).run();
+                });
+            };
+            expect(attempts[0]).should_be(3);
+            expect(server.logged("QUERY:ROLLBACK")).should_be(3);
+            pool.close();
+            server.stop();
+        }
+    }
+}
+
+def four_pg(a: string, b: string, c: string, d: string) : list<string> {
+    made := new list<string>();
+    made.add(a); made.add(b); made.add(c); made.add(d);
+    return made;
+}
+
+def four_my(a: string, b: string, c: string, d: string) : list<string> {
+    made := new list<string>();
+    made.add(a); made.add(b); made.add(c); made.add(d);
+    return made;
+}

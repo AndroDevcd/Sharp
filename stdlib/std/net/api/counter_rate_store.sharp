@@ -1,0 +1,158 @@
+mod std.net.api;
+
+import ( std.io, std.math )
+
+/**
+ * THE SLIDING LIMIT ON ANY PLATFORM THAT CAN ADD TO A NUMBER ATOMICALLY (a rate_counter_backend): Redis INCRBY, memcached
+ * incr, DynamoDB `ADD`, a SQL upsert `n = n + ?`. Nothing but counters is kept, one for each window slice - the algorithm
+ * the burst window of rate_algorithm has, carried out in the platform:
+ *
+ *      time is cut into slices of one window each: slice k holds the calls from k * W to (k + 1) * W
+ *      cur  = add(<caller>:w<k>, weight)           the counter of this slice, and what it holds now
+ *      prev = get(<caller>:w<k - 1>)               the slice before
+ *      estimate = prev * (W - elapsed) / W + cur   the calls in the last W milliseconds
+ *      over the limit: add(<caller>:w<k>, -weight) takes the call back, and it is refused
+ *
+ * BOTH WINDOWS ARE SLIDING here. The fixed window that opens with the caller's first call needs the time of that call kept,
+ * which counters cannot do (rate_cas_backend can); a rule that asks for it is carried out as a sliding window of the same
+ * length. The slices are aligned to the clock (to multiples of W since 1970), the same on every machine.
+ *
+ * A burst refusal also takes back the long window's count. "Reported once for each slice" (the `burst_hit` event) is done by
+ * a counter of its own that only the first call to reach it sees as 1.
+ *
+ * WHAT THIS IS NOT: exact under a race. A call that is counted and taken back again is counted for a moment, and calls that arrive
+ * in that moment may be refused with it: a limit that is a little STRICTER than said when many calls hit it at once, never looser.
+ *
+ * Each call is, for one window, an add and a get (two round trips, or one where the platform can pipeline them), and an add
+ * more when it is refused; with a burst window twice that.
+ */
+class counter_rate_store : rate_store, rate_fillable {
+    private backend : rate_counter_backend;
+    private prefix : string;
+    private time : rate_clock_offset;
+
+    counter_rate_store(backend: rate_counter_backend, prefix: string, backend_clock: bool) {
+        self->backend = backend;
+        self->prefix = prefix;
+        time = new rate_clock_offset(backend_clock);
+    }
+
+    /** the result of a refusal: said, and in shadow mode let through */
+    private static def refused(result: rate_result, rule: rate_rule) : rate_result {
+        if(rule.mode == rate_rule.SHADOW) {
+            result.would_block = true;
+            result.allowed = true;
+        } else {
+            result.allowed = false;
+        }
+        return result;
+    }
+
+    /** the counter of a slice that has `count` calls in it, for working out when a refused call would fit */
+    private static def slice_of(window: _int64, k: _int64, count: _int64, prev: _int64) : rate_counter {
+        c := new rate_counter();
+        c.fresh = false;
+        c.start = k * window;
+        c.count = count;
+        c.prev = prev;
+        return c;
+    }
+
+    override def check(bucket: string, key: string, rule: rate_rule, weight_given: _int64, now_ms: _int64) : rate_result {
+        result := new rate_result();
+        if(rule.mode == rate_rule.OFF) { return result; }
+        weight : _int64 = weight_given < 1 ? 1 : weight_given;
+        now : _int64 = time.adjust(now_ms, { -> (_int64) return backend.clock_ms(); });
+        id : string = prefix + bucket + ":" + rate_key.stored(key);
+
+        // ---- the long window
+        window : _int64 = rule.window_ms;
+        k : _int64 = now / window;
+        elapsed : _int64 = now - k * window;
+        long_key : string = id + ":w" + k;
+        long_ttl : _int64 = 2 * window + 1000;
+        after : _int64 = backend.add(long_key, weight, long_ttl);
+        before : _int64 = backend.read(id + ":w" + (k - 1));
+        estimate : decimal = before * (window - elapsed) / (window * 1.0) + after;
+        if(estimate > rule.limit) {
+            backend.add(long_key, 0 - weight, long_ttl);
+            result.scope = rate_result.WINDOW;
+            result.reset_at_ms = rate_algorithm.reset_at(slice_of(window, k, after - weight, before), now, window, rule.limit, weight);
+            result.count = after - weight;
+            result.remaining = 0;
+            return refused(result, rule);
+        }
+        threshold : _int64 = rate_algorithm.near_threshold(rule.limit);
+        result.near_limit = estimate - weight < threshold && estimate >= threshold;
+        result.remaining = floor(rule.limit - estimate);
+        if(result.remaining < 0) { result.remaining = 0; }
+        result.reset_at_ms = (k + 1) * window;
+        result.count = after;
+
+        // ---- the burst window
+        if(rule.burst_mode != rate_rule.OFF && rule.burst_max > 0) {
+            bw : _int64 = rate_algorithm.clamp_burst_window(rule.burst_window_ms);
+            bmax : _int64 = rule.burst_max > rule.limit ? rule.limit : rule.burst_max;
+            bk : _int64 = now / bw;
+            belapsed : _int64 = now - bk * bw;
+            burst_key : string = id + ":b" + bk;
+            burst_ttl : _int64 = 2 * bw + 1000;
+            bafter : _int64 = backend.add(burst_key, weight, burst_ttl);
+            bbefore : _int64 = backend.read(id + ":b" + (bk - 1));
+            burst_estimate : decimal = bbefore * (bw - belapsed) / (bw * 1.0) + bafter;
+            if(burst_estimate > bmax) {
+                // reported once for each slice: only the first call that gets here sees a 1
+                if(backend.add(id + ":r" + bk, 1, burst_ttl) == 1) { result.burst_report = true; }
+                reset : _int64 = rate_algorithm.reset_at(slice_of(bw, bk, bafter - weight, bbefore), now, bw, bmax, weight);
+                if(rule.burst_mode == rate_rule.ENFORCE) {
+                    backend.add(burst_key, 0 - weight, burst_ttl);
+                    backend.add(long_key, 0 - weight, long_ttl);
+                    result.scope = rate_result.BURST;
+                    result.reset_at_ms = reset;
+                    result.count = after - weight;
+                    result.remaining = 0;
+                    result.near_limit = false;
+                    return refused(result, rule);
+                }
+                // shadow: let through, say what would have happened
+                result.would_block = true;
+                result.scope = rate_result.BURST;
+            }
+        }
+        return result;
+    }
+
+    /** the counter `key` set to `value`, whatever it held (a read and an add: for tests, which are not racing) */
+    private def set_counter(key: string, value: _int64, ttl: _int64) {
+        backend.add(key, value - backend.read(key), ttl);
+    }
+
+    override def fill(bucket: string, key: string, rule: rate_rule, used: _int64, burst_used: _int64, now_ms: _int64) {
+        now : _int64 = time.adjust(now_ms, { -> (_int64) return backend.clock_ms(); });
+        id : string = prefix + bucket + ":" + rate_key.stored(key);
+        window : _int64 = rule.window_ms;
+        k : _int64 = now / window;
+        set_counter(id + ":w" + k, used, 2 * window + 1000);
+        set_counter(id + ":w" + (k - 1), 0, 2 * window + 1000);
+        if(rule.burst_mode != rate_rule.OFF && rule.burst_max > 0) {
+            bw : _int64 = rate_algorithm.clamp_burst_window(rule.burst_window_ms);
+            bk : _int64 = now / bw;
+            set_counter(id + ":b" + bk, burst_used, 2 * bw + 1000);
+            set_counter(id + ":b" + (bk - 1), 0, 2 * bw + 1000);
+        }
+    }
+
+    /** the backend forgets idle counters by itself (they expire): nothing is done here, 0 */
+    override def forget_idle(now_ms: _int64) : _int64 {
+        return 0;
+    }
+
+    /** a counter backend cannot be asked how many keys it holds: 0 */
+    override def size() : _int64 {
+        return 0;
+    }
+
+    override def close() {
+        backend.close();
+    }
+}

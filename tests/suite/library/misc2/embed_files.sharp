@@ -1,0 +1,150 @@
+mod suite.library.misc2.embed_files;
+
+import ( std.testing, std.io )
+
+/**
+ * @embed and @embed_dir: files baked into the program while it is compiled. The files are in embed_data/ next to this one.
+ */
+
+@embed("embed_data/hello.txt")
+class hello_file { }
+
+@embed("embed_data/data.bin")
+class data_file { }
+
+@embed("embed_data/tree/empty.txt")
+class empty_file { }
+
+@embed("embed_data/tree/dollar.txt")
+class dollar_file { }
+
+@embed_dir("embed_data/tree")
+class tree_files { }
+
+@embed_dir("embed_data/tree", "sub/*.txt")
+class only_sub_text { }
+
+@embed_dir("embed_data")
+class everything { }
+
+def names_of(files: fs, start: string) : string {
+    text := "";
+    foreach(p in fs_utils.all_files(files, start)) {
+        if(text != "") { text = text + ","; }
+        text = text + p;
+    }
+    return text;
+}
+
+tests "suite.library.misc2.embed_files" {
+    tests "one_file" {
+        test "the text of a file" { expect(hello_file.text()).should_be("hello embed\n"); }
+        test "the size is known" { expect(hello_file.size()).should_be(12); }
+        test "binary bytes survive" {
+            bytes := data_file.bytes();
+            expect(sizeof(bytes)).should_be(512);
+            ok := true;
+            for(i : _int64 = 0; i < 512; i++) {
+                if((bytes[i] & 255) != i % 256) { ok = false; }
+            }
+            expect_true(ok);
+        }
+        test "an empty file" {
+            expect(empty_file.size()).should_be(0);
+            expect(sizeof(empty_file.bytes())).should_be(0);
+            expect(empty_file.text()).should_be("");
+        }
+        test "dollar signs, quotes, backslashes and line ends are kept as they are" {
+            expect(dollar_file.text()).should_be("cost: $5 and $$name and $${x} \"quoted\" back\\slash\r\nline two\ttab\n");
+        }
+        test "every call gives a new array" {
+            first := hello_file.bytes();
+            first[0] = 88;
+            expect(hello_file.text()).should_be("hello embed\n");
+        }
+    }
+
+    tests "a_folder" {
+        test "all the files are there in name order" {
+            expect(names_of(tree_files.files(), "")).should_be("a.txt,big.txt,dollar.txt,empty.txt,sub/b.txt,sub/c.md,umlaut.txt");
+        }
+        test "contents" {
+            files := tree_files.files();
+            expect(fs_utils.read_text(files, "a.txt")).should_be("file a");
+            expect(fs_utils.read_text(files, "sub/b.txt")).should_be("file b in sub");
+        }
+        test "a large repetitive file is read back whole" {
+            files := tree_files.files();
+            expect(files.stat("big.txt")!!.size).should_be(sizeof(files.read_file("big.txt")));
+            expect(sizeof(files.read_file("big.txt")) > 15000);
+        }
+        test "non ASCII text is kept byte for byte" {
+            bytes := tree_files.files().read_file("umlaut.txt");
+            expect(sizeof(bytes)).should_be(12);
+            expect(bytes[3] & 255).should_be(195);
+            expect(bytes[4] & 255).should_be(169);
+        }
+        test "stat and list" {
+            files := tree_files.files();
+            expect(files.stat("sub")!!.is_directory);
+            expect(files.list("sub").size()).should_be(2);
+            expect(files.stat("nothing")).should_be(null);
+            expect_throws<fs_not_found_exception>() { files.read_file("nothing"); };
+        }
+        test "sub, glob and walk work on it" {
+            files := tree_files.files();
+            sub := fs_utils.sub(files, "sub");
+            expect(fs_utils.read_text(sub, "b.txt")).should_be("file b in sub");
+            expect(fs_utils.glob(files, "sub/*.md").size()).should_be(1);
+        }
+        test "it is the same file system each time" {
+            expect(tree_files.files() == tree_files.files());
+        }
+        test "a glob picks the files" {
+            expect(names_of(only_sub_text.files(), "")).should_be("sub/b.txt");
+        }
+        test "a folder with folders" {
+            expect(names_of(everything.files(), "").contains("tree/sub/b.txt"));
+            expect(sizeof(everything.files().read_file("data.bin"))).should_be(512);
+        }
+        test "copy onto the disk" {
+            file_utils.delete_tree("/tmp/sharp_misc2_embed_out");
+            target := new dir_fs("/tmp/sharp_misc2_embed_out");
+            expect(fs_utils.copy_tree(tree_files.files(), "", target, "")).should_be(7);
+            expect(fs_utils.read_text(target, "sub/b.txt")).should_be("file b in sub");
+            file_utils.delete_tree("/tmp/sharp_misc2_embed_out");
+        }
+    }
+
+    tests "the_stored_forms" {
+        test "plain small text is stored as text" {
+            stored := embedded_files.encode("short".data!!);
+            expect(stored.at(0)).should_be("t");
+            expect(stored.at(1)).should_be("short");
+        }
+        test "repetitive text is compressed" {
+            text := "";
+            for(i : _int64 = 0; i < 200; i++) { text = text + "again and again "; }
+            stored := embedded_files.encode(text.data!!);
+            expect(stored.at(0)).should_be("z");
+            expect(stored.at(1).size() < text.size() / 4);
+            expect(sizeof(embedded_files.decode(stored.at(1), "z", text.size()))).should_be(text.size());
+        }
+        test "bytes that do not compress are stored in base 64" {
+            bytes := new _int8[300];
+            seed : _int64 = 12345;
+            for(i : _int64 = 0; i < 300; i++) {
+                seed = (seed * 1103515245 + 12345) % 2147483648;
+                bytes[i] = (seed / 65536) % 256;
+            }
+            stored := embedded_files.encode(bytes);
+            expect(stored.at(0)).should_be("b");
+            back := embedded_files.decode(stored.at(1), "b", 300);
+            expect(back[299]).should_be(bytes[299]);
+        }
+        test "a wrong size or form is refused" {
+            expect_throws<illegal_state_exception>() { embedded_files.decode("abc", "t", 5); };
+            expect_throws<illegal_state_exception>() { embedded_files.decode("abc", "?", 3); };
+        }
+    }
+}

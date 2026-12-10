@@ -1,0 +1,714 @@
+mod std.data;
+
+import ( std.io, std.math )
+
+/**
+ * Reads CBOR (RFC 8949), item after item, from a byte array. Two ways to read, as with msgpack_reader:
+ *
+ *  1. The whole item as a json_value tree: `cbor_reader.decode(bytes)`, or reader.read_value() for the next item.
+ *  2. Piece by piece, asking for the type that is expected:
+ *
+ *         r := new cbor_reader(bytes);
+ *         n := r.read_map_header();                         // 2 pairs follow (-1: a map without a length)
+ *         for(i : _int64 = 0; i < n; i++) {
+ *             key := r.read_text();
+ *             if(key == "id") { id := r.read_int(); } else { r.skip(); }
+ *         }
+ *
+ * peek_type() says what comes next (type_int, type_bytes, type_text, type_array, type_map, type_tag, type_bool,
+ * type_null, type_undefined, type_float, type_simple, type_break) without reading it. A read of another type than the
+ * one at hand throws cbor_exception, as does everything that is not valid CBOR.
+ *
+ * What is understood: all eight major types, the lengths in 1, 2, 4 and 8 bytes (any form, not only the shortest),
+ * float16, float32 and float64, the indefinite length forms of arrays, maps, texts and byte strings (their chunks
+ * are joined), tags (read_tag() asks for one; the tree skips them: see below), the simple values false, true, null,
+ * undefined, and those 0 to 19 and 32 to 255.
+ *
+ * Every length and count read from the bytes is checked against what is left BEFORE anything is made of it: an array that
+ * promises four billion items in a ten byte message throws, it does not allocate. Texts have to be valid UTF-8
+ * (set_validate_utf8(false) takes any bytes), nesting deeper than set_max_depth() (512 by default) is an error, so
+ * are the bytes the RFC calls not well-formed: the additional information 28 to 30, a break where none is open, a chunk of an
+ * indefinite text that is not a text, a simple value in the one byte form that is below 32.
+ *
+ * How read_value() makes a tree: an integer a number (exact up to 2^53; read_int() is exact for 64 bits), a float a number,
+ * a byte string a string of the bytes in standard Base64, a text a string, null and undefined null, a map an object (a key must
+ * be a text or an integer, which becomes its decimal text; a key twice is an error), an array an array, and a tag is
+ * dropped: its item is what the tree holds - except the big numbers (tags 2 and 3), which become the number they stand for
+ * (as near as a native number gets). Another simple value throws: read it with read_simple().
+ *
+ * Java's analogue is Jackson's CBOR module, Python's is cbor2, Go's is fxamacker/cbor. A reader is used by one thread.
+ */
+class cbor_reader {
+    static const type_int : _int64 = 0;
+    static const type_bytes : _int64 = 1;
+    static const type_text : _int64 = 2;
+    static const type_array : _int64 = 3;
+    static const type_map : _int64 = 4;
+    static const type_tag : _int64 = 5;
+    static const type_bool : _int64 = 6;
+    static const type_null : _int64 = 7;
+    static const type_undefined : _int64 = 8;
+    static const type_float : _int64 = 9;
+    static const type_simple : _int64 = 10;
+    static const type_break : _int64 = 11;
+
+    private d : _int8[];
+    private p : _int64 = 0;
+    private end : _int64 = 0;
+    private max_depth : _int64 = 512;
+    private validate_utf8 : bool = true;
+    private scratch : byte_buffer = new byte_buffer();
+    private stack : _int64[] = new _int64[0];
+    /* the head that read_head() found */
+    private h_major : _int64 = 0;
+    private h_arg : _int64 = 0;
+    private h_indefinite : bool = false;
+    private h_info : _int64 = 0;
+
+    /** a reader of all of `bytes` */
+    cbor_reader(bytes: _int8[]) {
+        d = bytes;
+        end = sizeof(bytes);
+    }
+
+    /** a reader of bytes[from] .. bytes[to - 1] */
+    cbor_reader(bytes: _int8[], from: _int64, to: _int64) {
+        if(from < 0 || to < from || to > sizeof(bytes)) {
+            throw new illegal_argument_exception("cbor_reader: the range is outside the array");
+        }
+        d = bytes;
+        p = from;
+        end = to;
+    }
+
+    /** the one item in `bytes` as a tree; throws cbor_exception when bytes are left after it (use decode_all) */
+    static def decode(bytes: _int8[]) : json_value {
+        r := new cbor_reader(bytes);
+        value := r.read_value();
+        if(r.has_remaining()) {
+            throw new cbor_exception("cbor: bytes are left after the item, at " + io_strings.int_to_string(r.position()), r.position());
+        }
+        return value;
+    }
+
+    /** all the items in `bytes` (a CBOR sequence), as trees, in order */
+    static def decode_all(bytes: _int8[]) : list<json_value> {
+        r := new cbor_reader(bytes);
+        result := new list<json_value>();
+        while(r.has_remaining()) {
+            result.add(r.read_value());
+        }
+        return result;
+    }
+
+    /** the deepest nesting that is read (512 by default). Returns this reader. */
+    def set_max_depth(levels: _int64) : cbor_reader {
+        if(levels < 1) {
+            throw new illegal_argument_exception("set_max_depth: at least 1");
+        }
+        max_depth = levels;
+        stack = new _int64[0];
+        return self;
+    }
+
+    /** true (the default): a text has to be valid UTF-8; false: any bytes are a text. Returns this reader. */
+    def set_validate_utf8(enabled: bool) : cbor_reader {
+        validate_utf8 = enabled;
+        return self;
+    }
+
+    /** the index in the array of the next byte */
+    def position() : _int64 {
+        return p;
+    }
+
+    /** how many bytes are left */
+    def remaining() : _int64 {
+        return end - p;
+    }
+
+    /** true when there are bytes left */
+    def has_remaining() : bool {
+        return p < end;
+    }
+
+    private def fail(what: string, at: _int64) {
+        throw new cbor_exception("cbor: " + what + " (at byte " + io_strings.int_to_string(at) + ")", at);
+    }
+
+    private def u8(i: _int64) : _int64 {
+        return d[i] & 255;
+    }
+
+    private def need(count: _int64) {
+        if(p + count > end) {
+            fail("the bytes stop inside an item (" + io_strings.int_to_string(count - (end - p)) + " more are needed)", p);
+        }
+    }
+
+    private def be(at: _int64, width: _int64) : _int64 {
+        value : _int64 = 0;
+        for(i : _int64 = 0; i < width; i++) {
+            value = (value << 8) | (d[at + i] & 255);
+        }
+        return value;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* heads                                                               */
+    /* ------------------------------------------------------------------ */
+
+    /** the head at `p`: sets h_major, h_arg, h_info, h_indefinite and moves past it */
+    private def read_head() {
+        need(1);
+        b : _int64 = u8(p);
+        h_major = b >> 5;
+        h_info = b & 31;
+        h_indefinite = false;
+        h_arg = 0;
+        if(h_info < 24) {
+            h_arg = h_info;
+            p++;
+        } else if(h_info <= 27) {
+            width : _int64 = 1;
+            if(h_info == 25) { width = 2; }
+            else if(h_info == 26) { width = 4; }
+            else if(h_info == 27) { width = 8; }
+            need(1 + width);
+            h_arg = be(p + 1, width);
+            p += 1 + width;
+        } else if(h_info == 31) {
+            if(h_major < 2 || h_major == 6) {
+                fail("the byte " + io_strings.int_to_hex(b, 2) + " is not well-formed (an indefinite length where there can be none)", p);
+            }
+            h_indefinite = true;
+            p++;
+        } else {
+            fail("the byte " + io_strings.int_to_hex(b, 2) + " is not well-formed (additional information " + io_strings.int_to_string(h_info) + " is not used)", p);
+        }
+    }
+
+    private def type_name(t: _int64) : string {
+        if(t == type_int) { return "int"; }
+        if(t == type_bytes) { return "bytes"; }
+        if(t == type_text) { return "text"; }
+        if(t == type_array) { return "array"; }
+        if(t == type_map) { return "map"; }
+        if(t == type_tag) { return "tag"; }
+        if(t == type_bool) { return "bool"; }
+        if(t == type_null) { return "null"; }
+        if(t == type_undefined) { return "undefined"; }
+        if(t == type_float) { return "float"; }
+        if(t == type_simple) { return "simple"; }
+        return "break";
+    }
+
+    private def type_at(at: _int64) : _int64 {
+        b : _int64 = u8(at);
+        major : _int64 = b >> 5;
+        info : _int64 = b & 31;
+        if(major == 0 || major == 1) { return type_int; }
+        if(major == 2) { return type_bytes; }
+        if(major == 3) { return type_text; }
+        if(major == 4) { return type_array; }
+        if(major == 5) { return type_map; }
+        if(major == 6) { return type_tag; }
+        if(info == 20 || info == 21) { return type_bool; }
+        if(info == 22) { return type_null; }
+        if(info == 23) { return type_undefined; }
+        if(info >= 25 && info <= 27) { return type_float; }
+        if(info == 31) { return type_break; }
+        return type_simple;
+    }
+
+    /** the type of the next item (see the class comment) */
+    def peek_type() : _int64 {
+        need(1);
+        return type_at(p);
+    }
+
+    private def expect(t: _int64) {
+        need(1);
+        found : _int64 = type_at(p);
+        if(found != t) {
+            fail("expected " + type_name(t) + " but there is " + type_name(found), p);
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* typed reads                                                         */
+    /* ------------------------------------------------------------------ */
+
+    /** a whole number, exact for 64 bits. Throws cbor_exception for one outside -2^63 to 2^63 - 1 (read it with read_number()). */
+    def read_int() : _int64 {
+        expect(type_int);
+        at : _int64 = p;
+        read_head();
+        if(h_arg < 0) {
+            p = at;
+            fail("the integer does not fit 64 bits (read it with read_number())", at);
+        }
+        if(h_major == 0) {
+            return h_arg;
+        }
+        return 0 - 1 - h_arg;
+    }
+
+    /** any number: an integer (also beyond 64 bits, as the nearest native number) or a float16, float32 or float64 */
+    def read_number() : decimal {
+        need(1);
+        t : _int64 = type_at(p);
+        if(t == type_float) {
+            read_head();
+            if(h_info == 25) {
+                return msgpack_floats.float16_of_bits(h_arg);
+            }
+            if(h_info == 26) {
+                return msgpack_floats.float32_of_bits(h_arg);
+            }
+            scratch.clear();
+            for(i : _int64 = 0; i < 8; i++) {
+                scratch.put_int8((h_arg >> ((7 - i) * 8)) & 255);
+            }
+            return scratch.get_float64();
+        }
+        expect(type_int);
+        read_head();
+        magnitude : decimal = h_arg;
+        if(h_arg < 0) {
+            magnitude = h_arg + 18446744073709551616.0;
+        }
+        if(h_major == 0) {
+            return magnitude;
+        }
+        return 0 - 1 - magnitude;
+    }
+
+    /** true or false */
+    def read_bool() : bool {
+        expect(type_bool);
+        b : _int64 = u8(p);
+        p++;
+        return b == 0xf5;
+    }
+
+    /** null */
+    def read_null() {
+        expect(type_null);
+        p++;
+    }
+
+    /** undefined */
+    def read_undefined() {
+        expect(type_undefined);
+        p++;
+    }
+
+    /** a simple value that is none of false, true, null, undefined (0 to 19, 32 to 255) */
+    def read_simple() : _int64 {
+        expect(type_simple);
+        read_head();
+        if(h_info == 24 && h_arg < 32) {
+            fail("the simple value " + io_strings.int_to_string(h_arg) + " is not well-formed in the one byte form", p - 2);
+        }
+        return h_arg;
+    }
+
+    /** a tag: its number (a number of 2^63 or more is negative). The item it tags comes next. */
+    def read_tag() : _int64 {
+        expect(type_tag);
+        read_head();
+        return h_arg;
+    }
+
+    /** the length of a definite text or byte string whose head was read, checked against what is left */
+    private def checked_length(at: _int64) : _int64 {
+        if(h_arg < 0 || h_arg > end - p) {
+            fail("the length " + io_strings.int_to_string(h_arg) + " is more than the " + io_strings.int_to_string(end - p) + " bytes that are left", at);
+        }
+        return h_arg;
+    }
+
+    /** the bytes of a byte string or the text of a text: `major` is 2 or 3; chunks of an indefinite one are joined */
+    private def take_string(major: _int64) : _int8[] {
+        at : _int64 = p;
+        read_head();
+        if(!h_indefinite) {
+            length := checked_length(at);
+            result := new _int8[length];
+            if(length > 0) {
+                memcopy(d, result, 0, p, p + length);
+            }
+            p += length;
+            return result;
+        }
+        buf := new char_buffer(32);
+        while(true) {
+            need(1);
+            if(u8(p) == 0xff) {
+                p++;
+                break;
+            }
+            chunk_at : _int64 = p;
+            if((u8(p) >> 5) != major) {
+                fail("a chunk of an indefinite " + (major == 2 ? "byte string" : "text") + " is of another type", chunk_at);
+            }
+            read_head();
+            if(h_indefinite) {
+                fail("a chunk of an indefinite string cannot be indefinite itself", chunk_at);
+            }
+            length := checked_length(chunk_at);
+            buf.append_range(d, p, p + length);
+            p += length;
+        }
+        joined := buf.to_array();
+        if(joined == null) {
+            return new _int8[0];
+        }
+        return joined!!;
+    }
+
+    /** a text */
+    def read_text() : string {
+        expect(type_text);
+        at : _int64 = p;
+        bytes := take_string(3);
+        length : _int64 = sizeof(bytes);
+        if(validate_utf8 && length > 0) {
+            bad := format_text.invalid_utf8_at(bytes, length);
+            if(bad >= 0) {
+                fail("the text is not valid UTF-8 (byte " + io_strings.int_to_string(bad) + " of it)", at);
+            }
+        }
+        return new string(bytes, 0, length);
+    }
+
+    /** a byte string, as a new array */
+    def read_bytes() : _int8[] {
+        expect(type_bytes);
+        return take_string(2);
+    }
+
+    /**
+     * The start of an array: how many items follow (checked to be possible in the bytes that are left), or -1 for an
+     * array without a length, whose items are read until at_break() (then read_break()).
+     */
+    def read_array_header() : _int64 {
+        expect(type_array);
+        at : _int64 = p;
+        read_head();
+        if(h_indefinite) {
+            return 0 - 1;
+        }
+        if(h_arg < 0 || h_arg > end - p) {
+            fail("the array of " + io_strings.int_to_string(h_arg) + " items cannot fit in the " + io_strings.int_to_string(end - p) + " bytes that are left", at);
+        }
+        return h_arg;
+    }
+
+    /** the start of a map: how many pairs follow (checked), or -1 for a map without a length */
+    def read_map_header() : _int64 {
+        expect(type_map);
+        at : _int64 = p;
+        read_head();
+        if(h_indefinite) {
+            return 0 - 1;
+        }
+        if(h_arg < 0 || h_arg > (end - p) / 2) {
+            fail("the map of " + io_strings.int_to_string(h_arg) + " pairs cannot fit in the " + io_strings.int_to_string(end - p) + " bytes that are left", at);
+        }
+        return h_arg;
+    }
+
+    /** true when the next byte is the break that ends an indefinite item */
+    def at_break() : bool {
+        return p < end && u8(p) == 0xff;
+    }
+
+    /** past the break that ends an indefinite item */
+    def read_break() {
+        expect(type_break);
+        p++;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* skipping and streams                                                */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * The position after the item that starts at `at`, or -1 when the bytes end inside it. Throws for bytes that are not
+     * well-formed. No recursion, no allocation for what it passes over.
+     */
+    private def scan(at: _int64) : _int64 {
+        if(sizeof(stack) == 0) {
+            stack = new _int64[max_depth + 2];
+        }
+        sp : _int64 = 0;
+        // pending: how many items are left in the open collection; -1 for one without a length (until its break)
+        pending : _int64 = 1;
+        q : _int64 = at;
+        while(pending != 0) {
+            if(q >= end) {
+                return 0 - 1;
+            }
+            b : _int64 = u8(q);
+            if(b == 0xff) {
+                if(pending != 0 - 1 || sp == 0) {
+                    fail("a break where no indefinite item is open", q);
+                }
+                q++;
+                sp--;
+                pending = stack[sp];
+                while(pending == 0 && sp > 0) {
+                    sp--;
+                    pending = stack[sp];
+                }
+                continue;
+            }
+            major : _int64 = b >> 5;
+            info : _int64 = b & 31;
+            argument : _int64 = 0;
+            head_size : _int64 = 1;
+            indefinite : bool = false;
+            if(info < 24) {
+                argument = info;
+            } else if(info <= 27) {
+                width : _int64 = 1;
+                if(info == 25) { width = 2; }
+                else if(info == 26) { width = 4; }
+                else if(info == 27) { width = 8; }
+                if(q + 1 + width > end) {
+                    return 0 - 1;
+                }
+                argument = be(q + 1, width);
+                head_size = 1 + width;
+            } else if(info == 31) {
+                if(major < 2 || major == 6) {
+                    fail("the byte " + io_strings.int_to_hex(b, 2) + " is not well-formed", q);
+                }
+                indefinite = true;
+            } else {
+                fail("the byte " + io_strings.int_to_hex(b, 2) + " is not well-formed", q);
+            }
+            if(major == 6) {
+                // a tag: the item after it is part of it, and the tag itself is not an item
+                q += head_size;
+                continue;
+            }
+            if(major == 7 && info == 24 && q + 2 <= end && u8(q + 1) < 32) {
+                fail("the simple value " + io_strings.int_to_string(u8(q + 1)) + " is not well-formed in the one byte form", q);
+            }
+            if(major == 7 && indefinite) {
+                fail("a break where no indefinite item is open", q);
+            }
+            count : _int64 = 0;
+            container : bool = false;
+            size : _int64 = head_size;
+            if(major == 2 || major == 3) {
+                if(indefinite) {
+                    container = true;
+                    count = 0 - 1;
+                } else {
+                    if(argument < 0 || argument > end - q - head_size) {
+                        return 0 - 1;
+                    }
+                    size = head_size + argument;
+                }
+            } else if(major == 4 || major == 5) {
+                container = true;
+                if(indefinite) {
+                    count = 0 - 1;
+                } else {
+                    if(argument < 0 || argument > 4611686018427387903) {
+                        return 0 - 1;
+                    }
+                    count = argument;
+                    if(major == 5) {
+                        count = count * 2;
+                    }
+                }
+            }
+            if(container && count != 0) {
+                if(sp >= max_depth) {
+                    fail("the nesting is deeper than " + io_strings.int_to_string(max_depth) + " levels (set_max_depth() raises the limit)", q);
+                }
+                q += head_size;
+                if(pending > 0) {
+                    pending--;
+                }
+                stack[sp] = pending;
+                sp++;
+                pending = count;
+                continue;
+            }
+            if(q + size > end) {
+                return 0 - 1;
+            }
+            q += size;
+            if(pending > 0) {
+                pending--;
+            }
+            while(pending == 0 && sp > 0) {
+                sp--;
+                pending = stack[sp];
+            }
+        }
+        return q;
+    }
+
+    /** the number of bytes of the item that comes next, or -1 when the bytes stop inside it (or are all used) */
+    def value_length() : _int64 {
+        if(p >= end) {
+            return 0 - 1;
+        }
+        finish : _int64 = scan(p);
+        if(finish < 0) {
+            return 0 - 1;
+        }
+        return finish - p;
+    }
+
+    /** true when a whole item is there to read next */
+    def has_value() : bool {
+        return value_length() >= 0;
+    }
+
+    /** past the next item, whatever it is (a tag with the item it tags) */
+    def skip() {
+        need(1);
+        finish : _int64 = scan(p);
+        if(finish < 0) {
+            fail("the bytes stop inside an item", p);
+        }
+        p = finish;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* the tree                                                            */
+    /* ------------------------------------------------------------------ */
+
+    /** the next item as a tree (see the class comment for the mapping) */
+    def read_value() : json_value {
+        return tree(1);
+    }
+
+    private def tree(level: _int64) : json_value {
+        if(level > max_depth) {
+            fail("the nesting is deeper than " + io_strings.int_to_string(max_depth) + " levels (set_max_depth() raises the limit)", p);
+        }
+        need(1);
+        t : _int64 = type_at(p);
+        if(t == type_int || t == type_float) {
+            return json_value.of_number(read_number());
+        }
+        if(t == type_text) {
+            return json_value.of_string(read_text());
+        }
+        if(t == type_bytes) {
+            return json_value.of_string(base64.encode_bytes(read_bytes()));
+        }
+        if(t == type_bool) {
+            return json_value.of_bool(read_bool());
+        }
+        if(t == type_null || t == type_undefined) {
+            p++;
+            return json_value.of_null();
+        }
+        if(t == type_array) {
+            total := read_array_header();
+            result := json_value.new_array();
+            if(total >= 0) {
+                for(i : _int64 = 0; i < total; i++) {
+                    result.add(tree(level + 1));
+                }
+            } else {
+                while(true) {
+                    need(1);
+                    if(at_break()) {
+                        p++;
+                        break;
+                    }
+                    result.add(tree(level + 1));
+                }
+            }
+            return result;
+        }
+        if(t == type_map) {
+            total := read_map_header();
+            result := json_value.new_object();
+            if(total >= 0) {
+                for(i : _int64 = 0; i < total; i++) {
+                    add_pair(result, level);
+                }
+            } else {
+                while(true) {
+                    need(1);
+                    if(at_break()) {
+                        p++;
+                        break;
+                    }
+                    add_pair(result, level);
+                }
+            }
+            return result;
+        }
+        if(t == type_tag) {
+            at : _int64 = p;
+            tag := read_tag();
+            if(tag == 2 || tag == 3) {
+                return big_number(tag == 3, at, level);
+            }
+            return tree(level + 1);
+        }
+        if(t == type_break) {
+            fail("a break where no indefinite item is open", p);
+        }
+        fail("the simple value " + io_strings.int_to_string(read_simple()) + " has no JSON form (read it with read_simple())", p);
+        return json_value.of_null();
+    }
+
+    private def add_pair(into: json_value, level: _int64) {
+        at : _int64 = p;
+        name := key_name();
+        if(into.has(name)) {
+            fail("the key \"" + name + "\" is in the map twice", at);
+        }
+        into.put(name, tree(level + 1));
+    }
+
+    /** the key of a map for a tree: a text, or an integer as its text */
+    private def key_name() : string {
+        need(1);
+        t : _int64 = type_at(p);
+        if(t == type_text) {
+            return read_text();
+        }
+        if(t == type_int) {
+            major : _int64 = u8(p) >> 5;
+            if((u8(p) & 31) == 27 && major <= 1) {
+                return io_strings.number_to_string(read_number());
+            }
+            return io_strings.int_to_string(read_int());
+        }
+        fail("a map key of type " + type_name(t) + " cannot be the name of a member", p);
+        return "";
+    }
+
+    /** a big number (tag 2: positive, tag 3: negative, -1 - n) whose byte string comes next, as the nearest native number */
+    private def big_number(negative: bool, at: _int64, level: _int64) : json_value {
+        need(1);
+        if(type_at(p) != type_bytes) {
+            p = at;
+            fail("a big number (tag 2 or 3) is followed by a byte string", at);
+        }
+        bytes := read_bytes();
+        value : decimal = 0;
+        for(i : _int64 = 0; i < sizeof(bytes); i++) {
+            value = value * 256 + (bytes[i] & 255);
+        }
+        if(negative) {
+            return json_value.of_number(0 - 1 - value);
+        }
+        return json_value.of_number(value);
+    }
+}

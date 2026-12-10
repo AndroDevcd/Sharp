@@ -1,0 +1,371 @@
+mod suite.library.sql.postgres;
+
+import ( std.testing, std.io, std.net, std.sql, std.crypto, std.data, std.time, suite.library.sql.fake_postgres )
+
+/**
+ * THE POSTGRESQL DRIVER of std.sql (pg_connection.sharp, pg_types.sharp, pg_scram.sharp, pg_protocol.sharp)
+ *
+ * Nothing here talks to a real PostgreSQL. Three kinds of proof:
+ *   - known answers: the SCRAM-SHA-256 example of RFC 7677, md5 passwords computed with Python's hashlib, byte-exact
+ *     startup messages and binary values written out from PostgreSQL's documented formats
+ *   - a fake server (fake_postgres.sharp) on a port of this machine that speaks the documented protocol, so the client's
+ *     whole conversation is exercised over real sockets: login in all four ways, simple and extended queries, text and
+ *     binary results, transactions, errors, notices, notifications
+ *   - hostile servers: cut connections, lengths that lie, messages out of order, silence, a server that is not the one
+ *     whose password we know
+ */
+
+def pg_open(server: fake_pg) : pg_connection {
+    return pg_connection.connect(server.settings());
+}
+
+def pg_server() : fake_pg {
+    server := new fake_pg();
+    server.start();
+    return server;
+}
+
+def hex_bytes(text: string) : _int8[] {
+    return hex.decode_bytes(text)!!;
+}
+
+def rows_text(rows: db_rows) : string {
+    parts := new list<string>();
+    while(rows.next()) {
+        row := rows.row();
+        cells := new list<string>();
+        for(i : _int64 = 0; i < row.size(); i++) { cells.add(row.is_null_at(i) ? "NULL" : row.text_at(i)); }
+        parts.add(io_strings.join(cells, ","));
+    }
+    return io_strings.join(parts, ";");
+}
+
+def run_query(connection: pg_connection, text: string) : string {
+    return rows_text(new db_rows(connection.query(text, new db_value[0]), null));
+}
+
+tests "suite.library.sql.postgres" {
+    tests "known_answers" {
+        test "SCRAM-SHA-256 reproduces the example of RFC 7677" {
+            scram := pg_scram.with_nonce("user", "pencil", "rOprNGfwEbeRWgbNEkqO");
+            expect(scram.first_message()).should_be("n,,n=user,r=rOprNGfwEbeRWgbNEkqO");
+            final := scram.final_message("r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096");
+            expect(final).should_be("c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$$k0,p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=");
+            expect(scram.expected_signature()).should_be("6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=");
+            scram.verify_server("v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=");
+        }
+
+        test "SCRAM refuses a server signature that is not the one we expect" {
+            scram := pg_scram.with_nonce("user", "pencil", "rOprNGfwEbeRWgbNEkqO");
+            scram.first_message();
+            scram.final_message("r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096");
+            expect_throws<db_error>() { scram.verify_server("v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4A"); };
+            expect_throws<db_error>() { scram.verify_server("v="); };
+            expect_throws<db_error>() { scram.verify_server("x=whatever"); };
+            expect_throws<db_error>() { scram.verify_server("e=invalid-proof"); };
+        }
+
+        test "SCRAM refuses a server nonce that does not continue the client's" {
+            scram := pg_scram.with_nonce("user", "pencil", "rOprNGfwEbeRWgbNEkqO");
+            scram.first_message();
+            expect_throws<db_error>() { scram.final_message("r=somethingelse,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096"); };
+            expect_throws<db_error>() { scram.final_message("r=rOprNGfwEbeRWgbNEkqO,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096"); };
+        }
+
+        test "SCRAM refuses iteration counts that are zero, negative, huge or not numbers" {
+            scram := pg_scram.with_nonce("user", "pencil", "abc");
+            scram.first_message();
+            expect_throws<db_error>() { scram.final_message("r=abcdef,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=0"); };
+            expect_throws<db_error>() { scram.final_message("r=abcdef,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=1000001"); };
+            expect_throws<db_error>() { scram.final_message("r=abcdef,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=lots"); };
+            expect_throws<db_error>() { scram.final_message("r=abcdef,s=,i=4096"); };
+            expect_throws<db_error>() { scram.final_message("r=abcdef,i=4096"); };
+            expect_throws<db_error>() { scram.final_message("r=abcdef,m=ext,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096"); };
+        }
+
+        test "SCRAM escapes = and , in a user name" {
+            scram := pg_scram.with_nonce("a=b,c", "x", "nn");
+            expect(scram.first_message()).should_be("n,,n=a=3Db=2Cc,r=nn");
+        }
+
+        test "SCRAM needs the first message before the second" {
+            scram := pg_scram.with_nonce("u", "p", "nn");
+            expect_throws<db_error>() { scram.final_message("r=nnx,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096"); };
+            expect_throws<db_error>() { scram.verify_server("v=abc"); };
+        }
+
+        test "the md5 password is md5 of the hex of md5 of password and user, then the salt" {
+            salt := new _int8[4];
+            salt[0] = 'a'; salt[1] = 'b'; salt[2] = 'c'; salt[3] = 'd';
+            expect(pg_protocol.md5_password("app", "secret", salt)).should_be("md5883f61cc18cc4ae54ca301892bb10c29");
+            salt2 := new _int8[4];
+            salt2[0] = 1; salt2[1] = 2; salt2[2] = 3; salt2[3] = 4;
+            expect(pg_protocol.md5_password("postgres", "postgres", salt2)).should_be("md568be9ed08db75f318087ab337aaea044");
+        }
+
+        test "the startup message is protocol 3.0 with the user, database and parameters, byte for byte" {
+            settings := new db_settings().for_driver("postgres").as_user("app", "x").on_database("shop");
+            message := pg_protocol.startup_message(settings);
+            expect(hex.encode_bytes(message.to_array())).should_be("0000005f0003000075736572006170700064617461626173650073686f70006170706c69636174696f6e5f6e616d6500736861727000636c69656e745f656e636f64696e67005554463800446174655374796c650049534f2c204d44590000");
+        }
+
+        test "the SSLRequest and the CancelRequest are the 8 and 16 bytes of the documentation" {
+            expect(hex.encode_bytes(pg_protocol.ssl_request().to_array())).should_be("0000000804d2162f");
+            expect(hex.encode_bytes(pg_protocol.cancel_request(4242, 98765).to_array())).should_be("0000001004d2162e00001092000181cd");
+        }
+
+        test "a startup parameter with a zero byte is refused" {
+            settings := new db_settings().for_driver("postgres").as_user("ap", "x");
+            settings.user = "a" + new string(new _int8[] { 0, 'b' }, 0, 2);
+            expect_throws<db_error>() { pg_protocol.startup_message(settings); };
+        }
+    }
+
+    tests "placeholders" {
+        test "each ? becomes $1, $2 in order" {
+            expect(pg_protocol.numbered("select * from t where a = ? and b = ?")).should_be("select * from t where a = $1 and b = $2");
+        }
+
+        test "a text without ? is returned as it is" {
+            expect(pg_protocol.numbered("select 1")).should_be("select 1");
+            expect(pg_protocol.numbered("")).should_be("");
+        }
+
+        test "? inside strings, identifiers and comments is not a parameter" {
+            expect(pg_protocol.numbered("select '?', \"a?b\", ? -- why?\n, /* ? /* nested ? */ ? */ ?")).should_be("select '?', \"a?b\", $1 -- why?\n, /* ? /* nested ? */ ? */ $2");
+        }
+
+        test "doubled quotes do not end a string" {
+            expect(pg_protocol.numbered("select 'it''s ?', ?")).should_be("select 'it''s ?', $1");
+            expect(pg_protocol.numbered("select \"a\"\"?\", ?")).should_be("select \"a\"\"?\", $1");
+        }
+
+        test "an E string has backslash escapes" {
+            expect(pg_protocol.numbered("select E'a\\'?', ?")).should_be("select E'a\\'?', $1");
+        }
+
+        test "dollar quoted text is left alone and $1 is not a quote" {
+            expect(pg_protocol.numbered("select $$$$a ? b$$$$, ?")).should_be("select $$$$a ? b$$$$, $1");
+            expect(pg_protocol.numbered("select $$tag$$ ? $$$$ ? $$tag$$, ?")).should_be("select $$tag$$ ? $$$$ ? $$tag$$, $1");
+            expect(pg_protocol.numbered("select $1, ?")).should_be("select $1, $1");
+        }
+
+        test "?? is a literal question mark (the JSON operators)" {
+            expect(pg_protocol.numbered("select data ?? 'k', ? from t")).should_be("select data ? 'k', $1 from t");
+        }
+
+        test "an unterminated string or comment is passed on whole for the server to refuse" {
+            expect(pg_protocol.numbered("select 'abc ?")).should_be("select 'abc ?");
+            expect(pg_protocol.numbered("select /* ? ")).should_be("select /* ? ");
+        }
+
+        test "a command tag says how many rows" {
+            expect(pg_protocol.rows_of_tag("INSERT 0 5")).should_be(5);
+            expect(pg_protocol.rows_of_tag("UPDATE 3")).should_be(3);
+            expect(pg_protocol.rows_of_tag("SELECT 12")).should_be(12);
+            expect(pg_protocol.rows_of_tag("CREATE TABLE")).should_be(0);
+            expect(pg_protocol.rows_of_tag("")).should_be(0);
+        }
+    }
+
+    tests "types" {
+        test "text format: numbers, flags, text" {
+            expect(pg_types.decode_text(23, "42".data!!, 0, 2).as_whole()).should_be(42);
+            expect_true(pg_types.decode_text(20, "-9223372036854775808".data!!, 0, 20).as_whole() == 0 - 9223372036854775807 - 1);
+            expect(pg_types.decode_text(21, "-7".data!!, 0, 2).as_whole()).should_be(0 - 7);
+            expect_true(pg_types.decode_text(16, "t".data!!, 0, 1).as_flag());
+            expect_false(pg_types.decode_text(16, "f".data!!, 0, 1).as_flag());
+            expect(pg_types.decode_text(25, "héllo".data!!, 0, 6).as_text()).should_be("héllo");
+            expect(pg_types.decode_text(701, "2.5".data!!, 0, 3).as_number()).should_be(2.5);
+            expect(pg_types.decode_text(700, "NaN".data!!, 0, 3).as_text()).should_be("NaN");
+            expect(pg_types.decode_text(701, "-Infinity".data!!, 0, 9).as_text()).should_be("-Infinity");
+        }
+
+        test "text format: a bad number or flag is a protocol error, not a zero" {
+            expect_throws<db_protocol_error>() { pg_types.decode_text(23, "abc".data!!, 0, 3); };
+            expect_throws<db_protocol_error>() { pg_types.decode_text(23, "99999999999999999999".data!!, 0, 20); };
+            expect_throws<db_protocol_error>() { pg_types.decode_text(16, "x".data!!, 0, 1); };
+        }
+
+        test "text format: numeric stays exact text" {
+            v := pg_types.decode_text(1700, "12345678901234567890.123456789".data!!, 0, 30);
+            expect(v.kind).should_be(db_value.EXACT);
+            expect(v.as_text()).should_be("12345678901234567890.123456789");
+        }
+
+        test "text format: bytea in hex and in the old escape format" {
+            expect(hex.encode_bytes(pg_types.decode_text(17, "\\xdeadbeef".data!!, 0, 10).as_bytes())).should_be("deadbeef");
+            expect(hex.encode_bytes(pg_types.decode_text(17, "a\\\\b\\001".data!!, 0, 8).as_bytes())).should_be("615c6201");
+            expect_throws<db_protocol_error>() { pg_types.decode_text(17, "a\\q".data!!, 0, 3); };
+        }
+
+        test "text format: timestamps become ISO text std.time reads" {
+            expect(pg_types.decode_text(1114, "2024-01-31 10:30:00.5".data!!, 0, 21).as_text()).should_be("2024-01-31T10:30:00.5");
+            expect(pg_types.decode_text(1184, "2024-01-31 10:30:00+02".data!!, 0, 22).as_text()).should_be("2024-01-31T10:30:00+02:00");
+            expect(pg_types.decode_text(1184, "2024-01-31 10:30:00-05:30".data!!, 0, 25).as_text()).should_be("2024-01-31T10:30:00-05:30");
+        }
+
+        test "text format: arrays, quotes, nulls and nesting" {
+            a := pg_types.decode_text(1007, "{1,2,NULL,4}".data!!, 0, 12);
+            expect(a.as_items().size()).should_be(4);
+            expect(a.as_items().at(1).as_whole()).should_be(2);
+            expect_true(a.as_items().at(2).is_null());
+            b := pg_types.decode_text(1009, "{\"a b\",\"c\\\"d\",plain,\"NULL\"}".data!!, 0, 27);
+            expect(b.as_items().at(0).as_text()).should_be("a b");
+            expect(b.as_items().at(1).as_text()).should_be("c\"d");
+            expect(b.as_items().at(2).as_text()).should_be("plain");
+            expect(b.as_items().at(3).as_text()).should_be("NULL");
+            c := pg_types.decode_text(1007, "{{1,2},{3,4}}".data!!, 0, 13);
+            expect(c.as_items().at(1).as_items().at(0).as_whole()).should_be(3);
+            d := pg_types.decode_text(1007, "{}".data!!, 0, 2);
+            expect(d.as_items().size()).should_be(0);
+            e := pg_types.decode_text(1007, "[0:1]={5,6}".data!!, 0, 11);
+            expect(e.as_items().at(1).as_whole()).should_be(6);
+        }
+
+        test "text format: a broken array is a protocol error" {
+            expect_throws<db_protocol_error>() { pg_types.decode_text(1007, "{1,2".data!!, 0, 4); };
+            expect_throws<db_protocol_error>() { pg_types.decode_text(1007, "1,2}".data!!, 0, 4); };
+            expect_throws<db_protocol_error>() { pg_types.decode_text(1009, "{\"abc}".data!!, 0, 6); };
+            expect_throws<db_protocol_error>() { pg_types.decode_text(1007, "{1,2}x".data!!, 0, 6); };
+            expect_throws<db_protocol_error>() { pg_types.decode_text(1007, "{{{{{{{{1}}}}}}}}".data!!, 0, 17); };
+        }
+
+        test "binary format: whole numbers and flags" {
+            expect(pg_types.decode_binary(21, hex_bytes("fff9"), 0, 2).as_whole()).should_be(0 - 7);
+            expect(pg_types.decode_binary(23, hex_bytes("0000002a"), 0, 4).as_whole()).should_be(42);
+            expect(pg_types.decode_binary(23, hex_bytes("80000000"), 0, 4).as_whole()).should_be(0 - 2147483648);
+            expect_true(pg_types.decode_binary(20, hex_bytes("7fffffffffffffff"), 0, 8).as_whole() == 9223372036854775807);
+            expect_true(pg_types.decode_binary(20, hex_bytes("8000000000000000"), 0, 8).as_whole() == 0 - 9223372036854775807 - 1);
+            expect(pg_types.decode_binary(20, hex_bytes("ffffffffffffffff"), 0, 8).as_whole()).should_be(0 - 1);
+            expect(pg_types.decode_binary(26, hex_bytes("ffffffff"), 0, 4).as_whole()).should_be(4294967295);
+            expect_true(pg_types.decode_binary(16, hex_bytes("01"), 0, 1).as_flag());
+            expect_false(pg_types.decode_binary(16, hex_bytes("00"), 0, 1).as_flag());
+        }
+
+        test "binary format: a value of the wrong size is a protocol error" {
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(23, hex_bytes("0000"), 0, 2); };
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(20, hex_bytes("00000001"), 0, 4); };
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(16, hex_bytes("0000"), 0, 2); };
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(2950, hex_bytes("00"), 0, 1); };
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(1082, hex_bytes("00"), 0, 1); };
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(9999, hex_bytes("00"), 0, 1); };
+        }
+
+        test "binary format: floating point" {
+            expect(pg_types.decode_binary(701, hex_bytes("4004000000000000"), 0, 8).as_number()).should_be(2.5);
+            expect(pg_types.decode_binary(701, hex_bytes("bff8000000000000"), 0, 8).as_number()).should_be(0 - 1.5);
+            expect(pg_types.decode_binary(701, hex_bytes("7ff8000000000000"), 0, 8).as_text()).should_be("NaN");
+            expect(pg_types.decode_binary(701, hex_bytes("7ff0000000000000"), 0, 8).as_text()).should_be("Infinity");
+            expect(pg_types.decode_binary(701, hex_bytes("fff0000000000000"), 0, 8).as_text()).should_be("-Infinity");
+            expect(pg_types.decode_binary(700, hex_bytes("40200000"), 0, 4).as_number()).should_be(2.5);
+            expect(pg_types.decode_binary(700, hex_bytes("c0200000"), 0, 4).as_number()).should_be(0 - 2.5);
+            expect(pg_types.decode_binary(700, hex_bytes("3dcccccd"), 0, 4).as_number()).should_be(0.1);
+            expect(pg_types.decode_binary(700, hex_bytes("41458000"), 0, 4).as_number()).should_be(12.34375);
+            expect(pg_types.decode_binary(700, hex_bytes("7fc00000"), 0, 4).as_text()).should_be("NaN");
+            expect(pg_types.decode_binary(700, hex_bytes("ff800000"), 0, 4).as_text()).should_be("-Infinity");
+            expect(pg_types.decode_binary(700, hex_bytes("00000000"), 0, 4).as_number()).should_be(0);
+        }
+
+        test "binary format: numeric as the digits it is" {
+            // 12345.678: ndigits 3, weight 1, positive, dscale 3, digits 1 2345 6780
+            expect(pg_types.decode_binary(1700, hex_bytes("0003000100000003000109291a7c"), 0, 14).as_text()).should_be("12345.678");
+            // -0.0001: ndigits 1, weight -1, negative, dscale 4, digits 1
+            expect(pg_types.decode_binary(1700, hex_bytes("0001ffff400000040001"), 0, 10).as_text()).should_be("-0.0001");
+            // 100: ndigits 1, weight 0, dscale 0, digits 100
+            expect(pg_types.decode_binary(1700, hex_bytes("00010000000000000064"), 0, 10).as_text()).should_be("100");
+            // 10000: ndigits 1, weight 1, digits 1 -> 1 0000
+            expect(pg_types.decode_binary(1700, hex_bytes("0001000100000000" + "0001"), 0, 10).as_text()).should_be("10000");
+            // 0 with scale 2: no digits
+            expect(pg_types.decode_binary(1700, hex_bytes("0000000000000002"), 0, 8).as_text()).should_be("0.00");
+            // 0.00000001: weight -2, digits 1 in the second fraction group, scale 8
+            expect(pg_types.decode_binary(1700, hex_bytes("0001fffe000000080001"), 0, 10).as_text()).should_be("0.00000001");
+            // NaN, Infinity
+            expect(pg_types.decode_binary(1700, hex_bytes("00000000c0000000"), 0, 8).as_text()).should_be("NaN");
+            expect(pg_types.decode_binary(1700, hex_bytes("00000000d0000000"), 0, 8).as_text()).should_be("Infinity");
+            expect(pg_types.decode_binary(1700, hex_bytes("00000000f0000000"), 0, 8).as_text()).should_be("-Infinity");
+        }
+
+        test "binary format: a numeric that lies about its digits is a protocol error" {
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(1700, hex_bytes("0005000000000000"), 0, 8); };
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(1700, hex_bytes("00010000000000002710"), 0, 10); };
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(1700, hex_bytes("00010000123400000001"), 0, 10); };
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(1700, hex_bytes("0000"), 0, 2); };
+        }
+
+        test "binary format: uuid, bytea, text, json and jsonb" {
+            expect(pg_types.decode_binary(2950, hex_bytes("a0eebc999c0b4ef8bb6d6bb9bd380a11"), 0, 16).as_text()).should_be("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11");
+            expect(hex.encode_bytes(pg_types.decode_binary(17, hex_bytes("00ff10"), 0, 3).as_bytes())).should_be("00ff10");
+            expect(pg_types.decode_binary(25, "héllo".data!!, 0, 6).as_text()).should_be("héllo");
+            expect(pg_types.decode_binary(114, "{\"a\":1}".data!!, 0, 7).kind).should_be(db_value.JSON);
+            expect(pg_types.decode_binary(3802, hex_bytes("017b2261223a317d"), 0, 8).as_text()).should_be("{\"a\":1}");
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(3802, hex_bytes("027b7d"), 0, 3); };
+        }
+
+        test "binary format: dates, times and timestamps from 2000-01-01" {
+            expect(pg_types.decode_binary(1082, hex_bytes("00000000"), 0, 4).as_text()).should_be("2000-01-01");
+            expect(pg_types.decode_binary(1082, hex_bytes("00002ace"), 0, 4).as_text()).should_be("2030-01-01");
+            expect(pg_types.decode_binary(1082, hex_bytes("ffffffff"), 0, 4).as_text()).should_be("1999-12-31");
+            expect(pg_types.decode_binary(1082, hex_bytes("7fffffff"), 0, 4).as_text()).should_be("infinity");
+            expect(pg_types.decode_binary(1082, hex_bytes("80000000"), 0, 4).as_text()).should_be("-infinity");
+            // 10:30:00.5 = 37800500000 microseconds
+            expect(pg_types.decode_binary(1083, hex_bytes("00000008cd15db20"), 0, 8).as_text()).should_be("10:30:00.5");
+            expect(pg_types.decode_binary(1083, hex_bytes("0000000000000000"), 0, 8).as_text()).should_be("00:00:00");
+            // 2024-01-31 10:30:00 = day 8796 -> 8796 * 86400e6 + 37800e6 microseconds
+            expect(pg_types.decode_binary(1114, hex_bytes("0002b33a2134ba00"), 0, 8).as_text()).should_be("2024-01-31T10:30:00");
+            expect(pg_types.decode_binary(1184, hex_bytes("0002b33a2134ba00"), 0, 8).as_text()).should_be("2024-01-31T10:30:00+00:00");
+            expect(pg_types.decode_binary(1114, hex_bytes("0000000000000000"), 0, 8).as_text()).should_be("2000-01-01T00:00:00");
+            expect(pg_types.decode_binary(1114, hex_bytes("ffffffffffffffff"), 0, 8).as_text()).should_be("1999-12-31T23:59:59.999999");
+            expect(pg_types.decode_binary(1114, hex_bytes("7fffffffffffffff"), 0, 8).as_text()).should_be("infinity");
+            expect(pg_types.decode_binary(1114, hex_bytes("8000000000000000"), 0, 8).as_text()).should_be("-infinity");
+            expect(pg_types.decode_binary(1266, hex_bytes("00000008cd15db20fffff1f0"), 0, 12).as_text()).should_be("10:30:00.5+01:00");
+        }
+
+        test "binary format: a time of day past 24 hours is refused" {
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(1083, hex_bytes("7fffffffffffffff"), 0, 8); };
+        }
+
+        test "binary format: arrays with nulls and several dimensions" {
+            // int4[] {1,NULL,3}: ndim 1, has-null 1, element 23, size 3, lower bound 1
+            one := hex_bytes("00000001" + "00000001" + "00000017" + "00000003" + "00000001" + "00000004" + "00000001" + "ffffffff" + "00000004" + "00000003");
+            a := pg_types.decode_binary(1007, one, 0, sizeof(one));
+            expect(a.as_items().size()).should_be(3);
+            expect(a.as_items().at(0).as_whole()).should_be(1);
+            expect_true(a.as_items().at(1).is_null());
+            expect(a.as_items().at(2).as_whole()).should_be(3);
+            // {{1,2},{3,4}}
+            two := hex_bytes("00000002" + "00000000" + "00000017" + "00000002" + "00000001" + "00000002" + "00000001"
+                + "00000004" + "00000001" + "00000004" + "00000002" + "00000004" + "00000003" + "00000004" + "00000004");
+            b := pg_types.decode_binary(1007, two, 0, sizeof(two));
+            expect(b.as_items().size()).should_be(2);
+            expect(b.as_items().at(1).as_items().at(1).as_whole()).should_be(4);
+            // an empty array has no dimensions
+            empty := hex_bytes("00000000" + "00000000" + "00000017");
+            expect(pg_types.decode_binary(1007, empty, 0, 12).as_items().size()).should_be(0);
+        }
+
+        test "binary format: an array that lies about its size is a protocol error" {
+            big := hex_bytes("00000001" + "00000000" + "00000017" + "7fffffff" + "00000001");
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(1007, big, 0, sizeof(big)); };
+            cut := hex_bytes("00000001" + "00000000" + "00000017" + "00000002" + "00000001" + "00000004" + "00000001");
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(1007, cut, 0, sizeof(cut)); };
+            wrong := hex_bytes("00000001" + "00000000" + "00000019" + "00000000" + "00000001");
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(1007, wrong, 0, sizeof(wrong)); };
+            long := hex_bytes("00000001" + "00000000" + "00000017" + "00000001" + "00000001" + "7fffffff" + "00");
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(1007, long, 0, sizeof(long)); };
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(1007, hex_bytes("0000"), 0, 2); };
+        }
+
+        test "type numbers are named and kinds are known" {
+            expect(pg_types.name_of(23)).should_be("int4");
+            expect(pg_types.name_of(1007)).should_be("int4[]");
+            expect(pg_types.name_of(99999)).should_be("oid 99999");
+            expect(pg_types.kind_of(1700)).should_be(db_value.EXACT);
+            expect(pg_types.kind_of(1009)).should_be(db_value.ARRAY);
+            expect(pg_types.kind_of(99999)).should_be(db_value.TEXT);
+            expect_false(pg_types.binary_ok(1186));
+            expect_false(pg_types.binary_ok(1187));
+            expect_true(pg_types.binary_ok(1007));
+        }
+    }
+}

@@ -1,5 +1,7 @@
 mod std.math;
 
+import ( platform.kernel )
+
 /**
  * @class big_integer
  *
@@ -32,10 +34,23 @@ mod std.math;
  * exact, and because converting to and from decimal text needs no division.
  * The array never has leading zero limbs (zero is the single limb { 0 }) and
  * zero is never negative, so equal numbers always have equal fields.
+ *
+ * THE VM DOES THE LONG ONES. When the VM has its native library (std#native_library) the adding, subtracting,
+ * multiplying and dividing of numbers of some size is done there (runtime/native_library/bigint.cpp: the school
+ * method with delayed carries, Karatsuba from 64 limbs on, Knuth's algorithm D for division) - several times
+ * faster for numbers of thousands of digits. Short numbers are done here: a call into the VM costs more than
+ * their loops. Without the native library everything is done here, and the answers are the same.
  */
 class big_integer {
     private static const BASE : _int64 = 1000000000;
     private static const BASE_DIGITS : _int64 = 9;
+
+    /** from this many limbs (of the longer number) adding and subtracting are left to the VM */
+    private static const NATIVE_LINEAR : _int64 = 64;
+    /** from this many limb products (limbs of a times limbs of b) multiplying is left to the VM */
+    private static const NATIVE_PRODUCTS : _int64 = 64;
+    /** from this many limbs in the dividend dividing is left to the VM */
+    private static const NATIVE_DIVIDEND : _int64 = 3;
 
     /** true when the number is below zero */
     private negative : bool = false;
@@ -225,6 +240,9 @@ class big_integer {
     private static def add_magnitude(a: _int64[], b: _int64[]): _int64[] {
         longest : _int64 = sizeof(a);
         if(sizeof(b) > longest) longest = sizeof(b);
+        if(longest >= NATIVE_LINEAR && native_library.is_used()) {
+            return native_door.big_calculate(60, a, b);
+        }
 
         result := new _int64[longest + 1];
         carry : _int64 = 0;
@@ -247,6 +265,9 @@ class big_integer {
 
     /** a - b for a >= b, limb by limb with a borrow */
     private static def subtract_magnitude(a: _int64[], b: _int64[]): _int64[] {
+        if(sizeof(a) >= NATIVE_LINEAR && native_library.is_used()) {
+            return native_door.big_calculate(61, a, b);
+        }
         result := new _int64[sizeof(a)];
         borrow : _int64 = 0;
         for(i : _int64 = 0; i < sizeof(a); i++) {
@@ -269,6 +290,9 @@ class big_integer {
      * added into position i + j. O(n * m) limb multiplications.
      */
     private static def multiply_magnitude(a: _int64[], b: _int64[]): _int64[] {
+        if(sizeof(a) * sizeof(b) >= NATIVE_PRODUCTS && native_library.is_used()) {
+            return native_door.big_calculate(62, a, b);
+        }
         result := new _int64[sizeof(a) + sizeof(b)];
 
         for(i : _int64 = 0; i < sizeof(a); i++) {
@@ -329,6 +353,13 @@ class big_integer {
      */
     private static def divide_magnitude(a: _int64[], b: _int64[]): big_integer[] {
         answer := new big_integer[2];
+
+        if(sizeof(a) >= NATIVE_DIVIDEND && native_library.is_used()) {
+            found := native_door.big_divide(a, b);
+            answer[0] = new big_integer(false, found[0] as _int64[]);
+            answer[1] = new big_integer(false, found[1] as _int64[]);
+            return answer;
+        }
 
         if(compare_magnitude(a, b) < 0) {
             answer[0] = new big_integer(false, new _int64[1]);

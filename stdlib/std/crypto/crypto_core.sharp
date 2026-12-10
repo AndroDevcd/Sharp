@@ -1,0 +1,193 @@
+mod std.crypto;
+
+import ( std.io, std.data, platform.kernel )
+
+/**
+ * Thrown when a cryptographic operation cannot be done: a key of the wrong size, a nonce of the wrong size, a key file that is not
+ * one, a signature that could not be made. (A signature that is simply wrong is NOT an exception: verify answers false.)
+ * Java: GeneralSecurityException; Go: the error a crypto function returns.
+ */
+class crypto_exception base exception {
+    public crypto_exception(message : string?) -> base(message) {}
+}
+
+/**
+ * Thrown when sealed data is opened and the tag does not match: the data was changed, cut short, made with another key, nonce or
+ * associated data, or is not sealed data at all. Nothing of the plaintext is returned in that case. Java: AEADBadTagException.
+ */
+class authentication_exception base crypto_exception {
+    public authentication_exception(message : string?) -> base(message) {}
+}
+
+/**
+ * THE NUMBERS OF THE HASH FUNCTIONS that the signature, MAC and key derivation functions of std.crypto take (`hash_kind.SHA256`), and
+ * what is known about each: its name and the length of its fingerprint.
+ *
+ * Only the SHA-1 and SHA-2 families work with signatures, HMAC, HKDF and PBKDF2 here (the ones every standard names). The other
+ * hashes (SHA-3, BLAKE2) are used directly: sha3_256.hex(...), blake2b ...
+ */
+class hash_kind {
+    static const SHA1 : _int64 = 1;
+    static const SHA224 : _int64 = 2;
+    static const SHA256 : _int64 = 3;
+    static const SHA384 : _int64 = 4;
+    static const SHA512 : _int64 = 5;
+
+    /** the length in bytes of the fingerprint of this kind */
+    static def size_of(kind: _int64) : _int64 {
+        if(kind == SHA1) { return 20; }
+        if(kind == SHA224) { return 28; }
+        if(kind == SHA256) { return 32; }
+        if(kind == SHA384) { return 48; }
+        if(kind == SHA512) { return 64; }
+        throw new crypto_exception("not a hash kind that signatures and HMAC use: " + kind + " (hash_kind.SHA256 and its siblings)");
+    }
+
+    /** "SHA-256" and so on: the names the standards (and JWT, TLS) use */
+    static def name_of(kind: _int64) : string {
+        if(kind == SHA1) { return "SHA-1"; }
+        if(kind == SHA224) { return "SHA-224"; }
+        if(kind == SHA256) { return "SHA-256"; }
+        if(kind == SHA384) { return "SHA-384"; }
+        if(kind == SHA512) { return "SHA-512"; }
+        throw new crypto_exception("not a hash kind that signatures and HMAC use: " + kind);
+    }
+
+    /** the kind for a name like "SHA-256", "sha256" or "sha-256" (any case, dash or none) */
+    static def from_name(name: string) : _int64 {
+        text : string = io_strings.to_lower(name);
+        if(text == "sha-1" || text == "sha1") { return SHA1; }
+        if(text == "sha-224" || text == "sha224") { return SHA224; }
+        if(text == "sha-256" || text == "sha256") { return SHA256; }
+        if(text == "sha-384" || text == "sha384") { return SHA384; }
+        if(text == "sha-512" || text == "sha512") { return SHA512; }
+        throw new crypto_exception("unknown hash: " + name);
+    }
+
+    /** the fingerprint of `data` with this kind */
+    static def digest(kind: _int64, data: _int8[]?) : _int8[] {
+        work := new native_digest(kind, 0, null);
+        work.add(data);
+        return work.finish(0);
+    }
+}
+
+/**
+ * THE WAY INTO THE VM'S CRYPTO AREA (runtime/interrupts/native/area_crypto.cpp): everything that is not written in Sharp - the cores
+ * of the hashes, the ciphers and the curves - is done there, because it has to be fast and, above all, take the same time whatever the
+ * secrets are (the libraries behind it are BearSSL, Monocypher, tiny_sha3 and crypt_blowfish: see doc/CRYPTO.md). There is no copy of
+ * these in Sharp (a cipher in a language with no constant-time guarantee is a bad idea): on a VM without the area every function
+ * that needs it throws a crypto_exception that says so. (The SHA-256 / SHA-1 / MD5 of hashes.sharp keep their Sharp code.)
+ *
+ * This class is for the library; programs use the classes of std.crypto.
+ */
+class native_crypto {
+    private static known : bool = false;
+    private static there : bool = false;
+
+    /** is the crypto area in this VM (and the native library not switched off)? */
+    static def is_there() : bool {
+        if(!native_library.is_used()) { return false; }
+        if(!known) {
+            there = crypto_door.present() == 1;
+            known = true;
+        }
+        return there;
+    }
+
+    /** one call of the area (see area_crypto.cpp for each number); throws a crypto_exception when the VM has no crypto area */
+    static def call(which: _int64, a: _int8[]?, b: _int8[]?, c: _int8[]?, d: _int8[]?, n1: _int64, n2: _int64) : native_answer {
+        if(!is_there()) {
+            throw new crypto_exception("this VM has no crypto area in its native library (use a Sharp VM of this version, and leave native_library.use on)");
+        }
+        try {
+            return crypto_door.call(which, a, b, c, d, n1, n2);
+        } catch(e: illegal_state_exception) {
+            // the area says "illegal state" for what is a wrong use of it: a size that does not fit, a key that does not work
+            throw new crypto_exception(e.get_message());
+        }
+    }
+
+    /** the bytes a call made; an empty array when it made none */
+    static def bytes_of(answer: native_answer) : _int8[] {
+        made : object? = answer.made;
+        if(made == null) { return new _int8[0]; }
+        return made as _int8[];
+    }
+
+    /** `n` bytes from the operating system's random source (a seed for what the area needs random numbers for) */
+    static def seed() : _int8[] {
+        return secure_random.bytes(48);
+    }
+
+    /** a copy of `data` (an empty array for null) */
+    static def copy_of(data: _int8[]?) : _int8[] {
+        if(data == null) { return new _int8[0]; }
+        source : _int8[] = data!!;
+        made := new _int8[sizeof(source)];
+        for(i : _int64 = 0; i < sizeof(source); i++) { made[i] = source[i]; }
+        return made;
+    }
+
+    /** the bytes of `first` and then `second` */
+    static def join(first: _int8[]?, second: _int8[]?) : _int8[] {
+        n1 : _int64 = sizeof(first);
+        n2 : _int64 = sizeof(second);
+        made := new _int8[n1 + n2];
+        for(i : _int64 = 0; i < n1; i++) { made[i] = first!![i]; }
+        for(i : _int64 = 0; i < n2; i++) { made[n1 + i] = second!![i]; }
+        return made;
+    }
+
+    /** the bytes of three arrays one after the other */
+    static def join3(first: _int8[]?, second: _int8[]?, third: _int8[]?) : _int8[] {
+        return join(join(first, second), third);
+    }
+
+    /** the bytes of four arrays one after the other */
+    static def join4(first: _int8[]?, second: _int8[]?, third: _int8[]?, fourth: _int8[]?) : _int8[] {
+        return join(join(first, second), join(third, fourth));
+    }
+
+    /** `count` bytes of `data` from `from` */
+    static def slice(data: _int8[]?, from: _int64, count: _int64) : _int8[] {
+        made := new _int8[count];
+        for(i : _int64 = 0; i < count; i++) { made[i] = data!![from + i]; }
+        return made;
+    }
+
+    /** the bytes of a text (UTF-8) */
+    static def of_text(text: string) : _int8[] {
+        return text.data!!;
+    }
+}
+
+/**
+ * The running state of a hash that lives in the VM's crypto area: what the hash classes of std.crypto (sha512, sha3_256, blake2b ...)
+ * are made of. add as often as you like, finish once.
+ */
+class native_digest {
+    private state : _int8[];
+    private done : bool = false;
+    private kind : _int64;
+
+    /** `kind`: 1 sha1, 2 sha224, 3 sha256, 4 sha384, 5 sha512, 6 sha512/224, 7 sha512/256, 8-11 sha3-224 to 512, 12 shake128, 13 shake256, 14 blake2b, 15 blake2s */
+    native_digest(kind: _int64, length: _int64, key: _int8[]?) {
+        self->kind = kind;
+        state = native_crypto.bytes_of(native_crypto.call(101, key, null, null, null, kind, length));
+    }
+
+    def add(data: _int8[]?) {
+        if(done) { throw new illegal_state_exception("the hash was finished already: make a new one"); }
+        if(sizeof(data) == 0) { return; }
+        native_crypto.call(102, state, data, null, null, 0, sizeof(data));
+    }
+
+    /** the fingerprint; `length` bytes of it for shake128 / shake256, ignored by the others */
+    def finish(length: _int64) : _int8[] {
+        if(done) { throw new illegal_state_exception("the hash was finished already: make a new one"); }
+        made : _int8[] = native_crypto.bytes_of(native_crypto.call(103, state, null, null, null, length, 0));
+        done = true;
+        return made;
+    }
+}

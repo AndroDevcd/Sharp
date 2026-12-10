@@ -1,0 +1,442 @@
+mod suite.library.compress2;
+
+import ( std.testing, std.io, std.data, std.compress, std.util )
+
+/**
+ * LZ4: the frame format written and read in Sharp over the native blocks. No lz4 tool is on the test machine: the vectors are
+ * assembled byte by byte from the frame specification (lz4_Frame_format.md) - the empty frame is the one `lz4` itself makes.
+ */
+
+/** the descriptor check byte: the second byte of the hash of the descriptor */
+def lz_check(descriptor: _int8[]) : _int64 {
+    return (lz4.xxhash32(descriptor, 0) >> 8) & 0xFF;
+}
+
+/** a frame header (magic and descriptor with its check byte) for the flags and block-size byte */
+def lz_header(flags: _int64, block_code: _int64) : _int8[] {
+    descriptor := new _int8[] { flags, block_code };
+    return new _int8[] { 0x04, 0x22, 0x4D, 0x18, flags, block_code, lz_check(descriptor) };
+}
+
+/** a 32-bit number, low byte first */
+def lz_word(value: _int64) : _int8[] {
+    return new _int8[] { value & 0xFF, (value >> 8) & 0xFF, (value >> 16) & 0xFF, (value >> 24) & 0xFF };
+}
+
+def lz_j3(p0: _int8[], p1: _int8[], p2: _int8[]) : _int8[] {
+    out := new byte_buffer();
+    out.put_bytes(p0);
+    out.put_bytes(p1);
+    out.put_bytes(p2);
+    return out.to_array() ?: new _int8[0];
+}
+
+def lz_j4(p0: _int8[], p1: _int8[], p2: _int8[], p3: _int8[]) : _int8[] {
+    out := new byte_buffer();
+    out.put_bytes(p0);
+    out.put_bytes(p1);
+    out.put_bytes(p2);
+    out.put_bytes(p3);
+    return out.to_array() ?: new _int8[0];
+}
+
+def lz_j5(p0: _int8[], p1: _int8[], p2: _int8[], p3: _int8[], p4: _int8[]) : _int8[] {
+    out := new byte_buffer();
+    out.put_bytes(p0);
+    out.put_bytes(p1);
+    out.put_bytes(p2);
+    out.put_bytes(p3);
+    out.put_bytes(p4);
+    return out.to_array() ?: new _int8[0];
+}
+
+def lz_j6(p0: _int8[], p1: _int8[], p2: _int8[], p3: _int8[], p4: _int8[], p5: _int8[]) : _int8[] {
+    out := new byte_buffer();
+    out.put_bytes(p0);
+    out.put_bytes(p1);
+    out.put_bytes(p2);
+    out.put_bytes(p3);
+    out.put_bytes(p4);
+    out.put_bytes(p5);
+    return out.to_array() ?: new _int8[0];
+}
+
+def lz_j7(p0: _int8[], p1: _int8[], p2: _int8[], p3: _int8[], p4: _int8[], p5: _int8[], p6: _int8[]) : _int8[] {
+    out := new byte_buffer();
+    out.put_bytes(p0);
+    out.put_bytes(p1);
+    out.put_bytes(p2);
+    out.put_bytes(p3);
+    out.put_bytes(p4);
+    out.put_bytes(p5);
+    out.put_bytes(p6);
+    return out.to_array() ?: new _int8[0];
+}
+
+/** a frame of independent blocks: one stored block "hello" and the end mark and the checksum of the content */
+def lz_frame_stored() : _int8[] {
+    return lz_j5(lz_header(0x64, 0x40), lz_word(0x80000005), "hello".data!!, lz_word(0), lz_word(lz4.xxhash32("hello".data!!, 0)));
+}
+
+/** the block "abc" + a match (offset 3, 9 bytes) + the literals "xxxxx": abcabcabcabcxxxxx */
+def lz_block_match() : _int8[] {
+    return new _int8[] { 0x35, 97, 98, 99, 3, 0, 0x50, 120, 120, 120, 120, 120 };
+}
+
+tests "suite.library.compress2.lz4" {
+    tests "vectors_from_the_specification" {
+        test "the empty frame lz4 writes" {
+            // 04224D18 64 40 A7 00000000 05 5D CC 02
+            empty := new _int8[] { 0x04, 0x22, 0x4D, 0x18, 0x64, 0x40, 0xA7 - 256, 0, 0, 0, 0, 0x05, 0x5D, 0xCC - 256, 0x02 };
+            expect(sizeof(lz4.decompress(empty))).should_be(0);
+            expect(sizeof(hp_feed_all(new lz4_decompressor(), empty, 1))).should_be(0);
+            expect(lz4.is_lz4(empty));
+        }
+
+        test "xxHash32 of nothing, a and abc" {
+            expect(lz4.xxhash32(new _int8[0], 0)).should_be(0x02CC5D05);
+            expect(lz4.xxhash32("a".data!!, 0)).should_be(0x550D7456);
+            expect(lz4.xxhash32("abc".data!!, 0)).should_be(0x32D153FF);
+            expect(lz4.xxhash32(null, 0)).should_be(0x02CC5D05);
+        }
+
+        test "xxHash32 in pieces is the same as in one go, at every length and cut" {
+            data := hp_noise(100, 6);
+            for(length : _int64 = 0; length <= 100; length++) {
+                whole := lz4.xxhash32(compress_bytes.slice(data, 0, length), 0);
+                for(cut : _int64 = 0; cut <= length; cut = cut + 7) {
+                    running := new xxhash32_running();
+                    running.update(compress_bytes.slice(data, 0, cut));
+                    running.update(compress_bytes.slice(data, cut, length));
+                    expect(running.value()).named("length " + length + " cut " + cut).should_be(whole);
+                }
+            }
+        }
+
+        test "xxHash32 depends on the seed and is the same when run twice" {
+            expect(lz4.xxhash32("abc".data!!, 1) != lz4.xxhash32("abc".data!!, 0));
+            expect(lz4.xxhash32("abc".data!!, 1)).should_be(lz4.xxhash32("abc".data!!, 1));
+        }
+
+        test "a stored block" {
+            expect(hp_text(lz4.decompress(lz_frame_stored()))).should_be("hello");
+            for(piece : _int64 = 1; piece < 9; piece++) {
+                expect(hp_text(hp_feed_all(new lz4_decompressor(), lz_frame_stored(), piece))).named("pieces of " + piece).should_be("hello");
+            }
+        }
+
+        test "a compressed block with a match" {
+            frame := lz_j5(lz_header(0x64, 0x40), lz_word(12), lz_block_match(), lz_word(0), lz_word(lz4.xxhash32("abcabcabcabcxxxxx".data!!, 0)));
+            expect(hp_text(lz4.decompress(frame))).should_be("abcabcabcabcxxxxx");
+            expect(hp_text(hp_feed_all(new lz4_decompressor(), frame, 1))).should_be("abcabcabcabcxxxxx");
+        }
+
+        test "linked blocks: the second block repeats bytes of the first" {
+            // FLG 0x44: version 1, blocks LINKED, a checksum of the content
+            second := new _int8[] { 0x05, 6, 0, 0x50, 120, 120, 120, 120, 120 };         // a match of 9 bytes at offset 6, then xxxxx
+            expected := "abcabc" + "abcabcabc" + "xxxxx";
+            frame := lz_j7(lz_header(0x44, 0x40), lz_word(0x80000006), "abcabc".data!!, lz_word(sizeof(second)), second, lz_word(0), lz_word(lz4.xxhash32(expected.data!!, 0)));
+            expect(hp_text(lz4.decompress(frame))).should_be(expected);
+            expect(hp_text(hp_feed_all(new lz4_decompressor(), frame, 3))).should_be(expected);
+            // the same bytes as INDEPENDENT blocks (flag 0x64) point before the start of the block: damaged
+            independent := lz_j7(lz_header(0x64, 0x40), lz_word(0x80000006), "abcabc".data!!, lz_word(sizeof(second)), second, lz_word(0), lz_word(lz4.xxhash32(expected.data!!, 0)));
+            expect_true(hp_problem({ -> lz4.decompress(independent); }) != "");
+        }
+
+        test "frames one after the other, skippable frames between, and a content size" {
+            one := lz_frame_stored();
+            skip := lz_j3(lz_word(0x184D2A53), lz_word(3), new _int8[] { 1, 2, 3 });
+            all := lz_j3(one, skip, one);
+            expect(hp_text(lz4.decompress(all))).should_be("hellohello");
+            unpacker := new lz4_decompressor();
+            expect(hp_text(hp_feed_all(unpacker, all, 2))).should_be("hellohello");
+            expect(unpacker.frame_count()).should_be(3);
+            // a content size (flag bit 3): 8 bytes after the descriptor, covered by the check byte
+            flags : _int64 = 0x6C;
+            descriptor := new _int8[] { flags, 0x40, 5, 0, 0, 0, 0, 0, 0, 0 };
+            sized := lz_j7(new _int8[] { 0x04, 0x22, 0x4D, 0x18 }, descriptor, new _int8[] { lz_check(descriptor) }, lz_word(0x80000005), "hello".data!!, lz_word(0), lz_word(lz4.xxhash32("hello".data!!, 0)));
+            expect(hp_text(lz4.decompress(sized))).should_be("hello");
+            wrong := new _int8[] { flags, 0x40, 6, 0, 0, 0, 0, 0, 0, 0 };
+            liar := lz_j7(new _int8[] { 0x04, 0x22, 0x4D, 0x18 }, wrong, new _int8[] { lz_check(wrong) }, lz_word(0x80000005), "hello".data!!, lz_word(0), lz_word(lz4.xxhash32("hello".data!!, 0)));
+            expect(hp_problem({ -> lz4.decompress(liar); })).should_be("the lz4 data is damaged: its length does not fit");
+        }
+
+        test "block checksums are checked" {
+            // FLG 0x74: independent, block checksums, content checksum
+            body := "hello".data!!;
+            frame := lz_j6(lz_header(0x74, 0x40), lz_word(0x80000005), body, lz_word(lz4.xxhash32(body, 0)), lz_word(0), lz_word(lz4.xxhash32(body, 0)));
+            expect(hp_text(lz4.decompress(frame))).should_be("hello");
+            bad := hp_flip(frame, 11, 0);
+            expect(hp_problem({ -> lz4.decompress(bad); })).should_be("the lz4 data is damaged: the checksum of a block does not fit");
+        }
+
+        test "the header check byte and the reserved bits are checked" {
+            frame := lz_frame_stored();
+            expect(hp_problem({ -> lz4.decompress(hp_flip(frame, 6, 0)); })).should_be("the lz4 frame header is damaged: its checksum does not fit");
+            expect(hp_problem({ -> lz4.decompress(hp_flip(frame, 4, 7)); })).should_be("the lz4 frame is of a version that does not exist");
+            expect(hp_problem({ -> lz4.decompress(hp_flip(frame, 5, 7)); })).should_be("the lz4 frame uses bits that are reserved");
+        }
+
+        test "a block larger than the frame allows is refused" {
+            frame := lz_j3(lz_header(0x64, 0x40), lz_word(0x80000000 + 70000), new _int8[10]);
+            expect(hp_problem({ -> hp_feed_all(new lz4_decompressor(), frame, 1000); })).should_be("the lz4 data is damaged: a block larger than the frame allows");
+        }
+
+        test "a frame that needs a dictionary says so, and one given is the history of the first block" {
+            // flag bit 0: a dictionary id follows the descriptor; the second block of text repeats bytes of the dictionary
+            descriptor := new _int8[] { 0x65, 0x40, 1, 0, 0, 0 };
+            second := new _int8[] { 0x05, 6, 0, 0x50, 120, 120, 120, 120, 120 };
+            expected := "abcabcabc" + "xxxxx";
+            frame := lz_j7(new _int8[] { 0x04, 0x22, 0x4D, 0x18 }, descriptor, new _int8[] { lz_check(descriptor) }, lz_word(sizeof(second)), second, lz_word(0), lz_word(lz4.xxhash32(expected.data!!, 0)));
+            expect(hp_problem({ -> lz4.decompress(frame); })).should_be("the lz4 frame needs a dictionary (with_dictionary)");
+            expect(hp_text(hp_feed_all(new lz4_decompressor().with_dictionary("abcabc".data!!), frame, 100))).should_be(expected);
+        }
+
+        test "data that is no frame is refused" {
+            expect(hp_problem({ -> lz4.decompress("this is not lz4".data!!); })).should_be("this is not lz4 data");
+            expect(hp_problem({ -> hp_feed_all(new lz4_decompressor(), "xx".data!!, 1); })).should_be("this is not lz4 data");
+            expect_true(hp_problem({ -> lz4.decompress(new _int8[0]); }) != "");
+            expect_false(lz4.is_lz4(null));
+            expect_false(lz4.is_lz4("abc".data!!));
+        }
+
+        test "the bytes after a frame that are no frame are unused" {
+            unpacker := new lz4_decompressor();
+            unpacker.feed(compress_bytes.join(lz_frame_stored(), "trailing".data!!));
+            expect_true(unpacker.is_done());
+            expect(hp_text(unpacker.unused())).should_be("trailing");
+            unpacker.finish();
+        }
+    }
+
+    tests "round_trips" {
+        test "every size and kind at several levels and block sizes" {
+            sizes := new _int64[] { 0, 1, 2, 3, 12, 13, 100, 65535, 65536, 65537, 262144, 1048576, 1048577, 3000000 };
+            levels := new _int64[] { 0, 1, 2, 9, 12 };
+            for(s : _int64 = 0; s < sizeof(sizes); s++) {
+                for(kind : _int64 = 0; kind < 3; kind++) {
+                    data := hp_data(kind, sizes[s]);
+                    for(l : _int64 = 0; l < sizeof(levels); l++) {
+                        if(sizes[s] > 300000 && levels[l] > 2) { continue; }
+                        back := lz4.decompress(lz4.compress(data, levels[l]));
+                        expect(hp_same(back, data), "kind " + kind + " size " + sizes[s] + " level " + levels[l]);
+                    }
+                }
+            }
+        }
+
+        test "text compresses and high compression is smaller" {
+            data := hp_words(1000000);
+            fast := lz4.compress(data, 1);
+            high := lz4.compress(data, 9);
+            expect(sizeof(fast) < 600000, "fast " + sizeof(fast));
+            expect(sizeof(high) < sizeof(fast), "high " + sizeof(high) + " fast " + sizeof(fast));
+            expect(sizeof(lz4.compress(hp_fill(10000000, 0))) < 50000);
+        }
+
+        test "a block that does not get smaller is stored" {
+            noise := hp_noise(100000, 3);
+            packed := lz4.compress(noise);
+            expect(sizeof(packed) <= sizeof(noise) + 30, "size " + sizeof(packed));
+            expect(hp_same(lz4.decompress(packed), noise));
+        }
+
+        test "the frame has the shape the specification gives" {
+            packed := lz4.compress("hello".data!!);
+            expect(packed[0] & 0xFF).should_be(0x04);
+            expect(packed[3] & 0xFF).should_be(0x18);
+            expect(packed[4] & 0xFF).should_be(0x64);            // version 1, independent blocks, a checksum of the content
+            expect(packed[5] & 0xFF).should_be(0x60);            // blocks of up to 1 MiB
+            expect(sizeof(packed)).should_be(7 + 4 + 5 + 4 + 4);
+            expect(hp_same(compress_bytes.slice(packed, 11, 16), "hello".data!!));
+        }
+
+        test "options: block sizes, no checksum, block checksums" {
+            data := hp_words(500000);
+            sizes := new _int64[] { 65536, 262144, 1048576, 4194304 };
+            for(i : _int64 = 0; i < sizeof(sizes); i++) {
+                packed := hp_pack_all(new lz4_compressor(1).block_size(sizes[i]), data, 33333);
+                expect(hp_same(lz4.decompress(packed), data), "block size " + sizes[i]);
+            }
+            without := hp_pack_all(new lz4_compressor(1).without_checksum(), data, 40000);
+            with := hp_pack_all(new lz4_compressor(1), data, 40000);
+            expect(sizeof(with) - sizeof(without)).should_be(4);
+            expect(hp_same(lz4.decompress(without), data));
+            blocks := hp_pack_all(new lz4_compressor(1).with_block_checksums(), data, 40000);
+            expect(sizeof(blocks) > sizeof(with));
+            expect(hp_same(lz4.decompress(blocks), data));
+            expect_throws<illegal_argument_exception>() { new lz4_compressor(1).block_size(1000); };
+            expect_throws<illegal_argument_exception>() { new lz4_compressor(13); };
+        }
+
+        test "text functions and files" {
+            expect(lz4.decompress_text(lz4.compress_text("lz4 text: ünïcode"))).should_be("lz4 text: ünïcode");
+            dir := new file("/tmp/sharp_suite_compress2_lz4");
+            dir.mkdirs();
+            source := dir.child("source.txt");
+            target := dir.child("source.txt.lz4");
+            back := dir.child("back.txt");
+            source.write_text("a file with some words some words some words\n");
+            lz4.compress_file(source, target);
+            expect(lz4.is_lz4(target.read_bytes()));
+            lz4.decompress_file(target, back);
+            expect(back.read_text()).should_be("a file with some words some words some words\n");
+            dir.delete_recursively();
+        }
+
+        test "raw blocks: compress_block and decompress_block" {
+            data := hp_words(50000);
+            block := lz4.compress_block(data, 1);
+            expect(sizeof(block) < 30000);
+            expect(hp_same(lz4.decompress_block(block, 50000), data));
+            high := lz4.compress_block(data, 9);
+            expect(sizeof(high) <= sizeof(block));
+            expect(hp_same(lz4.decompress_block(high, 50000), data));
+            expect(hp_text(lz4.decompress_block(lz_block_match(), 17))).should_be("abcabcabcabcxxxxx");
+            expect_throws<compress_exception>() { lz4.decompress_block(block, 100); };
+            expect_throws<compress_exception>() { lz4.decompress_block(compress_bytes.slice(block, 0, 100), 50000); };
+        }
+    }
+
+    tests "streams" {
+        test "pieces of any size come back" {
+            data := hp_words(2500000);
+            pieces := new _int64[] { 1000, 65536, 1048576, 2500000 };
+            for(i : _int64 = 0; i < sizeof(pieces); i++) {
+                packed := hp_pack_all(new lz4_compressor(1), data, pieces[i]);
+                expect(hp_same(lz4.decompress(packed), data), "one-shot reads pieces of " + pieces[i]);
+                expect(hp_same(hp_feed_all(new lz4_decompressor(), packed, 100003), data), "stream reads pieces of " + pieces[i]);
+            }
+        }
+
+        test "an empty stream is a frame and a frame of empty blocks never happens" {
+            packed := hp_pack_all(new lz4_compressor(1), new _int8[0], 1);
+            expect(sizeof(packed)).should_be(7 + 4 + 4);
+            expect(sizeof(lz4.decompress(packed))).should_be(0);
+        }
+
+        test "flush ends the block so that what was written is readable" {
+            packer := new lz4_compressor(1);
+            unpacker := new lz4_decompressor();
+            data := hp_words(30000);
+            got := new byte_buffer();
+            got.put_bytes(unpacker.feed(packer.write(data)));
+            expect(sizeof(got.to_array() ?: new _int8[0])).should_be(0);
+            got.put_bytes(unpacker.feed(packer.flush()));
+            expect(sizeof(got.to_array() ?: new _int8[0])).should_be(30000);
+            got.put_bytes(unpacker.feed(packer.write(data)));
+            got.put_bytes(unpacker.feed(packer.finish()));
+            got.put_bytes(unpacker.finish());
+            expect(sizeof(got.to_array() ?: new _int8[0])).should_be(60000);
+            expect_true(unpacker.is_done());
+        }
+
+        test "counters and state rules" {
+            packer := new lz4_compressor(1);
+            packer.write("12345".data!!);
+            expect(packer.bytes_in()).should_be(5);
+            packer.finish();
+            expect(packer.bytes_out()).should_be(7 + 4 + 5 + 4 + 4);
+            expect_true(packer.is_finished());
+            expect_throws<illegal_state_exception>() { packer.write("x".data!!); };
+            expect_throws<illegal_state_exception>() { packer.finish(); };
+            expect_throws<illegal_state_exception>() { packer.without_checksum(); };
+        }
+
+        test "streams run on several threads" {
+            results := new _int64[4];
+            workers := new thread[4];
+            for(t : _int64 = 0; t < 4; t++) {
+                workers[t] = new thread("lz" + t, 1, lz4_worker);
+                workers[t].start(new object[] { results, new long(t) });
+            }
+            for(t : _int64 = 0; t < 4; t++) { workers[t].join(); }
+            for(t : _int64 = 0; t < 4; t++) { expect(results[t]).should_be(1); }
+        }
+
+        test "adapters carry a stream through byte streams" {
+            data := hp_words(300000);
+            sink := new bytes_sink();
+            writer := new compressing_writer(sink, new lz4_compressor(1));
+            writer.write(data, 0, sizeof(data));
+            writer.close();
+            reader := new decompressing_reader(new bytes_reader(sink.to_bytes()), new lz4_decompressor());
+            back := new byte_buffer();
+            piece := new _int8[20000];
+            while(true) {
+                got := reader.read(piece, 0, sizeof(piece));
+                if(got < 0) { break; }
+                back.put_bytes(compress_bytes.slice(piece, 0, got));
+            }
+            expect(hp_same(back.to_array() ?: new _int8[0], data));
+        }
+    }
+
+    tests "damaged_and_cut" {
+        test "a stream cut anywhere is an exception" {
+            full := lz4.compress(hp_words(4000));
+            for(cut : _int64 = 0; cut < sizeof(full); cut = cut + 5) {
+                prefix := compress_bytes.slice(full, 0, cut);
+                one := hp_problem({ -> lz4.decompress(prefix); });
+                expect(one != "" && !one.starts_with("other"), "one-shot cut at " + cut + ": " + one);
+                two := hp_problem({ -> hp_feed_all(new lz4_decompressor(), prefix, 100000); });
+                expect(two != "" && !two.starts_with("other"), "stream cut at " + cut + ": " + two);
+            }
+        }
+
+        test "a bit turned anywhere is noticed or harmless" {
+            data := hp_words(3000);
+            full := lz4.compress(data);
+            for(at : _int64 = 0; at < sizeof(full); at = at + 3) {
+                bad := hp_flip(full, at, at % 8);
+                outcome : string = "";
+                try {
+                    back := lz4.decompress(bad);
+                    if(!hp_same(back, data)) { outcome = "wrong data"; }
+                } catch(e: compress_exception) {
+                    outcome = "";
+                }
+                expect(outcome).named("flip at " + at).should_be("");
+            }
+        }
+
+        test "the checksum of the content names itself" {
+            full := lz4.compress(hp_words(3000));
+            bad := hp_flip(full, sizeof(full) - 1, 2);
+            expect(hp_problem({ -> lz4.decompress(bad); })).should_be("the lz4 data is damaged: the checksum of its content does not fit");
+        }
+
+        test "a match that points before the start is damage" {
+            // token 0x00 + offset 1 with nothing before it
+            bad := new _int8[] { 0x00, 1, 0, 0x50, 1, 2, 3, 4, 5 };
+            frame := lz_j4(lz_header(0x60, 0x40), lz_word(sizeof(bad)), bad, lz_word(0));
+            expect(hp_problem({ -> lz4.decompress(frame); })).should_be("the lz4 data is damaged: a block does not decompress");
+        }
+    }
+
+    tests "bombs" {
+        test "limits and ratios" {
+            bomb := lz4.compress(hp_fill(20000000, 0));
+            expect(sizeof(bomb) < 100000);
+            expect(hp_is_limit({ -> lz4.decompress(bomb, 1000000); }));
+            expect(sizeof(lz4.decompress(bomb, 20000000))).should_be(20000000);
+            expect(hp_is_limit({ -> lz4.decompress(bomb, 19999999); }));
+            expect(hp_is_limit({ -> hp_feed_all(new lz4_decompressor().ratio(50), bomb, 4096); }));
+            expect(hp_is_limit({ -> hp_feed_all(new lz4_decompressor().limit(100), bomb, 4096); }));
+        }
+    }
+}
+
+def lz4_worker(args: object[]) : int {
+    results := args[0] as _int64[];
+    t : _int64 = (args[1] as long).value;
+    data := hp_words(150000 + t);
+    ok : _int64 = 1;
+    for(round : _int64 = 0; round < 5; round++) {
+        packed := hp_pack_all(new lz4_compressor(1), data, 7000);
+        back := hp_feed_all(new lz4_decompressor(), packed, 9000);
+        if(!hp_same(back, data)) { ok = 0; }
+    }
+    results[t] = ok;
+    return 0;
+}

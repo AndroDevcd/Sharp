@@ -1,0 +1,302 @@
+mod std.net.api;
+
+import ( std.math )
+
+/**
+ * THE RATE LIMIT ALGORITHM, with nothing around it: numbers in, a decision out. No clock, no storage, no
+ * thread - the store (rate_store.sharp) holds the state and makes one check atomic, the server
+ * (rate_limiting.sharp) turns a decision into an answer. All times are milliseconds.
+ *
+ * TWO WINDOWS, ONE DECISION. A rule has a long window (`limit` calls in `window_ms`, an hour say) and a short
+ * burst window on top of it (no more than `burst_max` in `burst_window_ms`), so that a caller cannot spend
+ * the whole hour in the first second. A call is let through only when BOTH have room, and a refusal by
+ * either consumes nothing. (This is the design of Rolling Record's rate limiter: its SQL function and
+ * burst.ts are the model, and the tests of this file follow burst_test.ts.)
+ *
+ *   THE LONG WINDOW is fixed and anchored: it opens with the first call after the last window ended (not at
+ *   a clock hour), and counts up to `limit` until `window_ms` have passed. Or, with `sliding`, it is the
+ *   same counter as the burst window uses (below), so it has no edge to game.
+ *
+ *   THE BURST WINDOW is a sliding-window counter: the count of the current sub-window and of the one before
+ *   it are kept, the older one decays linearly, and
+ *
+ *          estimate = previous * (W - elapsed) / W + current
+ *
+ *   is the estimate of the calls in the last W milliseconds. Two numbers per caller, no log of calls, no
+ *   double spending at the boundary. A call of weight w is let through when estimate + w <= max.
+ *
+ * WEIGHTS. A call has a weight (1, or what the route says it costs). One that does not fit is refused
+ * whole: there is no partial admission.
+ *
+ * MODES. `enforce` refuses; `shadow` does the arithmetic and says what it would have refused, but lets the
+ * call through (for measuring an endpoint before enforcing on it); `off` does not look at all.
+ *
+ * THE RETRY TIME says when a refused call would fit, assuming nothing else is let through meanwhile.
+ */
+class rate_rule {
+    static const OFF : _int64 = 0;
+    static const SHADOW : _int64 = 1;
+    static const ENFORCE : _int64 = 2;
+
+    /** calls (weights) in the long window */
+    limit : _int64 = 1;
+    window_ms : _int64 = 1000;
+    /** the long window slides (like the burst window) instead of being fixed and anchored */
+    sliding : bool = false;
+    /** OFF, SHADOW or ENFORCE for the whole rule */
+    mode : _int64 = ENFORCE;
+    /** OFF, SHADOW or ENFORCE for the burst window alone (the rule's mode counts too) */
+    burst_mode : _int64 = OFF;
+    burst_max : _int64 = 0;
+    burst_window_ms : _int64 = 60000;
+}
+
+/** the numbers kept for one counter: where its window opened, what was counted in it and in the one before */
+class rate_counter {
+    /** false until the first call */
+    fresh : bool = true;
+    start : _int64 = 0;
+    count : _int64 = 0;
+    prev : _int64 = 0;
+}
+
+/** everything kept for one caller and one bucket */
+class rate_entry {
+    long : rate_counter = new rate_counter();
+    burst : rate_counter = new rate_counter();
+    /** the burst sub-window a "burst hit" was last reported for (one report per sub-window) */
+    burst_logged : _int64 = 0 - 1;
+    /** the time of the last call, for forgetting callers that are gone */
+    touched : _int64 = 0;
+    /** how long after its last call nothing in this entry matters any more: its longest window (set by the store) */
+    keep_ms : _int64 = 0;
+}
+
+/** what one check says */
+class rate_result {
+    static const NONE : _int64 = 0;
+    static const WINDOW : _int64 = 1;
+    static const BURST : _int64 = 2;
+
+    /** may the call go on? (always true in shadow mode and when the rule is off) */
+    allowed : bool = true;
+    /** which window refused: NONE, WINDOW or BURST (set for a refusal, and for what shadow mode would have refused) */
+    scope : _int64 = NONE;
+    /** a refusal that shadow mode let through */
+    would_block : bool = false;
+    /** the calls (weights) counted in the long window after this one */
+    count : _int64 = 0;
+    /** what is left of the long window after this call (0 when refused) */
+    remaining : _int64 = 0;
+    /** when a refused call fits again, or when the long window ends - epoch milliseconds */
+    reset_at_ms : _int64 = 0;
+    /** the long window was 90% used by this call for the first time (reported once) */
+    near_limit : bool = false;
+    /** the burst window was over: reported ONCE for each sub-window (so a log cannot be flooded) */
+    burst_report : bool = false;
+}
+
+class rate_algorithm {
+    /** the shortest and longest burst window there can be (a burst is short; what is asked for outside is brought inside) */
+    static const BURST_WINDOW_MIN_MS : _int64 = 10;
+    static const BURST_WINDOW_MAX_MS : _int64 = 300000;
+    /** the burst allowance of a rule given as a percentage is never below this (or the limit, if that is less) */
+    static const BURST_MIN_ALLOWANCE : _int64 = 3;
+
+    // ------------------------------------------------------------------ the pieces
+
+    /** `x` rounded up */
+    private static def ceiling(x: decimal) : _int64 {
+        whole : _int64 = floor(x);
+        if(whole < x) { return whole + 1; }
+        return whole;
+    }
+
+    /** `top / bottom` rounded up, in whole numbers (a decimal would be off by a rounding error: 60000 * 0.175 is not exactly 10500); 0 for a top that is not above 0 */
+    private static def ceiling_of(top: _int64, bottom: _int64) : _int64 {
+        if(top <= 0) { return 0; }
+        return (top + bottom - 1) / bottom;
+    }
+
+    /** the count that is 90% of the limit, rounded up: the call that reaches it is the "near the limit" one */
+    static def near_threshold(limit: _int64) : _int64 {
+        return ceiling(0.9 * limit);
+    }
+
+    /** a window length brought into the burst range */
+    static def clamp_burst_window(window_ms: _int64) : _int64 {
+        if(window_ms < BURST_WINDOW_MIN_MS) { return BURST_WINDOW_MIN_MS; }
+        if(window_ms > BURST_WINDOW_MAX_MS) { return BURST_WINDOW_MAX_MS; }
+        return window_ms;
+    }
+
+    /** ceil(limit * percent / 100), percent brought into 1 .. 100, never below min(limit, 3), never above the limit */
+    static def burst_allowance(limit: _int64, percent: _int64) : _int64 {
+        top : _int64 = limit < 1 ? 1 : limit;
+        p : _int64 = percent;
+        if(p < 1) { p = 1; }
+        if(p > 100) { p = 100; }
+        raw : _int64 = ceiling(top * p / 100.0);
+        least : _int64 = top < BURST_MIN_ALLOWANCE ? top : BURST_MIN_ALLOWANCE;
+        if(raw < least) { raw = least; }
+        if(raw > top) { raw = top; }
+        return raw;
+    }
+
+    /** rolls the counter forward to the sub-window that holds `now`: one window over moves the count to `prev`, two or more clear both */
+    static def advance(c: rate_counter, now: _int64, window: _int64) {
+        if(c.fresh) {
+            c.fresh = false;
+            c.start = now;
+            c.count = 0;
+            c.prev = 0;
+            return;
+        }
+        elapsed : _int64 = now - c.start;
+        if(elapsed < window) { return; }
+        k : _int64 = elapsed / window;
+        if(k == 1) { c.prev = c.count; } else { c.prev = 0; }
+        c.count = 0;
+        c.start = c.start + k * window;
+    }
+
+    /** the estimate of the weighted calls in the last `window` milliseconds (the counter is advanced) */
+    static def estimate(c: rate_counter, now: _int64, window: _int64) : decimal {
+        elapsed : _int64 = now - c.start;
+        if(elapsed < 0) { elapsed = 0; }
+        if(elapsed > window) { elapsed = window; }
+        // (a decimal division: whole numbers divide to whole numbers)
+        return c.prev * (window - elapsed) / (window * 1.0) + c.count;
+    }
+
+    /**
+     * The first moment a call of `weight` would fit, assuming nothing else is let through. Only meaningful for
+     * a call that was just refused, with the counter advanced to `now`.
+     */
+    static def reset_at(c: rate_counter, now: _int64, window: _int64, max: _int64, weight: _int64) : _int64 {
+        room : _int64 = max - weight;
+        at : _int64 = 0;
+        if(room < 0) {
+            // heavier than the whole allowance: it can never fit; the far edge of the next window rather than never
+            at = c.start + 2 * window;
+        } else if(c.count <= room) {
+            // it fits later in THIS sub-window, once enough of the previous one has decayed
+            if(c.prev > 0) { at = c.start + ceiling_of(window * (c.prev - (room - c.count)), c.prev); }
+            else { at = now; }
+        } else {
+            // it fits only in the NEXT sub-window
+            at = c.start + window + ceiling_of(window * (c.count - room), c.count);
+        }
+        if(at < now + 1) { at = now + 1; }
+        return at;
+    }
+
+    // ------------------------------------------------------------------ the decision
+
+    /**
+     * One call of `weight` at `now` against `rule`, for what is kept in `entry`. The entry is CHANGED as the call
+     * counts (a call that is let through is counted in both windows; a refusal by either counts nowhere, though
+     * the windows are rolled forward to `now`). Whoever holds the entry must do this one at a time.
+     */
+    static def check(entry: rate_entry, rule: rate_rule, weight_given: _int64, now: _int64) : rate_result {
+        result := new rate_result();
+        entry.touched = now;
+        if(rule.mode == rate_rule.OFF) {
+            return result;
+        }
+        weight : _int64 = weight_given < 1 ? 1 : weight_given;
+        long : rate_counter = entry.long;
+        // 90% of the limit, rounded up: the call that takes the window to its last tenth (for a limit of 2 that is the second call, not the first)
+        threshold : _int64 = near_threshold(rule.limit);
+
+        // ---- the long window
+        fixed_start : _int64 = 0;
+        fixed_count : _int64 = 0;
+        if(rule.sliding) {
+            advance(long, now, rule.window_ms);
+            est : decimal = estimate(long, now, rule.window_ms);
+            if(est + weight > rule.limit) {
+                result.scope = rate_result.WINDOW;
+                result.reset_at_ms = reset_at(long, now, rule.window_ms, rule.limit, weight);
+                result.remaining = 0;
+                result.count = floor(est);
+                return refused(result, rule);
+            }
+            result.near_limit = est < threshold && est + weight >= threshold;
+            result.remaining = floor(rule.limit - est - weight);
+            if(result.remaining < 0) { result.remaining = 0; }
+            result.reset_at_ms = long.start + rule.window_ms;
+        } else {
+            fixed_start = long.start;
+            fixed_count = long.count;
+            if(long.fresh || now - fixed_start >= rule.window_ms) {
+                fixed_start = now;
+                fixed_count = 0;
+            }
+            if(fixed_count + weight > rule.limit) {
+                result.scope = rate_result.WINDOW;
+                result.reset_at_ms = fixed_start + rule.window_ms;
+                result.count = fixed_count;
+                result.remaining = 0;
+                return refused(result, rule);
+            }
+            result.near_limit = fixed_count < threshold && fixed_count + weight >= threshold;
+            result.remaining = rule.limit - fixed_count - weight;
+            result.reset_at_ms = fixed_start + rule.window_ms;
+        }
+
+        // ---- the burst window
+        burst_over : bool = false;
+        if(rule.burst_mode != rate_rule.OFF && rule.burst_max > 0) {
+            bw : _int64 = clamp_burst_window(rule.burst_window_ms);
+            bmax : _int64 = rule.burst_max > rule.limit ? rule.limit : rule.burst_max;
+            b : rate_counter = entry.burst;
+            advance(b, now, bw);
+            burst_estimate : decimal = estimate(b, now, bw);
+            burst_over = burst_estimate + weight > bmax;
+            if(burst_over) {
+                reset : _int64 = reset_at(b, now, bw, bmax, weight);
+                if(entry.burst_logged != b.start) {
+                    entry.burst_logged = b.start;
+                    result.burst_report = true;
+                }
+                if(rule.burst_mode == rate_rule.ENFORCE) {
+                    // refused without counting: only the advanced window and the report marker are kept
+                    result.scope = rate_result.BURST;
+                    result.reset_at_ms = reset;
+                    result.count = fixed_count;
+                    result.remaining = 0;
+                    result.near_limit = false;
+                    return refused(result, rule);
+                }
+                // shadow: let through, say what would have happened
+                result.would_block = true;
+                result.scope = rate_result.BURST;
+            }
+            b.count = b.count + weight;
+        }
+
+        // ---- let through: counted in the long window too
+        if(rule.sliding) {
+            long.count = long.count + weight;
+            result.count = long.count;
+        } else {
+            long.fresh = false;
+            long.start = fixed_start;
+            long.count = fixed_count + weight;
+            result.count = long.count;
+        }
+        return result;
+    }
+
+    /** a refusal: in shadow mode only said, the call goes on */
+    private static def refused(result: rate_result, rule: rate_rule) : rate_result {
+        if(rule.mode == rate_rule.SHADOW) {
+            result.would_block = true;
+            result.allowed = true;
+        } else {
+            result.allowed = false;
+        }
+        return result;
+    }
+}

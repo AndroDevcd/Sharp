@@ -1,0 +1,22 @@
+mod std.image;
+
+/**
+ * Thrown when a picture cannot be read or written: the bytes are not a picture the library knows (not a PNG, JPEG, GIF
+ * or BMP), a picture is damaged or cut off, or a format cannot hold what was asked of it.
+ *
+ *     try { pic := image.load("photo.jpg"); }
+ *     catch(e: image_exception) { log("no picture: " + e.get_message()); }
+ *
+ * `image_limit_exception` is the one for a picture that is too large for the limits (see image_limits): a file that
+ * says it is 65535 x 65535 pixels is refused from its header, before anything is allocated.
+ *
+ *      Go comparison: the error image.Decode returns (image.ErrFormat); Java: ImageIO returns null, this throws.
+ */
+class image_exception base exception {
+    public image_exception(message : string?) -> base(message) {}
+}
+
+/** a picture (or a GIF with all its frames) that has more pixels, or more frames, than image_limits allows */
+class image_limit_exception base image_exception {
+    public image_limit_exception(message : string?) -> base(message) {}
+}

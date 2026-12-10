@@ -1,0 +1,656 @@
+mod suite.library.net2.dns;
+
+import ( std.testing, std.io, std.net, std.data )
+
+/** counts and switches of the pretend name servers below */
+class dns_stats {
+    static queries : _int64 = 0;
+    static now : _int64 = 1000000;
+}
+
+def bytes_of(text: string) : _int8[] {
+    return hex.decode_bytes(text)!!;
+}
+
+/** the bytes of a message that is hostile: the header of one question, then `rest` */
+def header_with(questions: string, answers: string, rest: string) : _int8[] {
+    return bytes_of("1234" + "8180" + questions + answers + "00000000" + rest);
+}
+
+def fails(data: _int8[]) : bool {
+    try {
+        dns_message.parse(data);
+    } catch(bad: dns_format_exception) {
+        return true;
+    }
+    return false;
+}
+
+/** a response that repeats the question of `ask` with the given answer records (and rcode) */
+def respond_with(ask: _int8[], rcode: _int64, records: list<dns_record>) : _int8[] {
+    query : dns_message = dns_message.parse(ask);
+    made := new dns_message(query.id(), true);
+    made.ask(query.questions().at(0));
+    made.set_rcode(rcode).set_recursion_available(true);
+    for(i : _int64 = 0; i < records.size(); i++) { made.answer(records.at(i)); }
+    return made.to_bytes();
+}
+
+def one(record: dns_record) : list<dns_record> {
+    made := new list<dns_record>();
+    made.add(record);
+    return made;
+}
+
+def a_record(ttl: _int64, text: string) : dns_record {
+    return dns_record.a("example.com", ttl, ip_address.parse(text));
+}
+
+/** a name server at 192.0.2.53 that answers every question with `records` */
+def serve(net: mock_network_hal, records: list<dns_record>) : mock_udp_server {
+    server := net.udp("192.0.2.53", 53);
+    server.on_datagram {
+        dns_stats.queries++;
+        it.respond.bytes(respond_with(it.request.bytes(), 0, records));
+    };
+    return server;
+}
+
+def resolver() : dns_resolver {
+    made := dns_resolver.at("192.0.2.53");
+    made.timeout_ms = 200;
+    made.set_clock({ -> dns_stats.now });
+    return made;
+}
+
+/**
+ * std.net dns_message and dns_resolver: the wire format (known packets, round trips, hostile packets) and the
+ * resolver against pretend name servers (UDP, TCP fallback, spoofed answers, timeouts, the cache).
+ */
+tests "suite.library.net2.dns" {
+    tests "wire" {
+        test "the query of RFC 1035 for example.com" {
+            wire : _int8[] = dns_message.query(0x1234, "example.com", dns_type.A, true).to_bytes();
+            expect(hex.encode_bytes(wire)).should_be("123401000001000000000000" + "076578616d706c6503636f6d00" + "00010001");
+        }
+        test "a response with a compression pointer" {
+            data : _int8[] = bytes_of("12348180000100010000000007657861" + "6d706c6503636f6d0000010001" + "c00c00010001" + "00000e10" + "0004" + "5db8d822");
+            m : dns_message = dns_message.parse(data);
+            expect(m.id()).should_be(0x1234);
+            expect_true(m.is_response());
+            expect_true(m.recursion_desired());
+            expect_true(m.recursion_available());
+            expect_false(m.is_truncated());
+            expect(m.rcode()).should_be(0);
+            expect(m.questions().at(0).name).should_be("example.com");
+            expect(m.answers().size()).should_be(1);
+            r : dns_record = m.answers().at(0);
+            expect(r.name).should_be("example.com");
+            expect(r.type).should_be(dns_type.A);
+            expect(r.ttl).should_be(3600);
+            expect(r.address!!.to_string()!!).should_be("93.184.216.34");
+        }
+        test "every type survives writing and reading" {
+            m := new dns_message(7, true);
+            m.ask(new dns_question("example.com", dns_type.ANY));
+            texts := new list<string>();
+            texts.add("v=spf1 ");
+            texts.add("include:_spf.example.com ~all");
+            m.answer(dns_record.a("example.com", 300, ip_address.parse("192.0.2.1")));
+            m.answer(dns_record.aaaa("example.com", 300, ip_address.parse("2001:db8::1")));
+            m.answer(dns_record.mx("example.com", 60, 10, "mail.example.com"));
+            m.answer(dns_record.cname("www.example.com", 60, "example.com"));
+            m.answer(dns_record.ns("example.com", 60, "ns1.example.net"));
+            m.answer(dns_record.ptr("1.2.0.192.in-addr.arpa", 60, "host.example.com"));
+            m.answer(dns_record.txt("example.com", 60, texts));
+            m.answer(dns_record.srv("_sip._tcp.example.com", 60, 1, 5, 5060, "sip.example.com"));
+            got : dns_message = dns_message.parse(m.to_bytes());
+            expect(got.answers().size()).should_be(8);
+            expect(got.answers().at(0).address!!.to_string()!!).should_be("192.0.2.1");
+            expect(got.answers().at(1).address!!.to_string()!!).should_be("2001:db8::1");
+            expect(got.answers().at(2).preference).should_be(10);
+            expect(got.answers().at(2).target).should_be("mail.example.com");
+            expect(got.answers().at(3).target).should_be("example.com");
+            expect(got.answers().at(4).target).should_be("ns1.example.net");
+            expect(got.answers().at(5).target).should_be("host.example.com");
+            expect(got.answers().at(6).texts.size()).should_be(2);
+            expect(got.answers().at(6).text()).should_be("v=spf1 include:_spf.example.com ~all");
+            expect(got.answers().at(7).priority).should_be(1);
+            expect(got.answers().at(7).weight).should_be(5);
+            expect(got.answers().at(7).port).should_be(5060);
+            expect(got.answers().at(7).target).should_be("sip.example.com");
+            expect(got.answers().at(0).ttl).should_be(300);
+        }
+        test "names are written compressed" {
+            m := new dns_message(1, true);
+            m.ask(new dns_question("www.example.com", dns_type.A));
+            m.answer(dns_record.a("www.example.com", 1, ip_address.parse("1.1.1.1")));
+            m.answer(dns_record.a("mail.example.com", 1, ip_address.parse("1.1.1.2")));
+            wire : _int8[] = m.to_bytes();
+            // 12 header + 17 name + 4 question; then answers: 2 pointer + 10 + 4 = 16, and "mail" + pointer + 10 + 4 = 21
+            expect(sizeof(wire)).should_be(12 + 17 + 4 + 16 + 21);
+            expect(dns_message.parse(wire).answers().at(1).name).should_be("mail.example.com");
+        }
+        test "the root name and a trailing dot" {
+            m : dns_message = dns_message.parse(dns_message.query(1, "example.com.", dns_type.NS, false).to_bytes());
+            expect(m.questions().at(0).name).should_be("example.com");
+            root : dns_message = dns_message.parse(dns_message.query(1, "", dns_type.NS, false).to_bytes());
+            expect(root.questions().at(0).name).should_be("");
+        }
+        test "names that cannot be written" {
+            expect_throws<dns_exception>() { dns_message.query(1, "a..b", dns_type.A, true).to_bytes(); };
+            expect_throws<dns_exception>() { dns_message.query(1, io_strings.repeat("a", 64) + ".com", dns_type.A, true).to_bytes(); };
+            long := io_strings.repeat("abcdefghi.", 26);
+            expect_throws<dns_exception>() { dns_message.query(1, long + "com", dns_type.A, true).to_bytes(); };
+            expect_throws<dns_exception>() { dns_message.query(1, ".example.com", dns_type.A, true).to_bytes(); };
+        }
+        test "a label of 63 bytes is fine" {
+            name : string = io_strings.repeat("a", 63) + ".com";
+            expect(dns_message.parse(dns_message.query(1, name, dns_type.A, true).to_bytes()).questions().at(0).name).should_be(name);
+        }
+        test "names compare without regard to case" {
+            expect_true(dns_message.same_name("Example.COM", "example.com."));
+            expect_false(dns_message.same_name("example.com", "example.org"));
+        }
+        test "odd bytes in a label are written as escapes" {
+            // the label "a.b" (one label with a dot in it) and a byte 1
+            data : _int8[] = header_with("0001", "0000", "03612e62" + "0101" + "00" + "00010001");
+            expect(dns_message.parse(data).questions().at(0).name).should_be("a\\.b.\\001");
+        }
+        test "flags" {
+            m := new dns_message(5, true);
+            m.set_authoritative(true).set_truncated(true).set_rcode(5);
+            got : dns_message = dns_message.parse(m.to_bytes());
+            expect_true(got.is_authoritative());
+            expect_true(got.is_truncated());
+            expect(got.rcode()).should_be(5);
+            expect_false(got.recursion_available());
+        }
+    }
+
+    tests "hostile" {
+        test "empty and short messages" {
+            expect_true(fails(new _int8[0]));
+            expect_true(fails(new _int8[11]));
+            expect_true(fails(bytes_of("1234818000010000000000")));
+        }
+        test "a pointer to itself" {
+            expect_true(fails(header_with("0001", "0000", "c00c" + "00010001")));
+        }
+        test "a pointer that points forward" {
+            expect_true(fails(header_with("0001", "0000", "c012" + "00010001" + "00")));
+        }
+        test "two pointers that point at each other do not loop" {
+            // offset 12: label "a", then a pointer back to 12: the name never ends
+            expect_true(fails(header_with("0001", "0000", "0161" + "c00c" + "00010001")));
+        }
+        test "a pointer that is cut off" {
+            expect_true(fails(header_with("0001", "0000", "c0")));
+        }
+        test "a pointer out of the message" {
+            expect_true(fails(header_with("0001", "0000", "ffff" + "00010001")));
+        }
+        test "reserved label types" {
+            expect_true(fails(header_with("0001", "0000", "4001" + "61" + "00" + "00010001")));
+            expect_true(fails(header_with("0001", "0000", "8001" + "61" + "00" + "00010001")));
+        }
+        test "a label that runs past the end" {
+            expect_true(fails(header_with("0001", "0000", "3f6162")));
+        }
+        test "a name that never ends" {
+            expect_true(fails(header_with("0001", "0000", "0161")));
+        }
+        test "a name of more than 255 bytes" {
+            label : string = "3f" + io_strings.repeat("61", 63);
+            expect_true(fails(header_with("0001", "0000", label + label + label + label + label + "00" + "00010001")));
+        }
+        test "counts that cannot fit" {
+            expect_true(fails(bytes_of("1234818000ff000000000000")));
+            expect_true(fails(bytes_of("12348180000000ff00000000")));
+            expect_true(fails(bytes_of("12348180ffffffffffffffff")));
+        }
+        test "an answer that is cut" {
+            ok : string = "12348180000100010000000007657861" + "6d706c6503636f6d0000010001" + "c00c00010001" + "00000e10" + "0004" + "5db8d822";
+            expect_false(fails(bytes_of(ok)));
+            for(cut : _int64 = 12; cut < sizeof(ok) / 2 - 1; cut++) {
+                expect_true(fails(bytes_of(ok.substring(0, cut * 2))));
+            }
+        }
+        test "an A record with the wrong length" {
+            q : string = "07657861" + "6d706c6503636f6d0000010001";
+            expect_true(fails(bytes_of("12348180000100010000000007657861" + "6d706c6503636f6d0000010001" + "c00c00010001" + "00000e10" + "0005" + "5db8d82200")));
+            expect_true(fails(bytes_of("12348180000100010000000007657861" + "6d706c6503636f6d0000010001" + "c00c00010001" + "00000e10" + "0003" + "5db8d8")));
+            expect_true(fails(bytes_of("12348180000100010000000007657861" + "6d706c6503636f6d0000010001" + "c00c00010001" + "00000e10" + "0004" + "5db8d8")));
+            expect_true(fails(bytes_of("12348180000100010000000007657861" + "6d706c6503636f6d0000010001" + "c00c001c0001" + "00000e10" + "0004" + "5db8d822")));
+        }
+        test "a record whose data length points beyond the message" {
+            expect_true(fails(bytes_of("12348180000100010000000007657861" + "6d706c6503636f6d0000010001" + "c00c00010001" + "00000e10" + "ffff" + "5db8d822")));
+        }
+        test "a name in a record may not run past the record" {
+            // a CNAME record of 2 bytes whose name is "a" + a pointer: the name needs more than 2 bytes
+            head : string = "12348180000100010000000007657861" + "6d706c6503636f6d0000010001";
+            expect_true(fails(bytes_of(head + "c00c00050001" + "00000e10" + "0002" + "0161" + "00")));
+            // the same record with its true length is fine
+            expect_false(fails(bytes_of(head + "c00c00050001" + "00000e10" + "0003" + "0161" + "00")));
+        }
+        test "a pointer inside a record to a name before it is fine, one into its own data is not" {
+            head : string = "12348180000100010000000007657861" + "6d706c6503636f6d0000010001";
+            expect_false(fails(bytes_of(head + "c00c00050001" + "00000e10" + "0002" + "c00c")));
+            expect_true(fails(bytes_of(head + "c00c00050001" + "00000e10" + "0002" + "c029")));
+        }
+        test "a TXT string that runs past its record" {
+            head : string = "12348180000100010000000007657861" + "6d706c6503636f6d0000010001";
+            expect_true(fails(bytes_of(head + "c00c00100001" + "00000e10" + "0003" + "0561" + "62")));
+            m : dns_message = dns_message.parse(bytes_of(head + "c00c00100001" + "00000e10" + "0003" + "026162"));
+            expect(m.answers().at(0).text()).should_be("ab");
+        }
+        test "an MX record too short" {
+            head : string = "12348180000100010000000007657861" + "6d706c6503636f6d0000010001";
+            expect_true(fails(bytes_of(head + "c00c000f0001" + "00000e10" + "0002" + "000a")));
+        }
+        test "an SRV record too short" {
+            head : string = "12348180000100010000000007657861" + "6d706c6503636f6d0000010001";
+            expect_true(fails(bytes_of(head + "c00c00210001" + "00000e10" + "0004" + "00010002")));
+        }
+        test "every prefix of a good message either parses or fails cleanly" {
+            m := new dns_message(9, true);
+            m.ask(new dns_question("example.com", dns_type.MX));
+            m.answer(dns_record.mx("example.com", 60, 10, "mail.example.com"));
+            m.answer(dns_record.cname("www.example.com", 60, "example.com"));
+            wire : _int8[] = m.to_bytes();
+            for(cut : _int64 = 0; cut < sizeof(wire); cut++) {
+                piece := new _int8[cut];
+                for(i : _int64 = 0; i < cut; i++) { piece[i] = wire[i]; }
+                expect_true(fails(piece));
+            }
+        }
+        test "random bytes never crash the parser" {
+            seed : _int64 = 12345;
+            parsed : _int64 = 0;
+            for(round : _int64 = 0; round < 300; round++) {
+                size : _int64 = 12 + (round * 7) % 60;
+                data := new _int8[size];
+                for(i : _int64 = 0; i < size; i++) {
+                    seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+                    data[i] = (seed >> 16) & 0xFF;
+                }
+                data[4] = 0; data[5] = 1;           // one question, so the name reader is used
+                try {
+                    dns_message.parse(data);
+                    parsed++;
+                } catch(bad: dns_format_exception) {
+                }
+            }
+            expect(parsed >= 0);
+        }
+    }
+
+    tests "resolver" {
+        net : mock_network_hal;
+        before_each {
+            net = test_network();
+            dns_stats.queries = 0;
+            dns_stats.now = 1000000;
+        }
+
+        test "an address" {
+            serve(net, one(a_record(300, "93.184.216.34")));
+            found : list<ip_address> = resolver().lookup_a("example.com");
+            expect(found.size()).should_be(1);
+            expect(found.at(0).to_string()!!).should_be("93.184.216.34");
+        }
+        test "an address that is a text needs no question" {
+            serve(net, one(a_record(300, "1.1.1.1")));
+            expect(resolver().lookup_a("10.20.30.40").at(0).to_string()!!).should_be("10.20.30.40");
+            expect(resolver().lookup_aaaa("10.20.30.40").size()).should_be(0);
+            expect(resolver().lookup_aaaa("::1").at(0).to_string()!!).should_be("::1");
+            expect(dns_stats.queries).should_be(0);
+        }
+        test "an AAAA answer" {
+            serve(net, one(dns_record.aaaa("example.com", 300, ip_address.parse("2606:2800:220:1:248:1893:25c8:1946"))));
+            expect(resolver().lookup_aaaa("example.com").at(0).to_string()!!).should_be("2606:2800:220:1:248:1893:25c8:1946");
+        }
+        test "mail exchangers come preferred first" {
+            list_of := new list<dns_record>();
+            list_of.add(dns_record.mx("example.com", 60, 30, "c.example.com"));
+            list_of.add(dns_record.mx("example.com", 60, 10, "b.example.com"));
+            list_of.add(dns_record.mx("example.com", 60, 10, "a.example.com"));
+            serve(net, list_of);
+            found : list<dns_record> = resolver().lookup_mx("example.com");
+            expect(found.size()).should_be(3);
+            expect(found.at(0).target).should_be("a.example.com");
+            expect(found.at(1).target).should_be("b.example.com");
+            expect(found.at(2).target).should_be("c.example.com");
+        }
+        test "text records" {
+            parts := new list<string>();
+            parts.add("v=DKIM1; ");
+            parts.add("k=rsa");
+            serve(net, one(dns_record.txt("example.com", 60, parts)));
+            found : list<string> = resolver().lookup_txt("example.com");
+            expect(found.size()).should_be(1);
+            expect(found.at(0)).should_be("v=DKIM1; k=rsa");
+        }
+        test "service records come by priority, then weight" {
+            list_of := new list<dns_record>();
+            list_of.add(dns_record.srv("_x._tcp.example.com", 60, 20, 1, 1, "late.example.com"));
+            list_of.add(dns_record.srv("_x._tcp.example.com", 60, 10, 1, 2, "light.example.com"));
+            list_of.add(dns_record.srv("_x._tcp.example.com", 60, 10, 9, 3, "heavy.example.com"));
+            serve(net, list_of);
+            found : list<dns_record> = resolver().lookup_srv("_x._tcp.example.com");
+            expect(found.at(0).target).should_be("heavy.example.com");
+            expect(found.at(1).target).should_be("light.example.com");
+            expect(found.at(2).target).should_be("late.example.com");
+            expect(found.at(0).port).should_be(3);
+        }
+        test "name servers, a canonical name and a reverse name" {
+            serve(net, one(dns_record.ns("example.com", 60, "ns1.example.net")));
+            expect(resolver().lookup_ns("example.com").at(0)).should_be("ns1.example.net");
+            dns_stats.queries = 0;
+            net2 := resolver();
+            net2.cache_clear();
+            expect(net2.lookup_cname("example.com").size()).should_be(0);
+        }
+        test "reverse lookups ask the arpa name" {
+            server := net.udp("192.0.2.53", 53);
+            server.on_datagram {
+                asked : dns_message = dns_message.parse(it.request.bytes());
+                dns_stats.queries++;
+                it.respond.bytes(respond_with(it.request.bytes(), 0, one(dns_record.ptr(asked.questions().at(0).name, 60, "dns.google"))));
+            };
+            found : list<string> = resolver().reverse(ip_address.parse("8.8.4.4"));
+            expect(found.at(0)).should_be("dns.google");
+            expect(dns_message.parse(server.received().at(0).data).questions().at(0).name).should_be("4.4.8.8.in-addr.arpa");
+        }
+        test "a CNAME chain is followed, and only the chain is believed" {
+            chain := new list<dns_record>();
+            chain.add(dns_record.cname("www.example.com", 60, "edge.cdn.example.net"));
+            chain.add(dns_record.cname("edge.cdn.example.net", 60, "node7.cdn.example.net"));
+            chain.add(dns_record.a("node7.cdn.example.net", 60, ip_address.parse("198.51.100.7")));
+            chain.add(dns_record.a("evil.example.org", 60, ip_address.parse("203.0.113.66")));
+            chain.add(dns_record.a("www.example.com", 60, ip_address.parse("203.0.113.67")));
+            serve(net, chain);
+            found : list<ip_address> = resolver().lookup_a("www.example.com");
+            // the A record of www.example.com itself is on the chain's start: records found there win; the stranger's is dropped
+            expect(found.size()).should_be(1);
+            expect(found.at(0).to_string()!!).should_be("203.0.113.67");
+        }
+        test "a CNAME chain alone leads to the address" {
+            chain := new list<dns_record>();
+            chain.add(dns_record.cname("www.example.com", 60, "edge.example.net"));
+            chain.add(dns_record.a("edge.example.net", 60, ip_address.parse("198.51.100.7")));
+            chain.add(dns_record.a("evil.example.org", 60, ip_address.parse("203.0.113.66")));
+            serve(net, chain);
+            found : list<ip_address> = resolver().lookup_a("www.example.com");
+            expect(found.size()).should_be(1);
+            expect(found.at(0).to_string()!!).should_be("198.51.100.7");
+        }
+        test "a loop of CNAMEs ends" {
+            chain := new list<dns_record>();
+            chain.add(dns_record.cname("a.example.com", 60, "b.example.com"));
+            chain.add(dns_record.cname("b.example.com", 60, "a.example.com"));
+            serve(net, chain);
+            expect(resolver().lookup_a("a.example.com").size()).should_be(0);
+        }
+        test "the question's name may come back in other capitals" {
+            server := net.udp("192.0.2.53", 53);
+            server.on_datagram {
+                asked : dns_message = dns_message.parse(it.request.bytes());
+                m := new dns_message(asked.id(), true);
+                m.ask(new dns_question("EXAMPLE.com", asked.questions().at(0).type));
+                m.answer(dns_record.a("Example.COM", 60, ip_address.parse("192.0.2.9")));
+                it.respond.bytes(m.to_bytes());
+            };
+            expect(resolver().lookup_a("example.com").at(0).to_string()!!).should_be("192.0.2.9");
+        }
+        test "no such name" {
+            server := net.udp("192.0.2.53", 53);
+            server.on_datagram { it.respond.bytes(respond_with(it.request.bytes(), 3, new list<dns_record>())); };
+            expect_throws<dns_name_error>() { resolver().lookup_a("nowhere.example.com"); };
+        }
+        test "a name without records of the type is an empty list" {
+            serve(net, new list<dns_record>());
+            expect(resolver().lookup_mx("example.com").size()).should_be(0);
+        }
+        test "nobody answers: dns_timeout" {
+            server := net.udp("192.0.2.53", 53);
+            server.on_datagram { dns_stats.queries++; };
+            made : dns_resolver = resolver();
+            made.timeout_ms = 40;
+            made.attempts = 2;
+            expect_throws<dns_timeout>() { made.lookup_a("example.com"); };
+            expect(dns_stats.queries).should_be(2);
+        }
+        test "an answer with the wrong id is ignored and the right one is waited for" {
+            server := net.udp("192.0.2.53", 53);
+            server.on_datagram {
+                real : _int8[] = respond_with(it.request.bytes(), 0, one(a_record(60, "192.0.2.77")));
+                forged : _int8[] = respond_with(it.request.bytes(), 0, one(a_record(60, "6.6.6.6")));
+                forged[0] = (forged[0] ^ 0x55);
+                it.respond.bytes(forged);
+                it.respond.bytes(real);
+            };
+            found : list<ip_address> = resolver().lookup_a("example.com");
+            expect(found.size()).should_be(1);
+            expect(found.at(0).to_string()!!).should_be("192.0.2.77");
+        }
+        test "an answer to another question is ignored" {
+            server := net.udp("192.0.2.53", 53);
+            server.on_datagram {
+                asked : dns_message = dns_message.parse(it.request.bytes());
+                other := new dns_message(asked.id(), true);
+                other.ask(new dns_question("other.example.com", dns_type.A));
+                other.answer(dns_record.a("other.example.com", 60, ip_address.parse("6.6.6.6")));
+                it.respond.bytes(other.to_bytes());
+                it.respond.bytes(respond_with(it.request.bytes(), 0, one(a_record(60, "192.0.2.78"))));
+            };
+            expect(resolver().lookup_a("example.com").at(0).to_string()!!).should_be("192.0.2.78");
+        }
+        test "garbage and a query instead of a response are ignored" {
+            server := net.udp("192.0.2.53", 53);
+            server.on_datagram {
+                it.respond.bytes(new _int8[3]);
+                it.respond.bytes(it.request.bytes());            // our own question sent back
+                it.respond.bytes(respond_with(it.request.bytes(), 0, one(a_record(60, "192.0.2.79"))));
+            };
+            expect(resolver().lookup_a("example.com").at(0).to_string()!!).should_be("192.0.2.79");
+        }
+        test "a server that fails passes the question on to the next" {
+            bad := net.udp("192.0.2.1", 53);
+            bad.on_datagram { it.respond.bytes(respond_with(it.request.bytes(), 2, new list<dns_record>())); };
+            good := net.udp("192.0.2.2", 53);
+            good.on_datagram { it.respond.bytes(respond_with(it.request.bytes(), 0, one(a_record(60, "192.0.2.80")))); };
+            servers := new list<string>();
+            servers.add("192.0.2.1");
+            servers.add("192.0.2.2");
+            made : dns_resolver = dns_resolver.at(servers);
+            made.timeout_ms = 200;
+            expect(made.lookup_a("example.com").at(0).to_string()!!).should_be("192.0.2.80");
+            expect(bad.received().size()).should_be(1);
+        }
+        test "all servers failing is an exception that says so" {
+            bad := net.udp("192.0.2.53", 53);
+            bad.on_datagram { it.respond.bytes(respond_with(it.request.bytes(), 5, new list<dns_record>())); };
+            made : dns_resolver = resolver();
+            made.attempts = 1;
+            expect_throws<dns_exception>() { made.lookup_a("example.com"); };
+        }
+        test "a truncated answer is asked again over TCP" {
+            server := net.udp("192.0.2.53", 53);
+            server.on_datagram {
+                m : dns_message = dns_message.parse(respond_with(it.request.bytes(), 0, new list<dns_record>()));
+                m.set_truncated(true);
+                it.respond.bytes(m.to_bytes());
+            };
+            tcp := net.tcp("192.0.2.53", 53);
+            tcp.on_data {
+                framed : _int8[] = it.request.bytes();
+                ask := new _int8[sizeof(framed) - 2];
+                for(i : _int64 = 0; i < sizeof(ask); i++) { ask[i] = framed[i + 2]; }
+                body : _int8[] = respond_with(ask, 0, one(a_record(60, "192.0.2.81")));
+                out := new _int8[sizeof(body) + 2];
+                out[0] = (sizeof(body) >> 8) & 0xFF;
+                out[1] = sizeof(body) & 0xFF;
+                for(i : _int64 = 0; i < sizeof(body); i++) { out[i + 2] = body[i]; }
+                it.respond.bytes(out);
+            };
+            found : list<ip_address> = resolver().lookup_a("example.com");
+            expect(found.at(0).to_string()!!).should_be("192.0.2.81");
+            expect(sizeof(tcp.received()) > 14);
+            expect(tcp.received()[0]).should_be(0);
+        }
+        test "a truncated answer without TCP is taken as it is" {
+            server := net.udp("192.0.2.53", 53);
+            server.on_datagram {
+                m : dns_message = dns_message.parse(respond_with(it.request.bytes(), 0, one(a_record(60, "192.0.2.82"))));
+                m.set_truncated(true);
+                it.respond.bytes(m.to_bytes());
+            };
+            made : dns_resolver = resolver();
+            made.use_tcp = false;
+            expect(made.lookup_a("example.com").at(0).to_string()!!).should_be("192.0.2.82");
+        }
+    }
+
+    tests "cache" {
+        net : mock_network_hal;
+        before_each {
+            net = test_network();
+            dns_stats.queries = 0;
+            dns_stats.now = 1000000;
+            server := net.udp("192.0.2.53", 53);
+            server.on_datagram {
+                dns_stats.queries++;
+                asked : dns_message = dns_message.parse(it.request.bytes());
+                name : string = asked.questions().at(0).name;
+                if(name == "gone.example.com") { it.respond.bytes(respond_with(it.request.bytes(), 3, new list<dns_record>())); }
+                else if(name == "broken.example.com") { it.respond.bytes(respond_with(it.request.bytes(), 2, new list<dns_record>())); }
+                else if(name == "empty.example.com") { it.respond.bytes(respond_with(it.request.bytes(), 0, new list<dns_record>())); }
+                else {
+                    both := new list<dns_record>();
+                    both.add(dns_record.a(name, 60, ip_address.parse("192.0.2.10")));
+                    both.add(dns_record.a(name, 20, ip_address.parse("192.0.2.11")));
+                    it.respond.bytes(respond_with(it.request.bytes(), 0, both));
+                }
+            };
+        }
+
+        test "the second question is answered from the cache" {
+            r : dns_resolver = resolver();
+            expect(r.lookup_a("example.com").size()).should_be(2);
+            expect(r.lookup_a("example.com").size()).should_be(2);
+            expect(r.lookup_a("EXAMPLE.com").size()).should_be(2);
+            expect(dns_stats.queries).should_be(1);
+            expect(r.cached_count()).should_be(1);
+        }
+        test "an answer lives as long as its shortest record" {
+            r : dns_resolver = resolver();
+            r.lookup_a("example.com");
+            dns_stats.now = dns_stats.now + 19000;
+            r.lookup_a("example.com");
+            expect(dns_stats.queries).should_be(1);
+            dns_stats.now = dns_stats.now + 2000;
+            r.lookup_a("example.com");
+            expect(dns_stats.queries).should_be(2);
+        }
+        test "most_ttl and least_ttl" {
+            r : dns_resolver = resolver();
+            r.most_ttl = 5;
+            r.lookup_a("example.com");
+            dns_stats.now = dns_stats.now + 6000;
+            r.lookup_a("example.com");
+            expect(dns_stats.queries).should_be(2);
+            r.most_ttl = 86400;
+            r.least_ttl = 100;
+            r.cache_clear();
+            dns_stats.queries = 0;
+            r.lookup_a("example.com");
+            dns_stats.now = dns_stats.now + 50000;
+            r.lookup_a("example.com");
+            expect(dns_stats.queries).should_be(1);
+        }
+        test "a type of its own has its own entry" {
+            r : dns_resolver = resolver();
+            r.lookup_a("example.com");
+            r.lookup_aaaa("example.com");
+            expect(dns_stats.queries).should_be(2);
+            expect(r.cached_count()).should_be(2);
+        }
+        test "no such name is kept for the negative ttl" {
+            r : dns_resolver = resolver();
+            expect_throws<dns_name_error>() { r.lookup_a("gone.example.com"); };
+            expect_throws<dns_name_error>() { r.lookup_a("gone.example.com"); };
+            expect(dns_stats.queries).should_be(1);
+            dns_stats.now = dns_stats.now + 31000;
+            expect_throws<dns_name_error>() { r.lookup_a("gone.example.com"); };
+            expect(dns_stats.queries).should_be(2);
+        }
+        test "an empty answer is kept too" {
+            r : dns_resolver = resolver();
+            expect(r.lookup_a("empty.example.com").size()).should_be(0);
+            expect(r.lookup_a("empty.example.com").size()).should_be(0);
+            expect(dns_stats.queries).should_be(1);
+        }
+        test "a failure is not kept" {
+            r : dns_resolver = resolver();
+            r.attempts = 1;
+            expect_throws<dns_exception>() { r.lookup_a("broken.example.com"); };
+            expect_throws<dns_exception>() { r.lookup_a("broken.example.com"); };
+            expect(dns_stats.queries).should_be(2);
+            expect(r.cached_count()).should_be(0);
+        }
+        test "the cache has a size" {
+            r : dns_resolver = resolver();
+            r.cache_size = 3;
+            for(i : _int64 = 0; i < 10; i++) { r.lookup_a("h" + i + ".example.com"); }
+            expect(r.cached_count()).should_be(3);
+            dns_stats.queries = 0;
+            r.lookup_a("h9.example.com");
+            expect(dns_stats.queries).should_be(0);
+            r.lookup_a("h0.example.com");
+            expect(dns_stats.queries).should_be(1);
+        }
+        test "cache_clear forgets" {
+            r : dns_resolver = resolver();
+            r.lookup_a("example.com");
+            r.cache_clear();
+            r.lookup_a("example.com");
+            expect(dns_stats.queries).should_be(2);
+        }
+        test "a cache size of 0 keeps nothing" {
+            r : dns_resolver = resolver();
+            r.cache_size = 0;
+            r.lookup_a("example.com");
+            r.lookup_a("example.com");
+            expect(dns_stats.queries).should_be(2);
+        }
+    }
+
+    tests "system_servers" {
+        test "resolv.conf" {
+            lines := io_strings.split_lines("# generated\nnameserver 192.168.1.1\nnameserver   8.8.8.8  # comment\nnameserver 2001:4860:4860::8888\nsearch example.com\nnameserver bogus\nnameserver 192.168.1.1\noptions edns0");
+            found := new list<string>();
+            dns_resolver.read_resolv_conf(lines, found);
+            expect(found.size()).should_be(2);
+            expect(found.at(0)).should_be("192.168.1.1");
+            expect(found.at(1)).should_be("8.8.8.8");
+        }
+        test "ipconfig all" {
+            text : string = "Windows IP Configuration\n\n   Host Name . . . . . . . . . . . . : box\n\nEthernet adapter Ethernet:\n\n"
+                + "   Connection-specific DNS Suffix  . : lan\n   IPv4 Address. . . . . . . . . . . : 192.168.1.20(Preferred)\n"
+                + "   Default Gateway . . . . . . . . . : 192.168.1.1\n   DNS Servers . . . . . . . . . . . : fe80::1%12\n"
+                + "                                       192.168.1.1\n                                       9.9.9.9\n   NetBIOS over Tcpip. . . . . . . . : Enabled\n\n"
+                + "Wireless LAN adapter Wi-Fi:\n\n   DNS-Server  . . . . . . . . . . . : 1.1.1.1\n   Lease Obtained. . . . . . . . . . : Monday\n";
+            found := new list<string>();
+            dns_resolver.read_ipconfig(io_strings.split_lines(text), found);
+            expect(found.size()).should_be(3);
+            expect(found.at(0)).should_be("192.168.1.1");
+            expect(found.at(1)).should_be("9.9.9.9");
+            expect(found.at(2)).should_be("1.1.1.1");
+        }
+        test "a resolver at nothing refuses to ask" {
+            made : dns_resolver = dns_resolver.at(new list<string>());
+            expect_throws<dns_exception>() { made.lookup_a("example.com"); };
+        }
+    }
+}

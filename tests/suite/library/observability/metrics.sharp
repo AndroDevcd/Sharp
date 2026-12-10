@@ -1,0 +1,615 @@
+mod suite.library.observability.metrics;
+
+import ( std.testing, std.io, std.metrics, std.math )
+
+/**
+ * std.metrics: the metrics themselves (counter, gauge, histogram, summary and the labelled forms), the registry and its rules, the cap on
+ * label values, and the EXACT text of the two expositions - every escape, NaN and the infinities, cumulative buckets.
+ */
+
+/** the lines, each ended by a line feed */
+def lines(parts: string[]) : string {
+    out := new char_buffer();
+    for(i : _int64 = 0; i < sizeof(parts); i++) { out.append(parts[i]).append("\n"); }
+    return out.build();
+}
+
+/** a gauge_func's value for the tests that make a registry say what a function gives */
+class holder {
+    static value : decimal = 0;
+}
+
+tests "suite.library.observability.metrics" {
+
+    tests "counter" {
+        test "starts at 0 and counts" {
+            c := new counter("c_total", "help");
+            expect(c.value()).should_be(0);
+            c.increment();
+            c.increment();
+            c.add(5);
+            expect(c.value()).should_be(7);
+        }
+        test "a fraction is added too" {
+            c := new counter("c_total", "help");
+            c.add(0.5);
+            c.add(0.25);
+            c.increment();
+            expect(c.value()).should_be(1.75);
+        }
+        test "a negative amount is refused" {
+            c := new counter("c_total", "help");
+            expect_throws<metrics_exception>() { c.add(0 - 1); };
+            expect(c.value()).should_be(0);
+        }
+        test "NaN is refused" {
+            c := new counter("c_total", "help");
+            expect_throws<metrics_exception>() { c.add(0.0 / 0.0); };
+        }
+        test "a name that is not a metric name is refused" {
+            expect_throws<metrics_exception>() { new counter("1abc", "h"); };
+            expect_throws<metrics_exception>() { new counter("a-b", "h"); };
+            expect_throws<metrics_exception>() { new counter("", "h"); };
+            expect_throws<metrics_exception>() { new counter("a b", "h"); };
+        }
+        test "colons and underscores are names" {
+            c := new counter("a:b_c", "h");
+            expect(c.name()).should_be("a:b_c");
+            expect(c.kind()).should_be("counter");
+        }
+    }
+
+    tests "gauge" {
+        test "goes up and down and is set" {
+            g := new gauge("g", "h");
+            g.put(10);
+            g.add(5);
+            g.subtract(3);
+            g.increment();
+            g.decrement();
+            g.decrement();
+            expect(g.value()).should_be(11);
+            g.put(0 - 2.5);
+            expect(g.value()).should_be(0 - 2.5);
+        }
+        test "track counts while the block runs" {
+            g := new gauge("g", "h");
+            seen : decimal = 0;
+            g.track { seen = g.value(); };
+            expect(seen).should_be(1);
+            expect(g.value()).should_be(0);
+        }
+        test "track puts it back when the block throws" {
+            g := new gauge("g", "h");
+            expect_throws<illegal_state_exception>() { g.track { throw new illegal_state_exception("boom"); }; };
+            expect(g.value()).should_be(0);
+        }
+        test "the time is set" {
+            g := new gauge("g", "h");
+            g.set_to_current_time();
+            expect_true(g.value() > 1700000000);
+        }
+    }
+
+    tests "histogram" {
+        test "the default buckets are the latency ones" {
+            h := new histogram("h", "x", histogram.latency());
+            expect(sizeof(h.buckets())).should_be(11);
+            expect(h.buckets()[0]).should_be(0.005);
+            expect(h.buckets()[10]).should_be(10);
+        }
+        test "a value on a bound is in that bucket (less than or equal)" {
+            h := new histogram("h", "x", new decimal[] { 1, 2 });
+            h.observe(1);
+            h.observe(2);
+            h.observe(2.5);
+            text := exposition.prometheus(h);
+            expect(text).should_be(lines(new string[] {
+                "# HELP h x", "# TYPE h histogram", "h_bucket{le=\"1\"} 1", "h_bucket{le=\"2\"} 2", "h_bucket{le=\"+Inf\"} 3", "h_sum 5.5", "h_count 3" }));
+        }
+        test "buckets are cumulative, with +Inf, the sum and the count" {
+            h := new histogram("took_seconds", "Took", new decimal[] { 0.1, 1 });
+            h.observe(0.0625);
+            h.observe(0.5);
+            h.observe(5);
+            h.observe(0.5);
+            expect(h.count()).should_be(4);
+            expect(h.sum()).should_be(6.0625);
+            expect(exposition.prometheus(h)).should_be(lines(new string[] {
+                "# HELP took_seconds Took", "# TYPE took_seconds histogram",
+                "took_seconds_bucket{le=\"0.1\"} 1", "took_seconds_bucket{le=\"1\"} 3", "took_seconds_bucket{le=\"+Inf\"} 4",
+                "took_seconds_sum 6.0625", "took_seconds_count 4" }));
+        }
+        test "no observations: every bucket 0" {
+            h := new histogram("h", "x", new decimal[] { 1 });
+            expect(exposition.prometheus(h)).should_be(lines(new string[] {
+                "# HELP h x", "# TYPE h histogram", "h_bucket{le=\"1\"} 0", "h_bucket{le=\"+Inf\"} 0", "h_sum 0", "h_count 0" }));
+        }
+        test "a negative value is in the first bucket" {
+            h := new histogram("h", "x", new decimal[] { 1 });
+            h.observe(0 - 5);
+            expect(exposition.prometheus(h)).should_contain("h_bucket{le=\"1\"} 1");
+        }
+        test "NaN is left out; infinity counts in +Inf" {
+            h := new histogram("h", "x", new decimal[] { 1 });
+            h.observe(0.0 / 0.0);
+            expect(h.count()).should_be(0);
+            h.observe(1.0 / 0.0);
+            expect(h.count()).should_be(1);
+            expect(exposition.prometheus(h)).should_contain("h_bucket{le=\"+Inf\"} 1");
+            expect(exposition.prometheus(h)).should_contain("h_sum +Inf");
+        }
+        test "bounds that fall are refused" {
+            expect_throws<metrics_exception>() { new histogram("h", "x", new decimal[] { 2, 1 }); };
+            expect_throws<metrics_exception>() { new histogram("h", "x", new decimal[] { 1, 1 }); };
+        }
+        test "bounds that are not finite are refused" {
+            expect_throws<metrics_exception>() { new histogram("h", "x", new decimal[] { 1, 1.0 / 0.0 }); };
+            expect_throws<metrics_exception>() { new histogram("h", "x", new decimal[] { 0.0 / 0.0 }); };
+        }
+        test "no bounds is a histogram of +Inf alone" {
+            h := new histogram("h", "x", new decimal[0]);
+            h.observe(3);
+            expect(exposition.prometheus(h)).should_be(lines(new string[] {
+                "# HELP h x", "# TYPE h histogram", "h_bucket{le=\"+Inf\"} 1", "h_sum 3", "h_count 1" }));
+        }
+        test "linear and exponential buckets" {
+            lin := histogram.linear(10, 5, 4);
+            expect(sizeof(lin)).should_be(4);
+            expect(lin[3]).should_be(25);
+            exp := histogram.exponential(1, 2, 5);
+            expect(exp[4]).should_be(16);
+            expect_throws<metrics_exception>() { histogram.linear(0, 0, 3); };
+            expect_throws<metrics_exception>() { histogram.exponential(0, 2, 3); };
+            expect_throws<metrics_exception>() { histogram.exponential(1, 1, 3); };
+            expect_throws<metrics_exception>() { histogram.linear(0, 1, 0); };
+        }
+        test "time observes the seconds a block took, also when it throws" {
+            h := new histogram("h", "x", histogram.latency());
+            h.time { thread.sleep(20); };
+            expect(h.count()).should_be(1);
+            expect_true(h.sum() >= 0.015);
+            expect_throws<illegal_state_exception>() { h.time { throw new illegal_state_exception("x"); }; };
+            expect(h.count()).should_be(2);
+        }
+    }
+
+    tests "summary" {
+        test "the median and the tail of 1 to 100" {
+            s := new summary("s", "x", new decimal[] { 0.5, 0.9, 0.99 });
+            for(i : _int64 = 1; i <= 100; i++) { s.observe(i); }
+            expect(s.count()).should_be(100);
+            expect(s.sum()).should_be(5050);
+            expect_true(abs(s.quantile(0.5) - 50.5) < 0.6);
+            expect_true(abs(s.quantile(0.9) - 90.5) < 1.0);
+            expect_true(abs(s.quantile(0.99) - 99.5) < 1.0);
+        }
+        test "0 is the smallest value and 1 the largest" {
+            s := new summary("s", "x", new decimal[] { 0.5 });
+            s.observe(7);
+            s.observe(3);
+            s.observe(9);
+            expect(s.quantile(0)).should_be(3);
+            expect(s.quantile(1)).should_be(9);
+        }
+        test "nothing observed: NaN" {
+            s := new summary("s", "x", new decimal[] { 0.5 });
+            expect_true(s.quantile(0.5) != s.quantile(0.5));
+            expect(exposition.prometheus(s)).should_contain("s{quantile=\"0.5\"} NaN");
+        }
+        test "one value is every quantile" {
+            s := new summary("s", "x", new decimal[] { 0.5 });
+            s.observe(42);
+            expect(s.quantile(0.01)).should_be(42);
+            expect(s.quantile(0.99)).should_be(42);
+        }
+        test "a quantile outside 0 to 1 is refused" {
+            s := new summary("s", "x", new decimal[] { 0.5 });
+            expect_throws<metrics_exception>() { s.quantile(1.5); };
+            expect_throws<metrics_exception>() { new summary("s", "x", new decimal[] { 1.5 }); };
+            expect_throws<metrics_exception>() { new summary("s", "x", new decimal[] { 0.9, 0.5 }); };
+        }
+        test "the exposition: quantiles, then _sum and _count" {
+            s := new summary("lat", "Lat", new decimal[] { 0.5, 0.99 });
+            s.observe(2);
+            s.observe(4);
+            expect(exposition.prometheus(s)).should_be(lines(new string[] {
+                "# HELP lat Lat", "# TYPE lat summary", "lat{quantile=\"0.5\"} 3", "lat{quantile=\"0.99\"} 4", "lat_sum 6", "lat_count 2" }));
+        }
+        test "old values leave the window, the sum and count stay" {
+            now : _int64 = 1000000;
+            s := new summary("s", "x", new decimal[] { 0.5 }, 10000, 5, 100);
+            s.set_clock({ -> now });
+            for(i : _int64 = 0; i < 100; i++) { s.observe(500); }
+            expect(s.quantile(0.5)).should_be(500);
+            now = now + 6000;
+            s.observe(1);
+            expect_true(s.quantile(0.5) > 100);                  // the 500s are still in the window
+            now = now + 20000;
+            expect_true(s.quantile(0.5) != s.quantile(0.5));      // all gone: NaN
+            expect(s.count()).should_be(101);
+            expect(s.sum()).should_be(50001);
+        }
+        test "the window is rotated part by part" {
+            now : _int64 = 0;
+            s := new summary("s", "x", new decimal[] { 0.5 }, 10000, 5, 100);
+            s.set_clock({ -> now });
+            s.observe(10);
+            now = 2500;
+            s.observe(20);
+            now = 5000;
+            s.observe(30);
+            expect(s.quantile(0.5)).should_be(20);
+            now = 11000;                                          // the first part (0 to 2000) is gone
+            expect(s.quantile(0)).should_be(20);
+        }
+        test "the memory is bounded however many values come" {
+            digest := new quantile_digest(100);
+            for(i : _int64 = 0; i < 100000; i++) { digest.add((i * 7919) % 10007); }
+            expect_true(digest.points() <= 100);
+            expect(digest.count()).should_be(100000);
+            // the values are spread evenly over 0 to 10006, so the median is near 5003
+            expect_true(abs(digest.quantile(0.5) - 5003) < 150);
+            expect_true(abs(digest.quantile(0.99) - 9906) < 100);
+            expect_true(digest.quantile(0) <= 1);
+            expect_true(digest.quantile(1) >= 10005);
+        }
+        test "a digest with a small compression is rejected" {
+            expect_throws<metrics_exception>() { new quantile_digest(5); };
+        }
+        test "two digests merge" {
+            a := new quantile_digest(100);
+            b := new quantile_digest(100);
+            for(i : _int64 = 0; i < 50; i++) { a.add(i); }
+            for(i : _int64 = 50; i < 100; i++) { b.add(i); }
+            a.merge(b);
+            expect(a.count()).should_be(100);
+            expect_true(abs(a.quantile(0.5) - 49.5) < 1);
+        }
+    }
+
+    tests "labelled" {
+        test "one series per combination, sorted in the text" {
+            v := new counter_vec("answers_total", "Answers.", new string[] { "method", "code" });
+            v.with("POST", "201").add(2);
+            v.with("GET", "200").increment();
+            v.with("GET", "200").increment();
+            v.with("GET", "404").increment();
+            expect(exposition.prometheus(v)).should_be(lines(new string[] {
+                "# HELP answers_total Answers.", "# TYPE answers_total counter",
+                "answers_total{method=\"GET\",code=\"200\"} 2", "answers_total{method=\"GET\",code=\"404\"} 1", "answers_total{method=\"POST\",code=\"201\"} 2" }));
+        }
+        test "the same values give the same counter" {
+            v := new counter_vec("a_total", "A.", new string[] { "x" });
+            expect_true(v.with("1") == v.with("1"));
+            expect_true(v.with("1") != v.with("2"));
+        }
+        test "a wrong number of values is refused" {
+            v := new counter_vec("a_total", "A.", new string[] { "x", "y" });
+            expect_throws<metrics_exception>() { v.with("1"); };
+            expect_throws<metrics_exception>() { v.with("1", "2", "3"); };
+        }
+        test "a gauge with labels" {
+            v := new gauge_vec("temp", "T.", new string[] { "room" });
+            v.with("kitchen").put(21.5);
+            v.with("hall").put(18);
+            expect(exposition.prometheus(v)).should_be(lines(new string[] {
+                "# HELP temp T.", "# TYPE temp gauge", "temp{room=\"hall\"} 18", "temp{room=\"kitchen\"} 21.5" }));
+        }
+        test "a histogram with labels has the labels before le" {
+            v := new histogram_vec("d", "D.", new string[] { "route" }, new decimal[] { 1 });
+            v.with("/a").observe(0.5);
+            v.with("/a").observe(3);
+            expect(exposition.prometheus(v)).should_be(lines(new string[] {
+                "# HELP d D.", "# TYPE d histogram", "d_bucket{route=\"/a\",le=\"1\"} 1", "d_bucket{route=\"/a\",le=\"+Inf\"} 2", "d_sum{route=\"/a\"} 3.5", "d_count{route=\"/a\"} 2" }));
+        }
+        test "a summary with labels" {
+            v := new summary_vec("s", "S.", new string[] { "kind" }, new decimal[] { 0.5 });
+            v.with("a").observe(4);
+            expect(exposition.prometheus(v)).should_be(lines(new string[] {
+                "# HELP s S.", "# TYPE s summary", "s{kind=\"a\",quantile=\"0.5\"} 4", "s_sum{kind=\"a\"} 4", "s_count{kind=\"a\"} 1" }));
+        }
+        test "a labelled metric nothing was counted for is not written" {
+            v := new counter_vec("a_total", "A.", new string[] { "x" });
+            expect(exposition.prometheus(v)).should_be("");
+        }
+        test "label names are checked" {
+            expect_throws<metrics_exception>() { new counter_vec("a_total", "A.", new string[] { "1x" }); };
+            expect_throws<metrics_exception>() { new counter_vec("a_total", "A.", new string[] { "__x" }); };
+            expect_throws<metrics_exception>() { new counter_vec("a_total", "A.", new string[] { "a", "a" }); };
+            expect_throws<metrics_exception>() { new counter_vec("a_total", "A.", new string[] { "a-b" }); };
+            expect_throws<metrics_exception>() { new histogram_vec("h", "H.", new string[] { "le" }, new decimal[] { 1 }); };
+            expect_throws<metrics_exception>() { new summary_vec("s", "S.", new string[] { "quantile" }, new decimal[] { 0.5 }); };
+        }
+    }
+
+    tests "cap" {
+        test "the series after the cap go to one overflow series" {
+            v := new counter_vec("a_total", "A.", new string[] { "user" });
+            v.series().set_max_series(3);
+            for(i : _int64 = 0; i < 10; i++) { v.with("u" + i).increment(); }
+            expect(v.series().size()).should_be(4);               // three, and the overflow
+            expect(v.series().dropped()).should_be(7);
+            expect(v.with("overflow").value()).should_be(7);
+            expect(v.with("u0").value()).should_be(1);
+            expect(exposition.prometheus(v)).should_contain("a_total{user=\"overflow\"} 7");
+        }
+        test "a series that exists is still found at the cap" {
+            v := new counter_vec("a_total", "A.", new string[] { "user" });
+            v.series().set_max_series(2);
+            v.with("a").increment();
+            v.with("b").increment();
+            v.with("c").increment();
+            v.with("a").increment();
+            expect(v.with("a").value()).should_be(2);
+            expect(v.series().dropped()).should_be(1);
+        }
+        test "with throw_on_overflow the next series throws" {
+            v := new gauge_vec("g", "G.", new string[] { "user" });
+            v.series().set_max_series(2);
+            v.series().set_throw_on_overflow(true);
+            v.with("a");
+            v.with("b");
+            expect_throws<metrics_exception>() { v.with("c"); };
+            expect(v.series().size()).should_be(2);
+        }
+        test "the cap counts combinations of several labels" {
+            v := new counter_vec("a_total", "A.", new string[] { "x", "y" });
+            v.series().set_max_series(4);
+            for(i : _int64 = 0; i < 3; i++) {
+                for(j : _int64 = 0; j < 3; j++) { v.with("" + i, "" + j).increment(); }
+            }
+            expect(v.series().dropped()).should_be(5);
+        }
+        test "a cap below 1 is refused" {
+            v := new counter_vec("a_total", "A.", new string[] { "x" });
+            expect_throws<metrics_exception>() { v.series().set_max_series(0); };
+        }
+        test "label values that look alike are different series" {
+            v := new counter_vec("a_total", "A.", new string[] { "x", "y" });
+            v.with("a,b", "c").increment();
+            v.with("a", "b,c").increment();
+            expect(v.series().size()).should_be(2);
+        }
+        test "many series are all found again (the table is published in steps)" {
+            v := new counter_vec("a_total", "A.", new string[] { "id" });
+            for(i : _int64 = 0; i < 500; i++) { v.with("id" + i).add(i); }
+            total : decimal = 0;
+            for(i : _int64 = 0; i < 500; i++) { total = total + v.with("id" + i).value(); }
+            expect(total).should_be(124750);
+            expect(v.series().size()).should_be(500);
+            expect(v.series().dropped()).should_be(0);
+        }
+    }
+
+    tests "registry" {
+        test "metrics made through it are written, sorted by name" {
+            reg := new registry();
+            reg.gauge("zeta", "Z.").put(1);
+            reg.counter("alpha_total", "A.").increment();
+            expect(reg.prometheus()).should_be(lines(new string[] {
+                "# HELP alpha_total A.", "# TYPE alpha_total counter", "alpha_total 1", "# HELP zeta Z.", "# TYPE zeta gauge", "zeta 1" }));
+        }
+        test "a name can be used once" {
+            reg := new registry();
+            reg.counter("a_total", "A.");
+            expect_throws<metrics_exception>() { reg.counter("a_total", "again"); };
+            expect_throws<metrics_exception>() { reg.gauge("a_total", "other kind"); };
+        }
+        test "a name that clashes with the parts of a histogram is refused" {
+            reg := new registry();
+            reg.histogram("took", "T.");
+            expect_throws<metrics_exception>() { reg.counter("took_count", "C."); };
+            expect_throws<metrics_exception>() { reg.counter("took_sum", "C."); };
+            expect_throws<metrics_exception>() { reg.counter("took_bucket", "C."); };
+            reg.counter("took_total", "fine");
+        }
+        test "and with a summary's parts" {
+            reg := new registry();
+            reg.summary("lat", "L.");
+            expect_throws<metrics_exception>() { reg.gauge("lat_sum", "G."); };
+        }
+        test "a histogram's own name clashes with a counter that has it" {
+            reg := new registry();
+            reg.counter("x_count", "C.");
+            expect_throws<metrics_exception>() { reg.histogram("x", "H."); };
+        }
+        test "unregister frees the name" {
+            reg := new registry();
+            reg.counter("a_total", "A.");
+            expect_true(reg.unregister("a_total"));
+            expect_false(reg.unregister("a_total"));
+            reg.gauge("a_total", "now a gauge");
+            expect(reg.find("a_total")!!.kind()).should_be("gauge");
+        }
+        test "find gives the family, or null" {
+            reg := new registry();
+            reg.counter("a_total", "A.");
+            expect(reg.find("a_total")!!.help()).should_be("A.");
+            expect_true(reg.find("nothing") == null);
+        }
+        test "two registries are separate" {
+            first := new registry();
+            second := new registry();
+            first.counter("a_total", "A.").increment();
+            second.counter("a_total", "A.");
+            expect(first.prometheus()).should_contain("a_total 1");
+            expect(second.prometheus()).should_contain("a_total 0");
+        }
+        test "a function metric is read at every scrape" {
+            reg := new registry();
+            reg.gauge_func("size", "S.", { -> holder.value });
+            holder.value = 3;
+            expect(reg.prometheus()).should_contain("size 3");
+            holder.value = 8;
+            expect(reg.prometheus()).should_contain("size 8");
+        }
+        test "a counter function says counter" {
+            reg := new registry();
+            reg.counter_func("seen_total", "S.", { -> 12 });
+            expect(reg.prometheus()).should_be(lines(new string[] { "# HELP seen_total S.", "# TYPE seen_total counter", "seen_total 12" }));
+        }
+        test "a custom family writes its own samples with labels" {
+            reg := new registry();
+            names := new list<string>();
+            names.add("pool");
+            reg.custom("conns", "Connections.", "gauge", names, { into: list<metric_sample> ->
+                into.add(new metric_sample("", 4).label("pool", "main"));
+                into.add(new metric_sample("", 1).label("pool", "slow"));
+            });
+            expect(reg.prometheus()).should_be(lines(new string[] {
+                "# HELP conns Connections.", "# TYPE conns gauge", "conns{pool=\"main\"} 4", "conns{pool=\"slow\"} 1" }));
+        }
+        test "a custom family is a counter, a gauge or untyped" {
+            reg := new registry();
+            expect_throws<metrics_exception>() { reg.custom("x", "X.", "histogram", { into: list<metric_sample> -> }); };
+        }
+        test "self metrics show what the caps dropped" {
+            reg := new registry();
+            reg.expose_self_metrics();
+            reg.expose_self_metrics();
+            v := reg.counter_vec("a_total", "A.", new string[] { "u" });
+            v.series().set_max_series(1);
+            v.with("x");
+            v.with("y");
+            v.with("z");
+            expect(reg.prometheus()).should_contain("metrics_series_dropped_total{metric=\"a_total\"} 2");
+        }
+        test "the shared registry is one" {
+            expect_true(registry.shared() == registry.shared());
+        }
+        test "the metrics class is the shared registry, shorter" {
+            made := metrics.counter("observability_facade_total", "x");
+            made.add(2);
+            expect(registry.shared().find("observability_facade_total")!!.kind()).should_be("counter");
+            expect(registry.shared().prometheus()).should_contain("observability_facade_total 2");
+            expect_throws<metrics_exception>() { metrics.counter("observability_facade_total", "again"); };
+            other := metrics.counter_vec("observability_facade_vec_total", "x", new string[] { "a" });
+            other.with("1").increment();
+            expect(registry.shared().prometheus()).should_contain("observability_facade_vec_total{a=\"1\"} 1");
+            registry.shared().unregister("observability_facade_total");
+            registry.shared().unregister("observability_facade_vec_total");
+        }
+        test "metric and label name rules" {
+            expect_true(metric_rules.is_metric_name("http_requests_total"));
+            expect_true(metric_rules.is_metric_name(":rule"));
+            expect_false(metric_rules.is_metric_name("9lives"));
+            expect_false(metric_rules.is_metric_name("a.b"));
+            expect_true(metric_rules.is_label_name("code"));
+            expect_false(metric_rules.is_label_name("__reserved"));
+            expect_true(metric_rules.is_label_name("_ok"));
+            expect_false(metric_rules.is_label_name("a:b"));
+        }
+    }
+
+    tests "prometheus" {
+        test "HELP escapes the backslash and the line feed, and not the quote" {
+            c := new counter("c_total", "back\\slash and \"quote\" and\nnew line");
+            c.increment();
+            expect(exposition.prometheus(c)).should_be(lines(new string[] {
+                "# HELP c_total back\\\\slash and \"quote\" and\\nnew line", "# TYPE c_total counter", "c_total 1" }));
+        }
+        test "label values escape the backslash, the quote and the line feed" {
+            v := new gauge_vec("g", "G.", new string[] { "a" });
+            v.with("x\\y").put(1);
+            v.with("say \"hi\"").put(2);
+            v.with("two\nlines").put(3);
+            expect(exposition.prometheus(v)).should_be(lines(new string[] {
+                "# HELP g G.", "# TYPE g gauge",
+                "g{a=\"say \\\"hi\\\"\"} 2", "g{a=\"two\\nlines\"} 3", "g{a=\"x\\\\y\"} 1" }));
+        }
+        test "other characters are written as they are, UTF-8 included" {
+            v := new gauge_vec("g", "G.", new string[] { "a" });
+            e_acute := new string(new _int8[] { 0 - 61, 0 - 87 });
+            v.with("tab\there " + e_acute + " {}=,").put(1);
+            expect(exposition.prometheus(v)).should_contain("g{a=\"tab\there " + e_acute + " {}=,\"} 1");
+        }
+        test "NaN and the infinities" {
+            reg := new registry();
+            v := reg.gauge_vec("g", "G.", new string[] { "k" });
+            v.with("nan").put(0.0 / 0.0);
+            v.with("up").put(1.0 / 0.0);
+            v.with("down").put(0 - 1.0 / 0.0);
+            expect(reg.prometheus()).should_be(lines(new string[] {
+                "# HELP g G.", "# TYPE g gauge", "g{k=\"down\"} -Inf", "g{k=\"nan\"} NaN", "g{k=\"up\"} +Inf" }));
+        }
+        test "numbers: whole, fractions, big and small" {
+            reg := new registry();
+            v := reg.gauge_vec("g", "G.", new string[] { "k" });
+            v.with("a").put(3);
+            v.with("b").put(0.005);
+            v.with("c").put(1e21);
+            v.with("d").put(0 - 0.5);
+            v.with("e").put(0.25);
+            expect(reg.prometheus()).should_be(lines(new string[] {
+                "# HELP g G.", "# TYPE g gauge", "g{k=\"a\"} 3", "g{k=\"b\"} 0.005", "g{k=\"c\"} 1e+21", "g{k=\"d\"} -0.5", "g{k=\"e\"} 0.25" }));
+        }
+        test "a metric without help has no HELP line" {
+            c := new counter("c_total", "");
+            c.increment();
+            expect(exposition.prometheus(c)).should_be(lines(new string[] { "# TYPE c_total counter", "c_total 1" }));
+        }
+        test "a whole registry, every kind" {
+            reg := new registry();
+            reg.counter("hits_total", "Hits.").add(3);
+            reg.gauge("depth", "Depth.").put(2);
+            h := reg.histogram("took", "Took.", new decimal[] { 0.5 });
+            h.observe(0.25);
+            h.observe(1);
+            s := reg.summary("lat", "Lat.", new decimal[] { 0.5 });
+            s.observe(8);
+            expect(reg.prometheus()).should_be(lines(new string[] {
+                "# HELP depth Depth.", "# TYPE depth gauge", "depth 2",
+                "# HELP hits_total Hits.", "# TYPE hits_total counter", "hits_total 3",
+                "# HELP lat Lat.", "# TYPE lat summary", "lat{quantile=\"0.5\"} 8", "lat_sum 8", "lat_count 1",
+                "# HELP took Took.", "# TYPE took histogram", "took_bucket{le=\"0.5\"} 1", "took_bucket{le=\"+Inf\"} 2", "took_sum 1.25", "took_count 2" }));
+        }
+        test "an empty registry is empty text" {
+            expect(new registry().prometheus()).should_be("");
+        }
+        test "the content types" {
+            expect(exposition.prometheus_type()).should_be("text/plain; version=0.0.4; charset=utf-8");
+            expect(exposition.openmetrics_type()).should_be("application/openmetrics-text; version=1.0.0; charset=utf-8");
+        }
+    }
+
+    tests "openmetrics" {
+        test "a counter is announced without _total and its sample has it" {
+            reg := new registry();
+            reg.counter("hits_total", "Hits.").add(3);
+            expect(reg.openmetrics()).should_be(lines(new string[] { "# HELP hits Hits.", "# TYPE hits counter", "hits_total 3", "# EOF" }));
+        }
+        test "a counter whose name has no _total gets one on its samples" {
+            reg := new registry();
+            reg.counter("hits", "Hits.").increment();
+            expect(reg.openmetrics()).should_be(lines(new string[] { "# HELP hits Hits.", "# TYPE hits counter", "hits_total 1", "# EOF" }));
+        }
+        test "it ends with EOF, also when empty" {
+            expect(new registry().openmetrics()).should_be("# EOF\n");
+        }
+        test "HELP escapes the quote too" {
+            reg := new registry();
+            reg.gauge("g", "say \"hi\" \\ now\nplease").put(1);
+            expect(reg.openmetrics()).should_be(lines(new string[] {
+                "# HELP g say \\\"hi\\\" \\\\ now\\nplease", "# TYPE g gauge", "g 1", "# EOF" }));
+        }
+        test "histograms and summaries are as in the other format" {
+            reg := new registry();
+            h := reg.histogram("took", "Took.", new decimal[] { 1 });
+            h.observe(0.5);
+            expect(reg.openmetrics()).should_be(lines(new string[] {
+                "# HELP took Took.", "# TYPE took histogram", "took_bucket{le=\"1\"} 1", "took_bucket{le=\"+Inf\"} 1", "took_sum 0.5", "took_count 1", "# EOF" }));
+        }
+        test "an untyped family is unknown" {
+            reg := new registry();
+            reg.custom("odd", "Odd.", "untyped", { into: list<metric_sample> -> into.add(new metric_sample("", 5)); });
+            expect(reg.openmetrics()).should_be(lines(new string[] { "# HELP odd Odd.", "# TYPE odd unknown", "odd 5", "# EOF" }));
+        }
+        test "label values are escaped as in the other format" {
+            reg := new registry();
+            v := reg.counter_vec("c_total", "C.", new string[] { "a" });
+            v.with("q\"\\\n").increment();
+            expect(reg.openmetrics()).should_contain("c_total{a=\"q\\\"\\\\\\n\"} 1");
+        }
+    }
+}

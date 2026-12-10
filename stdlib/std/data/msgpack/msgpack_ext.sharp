@@ -1,0 +1,24 @@
+mod std.data;
+
+/**
+ * An extension value of MessagePack: an application type (a number from -128 to 127; -1 is the timestamp, which has
+ * its own class) with the bytes that belong to it.
+ *
+ *     writer.write_ext(new msgpack_ext(5, bytes));
+ *     ext := reader.read_ext();     // ext.type, ext.data
+ */
+class msgpack_ext {
+    /** the type, -128 to 127 (negative numbers are reserved for the specification's own types) */
+    type : _int64 = 0;
+    /** the bytes of the value */
+    data : _int8[];
+
+    /** an extension of type `type` holding `data` */
+    msgpack_ext(type: _int64, data: _int8[]) {
+        if(type < 0 - 128 || type > 127) {
+            throw new illegal_argument_exception("msgpack_ext: the type is between -128 and 127");
+        }
+        self->type = type;
+        self->data = data;
+    }
+}

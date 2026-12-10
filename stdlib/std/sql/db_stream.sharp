@@ -1,0 +1,197 @@
+mod std.sql;
+
+import ( std.io, std.net )
+
+/**
+ * BYTES OFF A CONNECTION, with what the wire protocols need: exactly n bytes, a byte at a time, and a timeout that can
+ * run out without losing what was read (the PostgreSQL and MySQL drivers read their messages through it)
+ *
+ *      stream := new db_stream(tcp_socket.connect("db", 5432));
+ *      stream.set_timeout(5000);
+ *      header := stream.take(5);               // waits until 5 bytes are there; throws db_timeout / db_connection_lost
+ *
+ * A read that runs out of time throws db_timeout; one where the other side closed or the connection broke, db_connection_lost
+ * (that is what "server closing mid-result" is to the drivers). Both are db_errors, after which the stream is closed:
+ * bytes of a half-read message cannot be told from the next, so a connection is not used again after one.
+ * `soft` reads (wait_for) are the exception: they give false when nothing came in time and keep what they have.
+ *
+ * The wire may be a tcp_socket, a tls_socket or any `connection` (the tests' canned bytes); set_timeout works on the first two.
+ */
+class db_stream {
+    private wire : connection;
+    private buffer : _int8[] = new _int8[16384];
+    private first : _int64 = 0;                 // the next unread byte
+    private last : _int64 = 0;                  // after the last byte held
+    private broken : bool = false;
+    private total_in : _int64 = 0;
+    private total_out : _int64 = 0;
+
+    db_stream(wire: connection) {
+        self->wire = wire;
+    }
+
+    /** the connection under it (to start TLS on it) */
+    def wire_of() : connection { return wire; }
+
+    /** put another wire (the TLS one) under the stream; bytes already read stay */
+    def use_wire(other: connection) { wire = other; }
+
+    def is_broken() : bool { return broken; }
+    def bytes_read() : _int64 { return total_in; }
+    def bytes_written() : _int64 { return total_out; }
+
+    /** how many bytes are held that were read but not taken */
+    def held() : _int64 { return last - first; }
+
+    /** give up a read or write after this long (0: never); no effect on a wire that is not a tcp_socket or tls_socket */
+    def set_timeout(milliseconds: _int64) {
+        if(wire is tcp_socket) { (wire as tcp_socket).set_timeout(milliseconds); }
+        else if(wire is tls_socket) { (wire as tls_socket).set_timeout(milliseconds); }
+    }
+
+    private def lost(message: string) : db_connection_lost {
+        broken = true;
+        return new db_connection_lost(message);
+    }
+
+    /** read from the wire until `count` bytes are held; false (soft) when the time ran out first */
+    private def fill(count: _int64, soft: bool) : bool {
+        if(broken) { throw new db_connection_lost("the connection is closed"); }
+        if(count < 0) { throw new db_protocol_error("a negative length was asked for"); }
+        if(last - first >= count) { return true; }
+        if(first == last) { first = 0; last = 0; }
+        if(first + count > sizeof(buffer)) {
+            // not enough room behind what is held: move it to a buffer of its own (bigger when the message is)
+            size : _int64 = sizeof(buffer);
+            if(count + 4096 > size) { size = count + 4096; }
+            fresh := new _int8[size];
+            if(last > first) { memcopy(buffer, fresh, 0, first, last); }
+            last = last - first;
+            first = 0;
+            buffer = fresh;
+        }
+        while(last - first < count) {
+            part : _int8[] = new _int8[0];
+            try {
+                part = wire.read(sizeof(buffer) - last);
+            } catch(problem: socket_timeout) {
+                if(soft) { return false; }
+                broken = true;
+                throw new db_timeout("the server did not answer in time (" + problem.get_message() + ")");
+            } catch(problem: socket_exception) {
+                broken = true;
+                throw new db_connection_lost("the connection broke: " + problem.get_message());
+            }
+            if(sizeof(part) == 0) {
+                throw lost("the server closed the connection (" + (last - first) + " of " + count + " bytes of a message had arrived)");
+            }
+            memcopy(part, buffer, last, 0, sizeof(part));
+            last = last + sizeof(part);
+            total_in = total_in + sizeof(part);
+        }
+        return true;
+    }
+
+    /** wait until `count` bytes are held, for as long as the timeout allows: false when it ran out (nothing is lost) */
+    def wait_for(count: _int64) : bool {
+        return fill(count, true);
+    }
+
+    /** take exactly `count` bytes (an empty array for 0) */
+    def take(count: _int64) : _int8[] {
+        fill(count, false);
+        made := new _int8[count];
+        if(count > 0) { memcopy(buffer, made, 0, first, first + count); }
+        first = first + count;
+        return made;
+    }
+
+    /** one byte, 0 to 255 */
+    def take_byte() : _int64 {
+        fill(1, false);
+        value : _int64 = buffer[first] & 0xFF;
+        first++;
+        return value;
+    }
+
+    /** the next byte without taking it (waits for it) */
+    def peek_byte() : _int64 {
+        fill(1, false);
+        return buffer[first] & 0xFF;
+    }
+
+    /** throw away `count` bytes */
+    def skip(count: _int64) {
+        remaining : _int64 = count;
+        while(remaining > 0) {
+            step : _int64 = remaining;
+            if(step > 65536) { step = 65536; }
+            take(step);
+            remaining = remaining - step;
+        }
+    }
+
+    /** send the first `count` bytes of `data` */
+    def write(data: _int8[], count: _int64) {
+        if(broken) { throw new db_connection_lost("the connection is closed"); }
+        try {
+            wire.write(data, count);
+        } catch(problem: socket_timeout) {
+            broken = true;
+            throw new db_timeout("the server did not take the data in time (" + problem.get_message() + ")");
+        } catch(problem: socket_exception) {
+            broken = true;
+            throw new db_connection_lost("the connection broke: " + problem.get_message());
+        }
+        total_out = total_out + count;
+    }
+
+    def write_all(data: byte_buffer) {
+        bytes : _int8[]? = data.to_array();
+        if(bytes == null) { return; }
+        write(bytes!!, sizeof(bytes));
+    }
+
+    def close() {
+        broken = true;
+        try { wire.close(); } catch(problem: throwable) { }
+    }
+}
+
+/** the numbers of a protocol, read from an array of bytes */
+class db_bytes {
+    /** the 32 bit number at `at`, most significant byte first, as an unsigned number */
+    static def be32(data: _int8[], at: _int64) : _int64 {
+        return ((data[at] & 0xFF) << 24) | ((data[at + 1] & 0xFF) << 16) | ((data[at + 2] & 0xFF) << 8) | (data[at + 3] & 0xFF);
+    }
+
+    /** the 32 bit number at `at` (most significant first) as a signed number */
+    static def be32_signed(data: _int8[], at: _int64) : _int64 {
+        value : _int64 = be32(data, at);
+        if(value >= 2147483648) { return value - 4294967296; }
+        return value;
+    }
+
+    /** the 16 bit number at `at`, most significant byte first, as an unsigned number */
+    static def be16(data: _int8[], at: _int64) : _int64 {
+        return ((data[at] & 0xFF) << 8) | (data[at + 1] & 0xFF);
+    }
+
+    static def le16(data: _int8[], at: _int64) : _int64 {
+        return (data[at] & 0xFF) | ((data[at + 1] & 0xFF) << 8);
+    }
+
+    static def le24(data: _int8[], at: _int64) : _int64 {
+        return (data[at] & 0xFF) | ((data[at + 1] & 0xFF) << 8) | ((data[at + 2] & 0xFF) << 16);
+    }
+
+    static def le32(data: _int8[], at: _int64) : _int64 {
+        return (data[at] & 0xFF) | ((data[at + 1] & 0xFF) << 8) | ((data[at + 2] & 0xFF) << 16) | ((data[at + 3] & 0xFF) << 24);
+    }
+
+    /** a text from `from` up to (not including) `to` */
+    static def text_of(data: _int8[], from: _int64, to: _int64) : string {
+        if(to <= from) { return ""; }
+        return new string(data, from, to);
+    }
+}

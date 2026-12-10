@@ -1,0 +1,207 @@
+mod std.sync;
+
+import (
+    std.io,
+    std.io.fiber,
+    std.io.coroutines
+)
+
+/**
+ * wait_group - wait until a number of things are finished. count_down_latch -
+ * the one-shot version with a fixed count.
+ *
+ * USAGE
+ *     group := new wait_group();
+ *     for(i : _int64 = 0; i < 8; i++) {
+ *         group.go({ -> work(); });             // add(1), start a coroutine, done() when it ends - also when it throws
+ *     }
+ *     group.wait();                             // returns when all eight are over
+ *
+ *     // by hand, when the work is not a coroutine:
+ *     group.add(1);
+ *     worker.start();                           // ... and the worker calls group.done() at its end
+ *
+ *     ready := new count_down_latch(3);         // three things must happen
+ *     ready.count_down();                       // each of them says so (more than three is ignored)
+ *     if(!ready.wait_for(500)) { println("not all of them in time"); }
+ *
+ * RULES
+ *   - add(n) before the thing starts, not inside it (a wait() that runs
+ *     before the add sees zero and returns). done() is add(-1).
+ *   - The counter must not go below zero: done() too often is a bug and throws
+ *     illegal_state_exception (the counter is left as it was).
+ *   - wait() may be called by any number of fibers at once; all of them wake
+ *     when the counter reaches zero. A wait_group may be reused after it
+ *     reached zero. When add() starts a new round while an old wait() is still
+ *     waking up that is fine: waiters that were woken return (they saw zero).
+ *   - wait() and wait_for() work from coroutines (cancellation points) and
+ *     from plain threads; waiters sleep on the runtime's queues, no spinning.
+ *   - count_down_latch is one-shot by intent: count_down() at zero does
+ *     nothing. It is the right tool for "n things must have happened".
+ *
+ * Go: sync.WaitGroup (and its Go(f) of Go 1.25). Java: CountDownLatch (the
+ * latch). C++: std::latch.
+ *
+ * LOCKING DISCIPLINE: `lk` (a lock stripe) guards count and waiters. Waiters
+ * are woken after it is released.
+ *
+ * Suspends: wait(), wait_for(). Never: add, done, go, count queries.
+ */
+class wait_group {
+
+    private lk : object = lock_stripes.next();
+    private count : _int64 = 0;
+    private waiters : wait_queue = new wait_queue();
+
+    wait_group() {}
+
+    /**
+     * Change the counter by `n` (negative: finished things). Reaching zero
+     * wakes every waiter.
+     * @throws illegal_state_exception when the counter would go below zero
+     */
+    def add(n: _int64) {
+        chain : waiter? = null;
+        bad : _int64 = 0;
+        lock(lk) {
+            if(count + n < 0) {
+                bad = 1;
+            } else {
+                count = count + n;
+                if(count == 0) {
+                    chain = sync_support.drain(waiters, 1);
+                }
+            }
+        }
+        if(bad != 0) {
+            throw new illegal_state_exception("wait_group counter below zero: done() was called more often than add()");
+        }
+        sync_support.unpark_chain(chain);
+    }
+
+    /** one thing is finished: add(-1) */
+    def done() {
+        add(0 - 1);
+    }
+
+    /**
+     * done() that does nothing at zero instead of throwing.
+     * @return true when the counter was above zero (and went down)
+     */
+    def release_one() : bool {
+        chain : waiter? = null;
+        went : _int64 = 0;
+        lock(lk) {
+            if(count > 0) {
+                count--;
+                went = 1;
+                if(count == 0) {
+                    chain = sync_support.drain(waiters, 1);
+                }
+            }
+        }
+        sync_support.unpark_chain(chain);
+        return went != 0;
+    }
+
+    /**
+     * Run `block` in a coroutine that is counted: add(1) now, done() when the
+     * block ends, whether it returns or throws (the exception then ends the
+     * coroutine as it does for launch: it cancels the parent scope).
+     * Does not suspend; the block runs on another fiber.
+     */
+    def go(block: ()()) : job {
+        add(1);
+        return launch({ ->
+            error : throwable? = null;
+            try {
+                block();
+            } catch(t: throwable) {
+                error = t;
+            }
+            done();
+            if(error != null) {
+                throw error!!;
+            }
+        });
+    }
+
+    /** Wait until the counter is zero. SUSPENDS; a cancellation point. */
+    def wait() {
+        wait_for(0 - 1);
+    }
+
+    /**
+     * wait() with a time limit (a negative number: none).
+     * @return true when the counter is zero, false when the time ran out
+     */
+    def wait_for(ms: decimal) : bool {
+        ensure_active();
+
+        w : waiter? = null;
+        lock(lk) {
+            if(count != 0) {
+                w = new waiter(lk);
+                waiters.add(w!!);
+            }
+        }
+        if(w == null) {
+            return true;
+        }
+
+        outcome : _int64 = sync_support.wait_on(w!!, waiters, lk, ms);
+        if(outcome == 1) {
+            return true;
+        }
+        if(outcome == 2) {
+            throw_cancellation();
+        }
+        return false;
+    }
+
+    /** the counter now */
+    def get_count() : _int64 {
+        seen : _int64 = 0;
+        lock(lk) {
+            seen = count;
+        }
+        return seen;
+    }
+}
+
+/** count_down_latch - the top of this file says what it is for. */
+class count_down_latch {
+
+    private group : wait_group = new wait_group();
+
+    /**
+     * @param count how many count_down() calls open the latch
+     * @throws illegal_argument_exception for a negative count
+     */
+    count_down_latch(count: _int64) {
+        if(count < 0) {
+            throw new illegal_argument_exception("a latch cannot start with a negative count");
+        }
+        group.add(count);
+    }
+
+    /** one thing happened; at zero nothing changes. Never suspends. */
+    def count_down() {
+        group.release_one();
+    }
+
+    /** Wait until the count is zero. SUSPENDS; a cancellation point. */
+    def wait() {
+        group.wait();
+    }
+
+    /** wait() with a time limit; true when the latch is open */
+    def wait_for(ms: decimal) : bool {
+        return group.wait_for(ms);
+    }
+
+    /** how many count_down() calls are still needed */
+    def get_count() : _int64 {
+        return group.get_count();
+    }
+}

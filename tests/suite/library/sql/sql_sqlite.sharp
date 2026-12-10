@@ -1,0 +1,693 @@
+mod suite.library.sql.sql_sqlite;
+
+import ( std.testing, std.io, std.data, std.sql, std.time )
+
+/**
+ * THE GENERIC LAYER OF std.sql OVER A REAL ENGINE: the SQLite adapter (sqlite_driver.sharp) with the pool, the query
+ * builder, transactions, savepoints, rows and their mapping to classes - everything the network drivers also sit under, run
+ * against a database that really executes the SQL.
+ */
+
+class person {
+    id : _int64 = 0;
+    name : string = "";
+    age : _int64 = 0;
+    admin : bool = false;
+    nickname : string? = null;
+}
+
+class wide_row {
+    big : _int64 = 0;
+    ratio : decimal = 0;
+    label : string = "";
+}
+
+def memory_pool() : db_pool {
+    return databases.open("sqlite::memory:", new db_pool_settings().max_open(1));
+}
+
+def people_pool() : db_pool {
+    pool := memory_pool();
+    pool.run("create table people (id integer primary key, name text not null, age integer, admin integer default 0, nickname text, email text unique)");
+    pool.sql("insert into people (name, age, admin, email) values (?, ?, ?, ?)").with("ann").with(31).with(true).with("ann@x.org").run();
+    pool.sql("insert into people (name, age, admin, email) values (?, ?, ?, ?)").with("bob").with(17).with(false).with("bob@x.org").run();
+    pool.sql("insert into people (name, age, admin, nickname, email) values (?, ?, ?, ?, ?)").with("cy").with(45).with(false).with("Cyc").with("cy@x.org").run();
+    return pool;
+}
+
+def insert_many(args: object[]) : int {
+    pool := args[0] as db_pool;
+    start := args[1] as db_value;
+    who : _int64 = start.as_whole();
+    for(i : _int64 = 0; i < 25; i++) {
+        pool.sql("insert into counted (who, n) values (?, ?)").with(who).with(i).run();
+    }
+    return 0;
+}
+
+tests "suite.library.sql.sql_sqlite" {
+    before_each {
+        if(!sqlite.available()) { skip_test("this machine has no SQLite library: nothing to test"); }
+    }
+    tests "statements" {
+        test "create, insert, update, delete: how many rows each changed and the id that was made" {
+            pool := memory_pool();
+            expect(pool.run("create table t (id integer primary key, v text)")).should_be(0);
+            o := pool.sql("insert into t (v) values (?)").with("a").execute();
+            expect(o.rows_affected).should_be(1);
+            expect(o.last_id).should_be(1);
+            expect(pool.sql("insert into t (v) values (?)").with("b").execute().last_id).should_be(2);
+            expect(pool.sql("insert into t (v) values (?)").with("c").execute().last_id).should_be(3);
+            expect(pool.sql("update t set v = upper(v) where id > ?").with(1).run()).should_be(2);
+            expect(pool.sql("delete from t where id = ?").with(1).run()).should_be(1);
+            expect(pool.sql("select count(*) from t").whole()).should_be(2);
+            pool.close();
+        }
+
+        test "several statements in one text without values" {
+            pool := memory_pool();
+            pool.run("create table a (x); create table b (y); insert into a values (1); insert into b values (2);");
+            expect(pool.sql("select x from a").whole()).should_be(1);
+            expect(pool.sql("select y from b").whole()).should_be(2);
+            pool.close();
+        }
+
+        test "a statement that is only a comment does nothing" {
+            pool := memory_pool();
+            expect(pool.run("-- nothing here")).should_be(0);
+            pool.close();
+        }
+
+        test "the number of values must match the marks" {
+            pool := people_pool();
+            try {
+                pool.sql("select * from people where id = ? and age = ?").with(1).list();
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect(problem.get_message()).should_contain("2 `?`");
+            }
+            expect_throws<db_error>() { pool.sql("select * from people").with(1).list(); };
+            pool.close();
+        }
+
+        test "a value goes in as a value: a quote in a name is a name" {
+            pool := people_pool();
+            pool.sql("insert into people (name, age) values (?, ?)").with("Robert'); drop table people; --").with(5).run();
+            expect(pool.sql("select count(*) from people").whole()).should_be(4);
+            expect(pool.sql("select name from people where age = 5").text()).should_be("Robert'); drop table people; --");
+            pool.close();
+        }
+
+        test "the same pool runs a prepared statement again and again" {
+            pool := people_pool();
+            pool.with_connection { c ->
+                p := c.connection().prepare("select name from people where id = ?");
+                expect(p.parameter_count()).should_be(1);
+                args := new db_value[1];
+                args[0] = db_value.of_whole(1);
+                first := new db_rows(p.query(args), null).list();
+                args[0] = db_value.of_whole(2);
+                second := new db_rows(p.query(args), null).list();
+                expect(first.at(0).text("name")).should_be("ann");
+                expect(second.at(0).text("name")).should_be("bob");
+                p.close();
+                expect_throws<db_error>() { p.query(args); };
+            };
+            pool.close();
+        }
+
+        test "a mistake in the SQL when preparing is reported at prepare" {
+            pool := memory_pool();
+            pool.with_connection { c ->
+                expect_throws<db_error>() { c.connection().prepare("selec nonsense"); };
+            };
+            pool.close();
+        }
+    }
+
+    tests "values" {
+        test "each SQLite type comes out as its kind" {
+            pool := memory_pool();
+            pool.run("create table v (i integer, r real, t text, b blob, n integer)");
+            args := new db_value[5];
+            args[0] = db_value.of_whole(9007199254740993);
+            args[1] = db_value.of_real(2.5);
+            args[2] = db_value.of_text("héllo");
+            args[3] = db_value.of_bytes(new _int8[] { 0, 1, 2, 255 - 256 });
+            args[4] = db_value.nothing();
+            pool.with_connection { c ->
+                c.connection().execute("insert into v values (?, ?, ?, ?, ?)", args);
+                row := c.sql("select * from v").first_row()!!;
+                expect(row.value("i").kind).should_be(db_value.WHOLE);
+                expect_true(row.whole("i") == 9007199254740993);
+                expect(row.value("r").kind).should_be(db_value.REAL);
+                expect(row.number("r")).should_be(2.5);
+                expect(row.value("t").kind).should_be(db_value.TEXT);
+                expect(row.text("t")).should_be("héllo");
+                expect(row.value("b").kind).should_be(db_value.BYTES);
+                expect(hex.encode_bytes(row.bytes("b"))).should_be("000102ff");
+                expect_true(row.is_null("n"));
+            };
+            pool.close();
+        }
+
+        test "an empty text and empty bytes are not NULL" {
+            pool := memory_pool();
+            pool.run("create table e (t text, b blob)");
+            pool.sql("insert into e values (?, ?)").with("").with_bytes(null).run();
+            row := pool.sql("select t, b from e").first_row()!!;
+            expect_false(row.is_null("t"));
+            expect(row.text("t")).should_be("");
+            expect_false(row.is_null("b"));
+            expect(sizeof(row.bytes("b"))).should_be(0);
+            pool.close();
+        }
+
+        test "flags go in as 1 and 0, dates as text that std.time reads back" {
+            pool := memory_pool();
+            pool.run("create table d (f integer, d text, t text, z text)");
+            pool.sql("insert into d values (?, ?, ?, ?)").with(true).with(date.of(2024, 1, 31)).with(date_time.of(2024, 1, 31, 10, 30, 0)).with(offset_date_time.parse("2024-01-31T10:30:00+02:00")).run();
+            row := pool.sql("select * from d").first_row()!!;
+            expect_true(row.flag("f"));
+            expect(row.whole("f")).should_be(1);
+            expect(row.date_value("d").to_string()).should_be("2024-01-31");
+            expect(row.date_time_value("t").to_string()).should_be("2024-01-31T10:30:00");
+            expect(row.offset_date_time_value("z").to_string()).should_be("2024-01-31T10:30:00+02:00");
+            pool.close();
+        }
+
+        test "a number() of a text column reads the number in it, whole() of a fraction refuses" {
+            pool := memory_pool();
+            row := pool.sql("select '12.5' as a, 7.5 as b, 'x' as c, 3 as d").first_row()!!;
+            expect(row.number("a")).should_be(12.5);
+            expect_throws<db_error>() { row.whole("b"); };
+            expect_throws<db_error>() { row.number("c"); };
+            expect(row.whole("d")).should_be(3);
+            expect(row.text("d")).should_be("3");
+            expect(row.text("b")).should_be("7.5");
+            pool.close();
+        }
+
+        test "columns are found by name in any case, and by position when names repeat" {
+            pool := people_pool();
+            row := pool.sql("select p.id, q.id from people p join people q on q.id = p.id + 1 where p.id = 1").first_row()!!;
+            expect(row.size()).should_be(2);
+            expect(row.whole_at(0)).should_be(1);
+            expect(row.whole_at(1)).should_be(2);
+            expect(row.whole("ID")).should_be(1);
+            expect(row.name_at(0)).should_be("id");
+            expect_true(row.has("Id"));
+            expect_false(row.has("nope"));
+            pool.close();
+        }
+
+        test "a column that is not in the result is an error that names it" {
+            pool := people_pool();
+            row := pool.sql("select id from people").first_row()!!;
+            try {
+                row.text("missing");
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect(problem.get_message()).should_contain("missing");
+            }
+            expect_throws<db_error>() { row.value_at(3); };
+            pool.close();
+        }
+
+        test "NULL is refused by typed reads and given by maybe_ and _or" {
+            pool := people_pool();
+            row := pool.sql("select nickname, age from people where id = 1").first_row()!!;
+            expect_true(row.is_null("nickname"));
+            expect_throws<db_error>() { row.text("nickname"); };
+            expect(row.text_or("nickname", "-")).should_be("-");
+            expect_true(row.maybe_text("nickname") == null);
+            expect(row.maybe_whole("age")!!).should_be(31);
+            expect(row.whole_or("age", 0)).should_be(31);
+            expect_true(row.maybe_number("nickname") == null);
+            expect_true(row.maybe_flag("nickname") == null);
+            pool.close();
+        }
+
+        test "with_maybe puts a text or NULL" {
+            pool := people_pool();
+            pool.sql("update people set nickname = ? where id = 1").with_maybe("Annie").run();
+            expect(pool.sql("select nickname from people where id = 1").text()).should_be("Annie");
+            pool.sql("update people set nickname = ? where id = 1").with_maybe(null).run();
+            expect_true(pool.sql("select nickname from people where id = 1").first_row()!!.is_null("nickname"));
+            pool.close();
+        }
+
+        test "scalars: whole, number, text, exists - and the defaults when there is no row or NULL" {
+            pool := people_pool();
+            expect(pool.sql("select max(age) from people").whole()).should_be(45);
+            expect(pool.sql("select avg(age) from people").number()).should_be(31);
+            expect(pool.sql("select name from people where id = 2").text()).should_be("bob");
+            expect_true(pool.sql("select 1 from people where id = 2").exists());
+            expect_false(pool.sql("select 1 from people where id = 99").exists());
+            expect(pool.sql("select age from people where id = 99").whole()).should_be(0);
+            expect(pool.sql("select name from people where id = 99").text()).should_be("");
+            expect(pool.sql("select nickname from people where id = 1").text()).should_be("");
+            pool.close();
+        }
+    }
+
+    tests "mapping" {
+        test "all<t> fills objects of a class: a column fills the field of its name" {
+            pool := people_pool();
+            found := pool.sql("select * from people where age >= ? order by id").with(18).all<person>();
+            expect(found.size()).should_be(2);
+            expect(found.at(0).name).should_be("ann");
+            expect(found.at(0).age).should_be(31);
+            expect_true(found.at(0).admin);
+            expect_false(found.at(1).admin);
+            expect_true(found.at(0).nickname == null);
+            expect(found.at(1).nickname!!).should_be("Cyc");
+            pool.close();
+        }
+
+        test "first<t> gives the first or null" {
+            pool := people_pool();
+            expect(pool.sql("select * from people where id = ?").with(2).first<person>()!!.name).should_be("bob");
+            expect_true(pool.sql("select * from people where id = ?").with(99).first<person>() == null);
+            pool.close();
+        }
+
+        test "to_object maps one row, a result closes after all<t>" {
+            pool := people_pool();
+            row := pool.sql("select * from people where id = 1").first_row()!!;
+            p := row.to_object<person>();
+            expect(p.name).should_be("ann");
+            rows := pool.sql("select * from people").rows();
+            expect(rows.all<person>().size()).should_be(3);
+            expect(pool.stats().in_use).should_be(0);
+            pool.close();
+        }
+
+        test "numbers keep their exactness through a class" {
+            pool := memory_pool();
+            row := pool.sql("select 9007199254740993 as big, 0.5 as ratio, 'x' as label").first<wide_row>()!!;
+            expect(row.ratio).should_be(0.5);
+            expect(row.label).should_be("x");
+            pool.close();
+        }
+
+        test "to_json shows a row as an object" {
+            pool := people_pool();
+            json := pool.sql("select id, name, nickname from people where id = 1").first_row()!!.to_json();
+            expect(json.member("name").as_string()).should_be("ann");
+            expect_true(json.member("nickname").is_null());
+            pool.close();
+        }
+    }
+
+    tests "rows" {
+        test "next, row and the end" {
+            pool := people_pool();
+            rows := pool.sql("select id from people order by id").rows();
+            expect_throws<db_error>() { rows.row(); };
+            expect_true(rows.next());
+            expect(rows.row().whole("id")).should_be(1);
+            expect_true(rows.next());
+            expect_true(rows.next());
+            expect_false(rows.next());
+            expect_false(rows.next());
+            expect(rows.rows_read()).should_be(3);
+            expect(pool.stats().in_use).should_be(0);
+            pool.close();
+        }
+
+        test "the columns of the result are known before the first row" {
+            pool := people_pool();
+            rows := pool.sql("select id, name from people where id = 99").rows();
+            expect(rows.column_count()).should_be(2);
+            expect(rows.column_name(1)).should_be("name");
+            expect(rows.columns()[0].name).should_be("id");
+            expect_false(rows.next());
+            pool.close();
+        }
+
+        test "each runs the block per row and gives the connection back" {
+            pool := people_pool();
+            total : _int64 = 0;
+            pool.sql("select age from people").each { total = total + it.whole("age"); };
+            expect(total).should_be(93);
+            expect(pool.stats().in_use).should_be(0);
+            pool.close();
+        }
+
+        test "each gives the connection back when the block throws, and the exception goes on" {
+            pool := people_pool();
+            expect_throws<illegal_state_exception>() {
+                pool.sql("select age from people").each { throw new illegal_state_exception("stop"); };
+            };
+            expect(pool.stats().in_use).should_be(0);
+            expect(pool.sql("select count(*) from people").whole()).should_be(3);
+            pool.close();
+        }
+
+        test "a result left open holds the connection until it is closed" {
+            pool := people_pool();
+            rows := pool.sql("select id from people").rows();
+            expect(pool.stats().in_use).should_be(1);
+            rows.close();
+            expect(pool.stats().in_use).should_be(0);
+            rows.close();
+            expect(pool.stats().in_use).should_be(0);
+            pool.close();
+        }
+
+        test "on a held connection a statement while a result is open is refused" {
+            pool := people_pool();
+            pool.with_connection { c ->
+                rows := c.sql("select id from people").rows();
+                try {
+                    c.sql("select 1").list();
+                    expect(false, "should throw");
+                } catch(problem: db_error) {
+                    expect(problem.get_message()).should_contain("still being read");
+                }
+                rows.close();
+                expect(c.sql("select 1").whole()).should_be(1);
+            };
+            pool.close();
+        }
+
+        test "a connection with a half-read result goes back and is not reused dirty" {
+            pool := people_pool();
+            pool.with_connection { c ->
+                rows := c.sql("select id from people").rows();
+                rows.next();
+            };
+            expect(pool.stats().in_use).should_be(0);
+            expect(pool.stats().closed_broken).should_be(1);
+            pool.close();
+        }
+    }
+
+    tests "transactions" {
+        test "the block commits when it ends and rolls back, rethrowing, when it throws" {
+            pool := people_pool();
+            pool.transaction { tx ->
+                tx.sql("insert into people (name, age) values (?, ?)").with("dee").with(20).run();
+                tx.sql("insert into people (name, age) values (?, ?)").with("eve").with(21).run();
+            };
+            expect(pool.sql("select count(*) from people").whole()).should_be(5);
+            try {
+                pool.transaction { tx ->
+                    tx.sql("delete from people").run();
+                    throw new illegal_state_exception("changed my mind");
+                };
+                expect(false, "should throw");
+            } catch(problem: illegal_state_exception) {
+                expect(problem.get_message()).should_be("changed my mind");
+            }
+            expect(pool.sql("select count(*) from people").whole()).should_be(5);
+            pool.close();
+        }
+
+        test "a db_error in the middle undoes what came before it" {
+            pool := people_pool();
+            expect_throws<db_error>() {
+                pool.transaction { tx ->
+                    tx.sql("insert into people (name, age) values (?, ?)").with("fay").with(22).run();
+                    tx.sql("insert into people (name, email) values (?, ?)").with("dup").with("ann@x.org").run();
+                };
+            };
+            expect(pool.sql("select count(*) from people where name = 'fay'").whole()).should_be(0);
+            pool.close();
+        }
+
+        test "commit and rollback by hand" {
+            pool := people_pool();
+            pool.with_connection { c ->
+                tx := c.begin_transaction();
+                tx.sql("insert into people (name) values ('g1')").run();
+                tx.commit();
+                expect_true(tx.is_finished());
+                tx2 := c.begin_transaction();
+                tx2.sql("insert into people (name) values ('g2')").run();
+                tx2.rollback();
+                expect(c.sql("select count(*) from people where name like 'g%'").whole()).should_be(1);
+            };
+            pool.close();
+        }
+
+        test "a transaction that is over cannot be used again" {
+            pool := people_pool();
+            pool.with_connection { c ->
+                tx := c.begin_transaction();
+                tx.commit();
+                expect_throws<db_error>() { tx.sql("select 1").run(); };
+                expect_throws<db_error>() { tx.commit(); };
+                expect_throws<db_error>() { tx.rollback(); };
+            };
+            pool.close();
+        }
+
+        test "doing the commit by hand inside the block is fine" {
+            pool := people_pool();
+            pool.transaction { tx ->
+                tx.sql("insert into people (name) values ('h')").run();
+                tx.commit();
+            };
+            expect(pool.sql("select count(*) from people where name = 'h'").whole()).should_be(1);
+            pool.close();
+        }
+
+        test "only one transaction at a time on a connection" {
+            pool := people_pool();
+            pool.with_connection { c ->
+                tx := c.begin_transaction();
+                expect_throws<db_error>() { c.begin_transaction(); };
+                tx.rollback();
+            };
+            pool.close();
+        }
+
+        test "a savepoint that fails is undone and the transaction goes on" {
+            pool := people_pool();
+            pool.transaction { tx ->
+                tx.sql("insert into people (name) values ('outer')").run();
+                try {
+                    tx.savepoint {
+                        tx.sql("insert into people (name) values ('inner')").run();
+                        throw new illegal_state_exception("inner failed");
+                    };
+                } catch(problem: illegal_state_exception) { }
+                tx.sql("insert into people (name) values ('after')").run();
+            };
+            expect(pool.sql("select count(*) from people where name = 'outer'").whole()).should_be(1);
+            expect(pool.sql("select count(*) from people where name = 'inner'").whole()).should_be(0);
+            expect(pool.sql("select count(*) from people where name = 'after'").whole()).should_be(1);
+            pool.close();
+        }
+
+        test "savepoints nest" {
+            pool := people_pool();
+            pool.transaction { tx ->
+                tx.savepoint {
+                    tx.sql("insert into people (name) values ('s1')").run();
+                    try {
+                        tx.savepoint {
+                            tx.sql("insert into people (name) values ('s2')").run();
+                            throw new illegal_state_exception("no");
+                        };
+                    } catch(problem: illegal_state_exception) { }
+                    tx.sql("insert into people (name) values ('s3')").run();
+                };
+            };
+            expect(pool.sql("select group_concat(name) from people where name like 's%' order by name").text()).should_be("s1,s3");
+            pool.close();
+        }
+
+        test "a savepoint that is not caught takes the whole transaction down" {
+            pool := people_pool();
+            expect_throws<illegal_state_exception>() {
+                pool.transaction { tx ->
+                    tx.sql("insert into people (name) values ('t1')").run();
+                    tx.savepoint { throw new illegal_state_exception("bubbles"); };
+                };
+            };
+            expect(pool.sql("select count(*) from people where name = 't1'").whole()).should_be(0);
+            pool.close();
+        }
+
+        test "a read only transaction refuses writes, and the connection writes again afterwards" {
+            pool := people_pool();
+            pool.transaction(db_isolation.DEFAULT, true, { tx ->
+                expect(tx.sql("select count(*) from people").whole()).should_be(3);
+                expect_throws<db_error>() { tx.sql("delete from people").run(); };
+            });
+            pool.sql("insert into people (name) values ('writable')").run();
+            expect(pool.sql("select count(*) from people").whole()).should_be(4);
+            pool.close();
+        }
+
+        test "every isolation level is accepted (SQLite is serializable) and an unknown one is refused" {
+            pool := people_pool();
+            pool.transaction(db_isolation.SERIALIZABLE, false, { tx -> tx.sql("select 1").run(); });
+            pool.transaction(db_isolation.READ_COMMITTED, false, { tx -> tx.sql("select 1").run(); });
+            expect_throws<illegal_argument_exception>() { pool.transaction(99, false, { tx -> tx.sql("select 1").run(); }); };
+            expect(pool.stats().in_use).should_be(0);
+            pool.close();
+        }
+
+        test "a transaction the caller forgot to end is rolled back when the connection goes back" {
+            pool := people_pool();
+            pool.with_connection { c ->
+                tx := c.begin_transaction();
+                tx.sql("insert into people (name) values ('forgotten')").run();
+            };
+            expect(pool.sql("select count(*) from people where name = 'forgotten'").whole()).should_be(0);
+            pool.close();
+        }
+
+        test "retrying: a retryable failure runs the block again, anything else does not" {
+            pool := people_pool();
+            attempts := new _int64[1];
+            pool.transaction_retrying(5, db_isolation.DEFAULT, { tx ->
+                attempts[0] = attempts[0] + 1;
+                tx.sql("insert into people (name) values (?)").with("retry" + attempts[0]).run();
+                if(attempts[0] < 3) { throw db_error.of("40001", 0, "ERROR", "could not serialize"); }
+            });
+            expect(attempts[0]).should_be(3);
+            expect(pool.sql("select group_concat(name) from people where name like 'retry%'").text()).should_be("retry3");
+            plain := new _int64[1];
+            expect_throws<db_error>() {
+                pool.transaction_retrying(5, db_isolation.DEFAULT, { tx ->
+                    plain[0] = plain[0] + 1;
+                    throw db_error.of("23505", 0, "ERROR", "duplicate");
+                });
+            };
+            expect(plain[0]).should_be(1);
+            always := new _int64[1];
+            expect_throws<db_error>() {
+                pool.transaction_retrying(3, db_isolation.DEFAULT, { tx ->
+                    always[0] = always[0] + 1;
+                    throw db_error.of("40P01", 0, "ERROR", "deadlock detected");
+                });
+            };
+            expect(always[0]).should_be(3);
+            expect_throws<illegal_argument_exception>() { pool.transaction_retrying(0, db_isolation.DEFAULT, { tx -> tx.run("select 1"); }); };
+            pool.close();
+        }
+    }
+
+    tests "errors" {
+        test "a unique violation has its SQLSTATE and the vendor's code" {
+            pool := people_pool();
+            try {
+                pool.sql("insert into people (name, email) values (?, ?)").with("x").with("ann@x.org").run();
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect(problem.sqlstate).should_be("23505");
+                expect(problem.code).should_be(2067);
+                expect_true(problem.is_unique_violation());
+                expect_true(problem.is_constraint_violation());
+                expect(problem.server_message).should_contain("UNIQUE constraint failed");
+                expect(problem.statement).should_contain("insert into people");
+            }
+            pool.close();
+        }
+
+        test "not null, foreign key and check have their states" {
+            pool := people_pool();
+            pool.run("pragma foreign_keys = on");
+            pool.run("create table pets (id integer primary key, owner integer references people(id), weight integer check (weight > 0))");
+            try {
+                pool.sql("insert into people (age) values (1)").run();
+                expect(false, "should throw");
+            } catch(problem: db_error) { expect(problem.sqlstate).should_be("23502"); expect_true(problem.is_not_null_violation()); }
+            try {
+                pool.sql("insert into pets (owner, weight) values (99, 5)").run();
+                expect(false, "should throw");
+            } catch(problem: db_error) { expect(problem.sqlstate).should_be("23503"); expect_true(problem.is_foreign_key_violation()); }
+            try {
+                pool.sql("insert into pets (owner, weight) values (1, -5)").run();
+                expect(false, "should throw");
+            } catch(problem: db_error) { expect(problem.sqlstate).should_be("23514"); }
+            pool.close();
+        }
+
+        test "a mistake in the SQL: syntax, no such table, no such column" {
+            pool := people_pool();
+            try { pool.sql("selct 1").run(); expect(false, "should throw"); }
+            catch(problem: db_error) { expect(problem.sqlstate).should_be("42601"); expect_true(problem.is_syntax_error()); }
+            try { pool.sql("select * from missing_table").list(); expect(false, "should throw"); }
+            catch(problem: db_error) { expect(problem.sqlstate).should_be("42P01"); }
+            try { pool.sql("select ghost from people").list(); expect(false, "should throw"); }
+            catch(problem: db_error) { expect(problem.sqlstate).should_be("42703"); }
+            pool.close();
+        }
+
+        test "the connection is fine after an error" {
+            pool := people_pool();
+            expect_throws<db_error>() { pool.sql("selct 1").run(); };
+            expect(pool.sql("select count(*) from people").whole()).should_be(3);
+            expect(pool.stats().closed_broken).should_be(0);
+            pool.close();
+        }
+
+        test "every failure is a db_error and an io_exception" {
+            pool := people_pool();
+            expect_throws<io_exception>() { pool.sql("selct 1").run(); };
+            pool.close();
+        }
+    }
+
+    tests "concurrency" {
+        test "four threads insert through one pool onto a file database" {
+            path := "sqlite:///tmp/sharp_sql_threads.db";
+            pool := databases.open(path, new db_pool_settings().max_open(4));
+            pool.run("drop table if exists counted");
+            pool.run("create table counted (who integer, n integer)");
+            workers := new list<thread>();
+            for(w : _int64 = 0; w < 4; w++) {
+                worker := new thread("inserter " + w, 1, insert_many);
+                worker.start(new object[] { pool, db_value.of_whole(w) });
+                workers.add(worker);
+            }
+            for(w : _int64 = 0; w < 4; w++) { workers.at(w).join(); }
+            expect(pool.sql("select count(*) from counted").whole()).should_be(100);
+            expect(pool.sql("select count(distinct who) from counted").whole()).should_be(4);
+            expect_true(pool.stats().opened >= 1);
+            expect_true(pool.stats().opened <= 4);
+            pool.run("drop table counted");
+            pool.close();
+        }
+    }
+
+    tests "connection" {
+        test "ping, version, cancel and close" {
+            pool := memory_pool();
+            expect_true(pool.ping());
+            pool.with_connection { c ->
+                expect(c.connection().server_version().size() > 0 ? 1 : 0).should_be(1);
+                expect_true(c.ping());
+                expect_true(c.cancel());
+                expect_true(c.connection().is_open());
+            };
+            pool.close();
+            expect_false(pool.ping());
+        }
+
+        test "a query timeout on SQLite is the busy timeout and is accepted" {
+            pool := people_pool();
+            expect(pool.sql("select count(*) from people").timeout(2500).whole()).should_be(3);
+            pool.close();
+        }
+
+        test "a file that cannot be opened is a db_error that names it" {
+            pool := databases.open("sqlite:///no/such/folder/x.db");
+            try {
+                pool.run("select 1");
+                expect(false, "should throw");
+            } catch(problem: db_error) {
+                expect(problem.get_message()).should_contain("no/such/folder");
+            }
+            expect(pool.stats().failed_opens).should_be(1);
+            expect(pool.stats().open).should_be(0);
+            pool.close();
+        }
+    }
+}

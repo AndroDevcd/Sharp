@@ -1,0 +1,518 @@
+mod std.net;
+
+import ( std.io )
+
+/**
+ * DNS ON THE WIRE (RFC 1035): a message made into bytes and bytes made into a message
+ *
+ *      asked := dns_message.query(4660, "example.com", dns_type.MX, true);       // id 4660, recursion wanted
+ *      bytes := asked.to_bytes();                                                // what goes in a UDP datagram
+ *
+ *      answer := dns_message.parse(received);                                    // throws dns_format_exception for a bad one
+ *      answer.rcode()                                                            // 0: fine, 3: no such name ...
+ *      foreach(record in answer.answers()) {
+ *          if(record.type == dns_type.MX) { println(record.preference + " " + record.target); }
+ *      }
+ *
+ * The record types that are taken apart: A, AAAA (address), NS, CNAME, PTR (target), MX (preference, target),
+ * SRV (priority, weight, port, target), TXT (texts). Any other type is kept as its raw bytes (`rdata`) and
+ * can be written again as they are.
+ *
+ * WHAT THE PARSER DOES NOT BELIEVE (it reads what strangers send). Every length and every offset is checked against
+ * the message before it is used; a name's compression pointer must point to an EARLIER place in the message than the
+ * pointer itself (RFC 1035 says "a prior occurrence"), at most 126 pointers are followed for one name, a name is at most
+ * 255 bytes on the wire, the two reserved label types are refused, a record's data must be exactly as long as its
+ * length says (a name inside it may not run past it), and a section cannot claim more records than the bytes left
+ * could hold. A message of more than 65535 bytes is not a message. Any failure is a dns_format_exception, never an
+ * index error or a loop.
+ *
+ * NAMES are plain ASCII dotted text without the final dot ("mail.example.com"); the root is "". A byte in a label
+ * that is a dot or a backslash is written `\.` and `\\` (so the text can be turned into labels again), a byte
+ * outside printable ASCII is written `\ddd` (decimal) as dig does. Names are compared without regard to case
+ * (dns_message.same_name). Internationalised names (IDNA) are NOT converted: give the "xn--" form.
+ *
+ * Making messages is for the resolver's own queries and for tests that play a name server (dns_record.a(...) and
+ * friends make the records; names are written compressed). Not done: EDNS (OPT) is read as a record and never
+ * sent, DNSSEC records are kept raw, no zone transfer.
+ *
+ *      Go: golang.org/x/net/dns/dnsmessage. Python: dnspython's dns.message.
+ */
+class dns_type {
+    static const A : _int64 = 1;
+    static const NS : _int64 = 2;
+    static const CNAME : _int64 = 5;
+    static const SOA : _int64 = 6;
+    static const PTR : _int64 = 12;
+    static const MX : _int64 = 15;
+    static const TXT : _int64 = 16;
+    static const AAAA : _int64 = 28;
+    static const SRV : _int64 = 33;
+    static const ANY : _int64 = 255;
+    /** the class of the internet, the only one that is used */
+    static const IN : _int64 = 1;
+
+    /** "MX" for 15; "TYPE99" for one that has no name here */
+    static def name_of(type: _int64) : string {
+        if(type == A) { return "A"; }
+        if(type == NS) { return "NS"; }
+        if(type == CNAME) { return "CNAME"; }
+        if(type == SOA) { return "SOA"; }
+        if(type == PTR) { return "PTR"; }
+        if(type == MX) { return "MX"; }
+        if(type == TXT) { return "TXT"; }
+        if(type == AAAA) { return "AAAA"; }
+        if(type == SRV) { return "SRV"; }
+        if(type == ANY) { return "ANY"; }
+        return "TYPE" + type;
+    }
+}
+
+/** a DNS message that cannot be read (or a name that cannot be written) */
+class dns_exception base io_exception {
+    public dns_exception(message : string?) -> base(message) {}
+}
+
+/** the bytes are not a DNS message */
+class dns_format_exception base dns_exception {
+    public dns_format_exception(message : string?) -> base(message) {}
+}
+
+/** the server says the name does not exist (rcode 3) */
+class dns_name_error base dns_exception {
+    public dns_name_error(message : string?) -> base(message) {}
+}
+
+/** no server answered in time */
+class dns_timeout base dns_exception {
+    public dns_timeout(message : string?) -> base(message) {}
+}
+
+/** one question: a name, a type, a class */
+class dns_question {
+    name : string;
+    type : _int64;
+    klass : _int64 = 1;
+
+    dns_question(name: string, type: _int64) {
+        self->name = name;
+        self->type = type;
+    }
+
+    override def to_string() : string? { return name + " " + dns_type.name_of(type); }
+}
+
+/**
+ * One resource record. The fields that fit the type are filled: `address` (A, AAAA), `target` (NS, CNAME, PTR, MX, SRV),
+ * `preference` (MX), `priority` `weight` `port` (SRV), `texts` (TXT: the strings of the record, in order);
+ * `rdata` is always the raw data as it came (or, for a record you made, as it is written).
+ */
+class dns_record {
+    name : string = "";
+    type : _int64 = 0;
+    klass : _int64 = 1;
+    /** seconds the answer may be kept */
+    ttl : _int64 = 0;
+    address : ip_address? = null;
+    target : string = "";
+    preference : _int64 = 0;
+    priority : _int64 = 0;
+    weight : _int64 = 0;
+    port : _int64 = 0;
+    texts : list<string> = new list<string>();
+    rdata : _int8[] = new _int8[0];
+
+    // ---- records to build (for tests that play a name server)
+
+    static def a(name: string, ttl: _int64, address: ip_address) : dns_record {
+        made := new dns_record();
+        made.name = name; made.type = dns_type.A; made.ttl = ttl; made.address = address;
+        return made;
+    }
+
+    static def aaaa(name: string, ttl: _int64, address: ip_address) : dns_record {
+        made := new dns_record();
+        made.name = name; made.type = dns_type.AAAA; made.ttl = ttl; made.address = address;
+        return made;
+    }
+
+    static def named(name: string, type: _int64, ttl: _int64, target: string) : dns_record {
+        made := new dns_record();
+        made.name = name; made.type = type; made.ttl = ttl; made.target = target;
+        return made;
+    }
+
+    static def cname(name: string, ttl: _int64, target: string) : dns_record { return named(name, dns_type.CNAME, ttl, target); }
+    static def ns(name: string, ttl: _int64, target: string) : dns_record { return named(name, dns_type.NS, ttl, target); }
+    static def ptr(name: string, ttl: _int64, target: string) : dns_record { return named(name, dns_type.PTR, ttl, target); }
+
+    static def mx(name: string, ttl: _int64, preference: _int64, target: string) : dns_record {
+        made := named(name, dns_type.MX, ttl, target);
+        made.preference = preference;
+        return made;
+    }
+
+    static def srv(name: string, ttl: _int64, priority: _int64, weight: _int64, port: _int64, target: string) : dns_record {
+        made := named(name, dns_type.SRV, ttl, target);
+        made.priority = priority; made.weight = weight; made.port = port;
+        return made;
+    }
+
+    static def txt(name: string, ttl: _int64, texts: list<string>) : dns_record {
+        made := new dns_record();
+        made.name = name; made.type = dns_type.TXT; made.ttl = ttl; made.texts = texts;
+        return made;
+    }
+
+    /** the strings of a TXT record put together ("v=spf1 " + "include:x" is one text) */
+    def text() : string {
+        joined := new char_buffer();
+        for(i : _int64 = 0; i < texts.size(); i++) { joined.append(texts.at(i)); }
+        return joined.build();
+    }
+
+    override def to_string() : string? {
+        what : string = name + " " + ttl + " " + dns_type.name_of(type);
+        if(type == dns_type.A || type == dns_type.AAAA) { return what + " " + (address == null ? "?" : address!!.to_string()!!); }
+        if(type == dns_type.MX) { return what + " " + preference + " " + target; }
+        if(type == dns_type.SRV) { return what + " " + priority + " " + weight + " " + port + " " + target; }
+        if(type == dns_type.TXT) { return what + " \"" + text() + "\""; }
+        if(sizeof(target.data) > 0) { return what + " " + target; }
+        return what + " (" + sizeof(rdata) + " bytes)";
+    }
+}
+
+/** reads a message: every access is checked (see dns_message) */
+class dns_reader {
+    private data : _int8[];
+    private at : _int64 = 0;
+
+    dns_reader(data: _int8[]) {
+        self->data = data;
+    }
+
+    def position() : _int64 { return at; }
+    def seek(to: _int64) { at = to; }
+    def left() : _int64 { return sizeof(data) - at; }
+
+    private def need(count: _int64, what: string) {
+        if(count < 0 || at + count > sizeof(data)) { throw new dns_format_exception("the message ends in the middle of " + what); }
+    }
+
+    def u8(what: string) : _int64 {
+        need(1, what);
+        value : _int64 = data[at] & 0xFF;
+        at++;
+        return value;
+    }
+
+    def u16(what: string) : _int64 {
+        need(2, what);
+        value : _int64 = ((data[at] & 0xFF) << 8) | (data[at + 1] & 0xFF);
+        at = at + 2;
+        return value;
+    }
+
+    def u32(what: string) : _int64 {
+        need(4, what);
+        value : _int64 = ((data[at] & 0xFF) << 24) | ((data[at + 1] & 0xFF) << 16) | ((data[at + 2] & 0xFF) << 8) | (data[at + 3] & 0xFF);
+        at = at + 4;
+        return value;
+    }
+
+    def take(count: _int64, what: string) : _int8[] {
+        need(count, what);
+        made := new _int8[count];
+        for(i : _int64 = 0; i < count; i++) { made[i] = data[at + i]; }
+        at = at + count;
+        return made;
+    }
+
+    /**
+     * a name at the position: the text, and the position after the name as it stands here (after the first pointer, when there
+     * is one). `limit` is the end of what the name may occupy in place (a record's data ends there).
+     */
+    def name(limit: _int64) : string {
+        text := new char_buffer();
+        cursor : _int64 = at;
+        end_at : _int64 = 0 - 1;
+        hops : _int64 = 0;
+        wire_size : _int64 = 0;
+        while(true) {
+            if(cursor >= sizeof(data)) { throw new dns_format_exception("a name runs past the end of the message"); }
+            length : _int64 = data[cursor] & 0xFF;
+            if(length == 0) {
+                cursor++;
+                wire_size++;
+                break;
+            }
+            kind : _int64 = length & 0xC0;
+            if(kind == 0xC0) {
+                if(cursor + 1 >= sizeof(data)) { throw new dns_format_exception("a compression pointer is cut off by the end of the message"); }
+                target : _int64 = ((length & 0x3F) << 8) | (data[cursor + 1] & 0xFF);
+                if(end_at < 0) { end_at = cursor + 2; }
+                if(target >= cursor) { throw new dns_format_exception("a compression pointer points forward or to itself (offset " + target + " from " + cursor + ")"); }
+                hops++;
+                if(hops > 126) { throw new dns_format_exception("a name follows more than 126 compression pointers"); }
+                cursor = target;
+                continue;
+            }
+            if(kind != 0) { throw new dns_format_exception("a label of a type that is reserved (" + kind + ")"); }
+            cursor++;
+            if(cursor + length > sizeof(data)) { throw new dns_format_exception("a label runs past the end of the message"); }
+            if(end_at < 0 && cursor + length > limit) { throw new dns_format_exception("a name runs past the end of its record"); }
+            wire_size = wire_size + length + 1;
+            if(wire_size > 255) { throw new dns_format_exception("a name is longer than 255 bytes"); }
+            if(text.length() > 0) { text.append_char('.'); }
+            for(i : _int64 = 0; i < length; i++) {
+                ch : _int64 = data[cursor + i] & 0xFF;
+                if(ch == '.' || ch == '\\') { text.append_char('\\').append_char(ch); }
+                else if(ch < 33 || ch > 126) {
+                    text.append_char('\\').append_char('0' + ch / 100).append_char('0' + (ch / 10) % 10).append_char('0' + ch % 10);
+                } else { text.append_char(ch); }
+            }
+            cursor = cursor + length;
+        }
+        if(end_at < 0) {
+            end_at = cursor;
+            if(end_at > limit) { throw new dns_format_exception("a name runs past the end of its record"); }
+        }
+        at = end_at;
+        return text.build();
+    }
+}
+
+class dns_message {
+    private message_id : _int64 = 0;
+    private flags : _int64 = 0;
+    private asks := new list<dns_question>();
+    private answer_records := new list<dns_record>();
+    private authority_records := new list<dns_record>();
+    private extra_records := new list<dns_record>();
+
+    /** an empty message (a response when `response`) */
+    dns_message(id: _int64, response: bool) {
+        message_id = id & 0xFFFF;
+        if(response) { flags = 0x8000; }
+    }
+
+    /** a question: "what are the `type` records of `name`?" (`recursion`: please look it up for me) */
+    static def query(id: _int64, name: string, type: _int64, recursion: bool) : dns_message {
+        made := new dns_message(id, false);
+        made.asks.add(new dns_question(name, type));
+        if(recursion) { made.flags = made.flags | 0x0100; }
+        return made;
+    }
+
+    def id() : _int64 { return message_id; }
+    def is_response() : bool { return (flags & 0x8000) != 0; }
+    def opcode() : _int64 { return (flags >> 11) & 0xF; }
+    /** the answer is from the server that is the authority for the name */
+    def is_authoritative() : bool { return (flags & 0x0400) != 0; }
+    /** the answer did not fit a datagram: ask again over TCP */
+    def is_truncated() : bool { return (flags & 0x0200) != 0; }
+    def recursion_desired() : bool { return (flags & 0x0100) != 0; }
+    def recursion_available() : bool { return (flags & 0x0080) != 0; }
+    /** 0 fine, 1 the server could not read the question, 2 the server failed, 3 no such name, 4 not implemented, 5 refused */
+    def rcode() : _int64 { return flags & 0xF; }
+    def questions() : list<dns_question> { return asks; }
+    def answers() : list<dns_record> { return answer_records; }
+    def authority() : list<dns_record> { return authority_records; }
+    def additional() : list<dns_record> { return extra_records; }
+
+    def set_authoritative(yes: bool) : dns_message { flags = yes ? (flags | 0x0400) : (flags & 0xFBFF); return self; }
+    def set_truncated(yes: bool) : dns_message { flags = yes ? (flags | 0x0200) : (flags & 0xFDFF); return self; }
+    def set_recursion_available(yes: bool) : dns_message { flags = yes ? (flags | 0x0080) : (flags & 0xFF7F); return self; }
+    def set_rcode(code: _int64) : dns_message { flags = (flags & 0xFFF0) | (code & 0xF); return self; }
+    def ask(question: dns_question) : dns_message { asks.add(question); return self; }
+    def answer(record: dns_record) : dns_message { answer_records.add(record); return self; }
+    def authority_record(record: dns_record) : dns_message { authority_records.add(record); return self; }
+    def additional_record(record: dns_record) : dns_message { extra_records.add(record); return self; }
+
+    /** are two names the same? (case does not matter; a final dot does not either) */
+    static def same_name(a: string, b: string) : bool {
+        return io_strings.equals_ignore_case(trim_dot(a), trim_dot(b));
+    }
+
+    private static def trim_dot(name: string) : string {
+        n : _int64 = sizeof(name.data);
+        if(n > 0 && name.data!![n - 1] == '.') { return io_strings.slice(name, 0, n - 1); }
+        return name;
+    }
+
+    // ================================================================ writing
+
+    /** the message as bytes (names compressed). Throws dns_exception for a name that cannot be written. */
+    def to_bytes() : _int8[] {
+        out := new byte_buffer(512);
+        seen := new hash_map<string, _int64>();
+        out.put_int16(message_id).put_int16(flags);
+        out.put_int16(asks.size()).put_int16(answer_records.size()).put_int16(authority_records.size()).put_int16(extra_records.size());
+        for(i : _int64 = 0; i < asks.size(); i++) {
+            write_name(out, asks.at(i).name, seen);
+            out.put_int16(asks.at(i).type).put_int16(asks.at(i).klass);
+        }
+        write_section(out, answer_records, seen);
+        write_section(out, authority_records, seen);
+        write_section(out, extra_records, seen);
+        result : _int8[] = out.to_array() ?: new _int8[0];
+        if(sizeof(result) > 65535) { throw new dns_exception("the message is longer than 65535 bytes"); }
+        return result;
+    }
+
+    private static def write_section(out: byte_buffer, records: list<dns_record>, seen: hash_map<string, _int64>) {
+        for(i : _int64 = 0; i < records.size(); i++) {
+            record : dns_record = records.at(i);
+            write_name(out, record.name, seen);
+            out.put_int16(record.type).put_int16(record.klass).put_int32(record.ttl);
+            length_at : _int64 = out.size();
+            out.put_int16(0);
+            start : _int64 = out.size();
+            if(record.type == dns_type.A || record.type == dns_type.AAAA) {
+                if(record.address == null) { throw new dns_exception("an address record without an address"); }
+                want : _int64 = record.type == dns_type.A ? 4 : 16;
+                if(record.address!!.size() != want) { throw new dns_exception("a " + dns_type.name_of(record.type) + " record needs a version " + (want == 4 ? 4 : 6) + " address"); }
+                out.put_bytes(record.address!!.bytes());
+            } else if(record.type == dns_type.NS || record.type == dns_type.CNAME || record.type == dns_type.PTR) {
+                write_name(out, record.target, seen);
+            } else if(record.type == dns_type.MX) {
+                out.put_int16(record.preference);
+                write_name(out, record.target, seen);
+            } else if(record.type == dns_type.SRV) {
+                out.put_int16(record.priority).put_int16(record.weight).put_int16(record.port);
+                write_name(out, record.target, null);       // RFC 2782: not compressed
+            } else if(record.type == dns_type.TXT) {
+                for(k : _int64 = 0; k < record.texts.size(); k++) {
+                    piece : string = record.texts.at(k);
+                    if(sizeof(piece.data) > 255) { throw new dns_exception("a TXT string is longer than 255 bytes"); }
+                    out.put_int8(sizeof(piece.data));
+                    out.put_bytes(piece.data);
+                }
+                if(record.texts.size() == 0) { out.put_int8(0); }
+            } else {
+                out.put_bytes(record.rdata);
+            }
+            size : _int64 = out.size() - start;
+            if(size > 65535) { throw new dns_exception("a record's data is longer than 65535 bytes"); }
+            out.set_byte(length_at, (size >> 8) & 0xFF);
+            out.set_byte(length_at + 1, size & 0xFF);
+        }
+    }
+
+    /** a name as labels; a suffix written before is a pointer to it (when `seen` is not null) */
+    private static def write_name(out: byte_buffer, name: string, seen: hash_map<string, _int64>?) {
+        text : string = trim_dot(name);
+        if(sizeof(text.data) == 0) { out.put_int8(0); return; }
+        labels := split_labels(text);
+        for(i : _int64 = 0; i < labels.size(); i++) {
+            rest := new char_buffer();
+            for(k : _int64 = i; k < labels.size(); k++) { if(k > i) { rest.append("."); } rest.append(labels.at(k)); }
+            key : string = io_strings.to_lower(rest.build());
+            if(seen != null) {
+                known : _int64? = seen!!.at(key);
+                if(known != null) { out.put_int16(0xC000 | known!!); return; }
+                if(out.size() < 0x3FFF) { seen!!.put(key, out.size()); }
+            }
+            label : string = labels.at(i);
+            out.put_int8(sizeof(label.data));
+            out.put_bytes(label.data);
+        }
+        out.put_int8(0);
+    }
+
+    /** "a.b.c" in labels, each checked: 1 to 63 bytes, the whole at most 253 characters; escapes are not written (use the raw byte) */
+    private static def split_labels(text: string) : list<string> {
+        if(sizeof(text.data) > 253) { throw new dns_exception("the name is longer than 253 characters"); }
+        labels := io_strings.split(text, '.');
+        for(i : _int64 = 0; i < labels.size(); i++) {
+            n : _int64 = sizeof(labels.at(i).data);
+            if(n == 0) { throw new dns_exception("`" + text + "` has an empty label"); }
+            if(n > 63) { throw new dns_exception("a label of `" + text + "` is longer than 63 bytes"); }
+        }
+        return labels;
+    }
+
+    // ================================================================ reading
+
+    /** the message in `bytes`; throws dns_format_exception (see the top of this class for what is refused) */
+    static def parse(bytes: _int8[]) : dns_message {
+        if(sizeof(bytes) > 65535) { throw new dns_format_exception("a DNS message is at most 65535 bytes, this one has " + sizeof(bytes)); }
+        if(sizeof(bytes) < 12) { throw new dns_format_exception("a DNS message has a header of 12 bytes, this has " + sizeof(bytes)); }
+        reader := new dns_reader(bytes);
+        made := new dns_message(reader.u16("the id"), false);
+        made.flags = reader.u16("the flags");
+        questions : _int64 = reader.u16("the question count");
+        answers : _int64 = reader.u16("the answer count");
+        authority : _int64 = reader.u16("the authority count");
+        extra : _int64 = reader.u16("the additional count");
+        // each question needs at least 5 bytes, each record 11
+        if(questions * 5 + (answers + authority + extra) * 11 > reader.left()) {
+            throw new dns_format_exception("the counts of the header (" + questions + ", " + answers + ", " + authority + ", " + extra + ") do not fit the " + reader.left() + " bytes that follow");
+        }
+        for(i : _int64 = 0; i < questions; i++) {
+            asked := new dns_question(reader.name(sizeof(bytes)), 0);
+            asked.type = reader.u16("a question");
+            asked.klass = reader.u16("a question");
+            made.asks.add(asked);
+        }
+        read_section(reader, answers, made.answer_records, bytes);
+        read_section(reader, authority, made.authority_records, bytes);
+        read_section(reader, extra, made.extra_records, bytes);
+        return made;
+    }
+
+    private static def read_section(reader: dns_reader, count: _int64, into: list<dns_record>, bytes: _int8[]) {
+        for(i : _int64 = 0; i < count; i++) {
+            record := new dns_record();
+            record.name = reader.name(sizeof(bytes));
+            record.type = reader.u16("a record");
+            record.klass = reader.u16("a record");
+            record.ttl = reader.u32("a record");
+            length : _int64 = reader.u16("a record");
+            start : _int64 = reader.position();
+            if(length > reader.left()) { throw new dns_format_exception("a record says its data is " + length + " bytes but " + reader.left() + " are left"); }
+            end : _int64 = start + length;
+            if(record.type == dns_type.A) {
+                if(length != 4) { throw new dns_format_exception("an A record has 4 bytes of data, this has " + length); }
+                record.rdata = reader.take(4, "an A record");
+                record.address = ip_address.of_bytes(record.rdata);
+            } else if(record.type == dns_type.AAAA) {
+                if(length != 16) { throw new dns_format_exception("an AAAA record has 16 bytes of data, this has " + length); }
+                record.rdata = reader.take(16, "an AAAA record");
+                record.address = ip_address.of_bytes(record.rdata);
+            } else if(record.type == dns_type.NS || record.type == dns_type.CNAME || record.type == dns_type.PTR) {
+                record.target = reader.name(end);
+            } else if(record.type == dns_type.MX) {
+                if(length < 3) { throw new dns_format_exception("an MX record is cut short"); }
+                record.preference = reader.u16("an MX record");
+                record.target = reader.name(end);
+            } else if(record.type == dns_type.SRV) {
+                if(length < 7) { throw new dns_format_exception("an SRV record is cut short"); }
+                record.priority = reader.u16("an SRV record");
+                record.weight = reader.u16("an SRV record");
+                record.port = reader.u16("an SRV record");
+                record.target = reader.name(end);
+            } else if(record.type == dns_type.TXT) {
+                while(reader.position() < end) {
+                    size : _int64 = reader.u8("a TXT record");
+                    if(reader.position() + size > end) { throw new dns_format_exception("a TXT string runs past the end of its record"); }
+                    piece : _int8[] = reader.take(size, "a TXT record");
+                    record.texts.add(size == 0 ? "" : new string(piece, 0, size));
+                }
+            } else {
+                record.rdata = reader.take(length, "a record");
+            }
+            if(reader.position() != end) {
+                if(reader.position() > end) { throw new dns_format_exception("a record's data is longer than it says"); }
+                throw new dns_format_exception("a record's data is shorter than it says (" + (end - reader.position()) + " bytes left over)");
+            }
+            if(sizeof(record.rdata) == 0 && length > 0) { record.rdata = slice_of(bytes, start, length); }
+            into.add(record);
+        }
+    }
+
+    private static def slice_of(bytes: _int8[], at: _int64, count: _int64) : _int8[] {
+        made := new _int8[count];
+        for(i : _int64 = 0; i < count; i++) { made[i] = bytes[at + i]; }
+        return made;
+    }
+}

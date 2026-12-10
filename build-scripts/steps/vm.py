@@ -54,14 +54,18 @@ ALWAYS = ["runtime/*.cpp", "runtime/error/*.cpp", "runtime/interrupts/*.cpp", "r
           "runtime/multitasking/*/*.cpp", "runtime/types/*.cpp", "runtime/jit/*.cpp",
           "runtime/telemetry/*.cpp", "runtime/opcode/*.cpp", "runtime/util/*.cpp",
           "runtime/interrupts/native/*.cpp", "runtime/native_library/*.cpp",
-          "runtime/interrupts/native/pcre2/src/*.c", "runtime/interrupts/native/yyjson/*.c"]
+          "runtime/interrupts/native/pcre2/src/*.c", "runtime/interrupts/native/yyjson/*.c",
+          # libraries of others, one folder each (their licence beside them): runtime/third_party/<name>/ - the .c and .cpp files
+          # at the top of it, and one and two folders down (src/, src/lib/)
+          "runtime/third_party/*/*.c", "runtime/third_party/*/*.cpp", "runtime/third_party/*/*/*.c", "runtime/third_party/*/*/*.cpp",
+          "runtime/third_party/*/*/*/*.c", "runtime/third_party/*/*/*/*.cpp"]
 # THE LIBRARIES IN C, each as its authors publish it: PCRE2 (regular expressions, runtime/interrupts/native/pcre2)
 # and yyjson (the reading of JSON, runtime/interrupts/native/yyjson). A .c file is compiled as C by the same
 # compiler, with these flags in place of the VM's own (the -D and -I are PCRE2's; yyjson needs none).
 C_FLAGS = ["-x", "c", "-O2", "-w", "-DHAVE_CONFIG_H", "-DPCRE2_CODE_UNIT_WIDTH=8", "-DPCRE2_STATIC",
-           "-Iruntime/interrupts/native/pcre2/src"]
+           "-Iruntime/interrupts/native/pcre2/src", "-Iruntime/third_party"]
 # the libraries of others: none of them includes a header of the VM, so a change of one leaves them alone
-THIRD_PARTY = ("runtime/jit/asmjit/", "runtime/interrupts/native/pcre2/", "runtime/interrupts/native/yyjson/")
+THIRD_PARTY = ("runtime/jit/asmjit/", "runtime/interrupts/native/pcre2/", "runtime/interrupts/native/yyjson/", "runtime/third_party/")
 ASSEMBLER_LIBRARY = ["runtime/jit/asmjit/src/asmjit/core/*.cpp", "runtime/jit/asmjit/src/asmjit/arm/*.cpp",
                      "runtime/jit/asmjit/src/asmjit/x86/*.cpp"]
 
@@ -151,7 +155,10 @@ def _build(program, main, more_sources, without_jit, sources, out, flags, jobs):
     more_to_link = machine.before_linking(sources, out)
     if more_to_link is None:
         return None
-    linked = output_of([machine.cxx, *machine.link_first, "-o", target, *sorted(built), *more_to_link, *machine.link_last])
+    # the objects go in a response file: with some hundreds of them the command line is longer than Windows allows
+    response = out / "link_objects.rsp"
+    response.write_text("\n".join('"%s"' % Path(obj).as_posix() for obj in sorted(built)) + "\n")
+    linked = output_of([machine.cxx, *machine.link_first, "-o", target, "@" + response.as_posix(), *more_to_link, *machine.link_last])
     for line in [line for line in linked.text.splitlines() if "warning" not in line][:20]:
         print(line)
     if not target.exists():

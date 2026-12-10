@@ -1,0 +1,66 @@
+mod platform.kernel;
+
+/**
+ * THE DOOR TO THE IMAGE AREA OF THE VM'S NATIVE LIBRARY (the numbers 300 to 349 of `which`, interrupt 0x7a;
+ * runtime/interrupts/native/area_image.cpp is the other side and lists every number with what it takes and gives):
+ * decoding of PNG / JPEG / GIF / BMP, encoding of PNG / JPEG / GIF, resizing, blurring, compositing and turning of
+ * pictures. std.image is the caller - it asks `native_library.is_used()` and `image_door.present()` first.
+ *
+ * A picture is always RGBA with 8 bits a channel in an _int8[] (width * height * 4 bytes, row after row). The numbers
+ * a call needs go in an _int64[] (`numbers`; the meaning of each is in the area file).
+ */
+class image_door {
+    /** `which` 300: is the image area there? 1 when it is */
+    static def present() : _int64 {
+        which : _int64 = 300;
+        answer : _int64 = -1;
+        asm {
+            loadl ebx, [which]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+        return answer;
+    }
+
+    /**
+     * One call of the area that takes a byte array and numbers and answers with a number and an object: `work` 301 decodes
+     * a picture, 302 the frames of a GIF, 303 looks through a GIF, 310 resizes, 311 blurs, 313 / 314 / 315 write a PNG / JPEG /
+     * GIF, 316 maps colours, 317 flips or turns by a right angle, 318 turns by any angle, 319 crops. The answer is a size
+     * ((width << 32) | height) or 1; a negative answer is a failure and `made` the reason (text bytes).
+     */
+    static def call(work: _int64, data: _int8[], numbers: _int64[]) : native_answer {
+        bytes : _int8[] = data;
+        params : _int64[] = numbers;
+        which : _int64 = work;
+        made : object? = null;
+        answer : _int64 = 0;
+        asm {
+            pushl [params]
+            pushl [bytes]
+            loadl ebx, [which]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [made]
+            popObj
+        }
+        return new native_answer(answer, made);
+    }
+
+    /** `which` 312: `source` laid over `target` (changed in place) as the numbers say; 1 when it was done */
+    static def composite(target: _int8[], source: _int8[], numbers: _int64[]) : _int64 {
+        into : _int8[] = target;
+        from : _int8[] = source;
+        params : _int64[] = numbers;
+        which : _int64 = 312;
+        answer : _int64 = 0;
+        asm {
+            pushl [params]
+            pushl [from]
+            pushl [into]
+            loadl ebx, [which]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+        return answer;
+    }
+}

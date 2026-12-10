@@ -400,19 +400,22 @@ uInt suspend_thread(uInt id) {
 }
 
 uInt join_thread(sharp_thread* thread) {
-    if(thread->state == THREAD_STARTED)
-        wait_for_thread_start(thread);
-
     // A thread that has already finished needs no waiting: joining it is a
     // success. (This used to fall through to "join failed", so join() on a
     // short thread reported an error although the work was done.)
     if (thread->state == THREAD_KILLED || thread->exited)
         return RESULT_OK;
 
-    // Running, suspended, or put to sleep by the scheduler (THREAD_SCHED - a
-    // thread waiting in delay() or on a lock is as joinable as a running one,
-    // but was refused before).
-    if (thread->state == THREAD_RUNNING
+    // Started (created, but the operating system has not run it yet), running,
+    // suspended, or put to sleep by the scheduler (THREAD_SCHED - a thread
+    // waiting in delay() or on a lock is as joinable as a running one). A
+    // started thread HAS its handle (start_thread only sets the state before
+    // creating it, and join is called after start returned), so it is joined
+    // like the rest. It used to wait up to 50 ms for the thread to begin and,
+    // when a busy machine had not scheduled it by then, to answer "join failed"
+    // WITHOUT waiting: the caller went on as if the thread had finished.
+    if (thread->state == THREAD_STARTED
+        || thread->state == THREAD_RUNNING
         || thread->state == THREAD_SUSPENDED
         || thread->state == THREAD_SCHED)
     {
@@ -750,7 +753,7 @@ void __os_sleep(uInt time) {
 }
 
 void shutdown_thread(sharp_thread* thread) {
-    if (thread->id == main_threadid && thread->task && thread->task->stack != NULL
+    if (thread->id == main_threadid && !vm.exitCalled && thread->task && thread->task->stack != NULL
         && thread->task->stack[vm.mf.threadLocals].obj.o != NULL
         && thread->task->stack[vm.mf.threadLocals].obj.o->has_class()
         && thread->task->stack[vm.mf.threadLocals].obj.o->class_id() == vm.int_class->address) {
@@ -760,8 +763,9 @@ void shutdown_thread(sharp_thread* thread) {
          * copies task->exitVal into vm.exitVal BEFORE it calls this function, so
          * the value just read never got there: every program ended with 0,
          * whatever its `def main() : int` returned. (An explicit exit(n) sets
-         * task->exitVal earlier and is not affected: platform.srt_init has not
-         * returned then, and the slot holds the argument array, not an int.)
+         * task->exitVal earlier and is not affected: vm.exitCalled keeps this read away from it - the slot
+         * of a start function that has not returned holds the argument array, until the optimizer packs
+         * another variable into it.)
          */
         vm.exitVal = thread->task->exitVal;
     }
@@ -864,8 +868,8 @@ void wait_for_thread_exit(sharp_thread* thread) {
  * This function forces the current thread to wait for the thread to offically start,
  * however it is not garunteed to to wait for the thread if there was a problem with starting it.
  *
- * In theory this function depending on CPU clock speeds and other factors should not wait
- * longer than 50ms for any given thread to be started.
+ * It waits for as long as the thread needs: a busy machine can take far longer than 50 ms to run a new thread,
+ * and the thread exists, so it will run.
  *
  * @param thread
  * @return
@@ -890,10 +894,9 @@ uInt wait_for_thread_start(sharp_thread* thread) {
         if (retryCount++ == sMaxRetries)
         {
             retryCount = 0;
-            if(++spinCount >= sMaxSpinCount)
-            {
-                return RESULT_MAX_SPIN_GIVEUP;
-            }
+            // (the thread EXISTS - it was created before this is called - so it will run: waiting longer is right,
+            // and giving up here answered "255" for a thread that started fine, a few ms later, on a busy machine)
+            if(spinCount < sMaxSpinCount) ++spinCount;
 
 #ifdef WIN32_
             Sleep(1);

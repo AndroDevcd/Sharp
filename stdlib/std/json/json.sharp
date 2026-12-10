@@ -32,7 +32,7 @@ import ( std.io, std.data, std.generate, std.time )
  *      static read_json(from: std.data#json_reader) : user     ... from text that is being read
  *
  *      to_json_value() : std.data#json_value           the object as a value to build on
- *      static from_json_value(value: json_value) : user
+ *      static from_json(value: json_value) : user      ... from a value (one read from JSON, YAML, TOML, CBOR ...)
  *
  * FAST. The text is written and read in one pass, with no values in between:
  * to_json() puts every field straight into one buffer, from_json() puts every
@@ -126,7 +126,7 @@ import ( std.io, std.data, std.generate, std.time )
  * it); it can be made without parameters.
  */
 
-/** a class with this gets to_json(), to_json_value(), from_json(text) and from_json_value(value) */
+/** a class with this gets to_json(), to_json_value(), from_json(text) and from_json(value) */
 annotation json on class
 
 /** the name a field has in the JSON text (without it: the field's own name) */
@@ -669,8 +669,8 @@ class json_generator base generator<json> {
                 }
                 $validating
 
-                /** an object from a JSON value */
-                static def from_json_value(sharp_json_value: std.data#json_value) : $own {
+                /** an object from a JSON value (a tree: one read from JSON, YAML, TOML, CBOR ...); the same name as the text form, the argument tells them apart */
+                static def from_json(sharp_json_value: std.data#json_value) : $own {
                     return from_json(sharp_json_value.to_string()!!);
                 }
             }

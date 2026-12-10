@@ -134,6 +134,16 @@ class sqlite {
         return open(":memory:");
     }
 
+    /** is the SQLite library on this machine? (what `open` needs; false instead of the exception) */
+    static def available() : bool {
+        try {
+            version();
+        } catch(none: throwable) {
+            return false;
+        }
+        return true;
+    }
+
     /** the version of the SQLite library in use ("3.45.1") */
     static def version() : string {
         sqlite_library.find();

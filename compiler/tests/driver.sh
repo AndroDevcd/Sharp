@@ -1101,5 +1101,19 @@ printf 'mod main;\ndef main() { println(not_there); }\n' > src/checked.sharp
 compile checked_again.txt src/checked.sharp -j 1 -stdlib "$LIBRARY" -c -o checked.exe
 [ -e checked.exe ] && ! grep -q "was removed" checked_again.txt && pass || fail "check_only_removes_nothing" "-c removed an executable:" "$(tail -3 checked_again.txt)"
 
+# exit(n) ends the program with n, plain and with -O (the VM read the start function's first slot as the program's result,
+# and under -O that slot can hold another variable: runtime/multitasking/thread/thread_controller.cpp, shutdown_thread)
+printf 'mod main;
+import ( std.io )
+def main(args: string[]) : int { println("bye"); exit(3); return 0; }
+' > src/leaves.sharp
+for flag in "" "-O"; do
+    tag=$(echo "x$flag" | tr -d '-')
+    compile leaves_$tag.txt src/leaves.sharp -j 1 -L "$LIBRARY" $flag -o leaves_$tag.exe
+    "$SHARP" leaves_$tag.exe > leaves_$tag.out 2>&1; code=$?
+    if [ "$code" = 3 ] && grep -q "^bye" leaves_$tag.out; then pass
+    else fail "exit_code_$tag" "exit(3) ended the program with $code (flag '$flag'):" "$(tail -3 leaves_$tag.txt)"; fi
+done
+
 echo "driver tests: $passed passed, $failed failed   (work folder: $WORK)"
 [ "$failed" -eq 0 ]

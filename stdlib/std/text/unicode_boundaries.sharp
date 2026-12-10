@@ -1,0 +1,226 @@
+mod std.text;
+
+/**
+ * unicode_boundaries
+ *
+ * The rules of Unicode Standard Annex #29 ("Text Segmentation") for WORDS and SENTENCES, written out in Sharp. The input is
+ * not text but the CLASS of each code point (what the native library's tables give: std.text#unicode_text asks for them and
+ * calls this), the output says where a boundary is. Everything is static; the functions are here so that the rules can be tested
+ * (and read) by themselves - to cut a text use unicode_text.words() and unicode_text.sentences().
+ *
+ * The classes are the property values of the standard, as numbers:
+ *
+ *   word break: 0 Other, 1 CR, 2 LF, 3 Newline, 4 Extend, 5 ZWJ, 6 Regional_Indicator, 7 Format, 8 Katakana, 9 Hebrew_Letter,
+ *               10 ALetter, 11 Single_Quote, 12 Double_Quote, 13 MidNumLet, 14 MidLetter, 15 MidNum, 16 Numeric, 17 ExtendNumLet,
+ *               18 WSegSpace, plus 32 for a code point that is Extended_Pictographic
+ *   sentence break: 0 Other, 1 CR, 2 LF, 3 Extend, 4 Sep, 5 Format, 6 Sp, 7 Lower, 8 Upper, 9 OLetter, 10 Numeric, 11 ATerm,
+ *               12 SContinue, 13 STerm, 14 Close
+ *
+ * A result has one flag for each place between two code points and the two ends: `breaks[i]` is 1 when a boundary lies before
+ * the code point i (so breaks[0] and breaks[count] are always 1 for a text that is not empty), 0 otherwise.
+ *
+ * The rules are the default ones of the standard (WB1 to WB999, SB1 to SB998) in the order the standard gives them, with
+ * the Extend / Format / ZWJ rewriting (WB4, SB5) done by giving every such character the class of the one before it. They are
+ * checked against the official test files of Unicode 18.0.0 (WordBreakTest.txt, SentenceBreakTest.txt - thousands of cases).
+ *
+ * Not done: the tailorings (ICU's dictionary based word breaks for Thai, Lao, Khmer, Burmese and Japanese: text in those scripts
+ * is cut by the default rules, which treat a run of Thai letters as one "word"), and locale dependent sentence rules.
+ */
+class unicode_boundaries {
+    private static def is_paragraph_end(c: _int64) : bool {
+        return c == 1 || c == 2 || c == 4;
+    }
+
+    /**
+     * Where the default word boundaries are, for code points of the word break classes `raw` (see the top of the file).
+     * The result has `sizeof(raw) + 1` flags (an empty input gives one flag, 0).
+     */
+    static def word_breaks(raw: _int64[]) : _int8[] {
+        n : _int64 = sizeof(raw);
+        breaks := new _int8[n + 1];
+        if(n == 0) { return breaks; }
+        breaks[0] = 1;
+        breaks[n] = 1;
+        ec := new _int64[n];
+        run_start := new _int64[n];
+        for(i : _int64 = 0; i < n; i++) {
+            c : _int64 = raw[i] & 31;
+            ign : bool = c == 4 || c == 5 || c == 7;
+            if(i > 0 && ign && !(ec[i - 1] == 1 || ec[i - 1] == 2 || ec[i - 1] == 3)) {
+                ec[i] = ec[i - 1];
+                run_start[i] = run_start[i - 1];
+            } else {
+                ec[i] = c;
+                run_start[i] = i;
+            }
+        }
+        for(i : _int64 = 1; i < n; i++) {
+            a : _int64 = raw[i - 1] & 31;
+            b : _int64 = raw[i] & 31;
+            together : bool = false;
+            decided : bool = true;
+            if(a == 1 && b == 2) {
+                together = true;
+            } else if(a == 1 || a == 2 || a == 3) {
+                together = false;
+            } else if(b == 1 || b == 2 || b == 3) {
+                together = false;
+            } else if(a == 5 && (raw[i] & 32) != 0) {
+                together = true;
+            } else if(a == 18 && b == 18) {
+                together = true;
+            } else if(b == 4 || b == 5 || b == 7) {
+                together = true;
+            } else {
+                decided = false;
+            }
+            if(!decided) {
+                together = word_together(raw, ec, run_start, i, n);
+            }
+            if(!together) { breaks[i] = 1; }
+        }
+        return breaks;
+    }
+
+    /** the rules WB5 to WB16 for the boundary before `i`: x is the effective class before it, y the class at it */
+    private static def word_together(raw: _int64[], ec: _int64[], run_start: _int64[], i: _int64, n: _int64) : bool {
+        x : _int64 = ec[i - 1];
+        y : _int64 = raw[i] & 31;
+        xb : _int64 = run_start[i - 1];
+        px : _int64 = 0 - 1;
+        if(xb > 0) { px = ec[xb - 1]; }
+        j : _int64 = i + 1;
+        while(j < n && run_start[j] != j) { j++; }
+        ny : _int64 = 0 - 1;
+        if(j < n) { ny = ec[j]; }
+        x_letter : bool = x == 10 || x == 9;
+        y_letter : bool = y == 10 || y == 9;
+        px_letter : bool = px == 10 || px == 9;
+        ny_letter : bool = ny == 10 || ny == 9;
+        x_mid_num_let : bool = x == 13 || x == 11;
+        y_mid_num_let : bool = y == 13 || y == 11;
+        if(x_letter && y_letter) { return true; }
+        if(x_letter && (y == 14 || y_mid_num_let) && ny_letter) { return true; }
+        if(px_letter && (x == 14 || x_mid_num_let) && y_letter) { return true; }
+        if(x == 9 && y == 11) { return true; }
+        if(x == 9 && y == 12 && ny == 9) { return true; }
+        if(px == 9 && x == 12 && y == 9) { return true; }
+        if(x == 16 && y == 16) { return true; }
+        if(x_letter && y == 16) { return true; }
+        if(x == 16 && y_letter) { return true; }
+        if(px == 16 && (x == 15 || x_mid_num_let) && y == 16) { return true; }
+        if(x == 16 && (y == 15 || y_mid_num_let) && ny == 16) { return true; }
+        if(x == 8 && y == 8) { return true; }
+        if((x_letter || x == 16 || x == 8 || x == 17) && y == 17) { return true; }
+        if(x == 17 && (y_letter || y == 16 || y == 8)) { return true; }
+        if(x == 6 && y == 6) {
+            count : _int64 = 1;
+            p : _int64 = xb - 1;
+            while(p >= 0 && ec[p] == 6) {
+                count++;
+                p = run_start[p] - 1;
+            }
+            return count % 2 == 1;
+        }
+        return false;
+    }
+
+    /**
+     * Where the default sentence boundaries are, for code points of the sentence break classes `raw`.
+     * The result has `sizeof(raw) + 1` flags.
+     */
+    static def sentence_breaks(raw: _int64[]) : _int8[] {
+        n : _int64 = sizeof(raw);
+        breaks := new _int8[n + 1];
+        if(n == 0) { return breaks; }
+        breaks[0] = 1;
+        breaks[n] = 1;
+        ec := new _int64[n];
+        run_start := new _int64[n];
+        for(i : _int64 = 0; i < n; i++) {
+            c : _int64 = raw[i];
+            ign : bool = c == 3 || c == 5;
+            if(i > 0 && ign && !is_paragraph_end(ec[i - 1])) {
+                ec[i] = ec[i - 1];
+                run_start[i] = run_start[i - 1];
+            } else {
+                ec[i] = c;
+                run_start[i] = i;
+            }
+        }
+        // after each position: how far "ATerm or STerm, Close*, Sp*" has got (0 none, 1 the term, 2 closes, 3 spaces), and whether the term was an ATerm
+        state := new _int64[n];
+        aterm := new _int64[n];
+        st : _int64 = 0;
+        was_aterm : _int64 = 0;
+        for(i : _int64 = 0; i < n; i++) {
+            if(run_start[i] == i) {
+                c : _int64 = ec[i];
+                if(c == 11 || c == 13) {
+                    st = 1;
+                    was_aterm = 0;
+                    if(c == 11) { was_aterm = 1; }
+                } else if(c == 14) {
+                    if(st == 1 || st == 2) { st = 2; } else { st = 0; }
+                } else if(c == 6) {
+                    if(st >= 1 && st <= 3) { st = 3; } else { st = 0; }
+                } else {
+                    st = 0;
+                }
+            }
+            state[i] = st;
+            aterm[i] = was_aterm;
+        }
+        // from the start of a run: is there a Lower before any OLetter, Upper, paragraph end or terminator? (SB8)
+        lower_reach := new _int8[n + 1];
+        next_start : _int64 = n;
+        for(k : _int64 = 0; k < n; k++) {
+            i : _int64 = n - 1 - k;
+            if(run_start[i] == i) {
+                c : _int64 = ec[i];
+                if(c == 7) {
+                    lower_reach[i] = 1;
+                } else if(c == 9 || c == 8 || is_paragraph_end(c) || c == 11 || c == 13) {
+                    lower_reach[i] = 0;
+                } else {
+                    lower_reach[i] = lower_reach[next_start];
+                }
+                next_start = i;
+            }
+        }
+        for(i : _int64 = 1; i < n; i++) {
+            a : _int64 = raw[i - 1];
+            b : _int64 = raw[i];
+            together : bool = false;
+            if(a == 1 && b == 2) {
+                together = true;
+            } else if(is_paragraph_end(a)) {
+                together = false;
+            } else if(b == 3 || b == 5) {
+                together = true;
+            } else {
+                together = sentence_together(ec, run_start, state, aterm, lower_reach, i);
+            }
+            if(!together) { breaks[i] = 1; }
+        }
+        return breaks;
+    }
+
+    /** the rules SB6 to SB998 for the boundary before `i` */
+    private static def sentence_together(ec: _int64[], run_start: _int64[], state: _int64[], aterm: _int64[], lower_reach: _int8[], i: _int64) : bool {
+        x : _int64 = ec[i - 1];
+        y : _int64 = ec[i];
+        xb : _int64 = run_start[i - 1];
+        px : _int64 = 0 - 1;
+        if(xb > 0) { px = ec[xb - 1]; }
+        s : _int64 = state[i - 1];
+        if(x == 11 && y == 10) { return true; }
+        if(x == 11 && (px == 7 || px == 8) && y == 8) { return true; }
+        if(s > 0 && aterm[i - 1] == 1 && lower_reach[i] == 1) { return true; }
+        if(s > 0 && (y == 12 || y == 13 || y == 11)) { return true; }
+        if((s == 1 || s == 2) && (y == 14 || y == 6 || is_paragraph_end(y))) { return true; }
+        if(s > 0 && (y == 6 || is_paragraph_end(y))) { return true; }
+        if(s > 0) { return false; }
+        return true;
+    }
+}

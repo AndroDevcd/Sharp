@@ -1,0 +1,157 @@
+mod std.sync;
+
+import (
+    std.io,
+    std.io.fiber,
+    std.io.coroutines
+)
+
+/**
+ * event - a one-shot signal many can wait for: it is not set, then somebody
+ * calls fire(), and from then on it is set for ever and every wait returns at
+ * once. Like Go's `chan struct{}` that is closed to say "done".
+ *
+ * USAGE
+ *     ready := new event();
+ *     launch({ -> load(); ready.fire(); });
+ *     ready.wait();                                   // any number of waiters, all wake
+ *     if(!ready.wait_for(250)) { println("not yet"); }
+ *
+ *     // wait for it together with other things:
+ *     new selector().on_event(ready, { -> ... }).receive(jobs, { j: job? -> ... }).run();
+ *
+ * `context.done()` is an event: it fires when the context ends.
+ *
+ * RULES
+ *   fire() is idempotent and never suspends; the first call wakes everybody
+ *   that waits (in the order they came) and everybody that selects on it.
+ *   wait() and wait_for() work from coroutines (cancellable) and from plain
+ *   threads. No busy waiting: waiters sleep on the runtime's wait queues.
+ *   An event cannot be reset: make a new one. (The window between "reset" and
+ *   "fire" is where every reusable signal loses wake-ups.)
+ *
+ * Java equivalent: a CountDownLatch(1). Go: a closed chan struct{}.
+ * Suspends: wait(), wait_for(). Cancellation: both are cancellation points.
+ *
+ * LOCKING DISCIPLINE
+ *   `lk` (a lock stripe) guards `fired`, `waiters` and `watchers`. Nothing
+ *   else is taken under it except select_ticket.gate (see select_support.sharp);
+ *   waking happens after the lock is released.
+ */
+class event {
+
+    private lk : object = lock_stripes.next();
+    private fired : _int64 = 0;
+    private waiters : wait_queue = new wait_queue();
+    private watchers : node_queue;
+
+    /** an event that is not set */
+    event() {
+        watchers = new node_queue(lk);
+    }
+
+    /** an event that is set already when `set` is true */
+    event(already_set: bool) {
+        watchers = new node_queue(lk);
+        if(already_set) {
+            fired = 1;
+        }
+    }
+
+    /** Set the event and wake everybody who waits. Harmless when it is set already. */
+    def fire() {
+        chain : waiter? = null;
+        nodes : chan_node? = null;
+        lock(lk) {
+            if(fired == 0) {
+                fired = 1;
+                chain = sync_support.drain(waiters, 1);
+                for( ;; ) {
+                    n := watchers.peek();
+                    if(n == null) {
+                        break;
+                    }
+                    watchers.remove(n!!);
+                    if(chan_node.claim_queued(null, n!!, 1) == 1) {
+                        n!!.after = nodes;
+                        nodes = n;
+                    }
+                }
+            }
+        }
+        sync_support.unpark_chain(chain);
+        chan_node.wake_all(nodes);
+    }
+
+    /** true once fire() was called */
+    def is_set() : bool {
+        seen : _int64 = 0;
+        lock(lk) {
+            seen = fired;
+        }
+        return seen != 0;
+    }
+
+    /**
+     * Wait until the event is set.
+     * SUSPENDS. A cancellation point (cancellation_exception, the event is
+     * not affected).
+     */
+    def wait() {
+        wait_for(0 - 1);
+    }
+
+    /**
+     * Wait at most `ms` milliseconds (a negative number: for ever).
+     * @return true when the event is set, false when the time ran out
+     * SUSPENDS. A cancellation point.
+     */
+    def wait_for(ms: decimal) : bool {
+        ensure_active();
+
+        w : waiter? = null;
+        lock(lk) {
+            if(fired == 0) {
+                w = new waiter(lk);
+                waiters.add(w!!);
+            }
+        }
+        if(w == null) {
+            return true;
+        }
+
+        outcome : _int64 = sync_support.wait_on(w!!, waiters, lk, ms);
+        if(outcome == 1) {
+            return true;
+        }
+        if(outcome == 2) {
+            throw_cancellation();
+        }
+        return false;
+    }
+
+    /**
+     * For `selector`: complete this case now when the event is set, or queue
+     * `n`. Returns 1 completed, 0 queued, 2 the select was won elsewhere,
+     * 3 not set (and `queue` was false).
+     */
+    def enter(n: chan_node, queue: bool) : _int64 {
+        status : _int64 = 3;
+        lock(lk) {
+            if(n.ticket!!.is_claimed()) {
+                status = 2;
+            } else if(fired != 0) {
+                if(n.ticket!!.claim(n.index)) {
+                    n.result = 1;
+                    status = 1;
+                } else {
+                    status = 2;
+                }
+            } else if(queue) {
+                watchers.add(n);
+                status = 0;
+            }
+        }
+        return status;
+    }
+}

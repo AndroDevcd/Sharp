@@ -1,0 +1,300 @@
+mod std.trace;
+
+import ( std.io, std )
+
+/**
+ * W3C TRACE CONTEXT (https://www.w3.org/TR/trace-context/): the `traceparent` and `tracestate` headers by which one service tells the next
+ * which trace a call belongs to.
+ *
+ *      traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01
+ *                   ^^ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ^^^^^^^^^^^^^^^^ ^^
+ *                   |  trace id (32 hex)                  span id (16 hex)  flags: 01 = sampled
+ *                   version
+ *
+ *      context := trace_context.parse(request.header("traceparent"));         // null when it is not a valid one
+ *      child := context.child();                                              // same trace, a new span id
+ *      outgoing.header("traceparent", child.to_header());
+ *
+ * THE RULES parse() follows, which are the specification's (every one is a test):
+ *  - four fields separated by '-': version (2), trace id (32), parent id (16), flags (2), all LOWERCASE hex - an upper case letter is invalid;
+ *  - version `ff` is invalid; version `00` is exactly 55 characters - anything after the flags is invalid;
+ *  - a higher version (`01`..`fe`) is read by the version-00 rules for the first four fields and may go on after them, but only with a '-'
+ *    ("00-...-01-extra" parses for version 01, not for version 00, and "...01extra" parses for neither);
+ *  - a trace id of 32 zeros, or a parent id of 16 zeros, is invalid;
+ *  - no spaces, no empty fields, no other characters. (The HTTP layer has already trimmed the header's own white space.)
+ * A header that is not valid is IGNORED, which means a new trace is started (the specification says so - never an error to the caller).
+ * `problem(text)` says WHY a header is invalid, for logs and tests.
+ *
+ * The flags this library knows: 0x01 sampled (the caller may record this trace), and 0x02 "random trace id" (Trace Context level 2), which is
+ * carried through unchanged. Other flag bits are kept and sent on as they came.
+ */
+class trace_context {
+    /** 0x01: the caller decided to record this trace */
+    static const SAMPLED : _int64 = 1;
+    /** 0x02: the trace id was generated at random (level 2) */
+    static const RANDOM_TRACE_ID : _int64 = 2;
+
+    version : string = "00";
+    trace_id : string = "";
+    span_id : string = "";
+    flags : _int64 = 0;
+    /** the `tracestate` header that came with it ("" when none, or when it was invalid) */
+    state : trace_state = new trace_state();
+    /** true when this context came off the wire from another service (a `remote` parent) */
+    remote : bool = false;
+
+    trace_context(trace_id: string, span_id: string, flags: _int64) {
+        self->trace_id = trace_id;
+        self->span_id = span_id;
+        self->flags = flags;
+    }
+
+    def is_sampled() : bool { return (flags & SAMPLED) != 0; }
+
+    /** `version-trace_id-span_id-flags`, the way it is written in the header (always version 00) */
+    def to_header() : string {
+        return "00-" + trace_id + "-" + span_id + "-" + io_strings.int_to_hex(flags & 255, 2);
+    }
+
+    /** a context in the same trace for a new span: the id is a new one, the flags and the state are this one's */
+    def child() : trace_context {
+        made := new trace_context(trace_id, trace_ids.span_id(), flags);
+        made.state = state;
+        return made;
+    }
+
+    /** a context for a trace that starts here: new ids */
+    static def create(sampled: bool) : trace_context {
+        return new trace_context(trace_ids.trace_id(), trace_ids.span_id(), (sampled ? SAMPLED : 0) | RANDOM_TRACE_ID);
+    }
+
+    private static def is_lower_hex(text: string, from: _int64, to: _int64) : bool {
+        for(i : _int64 = from; i < to; i++) {
+            c : _int64 = text.data!![i] & 0xff;
+            if(!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) { return false; }
+        }
+        return true;
+    }
+
+    /** the number the lower case hex digits from..to-1 write */
+    private static def hex_value(text: string, from: _int64, to: _int64) : _int64 {
+        value : _int64 = 0;
+        for(i : _int64 = from; i < to; i++) {
+            c : _int64 = text.data!![i] & 0xff;
+            value = value * 16 + (c <= '9' ? c - '0' : c - 'a' + 10);
+        }
+        return value;
+    }
+
+    private static def all_zero(text: string, from: _int64, to: _int64) : bool {
+        for(i : _int64 = from; i < to; i++) {
+            if(text.data!![i] != '0') { return false; }
+        }
+        return true;
+    }
+
+    /** why `header` is not a valid traceparent; null when it is one */
+    static def problem(header: string?) : string? {
+        if(header == null) { return "there is no header"; }
+        text : string = header!!;
+        n : _int64 = sizeof(text.data);
+        if(n < 55) { return "shorter than 55 characters"; }
+        if(text.data!![2] != '-' || text.data!![35] != '-' || text.data!![52] != '-') { return "the fields are not separated by '-' at 2, 35 and 52"; }
+        if(!is_lower_hex(text, 0, 2)) { return "the version is not two lower case hex digits"; }
+        if(text.substring(0, 2) == "ff") { return "version ff is not allowed"; }
+        if(!is_lower_hex(text, 3, 35)) { return "the trace id is not 32 lower case hex digits"; }
+        if(!is_lower_hex(text, 36, 52)) { return "the parent id is not 16 lower case hex digits"; }
+        if(!is_lower_hex(text, 53, 55)) { return "the flags are not two lower case hex digits"; }
+        if(all_zero(text, 3, 35)) { return "the trace id is all zeros"; }
+        if(all_zero(text, 36, 52)) { return "the parent id is all zeros"; }
+        if(text.substring(0, 2) == "00") {
+            if(n != 55) { return "version 00 has nothing after the flags"; }
+        } else if(n > 55 && text.data!![55] != '-') {
+            return "what follows the flags of a later version must begin with '-'";
+        }
+        return null;
+    }
+
+    /** is `header` a valid traceparent? */
+    static def is_valid(header: string?) : bool { return problem(header) == null; }
+
+    /** the context a `traceparent` header carries, marked remote; null when it is not valid (see the rules above) */
+    static def parse(header: string?) : trace_context? {
+        if(problem(header) != null) { return null; }
+        text : string = header!!;
+        made := new trace_context(text.substring(3, 35), text.substring(36, 52), hex_value(text, 53, 55));
+        made.version = text.substring(0, 2);
+        made.remote = true;
+        return made;
+    }
+
+    /** the context of a request or a response: its `traceparent`, and its `tracestate` when that is valid too (an invalid one is dropped) */
+    static def from_headers(traceparent: string?, tracestate: string?) : trace_context? {
+        found : trace_context? = parse(traceparent);
+        if(found == null) { return null; }
+        if(tracestate != null) {
+            read : trace_state? = trace_state.parse(tracestate);
+            if(read != null) { found!!.state = read!!; }
+        }
+        return found;
+    }
+}
+
+/**
+ * THE `tracestate` HEADER: vendor-specific key=value pairs that travel with the trace, most recent first.
+ *
+ *      tracestate: congo=t61rcWkgMzE,rojo=00f067aa0ba902b7
+ *
+ *      state := trace_state.parse(header);          // null when invalid: the whole header is dropped (the specification says so)
+ *      state.value("rojo")                          // "00f067aa0ba902b7"
+ *      next := state.with("vendor", "new");         // a copy with the entry first (it replaces one of the same key); at most 32 entries stay
+ *
+ * THE RULES (every one is a test): at most 32 members, separated by commas with optional spaces and tabs around them; a key is
+ * `[a-z][a-z0-9_\-*\/]{0,255}`, or the multi-tenant `tenant@system` with a tenant of 1 to 241 characters beginning with a letter or digit
+ * and a system of 1 to 14 beginning with a letter; a value is 0 to 256 printable ASCII characters (0x20 to 0x7e) without ',' and '=' and not ending in
+ * a space; no key twice. An empty member (",,") is allowed and ignored.
+ */
+class trace_state {
+    private keys : list<string> = new list<string>();
+    private values : list<string> = new list<string>();
+
+    /** the most entries a tracestate has */
+    static const MOST : _int64 = 32;
+
+    def size() : _int64 { return keys.size(); }
+    def key_at(index: _int64) : string { return keys.at(index); }
+    def value_at(index: _int64) : string { return values.at(index); }
+
+    /** the value of `key`; null when there is no such entry */
+    def value(key: string) : string? {
+        for(i : _int64 = 0; i < keys.size(); i++) {
+            if(keys.at(i) == key) { return values.at(i); }
+        }
+        return null;
+    }
+
+    private static def key_char(c: _int64) : bool {
+        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '*' || c == '/';
+    }
+
+    /** is `key` a valid tracestate key? */
+    static def is_valid_key(key: string) : bool {
+        n : _int64 = sizeof(key.data);
+        if(n == 0 || n > 256) { return false; }
+        at : _int64 = io_strings.index_of(key, '@') as _int64;
+        if(at < 0) {
+            if(!(key.data!![0] >= 'a' && key.data!![0] <= 'z')) { return false; }
+            for(i : _int64 = 0; i < n; i++) { if(!key_char(key.data!![i] & 0xff)) { return false; } }
+            return true;
+        }
+        tenant : _int64 = at;
+        system : _int64 = n - at - 1;
+        if(tenant < 1 || tenant > 241 || system < 1 || system > 14) { return false; }
+        first : _int64 = key.data!![0] & 0xff;
+        if(!((first >= 'a' && first <= 'z') || (first >= '0' && first <= '9'))) { return false; }
+        if(!(key.data!![at + 1] >= 'a' && key.data!![at + 1] <= 'z')) { return false; }
+        for(i : _int64 = 0; i < at; i++) { if(!key_char(key.data!![i] & 0xff)) { return false; } }
+        for(i : _int64 = at + 1; i < n; i++) { if(!key_char(key.data!![i] & 0xff)) { return false; } }
+        return true;
+    }
+
+    /** is `value` a valid tracestate value? */
+    static def is_valid_value(value: string) : bool {
+        n : _int64 = sizeof(value.data);
+        if(n > 256) { return false; }
+        for(i : _int64 = 0; i < n; i++) {
+            c : _int64 = value.data!![i] & 0xff;
+            if(c < 32 || c > 126 || c == ',' || c == '=') { return false; }
+        }
+        if(n > 0 && value.data!![n - 1] == ' ') { return false; }
+        return true;
+    }
+
+    /** the tracestate of a header; null when it is not valid (see the rules above). An empty header is a valid, empty state. */
+    static def parse(header: string?) : trace_state? {
+        made := new trace_state();
+        if(header == null) { return made; }
+        members := io_strings.split(header!!, ',');
+        for(i : _int64 = 0; i < members.size(); i++) {
+            member : string = trim_blank(members.at(i));
+            if(sizeof(member.data) == 0) { continue; }
+            equals : _int64 = io_strings.index_of(member, '=') as _int64;
+            if(equals < 1) { return null; }
+            key : string = member.substring(0, equals);
+            value : string = member.substring(equals + 1, member.size());
+            if(!is_valid_key(key) || !is_valid_value(value)) { return null; }
+            if(made.value(key) != null) { return null; }
+            if(made.size() >= MOST) { return null; }
+            made.keys.add(key);
+            made.values.add(value);
+        }
+        return made;
+    }
+
+    /** spaces and tabs off both ends (the optional white space around a member) */
+    private static def trim_blank(text: string) : string {
+        from : _int64 = 0;
+        to : _int64 = sizeof(text.data);
+        while(from < to && (text.data!![from] == ' ' || text.data!![from] == 9)) { from++; }
+        while(to > from && (text.data!![to - 1] == ' ' || text.data!![to - 1] == 9)) { to--; }
+        return text.substring(from, to);
+    }
+
+    /** a copy with `key` first, with `value` (an entry of that key is replaced, the oldest entries fall off beyond 32); throws illegal_argument_exception for an invalid key or value */
+    def with(key: string, value: string) : trace_state {
+        if(!is_valid_key(key)) { throw new illegal_argument_exception("`" + key + "` is not a tracestate key"); }
+        if(!is_valid_value(value)) { throw new illegal_argument_exception("`" + value + "` is not a tracestate value"); }
+        made := new trace_state();
+        made.keys.add(key);
+        made.values.add(value);
+        for(i : _int64 = 0; i < keys.size() && made.size() < MOST; i++) {
+            if(keys.at(i) != key) { made.keys.add(keys.at(i)); made.values.add(values.at(i)); }
+        }
+        return made;
+    }
+
+    /** a copy without `key` */
+    def without(key: string) : trace_state {
+        made := new trace_state();
+        for(i : _int64 = 0; i < keys.size(); i++) {
+            if(keys.at(i) != key) { made.keys.add(keys.at(i)); made.values.add(values.at(i)); }
+        }
+        return made;
+    }
+
+    /** `key=value,key=value`: the header's text ("" for an empty state) */
+    def to_header() : string {
+        out := new char_buffer();
+        for(i : _int64 = 0; i < keys.size(); i++) {
+            if(i > 0) { out.append(","); }
+            out.append(keys.at(i)).append("=").append(values.at(i));
+        }
+        return out.build();
+    }
+}
+
+/**
+ * NEW IDS: a trace id (16 bytes as 32 lower case hex digits) and a span id (8 bytes as 16), never all zeros. They come from the program's
+ * random numbers (std `rand_range`: random, not secret - a trace id must be unlikely to repeat, it is not a password. A test that
+ * seeds the generator or uses test_random() gets the ids it decided on).
+ */
+class trace_ids {
+    private static def word() : string {
+        return io_strings.int_to_hex(rand_range(0, 4294967295), 8);
+    }
+
+    /** a new trace id */
+    static def trace_id() : string {
+        made : string = word() + word() + word() + word();
+        // (all zeros is not an id: a generator that gives only zeros - a test's - gets a 1 at the end)
+        if(made == "00000000000000000000000000000000") { made = "00000000000000000000000000000001"; }
+        return made;
+    }
+
+    /** a new span id */
+    static def span_id() : string {
+        made : string = word() + word();
+        if(made == "0000000000000000") { made = "0000000000000001"; }
+        return made;
+    }
+}

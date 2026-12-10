@@ -1,0 +1,717 @@
+mod suite.library.formats.proto_wire;
+
+import ( std.testing, std.io, std.data, std.proto, std.math )
+
+/**
+ * std.proto proto_writer and proto_reader: the wire format byte by byte (the examples of the encoding guide, every type,
+ * every boundary), the typed reads, packed runs, groups, unknown fields, and bytes that are wrong or hostile (truncated, huge
+ * lengths, a tag that does not exist, deep nesting, strings that are not UTF-8).
+ */
+
+def hx(bytes: _int8[]) : string {
+    return hex.encode_bytes(bytes);
+}
+
+def bx(text: string) : _int8[] {
+    return hex.decode_bytes(text)!!;
+}
+
+/** reading every field of the message `text` the way a program that does not know it does: it must throw */
+def must_fail(text: string) {
+    try {
+        r := new proto_reader(bx(text));
+        while(r.next_field()) {
+            r.skip_field();
+        }
+    } catch(e: proto_exception) {
+        return;
+    }
+    expect(text).should_be("(these bytes should have been refused)");
+}
+
+tests "suite.library.formats.proto_wire" {
+    tests "writing" {
+        test "the examples of the encoding guide" {
+            w := new proto_writer();
+            w.write_int32(1, 150);
+            expect(hx(w.to_bytes())).should_be("089601");
+            w.reset();
+            w.write_string(2, "testing");
+            expect(hx(w.to_bytes())).should_be("120774657374696e67");
+        }
+        test "a message inside a message" {
+            inner := new proto_writer();
+            inner.write_int32(1, 150);
+            w := new proto_writer();
+            w.write_message(3, inner);
+            expect(hx(w.to_bytes())).should_be("1a03089601");
+        }
+        test "a packed repeated field" {
+            w := new proto_writer();
+            items := new list<_int64>();
+            items.add(3);
+            items.add(270);
+            items.add(86942);
+            w.write_packed_varints(4, "int32", items);
+            expect(hx(w.to_bytes())).should_be("2206038e029ea705");
+        }
+        test "an empty packed field is not written" {
+            w := new proto_writer();
+            w.write_packed_varints(4, "int32", new list<_int64>());
+            w.write_packed_fixed32(5, new list<_int64>());
+            w.write_packed_fixed64(6, new list<_int64>());
+            w.write_packed_floats(7, new list<decimal>());
+            w.write_packed_doubles(8, new list<decimal>());
+            expect(w.size()).should_be(0);
+        }
+        test "varints at every boundary" {
+            w := new proto_writer();
+            values : _int64[] = new _int64[] { 0, 1, 127, 128, 300, 16383, 16384, 2097151, 2097152, 4294967295, 4294967296, 9223372036854775807 };
+            expected : string[] = new string[] { "00", "01", "7f", "8001", "ac02", "ff7f", "808001", "ffff7f", "80808001", "ffffffff0f", "8080808010", "ffffffffffffffff7f" };
+            for(i : _int64 = 0; i < sizeof(values); i++) {
+                w.reset();
+                w.put_varint(values[i]);
+                expect(hx(w.to_bytes())).should_be(expected[i]);
+            }
+        }
+        test "a negative number is ten bytes" {
+            w := new proto_writer();
+            w.put_varint(0 - 1);
+            expect(hx(w.to_bytes())).should_be("ffffffffffffffffff01");
+            w.reset();
+            w.write_int32(1, 0 - 1);
+            expect(hx(w.to_bytes())).should_be("08ffffffffffffffffff01");
+            w.reset();
+            w.write_int64(1, 0 - 9223372036854775807 - 1);
+            expect(hx(w.to_bytes())).should_be("08" + io_strings.repeat("80", 9) + "01");
+        }
+        test "unsigned types" {
+            w := new proto_writer();
+            w.write_uint32(1, 4294967295);
+            expect(hx(w.to_bytes())).should_be("08ffffffff0f");
+            w.reset();
+            w.write_uint32(1, 4294967296 + 5);
+            expect(hx(w.to_bytes())).should_be("0805");
+            w.reset();
+            w.write_uint64(1, 0 - 1);
+            expect(hx(w.to_bytes())).should_be("08ffffffffffffffffff01");
+        }
+        test "zigzag" {
+            w := new proto_writer();
+            inputs : _int64[] = new _int64[] { 0, 0 - 1, 1, 0 - 2, 2, 2147483647, 0 - 2147483648 };
+            outputs : string[] = new string[] { "00", "01", "02", "03", "04", "feffffff0f", "ffffffff0f" };
+            for(i : _int64 = 0; i < sizeof(inputs); i++) {
+                w.reset();
+                w.write_sint32(1, inputs[i]);
+                expect(hx(w.to_bytes())).should_be("08" + outputs[i]);
+                w.reset();
+                w.write_sint64(1, inputs[i]);
+                expect(hx(w.to_bytes())).should_be("08" + outputs[i]);
+            }
+            w.reset();
+            w.write_sint64(1, 9223372036854775807);
+            expect(hx(w.to_bytes())).should_be("08feffffffffffffffff01");
+            w.reset();
+            w.write_sint64(1, 0 - 9223372036854775807 - 1);
+            expect(hx(w.to_bytes())).should_be("08ffffffffffffffffff01");
+        }
+        test "bool and enum" {
+            w := new proto_writer();
+            w.write_bool(1, true);
+            w.write_bool(2, false);
+            w.write_enum(3, 5);
+            w.write_enum(4, 0 - 1);
+            expect(hx(w.to_bytes())).should_be("0801" + "1000" + "1805" + "20ffffffffffffffffff01");
+        }
+        test "fixed width" {
+            w := new proto_writer();
+            w.write_fixed32(1, 1);
+            w.write_sfixed32(2, 0 - 1);
+            w.write_fixed64(3, 1);
+            w.write_sfixed64(4, 0 - 2);
+            expect(hx(w.to_bytes())).should_be("0d01000000" + "15ffffffff" + "190100000000000000" + "21feffffffffffffff");
+        }
+        test "float and double" {
+            w := new proto_writer();
+            w.write_float(1, 1.0);
+            w.write_double(2, 1.0);
+            w.write_float(3, 0 - 2.5);
+            w.write_double(4, 0.1);
+            expect(hx(w.to_bytes())).should_be("0d0000803f" + "11000000000000f03f" + "1d000020c0" + "219a9999999999b93f");
+        }
+        test "float and double at their limits" {
+            w := new proto_writer();
+            w.write_float(1, POSITIVE_INFINITY);
+            w.write_double(2, NEGATIVE_INFINITY);
+            w.write_float(3, NaN);
+            w.write_double(4, 1e300);
+            expect(hx(w.to_bytes())).should_be("0d0000807f" + "11000000000000f0ff" + "1d0000c07f" + "219c7500883ce4377e");
+        }
+        test "strings and bytes" {
+            w := new proto_writer();
+            w.write_string(1, "");
+            w.write_string(2, "a");
+            w.write_bytes(3, bx("00ff"));
+            w.write_bytes_range(4, bx("0102030405"), 1, 4);
+            expect(hx(w.to_bytes())).should_be("0a00" + "120161" + "1a0200ff" + "2203020304");
+        }
+        test "a string that is not UTF-8 is refused" {
+            w := new proto_writer();
+            expect_throws<proto_exception>() { w.write_string(1, new string(new _int8[] { 0 - 1 }, 0, 1)); };
+            expect_throws<proto_exception>() { w.write_string(1, new string(new _int8[] { 0 - 64, 0 - 128 }, 0, 2)); };
+            w.set_validate_utf8(false);
+            w.write_string(1, new string(new _int8[] { 0 - 1 }, 0, 1));
+            expect(hx(w.to_bytes())).should_be("0a01ff");
+        }
+        test "long strings and the length as a varint" {
+            w := new proto_writer();
+            w.write_string(1, io_strings.repeat("a", 300));
+            bytes := w.to_bytes();
+            expect(hx(bytes).substring(0, 8)).should_be("0aac0261");
+            expect(sizeof(bytes)).should_be(303);
+        }
+        test "field numbers" {
+            w := new proto_writer();
+            w.write_int32(15, 1);
+            w.write_int32(16, 1);
+            w.write_int32(2047, 1);
+            w.write_int32(2048, 1);
+            w.write_int32(536870911, 1);
+            expect(hx(w.to_bytes())).should_be("78" + "01" + "8001" + "01" + "f87f" + "01" + "808001" + "01" + "f8ffffff0f" + "01");
+        }
+        test "a field number that is not one" {
+            w := new proto_writer();
+            expect_throws<proto_exception>() { w.write_int32(0, 1); };
+            expect_throws<proto_exception>() { w.write_int32(0 - 1, 1); };
+            expect_throws<proto_exception>() { w.write_int32(536870912, 1); };
+        }
+        test "an int32 keeps its low 32 bits" {
+            w := new proto_writer();
+            w.write_int32(1, 4294967296 + 5);
+            expect(hx(w.to_bytes())).should_be("0805");
+            w.reset();
+            w.write_int32(1, 2147483648);
+            expect(hx(w.to_bytes())).should_be("0880808080f8ffffffff01");
+        }
+        test "packed fixed width and floats" {
+            w := new proto_writer();
+            items := new list<_int64>();
+            items.add(1);
+            items.add(2);
+            w.write_packed_fixed32(1, items);
+            w.write_packed_fixed64(2, items);
+            floats := new list<decimal>();
+            floats.add(1.0);
+            floats.add(2.0);
+            w.write_packed_floats(3, floats);
+            w.write_packed_doubles(4, floats);
+            expect(hx(w.to_bytes())).should_be("0a08" + "0100000002000000" + "1210" + "01000000000000000200000000000000" + "1a08" + "0000803f00000040" + "2210" + "000000000000f03f0000000000000040");
+        }
+        test "packed bool, sint, uint" {
+            w := new proto_writer();
+            items := new list<_int64>();
+            items.add(1);
+            items.add(0);
+            items.add(1);
+            w.write_packed_varints(1, "bool", items);
+            signed := new list<_int64>();
+            signed.add(0 - 1);
+            signed.add(2);
+            w.write_packed_varints(2, "sint32", signed);
+            w.write_packed_varints(3, "sint64", signed);
+            expect(hx(w.to_bytes())).should_be("0a03010001" + "12020104" + "1a020104");
+        }
+        test "an unknown packed kind is refused" {
+            items := new list<_int64>();
+            items.add(1);
+            expect_throws<illegal_argument_exception>() { new proto_writer().write_packed_varints(1, "string", items); };
+        }
+        test "groups" {
+            w := new proto_writer();
+            w.write_group_start(5);
+            w.write_int32(1, 7);
+            w.write_group_end(5);
+            expect(hx(w.to_bytes())).should_be("2b" + "0807" + "2c");
+        }
+        test "the writer can be used again" {
+            w := new proto_writer();
+            w.write_int32(1, 1);
+            expect(w.size()).should_be(2);
+            w.reset();
+            expect(w.size()).should_be(0);
+        }
+        test "a range outside the array is refused" {
+            expect_throws<illegal_argument_exception>() { new proto_writer().write_bytes_range(1, new _int8[3], 2, 9); };
+            expect_throws<illegal_argument_exception>() { new proto_writer().write_raw_bytes(new _int8[3], 0 - 1, 2); };
+        }
+    }
+
+    tests "reading" {
+        test "the examples of the encoding guide" {
+            r := new proto_reader(bx("089601"));
+            expect_true(r.next_field());
+            expect(r.field_number()).should_be(1);
+            expect(r.wire_type()).should_be(proto_writer.varint);
+            expect(r.read_int32()).should_be(150);
+            expect_false(r.next_field());
+            r2 := new proto_reader(bx("120774657374696e67"));
+            expect_true(r2.next_field());
+            expect(r2.field_number()).should_be(2);
+            expect(r2.read_string()).should_be("testing");
+        }
+        test "a message of several fields in a loop" {
+            r := new proto_reader(bx("089601" + "120774657374696e67" + "1a03089601"));
+            seen : _int64 = 0;
+            while(r.next_field()) {
+                if(r.field_number() == 1) {
+                    expect(r.read_int32()).should_be(150);
+                } else if(r.field_number() == 2) {
+                    expect(r.read_string()).should_be("testing");
+                } else {
+                    inner := r.message_reader();
+                    expect_true(inner.next_field());
+                    expect(inner.read_int32()).should_be(150);
+                    expect_false(inner.next_field());
+                }
+                seen++;
+            }
+            expect(seen).should_be(3);
+        }
+        test "varints" {
+            expect_true(new proto_reader(bx("0880808001")).next_field());
+            r := new proto_reader(bx("08ac02" + "08ffffffff0f" + "08ffffffffffffffff7f"));
+            r.next_field();
+            expect(r.read_int64()).should_be(300);
+            r.next_field();
+            expect(r.read_int64()).should_be(4294967295);
+            r.next_field();
+            expect(r.read_int64()).should_be(9223372036854775807);
+        }
+        test "a negative int32 and int64" {
+            r := new proto_reader(bx("08ffffffffffffffffff01" + "08ffffffffffffffffff01" + "08ffffffff0f" + "08" + io_strings.repeat("80", 9) + "01"));
+            r.next_field();
+            expect(r.read_int32()).should_be(0 - 1);
+            r.next_field();
+            expect(r.read_int64()).should_be(0 - 1);
+            r.next_field();
+            expect(r.read_int32()).should_be(0 - 1);
+            r.next_field();
+            expect(r.read_int64()).should_be(0 - 9223372036854775807 - 1);
+        }
+        test "an int32 takes the low 32 bits of a longer varint" {
+            r := new proto_reader(bx("088080808010"));
+            r.next_field();
+            expect(r.read_int32()).should_be(0);
+        }
+        test "unsigned types" {
+            r := new proto_reader(bx("08ffffffff0f" + "08ffffffffffffffffff01"));
+            r.next_field();
+            expect(r.read_uint32()).should_be(4294967295);
+            r.next_field();
+            expect(r.read_uint64()).should_be(0 - 1);
+        }
+        test "zigzag" {
+            inputs : string[] = new string[] { "00", "01", "02", "03", "04", "feffffff0f", "ffffffff0f" };
+            outputs : _int64[] = new _int64[] { 0, 0 - 1, 1, 0 - 2, 2, 2147483647, 0 - 2147483648 };
+            for(i : _int64 = 0; i < sizeof(inputs); i++) {
+                r := new proto_reader(bx("08" + inputs[i]));
+                r.next_field();
+                expect(r.read_sint32()).should_be(outputs[i]);
+                r2 := new proto_reader(bx("08" + inputs[i]));
+                r2.next_field();
+                expect(r2.read_sint64()).should_be(outputs[i]);
+            }
+            r := new proto_reader(bx("08feffffffffffffffff01" + "08ffffffffffffffffff01"));
+            r.next_field();
+            expect(r.read_sint64()).should_be(9223372036854775807);
+            r.next_field();
+            expect(r.read_sint64()).should_be(0 - 9223372036854775807 - 1);
+        }
+        test "bool and enum" {
+            r := new proto_reader(bx("0801" + "1000" + "1805" + "2002" + "28ffffffffffffffffff01"));
+            r.next_field();
+            expect_true(r.read_bool());
+            r.next_field();
+            expect_false(r.read_bool());
+            r.next_field();
+            expect_true(r.read_bool());
+            r.next_field();
+            expect(r.read_enum()).should_be(2);
+            r.next_field();
+            expect(r.read_enum()).should_be(0 - 1);
+        }
+        test "fixed width" {
+            r := new proto_reader(bx("0d01000000" + "15ffffffff" + "1dffffffff" + "190100000000000000" + "21feffffffffffffff"));
+            r.next_field();
+            expect(r.read_fixed32()).should_be(1);
+            r.next_field();
+            expect(r.read_sfixed32()).should_be(0 - 1);
+            r.next_field();
+            expect(r.read_fixed32()).should_be(4294967295);
+            r.next_field();
+            expect(r.read_fixed64()).should_be(1);
+            r.next_field();
+            expect(r.read_sfixed64()).should_be(0 - 2);
+        }
+        test "float and double" {
+            r := new proto_reader(bx("0d0000803f" + "11000000000000f03f" + "1d000020c0" + "219a9999999999b93f" + "0d0000807f" + "11000000000000f0ff" + "1d0000c07f"));
+            r.next_field();
+            expect(r.read_float()).should_be(1.0);
+            r.next_field();
+            expect(r.read_double()).should_be(1.0);
+            r.next_field();
+            expect(r.read_float()).should_be(0 - 2.5);
+            r.next_field();
+            expect(r.read_double()).should_be(0.1);
+            r.next_field();
+            expect(r.read_float()).should_be(POSITIVE_INFINITY);
+            r.next_field();
+            expect(r.read_double()).should_be(NEGATIVE_INFINITY);
+            r.next_field();
+            expect_true(is_nan(r.read_float()));
+        }
+        test "strings and bytes" {
+            r := new proto_reader(bx("0a00" + "120161" + "1a0200ff" + "2203020304"));
+            r.next_field();
+            expect(r.read_string()).should_be("");
+            r.next_field();
+            expect(r.read_string()).should_be("a");
+            r.next_field();
+            expect(hx(r.read_bytes())).should_be("00ff");
+            r.next_field();
+            expect(hx(r.read_bytes())).should_be("020304");
+        }
+        test "text outside ASCII" {
+            r := new proto_reader(bx("0a05" + "636166c3a9"));
+            r.next_field();
+            expect(r.read_string().size()).should_be(5);
+        }
+        test "a packed run is read with a packed reader" {
+            r := new proto_reader(bx("2206038e029ea705"));
+            r.next_field();
+            run := r.packed_reader();
+            seen := new list<_int64>();
+            while(run.has_remaining()) {
+                seen.add(run.read_int32());
+            }
+            expect(seen.size()).should_be(3);
+            expect(seen.at(0)).should_be(3);
+            expect(seen.at(1)).should_be(270);
+            expect(seen.at(2)).should_be(86942);
+            expect_false(r.next_field());
+        }
+        test "a packed run of fixed width values" {
+            r := new proto_reader(bx("0a08" + "0100000002000000" + "1210" + "000000000000f03f0000000000000040"));
+            r.next_field();
+            run := r.packed_reader();
+            expect(run.read_fixed32()).should_be(1);
+            expect(run.read_fixed32()).should_be(2);
+            expect_false(run.has_remaining());
+            r.next_field();
+            run2 := r.packed_reader();
+            expect(run2.read_double()).should_be(1.0);
+            expect(run2.read_double()).should_be(2.0);
+        }
+        test "a message reader cannot read past its message" {
+            r := new proto_reader(bx("0a03" + "089601" + "1005"));
+            r.next_field();
+            inner := r.message_reader();
+            inner.next_field();
+            expect(inner.read_int32()).should_be(150);
+            expect_false(inner.next_field());
+            expect_true(r.next_field());
+            expect(r.field_number()).should_be(2);
+        }
+        test "a reader over a part of an array" {
+            all := bx("ffff" + "089601" + "ffff");
+            r := new proto_reader(all, 2, 5);
+            r.next_field();
+            expect(r.read_int32()).should_be(150);
+            expect_false(r.next_field());
+            expect_throws<illegal_argument_exception>() { new proto_reader(new _int8[3], 2, 9); };
+        }
+        test "the wrong wire type is an error" {
+            r := new proto_reader(bx("0a0161"));
+            r.next_field();
+            expect_throws<proto_exception>() { r.read_int32(); };
+            r2 := new proto_reader(bx("0801"));
+            r2.next_field();
+            expect_throws<proto_exception>() { r2.read_string(); };
+            expect_throws<proto_exception>() { r2.message_reader(); };
+            expect_throws<proto_exception>() { r2.read_fixed32(); };
+            expect_throws<proto_exception>() { r2.read_double(); };
+        }
+        test "the last of two values of a field is for the caller to take" {
+            r := new proto_reader(bx("0801" + "0802"));
+            last : _int64 = 0;
+            while(r.next_field()) {
+                last = r.read_int32();
+            }
+            expect(last).should_be(2);
+        }
+    }
+
+    tests "skipping_and_unknown" {
+        test "skip_field passes every wire type" {
+            r := new proto_reader(bx("08ac02" + "11000000000000f03f" + "1a0161" + "2d0000803f" + "2001"));
+            while(r.next_field()) {
+                if(r.field_number() == 4) {
+                    expect(r.read_int32()).should_be(1);
+                } else {
+                    r.skip_field();
+                }
+            }
+            expect_false(r.has_remaining());
+        }
+        test "a group is passed with what is inside it" {
+            r := new proto_reader(bx("2b" + "0807" + "0a0161" + "2c" + "1801"));
+            seen : _int64 = 0;
+            while(r.next_field()) {
+                if(r.field_number() == 3) {
+                    expect(r.read_int32()).should_be(1);
+                } else {
+                    r.skip_field();
+                }
+                seen++;
+            }
+            expect(seen).should_be(2);
+        }
+        test "groups inside groups" {
+            r := new proto_reader(bx("0b" + "13" + "1b" + "0801" + "1c" + "14" + "0c" + "1801"));
+            while(r.next_field()) {
+                if(r.field_number() == 3) { expect(r.read_int32()).should_be(1); } else { r.skip_field(); }
+            }
+            expect_false(r.has_remaining());
+        }
+        test "a group that does not end is refused" {
+            must_fail("0b" + "0801");
+            must_fail("0b" + "13" + "0c");
+            must_fail("0b" + "14");
+        }
+        test "unknown fields are kept as they are" {
+            bytes := bx("08ac02" + "11000000000000f03f" + "120161" + "1d0000803f" + "2b" + "0807" + "2c");
+            r := new proto_reader(bytes);
+            unknown := new proto_unknown();
+            while(r.next_field()) {
+                r.keep_field(unknown);
+            }
+            expect(unknown.size()).should_be(5);
+            expect(unknown.number_at(0)).should_be(1);
+            expect(unknown.wire_at(0)).should_be(0);
+            expect(unknown.varint_at(0)).should_be(300);
+            expect(hx(unknown.bytes_at(1))).should_be("000000000000f03f");
+            expect(hx(unknown.bytes_at(2))).should_be("61");
+            expect(hx(unknown.bytes_at(3))).should_be("0000803f");
+            expect(unknown.wire_at(4)).should_be(3);
+            expect(hx(unknown.bytes_at(4))).should_be("0807");
+            w := new proto_writer();
+            unknown.write_to(w);
+            expect(hx(w.to_bytes())).should_be(hx(bytes));
+        }
+        test "unknown fields of a negative varint and a long number" {
+            bytes := bx("08ffffffffffffffffff01" + "f8ffffff0f" + "01");
+            r := new proto_reader(bytes);
+            unknown := new proto_unknown();
+            while(r.next_field()) {
+                r.keep_field(unknown);
+            }
+            w := new proto_writer();
+            unknown.write_to(w);
+            expect(hx(w.to_bytes())).should_be(hx(bytes));
+            expect(unknown.number_at(1)).should_be(536870911);
+        }
+        test "unknown fields can be added by hand" {
+            unknown := new proto_unknown();
+            unknown.add_varint(7, 5);
+            unknown.add_bytes(8, 2, bx("6162"));
+            w := new proto_writer();
+            unknown.write_to(w);
+            expect(hx(w.to_bytes())).should_be("3805" + "420261" + "62");
+        }
+        test "a wire type that cannot be written" {
+            unknown := new proto_unknown();
+            unknown.add_bytes(1, 4, bx(""));
+            expect_throws<proto_exception>() { unknown.write_to(new proto_writer()); };
+        }
+    }
+
+    tests "hostile" {
+        test "a varint that stops" {
+            must_fail("80");
+            must_fail("08" + "80");
+            must_fail("08" + "ffffffff");
+        }
+        test "a varint that is too long" {
+            must_fail("08" + "808080808080808080" + "8000");
+            must_fail("08" + "ffffffffffffffffff" + "02");
+            must_fail("ffffffffffffffffffff01");
+        }
+        test "a tag that is not valid" {
+            must_fail("00");
+            must_fail("0001");
+            must_fail("0e01");
+            must_fail("0f01");
+            must_fail("0c");
+        }
+        test "a tag that does not fit 32 bits" {
+            must_fail("808080808001" + "01");
+        }
+        test "a length that is more than what is left" {
+            must_fail("0a05" + "6162");
+            must_fail("0a" + "ff01" + "61");
+            must_fail("0a" + "ffffffff0f");
+            must_fail("0a" + "ffffffffffffffffff01");
+            must_fail("0a" + "ffffffffffffffff7f");
+            must_fail("0a");
+        }
+        test "huge lengths cost nothing" {
+            started : _int64 = utc_mills().value;
+            must_fail("0a" + "ffffffff07" + "61");
+            must_fail("12" + "ffffffff0f");
+            must_fail("1a" + "ffffffffffffffff7f");
+            expect_true(utc_mills().value - started < 1000);
+        }
+        test "bytes that stop inside a fixed width value" {
+            must_fail("0d010000");
+            must_fail("11010000000000");
+            must_fail("0d");
+        }
+        test "a string that is not UTF-8" {
+            r := new proto_reader(bx("0a01ff"));
+            r.next_field();
+            expect_throws<proto_exception>() { r.read_string(); };
+            r2 := new proto_reader(bx("0a01ff")).set_validate_utf8(false);
+            r2.next_field();
+            expect(r2.read_string().size()).should_be(1);
+            for(bad : _int64 = 0; bad < 4; bad++) {
+                texts : string[] = new string[] { "0a02c080", "0a03eda080", "0a02c3", "0a04f4908080" };
+                r3 := new proto_reader(bx(texts[bad]));
+                r3.next_field();
+                expect_throws<proto_exception>() { r3.read_string(); };
+            }
+        }
+        test "messages nested too deep" {
+            // 200 levels of a message that holds a message that holds ...
+            inner : string = "";
+            for(i : _int64 = 0; i < 200; i++) {
+                length := inner.size() / 2;
+                varint : string = "";
+                if(length < 128) {
+                    varint = hex.encode_bytes(new _int8[] { length });
+                } else {
+                    varint = hex.encode_bytes(new _int8[] { (length & 127) - 128, length >> 7 });
+                }
+                inner = "0a" + varint + inner;
+            }
+            r := new proto_reader(bx(inner));
+            depth : _int64 = 0;
+            level := r;
+            try {
+                while(level.next_field()) {
+                    level = level.message_reader();
+                    depth++;
+                }
+                expect_true(false);
+            } catch(e: proto_exception) {
+                expect(depth).should_be(100);
+            }
+        }
+        test "set_max_depth moves the limit" {
+            r := new proto_reader(bx("0a020a00")).set_max_depth(2);
+            r.next_field();
+            inner := r.message_reader();
+            inner.next_field();
+            inner.message_reader();
+            bad := new proto_reader(bx("0a020a00")).set_max_depth(1);
+            bad.next_field();
+            shallow := bad.message_reader();
+            shallow.next_field();
+            expect_throws<proto_exception>() { shallow.message_reader(); };
+        }
+        test "groups nested too deep" {
+            text := io_strings.repeat("0b", 100000);
+            must_fail(text);
+        }
+        test "skipping does not recurse" {
+            text := io_strings.repeat("0b", 90) + io_strings.repeat("0c", 90);
+            r := new proto_reader(bx(text));
+            r.next_field();
+            r.skip_field();
+            expect_false(r.has_remaining());
+        }
+        test "a packed run that stops inside a value" {
+            r := new proto_reader(bx("0a02" + "0180"));
+            r.next_field();
+            run := r.packed_reader();
+            expect(run.read_int32()).should_be(1);
+            expect_throws<proto_exception>() { run.read_int32(); };
+        }
+        test "a packed run of fixed values that is cut" {
+            r := new proto_reader(bx("0a03" + "010000"));
+            r.next_field();
+            run := r.packed_reader();
+            expect_throws<proto_exception>() { run.read_fixed32(); };
+        }
+        test "noise does not crash" {
+            seed : _int64 = 4242;
+            for(round : _int64 = 0; round < 400; round++) {
+                bytes := new _int8[40];
+                for(i : _int64 = 0; i < 40; i++) {
+                    seed = (seed * 1103515245 + 12345) % 2147483648;
+                    bytes[i] = (seed / 65536) % 256 - 128;
+                }
+                try {
+                    r := new proto_reader(bytes);
+                    while(r.next_field()) {
+                        r.skip_field();
+                    }
+                } catch(e: proto_exception) {
+                }
+                try {
+                    r := new proto_reader(bytes);
+                    unknown := new proto_unknown();
+                    while(r.next_field()) {
+                        r.keep_field(unknown);
+                    }
+                } catch(e: proto_exception) {
+                }
+            }
+        }
+        test "every cut of a good message is refused or ends at a field" {
+            w := new proto_writer();
+            w.write_int32(1, 150);
+            w.write_string(2, "testing");
+            w.write_double(3, 1.5);
+            w.write_message(4, new proto_writer());
+            bytes := w.to_bytes();
+            clean : _int64 = 0;
+            for(cut : _int64 = 0; cut < sizeof(bytes); cut++) {
+                piece := new _int8[cut];
+                if(cut > 0) {
+                    memcopy(bytes, piece, 0, 0, cut);
+                }
+                try {
+                    r := new proto_reader(piece);
+                    while(r.next_field()) {
+                        r.skip_field();
+                    }
+                    clean++;
+                } catch(e: proto_exception) {
+                }
+            }
+            // only the cuts between fields are valid messages: 0, after field 1, 2, 3
+            expect(clean).should_be(4);
+        }
+        test "an error is a parse_exception" {
+            expect_throws<parse_exception>() { must_throw(); };
+        }
+        test "invalid settings are refused" {
+            expect_throws<illegal_argument_exception>() { new proto_reader(new _int8[0]).set_max_depth(0); };
+        }
+    }
+}
+
+def must_throw() {
+    r := new proto_reader(bx("00"));
+    r.next_field();
+}

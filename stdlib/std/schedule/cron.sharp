@@ -1,0 +1,421 @@
+mod std.schedule;
+
+import ( std.time, std.io )
+
+/** thrown by cron_expression.parse for a text that is not a cron expression, saying which field and why */
+class cron_exception base illegal_argument_exception {
+    public cron_exception(message : string?) -> base(message) {}
+}
+
+/**
+ * A CRON EXPRESSION: when something should happen, as "minute hour day month weekday" (java: Spring CronExpression /
+ * Quartz, go: robfig/cron, python: croniter), and the times it happens.
+ *
+ *      daily := cron_expression.parse("30 2 * * *");                       // 02:30 every day
+ *      daily.next_after(date_time.of(2026, 12, 10, 9, 0));                 // 2026-12-11T02:30
+ *      daily.previous_before(date_time.of(2026, 12, 10, 9, 0));            // 2026-12-10T02:30
+ *      daily.matches(date_time.of(2026, 12, 10, 2, 30));                   // true
+ *      cron_expression.parse("*&#47;15 9-17 * * MON-FRI");                  // every 15 minutes in office hours
+ *
+ * FIELDS, separated by blanks. FIVE fields: minute (0-59), hour (0-23), day of month (1-31), month (1-12 or JAN-DEC),
+ * day of week (0-7 or SUN-SAT; 0 and 7 are Sunday). SIX fields: the same with SECONDS (0-59) in front (Spring's form).
+ * Each field is a list of parts separated by commas; a part is
+ *
+ *      *          every value                      5          that value          MON       a name
+ *      3-9        a range (wraps: FRI-MON, 22-2)   1-30/7     every 7th of the range
+ *      *&#47;10       every 10th from the start        5/15       from 5 on, every 15th (5, 20, 35, 50)
+ *      ?          as * (for day fields: "no particular value", Quartz's)
+ *
+ * and only in the day-of-month field   L      the last day of the month        L-3   three days before the last
+ *                                       15W    the weekday (Mon-Fri) nearest the 15th, never leaving the month
+ *                                       LW     the last weekday of the month
+ * and only in the day-of-week field     FRIL   (or 5L) the LAST Friday of the month
+ *                                       FRI#2  (or 5#2) the SECOND Friday; # takes 1 to 5
+ * SHORTHANDS: @yearly / @annually, @monthly, @weekly, @daily / @midnight, @hourly (all with seconds 0).
+ *
+ * DAY OF MONTH AND DAY OF WEEK together: when BOTH are restricted (neither is a plain * or ?), a day counts if EITHER
+ * matches (Vixie cron's rule: "0 0 13 * FRI" is the 13th and every Friday); when one is * the other decides.
+ *
+ * TIME. Everything is wall-clock time of a date_time - no time zone, no daylight saving: the expression sees the clock
+ * that a person reads. Turning a moment into a date_time and back (and what a 02:30 that does not exist, or happens
+ * twice, means) is the zone's business - see `schedule.cron_zone` and the scheduler. Seconds are the finest step; a date_time with a
+ * fraction of a second is treated as the second before it. `next_after` is STRICTLY after, `previous_before` strictly before;
+ * both give null when there is no such time within 60 years (an expression like "0 0 31 2 *", February 31st, never matches).
+ *
+ * Not supported: a year field, `H` (hashed) fields, `@reboot`, the "L" of Quartz's last-weekday offsets beyond those above.
+ * Immutable and thread safe.
+ */
+class cron_expression {
+    private source : string;
+    private has_seconds : bool;
+    private seconds : bool[];
+    private minutes : bool[];
+    private hours : bool[];
+    private months : bool[];
+    private any_day_of_month : bool;
+    private any_day_of_week : bool;
+    private month_days : bool[];
+    private week_days : bool[];
+    // extras of the day of month
+    private last_day : bool = false;
+    private last_offset : _int64 = -1;
+    private last_weekday : bool = false;
+    private nearest : list<_int64> = new list<_int64>();
+    // extras of the day of week: "the last <day>" and "the <n>th <day>"
+    private last_of : list<_int64> = new list<_int64>();
+    private nth_day : list<_int64> = new list<_int64>();
+    private nth_number : list<_int64> = new list<_int64>();
+
+    private cron_expression(source: string, has_seconds: bool) {
+        self->source = source;
+        self->has_seconds = has_seconds;
+        seconds = new bool[60];
+        minutes = new bool[60];
+        hours = new bool[24];
+        months = new bool[13];
+        month_days = new bool[32];
+        week_days = new bool[7];
+        any_day_of_month = false;
+        any_day_of_week = false;
+    }
+
+    // ================================================================ parsing
+
+    /** the expression in `text`; cron_exception when it is not one */
+    static def parse(text: string) : cron_expression {
+        clean : string = text.trim();
+        if(clean.starts_with("@")) { clean = shorthand(clean); }
+        parts := new list<string>();
+        from : _int64 = -1;
+        for(i : _int64 = 0; i <= clean.size(); i++) {
+            blank : bool = i == clean.size() || clean.at(i).value == 32 || clean.at(i).value == 9;
+            if(!blank && from < 0) { from = i; }
+            if(blank && from >= 0) { parts.add(clean.substring(from, i)); from = -1; }
+        }
+        if(parts.size() != 5 && parts.size() != 6) {
+            throw new cron_exception("a cron expression has 5 fields (minute hour day month weekday) or 6 (seconds first), \"" + clean + "\" has " + parts.size());
+        }
+        offset : _int64 = parts.size() - 5;
+        result := new cron_expression(clean, offset == 1);
+        if(offset == 1) { result.fill(result.seconds, parts.at(0), 0, 59, "seconds", 0); } else { result.seconds[0] = true; }
+        result.fill(result.minutes, parts.at(offset), 0, 59, "minute", 1);
+        result.fill(result.hours, parts.at(offset + 1), 0, 23, "hour", 2);
+        result.day_of_month(parts.at(offset + 2));
+        result.fill(result.months, parts.at(offset + 3), 1, 12, "month", 4);
+        result.day_of_week(parts.at(offset + 4));
+        return result;
+    }
+
+    private static def shorthand(name: string) : string {
+        lower : string = name.to_lower();
+        if(lower == "@yearly" || lower == "@annually") { return "0 0 1 1 *"; }
+        if(lower == "@monthly") { return "0 0 1 * *"; }
+        if(lower == "@weekly") { return "0 0 * * 0"; }
+        if(lower == "@daily" || lower == "@midnight") { return "0 0 * * *"; }
+        if(lower == "@hourly") { return "0 * * * *"; }
+        throw new cron_exception("unknown shorthand \"" + name + "\" (known: @yearly @annually @monthly @weekly @daily @midnight @hourly)");
+    }
+
+    /** the number a text means in a field: digits, or a name for months (kind 4) and weekdays (kind 5); -1 when it is neither */
+    private static def number_of(text: string, kind: _int64) : _int64 {
+        if(text.size() == 0) { return -1; }
+        digits : bool = true;
+        for(i : _int64 = 0; i < text.size(); i++) {
+            c : _int64 = text.at(i).value;
+            if(c < 48 || c > 57) { digits = false; }
+        }
+        if(digits) {
+            if(text.size() > 6) { return -1; }
+            return io_strings.parse_int(text);
+        }
+        lower : string = text.to_lower();
+        if(kind == 4) {
+            names : string = "jan feb mar apr may jun jul aug sep oct nov dec";
+            for(m : _int64 = 0; m < 12; m++) {
+                if(lower == names.substring(m * 4, m * 4 + 3)) { return m + 1; }
+            }
+        }
+        if(kind == 5) {
+            names : string = "sun mon tue wed thu fri sat";
+            for(d : _int64 = 0; d < 7; d++) {
+                if(lower == names.substring(d * 4, d * 4 + 3)) { return d; }
+            }
+        }
+        return -1;
+    }
+
+    /** the parts of a field between commas */
+    private static def pieces(field: string, name: string) : list<string> {
+        result := new list<string>();
+        from : _int64 = 0;
+        for(i : _int64 = 0; i <= field.size(); i++) {
+            if(i < field.size() && field.at(i).value != 44) { continue; }
+            piece : string = field.substring(from, i);
+            if(piece == "") { throw new cron_exception(name + " field \"" + field + "\" has an empty part"); }
+            result.add(piece);
+            from = i + 1;
+        }
+        return result;
+    }
+
+    /** a plain field: numbers, ranges, steps, names */
+    private def fill(into: bool[], field: string, low: _int64, high: _int64, name: string, kind: _int64) {
+        names_kind : _int64 = 0;
+        if(kind == 4) { names_kind = 4; }
+        foreach(piece in pieces(field, name)) { add_piece(into, piece, low, high, name, names_kind); }
+    }
+
+    private def add_piece(into: bool[], piece: string, low: _int64, high: _int64, name: string, names_kind: _int64) {
+        step : _int64 = 1;
+        body : string = piece;
+        slash : _int64 = piece.index_of("/");
+        if(slash >= 0) {
+            step = number_of(piece.substring(slash + 1, piece.size()), 0);
+            body = piece.substring(0, slash);
+            if(step < 1) { throw new cron_exception(name + " field: the step in \"" + piece + "\" must be a number of 1 or more"); }
+        }
+        first : _int64 = low;
+        last : _int64 = high;
+        if(body == "*" || body == "?") {
+            // the whole range
+        } else {
+            dash : _int64 = body.index_of("-");
+            if(dash > 0) {
+                first = number_of(body.substring(0, dash), names_kind);
+                last = number_of(body.substring(dash + 1, body.size()), names_kind);
+                if(first < 0 || last < 0) { throw new cron_exception(name + " field: \"" + piece + "\" is not a range of numbers"); }
+            } else {
+                first = number_of(body, names_kind);
+                if(first < 0) { throw new cron_exception(name + " field: \"" + piece + "\" is not a number" + (names_kind == 4 ? " or a month name" : "")); }
+                last = first;
+                if(slash >= 0) { last = high; }
+            }
+        }
+        if(first < low || first > high || last < low || last > high) {
+            throw new cron_exception(name + " field: \"" + piece + "\" is outside " + low + "-" + high);
+        }
+        // from the start in steps; a range that runs past the end continues at the start (FRI-MON)
+        length : _int64 = last - first;
+        if(length < 0) { length = length + (high - low + 1); }
+        for(offset : _int64 = 0; offset <= length; offset = offset + step) {
+            v : _int64 = first + offset;
+            if(v > high) { v = v - (high - low + 1); }
+            into[v] = true;
+        }
+    }
+
+    private def day_of_month(field: string) {
+        if(field == "*" || field == "?") { any_day_of_month = true; return; }
+        foreach(piece in pieces(field, "day of month")) {
+            upper : string = piece.to_upper();
+            if(upper == "L") { last_day = true; continue; }
+            if(upper == "LW") { last_weekday = true; continue; }
+            if(upper.starts_with("L-")) {
+                n : _int64 = number_of(upper.substring(2, upper.size()), 0);
+                if(n < 1 || n > 30) { throw new cron_exception("day of month field: \"" + piece + "\" - L- takes 1 to 30"); }
+                last_offset = n;
+                continue;
+            }
+            if(upper.ends_with("W") && upper.size() > 1) {
+                n : _int64 = number_of(upper.substring(0, upper.size() - 1), 0);
+                if(n < 1 || n > 31) { throw new cron_exception("day of month field: \"" + piece + "\" - the day before W is 1 to 31"); }
+                nearest.add(n);
+                continue;
+            }
+            add_piece(month_days, piece, 1, 31, "day of month", 0);
+        }
+    }
+
+    private def day_of_week(field: string) {
+        if(field == "*" || field == "?") { any_day_of_week = true; return; }
+        foreach(piece in pieces(field, "day of week")) {
+            upper : string = piece.to_upper();
+            hash : _int64 = upper.index_of("#");
+            if(hash > 0) {
+                day : _int64 = number_of(upper.substring(0, hash), 5);
+                nth : _int64 = number_of(upper.substring(hash + 1, upper.size()), 0);
+                if(day == 7) { day = 0; }
+                if(day < 0 || day > 6) { throw new cron_exception("day of week field: \"" + piece + "\" - before # a day 0-7 or SUN-SAT"); }
+                if(nth < 1 || nth > 5) { throw new cron_exception("day of week field: \"" + piece + "\" - after # a number from 1 to 5"); }
+                nth_day.add(day);
+                nth_number.add(nth);
+                continue;
+            }
+            if(upper.ends_with("L") && upper.size() > 1) {
+                day : _int64 = number_of(upper.substring(0, upper.size() - 1), 5);
+                if(day == 7) { day = 0; }
+                if(day < 0 || day > 6) { throw new cron_exception("day of week field: \"" + piece + "\" - before L a day 0-7 or SUN-SAT"); }
+                last_of.add(day);
+                continue;
+            }
+            // 0-7 with 7 the same as 0
+            scratch := new bool[8];
+            add_piece(scratch, piece, 0, 7, "day of week", 5);
+            for(d : _int64 = 0; d < 8; d++) { if(scratch[d]) { week_days[d % 7] = true; } }
+        }
+    }
+
+    // ================================================================ the calendar
+
+    private static def leap(y: _int64) : bool { return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0; }
+
+    private static def days_in(y: _int64, m: _int64) : _int64 {
+        if(m == 2) { if(leap(y)) { return 29; } return 28; }
+        if(m == 4 || m == 6 || m == 9 || m == 11) { return 30; }
+        return 31;
+    }
+
+    /** 0 = Sunday .. 6 = Saturday (days since 1970-01-01 by Hinnant's civil-days rule; 1970-01-01 was a Thursday) */
+    private static def weekday(y: _int64, m: _int64, d: _int64) : _int64 {
+        yy : _int64 = y;
+        if(m <= 2) { yy = yy - 1; }
+        era : _int64 = yy / 400;
+        yoe : _int64 = yy - era * 400;
+        shifted : _int64 = m + 9;
+        if(m > 2) { shifted = m - 3; }
+        doy : _int64 = (153 * shifted + 2) / 5 + d - 1;
+        doe : _int64 = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        days : _int64 = era * 146097 + doe - 719468;
+        return ((days + 4) % 7 + 7) % 7;
+    }
+
+    /** the weekday (Mon-Fri) nearest day `n` that stays in the month; -1 when the month has no day n */
+    private static def nearest_weekday(y: _int64, m: _int64, n: _int64) : _int64 {
+        dim : _int64 = days_in(y, m);
+        if(n > dim) { return -1; }
+        wd : _int64 = weekday(y, m, n);
+        if(wd == 6) { if(n > 1) { return n - 1; } return n + 2; }
+        if(wd == 0) { if(n < dim) { return n + 1; } return n - 2; }
+        return n;
+    }
+
+    private static def last_weekday_of(y: _int64, m: _int64) : _int64 {
+        d : _int64 = days_in(y, m);
+        while(weekday(y, m, d) == 0 || weekday(y, m, d) == 6) { d--; }
+        return d;
+    }
+
+    private def day_of_month_matches(y: _int64, m: _int64, d: _int64) : bool {
+        if(month_days[d]) { return true; }
+        dim : _int64 = days_in(y, m);
+        if(last_day && d == dim) { return true; }
+        if(last_offset >= 0 && d == dim - last_offset) { return true; }
+        if(last_weekday && d == last_weekday_of(y, m)) { return true; }
+        foreach(n in nearest) { if(d == nearest_weekday(y, m, n)) { return true; } }
+        return false;
+    }
+
+    private def day_of_week_matches(y: _int64, m: _int64, d: _int64) : bool {
+        wd : _int64 = weekday(y, m, d);
+        if(week_days[wd]) { return true; }
+        dim : _int64 = days_in(y, m);
+        foreach(k in last_of) { if(k == wd && d + 7 > dim) { return true; } }
+        for(i : _int64 = 0; i < nth_day.size(); i++) {
+            if(nth_day.at(i) == wd && (d - 1) / 7 + 1 == nth_number.at(i)) { return true; }
+        }
+        return false;
+    }
+
+    private def day_ok(y: _int64, m: _int64, d: _int64) : bool {
+        if(any_day_of_month && any_day_of_week) { return true; }
+        if(any_day_of_month) { return day_of_week_matches(y, m, d); }
+        if(any_day_of_week) { return day_of_month_matches(y, m, d); }
+        return day_of_month_matches(y, m, d) || day_of_week_matches(y, m, d);
+    }
+
+    /** the smallest allowed value that is at least `v`; -1 when there is none up to `high` */
+    private static def at_least(allowed: bool[], v: _int64, high: _int64) : _int64 {
+        for(i : _int64 = v; i <= high; i++) { if(allowed[i]) { return i; } }
+        return -1;
+    }
+
+    /** the largest allowed value that is at most `v`; -1 when there is none down to `low` */
+    private static def at_most(allowed: bool[], v: _int64, low: _int64) : _int64 {
+        for(i : _int64 = v; i >= low; i--) { if(allowed[i]) { return i; } }
+        return -1;
+    }
+
+    // ================================================================ asking
+
+    /** does the expression fire at this second (the fraction of a second is ignored)? */
+    def matches(moment: date_time) : bool {
+        y : _int64 = moment.year() as _int64;
+        m : _int64 = moment.month_value() as _int64;
+        d : _int64 = moment.day() as _int64;
+        return months[m] && day_ok(y, m, d) && hours[moment.hour() as _int64] && minutes[moment.minute() as _int64] && seconds[moment.second() as _int64];
+    }
+
+    /** the first time after `from` (to the second) that the expression fires; null when there is none within 60 years */
+    def next_after(from: date_time) : date_time? {
+        start : date_time = from.truncated_to_seconds().plus_seconds(1);
+        y : _int64 = start.year() as _int64;
+        m : _int64 = start.month_value() as _int64;
+        d : _int64 = start.day() as _int64;
+        h : _int64 = start.hour() as _int64;
+        mi : _int64 = start.minute() as _int64;
+        s : _int64 = start.second() as _int64;
+        limit : _int64 = y + 60;
+        while(y <= limit) {
+            if(!months[m]) { m++; d = 1; h = 0; mi = 0; s = 0; if(m > 12) { m = 1; y++; } continue; }
+            if(d > days_in(y, m)) { m++; d = 1; h = 0; mi = 0; s = 0; if(m > 12) { m = 1; y++; } continue; }
+            if(!day_ok(y, m, d)) { d++; h = 0; mi = 0; s = 0; continue; }
+            nh : _int64 = at_least(hours, h, 23);
+            if(nh < 0) { d++; h = 0; mi = 0; s = 0; continue; }
+            if(nh > h) { h = nh; mi = 0; s = 0; }
+            nm : _int64 = at_least(minutes, mi, 59);
+            if(nm < 0) { h++; mi = 0; s = 0; if(h > 23) { h = 0; d++; } continue; }
+            if(nm > mi) { mi = nm; s = 0; }
+            ns : _int64 = at_least(seconds, s, 59);
+            if(ns < 0) { mi++; s = 0; if(mi > 59) { mi = 0; h++; if(h > 23) { h = 0; d++; } } continue; }
+            return date_time.of(y, m, d, h, mi, ns);
+        }
+        return null;
+    }
+
+    /** the last time before `from` (to the second) that the expression fired; null when there is none within 60 years */
+    def previous_before(from: date_time) : date_time? {
+        start : date_time = from.truncated_to_seconds();
+        if(from.nano() == 0) { start = start.minus_seconds(1); }
+        y : _int64 = start.year() as _int64;
+        m : _int64 = start.month_value() as _int64;
+        d : _int64 = start.day() as _int64;
+        h : _int64 = start.hour() as _int64;
+        mi : _int64 = start.minute() as _int64;
+        s : _int64 = start.second() as _int64;
+        limit : _int64 = y - 60;
+        while(y >= limit && y >= 1) {
+            if(!months[m]) { m--; if(m < 1) { m = 12; y--; } d = days_in(y, m); h = 23; mi = 59; s = 59; continue; }
+            if(d > days_in(y, m)) { d = days_in(y, m); h = 23; mi = 59; s = 59; continue; }
+            if(!day_ok(y, m, d)) { d--; h = 23; mi = 59; s = 59; if(d < 1) { m--; if(m < 1) { m = 12; y--; } d = days_in(y, m); } continue; }
+            nh : _int64 = at_most(hours, h, 0);
+            if(nh < 0) { d--; h = 23; mi = 59; s = 59; if(d < 1) { m--; if(m < 1) { m = 12; y--; } d = days_in(y, m); } continue; }
+            if(nh < h) { h = nh; mi = 59; s = 59; }
+            nm : _int64 = at_most(minutes, mi, 0);
+            if(nm < 0) { h--; mi = 59; s = 59; if(h < 0) { h = 23; d--; if(d < 1) { m--; if(m < 1) { m = 12; y--; } d = days_in(y, m); } } continue; }
+            if(nm < mi) { mi = nm; s = 59; }
+            ns : _int64 = at_most(seconds, s, 0);
+            if(ns < 0) { mi--; s = 59; if(mi < 0) { mi = 59; h--; if(h < 0) { h = 23; d--; if(d < 1) { m--; if(m < 1) { m = 12; y--; } d = days_in(y, m); } } } continue; }
+            return date_time.of(y, m, d, h, mi, ns);
+        }
+        return null;
+    }
+
+    /** the next `count` times after `from` (fewer when the expression runs out) */
+    def next_times(from: date_time, count: _int64) : list<date_time> {
+        result := new list<date_time>();
+        at : date_time = from;
+        for(i : _int64 = 0; i < count; i++) {
+            found : date_time? = next_after(at);
+            if(found == null) { break; }
+            result.add(found!!);
+            at = found!!;
+        }
+        return result;
+    }
+
+    /** true when the expression had six fields (with seconds) */
+    def with_seconds() : bool { return has_seconds; }
+
+    /** the text it was made from (shorthands as their five fields) */
+    override def to_string() : string? { return source; }
+}

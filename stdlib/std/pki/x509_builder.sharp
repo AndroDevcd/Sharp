@@ -1,0 +1,543 @@
+mod std.pki;
+
+import ( std.io, std.data, std.crypto )
+
+/**
+ * MAKES CERTIFICATES: a self-signed root for a test, a CA for a private PKI, a server certificate for a development machine, a
+ * certificate for a request someone sent you. The result is an ordinary `x509_certificate` (it is read back from its own DER, so
+ * everything the reader checks has been checked), to be written with `to_pem()`.
+ *
+ *      // a self-signed CA
+ *      ca_key := ec_private_key.generate(ec_curve.P256);
+ *      ca := new x509_builder()
+ *                .subject("CN=Dev Root CA,O=My Company,C=US")
+ *                .valid_for_days(now, 3650)
+ *                .ca(1)                                              // a CA that may have one intermediate below it
+ *                .self_sign(ca_key);
+ *
+ *      // a server certificate signed by it
+ *      key := ec_private_key.generate(ec_curve.P256);
+ *      leaf := new x509_builder()
+ *                .subject("CN=app.dev.test")
+ *                .public_key(key.public_part())
+ *                .dns_name("app.dev.test").dns_name("*.app.dev.test").ip_address("127.0.0.1")
+ *                .valid_for_days(now, 90)
+ *                .server_certificate()                               // key usage and extended key usage of a TLS server
+ *                .sign(ca, ca_key);
+ *      store(leaf.to_pem());
+ *
+ * `now` is the time in seconds since 1970 (`pki_util.seconds_of(system_clock.instance)`); every date is given as such a number.
+ *
+ * DEFAULTS: version 3; a random 16 byte serial number (positive); subjectKeyIdentifier (SHA-1 of the key) and, when an issuer
+ * certificate is known, authorityKeyIdentifier. The signature algorithm follows the signing key: RSA gives sha256WithRSAEncryption
+ * (`hash` changes the hash, `rsa_pss()` uses RSASSA-PSS), P-256 / P-384 / P-521 give ECDSA with SHA-256 / 384 / 512, Ed25519 gives
+ * Ed25519. Times are written as UTCTime up to 2049 and GeneralizedTime after, as RFC 5280 says.
+ *
+ * A builder that is missing something (a subject, a public key, a validity) throws a certificate_exception("malformed") from
+ * `sign`/`self_sign` with a message naming it. A builder can be used again after changing it: each `sign` makes a new certificate.
+ * Not a certificate authority: no revocation lists, no policies, no database of what was issued.
+ */
+class x509_builder {
+    private subject_name : x509_name? = null;
+    private subject_key : public_key? = null;
+    private serial_bytes : _int8[]? = null;
+    private starts : _int64 = 0;
+    private ends : _int64 = 0;
+    private has_validity : bool = false;
+    private is_ca_flag : bool = false;
+    private has_basic : bool = false;
+    private path_limit : _int64 = 0 - 1;
+    private usage_bits : _int64 = 0;
+    private has_usage : bool = false;
+    private usages : list<string> = new list<string>();
+    private names : list<general_name> = new list<general_name>();
+    private permitted : list<general_name> = new list<general_name>();
+    private excluded : list<general_name> = new list<general_name>();
+    private extra : list<x509_extension> = new list<x509_extension>();
+    private with_key_id : bool = true;
+    private hash_choice : _int64 = 0;
+    private pss : bool = false;
+
+    x509_builder() {}
+
+    /** the subject as RFC 4514 text ("CN=www.example.com,O=Example,C=US") */
+    def subject(text: string) : self {
+        subject_name = x509_name.parse(text);
+        return self;
+    }
+
+    def subject(name: x509_name) : self {
+        subject_name = name;
+        return self;
+    }
+
+    /** the key the certificate is about (not needed for self_sign: the signing key's public part is used) */
+    def public_key(key: public_key) : self {
+        subject_key = key;
+        return self;
+    }
+
+    /** a serial number: up to 20 bytes, big endian; the top bit is cleared so that it is positive */
+    def serial(bytes: _int8[]) : self {
+        if(sizeof(bytes) < 1 || sizeof(bytes) > 20) { throw new certificate_exception("malformed", "a serial number is 1 to 20 bytes"); }
+        serial_bytes = native_crypto.copy_of(bytes);
+        return self;
+    }
+
+    /** a small serial number */
+    def serial(number: _int64) : self {
+        return serial(new _int8[] { (number >> 24) & 0x7F, (number >> 16) & 0xFF, (number >> 8) & 0xFF, number & 0xFF });
+    }
+
+    /** valid from `first` to `last`, both seconds since 1970 */
+    def valid(first: _int64, last: _int64) : self {
+        starts = first;
+        ends = last;
+        has_validity = true;
+        return self;
+    }
+
+    /** valid from `first` (seconds since 1970) for this many days */
+    def valid_for_days(first: _int64, days: _int64) : self {
+        starts = first;
+        ends = first + days * 86400;
+        has_validity = true;
+        return self;
+    }
+
+    /** a CA certificate (basicConstraints cA, key usage keyCertSign and cRLSign); `path_length` is how many CA certificates may follow it, -1 for no limit */
+    def ca(path_length: _int64) : self {
+        is_ca_flag = true;
+        has_basic = true;
+        path_limit = path_length;
+        usage_bits = usage_bits | x509_certificate.KEY_CERT_SIGN | x509_certificate.CRL_SIGN;
+        has_usage = true;
+        return self;
+    }
+
+    def ca() : self { return ca(0 - 1); }
+
+    /** a certificate that is not a CA (basicConstraints cA false) */
+    def not_ca() : self {
+        has_basic = true;
+        is_ca_flag = false;
+        return self;
+    }
+
+    /** the key usage bits (x509_certificate.DIGITAL_SIGNATURE | ...) */
+    def key_usage(bits: _int64) : self {
+        usage_bits = bits;
+        has_usage = true;
+        return self;
+    }
+
+    /** an extended key usage (x509_certificate.SERVER_AUTH ...) */
+    def extended_key_usage(oid: string) : self {
+        usages.add(oid);
+        return self;
+    }
+
+    /** what a TLS server certificate needs: not a CA, digitalSignature, server authentication (and client authentication when `both`) */
+    def server_certificate() : self {
+        not_ca();
+        key_usage(x509_certificate.DIGITAL_SIGNATURE);
+        extended_key_usage(x509_certificate.SERVER_AUTH);
+        return self;
+    }
+
+    /** what a client certificate needs: not a CA, digitalSignature, client authentication */
+    def client_certificate() : self {
+        not_ca();
+        key_usage(x509_certificate.DIGITAL_SIGNATURE);
+        extended_key_usage(x509_certificate.CLIENT_AUTH);
+        return self;
+    }
+
+    def dns_name(name: string) : self { names.add(general_name.dns(name)); return self; }
+    def ip_address(text: string) : self { names.add(general_name.ip(text)); return self; }
+    def email(address: string) : self { names.add(general_name.email(address)); return self; }
+    def uri(text: string) : self { names.add(general_name.uri(text)); return self; }
+
+    /** any subject alternative name */
+    def alternative_name(name: general_name) : self { names.add(name); return self; }
+
+    /** a permitted subtree of the name constraints (a CA certificate): general_name.dns("corp.test"), ip_range("10.0.0.0/8") ... */
+    def permit(name: general_name) : self { permitted.add(name); return self; }
+
+    /** an excluded subtree of the name constraints */
+    def exclude(name: general_name) : self { excluded.add(name); return self; }
+
+    /** an extension written as it is (`value` is the DER inside the OCTET STRING) */
+    def extension(oid: string, critical: bool, value: _int8[]) : self {
+        extra.add(new x509_extension(oid, critical, value));
+        return self;
+    }
+
+    /** write (or not) the subjectKeyIdentifier and authorityKeyIdentifier (on by default) */
+    def key_identifiers(on: bool) : self {
+        with_key_id = on;
+        return self;
+    }
+
+    /** the hash of RSA signatures (hash_kind.SHA256 by default) */
+    def hash(kind: _int64) : self {
+        hash_choice = kind;
+        return self;
+    }
+
+    /** sign RSA keys with RSASSA-PSS (salt as long as the hash) instead of PKCS#1 v1.5 */
+    def rsa_pss() : self {
+        pss = true;
+        return self;
+    }
+
+    /** takes the subject, the key and the alternative names from a certificate request (it must have a good signature) */
+    def from_request(request: x509_request) : self {
+        if(!request.verify()) { throw new certificate_exception("signature", "the signature of the certificate request is wrong"); }
+        subject_name = request.subject();
+        subject_key = request.public_key();
+        names = request.alternative_names();
+        return self;
+    }
+
+    // ---------------------------------------------------------------- signing
+
+    /** a self-signed certificate: the subject is also the issuer and the key signs for itself */
+    def self_sign(key: private_key) : x509_certificate {
+        if(subject_key == null) { subject_key = key.public_part(); }
+        if(subject_name == null) { throw new certificate_exception("malformed", "the certificate has no subject"); }
+        return make(subject_name!!, subject_key_id_of(subject_key!!), key);
+    }
+
+    /** a certificate for the subject, signed by the CA certificate `issuer` with its key */
+    def sign(issuer: x509_certificate, issuer_key: private_key) : x509_certificate {
+        if(subject_key == null) { throw new certificate_exception("malformed", "the certificate has no public key"); }
+        if(subject_name == null) { throw new certificate_exception("malformed", "the certificate has no subject"); }
+        authority : _int8[]? = issuer.subject_key_id();
+        if(authority == null) { authority = subject_key_id_of(issuer.public_key()); }
+        return make(issuer.subject(), authority, issuer_key);
+    }
+
+    private def make(issuer_name: x509_name, authority: _int8[]?, signing_key: private_key) : x509_certificate {
+        if(!has_validity) { throw new certificate_exception("malformed", "the certificate has no validity (valid or valid_for_days)"); }
+        if(ends < starts) { throw new certificate_exception("malformed", "the certificate ends before it starts"); }
+        key : public_key = subject_key!!;
+        exts := new list<x509_extension>();
+        if(has_basic) {
+            body : _int8[] = new _int8[0];
+            if(is_ca_flag) {
+                body = asn1.boolean(true);
+                if(path_limit >= 0) { body = native_crypto.join(body, der.integer(path_limit)); }
+            }
+            exts.add(new x509_extension(x509_certificate.EXT_BASIC_CONSTRAINTS, true, der.sequence(body)));
+        }
+        if(has_usage && usage_bits != 0) { exts.add(new x509_extension(x509_certificate.EXT_KEY_USAGE, true, key_usage_der(usage_bits))); }
+        if(usages.size() > 0) {
+            body := new list<_int64>();
+            for(i : _int64 = 0; i < usages.size(); i++) { append(body, der.oid(usages.at(i))); }
+            exts.add(new x509_extension(x509_certificate.EXT_EXTENDED_KEY_USAGE, false, der.sequence(pki_util.array_of(body))));
+        }
+        if(names.size() > 0) {
+            body := new list<_int64>();
+            for(i : _int64 = 0; i < names.size(); i++) { append(body, names.at(i).to_der()); }
+            // a certificate with an empty subject must flag its alternative names critical (RFC 5280 4.2.1.6)
+            exts.add(new x509_extension(x509_certificate.EXT_SUBJECT_ALT_NAME, subject_name!!.is_empty(), der.sequence(pki_util.array_of(body))));
+        }
+        if(with_key_id) {
+            exts.add(new x509_extension(x509_certificate.EXT_SUBJECT_KEY_ID, false, der.octet_string(subject_key_id_of(key))));
+            if(authority != null) {
+                exts.add(new x509_extension(x509_certificate.EXT_AUTHORITY_KEY_ID, false, der.sequence(der.element(0x80, authority))));
+            }
+        }
+        if(permitted.size() > 0 || excluded.size() > 0) {
+            body := new list<_int64>();
+            if(permitted.size() > 0) { append(body, der.element(0xA0, subtrees(permitted))); }
+            if(excluded.size() > 0) { append(body, der.element(0xA1, subtrees(excluded))); }
+            exts.add(new x509_extension(x509_certificate.EXT_NAME_CONSTRAINTS, true, der.sequence(pki_util.array_of(body))));
+        }
+        for(i : _int64 = 0; i < extra.size(); i++) { exts.add(new x509_extension(extra.at(i).oid, extra.at(i).critical, extra.at(i).value)); }
+
+        algorithm : _int8[] = signature_algorithm(signing_key);
+        serial_value : _int8[] = serial_bytes ?: random_serial();
+        body := new list<_int64>();
+        append(body, der.context(0, true, der.integer(2)));
+        append(body, der.integer_bytes(serial_value));
+        append(body, algorithm);
+        append(body, issuer_name.to_der());
+        append(body, der.sequence(native_crypto.join(asn1.utc_or_generalized(starts), asn1.utc_or_generalized(ends))));
+        append(body, subject_name!!.to_der());
+        append(body, key.to_der());
+        if(exts.size() > 0) {
+            all := new list<_int64>();
+            for(i : _int64 = 0; i < exts.size(); i++) { append(all, extension_der(exts.at(i).oid, exts.at(i).critical, exts.at(i).value)); }
+            append(body, der.context(3, true, der.sequence(pki_util.array_of(all))));
+        }
+        tbs : _int8[] = der.sequence(pki_util.array_of(body));
+        signature : _int8[] = sign_bytes(signing_key, tbs);
+        whole : _int8[] = der.sequence(native_crypto.join3(tbs, algorithm, der.bit_string(signature)));
+        return x509_certificate.parse_der(whole);
+    }
+
+    private static def append(out: list<_int64>, bytes: _int8[]) {
+        for(i : _int64 = 0; i < sizeof(bytes); i++) { out.add(bytes[i] & 0xFF); }
+    }
+
+    private static def extension_der(oid: string, critical: bool, value: _int8[]) : _int8[] {
+        body : _int8[] = der.oid(oid);
+        if(critical) { body = native_crypto.join(body, asn1.boolean(true)); }
+        return der.sequence(native_crypto.join(body, der.octet_string(value)));
+    }
+
+    private static def subtrees(items: list<general_name>) : _int8[] {
+        out := new list<_int64>();
+        for(i : _int64 = 0; i < items.size(); i++) { append(out, der.sequence(items.at(i).to_der())); }
+        return pki_util.array_of(out);
+    }
+
+    /** the BIT STRING of a key usage mask, in the shortest form (trailing zero bits dropped) */
+    static def key_usage_der(bits: _int64) : _int8[] {
+        highest : _int64 = 0;
+        for(i : _int64 = 0; i < 9; i++) { if((bits & (1 << i)) != 0) { highest = i; } }
+        count : _int64 = highest / 8 + 1;
+        bytes := new _int8[count];
+        for(i : _int64 = 0; i < 9; i++) {
+            if((bits & (1 << i)) != 0) { bytes[i / 8] = (bytes[i / 8] & 0xFF) | (0x80 >> (i % 8)); }
+        }
+        return asn1.bit_string_bits(bytes, 7 - (highest % 8));
+    }
+
+    /** SHA-1 of the bit string of a key: the keyIdentifier of RFC 5280 (method 1) */
+    static def subject_key_id_of(key: public_key) : _int8[] {
+        top : der_reader = der_reader.top(key.to_der());
+        top.read_sequence();
+        return hash_kind.digest(hash_kind.SHA1, top.read_bit_string());
+    }
+
+    private static def random_serial() : _int8[] {
+        bytes : _int8[] = secure_random.bytes(16);
+        bytes[0] = bytes[0] & 0x7F;
+        return bytes;
+    }
+
+    // ---------------------------------------------------------------- the signature
+
+    /** the AlgorithmIdentifier this builder writes for a signing key */
+    def signature_algorithm(key: private_key) : _int8[] {
+        if(key is rsa_private_key) {
+            kind : _int64 = hash_choice;
+            if(kind == 0) { kind = hash_kind.SHA256; }
+            if(pss) {
+                hash_id : _int8[] = der.sequence(native_crypto.join(der.oid(x509_signatures.hash_oid_of(kind)), der.null_value()));
+                mask : _int8[] = der.sequence(native_crypto.join(der.oid(x509_signatures.MGF1), hash_id));
+                params : _int8[] = der.sequence(native_crypto.join3(der.context(0, true, hash_id), der.context(1, true, mask), der.context(2, true, der.integer(hash_kind.size_of(kind)))));
+                return der.sequence(native_crypto.join(der.oid(x509_signatures.RSA_PSS), params));
+            }
+            oid : string = x509_signatures.RSA_SHA256;
+            if(kind == hash_kind.SHA384) { oid = x509_signatures.RSA_SHA384; }
+            else if(kind == hash_kind.SHA512) { oid = x509_signatures.RSA_SHA512; }
+            else if(kind == hash_kind.SHA224) { oid = x509_signatures.RSA_SHA224; }
+            else if(kind == hash_kind.SHA1) { oid = x509_signatures.RSA_SHA1; }
+            return der.sequence(native_crypto.join(der.oid(oid), der.null_value()));
+        }
+        if(key is ec_private_key) {
+            kind : _int64 = ec_curve.default_hash((key as ec_private_key).curve());
+            oid : string = x509_signatures.ECDSA_SHA256;
+            if(kind == hash_kind.SHA384) { oid = x509_signatures.ECDSA_SHA384; }
+            else if(kind == hash_kind.SHA512) { oid = x509_signatures.ECDSA_SHA512; }
+            return der.sequence(der.oid(oid));
+        }
+        if(key is ed25519_private_key) { return der.sequence(der.oid(x509_signatures.ED25519)); }
+        throw new certificate_exception("unsupported", "a key of kind " + key.algorithm() + " cannot sign certificates");
+    }
+
+    /** the signature of `message` with the scheme `signature_algorithm` names */
+    def sign_bytes(key: private_key, message: _int8[]) : _int8[] {
+        if(key is rsa_private_key) {
+            kind : _int64 = hash_choice;
+            if(kind == 0) { kind = hash_kind.SHA256; }
+            if(pss) { return (key as rsa_private_key).sign_pss(kind, message, hash_kind.size_of(kind)); }
+            return (key as rsa_private_key).sign_pkcs1(kind, message);
+        }
+        if(key is ec_private_key) { return (key as ec_private_key).sign(message); }
+        if(key is ed25519_private_key) { return (key as ed25519_private_key).sign(message); }
+        throw new certificate_exception("unsupported", "a key of kind " + key.algorithm() + " cannot sign certificates");
+    }
+}
+
+/**
+ * A CERTIFICATE REQUEST (PKCS#10, RFC 2986): what you send a CA to get a certificate - your name, your public key, the names you
+ * want in it, all signed with your private key to show you hold it.
+ *
+ *      // making one
+ *      key := ec_private_key.generate(ec_curve.P256);
+ *      request := x509_request.create(key, "CN=app.example.test,O=Example", names);     // names: a list of general_name, may be empty
+ *      send(request.to_pem());                                                          // "-----BEGIN CERTIFICATE REQUEST-----"
+ *
+ *      // reading one (the CA's side)
+ *      request := x509_request.parse_pem(text);
+ *      if(!request.verify()) { reject(); }                                              // the signature must be checked
+ *      leaf := new x509_builder().from_request(request).valid_for_days(now, 90).server_certificate().sign(ca, ca_key);
+ *
+ * Reading is strict DER like the certificate reader (certificate_exception "malformed"). The requested extensions are kept as
+ * they were (`extensions()`); the subject alternative names are read out (`alternative_names()`). A request is only a request:
+ * nothing in it is trusted until the CA decides what to put in the certificate (`from_request` takes the subject, the key and the
+ * alternative names, and nothing else - not the key usage, not "cA").
+ */
+class x509_request {
+    private whole : _int8[];
+    private info : _int8[];
+    private subject_name : x509_name;
+    private spki : _int8[];
+    private algorithm_oid : string;
+    private algorithm_params : _int8[]?;
+    private signature_bytes : _int8[];
+    private requested : list<x509_extension>;
+
+    private x509_request(whole: _int8[], info: _int8[], subject_name: x509_name, spki: _int8[], algorithm_oid: string, algorithm_params: _int8[]?, signature_bytes: _int8[], requested: list<x509_extension>) {
+        self->whole = whole;
+        self->info = info;
+        self->subject_name = subject_name;
+        self->spki = spki;
+        self->algorithm_oid = algorithm_oid;
+        self->algorithm_params = algorithm_params;
+        self->signature_bytes = signature_bytes;
+        self->requested = requested;
+    }
+
+    /** a request for `key` with this subject (RFC 4514 text) and these alternative names, signed by `key` */
+    static def create(key: private_key, subject: string, names: list<general_name>) : x509_request {
+        name : x509_name = x509_name.parse(subject);
+        pub : public_key = key.public_part();
+        attributes : _int8[] = new _int8[0];
+        if(names.size() > 0) {
+            list_bytes := new list<_int64>();
+            for(i : _int64 = 0; i < names.size(); i++) { append(list_bytes, names.at(i).to_der()); }
+            extension_request : _int8[] = der.sequence(der.sequence(native_crypto.join(der.oid(x509_certificate.EXT_SUBJECT_ALT_NAME), der.octet_string(der.sequence(pki_util.array_of(list_bytes))))));
+            attribute : _int8[] = der.sequence(native_crypto.join(der.oid("1.2.840.113549.1.9.14"), der.set_of(extension_request)));
+            attributes = attribute;
+        }
+        builder := new x509_builder();
+        algorithm : _int8[] = builder.signature_algorithm(key);
+        info : _int8[] = der.sequence(native_crypto.join4(der.integer(0), name.to_der(), pub.to_der(), der.context(0, true, attributes)));
+        signature : _int8[] = builder.sign_bytes(key, info);
+        return parse_der(der.sequence(native_crypto.join3(info, algorithm, der.bit_string(signature))));
+    }
+
+    private static def append(out: list<_int64>, bytes: _int8[]) {
+        for(i : _int64 = 0; i < sizeof(bytes); i++) { out.add(bytes[i] & 0xFF); }
+    }
+
+    static def parse_pem(text: string) : x509_request {
+        blocks : list<pem_block> = pem_codec.blocks_with_label(text, "CERTIFICATE REQUEST");
+        if(blocks.size() == 0) { blocks = pem_codec.blocks_with_label(text, "NEW CERTIFICATE REQUEST"); }
+        if(blocks.size() == 0) { throw new certificate_exception("malformed", "no CERTIFICATE REQUEST block in the text"); }
+        return parse_der(blocks.at(0).bytes);
+    }
+
+    static def parse_der(bytes: _int8[]?) : x509_request {
+        if(sizeof(bytes) > x509_certificate.most_size) { throw new certificate_exception("malformed", "a request larger than " + x509_certificate.most_size + " bytes"); }
+        try {
+            return read(bytes);
+        } catch(e: certificate_exception) {
+            throw e;
+        } catch(e: crypto_exception) {
+            throw new certificate_exception("malformed", "not a certificate request: " + e.get_message());
+        }
+    }
+
+    private static def read(bytes: _int8[]?) : x509_request {
+        outer := new der_reader(bytes);
+        top : der_reader = outer.read_sequence();
+        outer.finish();
+        info_item : der_item = top.read_any();
+        if(info_item.tag != der.SEQUENCE) { throw new certificate_exception("malformed", "the request body is not a SEQUENCE"); }
+        alg_item : der_item = top.read_any();
+        if(alg_item.tag != der.SEQUENCE) { throw new certificate_exception("malformed", "the signature algorithm is not a SEQUENCE"); }
+        sig_item : der_item = top.read_any();
+        signature : _int8[] = asn1.bit_string_of(sig_item);
+        if(asn1.unused_bits_of(sig_item) != 0) { throw new certificate_exception("malformed", "a signature that is not a whole number of bytes"); }
+        top.finish();
+        alg := new der_reader(alg_item.content);
+        oid : string = alg.read_oid();
+        params : _int8[]? = null;
+        if(alg.has_more()) {
+            p : der_item = alg.read_any();
+            params = der.element(p.tag, p.content);
+        }
+        alg.finish();
+
+        t := new der_reader(info_item.content);
+        if(asn1.small_of(t.read_any()) != 0) { throw new certificate_exception("unsupported", "a certificate request of a version other than 1"); }
+        subject : x509_name = x509_name.read(t);
+        key_item : der_item = t.read_any();
+        if(key_item.tag != der.SEQUENCE) { throw new certificate_exception("malformed", "the public key info is not a SEQUENCE"); }
+        requested := new list<x509_extension>();
+        if(t.peek_tag() != 0xA0) { throw new certificate_exception("malformed", "a request without its attributes field"); }
+        attributes : der_reader = t.read_inside(0xA0);
+        t.finish();
+        while(attributes.has_more()) {
+            attribute : der_reader = attributes.read_sequence();
+            attribute_oid : string = attribute.read_oid();
+            values : der_reader = attribute.read_inside(der.SET);
+            attribute.finish();
+            if(attribute_oid == "1.2.840.113549.1.9.14") {
+                exts : der_reader = values.read_sequence();
+                values.finish();
+                while(exts.has_more()) {
+                    e : der_reader = exts.read_sequence();
+                    ext_oid : string = e.read_oid();
+                    critical : bool = false;
+                    if(e.peek_tag() == der.BOOLEAN) { critical = asn1.boolean_of(e.read_any()); }
+                    value : _int8[] = e.read_octet_string();
+                    e.finish();
+                    requested.add(new x509_extension(ext_oid, critical, value));
+                }
+            }
+        }
+        return new x509_request(native_crypto.copy_of(bytes), der.element(der.SEQUENCE, info_item.content), subject, der.element(der.SEQUENCE, key_item.content), oid, params, signature, requested);
+    }
+
+    def to_der() : _int8[] { return native_crypto.copy_of(whole); }
+    def to_pem() : string { return pem_codec.encode("CERTIFICATE REQUEST", whole); }
+    def subject() : x509_name { return subject_name; }
+    def signature_algorithm_name() : string { return x509_signatures.name_of(algorithm_oid); }
+
+    /** the key the request is for; certificate_exception("unsupported") for a kind we cannot read */
+    def public_key() : public_key {
+        try {
+            return keys.public_key_from_der(spki);
+        } catch(e: crypto_exception) {
+            throw new certificate_exception("unsupported", "the public key of this request cannot be used: " + e.get_message());
+        }
+    }
+
+    /** the extensions the request asks for, as written */
+    def extensions() : list<x509_extension> {
+        made := new list<x509_extension>();
+        for(i : _int64 = 0; i < requested.size(); i++) { made.add(requested.at(i)); }
+        return made;
+    }
+
+    /** the subject alternative names the request asks for (empty when none) */
+    def alternative_names() : list<general_name> {
+        made := new list<general_name>();
+        for(i : _int64 = 0; i < requested.size(); i++) {
+            if(requested.at(i).oid == x509_certificate.EXT_SUBJECT_ALT_NAME) {
+                try {
+                    body : der_reader = new der_reader(requested.at(i).value).read_sequence();
+                    while(body.has_more()) { made.add(general_name.of_item(body.read_any())); }
+                } catch(e: certificate_exception) {
+                    throw e;
+                } catch(e: crypto_exception) {
+                    throw new certificate_exception("malformed", "the alternative names of a request: " + e.get_message());
+                }
+            }
+        }
+        return made;
+    }
+
+    /** is the signature good, made by the key that is in the request? (false for a wrong signature) */
+    def verify() : bool {
+        return x509_signatures.verify(algorithm_oid, algorithm_params, public_key(), info, signature_bytes, false);
+    }
+}

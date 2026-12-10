@@ -220,3 +220,85 @@ long long sn_inflate(const uint8_t *in, size_t count, uint8_t *out, size_t room,
     if(used != nullptr) *used = from.used();
     return (long long) at;
 }
+
+long long sn_inflate_part(const uint8_t *in, size_t count, size_t start_bit, size_t dict_size, uint8_t *out, size_t room, size_t *end_bit, bool *final_block) {
+    static const fixed_codes fixed;
+    bit_reader from;
+    from.in = in;
+    from.count = count;
+    from.at = start_bit >> 3;
+    from.take((int)(start_bit & 7));
+    size_t at = dict_size, good_at = dict_size, good_bit = start_bit;
+    const size_t total_room = dict_size + room;
+    bool last = false;
+    while(!last) {
+        int result = 0;
+        last = from.take(1) != 0;
+        const uint32_t kind = from.take(2);
+        if(kind == 0) {
+            from.drop(from.bits & 7);
+            const uint32_t length = from.take(16), complement = from.take(16);
+            const size_t start = from.used();
+            if(from.at <= count && length != (~complement & 0xFFFFu)) result = -1;
+            else if(from.at > count || start + length > count) result = -3;                 // cut off
+            else if(at + length > total_room) result = -2;
+            else {
+                memcpy(out + at, in + start, length);
+                at += length;
+                from.at = start + length;
+                from.held = 0;
+                from.bits = 0;
+            }
+        } else if(kind == 1) {
+            result = symbols_of_block(from, out, total_room, at, fixed.literals, fixed.distances);
+        } else if(kind == 2) {
+            const int literals = (int) from.take(5) + 257, distances = (int) from.take(5) + 1, orders = (int) from.take(4) + 4;
+            uint8_t lengths[320];
+            codes order, literal_codes, distance_codes;
+            memset(lengths, 0, sizeof(lengths));
+            if(literals > 286 || distances > 30) result = -1;
+            else {
+                for(int i = 0; i < orders; i++) lengths[LENGTH_ORDER[i]] = (uint8_t) from.take(3);
+                if(!order.build(lengths, 19)) result = -1;
+            }
+            if(result == 0) {
+                memset(lengths, 0, sizeof(lengths));
+                for(int i = 0; i < literals + distances && result == 0; ) {
+                    if(from.at > count + 8) { result = -3; break; }
+                    const int symbol = order.next(from);
+                    if(symbol < 0) { result = -1; break; }
+                    if(symbol < 16) { lengths[i++] = (uint8_t) symbol; continue; }
+                    int value = 0, times;
+                    if(symbol == 16) {
+                        if(i == 0) { result = -1; break; }
+                        value = lengths[i - 1];
+                        times = 3 + (int) from.take(2);
+                    } else if(symbol == 17) {
+                        times = 3 + (int) from.take(3);
+                    } else {
+                        times = 11 + (int) from.take(7);
+                    }
+                    if(i + times > literals + distances) { result = -1; break; }
+                    while(times-- > 0) lengths[i++] = (uint8_t) value;
+                }
+            }
+            if(result == 0 && lengths[256] == 0) result = -1;
+            if(result == 0 && (!literal_codes.build(lengths, literals) || !distance_codes.build(lengths + literals, distances))) result = -1;
+            if(result == 0) result = symbols_of_block(from, out, total_room, at, literal_codes, distance_codes);
+        } else {
+            result = -1;
+        }
+        const size_t bit_now = from.at * 8 - (size_t) from.bits;
+        const bool past = bit_now > count * 8;
+        if(result == -2 && past) result = -3;
+        if(result == -1 && (past || from.at > count)) result = -3;
+        if(result == 0 && past) result = -3;
+        if(result == -3) { at = good_at; last = false; break; }      // the block is not all here yet: it is read again when more has come
+        if(result < 0) return result;
+        good_at = at;
+        good_bit = bit_now;
+    }
+    *end_bit = good_bit;
+    *final_block = last;
+    return (long long)(good_at - dict_size);
+}

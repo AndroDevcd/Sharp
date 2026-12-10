@@ -1,0 +1,429 @@
+mod suite.library.crypto2.hashes;
+
+import ( std.testing, std.io, std.data, std.crypto )
+
+/** std.crypto: SHA-2 (beyond sha256), SHA-3, SHAKE and BLAKE2: published values and values of Python's hashlib (OpenSSL) for every message length from 0 to 199 bytes (the padding of every block boundary). */
+
+def from_hex(text: string) : _int8[] {
+    if(text.size() == 0) { return new _int8[0]; }
+    return hex.decode_bytes(text)!!;
+}
+
+def to_hex(data: _int8[]?) : string { return hex.encode_bytes(data); }
+
+/** the bytes (i * 7 + 3) & 255 for i below `count` */
+def pattern(count: _int64) : _int8[] {
+    made := new _int8[count];
+    for(i : _int64 = 0; i < count; i++) { made[i] = (i * 7 + 3) & 0xFF; }
+    return made;
+}
+
+/** the digests of the messages of 0 to 199 bytes (pattern), one after the other, hashed again by the same function: one fingerprint for all the lengths */
+def chain_sha224() : string {
+    all := new _int8[200 * 28];
+    for(n : _int64 = 0; n < 200; n++) {
+        d : _int8[] = sha224.bytes_of(pattern(n));
+        for(i : _int64 = 0; i < 28; i++) { all[n * 28 + i] = d[i]; }
+    }
+    return sha224.hex_of(all);
+}
+
+def chain_sha384() : string {
+    all := new _int8[200 * 48];
+    for(n : _int64 = 0; n < 200; n++) {
+        d : _int8[] = sha384.bytes_of(pattern(n));
+        for(i : _int64 = 0; i < 48; i++) { all[n * 48 + i] = d[i]; }
+    }
+    return sha384.hex_of(all);
+}
+
+def chain_sha512() : string {
+    all := new _int8[200 * 64];
+    for(n : _int64 = 0; n < 200; n++) {
+        d : _int8[] = sha512.bytes_of(pattern(n));
+        for(i : _int64 = 0; i < 64; i++) { all[n * 64 + i] = d[i]; }
+    }
+    return sha512.hex_of(all);
+}
+
+def chain_sha512_224() : string {
+    all := new _int8[200 * 28];
+    for(n : _int64 = 0; n < 200; n++) {
+        d : _int8[] = sha512_224.bytes_of(pattern(n));
+        for(i : _int64 = 0; i < 28; i++) { all[n * 28 + i] = d[i]; }
+    }
+    return sha512_224.hex_of(all);
+}
+
+def chain_sha512_256() : string {
+    all := new _int8[200 * 32];
+    for(n : _int64 = 0; n < 200; n++) {
+        d : _int8[] = sha512_256.bytes_of(pattern(n));
+        for(i : _int64 = 0; i < 32; i++) { all[n * 32 + i] = d[i]; }
+    }
+    return sha512_256.hex_of(all);
+}
+
+def chain_sha3_224() : string {
+    all := new _int8[200 * 28];
+    for(n : _int64 = 0; n < 200; n++) {
+        d : _int8[] = sha3_224.bytes_of(pattern(n));
+        for(i : _int64 = 0; i < 28; i++) { all[n * 28 + i] = d[i]; }
+    }
+    return sha3_224.hex_of(all);
+}
+
+def chain_sha3_256() : string {
+    all := new _int8[200 * 32];
+    for(n : _int64 = 0; n < 200; n++) {
+        d : _int8[] = sha3_256.bytes_of(pattern(n));
+        for(i : _int64 = 0; i < 32; i++) { all[n * 32 + i] = d[i]; }
+    }
+    return sha3_256.hex_of(all);
+}
+
+def chain_sha3_384() : string {
+    all := new _int8[200 * 48];
+    for(n : _int64 = 0; n < 200; n++) {
+        d : _int8[] = sha3_384.bytes_of(pattern(n));
+        for(i : _int64 = 0; i < 48; i++) { all[n * 48 + i] = d[i]; }
+    }
+    return sha3_384.hex_of(all);
+}
+
+def chain_sha3_512() : string {
+    all := new _int8[200 * 64];
+    for(n : _int64 = 0; n < 200; n++) {
+        d : _int8[] = sha3_512.bytes_of(pattern(n));
+        for(i : _int64 = 0; i < 64; i++) { all[n * 64 + i] = d[i]; }
+    }
+    return sha3_512.hex_of(all);
+}
+
+def chain_blake2b() : string {
+    all := new _int8[200 * 64];
+    for(n : _int64 = 0; n < 200; n++) {
+        d : _int8[] = blake2b.bytes_of(pattern(n));
+        for(i : _int64 = 0; i < 64; i++) { all[n * 64 + i] = d[i]; }
+    }
+    return blake2b.hex_of(all);
+}
+
+def chain_blake2s() : string {
+    all := new _int8[200 * 32];
+    for(n : _int64 = 0; n < 200; n++) {
+        d : _int8[] = blake2s.bytes_of(pattern(n));
+        for(i : _int64 = 0; i < 32; i++) { all[n * 32 + i] = d[i]; }
+    }
+    return blake2s.hex_of(all);
+}
+
+tests "suite.library.crypto2.hashes" {
+    test "sha224: nothing" { expect(sha224.hex("")).should_be("d14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f"); }
+    test "sha224: abc" { expect(sha224.hex("abc")).should_be("23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7"); }
+    test "sha224: every length from 0 to 199" { expect(chain_sha224()).should_be("8aab3992ee131bf5186b566c49085edf97b0c3f992786f1985667c5f"); }
+    test "sha224: a thousand a, in pieces of 7" {
+        running := new sha224();
+        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        running.add("aaaaaa");
+        expect(running.hex()).should_be("4e8f0ce90b64661a2b5e84be6d93a7d9b76871062f1814433d04a03d");
+    }
+    test "sha224: size()" { expect(sha224.size()).should_be(28); }
+    test "sha224: a finished one refuses more" {
+        running := new sha224();
+        running.add("x");
+        running.bytes();
+        expect_throws<illegal_state_exception>() { running.add("y"); };
+        expect_throws<illegal_state_exception>() { running.bytes(); };
+    }
+    test "sha384: nothing" { expect(sha384.hex("")).should_be("38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b"); }
+    test "sha384: abc" { expect(sha384.hex("abc")).should_be("cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7"); }
+    test "sha384: every length from 0 to 199" { expect(chain_sha384()).should_be("841b741274639b88ff0f02ae0dff6e2f53c2e8ed6aa1c87ac211c490be36caec85f046bcd8b30b7c833e659b7dcc128c"); }
+    test "sha384: a thousand a, in pieces of 7" {
+        running := new sha384();
+        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        running.add("aaaaaa");
+        expect(running.hex()).should_be("f54480689c6b0b11d0303285d9a81b21a93bca6ba5a1b4472765dca4da45ee328082d469c650cd3b61b16d3266ab8ced");
+    }
+    test "sha384: size()" { expect(sha384.size()).should_be(48); }
+    test "sha384: a finished one refuses more" {
+        running := new sha384();
+        running.add("x");
+        running.bytes();
+        expect_throws<illegal_state_exception>() { running.add("y"); };
+        expect_throws<illegal_state_exception>() { running.bytes(); };
+    }
+    test "sha512: nothing" { expect(sha512.hex("")).should_be("cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e"); }
+    test "sha512: abc" { expect(sha512.hex("abc")).should_be("ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"); }
+    test "sha512: every length from 0 to 199" { expect(chain_sha512()).should_be("408c4c83d3fc0bec4084fba1a0a230f9928cec7e461a080033d23bc415a80ae75f2a0416b9bc6d7ab4ddd75b5e81aa1bc1595e57efc45dc38b355d31cc6d2ab4"); }
+    test "sha512: a thousand a, in pieces of 7" {
+        running := new sha512();
+        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        running.add("aaaaaa");
+        expect(running.hex()).should_be("67ba5535a46e3f86dbfbed8cbbaf0125c76ed549ff8b0b9e03e0c88cf90fa634fa7b12b47d77b694de488ace8d9a65967dc96df599727d3292a8d9d447709c97");
+    }
+    test "sha512: size()" { expect(sha512.size()).should_be(64); }
+    test "sha512: a finished one refuses more" {
+        running := new sha512();
+        running.add("x");
+        running.bytes();
+        expect_throws<illegal_state_exception>() { running.add("y"); };
+        expect_throws<illegal_state_exception>() { running.bytes(); };
+    }
+    test "sha512_224: nothing" { expect(sha512_224.hex("")).should_be("6ed0dd02806fa89e25de060c19d3ac86cabb87d6a0ddd05c333b84f4"); }
+    test "sha512_224: abc" { expect(sha512_224.hex("abc")).should_be("4634270f707b6a54daae7530460842e20e37ed265ceee9a43e8924aa"); }
+    test "sha512_224: every length from 0 to 199" { expect(chain_sha512_224()).should_be("7b205c3487b7bc64acb359dd77b90e0736dcae82dca658809c80e16c"); }
+    test "sha512_224: a thousand a, in pieces of 7" {
+        running := new sha512_224();
+        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        running.add("aaaaaa");
+        expect(running.hex()).should_be("ffdfa284ae9e562222e2a37cd683823f7e669f3636477701f4ce9abe");
+    }
+    test "sha512_224: size()" { expect(sha512_224.size()).should_be(28); }
+    test "sha512_224: a finished one refuses more" {
+        running := new sha512_224();
+        running.add("x");
+        running.bytes();
+        expect_throws<illegal_state_exception>() { running.add("y"); };
+        expect_throws<illegal_state_exception>() { running.bytes(); };
+    }
+    test "sha512_256: nothing" { expect(sha512_256.hex("")).should_be("c672b8d1ef56ed28ab87c3622c5114069bdd3ad7b8f9737498d0c01ecef0967a"); }
+    test "sha512_256: abc" { expect(sha512_256.hex("abc")).should_be("53048e2681941ef99b2e29b76b4c7dabe4c2d0c634fc6d46e0e2f13107e7af23"); }
+    test "sha512_256: every length from 0 to 199" { expect(chain_sha512_256()).should_be("0cc8964813d0a5b6774586f89e5661eb26850fd55afda4f43063088025777814"); }
+    test "sha512_256: a thousand a, in pieces of 7" {
+        running := new sha512_256();
+        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        running.add("aaaaaa");
+        expect(running.hex()).should_be("40eb4a70d4d69815407a9e272f0101cd67e3d11262a4a0bfc087712749c7fb53");
+    }
+    test "sha512_256: size()" { expect(sha512_256.size()).should_be(32); }
+    test "sha512_256: a finished one refuses more" {
+        running := new sha512_256();
+        running.add("x");
+        running.bytes();
+        expect_throws<illegal_state_exception>() { running.add("y"); };
+        expect_throws<illegal_state_exception>() { running.bytes(); };
+    }
+    test "sha3_224: nothing" { expect(sha3_224.hex("")).should_be("6b4e03423667dbb73b6e15454f0eb1abd4597f9a1b078e3f5b5a6bc7"); }
+    test "sha3_224: abc" { expect(sha3_224.hex("abc")).should_be("e642824c3f8cf24ad09234ee7d3c766fc9a3a5168d0c94ad73b46fdf"); }
+    test "sha3_224: every length from 0 to 199" { expect(chain_sha3_224()).should_be("7e3985780abd2d3b8ad0ee970ea2b91c1081e7f3d981b471837082c5"); }
+    test "sha3_224: a thousand a, in pieces of 7" {
+        running := new sha3_224();
+        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        running.add("aaaaaa");
+        expect(running.hex()).should_be("2461344b84416db8fe01c2a4966fea019590c231dd5724c1bfc26745");
+    }
+    test "sha3_224: size()" { expect(sha3_224.size()).should_be(28); }
+    test "sha3_224: a finished one refuses more" {
+        running := new sha3_224();
+        running.add("x");
+        running.bytes();
+        expect_throws<illegal_state_exception>() { running.add("y"); };
+        expect_throws<illegal_state_exception>() { running.bytes(); };
+    }
+    test "sha3_256: nothing" { expect(sha3_256.hex("")).should_be("a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a"); }
+    test "sha3_256: abc" { expect(sha3_256.hex("abc")).should_be("3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532"); }
+    test "sha3_256: every length from 0 to 199" { expect(chain_sha3_256()).should_be("d8c67696d0739edf3db2f37ef380eff74d26b6fc47c38d24b3dfbc2ddb4c94ee"); }
+    test "sha3_256: a thousand a, in pieces of 7" {
+        running := new sha3_256();
+        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        running.add("aaaaaa");
+        expect(running.hex()).should_be("8f3934e6f7a15698fe0f396b95d8c4440929a8fa6eae140171c068b4549fbf81");
+    }
+    test "sha3_256: size()" { expect(sha3_256.size()).should_be(32); }
+    test "sha3_256: a finished one refuses more" {
+        running := new sha3_256();
+        running.add("x");
+        running.bytes();
+        expect_throws<illegal_state_exception>() { running.add("y"); };
+        expect_throws<illegal_state_exception>() { running.bytes(); };
+    }
+    test "sha3_384: nothing" { expect(sha3_384.hex("")).should_be("0c63a75b845e4f7d01107d852e4c2485c51a50aaaa94fc61995e71bbee983a2ac3713831264adb47fb6bd1e058d5f004"); }
+    test "sha3_384: abc" { expect(sha3_384.hex("abc")).should_be("ec01498288516fc926459f58e2c6ad8df9b473cb0fc08c2596da7cf0e49be4b298d88cea927ac7f539f1edf228376d25"); }
+    test "sha3_384: every length from 0 to 199" { expect(chain_sha3_384()).should_be("1fc6eb498c1f67848873b5716b55dcbcf771d275a45f71d8e3b1422806b82a70ee9963c2b1c7f7c57077c95b8d17ae30"); }
+    test "sha3_384: a thousand a, in pieces of 7" {
+        running := new sha3_384();
+        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        running.add("aaaaaa");
+        expect(running.hex()).should_be("ccf4495ff20b4b33a1cc1917f9f0fe0fcb5e3d08e542cf4d4a90dd950b748e7e1cc07d2f3b36d62dd240724417cdd81b");
+    }
+    test "sha3_384: size()" { expect(sha3_384.size()).should_be(48); }
+    test "sha3_384: a finished one refuses more" {
+        running := new sha3_384();
+        running.add("x");
+        running.bytes();
+        expect_throws<illegal_state_exception>() { running.add("y"); };
+        expect_throws<illegal_state_exception>() { running.bytes(); };
+    }
+    test "sha3_512: nothing" { expect(sha3_512.hex("")).should_be("a69f73cca23a9ac5c8b567dc185a756e97c982164fe25859e0d1dcc1475c80a615b2123af1f5f94c11e3e9402c3ac558f500199d95b6d3e301758586281dcd26"); }
+    test "sha3_512: abc" { expect(sha3_512.hex("abc")).should_be("b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0"); }
+    test "sha3_512: every length from 0 to 199" { expect(chain_sha3_512()).should_be("899cbf56525c9b351baf3a3746be38946f0cc4839c18537d0d9d637cfc996db008f995ca2f0359fe7a2a2f53b367da33890a9490bbe0dc6609246d99e8ce366a"); }
+    test "sha3_512: a thousand a, in pieces of 7" {
+        running := new sha3_512();
+        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        running.add("aaaaaa");
+        expect(running.hex()).should_be("ac7e95cc95aa7f24aaa95e040ca0c79b39cd9cc84a10abb84ddd8dd5e4b45cf96543aaa70d0ef99fbf8d2769639981ee1fd0b0276f4756b9d504d0b7de19b700");
+    }
+    test "sha3_512: size()" { expect(sha3_512.size()).should_be(64); }
+    test "sha3_512: a finished one refuses more" {
+        running := new sha3_512();
+        running.add("x");
+        running.bytes();
+        expect_throws<illegal_state_exception>() { running.add("y"); };
+        expect_throws<illegal_state_exception>() { running.bytes(); };
+    }
+    test "blake2b: nothing" { expect(blake2b.hex("")).should_be("786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce"); }
+    test "blake2b: abc" { expect(blake2b.hex("abc")).should_be("ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923"); }
+    test "blake2b: every length from 0 to 199" { expect(chain_blake2b()).should_be("0e7e02770f20c1249c608cf70b05bb0109a4996aee73e2a51bb3f2b77b9ec377210839b305aefa2811070ba8a69d6492022f65a6d4fe162858d19740b4456ffd"); }
+    test "blake2b: a thousand a, in pieces of 7" {
+        running := new blake2b();
+        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        running.add("aaaaaa");
+        expect(running.hex()).should_be("d6a69459fe93fc6b9537ed4336e5099e0dcca3e97290a412500ed7a0daffb03d80cf3650a20e0591f748e10c3c534945ee83d5f2c9722f1a68d98b8c01af23fd");
+    }
+    test "blake2b: a finished one refuses more" {
+        running := new blake2b();
+        running.add("x");
+        running.bytes();
+        expect_throws<illegal_state_exception>() { running.add("y"); };
+        expect_throws<illegal_state_exception>() { running.bytes(); };
+    }
+    test "blake2s: nothing" { expect(blake2s.hex("")).should_be("69217a3079908094e11121d042354a7c1f55b6482ca1a51e1b250dfd1ed0eef9"); }
+    test "blake2s: abc" { expect(blake2s.hex("abc")).should_be("508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982"); }
+    test "blake2s: every length from 0 to 199" { expect(chain_blake2s()).should_be("e53e45366e93e069e9342f3d1ea8413f232b2228e3a788fa44663cac968a5c7c"); }
+    test "blake2s: a thousand a, in pieces of 7" {
+        running := new blake2s();
+        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        running.add("aaaaaa");
+        expect(running.hex()).should_be("a4691c2bf852334ece63c024234338fc6c150bdf04fa3f6e0e4c5209b326438d");
+    }
+    test "blake2s: a finished one refuses more" {
+        running := new blake2s();
+        running.add("x");
+        running.bytes();
+        expect_throws<illegal_state_exception>() { running.add("y"); };
+        expect_throws<illegal_state_exception>() { running.bytes(); };
+    }
+    test "sha512: the long NIST message" {
+        expect(sha512.hex("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu")).should_be("8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909");
+    }
+    test "sha3_256: the empty message (FIPS 202)" { expect(sha3_256.hex("")).should_be("a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a"); }
+    test "sha384: abc (FIPS 180-4)" { expect(sha384.hex("abc")).should_be("cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7"); }
+    test "shake128: abc, 32 bytes" { expect(shake128.hex("abc", 32)).should_be("5881092dd818bf5cf8a3ddb793fbcba74097d5c526a6d35f97b83351940f2cc8"); }
+    test "shake128: abc, 300 bytes (more than one block of output)" { expect(shake128.hex("abc", 300)).should_be("5881092dd818bf5cf8a3ddb793fbcba74097d5c526a6d35f97b83351940f2cc844c50af32acd3f2cdd066568706f509bc1bdde58295dae3f891a9a0fca5783789a41f8611214ce612394df286a62d1a2252aa94db9c538956c717dc2bed4f232a0294c857c730aa16067ac1062f1201fb0d377cfb9cde4c63599b27f3462bba4a0ed296c801f9ff7f57302bb3076ee145f97a32ae68e76ab66c48d51675bd49acc29082f5647584e6aa01b3f5af057805f973ff8ecb8b226ac32ada6f01c1fcd4818cb006aa5b4cdb3611eb1e533c8964cacfdf31012cd3fb744d02225b988b475375faad996eb1b9176ecb0f8b2871723d6dbb804e23357e50732f5cfc904b1319795000d7361d9e5e1b77b4b8f5774aa1482cfa58f83096bdb2e06a3eed543a38919b57ecbec737f4086be"); }
+    test "shake128: nothing, 0 bytes" { expect(sizeof(shake128.bytes("", 0))).should_be(0); }
+    test "shake128: the same output at any length is a prefix" {
+        long := shake128.hex("prefix", 100);
+        short := shake128.hex("prefix", 40);
+        expect(long.substring(0, 80)).should_be(short);
+    }
+    test "shake128: pieces" {
+        running := new shake128();
+        running.add("a").add("bc");
+        expect(to_hex(running.bytes(32))).should_be("5881092dd818bf5cf8a3ddb793fbcba74097d5c526a6d35f97b83351940f2cc8");
+    }
+    test "shake128: a length below 0 is refused" { expect_throws<illegal_argument_exception>() { shake128.bytes("x", 0 - 1); }; }
+    test "shake128: every length from 0 to 199" {
+        all := new _int8[200 * 50];
+        for(n : _int64 = 0; n < 200; n++) {
+            d : _int8[] = shake128.bytes_of(pattern(n), 50);
+            for(i : _int64 = 0; i < 50; i++) { all[n * 50 + i] = d[i]; }
+        }
+        expect(shake128.hex_of(all, 64)).should_be("3a4102466ffb80f16a2d548dfc1ea7246b7cec355f6dc8720727615eccf447732394cdbb23c4320521730465fce26762f4281bfa7d5c2bf3399c7459c002fbe0");
+    }
+    test "shake256: abc, 32 bytes" { expect(shake256.hex("abc", 32)).should_be("483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739"); }
+    test "shake256: abc, 300 bytes (more than one block of output)" { expect(shake256.hex("abc", 300)).should_be("483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739d5a15bef186a5386c75744c0527e1faa9f8726e462a12a4feb06bd8801e751e41385141204f329979fd3047a13c5657724ada64d2470157b3cdc288620944d78dbcddbd912993f0913f164fb2ce95131a2d09a3e6d51cbfc622720d7a75c6334e8a2d7ec71a7cc29cf0ea610eeff1a588290a53000faa79932becec0bd3cd0b33a7e5d397fed1ada9442b99903f4dcfd8559ed3950faf40fe6f3b5d710ed3b677513771af6bfe11934817e8762d9896ba579d88d84ba7aa3cdc7055f6796f195bd9ae788f2f5bb96100d6bbaff7fbc6eea24d4449a2477d172a5507dcc931412fc346b1bb39b878330e026b12ddf384af3334560ea1d363966caa7d8ddcbec7da52b42215c11d5f8ee57f341"); }
+    test "shake256: nothing, 0 bytes" { expect(sizeof(shake256.bytes("", 0))).should_be(0); }
+    test "shake256: the same output at any length is a prefix" {
+        long := shake256.hex("prefix", 100);
+        short := shake256.hex("prefix", 40);
+        expect(long.substring(0, 80)).should_be(short);
+    }
+    test "shake256: pieces" {
+        running := new shake256();
+        running.add("a").add("bc");
+        expect(to_hex(running.bytes(32))).should_be("483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739");
+    }
+    test "shake256: a length below 0 is refused" { expect_throws<illegal_argument_exception>() { shake256.bytes("x", 0 - 1); }; }
+    test "shake256: every length from 0 to 199" {
+        all := new _int8[200 * 50];
+        for(n : _int64 = 0; n < 200; n++) {
+            d : _int8[] = shake256.bytes_of(pattern(n), 50);
+            for(i : _int64 = 0; i < 50; i++) { all[n * 50 + i] = d[i]; }
+        }
+        expect(shake256.hex_of(all, 64)).should_be("bef8db39a4a53804c95044a350bba21ff2686629a9e6642f0a12498656bdb975b03ee90db1c88e6d129f7a0499095b50a9283ee68f3cd55220e41cdd6d1ac7b2");
+    }
+    test "blake2b: abc with 1 bytes" { expect(to_hex(blake2b.bytes_of("abc".data, 1))).should_be("6b"); }
+    test "blake2b: abc with 16 bytes" { expect(to_hex(blake2b.bytes_of("abc".data, 16))).should_be("cf4ab791c62b8d2b2109c90275287816"); }
+    test "blake2b: abc with 20 bytes" { expect(to_hex(blake2b.bytes_of("abc".data, 20))).should_be("384264f676f39536840523f284921cdc68b6846b"); }
+    test "blake2b: abc with 64 bytes" { expect(to_hex(blake2b.bytes_of("abc".data, 64))).should_be("ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923"); }
+    test "blake2b: keyed with a key of 1 bytes, a message of 77" {
+        key := new _int8[1];
+        for(i : _int64 = 0; i < 1; i++) { key[i] = (i * 11 + 5) & 0xFF; }
+        expect(to_hex(blake2b.keyed_bytes(key, pattern(77), 64))).should_be("591e61277d6e16dde635539befef502555229edc80eaa4e701d7b7564e81c2a23aebde91a8a12956b58b7ac631a64105ab8d50c77440b70b4ba4d14f73a1f530");
+    }
+    test "blake2b: keyed with a key of 16 bytes, a message of 77" {
+        key := new _int8[16];
+        for(i : _int64 = 0; i < 16; i++) { key[i] = (i * 11 + 5) & 0xFF; }
+        expect(to_hex(blake2b.keyed_bytes(key, pattern(77), 64))).should_be("645bc9c8b47addb8e797d1dd0da33dbad3c1fa641022b6e94de3b36e79977b1aceb4aedf98256202853b228c8a6377ecc31ecc5a291558b4f0fcfcca2218d5f0");
+    }
+    test "blake2b: keyed with a key of 64 bytes, a message of 77" {
+        key := new _int8[64];
+        for(i : _int64 = 0; i < 64; i++) { key[i] = (i * 11 + 5) & 0xFF; }
+        expect(to_hex(blake2b.keyed_bytes(key, pattern(77), 64))).should_be("dab5266485c8e9895b2df00ad2b363ba2c3a992634ce2332271456a6e74b26cea1610f8c077a00f510bb88ecbdc5f9ff5c3754efb66f52708610eba5e02dd4db");
+    }
+    test "blake2b: a size of 0 or too big is refused" {
+        expect_throws<crypto_exception>() { new blake2b(0); };
+        expect_throws<crypto_exception>() { new blake2b(65); };
+    }
+    test "blake2b: a key that is too long is refused" { expect_throws<crypto_exception>() { new blake2b(64, new _int8[65]); }; }
+    test "blake2b: default size" { expect(sizeof(new blake2b().bytes())).should_be(64); }
+    test "blake2s: abc with 1 bytes" { expect(to_hex(blake2s.bytes_of("abc".data, 1))).should_be("0d"); }
+    test "blake2s: abc with 16 bytes" { expect(to_hex(blake2s.bytes_of("abc".data, 16))).should_be("aa4938119b1dc7b87cbad0ffd200d0ae"); }
+    test "blake2s: abc with 20 bytes" { expect(to_hex(blake2s.bytes_of("abc".data, 20))).should_be("5ae3b99be29b01834c3b508521ede60438f8de17"); }
+    test "blake2s: abc with 32 bytes" { expect(to_hex(blake2s.bytes_of("abc".data, 32))).should_be("508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982"); }
+    test "blake2s: keyed with a key of 1 bytes, a message of 77" {
+        key := new _int8[1];
+        for(i : _int64 = 0; i < 1; i++) { key[i] = (i * 11 + 5) & 0xFF; }
+        expect(to_hex(blake2s.keyed_bytes(key, pattern(77), 32))).should_be("ba5ab37d778026cac6bbf0e3b3da0e52a7a63c448699d0e643416e5194de1a9a");
+    }
+    test "blake2s: keyed with a key of 16 bytes, a message of 77" {
+        key := new _int8[16];
+        for(i : _int64 = 0; i < 16; i++) { key[i] = (i * 11 + 5) & 0xFF; }
+        expect(to_hex(blake2s.keyed_bytes(key, pattern(77), 32))).should_be("b916dbba6310180ad0ca2f47c119b7ec86cc76f5194c6688ea81885915c7de32");
+    }
+    test "blake2s: keyed with a key of 32 bytes, a message of 77" {
+        key := new _int8[32];
+        for(i : _int64 = 0; i < 32; i++) { key[i] = (i * 11 + 5) & 0xFF; }
+        expect(to_hex(blake2s.keyed_bytes(key, pattern(77), 32))).should_be("010c3494ebe1937f5ed15d442a4fca31c538d50fa8d1b311f3f9dc79910b4eee");
+    }
+    test "blake2s: a size of 0 or too big is refused" {
+        expect_throws<crypto_exception>() { new blake2s(0); };
+        expect_throws<crypto_exception>() { new blake2s(33); };
+    }
+    test "blake2s: a key that is too long is refused" { expect_throws<crypto_exception>() { new blake2s(32, new _int8[33]); }; }
+    test "blake2s: default size" { expect(sizeof(new blake2s().bytes())).should_be(32); }
+    test "hash_kind: digest and names" {
+        expect(to_hex(hash_kind.digest(hash_kind.SHA384, "abc".data))).should_be(sha384.hex("abc"));
+        expect(hash_kind.name_of(hash_kind.SHA256)).should_be("SHA-256");
+        expect(hash_kind.from_name("sha-512")).should_be(hash_kind.SHA512);
+        expect(hash_kind.from_name("SHA1")).should_be(hash_kind.SHA1);
+        expect(hash_kind.size_of(hash_kind.SHA224)).should_be(28);
+        expect_throws<crypto_exception>() { hash_kind.from_name("md5"); };
+        expect_throws<crypto_exception>() { hash_kind.size_of(99); };
+    }
+    test "hash_kind: sha1 and sha256 agree with the older classes" {
+        expect(to_hex(hash_kind.digest(hash_kind.SHA256, "abc".data))).should_be(sha256.hex("abc"));
+        expect(to_hex(hash_kind.digest(hash_kind.SHA1, "abc".data))).should_be(sha1.hex("abc"));
+    }
+    test "a hash of a megabyte of data in one call" {
+        big := new _int8[1048576];
+        for(i : _int64 = 0; i < 1048576; i++) { big[i] = i & 0xFF; }
+        expect(sha512.hex_of(big)).should_be("ac1d097b4ea6f6ad7ba640275b9ac290e4828cd760a0ebf76d555463a4f505f95df4f611629539a2dd1848e7c1304633baa1826462b3c87521c0c6e3469b67af");
+        expect(sha3_256.hex_of(big)).should_be("d968751128cfec8780ddfe859f11bdcd8b84e1f2175a1093fa9e776ad7fac6b1");
+        expect(blake2b.hex_of(big)).should_be("988b9f48e713f594ab9d5bbac2de5f1f04714169d0ff806844089dfed9d7dcad92d90e5c7d9d0676042e059ab231b6839113f2d2b8abf631ee0a49c593d4491d");
+    }
+    test "the hash of null is the hash of nothing" {
+        expect(sha512.hex_of(null)).should_be(sha512.hex(""));
+    }
+}

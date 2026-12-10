@@ -56,8 +56,16 @@ class deflate {
         return true;
     }
 
+    /** the bare stream decompressed; throws compress_limit_exception when it gives more than `compress_limits.output` bytes (256 MiB) */
     static def decompress(data: _int8[]?) : _int8[] {
         work := new inflater(data, 0);
+        return work.run();
+    }
+
+    /** the same with a limit of your own: at most `limit` bytes (a decompression bomb is stopped there; -1: no limit) */
+    static def decompress(data: _int8[]?, limit: _int64) : _int8[] {
+        work := new inflater(data, 0);
+        work.limit = limit;
         return work.run();
     }
 
@@ -125,6 +133,8 @@ class inflater {
     private held_bits : _int64 = 0;         // ... and how many
     private out := new _int8[4096];
     private made : _int64 = 0;
+    /** the most bytes it may give (a decompression bomb ends in compress_limit_exception); -1: no limit */
+    limit : _int64 = compress_limits.output;
 
     private static fixed_lengths : huffman_codes?;
     private static fixed_distances : huffman_codes?;
@@ -159,6 +169,7 @@ class inflater {
     }
 
     private def grow(least: _int64) {
+        if(limit >= 0 && least > limit) { throw new compress_limit_exception("the data decompresses to more than " + limit + " bytes, the limit set for it"); }
         bigger : _int64 = sizeof(out) * 2;
         while(bigger < least) { bigger = bigger * 2; }
         next := new _int8[bigger];
@@ -184,14 +195,17 @@ class inflater {
     }
 
     def run() : _int8[] {
-        // the VM's native library reads the stream, when the VM has one
-        found := new object[2];
-        if(at < size && deflate.natively(21, source, at, found)) {
-            took : _int64 = (found[1] as long).value;
-            if(took < 0) { throw new compress_exception("the compressed data is damaged or ends in the middle"); }
-            at = at + took;
-            if(found[0] == null) { return new _int8[0]; }
-            return found[0] as _int8[];
+        // the VM's native library reads the stream, when the VM has one (std.compress area, `which` 241: whole blocks, at most `limit` bytes)
+        if(at < size && native_compress.is_there()) {
+            most : _int64 = limit;
+            if(most < 0) { most = 4294967296; }
+            found : native_answer = compress_door.with_two(241, new _int8[0], source, at * 8, most);
+            if(found.answer == -1) { throw new compress_exception("the compressed data is damaged"); }
+            if(found.answer == -2) { throw new compress_limit_exception("the data decompresses to more than " + limit + " bytes, the limit set for it"); }
+            if(((found.answer >> 48) & 1) == 0) { throw new compress_exception("the compressed data ends in the middle"); }
+            at = ((found.answer & 0xFFFFFFFFFFFF) + 7) / 8;
+            if(found.made == null) { return new _int8[0]; }
+            return found.made as _int8[];
         }
         last : _int64 = 0;
         while(last == 0) {

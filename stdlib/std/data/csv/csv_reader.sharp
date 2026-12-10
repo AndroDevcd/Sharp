@@ -160,82 +160,98 @@ class csv_reader {
             throw new illegal_state_exception("csv_reader: no more rows");
         }
 
+        // (the text, the places and the settings in locals: a field of the reader costs a load - and the
+        //  text one more check - on every one of the characters below)
+        data : _int8[] = chars!!;
+        size : _int64 = count;
+        sep : _int64 = separator;
+        quo : _int64 = quote;
+        cut : bool = trim;
+        at : _int64 = pos;
+
         row := new list<string>();
         buf := new char_buffer(64);
         while(true) {
             // ---- one field starts here
-            buf.clear();
-            if(trim) {
-                while(pos < count && (chars[pos] == ' ' || chars[pos] == '\t') && chars[pos] != separator) {
-                    pos++;
+            if(cut) {
+                while(at < size && (data[at] == ' ' || data[at] == '\t') && data[at] != sep) {
+                    at++;
                 }
             }
 
-            if(pos < count && chars[pos] == quote) {
-                opening : _int64 = pos;
-                pos++;
+            if(at < size && data[at] == quo) {
+                buf.clear();
+                opening : _int64 = at;
+                at++;
                 closed : bool = false;
-                while(pos < count) {
-                    ch : _int64 = chars[pos];
-                    if(ch == quote) {
-                        if(pos + 1 < count && chars[pos + 1] == quote) {
-                            buf.append_char(quote); // a doubled quote is one quote
-                            pos += 2;
+                while(at < size) {
+                    ch : _int64 = data[at];
+                    if(ch == quo) {
+                        if(at + 1 < size && data[at + 1] == quo) {
+                            buf.append_char(quo); // a doubled quote is one quote
+                            at += 2;
                         } else {
-                            pos++;
+                            at++;
                             closed = true;
                             break;
                         }
                     } else {
                         buf.append_char(ch);
-                        pos++;
+                        at++;
                     }
                 }
                 if(!closed) {
+                    pos = at;
                     fail("the quoted field that starts here is never closed", opening);
                 }
-                if(trim) {
-                    while(pos < count && (chars[pos] == ' ' || chars[pos] == '\t') && chars[pos] != separator) {
-                        pos++;
+                if(cut) {
+                    while(at < size && (data[at] == ' ' || data[at] == '\t') && data[at] != sep) {
+                        at++;
                     }
                 }
-                if(pos < count && chars[pos] != separator && chars[pos] != '\n' && chars[pos] != '\r') {
-                    fail("expected a separator or the end of the line after the closing quote", pos);
+                if(at < size && data[at] != sep && data[at] != '\n' && data[at] != '\r') {
+                    pos = at;
+                    fail("expected a separator or the end of the line after the closing quote", at);
                 }
                 row.add(buf.build());
             } else {
-                start : _int64 = pos;
-                while(pos < count && chars[pos] != separator && chars[pos] != '\n' && chars[pos] != '\r') {
-                    pos++;
+                begin : _int64 = at;
+                while(at < size) {
+                    ch : _int64 = data[at];
+                    if(ch == sep || ch == '\n' || ch == '\r') {
+                        break;
+                    }
+                    at++;
                 }
-                end : _int64 = pos;
-                if(trim) {
-                    while(end > start && (chars[end - 1] == ' ' || chars[end - 1] == '\t')) {
+                end : _int64 = at;
+                if(cut) {
+                    while(end > begin && (data[end - 1] == ' ' || data[end - 1] == '\t')) {
                         end--;
                     }
                 }
-                if(end > start) {
-                    row.add(new string(chars!!, start, end));
+                if(end > begin) {
+                    row.add(new string(data, begin, end));
                 } else {
                     row.add("");
                 }
             }
 
             // ---- behind the field: a separator, a line end or the end of the text
-            if(pos < count && chars[pos] == separator) {
-                pos++;
+            if(at < size && data[at] == sep) {
+                at++;
                 continue; // another field follows (maybe an empty one at the end of the text)
             }
-            if(pos < count) {
-                if(chars[pos] == '\r' && pos + 1 < count && chars[pos + 1] == '\n') {
-                    pos += 2;
+            if(at < size) {
+                if(data[at] == '\r' && at + 1 < size && data[at + 1] == '\n') {
+                    at += 2;
                 } else {
-                    pos++;
+                    at++;
                 }
             }
             break;
         }
 
+        pos = at;
         rows_read++;
         return row;
     }

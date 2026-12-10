@@ -1,0 +1,381 @@
+mod std.sync;
+
+import (
+    std.io,
+    std.io.fiber,
+    std.io.coroutines
+)
+
+/**
+ * rw_lock - a read-write lock: any number of READERS at once, or ONE WRITER
+ * alone. For data that is read often and changed seldom.
+ *
+ * USAGE
+ *     cache := new rw_lock();
+ *
+ *     cache.with_read({ -> hit = table.at(key); });          // many at the same time
+ *     cache.with_write({ -> table.put(key, value); });       // alone
+ *
+ *     cache.acquire_read();                                   // or by hand
+ *     try { ... } finally { cache.release_read(); }
+ *
+ *     if(cache.try_acquire_write()) { ... cache.release_write(); }
+ *     if(cache.acquire_write_for(250)) { ... cache.release_write(); }   // a lock that cannot hang
+ *
+ * THE POLICY (decided, tested, not configurable)
+ *   - WRITER-PREFERRING: as soon as a writer waits, new readers wait behind it.
+ *     A steady stream of readers cannot starve a writer.
+ *   - Writers are served first come first served.
+ *   - When a writer finishes, the readers that queued up meanwhile all go in
+ *     before the next writer (so a steady stream of writers cannot starve
+ *     the readers either). Hand-over: the lock is given to the next owners
+ *     before anybody is woken, nobody can slip in between.
+ *   - downgrade(): the writer becomes a reader without ever letting go.
+ *   - There is NO upgrade (read -> write): two readers that both wanted it
+ *     would wait for each other for ever. Release the read lock, take the
+ *     write lock, and look again.
+ *
+ * NOT REENTRANT. A reader that takes the read lock again while a writer is
+ * waiting waits behind that writer, which waits for the first read lock: a
+ * deadlock in every read-write lock of every language. Here it is a deadlock
+ * only for the untimed calls; acquire_read_for(ms) answers false.
+ *
+ * It works from coroutines (waits are cancellation points and suspend only
+ * the coroutine) and from plain threads. Any fiber may release, the lock does
+ * not remember who holds it.
+ *
+ * Java equivalent: ReentrantReadWriteLock (fair mode, not reentrant).
+ * Go: sync.RWMutex (also writer-preferring). C++: std::shared_mutex.
+ *
+ * LOCKING DISCIPLINE
+ *   `lk` (a lock stripe) guards readers, writing, and both wait queues, and is
+ *   the guard of every waiter. Nothing else is locked under it, nothing throws
+ *   and no user code runs inside; waiters are woken after the lock is released.
+ *
+ * Suspends: acquire_read, acquire_write, the _for forms, with_read, with_write.
+ */
+class rw_lock {
+
+    private lk : object = lock_stripes.next();
+    /** readers inside right now */
+    private readers : _int64 = 0;
+    /** true while a writer is inside */
+    private writing : bool = false;
+    private waiting_readers : wait_queue = new wait_queue();
+    private waiting_writers : wait_queue = new wait_queue();
+
+    rw_lock() {}
+
+    // ------------------------------------------------------------------------------
+    // the hand-over (call under lk)
+    // ------------------------------------------------------------------------------
+
+    /** let every queued reader in; the chain of those to wake */
+    private def admit_readers() : waiter? {
+        chain : waiter? = null;
+        for( ;; ) {
+            w := waiting_readers.pop_waiting(1);
+            if(w == null) {
+                break;
+            }
+            readers++;
+            w!!.next = chain;
+            chain = w;
+        }
+        return chain;
+    }
+
+    /** nobody is inside or about to be: give the lock to the first writer, or else to the readers */
+    private def settle() : waiter? {
+        if(writing) {
+            return null;
+        }
+        if(readers == 0) {
+            w := waiting_writers.pop_waiting(1);
+            if(w != null) {
+                writing = true;
+                return w;
+            }
+        }
+        if(waiting_writers.is_empty()) {
+            return admit_readers();
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------------------
+    // reading
+    // ------------------------------------------------------------------------------
+
+    /**
+     * Take the lock as a reader.
+     * SUSPENDS while a writer is inside or waiting. A cancellation point (a
+     * cancelled wait does not hold the lock).
+     */
+    def acquire_read() {
+        acquire_read_for(0 - 1);
+    }
+
+    /**
+     * acquire_read() that gives up after `ms` milliseconds (negative: never).
+     * @return true when the caller holds a read lock now
+     */
+    def acquire_read_for(ms: decimal) : bool {
+        ensure_active();
+
+        w : waiter? = null;
+        lock(lk) {
+            if(!writing && waiting_writers.is_empty()) {
+                readers++;
+            } else {
+                w = new waiter(lk);
+                waiting_readers.add(w!!);
+            }
+        }
+        if(w == null) {
+            return true;
+        }
+
+        outcome : _int64 = await_waiter(w!!, ms);
+        if(outcome == 1) {
+            return true;
+        }
+        abandon_read(w!!);
+        if(outcome == 2) {
+            throw_cancellation();
+        }
+        return false;
+    }
+
+    /** a waiting reader left (time out, cancelled): out of the queue (no other waiter depends on a reader) */
+    private def abandon_read(w: waiter) {
+        lock(lk) {
+            waiting_readers.remove(w);
+        }
+    }
+
+    /** Take a read lock if that is possible right now. Never suspends. */
+    def try_acquire_read() : bool {
+        got : _int64 = 0;
+        lock(lk) {
+            if(!writing && waiting_writers.is_empty()) {
+                readers++;
+                got = 1;
+            }
+        }
+        return got != 0;
+    }
+
+    /**
+     * Give a read lock back. The last reader out hands the lock to the first waiting writer.
+     * @throws illegal_state_exception when no read lock is held
+     */
+    def release_read() {
+        chain : waiter? = null;
+        bad : _int64 = 0;
+        lock(lk) {
+            if(readers == 0) {
+                bad = 1;
+            } else {
+                readers--;
+                if(readers == 0) {
+                    chain = settle();
+                }
+            }
+        }
+        if(bad != 0) {
+            throw new illegal_state_exception("release_read() of a rw_lock that has no reader");
+        }
+        sync_support.unpark_chain(chain);
+    }
+
+    // ------------------------------------------------------------------------------
+    // writing
+    // ------------------------------------------------------------------------------
+
+    /**
+     * Take the lock as the writer.
+     * SUSPENDS while readers or another writer are inside. A cancellation point.
+     */
+    def acquire_write() {
+        acquire_write_for(0 - 1);
+    }
+
+    /**
+     * acquire_write() that gives up after `ms` milliseconds (negative: never).
+     * @return true when the caller holds the write lock now
+     */
+    def acquire_write_for(ms: decimal) : bool {
+        ensure_active();
+
+        w : waiter? = null;
+        lock(lk) {
+            if(!writing && readers == 0 && waiting_writers.is_empty()) {
+                writing = true;
+            } else {
+                w = new waiter(lk);
+                waiting_writers.add(w!!);
+            }
+        }
+        if(w == null) {
+            return true;
+        }
+
+        outcome : _int64 = await_waiter(w!!, ms);
+        if(outcome == 1) {
+            return true;
+        }
+
+        // the writer left the queue: the readers that waited behind it may be free to go in now
+        chain : waiter? = null;
+        lock(lk) {
+            waiting_writers.remove(w!!);
+            chain = settle();
+        }
+        sync_support.unpark_chain(chain);
+        if(outcome == 2) {
+            throw_cancellation();
+        }
+        return false;
+    }
+
+    /** Take the write lock if that is possible right now. Never suspends. */
+    def try_acquire_write() : bool {
+        got : _int64 = 0;
+        lock(lk) {
+            if(!writing && readers == 0 && waiting_writers.is_empty()) {
+                writing = true;
+                got = 1;
+            }
+        }
+        return got != 0;
+    }
+
+    /**
+     * Give the write lock back: the readers that waited go in first, otherwise
+     * the next writer.
+     * @throws illegal_state_exception when no writer holds the lock
+     */
+    def release_write() {
+        chain : waiter? = null;
+        bad : _int64 = 0;
+        lock(lk) {
+            if(!writing) {
+                bad = 1;
+            } else {
+                writing = false;
+                chain = admit_readers();
+                if(chain == null) {
+                    chain = settle();
+                }
+            }
+        }
+        if(bad != 0) {
+            throw new illegal_state_exception("release_write() of a rw_lock that has no writer");
+        }
+        sync_support.unpark_chain(chain);
+    }
+
+    /**
+     * The writer becomes a reader without letting go of the lock for a moment;
+     * the readers that queued up come in with it. Never suspends.
+     * @throws illegal_state_exception when no writer holds the lock
+     */
+    def downgrade() {
+        chain : waiter? = null;
+        bad : _int64 = 0;
+        lock(lk) {
+            if(!writing) {
+                bad = 1;
+            } else {
+                writing = false;
+                readers++;
+                chain = admit_readers();
+            }
+        }
+        if(bad != 0) {
+            throw new illegal_state_exception("downgrade() of a rw_lock that has no writer");
+        }
+        sync_support.unpark_chain(chain);
+    }
+
+    // ------------------------------------------------------------------------------
+    // blocks
+    // ------------------------------------------------------------------------------
+
+    /**
+     * acquire_read(), run `block`, release_read() - also when the block throws.
+     * The block runs in-line. SUSPENDS while waiting; a cancellation point.
+     * @throws illegal_state_exception directly inside another with_read { } of the
+     *         same fiber (THE NESTING RULE, std/io/coroutines/scope/scopes.sharp); use acquire_read()
+     */
+    def with_read(block: ()()) {
+        check_scope_nesting(sync_support.WITH_READ, "rw_lock.with_read");
+        acquire_read();
+
+        error : throwable? = null;
+        mark_scope(sync_support.WITH_READ);
+        try {
+            block();
+        } catch(t: throwable) {
+            error = t;
+        }
+        unmark_scope(sync_support.WITH_READ);
+
+        release_read();
+        if(error != null) {
+            throw error!!;
+        }
+    }
+
+    /** acquire_write(), run `block`, release_write() - also when the block throws. Same rules as with_read. */
+    def with_write(block: ()()) {
+        check_scope_nesting(sync_support.WITH_WRITE, "rw_lock.with_write");
+        acquire_write();
+
+        error : throwable? = null;
+        mark_scope(sync_support.WITH_WRITE);
+        try {
+            block();
+        } catch(t: throwable) {
+            error = t;
+        }
+        unmark_scope(sync_support.WITH_WRITE);
+
+        release_write();
+        if(error != null) {
+            throw error!!;
+        }
+    }
+
+    // ------------------------------------------------------------------------------
+    // questions
+    // ------------------------------------------------------------------------------
+
+    /** number of readers inside right now */
+    def reader_count() : _int64 {
+        seen : _int64 = 0;
+        lock(lk) {
+            seen = readers;
+        }
+        return seen;
+    }
+
+    /** true while a writer is inside */
+    def is_write_locked() : bool {
+        seen : bool = false;
+        lock(lk) {
+            seen = writing;
+        }
+        return seen;
+    }
+
+    /** number of fibers waiting (readers and writers) */
+    def waiting_count() : _int64 {
+        seen : _int64 = 0;
+        lock(lk) {
+            seen = waiting_readers.size() + waiting_writers.size();
+        }
+        return seen;
+    }
+}

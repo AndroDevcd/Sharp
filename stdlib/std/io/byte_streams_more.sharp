@@ -1,0 +1,232 @@
+mod std.io;
+
+import ( platform )
+
+/**
+ * READERS AND WRITERS THAT WRAP OTHERS (go: io.LimitReader, io.TeeReader, io.MultiReader, io.MultiWriter,
+ * io.SectionReader; java: FilterInputStream and friends). Each takes another byte_reader / byte_writer, changes
+ * what goes through, and passes everything else on. Closing a wrapper closes what it wraps, unless said otherwise.
+ */
+
+/**
+ * AT MOST `limit` BYTES of another reader.
+ *
+ *      body := new limit_reader(connection, 1024 * 1024);                 // reads end after 1 MB, quietly (go's behaviour)
+ *      body := limit_reader.strict(connection, 1024 * 1024);              // ... or throw limit_exceeded_exception if more was there
+ *
+ * Quiet: the reader says "end" after `limit` bytes though the source has more. Strict: once `limit` bytes were
+ * read it looks at the source ONE byte further; if there is one, it throws limit_exceeded_exception instead of
+ * ending - the way to refuse a request body that is too large rather than silently cutting it.
+ */
+class limit_reader : byte_reader {
+    private source : byte_reader;
+    private left : _int64;
+    private strict_mode : bool = false;
+    private one := new _int8[1];
+
+    /** a reader that ends after `limit` bytes (limit 0 or more) */
+    limit_reader(source: byte_reader, limit: _int64) {
+        if(limit < 0) { throw new illegal_argument_exception("limit_reader: negative limit"); }
+        self->source = source;
+        left = limit;
+    }
+
+    /** a reader that throws limit_exceeded_exception when the source has more than `limit` bytes */
+    static def strict(source: byte_reader, limit: _int64) : limit_reader {
+        r := new limit_reader(source, limit);
+        r.strict_mode = true;
+        return r;
+    }
+
+    override def read(into: _int8[], offset: _int64, count: _int64) : _int64 {
+        streams.check_range(into, offset, count);
+        if(count == 0) { return 0; }
+        if(left <= 0) {
+            if(strict_mode && source.read(one, 0, 1) >= 0) {
+                throw new limit_exceeded_exception("the data is longer than its limit");
+            }
+            return -1;
+        }
+        if(count > left) { count = left; }
+        got : _int64 = source.read(into, offset, count);
+        if(got > 0) { left = left - got; }
+        return got;
+    }
+
+    /** how many more bytes may be read */
+    def remaining() : _int64 { return left; }
+
+    override def close() { source.close(); }
+}
+
+/**
+ * A reader that copies everything read from it into a writer (go: io.TeeReader): to keep a copy of what a
+ * parser consumed, or to hash a download while it is saved. Closing closes the reader, not the writer.
+ */
+class tee_reader : byte_reader {
+    private source : byte_reader;
+    private side : byte_writer;
+
+    tee_reader(source: byte_reader, side: byte_writer) {
+        self->source = source;
+        self->side = side;
+    }
+
+    override def read(into: _int8[], offset: _int64, count: _int64) : _int64 {
+        got : _int64 = source.read(into, offset, count);
+        if(got > 0) { side.write(into, offset, got); }
+        return got;
+    }
+
+    override def close() { source.close(); }
+}
+
+/** the readers one after the other, as one (go: io.MultiReader); closing closes all of them */
+class multi_reader : byte_reader {
+    private sources : list<byte_reader>;
+    private index : _int64 = 0;
+
+    multi_reader(sources: list<byte_reader>) {
+        self->sources = new list<byte_reader>();
+        foreach(s in sources) { self->sources.add(s); }
+    }
+
+    multi_reader(first: byte_reader, second: byte_reader) {
+        sources = new list<byte_reader>();
+        sources.add(first);
+        sources.add(second);
+    }
+
+    override def read(into: _int8[], offset: _int64, count: _int64) : _int64 {
+        streams.check_range(into, offset, count);
+        if(count == 0) { return 0; }
+        while(index < sources.size()) {
+            got : _int64 = sources.at(index).read(into, offset, count);
+            if(got >= 0) { return got; }
+            index++;
+        }
+        return -1;
+    }
+
+    override def close() {
+        foreach(s in sources) { s.close(); }
+    }
+}
+
+/**
+ * One write goes to every one of several writers, in order (go: io.MultiWriter); the first that throws stops
+ * the write (the writers after it have not seen it). Doubles as the tee for writing: write to the multi_writer of
+ * (file, hasher).
+ */
+class multi_writer : byte_writer {
+    private targets : list<byte_writer>;
+
+    multi_writer(targets: list<byte_writer>) {
+        self->targets = new list<byte_writer>();
+        foreach(t in targets) { self->targets.add(t); }
+    }
+
+    multi_writer(first: byte_writer, second: byte_writer) {
+        targets = new list<byte_writer>();
+        targets.add(first);
+        targets.add(second);
+    }
+
+    override def write(from: _int8[], offset: _int64, count: _int64) {
+        streams.check_range(from, offset, count);
+        foreach(t in targets) { t.write(from, offset, count); }
+    }
+
+    override def flush() { foreach(t in targets) { t.flush(); } }
+    override def close() { foreach(t in targets) { t.close(); } }
+}
+
+/** a reader of the part [start, start + length) of a byte_reader_at (go: io.SectionReader); reads from other readers of the same data do not disturb it */
+class section_reader : byte_reader, byte_reader_at {
+    private source : byte_reader_at;
+    private start : _int64;
+    private length : _int64;
+    private at : _int64 = 0;
+
+    /** `length` is cut to what the data has after `start` */
+    section_reader(source: byte_reader_at, start: _int64, length: _int64) {
+        if(start < 0 || length < 0) { throw new illegal_argument_exception("section_reader: negative start or length"); }
+        self->source = source;
+        self->start = start;
+        room : _int64 = source.total_size() - start;
+        if(room < 0) { room = 0; }
+        if(length > room) { length = room; }
+        self->length = length;
+    }
+
+    override def read(into: _int8[], offset: _int64, count: _int64) : _int64 {
+        got : _int64 = read_at(into, offset, count, at);
+        if(got > 0) { at = at + got; }
+        return got;
+    }
+
+    override def read_at(into: _int8[], offset: _int64, count: _int64, position: _int64) : _int64 {
+        streams.check_range(into, offset, count);
+        if(position < 0) { throw new illegal_argument_exception("section_reader.read_at: negative position"); }
+        if(count == 0) { return 0; }
+        if(position >= length) { return -1; }
+        if(count > length - position) { count = length - position; }
+        return source.read_at(into, offset, count, start + position);
+    }
+
+    override def total_size() : _int64 { return length; }
+
+    /** move the read position (0 .. size) */
+    def seek(position: _int64) {
+        if(position < 0 || position > length) { throw new out_of_bounds_exception("section_reader.seek: " + position); }
+        at = position;
+    }
+
+    override def close() { }
+}
+
+/** counts the bytes that have been read through it; `bytes()` says how many. Thread safe for the count. */
+class counting_reader : byte_reader {
+    private source : byte_reader;
+    private total : _int64 = 0;
+
+    counting_reader(source: byte_reader) { self->source = source; }
+
+    override def read(into: _int8[], offset: _int64, count: _int64) : _int64 {
+        got : _int64 = source.read(into, offset, count);
+        if(got > 0) { lock(self) { total = total + got; } }
+        return got;
+    }
+
+    /** the bytes read so far */
+    def bytes() : _int64 {
+        result : _int64 = 0;
+        lock(self) { result = total; }
+        return result;
+    }
+
+    override def close() { source.close(); }
+}
+
+/** counts the bytes that have been written through it; `bytes()` says how many. Thread safe for the count. */
+class counting_writer : byte_writer {
+    private target : byte_writer;
+    private total : _int64 = 0;
+
+    counting_writer(target: byte_writer) { self->target = target; }
+
+    override def write(from: _int8[], offset: _int64, count: _int64) {
+        target.write(from, offset, count);
+        lock(self) { total = total + count; }
+    }
+
+    /** the bytes written so far */
+    def bytes() : _int64 {
+        result : _int64 = 0;
+        lock(self) { result = total; }
+        return result;
+    }
+
+    override def flush() { target.flush(); }
+    override def close() { target.close(); }
+}

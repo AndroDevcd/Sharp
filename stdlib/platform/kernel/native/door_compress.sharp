@@ -1,0 +1,88 @@
+mod platform.kernel;
+
+import (
+    std.io
+)
+
+/**
+ * THE DOOR TO THE NATIVE LIBRARY'S COMPRESSION AREA (`which` 200 to 249; runtime/interrupts/native/area_compress.cpp is the other
+ * side and says what each number takes and gives). Three shapes of call cover them all: none, one or two arrays of bytes pushed,
+ * and two numbers in `ecx` and `egx`; the answer is a number and an array (null for none). The meaning of a number is written in
+ * std.compress, where the calls are made; the numbers that pick the function are in the area file and in those classes.
+ *
+ * Whoever calls asks `native_compress.is_there()` first: a VM without the area throws from the classes that need it.
+ */
+class compress_door {
+    /** `which` 200 answers 1 when the area is in this VM */
+    static def is_there() : bool {
+        which : _int64 = 200;
+        answer : _int64 = 0;
+        asm {
+            loadl ebx, [which]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+        return answer == 1;
+    }
+
+    /** a call that takes no array */
+    static def number_only(which: _int64, first: _int64, second: _int64) : native_answer {
+        number : _int64 = which;
+        ecx_value : _int64 = first;
+        egx_value : _int64 = second;
+        made : object? = null;
+        answer : _int64 = 0;
+        asm {
+            loadl ebx, [number]
+            loadl ecx, [ecx_value]
+            loadl egx, [egx_value]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+        return new native_answer(answer, made);
+    }
+
+    /** a call that takes one array */
+    static def with_one(which: _int64, array: _int8[], first: _int64, second: _int64) : native_answer {
+        bytes : _int8[] = array;
+        number : _int64 = which;
+        ecx_value : _int64 = first;
+        egx_value : _int64 = second;
+        made : object? = null;
+        answer : _int64 = 0;
+        asm {
+            pushl [bytes]
+            loadl ebx, [number]
+            loadl ecx, [ecx_value]
+            loadl egx, [egx_value]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [made]
+            popObj
+        }
+        return new native_answer(answer, made);
+    }
+
+    /** a call that takes two arrays: `below` is pushed first, `top` second (the area function takes `top` off first) */
+    static def with_two(which: _int64, below: _int8[], top: _int8[], first: _int64, second: _int64) : native_answer {
+        lower : _int8[] = below;
+        upper : _int8[] = top;
+        number : _int64 = which;
+        ecx_value : _int64 = first;
+        egx_value : _int64 = second;
+        made : object? = null;
+        answer : _int64 = 0;
+        asm {
+            pushl [lower]
+            pushl [upper]
+            loadl ebx, [number]
+            loadl ecx, [ecx_value]
+            loadl egx, [egx_value]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [made]
+            popObj
+        }
+        return new native_answer(answer, made);
+    }
+}

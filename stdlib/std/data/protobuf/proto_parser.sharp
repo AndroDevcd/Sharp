@@ -1,0 +1,658 @@
+mod std.proto;
+
+import ( std.io, std.data )
+
+/**
+ * Reads a .proto file (proto2 and proto3) into a proto_schema. It is a small parser for what describes messages:
+ *
+ *     syntax = "proto3";
+ *     package shop;
+ *     import "other.proto";
+ *
+ *     message Order {
+ *         enum Status { UNKNOWN = 0; PAID = 1; }
+ *         int32 id = 1;
+ *         string customer = 2;
+ *         repeated Line lines = 3;
+ *         map<string, string> labels = 4;
+ *         optional string note = 5;
+ *         Status status = 6;
+ *         oneof payment { string card = 7; string iban = 8; }
+ *         reserved 9, 10 to 12;
+ *         message Line { string sku = 1; int32 count = 2; }
+ *     }
+ *
+ * Read: `syntax`, `package`, `import` (recorded, never fetched: the files that are used have to be given to
+ * proto_schema.parse_all together), messages with fields (labels optional, required, repeated; the options `[packed = ...,
+ * json_name = ..., deprecated = ...]`), maps, oneofs, nested messages and enums, `reserved` numbers and names, enums with
+ * their values, comments (`//` and block comments), `option` statements (skipped), and `service` blocks (skipped:
+ * a service is not a message).
+ *
+ * Refused, with a proto_exception that says where: a syntax other than proto2 / proto3, `extend`, `extensions`, groups,
+ * a field number that is 0, out of range, in 19000 to 19999 or used twice in a message, a name that is used twice in a
+ * message, a map with a key that is not a whole number, bool or string, a field that is not terminated, text that
+ * is not a statement. Names that refer to types are checked when the schema is made: a type that does not exist is an error.
+ *
+ * A parser object is used for one text.
+ */
+class proto_parser {
+    private s : _int8[] = new _int8[0];
+    private n : _int64 = 0;
+    private pos : _int64 = 0;
+    private syntax : string = "proto2";
+    private package_name : string = "";
+    private imports : list<string> = new list<string>();
+    private messages : list<proto_message_def> = new list<proto_message_def>();
+    private enums : list<proto_enum_def> = new list<proto_enum_def>();
+    private depth : _int64 = 0;
+
+    /** a parser */
+    proto_parser() {
+    }
+
+    /** the schema that the text `text` of a .proto file describes */
+    def read(text: string) : proto_file {
+        s = text.data!!;
+        n = sizeof(s);
+        pos = 0;
+        syntax = "proto2";
+        package_name = "";
+        imports = new list<string>();
+        messages = new list<proto_message_def>();
+        enums = new list<proto_enum_def>();
+        while(true) {
+            skip_space();
+            if(pos >= n) {
+                break;
+            }
+            word := identifier();
+            if(word == "syntax") {
+                expect_symbol('=');
+                value := string_literal();
+                if(value != "proto2" && value != "proto3") {
+                    fail("the syntax \"" + value + "\" is not supported (proto2 and proto3 are)", pos);
+                }
+                syntax = value;
+                expect_symbol(';');
+            } else if(word == "package") {
+                package_name = identifier();
+                expect_symbol(';');
+            } else if(word == "import") {
+                skip_space();
+                if(peek_word("public") || peek_word("weak")) {
+                    identifier();
+                }
+                imports.add(string_literal());
+                expect_symbol(';');
+            } else if(word == "option") {
+                skip_statement();
+            } else if(word == "message") {
+                messages.add(message_body(package_name));
+            } else if(word == "enum") {
+                enums.add(enum_body(package_name));
+            } else if(word == "service") {
+                skip_block();
+            } else if(word == "extend") {
+                fail("`extend` is not supported", pos);
+            } else {
+                fail("expected message, enum, service, import, package, option or syntax, found \"" + word + "\"", pos);
+            }
+        }
+        result := new proto_file();
+        result.syntax = syntax;
+        result.package_name = package_name;
+        result.imports = imports;
+        result.messages = messages;
+        result.enums = enums;
+        return result;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* small pieces                                                        */
+    /* ------------------------------------------------------------------ */
+
+    private def fail(what: string, at: _int64) {
+        line := format_text.line_of(s, n, at);
+        column := format_text.column_of(s, n, at);
+        throw new proto_exception("protobuf: " + what + " at line " + io_strings.int_to_string(line) + ", column " + io_strings.int_to_string(column), at);
+    }
+
+    /** past white space and comments */
+    private def skip_space() {
+        while(pos < n) {
+            c : _int64 = s[pos];
+            if(c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+                pos++;
+            } else if(c == '/' && pos + 1 < n && s[pos + 1] == '/') {
+                while(pos < n && s[pos] != '\n') {
+                    pos++;
+                }
+            } else if(c == '/' && pos + 1 < n && s[pos + 1] == '*') {
+                start : _int64 = pos;
+                pos += 2;
+                while(pos + 1 < n && !(s[pos] == '*' && s[pos + 1] == '/')) {
+                    pos++;
+                }
+                if(pos + 1 >= n) {
+                    fail("the comment opened here is never closed", start);
+                }
+                pos += 2;
+            } else {
+                break;
+            }
+        }
+    }
+
+    private static def is_letter(c: _int64) : bool {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+    }
+
+    private static def is_digit(c: _int64) : bool {
+        return c >= '0' && c <= '9';
+    }
+
+    /** a name, possibly with dots (`pkg.Outer.Inner`, `.pkg.Outer`) */
+    private def identifier() : string {
+        skip_space();
+        start : _int64 = pos;
+        if(pos < n && s[pos] == '.') {
+            pos++;
+        }
+        if(pos >= n || !is_letter(s[pos])) {
+            fail("expected a name, found " + format_text.describe(pos < n ? s[pos] : 0 - 1), start);
+        }
+        while(pos < n && (is_letter(s[pos]) || is_digit(s[pos]) || (s[pos] == '.' && pos + 1 < n && is_letter(s[pos + 1])))) {
+            pos++;
+        }
+        return new string(s, start, pos);
+    }
+
+    /** true when the word `word` comes next (as a whole word) */
+    private def peek_word(word: string) : bool {
+        skip_space();
+        size : _int64 = sizeof(word.data!!);
+        if(pos + size > n) {
+            return false;
+        }
+        for(i : _int64 = 0; i < size; i++) {
+            if(s[pos + i] != word.data!![i]) {
+                return false;
+            }
+        }
+        return pos + size == n || !(is_letter(s[pos + size]) || is_digit(s[pos + size]));
+    }
+
+    private def expect_symbol(c: _int64) {
+        skip_space();
+        if(pos >= n || s[pos] != c) {
+            fail("expected '" + io_strings.from_char(c) + "', found " + format_text.describe(pos < n ? s[pos] : 0 - 1), pos);
+        }
+        pos++;
+    }
+
+    /** true (and past it) when the symbol `c` comes next */
+    private def accept_symbol(c: _int64) : bool {
+        skip_space();
+        if(pos < n && s[pos] == c) {
+            pos++;
+            return true;
+        }
+        return false;
+    }
+
+    private def string_literal() : string {
+        skip_space();
+        start : _int64 = pos;
+        if(pos >= n || (s[pos] != '"' && s[pos] != 39)) {
+            fail("expected a string in quotes, found " + format_text.describe(pos < n ? s[pos] : 0 - 1), pos);
+        }
+        quote : _int64 = s[pos];
+        pos++;
+        buf := new char_buffer(32);
+        while(true) {
+            if(pos >= n || s[pos] == '\n') {
+                fail("the string opened here is never closed", start);
+            }
+            c : _int64 = s[pos];
+            if(c == quote) {
+                pos++;
+                break;
+            }
+            if(c == 92 && pos + 1 < n) {
+                e : _int64 = s[pos + 1];
+                if(e == 'n') { buf.append_char(10); }
+                else if(e == 't') { buf.append_char(9); }
+                else if(e == 'r') { buf.append_char(13); }
+                else { buf.append_char(e); }
+                pos += 2;
+            } else {
+                buf.append_char(c);
+                pos++;
+            }
+        }
+        return buf.build();
+    }
+
+    /** a whole number: decimal, 0x hexadecimal or 0 octal */
+    private def integer() : _int64 {
+        skip_space();
+        start : _int64 = pos;
+        negative : bool = false;
+        if(pos < n && s[pos] == '-') {
+            negative = true;
+            pos++;
+        }
+        if(pos >= n || !is_digit(s[pos])) {
+            fail("expected a number, found " + format_text.describe(pos < n ? s[pos] : 0 - 1), start);
+        }
+        value : _int64 = 0;
+        if(s[pos] == '0' && pos + 1 < n && (s[pos + 1] == 'x' || s[pos + 1] == 'X')) {
+            pos += 2;
+            digits : _int64 = 0;
+            while(pos < n && format_text.hex_value(s[pos]) >= 0) {
+                value = value * 16 + format_text.hex_value(s[pos]);
+                pos++;
+                digits++;
+                if(value > 576460752303423488) {
+                    fail("the number is too large", start);
+                }
+            }
+            if(digits == 0) {
+                fail("a hexadecimal number needs digits", start);
+            }
+        } else if(s[pos] == '0' && pos + 1 < n && is_digit(s[pos + 1])) {
+            pos++;
+            while(pos < n && s[pos] >= '0' && s[pos] <= '7') {
+                value = value * 8 + (s[pos] - '0');
+                pos++;
+            }
+        } else {
+            while(pos < n && is_digit(s[pos])) {
+                value = value * 10 + (s[pos] - '0');
+                pos++;
+                if(value > 1000000000000000000) {
+                    fail("the number is too large", start);
+                }
+            }
+        }
+        if(negative) {
+            return 0 - value;
+        }
+        return value;
+    }
+
+    /** past one statement that is not needed: to its ';' (a block in it is passed whole) */
+    private def skip_statement() {
+        while(true) {
+            skip_space();
+            if(pos >= n) {
+                fail("the statement is never ended with ';'", pos);
+            }
+            c : _int64 = s[pos];
+            if(c == ';') {
+                pos++;
+                return;
+            }
+            if(c == '{') {
+                skip_block();
+            } else if(c == '"' || c == 39) {
+                string_literal();
+            } else {
+                pos++;
+            }
+        }
+    }
+
+    /** past the next block: its name, up to the '{' and everything to the matching '}' */
+    private def skip_block() {
+        while(pos < n && s[pos] != '{') {
+            if(s[pos] == '"' || s[pos] == 39) {
+                string_literal();
+            } else {
+                pos++;
+            }
+        }
+        if(pos >= n) {
+            fail("expected '{'", pos);
+        }
+        nest : _int64 = 0;
+        while(pos < n) {
+            skip_space();
+            if(pos >= n) {
+                break;
+            }
+            c : _int64 = s[pos];
+            if(c == '"' || c == 39) {
+                string_literal();
+                continue;
+            }
+            pos++;
+            if(c == '{') {
+                nest++;
+            } else if(c == '}') {
+                nest--;
+                if(nest == 0) {
+                    return;
+                }
+            }
+        }
+        fail("a block is never closed", pos);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* messages and enums                                                  */
+    /* ------------------------------------------------------------------ */
+
+    private static def is_scalar(type_name: string) : bool {
+        return type_name == "double" || type_name == "float" || type_name == "int32" || type_name == "int64" || type_name == "uint32"
+            || type_name == "uint64" || type_name == "sint32" || type_name == "sint64" || type_name == "fixed32" || type_name == "fixed64"
+            || type_name == "sfixed32" || type_name == "sfixed64" || type_name == "bool" || type_name == "string" || type_name == "bytes";
+    }
+
+    private def prefix(scope: string, name: string) : string {
+        if(scope == "") {
+            return name;
+        }
+        return scope + "." + name;
+    }
+
+    private def message_body(scope: string) : proto_message_def {
+        depth++;
+        if(depth > 32) {
+            fail("messages are nested deeper than 32 levels", pos);
+        }
+        result := new proto_message_def();
+        result.name = identifier();
+        result.full_name = prefix(scope, result.name);
+        result.package_name = package_name;
+        expect_symbol('{');
+        while(true) {
+            skip_space();
+            if(pos >= n) {
+                fail("the message " + result.name + " is never closed", pos);
+            }
+            if(s[pos] == '}') {
+                pos++;
+                break;
+            }
+            if(s[pos] == ';') {
+                pos++;
+                continue;
+            }
+            at : _int64 = pos;
+            word := identifier();
+            if(word == "message") {
+                result.messages.add(message_body(result.full_name));
+            } else if(word == "enum") {
+                result.enums.add(enum_body(result.full_name));
+            } else if(word == "option") {
+                skip_statement();
+            } else if(word == "reserved") {
+                reserved(result);
+            } else if(word == "oneof") {
+                oneof_body(result);
+            } else if(word == "extensions" || word == "extend" || word == "group") {
+                fail("`" + word + "` is not supported", at);
+            } else if(word == "map" && peek_symbol('<')) {
+                map_field(result, at);
+            } else {
+                field(result, word, "", at);
+            }
+        }
+        check_message(result);
+        depth--;
+        return result;
+    }
+
+    private def peek_symbol(c: _int64) : bool {
+        skip_space();
+        return pos < n && s[pos] == c;
+    }
+
+    private def check_message(message: proto_message_def) {
+        for(i : _int64 = 0; i < message.fields.size(); i++) {
+            first := message.fields.at(i);
+            for(k : _int64 = i + 1; k < message.fields.size(); k++) {
+                second := message.fields.at(k);
+                if(first.number == second.number) {
+                    fail("the fields " + first.name + " and " + second.name + " of " + message.name + " both have the number " + io_strings.int_to_string(first.number), pos);
+                }
+                if(first.name == second.name) {
+                    fail("the field " + first.name + " is in " + message.name + " twice", pos);
+                }
+            }
+            for(k : _int64 = 0; k < message.reserved_numbers.size(); k++) {
+                if(message.reserved_numbers.at(k) == first.number) {
+                    fail("the field " + first.name + " of " + message.name + " uses the reserved number " + io_strings.int_to_string(first.number), pos);
+                }
+            }
+            for(k : _int64 = 0; k < message.reserved_names.size(); k++) {
+                if(message.reserved_names.at(k) == first.name) {
+                    fail("the field " + first.name + " of " + message.name + " uses a reserved name", pos);
+                }
+            }
+        }
+    }
+
+    private def reserved(message: proto_message_def) {
+        skip_space();
+        if(pos < n && (s[pos] == '"' || s[pos] == 39)) {
+            while(true) {
+                message.reserved_names.add(string_literal());
+                if(!accept_symbol(',')) {
+                    break;
+                }
+            }
+        } else {
+            while(true) {
+                first := integer();
+                last : _int64 = first;
+                if(peek_word("to")) {
+                    identifier();
+                    if(peek_word("max")) {
+                        identifier();
+                        last = 536870911;
+                    } else {
+                        last = integer();
+                    }
+                }
+                message.reserved_numbers.add(first);
+                if(last != first) {
+                    message.reserved_numbers.add(last);
+                }
+                if(!accept_symbol(',')) {
+                    break;
+                }
+            }
+        }
+        expect_symbol(';');
+    }
+
+    private def oneof_body(message: proto_message_def) {
+        group_name := identifier();
+        expect_symbol('{');
+        while(true) {
+            skip_space();
+            if(pos >= n) {
+                fail("the oneof " + group_name + " is never closed", pos);
+            }
+            if(s[pos] == '}') {
+                pos++;
+                return;
+            }
+            if(s[pos] == ';') {
+                pos++;
+                continue;
+            }
+            at : _int64 = pos;
+            word := identifier();
+            if(word == "option") {
+                skip_statement();
+            } else {
+                field(message, word, group_name, at);
+            }
+        }
+    }
+
+    /** one field; `first` is the word that was read: a label or the type */
+    private def field(message: proto_message_def, first: string, group_name: string, at: _int64) {
+        label : _int64 = proto_field_def.singular;
+        type_name : string = first;
+        if(first == "optional") {
+            label = proto_field_def.optional;
+            type_name = identifier();
+        } else if(first == "repeated") {
+            label = proto_field_def.repeated;
+            type_name = identifier();
+        } else if(first == "required") {
+            label = proto_field_def.required;
+            type_name = identifier();
+        }
+        if(type_name == "group") {
+            fail("groups are not supported", at);
+        }
+        made := new proto_field_def();
+        made.type_name = type_name;
+        made.label = label;
+        made.scope = message.full_name;
+        made.oneof_name = group_name;
+        made.name = identifier();
+        expect_symbol('=');
+        made.number = integer();
+        check_number(made.number, made.name, at);
+        field_options(made);
+        expect_symbol(';');
+        message.fields.add(made);
+    }
+
+    private def check_number(number: _int64, field_name: string, at: _int64) {
+        if(number < 1 || number > 536870911) {
+            fail("the field " + field_name + " has the number " + io_strings.int_to_string(number) + ": field numbers are 1 to 536870911", at);
+        }
+        if(number >= 19000 && number <= 19999) {
+            fail("the field " + field_name + " has the number " + io_strings.int_to_string(number) + ": 19000 to 19999 are reserved for protobuf", at);
+        }
+    }
+
+    /** `[packed = true, json_name = "x", deprecated = true]` after a field */
+    private def field_options(made: proto_field_def) {
+        if(!accept_symbol('[')) {
+            return;
+        }
+        while(true) {
+            option_name := identifier();
+            expect_symbol('=');
+            skip_space();
+            if(pos < n && (s[pos] == '"' || s[pos] == 39)) {
+                string_literal();
+            } else if(pos < n && (s[pos] == '-' || is_digit(s[pos]))) {
+                integer();
+                // a float: its fraction and exponent are passed
+                while(pos < n && (is_digit(s[pos]) || s[pos] == '.' || s[pos] == 'e' || s[pos] == 'E' || s[pos] == '+' || s[pos] == '-')) {
+                    pos++;
+                }
+            } else {
+                value := identifier();
+                if(option_name == "packed") {
+                    if(value == "true") {
+                        made.packed = 1;
+                    } else if(value == "false") {
+                        made.packed = 0;
+                    }
+                }
+            }
+            if(!accept_symbol(',')) {
+                break;
+            }
+        }
+        expect_symbol(']');
+    }
+
+    private def map_field(message: proto_message_def, at: _int64) {
+        expect_symbol('<');
+        key := identifier();
+        expect_symbol(',');
+        held := identifier();
+        expect_symbol('>');
+        if(!is_scalar(key) || key == "double" || key == "float" || key == "bytes") {
+            fail("the key of a map is a whole number, a bool or a string, not " + key, at);
+        }
+        made := new proto_field_def();
+        made.name = identifier();
+        expect_symbol('=');
+        made.number = integer();
+        check_number(made.number, made.name, at);
+        made.is_map = true;
+        made.key_type = key;
+        made.type_name = held;
+        made.label = proto_field_def.repeated;
+        made.scope = message.full_name;
+        field_options(made);
+        expect_symbol(';');
+        message.fields.add(made);
+    }
+
+    private def enum_body(scope: string) : proto_enum_def {
+        result := new proto_enum_def();
+        result.name = identifier();
+        result.full_name = prefix(scope, result.name);
+        result.package_name = package_name;
+        expect_symbol('{');
+        while(true) {
+            skip_space();
+            if(pos >= n) {
+                fail("the enum " + result.name + " is never closed", pos);
+            }
+            if(s[pos] == '}') {
+                pos++;
+                break;
+            }
+            if(s[pos] == ';') {
+                pos++;
+                continue;
+            }
+            at : _int64 = pos;
+            word := identifier();
+            if(word == "option" || word == "reserved") {
+                skip_statement();
+                continue;
+            }
+            expect_symbol('=');
+            number := integer();
+            if(number < 0 - 2147483648 || number > 2147483647) {
+                fail("the enum value " + word + " does not fit 32 bits", at);
+            }
+            field_options_skip();
+            expect_symbol(';');
+            if(result.names.contains(word)) {
+                fail("the enum value " + word + " is in " + result.name + " twice", at);
+            }
+            result.names.add(word);
+            result.numbers.add(number);
+        }
+        return result;
+    }
+
+    private def field_options_skip() {
+        if(!accept_symbol('[')) {
+            return;
+        }
+        while(pos < n && s[pos] != ']') {
+            if(s[pos] == '"' || s[pos] == 39) {
+                string_literal();
+            } else {
+                pos++;
+            }
+        }
+        expect_symbol(']');
+    }
+}
+
+/** what the parser read of one .proto file, before its type names are resolved */
+class proto_file {
+    syntax : string = "proto2";
+    package_name : string = "";
+    imports : list<string> = new list<string>();
+    messages : list<proto_message_def> = new list<proto_message_def>();
+    enums : list<proto_enum_def> = new list<proto_enum_def>();
+}

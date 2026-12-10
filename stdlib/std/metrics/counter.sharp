@@ -1,0 +1,126 @@
+mod std.metrics;
+
+import ( std.io, std.math )
+
+/**
+ * A COUNTER: a number that only goes up - requests served, bytes sent, errors seen. A scraper turns it into a rate.
+ *
+ *      served := metrics.counter("http_requests_total", "Requests served.");
+ *      served.increment();
+ *      served.add(3);
+ *      println("" + served.value());
+ *
+ * Many threads and fibers may count at once: no lock is taken (the whole part is an atomic_int, a fraction -
+ * `add(0.5)` - goes to an atomic_decimal), so a total is exact: two threads that count 100000 each leave 200000.
+ * A counter cannot be set or lowered: `add` of a negative number throws metrics_exception, and so does a name that is
+ * not a metric name. (A gauge is the metric that moves both ways.) By convention a counter's name ends in `_total`.
+ *
+ *      Go comparison: prometheus.Counter; Java: Micrometer Counter.
+ */
+class counter : metric_family {
+    private metric_name : string = "";
+    private metric_help : string = "";
+    private whole : atomic_int = new atomic_int(0);
+    private part : atomic_decimal = new atomic_decimal(0);
+
+    /** a counter that is not in any registry (registry.counter makes the usual one) */
+    counter() {}
+
+    counter(name: string, help: string) {
+        metric_rules.check_metric_name(name);
+        metric_name = name;
+        metric_help = help;
+    }
+
+    /** one more */
+    def increment() { whole.increment(); }
+
+    /** `amount` more; throws metrics_exception for an amount below 0 or one that is not a number */
+    def add(amount: decimal) {
+        if(amount != amount || amount < 0) {
+            throw new metrics_exception("a counter only goes up: add(" + amount + ") on `" + metric_name + "`");
+        }
+        whole_part : _int64 = floor(amount) as _int64;
+        if(whole_part == amount && amount < 9.0e15) { whole.add(whole_part); }
+        else { part.add(amount); }
+    }
+
+    /** the count so far */
+    def value() : decimal {
+        return whole.read() + part.read();
+    }
+
+    override def name() : string { return metric_name; }
+    override def help() : string { return metric_help; }
+    override def kind() : string { return "counter"; }
+    override def labels() : list<string> { return new list<string>(); }
+
+    override def collect(into: list<metric_sample>) {
+        into.add(new metric_sample("", value()));
+    }
+}
+
+/**
+ * A GAUGE: a number that goes up and down - requests in flight, the size of a queue, the temperature.
+ *
+ *      queue := metrics.gauge("jobs_waiting", "Jobs in the queue.");
+ *      queue.put(12);
+ *      queue.increment();
+ *      queue.subtract(2);
+ *
+ *      busy := metrics.gauge("requests_in_flight", "Requests being answered.");
+ *      busy.track {                                   // +1 while the block runs, -1 after - also when it throws
+ *          answer(call);
+ *      };
+ *
+ * No lock is taken: the value is an atomic_decimal, so `add` from many threads is exact (up to the 2^53 a decimal
+ * holds whole numbers to). `put` and `add` of two threads at once are as ordered as the processor orders them.
+ */
+class gauge : metric_family {
+    private metric_name : string = "";
+    private metric_help : string = "";
+    private cell : atomic_decimal = new atomic_decimal(0);
+
+    gauge() {}
+
+    gauge(name: string, help: string) {
+        metric_rules.check_metric_name(name);
+        metric_name = name;
+        metric_help = help;
+    }
+
+    def put(value: decimal) { cell.write(value); }
+    def add(amount: decimal) { cell.add(amount); }
+    def subtract(amount: decimal) { cell.add(0 - amount); }
+    def increment() { cell.add(1); }
+    def decrement() { cell.add(0 - 1); }
+
+    /** the seconds since 1970 now */
+    def set_to_current_time() {
+        cell.write(nano_time().value / 1000000000.0);
+    }
+
+    /** the value now */
+    def value() : decimal { return cell.read(); }
+
+    /** +1 for as long as `work` runs (-1 after it, also when it throws) */
+    def track(work: ()()) {
+        cell.add(1);
+        try {
+            work();
+        } catch(problem: throwable) {
+            cell.add(0 - 1);
+            throw problem;
+        }
+        cell.add(0 - 1);
+    }
+
+    override def name() : string { return metric_name; }
+    override def help() : string { return metric_help; }
+    override def kind() : string { return "gauge"; }
+    override def labels() : list<string> { return new list<string>(); }
+
+    override def collect(into: list<metric_sample>) {
+        into.add(new metric_sample("", value()));
+    }
+}

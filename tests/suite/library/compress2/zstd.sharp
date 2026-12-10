@@ -1,0 +1,357 @@
+mod suite.library.compress2;
+
+import ( std.testing, std.io, std.data, std.compress, std.util )
+
+/**
+ * Zstandard: the one-shot functions, the streams, dictionaries, frames written by hand from RFC 8878 (no zstd tool is on the
+ * test machine, so the vectors are assembled byte by byte: a raw block, an RLE block, skippable frames, a frame that asks for
+ * a gigabyte of window), corruption, cuts and bombs.
+ */
+
+/** a frame with one raw block holding "hello": magic, descriptor (single segment, 1 byte of size), size 5, block header (last, raw, 5 bytes), bytes */
+def zs_frame_hello() : _int8[] {
+    return new _int8[] { 0x28, 0xB5 - 256, 0x2F, 0xFD - 256, 0x20, 5, 0x29, 0, 0, 104, 101, 108, 108, 111 };
+}
+
+/** a frame with one RLE block: ten times the byte 'x' */
+def zs_frame_rle() : _int8[] {
+    return new _int8[] { 0x28, 0xB5 - 256, 0x2F, 0xFD - 256, 0x20, 10, 0x53, 0, 0, 120 };
+}
+
+/** a frame of nothing */
+def zs_frame_empty() : _int8[] {
+    return new _int8[] { 0x28, 0xB5 - 256, 0x2F, 0xFD - 256, 0x20, 0, 0x01, 0, 0 };
+}
+
+/** a skippable frame (magic 0x184D2A50 + 3) with 5 bytes of payload */
+def zs_skippable() : _int8[] {
+    return new _int8[] { 0x53, 0x2A, 0x4D, 0x18, 5, 0, 0, 0, 1, 2, 3, 4, 5 };
+}
+
+tests "suite.library.compress2.zstd" {
+    tests "one_shot" {
+        test "every size and kind comes back at several levels" {
+            levels := new _int64[] { 1, 3, 9, 19, 0 - 5 };
+            sizes := new _int64[] { 0, 1, 2, 3, 100, 1000, 65535, 65536, 65537, 131071, 131072, 131073, 1000000 };
+            for(s : _int64 = 0; s < sizeof(sizes); s++) {
+                for(kind : _int64 = 0; kind < 3; kind++) {
+                    data := hp_data(kind, sizes[s]);
+                    for(l : _int64 = 0; l < sizeof(levels); l++) {
+                        if(levels[l] == 19 && sizes[s] > 100000) { continue; }
+                        back := zstd.decompress(zstd.compress(data, levels[l]));
+                        expect(hp_same(back, data), "kind " + kind + " size " + sizes[s] + " level " + levels[l]);
+                    }
+                }
+            }
+        }
+
+        test "a larger input compresses and level 19 is smaller than level 1" {
+            data := hp_words(2000000);
+            one := zstd.compress(data, 1);
+            nineteen := zstd.compress(data, 19);
+            expect(sizeof(one) < 600000, "level 1: " + sizeof(one));
+            expect(sizeof(nineteen) <= sizeof(one), "level 19: " + sizeof(nineteen) + " level 1: " + sizeof(one));
+            expect(hp_same(zstd.decompress(nineteen), data));
+            expect(sizeof(zstd.compress(hp_fill(10000000, 0))) < 2000);
+        }
+
+        test "the frame begins with the magic number and says the size, and has a checksum" {
+            packed := zstd.compress("hello hello hello".data!!);
+            expect(zstd.is_zstd(packed));
+            expect(packed[0] & 0xFF).should_be(0x28);
+            expect(packed[3] & 0xFF).should_be(0xFD);
+            without := zstd.compress("hello hello hello".data!!, 3, null, false);
+            expect(sizeof(without) + 4).should_be(sizeof(packed));
+            expect(hp_text(zstd.decompress(without))).should_be("hello hello hello");
+        }
+
+        test "text functions and files" {
+            expect(zstd.decompress_text(zstd.compress_text("zstd text: ünïcode"))).should_be("zstd text: ünïcode");
+            dir := new file("/tmp/sharp_suite_compress2_zstd");
+            dir.mkdirs();
+            source := dir.child("source.txt");
+            target := dir.child("source.txt.zst");
+            back := dir.child("back.txt");
+            source.write_text("a file with some words some words some words\n");
+            zstd.compress_file(source, target);
+            expect(zstd.is_zstd(target.read_bytes()));
+            zstd.decompress_file(target, back);
+            expect(back.read_text()).should_be("a file with some words some words some words\n");
+            dir.delete_recursively();
+        }
+
+        test "is_zstd and version" {
+            expect_false(zstd.is_zstd(null));
+            expect_false(zstd.is_zstd("ab".data!!));
+            expect_false(zstd.is_zstd("abcdefgh".data!!));
+            expect(zstd.is_zstd(zs_skippable()));
+            expect(zstd.version()).should_be("1.5.7");
+        }
+
+        test "wrong levels throw" {
+            expect_throws<illegal_argument_exception>() { zstd.compress("x".data!!, 23); };
+            expect_throws<illegal_argument_exception>() { zstd.compress("x".data!!, 0 - 8); };
+            expect_throws<illegal_argument_exception>() { new zstd_compressor(99); };
+        }
+    }
+
+    tests "vectors_from_the_rfc" {
+        test "a raw block, an RLE block, an empty frame" {
+            expect(hp_text(zstd.decompress(zs_frame_hello()))).should_be("hello");
+            expect(hp_text(zstd.decompress(zs_frame_rle()))).should_be("xxxxxxxxxx");
+            expect(sizeof(zstd.decompress(zs_frame_empty()))).should_be(0);
+        }
+
+        test "frames one after the other and skippable frames between them" {
+            two := compress_bytes.join(zs_frame_hello(), zs_frame_rle());
+            expect(hp_text(zstd.decompress(two))).should_be("helloxxxxxxxxxx");
+            three := compress_bytes.join(compress_bytes.join(zs_skippable(), zs_frame_hello()), compress_bytes.join(zs_skippable(), zs_frame_rle()));
+            expect(hp_text(zstd.decompress(three))).should_be("helloxxxxxxxxxx");
+            expect(hp_text(hp_feed_all(new zstd_decompressor(), three, 1))).should_be("helloxxxxxxxxxx");
+        }
+
+        test "the streams read the same vectors in any pieces" {
+            all := compress_bytes.join(compress_bytes.join(zs_frame_hello(), zs_skippable()), zs_frame_rle());
+            for(piece : _int64 = 1; piece < 8; piece++) {
+                unpacker := new zstd_decompressor();
+                expect(hp_text(hp_feed_all(unpacker, all, piece))).should_be("helloxxxxxxxxxx");
+                expect(unpacker.frame_count()).should_be(3);
+            }
+        }
+
+        test "data that is no frame is refused" {
+            expect(hp_problem({ -> zstd.decompress("this is not zstd data".data!!); })).should_be("zstd: Unknown frame descriptor");
+            expect_true(hp_problem({ -> zstd.decompress(new _int8[0]); }) != "");
+            expect(hp_problem({ -> hp_feed_all(new zstd_decompressor(), "this is not zstd data".data!!, 100); })).should_be("this is not zstd data");
+        }
+
+        test "bytes after a frame that are no frame are unused in the stream" {
+            unpacker := new zstd_decompressor();
+            unpacker.feed(compress_bytes.join(zs_frame_hello(), "trailing".data!!));
+            expect_true(unpacker.is_done());
+            expect(hp_text(unpacker.unused())).should_be("trailing");
+            unpacker.finish();
+        }
+    }
+
+    tests "streams" {
+        test "pieces of any size, flushes included, come back" {
+            data := hp_words(900000);
+            pieces := new _int64[] { 1000, 65536, 131072, 900000 };
+            for(i : _int64 = 0; i < sizeof(pieces); i++) {
+                packed := hp_pack_all(new zstd_compressor(3), data, pieces[i]);
+                expect(hp_same(zstd.decompress(packed), data), "one-shot reads pieces of " + pieces[i]);
+                back := hp_feed_all(new zstd_decompressor(), packed, 10007);
+                expect(hp_same(back, data), "stream reads pieces of " + pieces[i]);
+            }
+        }
+
+        test "an empty stream is a frame that decompresses to nothing" {
+            packed := hp_pack_all(new zstd_compressor(3), new _int8[0], 1);
+            expect(sizeof(zstd.decompress(packed))).should_be(0);
+            expect(sizeof(hp_feed_all(new zstd_decompressor(), packed, 1))).should_be(0);
+        }
+
+        test "flush makes what was written readable before the end" {
+            packer := new zstd_compressor(3);
+            unpacker := new zstd_decompressor();
+            data := hp_words(30000);
+            got := new byte_buffer();
+            got.put_bytes(unpacker.feed(packer.write(data)));
+            got.put_bytes(unpacker.feed(packer.flush()));
+            expect(sizeof(got.to_array() ?: new _int8[0])).should_be(30000);
+            expect_false(unpacker.is_done());
+            got.put_bytes(unpacker.feed(packer.write(data)));
+            got.put_bytes(unpacker.feed(packer.finish()));
+            got.put_bytes(unpacker.finish());
+            expect(sizeof(got.to_array() ?: new _int8[0])).should_be(60000);
+            expect_true(unpacker.is_done());
+            expect(unpacker.frame_count()).should_be(1);
+        }
+
+        test "the counters and the state rules" {
+            packer := new zstd_compressor(3);
+            sizes := sizeof(packer.write("12345".data!!));
+            expect(packer.bytes_in()).should_be(5);
+            first := packer.write("678".data!!);
+            out := packer.finish();
+            expect(packer.bytes_in()).should_be(8);
+            expect(packer.bytes_out()).should_be(sizeof(first) + sizeof(out));
+            expect(sizeof(out) > 0);
+            expect_true(packer.is_finished());
+            expect_throws<illegal_state_exception>() { packer.write("x".data!!); };
+            expect_throws<illegal_state_exception>() { new zstd_compressor(3).write("x".data!!); packer.without_checksum(); };
+        }
+
+        test "two compressors and a decompressor at once do not mix" {
+            a := new zstd_compressor(3);
+            b := new zstd_compressor(9);
+            da := hp_words(100000);
+            db := hp_noise(100000, 3);
+            outa := new byte_buffer();
+            outb := new byte_buffer();
+            for(i : _int64 = 0; i < 10; i++) {
+                outa.put_bytes(a.write(compress_bytes.slice(da, i * 10000, i * 10000 + 10000)));
+                outb.put_bytes(b.write(compress_bytes.slice(db, i * 10000, i * 10000 + 10000)));
+            }
+            outa.put_bytes(a.finish());
+            outb.put_bytes(b.finish());
+            expect(hp_same(zstd.decompress(outa.to_array() ?: new _int8[0]), da));
+            expect(hp_same(zstd.decompress(outb.to_array() ?: new _int8[0]), db));
+        }
+
+        test "streams run on several threads" {
+            results := new _int64[4];
+            workers := new thread[4];
+            for(t : _int64 = 0; t < 4; t++) {
+                workers[t] = new thread("zstd" + t, 1, zstd_worker);
+                workers[t].start(new object[] { results, new long(t) });
+            }
+            for(t : _int64 = 0; t < 4; t++) { workers[t].join(); }
+            for(t : _int64 = 0; t < 4; t++) { expect(results[t]).should_be(1); }
+        }
+
+        test "adapters carry a stream through byte streams" {
+            data := hp_words(300000);
+            sink := new bytes_sink();
+            writer := new compressing_writer(sink, new zstd_compressor(3));
+            writer.write(data, 0, sizeof(data));
+            writer.close();
+            reader := new decompressing_reader(new bytes_reader(sink.to_bytes()), new zstd_decompressor());
+            back := new byte_buffer();
+            piece := new _int8[20000];
+            while(true) {
+                got := reader.read(piece, 0, sizeof(piece));
+                if(got < 0) { break; }
+                back.put_bytes(compress_bytes.slice(piece, 0, got));
+            }
+            expect(hp_same(back.to_array() ?: new _int8[0], data));
+        }
+    }
+
+    tests "dictionaries" {
+        test "a dictionary makes small messages smaller and is needed to read them" {
+            dictionary := hp_words(8000);
+            message := compress_bytes.slice(hp_words(9000), 100, 400);
+            plain := zstd.compress(message, 3);
+            with := zstd.compress(message, 3, dictionary);
+            expect(sizeof(with) < sizeof(plain), "with " + sizeof(with) + " without " + sizeof(plain));
+            expect(hp_same(zstd.decompress(with, compress_limits.output, dictionary), message));
+            expect_true(hp_problem({ -> zstd.decompress(with); }) != "");
+            expect_true(hp_problem({ -> zstd.decompress(with, compress_limits.output, hp_noise(8000, 2)); }) != "");
+        }
+
+        test "the stream forms take the dictionary too" {
+            dictionary := hp_words(8000);
+            data := hp_words(70000);
+            packed := hp_pack_all(new zstd_compressor(5).with_dictionary(dictionary), data, 10000);
+            expect(hp_same(zstd.decompress(packed, compress_limits.output, dictionary), data));
+            back := hp_feed_all(new zstd_decompressor().with_dictionary(dictionary), packed, 5000);
+            expect(hp_same(back, data));
+            expect_true(hp_problem({ -> hp_feed_all(new zstd_decompressor(), packed, 5000); }) != "");
+            expect_throws<illegal_state_exception>() { c := new zstd_compressor(3); c.write("x".data!!); c.with_dictionary(dictionary); };
+        }
+
+        test "a dictionary of one byte and a large one" {
+            data := hp_words(5000);
+            for(size : _int64 = 1; size <= 200000; size = size * 20) {
+                dictionary := hp_words(size);
+                packed := zstd.compress(data, 3, dictionary);
+                expect(hp_same(zstd.decompress(packed, compress_limits.output, dictionary), data), "dictionary of " + size);
+            }
+        }
+    }
+
+    tests "damaged_and_cut" {
+        test "a stream cut anywhere is an exception, one-shot and stream" {
+            full := zstd.compress(hp_words(4000), 3);
+            step : _int64 = 1;
+            for(cut : _int64 = 0; cut < sizeof(full); cut = cut + step) {
+                if(cut > 40) { step = 7; }
+                prefix := compress_bytes.slice(full, 0, cut);
+                one := hp_problem({ -> zstd.decompress(prefix); });
+                expect(one != "" && !one.starts_with("other"), "one-shot cut at " + cut + ": " + one);
+                two := hp_problem({ -> hp_feed_all(new zstd_decompressor(), prefix, 100000); });
+                expect(two != "" && !two.starts_with("other"), "stream cut at " + cut + ": " + two);
+            }
+        }
+
+        test "a bit turned anywhere is noticed (the frames carry a checksum)" {
+            data := hp_words(3000);
+            full := zstd.compress(data, 3);
+            for(at : _int64 = 0; at < sizeof(full); at = at + 3) {
+                bad := hp_flip(full, at, at % 8);
+                outcome : string = "";
+                try {
+                    back := zstd.decompress(bad);
+                    // (a turned bit in padding the decoder never reads changes nothing: the same data is no harm; different data would be)
+                    if(!hp_same(back, data)) { outcome = "wrong data"; }
+                } catch(e: compress_exception) {
+                    outcome = "";
+                }
+                expect(outcome).named("flip at " + at).should_be("");
+            }
+        }
+
+        test "the checksum names itself" {
+            full := zstd.compress(hp_words(3000), 3);
+            bad := hp_flip(full, sizeof(full) - 1, 0);
+            expect(hp_problem({ -> zstd.decompress(bad); })).should_be("zstd: Restored data doesn't match checksum");
+            expect(hp_problem({ -> hp_feed_all(new zstd_decompressor(), bad, 100); })).should_be("the zstd data is damaged: its checksum does not fit");
+        }
+
+        test "garbage after a frame is an error in the one-shot and unused in the stream" {
+            expect_true(hp_problem({ -> zstd.decompress(compress_bytes.join(zs_frame_hello(), "garbage that is no frame".data!!)); }) != "");
+        }
+    }
+
+    tests "bombs" {
+        test "a limit stops the one-shot before the data is made" {
+            bomb := zstd.compress(hp_fill(20000000, 0));
+            expect(sizeof(bomb) < 2000);
+            expect(hp_is_limit({ -> zstd.decompress(bomb, 1000000); }));
+            expect(sizeof(zstd.decompress(bomb, 20000000))).should_be(20000000);
+            expect(hp_is_limit({ -> zstd.decompress(bomb, 19999999); }));
+            expect(hp_problem({ -> zstd.decompress(bomb, 5); })).should_be("zstd: the data decompresses to more than the limit");
+        }
+
+        test "a frame of unknown size is stopped as soon as the limit is crossed" {
+            packed := hp_pack_all(new zstd_compressor(3), hp_fill(20000000, 0), 1000000);
+            expect(hp_is_limit({ -> zstd.decompress(packed, 1000000); }));
+            expect(hp_is_limit({ -> hp_feed_all(new zstd_decompressor().limit(1000000), packed, 4096); }));
+            expect(hp_is_limit({ -> hp_feed_all(new zstd_decompressor().ratio(50), packed, 4096); }));
+            expect(sizeof(hp_feed_all(new zstd_decompressor().limit(20000000), packed, 4096))).should_be(20000000);
+        }
+
+        test "a frame that asks for a huge window is refused before memory is taken" {
+            // window descriptor 0xA0: window log 10 + 20 = 30, a gigabyte
+            huge := new _int8[] { 0x28, 0xB5 - 256, 0x2F, 0xFD - 256, 0x00, 0xA0 - 256, 0x01, 0, 0 };
+            expect(hp_is_limit({ -> hp_feed_all(new zstd_decompressor(), huge, 100); }));
+            expect(hp_problem({ -> hp_feed_all(new zstd_decompressor(), huge, 100); }).starts_with("the zstd frame asks for a window of 1073741824 bytes"));
+            expect(hp_is_limit({ -> hp_feed_all(new zstd_decompressor().max_window(1048576), compress_bytes.join(new _int8[] { 0x28, 0xB5 - 256, 0x2F, 0xFD - 256, 0x00, 0x58, 0x01, 0, 0 }, new _int8[0]), 100); }));
+        }
+
+        test "a skippable frame that claims four gigabytes is skipped without being held" {
+            claim := new _int8[] { 0x50, 0x2A, 0x4D, 0x18, 0xFF - 256, 0xFF - 256, 0xFF - 256, 0xFF - 256, 1, 2, 3 };
+            unpacker := new zstd_decompressor();
+            unpacker.feed(claim);
+            expect_false(unpacker.is_done());
+            expect_throws<compress_exception>() { unpacker.finish(); };
+        }
+    }
+}
+
+def zstd_worker(args: object[]) : int {
+    results := args[0] as _int64[];
+    t : _int64 = (args[1] as long).value;
+    data := hp_noise(50000 + t, t);
+    ok : _int64 = 1;
+    for(round : _int64 = 0; round < 5; round++) {
+        packer := new zstd_compressor(3);
+        packed := hp_pack_all(packer, data, 7000);
+        back := hp_feed_all(new zstd_decompressor(), packed, 9000);
+        if(!hp_same(back, data)) { ok = 0; }
+    }
+    results[t] = ok;
+    return 0;
+}

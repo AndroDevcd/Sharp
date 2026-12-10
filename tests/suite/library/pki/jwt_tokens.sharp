@@ -1,0 +1,796 @@
+mod suite.library.pki.jwt_tokens;
+
+import ( std.testing, std.io, std.data, std.crypto, std.time, std.net, std.pki, suite.library.pki.jwt_fixtures )
+
+/**
+ * std.pki: JWS / JWT / JWK against the RFC 7515, 7517, 7518, 7519, 7638 and 8037 examples, tokens made by PyJWT for every
+ * algorithm, attacks on token checkers (alg none, algorithm switching, kid injection, duplicate members, bad Base64, huge
+ * tokens), the claims rules, and the key set client.
+ */
+
+/** the time the fixtures' good tokens are valid at (between their nbf 1700000000 and exp 1800000000) */
+def mid() : _int64 { return 1750000000; }
+
+def pub(json: string) : jwk { return jwk.parse(json); }
+
+def verifier_with(algorithm: string, key_json: string) : jwt_verifier {
+    return new jwt_verifier().allow(algorithm).key(jwk.parse(key_json)).at_time(mid());
+}
+
+/** the reason a token is refused for, "ok" when it passes */
+def reason_of(verifier: jwt_verifier, token: string) : string {
+    try {
+        verifier.verify(token);
+        return "ok";
+    } catch(e: token_exception) {
+        return e.reason;
+    }
+}
+
+def hs_verifier() : jwt_verifier { return verifier_with("HS256", jwt_fixtures.hs_jwk); }
+
+/** a token signed with the fixtures' HMAC secret over this header and payload text */
+def hs_token(header_text: string, payload_text: string) : string {
+    input : string = pki_util.base64url_encode(header_text.data) + "." + pki_util.base64url_encode(payload_text.data);
+    return input + "." + pki_util.base64url_encode(mac.hmac(hash_kind.SHA256, pki_util.base64url_decode(jwt_fixtures.hs_secret, "k"), input.data));
+}
+
+class fake_provider : http_engine {
+    body : string = "";
+    status : _int64 = 200;
+    cache_control : string? = null;
+    fails : bool = false;
+    calls : _int64 = 0;
+    last_address : string = "";
+
+    override def send(asked: http_request) : http_response {
+        calls++;
+        last_address = asked.address;
+        if(fails) { throw new http_exception("the provider is down"); }
+        answer := new http_response(status, "");
+        answer.set_text(body);
+        if(cache_control != null) { answer.headers.put("Cache-Control", cache_control!!); }
+        return answer;
+    }
+}
+
+tests "suite.library.pki.jwt_tokens" {
+    // ---------------------------------------------------------------- RFC vectors
+    tests "rfc_vectors" {
+        test "RFC 7515 A.1: HS256" {
+            token : string = "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+            key := jwk.parse("{\"kty\":\"oct\",\"k\":\"AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow\"}");
+            allowed := new list<string>();
+            allowed.add("HS256");
+            keys := new list<jwk>();
+            keys.add(key);
+            result : jws_result = jws.verify(token, allowed, keys, new jws_limits());
+            expect(result.algorithm).should_be("HS256");
+            expect_true(result.payload_text().contains("\"iss\":\"joe\""));
+            claims : jwt_claims = new jwt_verifier().allow("HS256").key(key).at_time(1300000000).verify(token);
+            expect(claims.issuer()!!).should_be("joe");
+            expect(claims.expires_at()).should_be(1300819380);
+            expect_true(claims.find("http://example.com/is_root")!!.as_bool());
+        }
+        test "RFC 7515 A.1: signing the same input gives the same signature" {
+            key := jwk.of_secret(pki_util.base64url_decode("AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow", "k"));
+            input : string = "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ";
+            signature : _int8[] = jws.sign_input("HS256", key, input.data!!, new jws_limits());
+            expect(pki_util.base64url_encode(signature)).should_be("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk");
+        }
+        test "RFC 7515 A.1: a changed payload byte does not verify" {
+            token : string = "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+            changed : string = token.substring(0, 60) + "X" + token.substring(61, token.size());
+            verifier := new jwt_verifier().allow("HS256").key(jwk.parse("{\"kty\":\"oct\",\"k\":\"AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow\"}")).at_time(1300000000);
+            expect(reason_of(verifier, changed)).should_be("signature");
+        }
+        test "RFC 7515 A.3: ES256" {
+            token : string = "eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ.DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q";
+            key : string = "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\",\"y\":\"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\",\"d\":\"jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI\"}";
+            verifier := new jwt_verifier().allow("ES256").key(jwk.parse(key)).at_time(1300000000);
+            expect(verifier.verify(token).issuer()!!).should_be("joe");
+            // the private numbers belong to the public point
+            expect_true(jwk.parse(key).is_private());
+            // our own signature with that key verifies too, and the public JSON has no "d"
+            mine : string = jws.sign("ES256", jwk.parse(key), "{}".data);
+            expect_true(jws.verify(mine, verifier_algs("ES256"), keys_of(jwk.parse(key)), new jws_limits()).payload_text() == "{}");
+            expect_false(jwk.parse(key).to_string()!!.contains("\"d\""));
+        }
+        test "RFC 8037 A.4: Ed25519 signing gives the very same token" {
+            key := jwk.parse("{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"d\":\"nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A\",\"x\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}");
+            token : string = jws.sign("EdDSA", key, "Example of Ed25519 signing".data);
+            expect(token).should_be("eyJhbGciOiJFZERTQSJ9.RXhhbXBsZSBvZiBFZDI1NTE5IHNpZ25pbmc.hgyY0il_MGCjP0JzlnLWG1PPOt7-09PGcvMg3AIbQR6dWbhijcNR4ki4iylGjg5BhVsPt9g7sVvpAr_MuM0KAg");
+            result : jws_result = jws.verify(token, verifier_algs("EdDSA"), keys_of(key), new jws_limits());
+            expect(result.payload_text()).should_be("Example of Ed25519 signing");
+        }
+        test "RFC 8037 A.3: the thumbprint of an Ed25519 key" {
+            key := jwk.parse("{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}");
+            expect(key.thumbprint_input()).should_be("{\"crv\":\"Ed25519\",\"kty\":\"OKP\",\"x\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}");
+            expect(key.thumbprint()).should_be("kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k");
+        }
+        test "RFC 7638 3.1: the thumbprint of an RSA key" {
+            key := jwk.parse("{\"kty\":\"RSA\",\"n\":\"0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw\",\"e\":\"AQAB\",\"alg\":\"RS256\",\"kid\":\"2011-04-29\"}");
+            expect(key.thumbprint()).should_be("NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs");
+            expect(key.kid!!).should_be("2011-04-29");
+        }
+        test "RFC 7519 6.1: the unsecured JWT is refused even when alg none is asked for" {
+            token : string = "eyJhbGciOiJub25lIn0.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ.";
+            expect(reason_of(hs_verifier().at_time(1300000000), token)).should_be("algorithm");
+            expect_throws<illegal_argument_exception>() { new jwt_verifier().allow("none"); };
+            expect_throws<illegal_argument_exception>() { new jwt_verifier().allow("NONE"); };
+        }
+    }
+
+    // ---------------------------------------------------------------- every algorithm
+    tests "algorithms" {
+        test "PyJWT's HMAC tokens verify" {
+            algs := new string[] { "HS256", "HS384", "HS512" };
+            tokens := new string[] { jwt_fixtures.token_HS256, jwt_fixtures.token_HS384, jwt_fixtures.token_HS512 };
+            for(i : _int64 = 0; i < 3; i++) {
+                claims : jwt_claims = verifier_with(algs[i], jwt_fixtures.hs_jwk).verify(tokens[i]);
+                expect(claims.algorithm()).should_be(algs[i]);
+                expect(claims.subject()!!).should_be("alice");
+            }
+        }
+        test "PyJWT's RSA tokens verify: RS256 RS384 RS512 PS256 PS384 PS512" {
+            algs := new string[] { "RS256", "RS384", "RS512", "PS256", "PS384", "PS512" };
+            tokens := new string[] { jwt_fixtures.token_RS256, jwt_fixtures.token_RS384, jwt_fixtures.token_RS512, jwt_fixtures.token_PS256, jwt_fixtures.token_PS384, jwt_fixtures.token_PS512 };
+            for(i : _int64 = 0; i < 6; i++) {
+                claims : jwt_claims = verifier_with(algs[i], jwt_fixtures.rsa_jwk_public).verify(tokens[i]);
+                expect(claims.key_id()!!).should_be("rsa1");
+                expect(claims.text("role", "")).should_be("admin");
+            }
+        }
+        test "PyJWT's EC and Ed25519 tokens verify" {
+            expect(verifier_with("ES256", jwt_fixtures.ec256_jwk_public).verify(jwt_fixtures.token_ES256).subject()!!).should_be("alice");
+            expect(verifier_with("ES384", jwt_fixtures.ec384_jwk_public).verify(jwt_fixtures.token_ES384).subject()!!).should_be("alice");
+            expect(verifier_with("ES512", jwt_fixtures.ec521_jwk_public).verify(jwt_fixtures.token_ES512).subject()!!).should_be("alice");
+            expect(verifier_with("EdDSA", jwt_fixtures.ed_jwk_public).verify(jwt_fixtures.token_EdDSA).subject()!!).should_be("alice");
+        }
+        test "our own tokens verify for every algorithm, with the private JWK of PyJWT's keys" {
+            now := new fixed_clock(instant.of_epoch_second(mid()));
+            claims : json_value = jwt.claims("https://issuer.test", "bob", "api-one", 3600, now);
+            names := new string[] { "ES256", "ES384", "ES512", "EdDSA", "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "HS256", "HS384", "HS512" };
+            privates := new string[] { jwt_fixtures.ec256_jwk_private, jwt_fixtures.ec384_jwk_private, jwt_fixtures.ec521_jwk_private, jwt_fixtures.ed_jwk_private,
+                jwt_fixtures.rsa_jwk_private, jwt_fixtures.rsa_jwk_private, jwt_fixtures.rsa_jwk_private, jwt_fixtures.rsa_jwk_private, jwt_fixtures.rsa_jwk_private, jwt_fixtures.rsa_jwk_private,
+                jwt_fixtures.hs_jwk, jwt_fixtures.hs_jwk, jwt_fixtures.hs_jwk };
+            for(i : _int64 = 0; i < sizeof(names); i++) {
+                key := jwk.parse(privates[i]);
+                token : string = jwt.sign(names[i], key, claims);
+                checking : jwk = key;
+                if(key.kty != jwk.OCT) { checking = jwk.parse(key.to_string()!!).with_key_ops(new list<string>()); }
+                verifier := new jwt_verifier().allow(names[i]).key(checking).use_clock(now).issuer("https://issuer.test").audience("api-one");
+                result : jwt_claims = verifier.verify(token);
+                expect(result.subject()!!).should_be("bob");
+                expect(result.algorithm()).should_be(names[i]);
+                expect(result.header().member("typ").as_string()).should_be("JWT");
+            }
+        }
+        test "a public JWK made from the private one verifies what the private one signed" {
+            private_key := jwk.parse(jwt_fixtures.ec256_jwk_private);
+            token : string = jws.sign("ES256", private_key, "hello".data);
+            public_only := jwk.parse(private_key.to_string()!!);
+            expect_false(public_only.is_private());
+            result : jws_result = jws.verify(token, verifier_algs("ES256"), keys_of(public_only), new jws_limits());
+            expect(result.payload_text()).should_be("hello");
+        }
+        test "a signature from another key of the same kind does not verify" {
+            other := jwk.of_private(ec_private_key.generate(ec_curve.P256)).with_kid("ec256");
+            token : string = jws.sign("ES256", other, "x".data);
+            expect(reason_of(verifier_with("ES256", jwt_fixtures.ec256_jwk_public).allow_no_expiry(), token)).should_be("signature");
+        }
+        test "a token allowed for one algorithm is refused for another" {
+            expect(reason_of(verifier_with("RS384", jwt_fixtures.rsa_jwk_public), jwt_fixtures.token_RS256)).should_be("algorithm");
+            expect(reason_of(verifier_with("PS256", jwt_fixtures.rsa_jwk_public), jwt_fixtures.token_RS256)).should_be("algorithm");
+        }
+        test "an algorithm needs a key of its own kind and curve" {
+            expect(reason_of(verifier_with("ES256", jwt_fixtures.ec384_jwk_public), jwt_fixtures.token_ES256)).should_be("key");
+            expect(reason_of(verifier_with("ES256", jwt_fixtures.rsa_jwk_public), jwt_fixtures.token_ES256)).should_be("key");
+            expect(reason_of(verifier_with("EdDSA", jwt_fixtures.ec256_jwk_public), jwt_fixtures.token_EdDSA)).should_be("key");
+        }
+        test "a verifier with no allowed algorithm refuses to work" {
+            expect_throws<illegal_state_exception>() { new jwt_verifier().key(jwk.parse(jwt_fixtures.hs_jwk)).verify(jwt_fixtures.token_HS256); };
+        }
+        test "several algorithms and several keys, picked by kid" {
+            verifier := new jwt_verifier().allow("ES256").allow("RS256").allow("EdDSA").keys(jwk_set.parse(jwt_fixtures.jwks_public)).at_time(mid());
+            expect(verifier.verify(jwt_fixtures.token_RS256).key_id()!!).should_be("rsa1");
+            expect(verifier.verify(jwt_fixtures.token_ES256).key_id()!!).should_be("ec256");
+            expect(verifier.verify(jwt_fixtures.token_EdDSA).key_id()!!).should_be("ed1");
+        }
+        test "an unknown kid finds no key" {
+            verifier := new jwt_verifier().allow("HS256").key(jwk.parse(jwt_fixtures.hs_jwk).with_kid("other")).at_time(mid());
+            expect(reason_of(verifier, jwt_fixtures.token_HS256)).should_be("key");
+        }
+        test "a token without kid is tried against the keys that suit" {
+            verifier := new jwt_verifier().allow("HS256").key(jwk.of_secret(new _int8[40])).key(jwk.parse(jwt_fixtures.hs_jwk)).at_time(mid());
+            expect(verifier.verify(jwt_fixtures.claims_no_kid).subject()!!).should_be("alice");
+        }
+        test "HMAC keys shorter than the hash are refused on both sides" {
+            short := jwk.of_secret(new _int8[] { 1, 2, 3 });
+            expect_throws<token_exception>() { jws.sign("HS256", short, "x".data); };
+            weak := new jwt_verifier().allow("HS256").key(short).at_time(mid());
+            expect(reason_of(weak, jwt_fixtures.claims_no_kid)).should_be("key");
+        }
+        test "an RSA key of 1024 bits is refused unless the minimum is lowered" {
+            strict := new jwt_verifier().allow("RS256").key(jwk.parse(jwt_fixtures.rsa1024_jwk_public)).at_time(mid());
+            expect(reason_of(strict, jwt_fixtures.token_RS256_1024)).should_be("key");
+            lowered := new jwt_verifier().allow("RS256").key(jwk.parse(jwt_fixtures.rsa1024_jwk_public)).min_rsa_bits(1024).at_time(mid());
+            expect(reason_of(lowered, jwt_fixtures.token_RS256_1024)).should_be("ok");
+        }
+        test "keys marked for another use or algorithm do not verify" {
+            enc := jwk.parse(jwt_fixtures.hs_jwk).with_usage("enc");
+            expect(reason_of(new jwt_verifier().allow("HS256").key(enc).at_time(mid()), jwt_fixtures.token_HS256)).should_be("key");
+            wrong_alg := jwk.parse(jwt_fixtures.hs_jwk).with_alg("HS512");
+            expect(reason_of(new jwt_verifier().allow("HS256").key(wrong_alg).at_time(mid()), jwt_fixtures.token_HS256)).should_be("key");
+            right_alg := jwk.parse(jwt_fixtures.hs_jwk).with_alg("HS256").with_usage("sig");
+            expect(reason_of(new jwt_verifier().allow("HS256").key(right_alg).at_time(mid()), jwt_fixtures.token_HS256)).should_be("ok");
+            ops := new list<string>();
+            ops.add("sign");
+            expect(reason_of(new jwt_verifier().allow("HS256").key(jwk.parse(jwt_fixtures.hs_jwk).with_key_ops(ops)).at_time(mid()), jwt_fixtures.token_HS256)).should_be("key");
+        }
+        test "a key given as a std.crypto public key" {
+            key := ec_private_key.generate(ec_curve.P384);
+            token : string = jws.sign("ES384", jwk.of_private(key).with_kid("mine"), "{\"exp\":1800000000}".data);
+            verifier := new jwt_verifier().allow("ES384").key(key.public_part(), "mine").at_time(mid());
+            expect(reason_of(verifier, token)).should_be("ok");
+        }
+        test "signing refuses what cannot be done" {
+            expect_throws<token_exception>() { jws.sign("none", jwk.parse(jwt_fixtures.hs_jwk), "x".data); };
+            expect_throws<token_exception>() { jws.sign("ES256", jwk.parse(jwt_fixtures.ec256_jwk_public), "x".data); };
+            expect_throws<token_exception>() { jws.sign("RS256", jwk.parse(jwt_fixtures.hs_jwk), "x".data); };
+            expect_throws<token_exception>() { jws.sign("ES384", jwk.parse(jwt_fixtures.ec256_jwk_private), "x".data); };
+            expect_throws<token_exception>() { jws.sign("RS256", jwk.parse(jwt_fixtures.rsa_jwk_public), "x".data); };
+            expect_throws<token_exception>() { jws.sign("FOO", jwk.parse(jwt_fixtures.hs_jwk), "x".data); };
+        }
+    }
+
+    // ---------------------------------------------------------------- attacks
+    tests "attacks" {
+        test "alg none in every spelling" {
+            verifier := hs_verifier();
+            expect(reason_of(verifier, jwt_fixtures.attack_none)).should_be("algorithm");
+            expect(reason_of(verifier, jwt_fixtures.attack_None_case)).should_be("algorithm");
+            expect(reason_of(verifier, jwt_fixtures.attack_NONE_withsig)).should_be("algorithm");
+        }
+        test "the HMAC-with-the-public-key confusion, with the PEM, the modulus and the DER as the secret" {
+            // the verifier trusts an RSA key and allows RS256 only: a token that says HS256 is not even looked at
+            rsa_only := verifier_with("RS256", jwt_fixtures.rsa_jwk_public);
+            expect(reason_of(rsa_only, jwt_fixtures.attack_hs_with_public_pem)).should_be("algorithm");
+            expect(reason_of(rsa_only, jwt_fixtures.attack_hs_with_modulus)).should_be("algorithm");
+            expect(reason_of(rsa_only, jwt_fixtures.attack_hs_with_der)).should_be("algorithm");
+        }
+        test "even when HS256 is allowed, an RSA public key is never an HMAC secret" {
+            both := new jwt_verifier().allow("RS256").allow("HS256").key(jwk.parse(jwt_fixtures.rsa_jwk_public)).at_time(mid());
+            expect(reason_of(both, jwt_fixtures.attack_hs_with_public_pem)).should_be("key");
+            expect(reason_of(both, jwt_fixtures.attack_hs_with_modulus)).should_be("key");
+            expect(reason_of(both, jwt_fixtures.attack_hs_with_der)).should_be("key");
+        }
+        test "an RS256 token signed with an HMAC secret does not verify with an HMAC key either" {
+            both := new jwt_verifier().allow("RS256").allow("HS256").key(jwk.parse(jwt_fixtures.hs_jwk).with_kid("rsa1")).at_time(mid());
+            expect(reason_of(both, jwt_fixtures.attack_rs_with_hmac)).should_be("key");
+        }
+        test "a kid that tries a path, SQL or is not a text is only compared, never used" {
+            verifier := hs_verifier();
+            expect(reason_of(verifier, jwt_fixtures.attack_kid_path)).should_be("key");
+            expect(reason_of(verifier, jwt_fixtures.attack_kid_sql)).should_be("key");
+            expect(reason_of(verifier, jwt_fixtures.attack_kid_number)).should_be("malformed");
+        }
+        test "the message about an unknown kid shows it safely" {
+            caught : string = "";
+            try { hs_verifier().verify(hs_token("{\"alg\":\"HS256\",\"kid\":\"a\\nb\\u0000c\"}", "{\"exp\":1800000000}")); } catch(e: token_exception) { caught = e.get_message(); }
+            expect_true(caught.contains("a?b?c"));
+        }
+        test "jku, jwk and x5u in the header are ignored: the token verifies against our keys only" {
+            expect(reason_of(hs_verifier(), jwt_fixtures.attack_jku)).should_be("ok");
+            // a token that carries its own key does not make that key trusted
+            embedded := hs_token("{\"alg\":\"HS256\",\"jwk\":{\"kty\":\"oct\",\"k\":\"AAAA\"}}", "{\"exp\":1800000000}");
+            expect(reason_of(new jwt_verifier().allow("HS256").key(jwk.of_secret(new _int8[32])).at_time(mid()), embedded)).should_be("signature");
+        }
+        test "crit and b64 headers are refused" {
+            expect(reason_of(hs_verifier(), jwt_fixtures.attack_crit)).should_be("unsupported");
+            expect(reason_of(hs_verifier(), jwt_fixtures.attack_b64false)).should_be("unsupported");
+        }
+        test "duplicate members in the header or the claims, also escaped and nested" {
+            verifier := hs_verifier();
+            expect(reason_of(verifier, jwt_fixtures.attack_dup_header)).should_be("malformed");
+            expect(reason_of(verifier, jwt_fixtures.attack_dup_claim)).should_be("malformed");
+            expect(reason_of(verifier, jwt_fixtures.attack_dup_claim_escaped)).should_be("malformed");
+            expect(reason_of(verifier, jwt_fixtures.attack_dup_nested)).should_be("malformed");
+        }
+        test "the duplicate scanner on its own" {
+            expect_true(jws_json.has_duplicate_names("{\"a\":1,\"a\":2}"));
+            expect_true(jws_json.has_duplicate_names("{\"a\":1,\"\\u0061\":2}"));
+            expect_true(jws_json.has_duplicate_names("[{\"a\":1},{\"b\":{\"c\":1,\"c\":2}}]"));
+            expect_true(jws_json.has_duplicate_names("{\"\\ud83d\\ude00\":1,\"😀\":2}"));
+            expect_false(jws_json.has_duplicate_names("{\"a\":1,\"b\":{\"a\":2},\"c\":[{\"a\":3},{\"a\":4}]}"));
+            expect_false(jws_json.has_duplicate_names("{\"a\":\"a\",\"b\":\"a\"}"));
+            expect_false(jws_json.has_duplicate_names("{\"a b\":1,\"a\":2}"));
+            expect_false(jws_json.has_duplicate_names("{}"));
+            expect_false(jws_json.has_duplicate_names("[\"a\",\"a\"]"));
+        }
+        test "headers and payloads of the wrong shape" {
+            verifier := hs_verifier();
+            expect(reason_of(verifier, jwt_fixtures.attack_header_array)).should_be("malformed");
+            expect(reason_of(verifier, jwt_fixtures.attack_payload_array)).should_be("malformed");
+            expect(reason_of(verifier, jwt_fixtures.attack_payload_text)).should_be("malformed");
+            expect(reason_of(verifier, jwt_fixtures.attack_alg_number)).should_be("malformed");
+            expect(reason_of(verifier, jwt_fixtures.attack_no_alg)).should_be("malformed");
+            expect(reason_of(verifier, jwt_fixtures.attack_not_utf8)).should_be("malformed");
+        }
+        test "claims of the wrong type are malformed, not ignored" {
+            expect(reason_of(hs_verifier(), jwt_fixtures.attack_exp_text)).should_be("malformed");
+            expect(reason_of(hs_verifier().audience("api-one"), jwt_fixtures.attack_aud_number)).should_be("malformed");
+            expect(reason_of(hs_verifier().audience("api-one"), jwt_fixtures.attack_aud_mixed)).should_be("malformed");
+        }
+        test "bad Base64url in every part" {
+            good : string = jwt_fixtures.token_HS256;
+            parts : list<string> = io_strings.split(good, '.');
+            verifier := hs_verifier();
+            expect(reason_of(verifier, parts.at(0) + "=." + parts.at(1) + "." + parts.at(2))).should_be("malformed");
+            expect(reason_of(verifier, parts.at(0) + "." + parts.at(1) + "=." + parts.at(2))).should_be("malformed");
+            expect(reason_of(verifier, parts.at(0) + "." + parts.at(1) + "." + parts.at(2) + "=")).should_be("malformed");
+            expect(reason_of(verifier, parts.at(0) + "." + parts.at(1).substring(0, 5) + "+" + parts.at(1).substring(5, parts.at(1).size()) + "." + parts.at(2))).should_be("malformed");
+            expect(reason_of(verifier, parts.at(0) + "." + parts.at(1) + "." + parts.at(2).substring(0, 10) + "*" + parts.at(2).substring(11, parts.at(2).size()))).should_be("malformed");
+            expect(reason_of(verifier, parts.at(0) + "." + parts.at(1) + " ." + parts.at(2))).should_be("malformed");
+            expect(reason_of(verifier, parts.at(0) + ".A." + parts.at(2))).should_be("malformed");
+            expect(reason_of(verifier, parts.at(0).substring(0, parts.at(0).size() - 1) + "." + parts.at(1) + "." + parts.at(2))).should_be("malformed");
+        }
+        test "a signature whose last character has stray bits is not the same signature" {
+            good : string = jwt_fixtures.token_HS256;
+            last : string = good.substring(good.size() - 1, good.size());
+            changed : string = good.substring(0, good.size() - 1) + (last == "A" ? "B" : "A");
+            expect_false(reason_of(hs_verifier(), changed) == "ok");
+        }
+        test "the wrong number of parts" {
+            verifier := hs_verifier();
+            parts : list<string> = io_strings.split(jwt_fixtures.token_HS256, '.');
+            expect(reason_of(verifier, "")).should_be("malformed");
+            expect(reason_of(verifier, "abc")).should_be("malformed");
+            expect(reason_of(verifier, parts.at(0) + "." + parts.at(1))).should_be("malformed");
+            expect(reason_of(verifier, jwt_fixtures.token_HS256 + ".extra")).should_be("malformed");
+            expect(reason_of(verifier, ".." )).should_be("malformed");
+            expect(reason_of(verifier, parts.at(0) + "." + parts.at(1) + ".")).should_be("signature");
+        }
+        test "a token that is a JWE is not taken for a JWS" {
+            caught : string = "";
+            try { hs_verifier().verify("a.b.c.d.e"); } catch(e: token_exception) { caught = e.get_message(); }
+            expect_true(caught.contains("JWE"));
+        }
+        test "huge tokens are refused before any decoding" {
+            huge := new string_builder("");
+            for(i : _int64 = 0; i < 20000; i++) { huge.append("A"); }
+            expect(reason_of(hs_verifier(), huge.build() + "." + huge.build() + ".x")).should_be("malformed");
+            // the limit can be changed
+            expect(reason_of(hs_verifier().max_size(40), jwt_fixtures.token_HS256)).should_be("malformed");
+        }
+        test "a payload nested deeper than the limit" {
+            deep := new string_builder("");
+            for(i : _int64 = 0; i < 40; i++) { deep.append("{\"a\":"); }
+            deep.append("1");
+            for(i : _int64 = 0; i < 40; i++) { deep.append("}"); }
+            expect(reason_of(hs_verifier(), hs_token("{\"alg\":\"HS256\"}", "{\"exp\":1800000000,\"x\":" + deep.build() + "}"))).should_be("malformed");
+        }
+        test "a header or payload that is not JSON, or empty" {
+            expect(reason_of(hs_verifier(), hs_token("{\"alg\":\"HS256\"", "{}"))).should_be("malformed");
+            expect(reason_of(hs_verifier(), hs_token("", "{}"))).should_be("malformed");
+            expect(reason_of(hs_verifier(), hs_token("{\"alg\":\"HS256\"}", ""))).should_be("malformed");
+            expect(reason_of(hs_verifier(), hs_token("{\"alg\":\"HS256\"}", "{\"exp\":1800000000,}"))).should_be("malformed");
+        }
+        test "peek_header and unverified_claims read without trusting" {
+            expect(jws.peek_header(jwt_fixtures.attack_kid_path).member("kid").as_string()).should_be("../../dev/null");
+            expect(jwt.unverified_claims(jwt_fixtures.token_HS256).member("sub").as_string()).should_be("alice");
+            expect_throws<token_exception>() { jws.peek_header("nonsense"); };
+            expect_throws<token_exception>() { jwt.unverified_claims("a.!!!.c"); };
+        }
+        test "a thousand random corruptions of a good token never pass and never crash" {
+            good : string = jwt_fixtures.token_ES256;
+            verifier := verifier_with("ES256", jwt_fixtures.ec256_jwk_public);
+            expect(reason_of(verifier, good)).should_be("ok");
+            seed : _int64 = 12345;
+            for(i : _int64 = 0; i < 1000; i++) {
+                seed = (seed * 1103515245 + 12345) % 2147483648;
+                at : _int64 = seed % good.size();
+                if(good.data!![at] == '.') { continue; }
+                seed = (seed * 1103515245 + 12345) % 2147483648;
+                replacement : string = io_strings.from_char(65 + seed % 26);
+                if(replacement == good.substring(at, at + 1)) { continue; }
+                corrupted : string = good.substring(0, at) + replacement + good.substring(at + 1, good.size());
+                expect_false(reason_of(verifier, corrupted) == "ok");
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- claims
+    tests "claims" {
+        test "the good token's claims" {
+            claims : jwt_claims = hs_verifier().verify(jwt_fixtures.token_HS256);
+            expect(claims.issuer()!!).should_be("https://issuer.test");
+            expect(claims.subject()!!).should_be("alice");
+            expect(claims.jwt_id()!!).should_be("abc-123");
+            expect(claims.audience().size()).should_be(2);
+            expect(claims.audience().at(1)).should_be("api-two");
+            expect(claims.expires_at()).should_be(1800000000);
+            expect(claims.not_before()).should_be(1700000000);
+            expect(claims.issued_at()).should_be(1700000000);
+            expect_true(claims.has("role"));
+            expect_false(claims.has("missing"));
+            expect(claims.number("level", 7)).should_be(7);
+            expect(claims.key_id()!!).should_be("hs1");
+        }
+        test "exp: the second it expires, and with leeway" {
+            expect(reason_of(hs_verifier().at_time(1799999999), jwt_fixtures.token_HS256)).should_be("ok");
+            expect(reason_of(hs_verifier().at_time(1800000000), jwt_fixtures.token_HS256)).should_be("expired");
+            expect(reason_of(hs_verifier().at_time(1800000059).leeway(60), jwt_fixtures.token_HS256)).should_be("ok");
+            expect(reason_of(hs_verifier().at_time(1800000060).leeway(60), jwt_fixtures.token_HS256)).should_be("expired");
+            expect(reason_of(hs_verifier(), jwt_fixtures.claims_expired)).should_be("expired");
+        }
+        test "nbf: not before, with leeway" {
+            expect(reason_of(hs_verifier().at_time(1699999999), jwt_fixtures.token_HS256)).should_be("not_yet_valid");
+            expect(reason_of(hs_verifier().at_time(1700000000), jwt_fixtures.token_HS256)).should_be("ok");
+            expect(reason_of(hs_verifier().at_time(1699999940).leeway(60), jwt_fixtures.token_HS256)).should_be("ok");
+            expect(reason_of(hs_verifier().at_time(1699999939).leeway(60), jwt_fixtures.token_HS256)).should_be("not_yet_valid");
+            expect(reason_of(hs_verifier(), jwt_fixtures.claims_nbf_future)).should_be("not_yet_valid");
+        }
+        test "iat in the future" {
+            expect(reason_of(hs_verifier(), jwt_fixtures.claims_iat_future)).should_be("not_yet_valid");
+            expect(reason_of(hs_verifier().leeway(50000000), jwt_fixtures.claims_iat_future)).should_be("ok");
+        }
+        test "max_age counts from iat" {
+            expect(reason_of(hs_verifier().max_age(100000000), jwt_fixtures.token_HS256)).should_be("ok");
+            expect(reason_of(hs_verifier().max_age(1000), jwt_fixtures.token_HS256)).should_be("expired");
+            expect(reason_of(hs_verifier().max_age(1000).at_time(1700000900), jwt_fixtures.token_HS256)).should_be("ok");
+        }
+        test "a token without exp is refused unless allowed" {
+            expect(reason_of(hs_verifier(), jwt_fixtures.claims_no_exp)).should_be("missing_claim");
+            expect(reason_of(hs_verifier().allow_no_expiry(), jwt_fixtures.claims_no_exp)).should_be("ok");
+        }
+        test "a fractional exp" {
+            expect(reason_of(hs_verifier().at_time(1750000000), jwt_fixtures.claims_fraction_exp)).should_be("ok");
+            expect(reason_of(hs_verifier().at_time(1750000001), jwt_fixtures.claims_fraction_exp)).should_be("expired");
+        }
+        test "issuer: exact, or one of several" {
+            expect(reason_of(hs_verifier().issuer("https://issuer.test"), jwt_fixtures.token_HS256)).should_be("ok");
+            expect(reason_of(hs_verifier().issuer("https://issuer.test/"), jwt_fixtures.token_HS256)).should_be("issuer");
+            expect(reason_of(hs_verifier().issuer("https://ISSUER.test"), jwt_fixtures.token_HS256)).should_be("issuer");
+            expect(reason_of(hs_verifier().issuer("https://other.test").issuer("https://issuer.test"), jwt_fixtures.token_HS256)).should_be("ok");
+        }
+        test "audience: one text or an array, any of several accepted" {
+            expect(reason_of(hs_verifier().audience("api-two"), jwt_fixtures.token_HS256)).should_be("ok");
+            expect(reason_of(hs_verifier().audience("api-three"), jwt_fixtures.token_HS256)).should_be("audience");
+            expect(reason_of(hs_verifier().audience("api-three").audience("api-one"), jwt_fixtures.token_HS256)).should_be("ok");
+            expect(reason_of(hs_verifier().audience("api-one"), jwt_fixtures.claims_aud_text)).should_be("ok");
+            expect(reason_of(hs_verifier().audience("api-two"), jwt_fixtures.claims_aud_text)).should_be("audience");
+            expect(reason_of(hs_verifier().audience("api-one"), jwt_fixtures.claims_no_aud)).should_be("audience");
+            expect(reason_of(hs_verifier(), jwt_fixtures.claims_no_aud)).should_be("ok");
+            expect(reason_of(hs_verifier().audience("api"), jwt_fixtures.claims_aud_text)).should_be("audience");
+        }
+        test "subject" {
+            expect(reason_of(hs_verifier().subject("alice"), jwt_fixtures.token_HS256)).should_be("ok");
+            expect(reason_of(hs_verifier().subject("bob"), jwt_fixtures.token_HS256)).should_be("subject");
+        }
+        test "required claims" {
+            expect(reason_of(hs_verifier().require("role").require("jti"), jwt_fixtures.token_HS256)).should_be("ok");
+            expect(reason_of(hs_verifier().require("scope"), jwt_fixtures.token_HS256)).should_be("missing_claim");
+        }
+        test "the header type, ignoring case and the application/ prefix" {
+            expect(reason_of(hs_verifier().type("at+jwt"), jwt_fixtures.claims_typ_at)).should_be("ok");
+            expect(reason_of(hs_verifier().type("JWT"), jwt_fixtures.claims_typ_jwt)).should_be("ok");
+            expect(reason_of(hs_verifier().type("JWT"), jwt_fixtures.claims_typ_at)).should_be("malformed");
+            expect(reason_of(hs_verifier().type("JWT"), jwt_fixtures.token_HS256)).should_be("ok");
+            expect(reason_of(hs_verifier().type("JWT"), jwt_fixtures.claims_no_kid)).should_be("malformed");
+        }
+        test "the clock is used when no time is set" {
+            clock_at := new manual_clock(instant.of_epoch_second(1799999990));
+            verifier := new jwt_verifier().allow("HS256").key(jwk.parse(jwt_fixtures.hs_jwk)).use_clock(clock_at);
+            expect(reason_of(verifier, jwt_fixtures.token_HS256)).should_be("ok");
+            clock_at.advance(duration.of_seconds(20));
+            expect(reason_of(verifier, jwt_fixtures.token_HS256)).should_be("expired");
+        }
+        test "try_verify gives null for a bad token" {
+            expect_true(hs_verifier().try_verify(jwt_fixtures.token_HS256) != null);
+            expect_true(hs_verifier().try_verify("junk") == null);
+        }
+        test "jwt.claims fills the standard claims" {
+            source := new fixed_clock(instant.of_epoch_second(1750000000));
+            made : json_value = jwt.claims("me", "you", "them", 600, source);
+            expect(made.member("iss").as_string()).should_be("me");
+            expect(made.number_or("exp", 0)).should_be(1750000600);
+            expect(made.number_or("iat", 0)).should_be(1750000000);
+            expect(made.member("jti").as_string().size()).should_be(32);
+            other : json_value = jwt.claims(null, null, null, 1, source);
+            expect_false(other.has("iss"));
+            expect_true(made.member("jti").as_string() != other.member("jti").as_string());
+        }
+    }
+
+    // ---------------------------------------------------------------- keys
+    tests "keys" {
+        test "every kind of key reads and writes JSON again" {
+            texts := new string[] { jwt_fixtures.rsa_jwk_private, jwt_fixtures.ec256_jwk_private, jwt_fixtures.ec384_jwk_private, jwt_fixtures.ec521_jwk_private, jwt_fixtures.ed_jwk_private, jwt_fixtures.hs_jwk };
+            for(i : _int64 = 0; i < sizeof(texts); i++) {
+                key := jwk.parse(texts[i]);
+                expect_true(key.is_private());
+                again := jwk.parse(key.to_json(true).to_string()!!);
+                expect(again.thumbprint()).should_be(key.thumbprint());
+                expect(again.kty).should_be(key.kty);
+                expect(again.kid!!).should_be(key.kid!!);
+            }
+        }
+        test "public JSON never holds private numbers" {
+            texts := new string[] { jwt_fixtures.rsa_jwk_private, jwt_fixtures.ec256_jwk_private, jwt_fixtures.ed_jwk_private };
+            for(i : _int64 = 0; i < sizeof(texts); i++) {
+                shown : string = jwk.parse(texts[i]).to_string()!!;
+                expect_false(shown.contains("\"d\""));
+                expect_false(shown.contains("\"p\""));
+                expect_false(shown.contains("\"qi\""));
+            }
+            expect_throws<token_exception>() { jwk.parse(jwt_fixtures.hs_jwk).to_string(); };
+        }
+        test "the thumbprint does not depend on kid, order or private numbers" {
+            a := jwk.parse(jwt_fixtures.ec256_jwk_private);
+            b := jwk.parse(jwt_fixtures.ec256_jwk_public).with_kid("other");
+            expect(a.thumbprint()).should_be(b.thumbprint());
+            expect_true(a.thumbprint(hash_kind.SHA512) != a.thumbprint());
+        }
+        test "kinds, curves and sizes" {
+            expect(jwk.parse(jwt_fixtures.rsa_jwk_public).bits()).should_be(2048);
+            expect(jwk.parse(jwt_fixtures.ec521_jwk_public).curve()!!).should_be("P-521");
+            expect(jwk.parse(jwt_fixtures.ed_jwk_public).curve()!!).should_be("Ed25519");
+            expect_true(jwk.parse(jwt_fixtures.rsa_jwk_public).curve() == null);
+            expect_true(jwk.parse(jwt_fixtures.ec256_jwk_public).suits("ES256"));
+            expect_false(jwk.parse(jwt_fixtures.ec256_jwk_public).suits("ES384"));
+            expect_false(jwk.parse(jwt_fixtures.ec256_jwk_public).suits("RS256"));
+        }
+        test "a key from std.crypto" {
+            key := ec_private_key.generate(ec_curve.P256);
+            made := jwk.of_private(key).with_kid("k");
+            expect(made.curve()!!).should_be("P-256");
+            parsed := jwk.parse(made.to_json(true).to_string()!!);
+            expect_true(crypto.same(parsed.private_key()!!.to_der(), key.to_der()));
+            expect_true(jwk.of_public(key.public_part()).private_key() == null);
+        }
+        test "bad keys: missing members, wrong types, bad Base64" {
+            expect_throws<token_exception>() { jwk.parse("{}"); };
+            expect_throws<token_exception>() { jwk.parse("[]"); };
+            expect_throws<token_exception>() { jwk.parse("{\"kty\":5}"); };
+            expect_throws<token_exception>() { jwk.parse("{\"kty\":\"FOO\"}"); };
+            expect_throws<token_exception>() { jwk.parse("{\"kty\":\"oct\"}"); };
+            expect_throws<token_exception>() { jwk.parse("{\"kty\":\"oct\",\"k\":\"\"}"); };
+            expect_throws<token_exception>() { jwk.parse("{\"kty\":\"oct\",\"k\":\"AAAA=\"}"); };
+            expect_throws<token_exception>() { jwk.parse("{\"kty\":\"oct\",\"k\":\"AA+A\"}"); };
+            expect_throws<token_exception>() { jwk.parse("{\"kty\":\"RSA\",\"n\":\"AQAB\"}"); };
+            expect_throws<token_exception>() { jwk.parse("{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"AAAA\"}"); };
+            expect_throws<token_exception>() { jwk.parse("{\"kty\":\"oct\",\"k\":\"AAAA\",\"use\":\"sign\"}"); };
+            expect_throws<token_exception>() { jwk.parse("{\"kty\":\"oct\",\"k\":\"AAAA\",\"kid\":5}"); };
+            expect_throws<token_exception>() { jwk.parse("{\"kty\":\"oct\",\"k\":\"AAAA\",\"key_ops\":\"verify\"}"); };
+            expect_throws<token_exception>() { jwk.parse("{\"kty\":\"oct\",\"k\":\"AAAA\",\"kty\":\"oct\"}"); };
+        }
+        test "an EC point that is not on the curve, a coordinate of the wrong size, a private number that does not match" {
+            good : json_value = json_parser.parse(jwt_fixtures.ec256_jwk_private);
+            off : json_value = good.deep_copy();
+            off.put_string("y", good.member("x").as_string());
+            expect_throws<token_exception>() { jwk.from_json(off); };
+            short : json_value = good.deep_copy();
+            short.put_string("x", "AAAA");
+            expect_throws<token_exception>() { jwk.from_json(short); };
+            other : json_value = good.deep_copy();
+            other.put_string("d", json_parser.parse(jwt_fixtures.ec256_jwk_private).member("x").as_string());
+            expect_throws<token_exception>() { jwk.from_json(other); };
+            wrong_curve : json_value = good.deep_copy();
+            wrong_curve.put_string("crv", "P-384");
+            expect_throws<token_exception>() { jwk.from_json(wrong_curve); };
+            unknown_curve : json_value = good.deep_copy();
+            unknown_curve.put_string("crv", "secp256k1");
+            expect_throws<token_exception>() { jwk.from_json(unknown_curve); };
+        }
+        test "an RSA private key needs the CRT numbers, and a changed d does not work" {
+            good : json_value = json_parser.parse(jwt_fixtures.rsa_jwk_private);
+            only_d : json_value = good.deep_copy();
+            only_d.remove("p");
+            expect_throws<token_exception>() { jwk.from_json(only_d); };
+            weak : json_value = good.deep_copy();
+            weak.put_string("e", "AQ");
+            expect_throws<token_exception>() { jwk.from_json(weak); };
+        }
+        test "an Ed25519 seed that does not match" {
+            good : json_value = json_parser.parse(jwt_fixtures.ed_jwk_private);
+            other : json_value = good.deep_copy();
+            other.put_string("d", good.member("x").as_string());
+            expect_throws<token_exception>() { jwk.from_json(other); };
+        }
+        test "key sets: reading, lookup, lenient and strict" {
+            keyset : jwk_set = jwk_set.parse(jwt_fixtures.jwks_public);
+            expect(keyset.size()).should_be(5);
+            expect(keyset.skipped()).should_be(0);
+            expect(keyset.find("ec384")!!.kty).should_be("EC");
+            expect_true(keyset.find("nope") == null);
+            expect(keyset.find_by_thumbprint(jwk.parse(jwt_fixtures.ed_jwk_public).thumbprint())!!.kid!!).should_be("ed1");
+            again : jwk_set = jwk_set.parse(keyset.to_string()!!);
+            expect(again.size()).should_be(5);
+        }
+        test "a set with keys we cannot read: skipped when lenient, an error when strict" {
+            keyset : jwk_set = jwk_set.parse(jwt_fixtures.jwks_with_odd);
+            expect(keyset.size()).should_be(2);
+            expect(keyset.skipped()).should_be(2);
+            expect_throws<token_exception>() { jwk_set.parse(jwt_fixtures.jwks_with_odd, true); };
+        }
+        test "a set that is not a set" {
+            expect_throws<token_exception>() { jwk_set.parse("{}"); };
+            expect_throws<token_exception>() { jwk_set.parse("{\"keys\":5}"); };
+            expect_throws<token_exception>() { jwk_set.parse("[]"); };
+            expect_throws<token_exception>() { jwk_set.parse("nonsense"); };
+            expect_throws<token_exception>() { jwk_set.parse("{\"keys\":[],\"keys\":[]}"); };
+            expect(jwk_set.parse("{\"keys\":[]}").size()).should_be(0);
+        }
+        test "two keys with one kid are both kept (a rotation)" {
+            a := jwk.of_secret(new _int8[40]).with_kid("same");
+            b := jwk.of_secret(new _int8[] { 1, 2, 3 }).with_kid("same");
+            keyset := new jwk_set().add(a).add(b);
+            expect(keyset.find_all("same").size()).should_be(2);
+        }
+        test "symmetric keys are left out of the public JSON of a set" {
+            keyset := new jwk_set().add(jwk.of_secret(new _int8[40])).add(jwk.parse(jwt_fixtures.ec256_jwk_public));
+            expect(jwk_set.parse(keyset.to_string()!!).size()).should_be(1);
+        }
+    }
+
+    // ---------------------------------------------------------------- the key set client
+    tests "jwks_client" {
+        test "fetches once, keeps the set for the ttl, then fetches again" {
+            provider := new fake_provider();
+            provider.body = jwt_fixtures.jwks_public;
+            clock_at := new manual_clock(instant.of_epoch_second(1000));
+            client := new jwks_client("https://login.test/jwks.json", provider, clock_at);
+            expect(client.keys().size()).should_be(5);
+            expect(client.keys().size()).should_be(5);
+            expect(provider.calls).should_be(1);
+            expect(provider.last_address).should_be("https://login.test/jwks.json");
+            clock_at.advance(duration.of_seconds(599));
+            client.keys();
+            expect(provider.calls).should_be(1);
+            clock_at.advance(duration.of_seconds(2));
+            client.keys();
+            expect(provider.calls).should_be(2);
+        }
+        test "an unknown kid refreshes once, then is rate limited until min_refresh passes" {
+            provider := new fake_provider();
+            provider.body = jwt_fixtures.jwks_public;
+            clock_at := new manual_clock(instant.of_epoch_second(1000));
+            client := new jwks_client("https://login.test/jwks.json", provider, clock_at);
+            expect_true(client.find("ec256") != null);
+            expect(provider.calls).should_be(1);
+            expect_true(client.find("unknown-1") == null);
+            expect(provider.calls).should_be(1);
+            clock_at.advance(duration.of_seconds(31));
+            expect_true(client.find("unknown-2") == null);
+            expect(provider.calls).should_be(2);
+            for(i : _int64 = 0; i < 50; i++) { client.find("random-" + i); }
+            expect(provider.calls).should_be(2);
+        }
+        test "a new key that appears at the provider is found after the minimum refresh" {
+            provider := new fake_provider();
+            provider.body = "{\"keys\":[" + jwt_fixtures.ec256_jwk_public + "]}";
+            clock_at := new manual_clock(instant.of_epoch_second(1000));
+            client := new jwks_client("https://login.test/jwks.json", provider, clock_at);
+            expect_true(client.find("ec256") != null);
+            provider.body = jwt_fixtures.jwks_public;
+            clock_at.advance(duration.of_seconds(40));
+            expect_true(client.find("ed1") != null);
+            expect(provider.calls).should_be(2);
+        }
+        test "when the provider is down the old set is used for stale_for seconds, then it is an error" {
+            provider := new fake_provider();
+            provider.body = jwt_fixtures.jwks_public;
+            clock_at := new manual_clock(instant.of_epoch_second(1000));
+            client := new jwks_client("https://login.test/jwks.json", provider, clock_at);
+            client.keys();
+            provider.fails = true;
+            clock_at.advance(duration.of_seconds(700));
+            expect(client.keys().size()).should_be(5);
+            clock_at.advance(duration.of_seconds(4000));
+            expect_throws<token_exception>() { client.keys(); };
+        }
+        test "no set at all and a failing provider is an error" {
+            provider := new fake_provider();
+            provider.fails = true;
+            client := new jwks_client("https://login.test/jwks.json", provider, new manual_clock(instant.of_epoch_second(1000)));
+            expect_throws<token_exception>() { client.keys(); };
+        }
+        test "answers that are not acceptable" {
+            clock_at := new manual_clock(instant.of_epoch_second(1000));
+            provider := new fake_provider();
+            provider.status = 500;
+            provider.body = jwt_fixtures.jwks_public;
+            expect_throws<token_exception>() { new jwks_client("https://login.test/jwks.json", provider, clock_at).keys(); };
+            provider.status = 200;
+            provider.body = "not json";
+            expect_throws<token_exception>() { new jwks_client("https://login.test/jwks.json", provider, clock_at).keys(); };
+            provider.body = "{\"keys\":[]}";
+            expect_throws<token_exception>() { new jwks_client("https://login.test/jwks.json", provider, clock_at).keys(); };
+            provider.body = "{\"keys\":[{\"kty\":\"FOO\"}]}";
+            expect_throws<token_exception>() { new jwks_client("https://login.test/jwks.json", provider, clock_at).keys(); };
+            provider.body = jwt_fixtures.jwks_public;
+            big := new jwks_client("https://login.test/jwks.json", provider, clock_at);
+            big.most_bytes = 100;
+            expect_throws<token_exception>() { big.keys(); };
+        }
+        test "only https unless allowed" {
+            provider := new fake_provider();
+            provider.body = jwt_fixtures.jwks_public;
+            clock_at := new manual_clock(instant.of_epoch_second(1000));
+            expect_throws<token_exception>() { new jwks_client("http://login.test/jwks.json", provider, clock_at).keys(); };
+            expect_throws<token_exception>() { new jwks_client("file:///etc/passwd", provider, clock_at).keys(); };
+            expect(provider.calls).should_be(0);
+            expect(new jwks_client("http://login.test/jwks.json", provider, clock_at).allow_insecure().keys().size()).should_be(5);
+        }
+        test "Cache-Control max-age sets the ttl within bounds" {
+            provider := new fake_provider();
+            provider.body = jwt_fixtures.jwks_public;
+            provider.cache_control = "public, max-age=120";
+            clock_at := new manual_clock(instant.of_epoch_second(1000));
+            client := new jwks_client("https://login.test/jwks.json", provider, clock_at);
+            client.keys();
+            clock_at.advance(duration.of_seconds(119));
+            client.keys();
+            expect(provider.calls).should_be(1);
+            clock_at.advance(duration.of_seconds(2));
+            client.keys();
+            expect(provider.calls).should_be(2);
+            expect(jwks_client.max_age_of("max-age=5")).should_be(5);
+            expect(jwks_client.max_age_of("no-store")).should_be(0 - 1);
+            expect(jwks_client.max_age_of("Max-Age=77, public")).should_be(77);
+        }
+        test "a verifier that gets its keys from the client" {
+            provider := new fake_provider();
+            provider.body = jwt_fixtures.jwks_public;
+            client := new jwks_client("https://login.test/jwks.json", provider, new manual_clock(instant.of_epoch_second(1000)));
+            verifier := new jwt_verifier().allow("RS256").allow("ES256").keys_from(client).at_time(mid()).issuer("https://issuer.test");
+            expect(verifier.verify(jwt_fixtures.token_RS256).subject()!!).should_be("alice");
+            expect(verifier.verify(jwt_fixtures.token_ES256).subject()!!).should_be("alice");
+            expect(provider.calls).should_be(1);
+            expect(reason_of(verifier, jwt_fixtures.token_HS256)).should_be("algorithm");
+        }
+        test "tokens with unknown kids do not make the verifier fetch more than the limit allows" {
+            provider := new fake_provider();
+            provider.body = jwt_fixtures.jwks_public;
+            client := new jwks_client("https://login.test/jwks.json", provider, new manual_clock(instant.of_epoch_second(1000)));
+            verifier := new jwt_verifier().allow("HS256").keys_from(client).at_time(mid());
+            for(i : _int64 = 0; i < 30; i++) {
+                token : string = hs_token("{\"alg\":\"HS256\",\"kid\":\"fake-" + i + "\"}", "{\"exp\":1800000000}");
+                expect(reason_of(verifier, token)).should_be("key");
+            }
+            expect(provider.calls).should_be(1);
+        }
+        test "many threads asking at once make one fetch" {
+            provider := new fake_provider();
+            provider.body = jwt_fixtures.jwks_public;
+            client := new jwks_client("https://login.test/jwks.json", provider, new manual_clock(instant.of_epoch_second(1000)));
+            worker := new thread("jwks", 1, ask_keys);
+            others := new thread("jwks2", 1, ask_keys);
+            worker.start(new object[] { client });
+            others.start(new object[] { client });
+            for(i : _int64 = 0; i < 20; i++) { client.keys(); }
+            worker.join();
+            others.join();
+            expect(provider.calls).should_be(1);
+        }
+    }
+}
+
+def verifier_algs(name: string) : list<string> {
+    made := new list<string>();
+    made.add(name);
+    return made;
+}
+
+def keys_of(key: jwk) : list<jwk> {
+    made := new list<jwk>();
+    made.add(key);
+    return made;
+}
+
+def ask_keys(args: object[]) : int {
+    client : jwks_client = args[0] as jwks_client;
+    for(i : _int64 = 0; i < 20; i++) { client.keys(); }
+    return 0;
+}

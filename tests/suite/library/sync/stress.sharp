@@ -1,0 +1,294 @@
+mod suite.library.sync.stress;
+
+import (
+    std.testing,
+    std.io,
+    std.sync,
+    std.io.coroutines
+)
+
+/**
+ * std.sync under load, with plain threads and coroutines MIXED on the same
+ * objects: counts that must be exact, starvation checks, and repeated rounds of
+ * racy set-ups (a lost wake-up shows up as a time out, which fails the test
+ * instead of hanging it).
+ *
+ * (A lambda sees the variables of its function by reference and a loop body
+ * does not make new ones per round: what a task needs per round is passed
+ * through the parameters of a helper function.)
+ */
+
+class state {
+    count : atomic_int = new atomic_int();
+    wrong : atomic_int = new atomic_int();
+    sum : atomic_int = new atomic_int();
+    inside : atomic_int = new atomic_int();
+    served : atomic_int = new atomic_int();
+    plain : decimal = 0;
+}
+
+class element {
+    n : _int64 = 0;
+    element(n: _int64) { self->n = n; }
+}
+
+warmed_up : decimal = 0;
+
+def warm_up() {
+    if(warmed_up == 1) { return; }
+    warmed_up = 1;
+    run_blocking({ ->
+        for(i : decimal = 0; i < 20; i++) {
+            w := async<int>.start({ -> (int) delay(1); return 10; });
+            w.await();
+            k := launch({ -> yield(); delay(1); });
+            k.join();
+        }
+    });
+}
+
+def spawn(g: wait_group, block: ()()) {
+    g.add(1);
+    global_scope.launch({ ->
+        try { block(); } catch(e: throwable) { }
+        g.done();
+    });
+}
+
+/** a thread that adds to a plain (unsynchronised) number under the keyed lock */
+def locked_adder(m: keyed_mutex, s: state, times: decimal) : thread {
+    return new thread("adder", { args: object[] -> (int)
+        for(i : decimal = 0; i < times; i++) {
+            m.acquire("the-key");
+            s.plain = s.plain + 1;
+            m.release("the-key");
+        }
+        return 0;
+    });
+}
+
+def coroutine_adder(m: keyed_mutex, g: wait_group, s: state, times: decimal) {
+    spawn(g, { ->
+        for(i : decimal = 0; i < times; i++) {
+            m.acquire("the-key");
+            seen := s.plain;
+            if(i % 10 == 0) { delay(0); }
+            s.plain = seen + 1;
+            m.release("the-key");
+        }
+    });
+}
+
+def thread_producer(c: select_channel<element>, from: _int64, count: _int64) : thread {
+    return new thread("producer", { args: object[] -> (int)
+        for(i : _int64 = 0; i < count; i++) { c.send(new element(from + i)); }
+        return 0;
+    });
+}
+
+def selecting_consumer(g: wait_group, s: state, a: select_channel<element>, b: select_channel<element>) {
+    spawn(g, { ->
+        mine := new state();
+        sel := new selector()
+            .receive(a, { x: element? -> if(x == null) { mine.count.write(1); } else { s.sum.add(x!!.n); s.served.increment(); } })
+            .receive(b, { x: element? -> if(x == null) { mine.wrong.write(1); } else { s.sum.add(x!!.n); s.served.increment(); } });
+        while(mine.count.read() == 0 || mine.wrong.read() == 0) { sel.run(); }
+    });
+}
+
+def hog(g: wait_group, m: keyed_mutex, stop: event) {
+    spawn(g, { ->
+        while(!stop.is_set()) {
+            m.acquire("hot");
+            delay(1);
+            m.release("hot");
+        }
+    });
+}
+
+def read_hog(g: wait_group, l: rw_lock, stop: event) {
+    spawn(g, { ->
+        while(!stop.is_set()) {
+            l.acquire_read();
+            delay(1);
+            l.release_read();
+        }
+    });
+}
+
+def once_caller(g: wait_group, o: once, s: state) {
+    spawn(g, { -> o.run({ -> s.count.increment(); delay(1); }); });
+}
+
+tests "suite.library.sync.stress" {
+    before_each {
+        warm_up();
+    }
+
+    test "threads and coroutines add to one plain number under one keyed lock: the total is exact" {
+        m := new keyed_mutex();
+        s := new state();
+        g := new wait_group();
+        threads := new thread[4];
+        for(t : decimal = 0; t < 4; t++) {
+            threads[t] = locked_adder(m, s, 500);
+            threads[t].start();
+        }
+        for(c : decimal = 0; c < 4; c++) { coroutine_adder(m, g, s, 500); }
+        for(t : decimal = 0; t < 4; t++) { threads[t].join(); }
+        expect_true(g.wait_for(60000));
+        expect(s.plain).should_be(4000);
+        expect(m.key_count()).should_be(0);
+    }
+
+    test "producer threads, selecting coroutine consumers: every element exactly once, 10 rounds" {
+        for(round : decimal = 0; round < 10; round++) {
+            a := new select_channel<element>(3);
+            b := new select_channel<element>();
+            s := new state();
+            g := new wait_group();
+            selecting_consumer(g, s, a, b);
+            selecting_consumer(g, s, a, b);
+            p1 := thread_producer(a, 0, 150);
+            p2 := thread_producer(b, 1000, 150);
+            p3 := thread_producer(a, 2000, 150);
+            p1.start();
+            p2.start();
+            p3.start();
+            p1.join();
+            p2.join();
+            p3.join();
+            a.close();
+            b.close();
+            expect_true(g.wait_for(30000));
+            expect(s.served.read()).should_be(450);
+            expect(s.sum.read()).should_be(3 * 11175 + 150 * 3000);
+        }
+    }
+
+    test "a hot keyed lock cannot starve a late arrival: it gets the key within a second although 4 hogs keep asking" {
+        m := new keyed_mutex();
+        g := new wait_group();
+        stop := new event();
+        for(h : decimal = 0; h < 4; h++) { hog(g, m, stop); }
+        delay(30);
+        started := context.now();
+        got : bool = m.acquire_for("hot", 5000);
+        waited := context.now() - started;
+        if(got) { m.release("hot"); }
+        stop.fire();
+        expect_true(got);
+        expect_true(waited < 1000);
+        expect_true(g.wait_for(30000));
+    }
+
+    test "a stream of readers cannot starve a writer, and the writer's wait ends the stream's turn" {
+        l := new rw_lock();
+        g := new wait_group();
+        stop := new event();
+        for(h : decimal = 0; h < 6; h++) { read_hog(g, l, stop); }
+        delay(30);
+        started := context.now();
+        got : bool = l.acquire_write_for(5000);
+        waited := context.now() - started;
+        if(got) { l.release_write(); }
+        stop.fire();
+        expect_true(got);
+        expect_true(waited < 1000);
+        expect_true(g.wait_for(30000));
+    }
+
+    test "once under contention, 300 rounds of 6 callers: the code ran exactly once per round" {
+        s := new state();
+        for(round : decimal = 0; round < 300; round++) {
+            o := new once();
+            g := new wait_group();
+            for(c : decimal = 0; c < 6; c++) { once_caller(g, o, s); }
+            if(!g.wait_for(10000)) { s.wrong.increment(); }
+        }
+        expect(s.wrong.read()).should_be(0);
+        expect(s.count.read()).should_be(300);
+    }
+
+    test "20 rounds: a barrier of 8 threads and coroutines, a latch and a wait group together, no deadlock" {
+        s := new state();
+        for(round : decimal = 0; round < 20; round++) {
+            b := new cyclic_barrier(8);
+            latch := new count_down_latch(8);
+            g := new wait_group();
+            threads := new thread[4];
+            for(t : decimal = 0; t < 4; t++) {
+                threads[t] = barrier_thread(b, latch, s);
+                threads[t].start();
+            }
+            for(c : decimal = 0; c < 4; c++) { barrier_task(g, b, latch, s); }
+            if(!latch.wait_for(20000)) { s.wrong.increment(); }
+            for(t : decimal = 0; t < 4; t++) { threads[t].join(); }
+            if(!g.wait_for(20000)) { s.wrong.increment(); }
+        }
+        expect(s.wrong.read()).should_be(0);
+        expect(s.count.read()).should_be(20 * 8);
+    }
+
+    test "contexts: 200 contexts with deadlines, waited on from threads and coroutines, all end" {
+        s := new state();
+        g := new wait_group();
+        threads := new thread[4];
+        for(t : decimal = 0; t < 4; t++) {
+            threads[t] = deadline_thread(s, 10 + t * 5);
+            threads[t].start();
+        }
+        for(c : decimal = 0; c < 4; c++) { deadline_task(g, s, 10 + c * 5); }
+        for(t : decimal = 0; t < 4; t++) { threads[t].join(); }
+        expect_true(g.wait_for(30000));
+        expect(s.wrong.read()).should_be(0);
+        expect(s.count.read()).should_be(8 * 25);
+    }
+
+    test "select with a time out in a tight loop: 2,000 rounds, nothing waits for ever" {
+        c := new select_channel<element>();
+        s := new state();
+        sel := new selector()
+            .receive(c, { x: element? -> s.wrong.increment(); })
+            .after(0, { -> s.count.increment(); });
+        for(i : decimal = 0; i < 2000; i++) { sel.run(); }
+        expect(s.count.read()).should_be(2000);
+        expect(s.wrong.read()).should_be(0);
+    }
+}
+
+def barrier_thread(b: cyclic_barrier, latch: count_down_latch, s: state) : thread {
+    return new thread("party", { args: object[] -> (int)
+        b.arrive_and_wait();
+        s.count.increment();
+        latch.count_down();
+        return 0;
+    });
+}
+
+def barrier_task(g: wait_group, b: cyclic_barrier, latch: count_down_latch, s: state) {
+    spawn(g, { ->
+        b.arrive_and_wait();
+        s.count.increment();
+        latch.count_down();
+    });
+}
+
+def deadline_thread(s: state, ms: decimal) : thread {
+    return new thread("deadline", { args: object[] -> (int)
+        for(i : decimal = 0; i < 25; i++) {
+            ctx := context.with_timeout(context.background(), ms);
+            if(ctx.wait_done(10000)) { s.count.increment(); } else { s.wrong.increment(); }
+        }
+        return 0;
+    });
+}
+
+def deadline_task(g: wait_group, s: state, ms: decimal) {
+    spawn(g, { ->
+        for(i : decimal = 0; i < 25; i++) {
+            ctx := context.with_timeout(context.background(), ms);
+            if(ctx.wait_done(10000)) { s.count.increment(); } else { s.wrong.increment(); }
+        }
+    });
+}

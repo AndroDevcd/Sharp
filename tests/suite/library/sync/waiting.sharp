@@ -1,0 +1,473 @@
+mod suite.library.sync.waiting;
+
+import (
+    std.testing,
+    std.io,
+    std.sync,
+    std.io.coroutines
+)
+
+/**
+ * std.sync: event, wait_group, count_down_latch, cyclic_barrier.
+ *
+ * Only things that hold for every schedule are asserted: totals after a join,
+ * "nobody woke before the event", "all woke after it". Racy tests are repeated
+ * many times (a lost wake-up shows up as a time out, which the tests turn into
+ * a failure with wait_for instead of hanging).
+ */
+
+class counters {
+    woke : atomic_int = new atomic_int();
+    early : atomic_int = new atomic_int();
+    arrived : atomic_int = new atomic_int();
+    ran : atomic_int = new atomic_int();
+    broken : atomic_int = new atomic_int();
+    timed_out : atomic_int = new atomic_int();
+    wrong : atomic_int = new atomic_int();
+}
+
+warmed_up : decimal = 0;
+
+def warm_up() {
+    if(warmed_up == 1) { return; }
+    warmed_up = 1;
+    run_blocking({ ->
+        for(i : decimal = 0; i < 20; i++) {
+            w := async<int>.start({ -> (int) delay(1); return 10; });
+            w.await();
+            k := launch({ -> yield(); delay(1); });
+            k.join();
+        }
+    });
+}
+
+tests "suite.library.sync.waiting" {
+    before_each {
+        warm_up();
+    }
+
+    tests "event" {
+        test "a new event is not set, fire sets it, and firing twice is harmless" {
+            e := new event();
+            expect_false(e.is_set());
+            e.fire();
+            expect_true(e.is_set());
+            e.fire();
+            expect_true(e.is_set());
+        }
+
+        test "an event made set is set" {
+            expect_true(new event(true).is_set());
+        }
+
+        test "wait on a set event returns at once, wait_for says true" {
+            e := new event();
+            e.fire();
+            e.wait();
+            expect_true(e.wait_for(0));
+            expect_true(e.wait_for(1000));
+        }
+
+        test "wait_for on an event that is never fired runs out of time and says false" {
+            e := new event();
+            started := context.now();
+            expect_false(e.wait_for(60));
+            waited := context.now() - started;
+            expect_true(waited >= 50);
+            expect_true(waited < 2000);
+        }
+
+        test "20 coroutines wait, fire wakes all of them and none woke before" {
+            c := new counters();
+            e := new event();
+            run_blocking({ ->
+                for(i : decimal = 0; i < 20; i++) {
+                    launch({ ->
+                        e.wait();
+                        if(!e.is_set()) { c.early.increment(); }
+                        c.woke.increment();
+                    });
+                }
+                delay(20);
+                expect(c.woke.read()).named("woke before fire").should_be(0);
+                e.fire();
+            });
+            expect(c.woke.read()).should_be(20);
+            expect(c.early.read()).should_be(0);
+        }
+
+        test "a waiter that is cancelled leaves, the others still wake" {
+            c := new counters();
+            e := new event();
+            run_blocking({ ->
+                doomed := launch({ -> e.wait(); c.wrong.increment(); });
+                launch({ -> e.wait(); c.woke.increment(); });
+                delay(20);
+                doomed.cancel_and_join();
+                e.fire();
+            });
+            expect(c.wrong.read()).named("the cancelled waiter went on").should_be(0);
+            expect(c.woke.read()).should_be(1);
+        }
+
+        test "a plain thread waits on the event and wakes when it is fired" {
+            c := new counters();
+            e := new event();
+            t := new thread("event waiter", { args: object[] -> (int)
+                e.wait();
+                c.woke.increment();
+                return 0;
+            });
+            t.start();
+            delay(30);
+            expect(c.woke.read()).named("woke before fire").should_be(0);
+            e.fire();
+            t.join();
+            expect(c.woke.read()).should_be(1);
+        }
+
+        test "no lost wake-up: 300 rounds, the fire races with the start of the waiter" {
+            c := new counters();
+            for(round : decimal = 0; round < 300; round++) {
+                e := new event();
+                run_blocking({ ->
+                    launch({ ->
+                        if(!e.wait_for(5000)) { c.timed_out.increment(); }
+                        c.woke.increment();
+                    });
+                    if(round % 3 == 1) { yield(); }
+                    if(round % 3 == 2) { delay(1); }
+                    e.fire();
+                });
+            }
+            expect(c.timed_out.read()).named("waiters that never woke").should_be(0);
+            expect(c.woke.read()).should_be(300);
+        }
+
+        test "firing from a thread wakes coroutine waiters" {
+            c := new counters();
+            e := new event();
+            run_blocking({ ->
+                for(i : decimal = 0; i < 10; i++) {
+                    launch({ -> e.wait(); c.woke.increment(); });
+                }
+                t := new thread("firer", { args: object[] -> (int) e.fire(); return 0; });
+                delay(10);
+                t.start();
+                t.join();
+            });
+            expect(c.woke.read()).should_be(10);
+        }
+    }
+
+    tests "wait_group" {
+        test "a new group has the count 0 and wait returns at once" {
+            g := new wait_group();
+            expect(g.get_count()).should_be(0);
+            g.wait();
+            expect_true(g.wait_for(0));
+        }
+
+        test "go runs 100 tasks and wait returns after all of them" {
+            c := new counters();
+            g := new wait_group();
+            run_blocking({ ->
+                for(i : decimal = 0; i < 100; i++) {
+                    g.go({ -> delay(1); c.ran.increment(); });
+                }
+                g.wait();
+                expect(c.ran.read()).named("tasks finished when wait returned").should_be(100);
+            });
+            expect(g.get_count()).should_be(0);
+        }
+
+        test "done too often throws and leaves the count as it was" {
+            g := new wait_group();
+            g.add(1);
+            g.done();
+            expect_throws<illegal_state_exception>() { g.done(); };
+            expect(g.get_count()).should_be(0);
+            expect_throws<illegal_state_exception>() { g.add(0 - 1); };
+            expect(g.get_count()).should_be(0);
+        }
+
+        test "wait_for runs out of time while the count is above 0, then succeeds after done" {
+            g := new wait_group();
+            g.add(2);
+            expect_false(g.wait_for(40));
+            g.done();
+            expect_false(g.wait_for(20));
+            g.done();
+            expect_true(g.wait_for(20));
+        }
+
+        test "a task that throws still counts down" {
+            g := new wait_group();
+            try {
+                run_blocking({ ->
+                    g.go({ -> throw new illegal_state_exception("task failed"); });
+                });
+            } catch(e: throwable) {
+            }
+            expect(g.get_count()).should_be(0);
+        }
+
+        test "ten waiters all wake when the count reaches 0" {
+            c := new counters();
+            g := new wait_group();
+            g.add(1);
+            run_blocking({ ->
+                for(i : decimal = 0; i < 10; i++) {
+                    launch({ -> g.wait(); c.woke.increment(); });
+                }
+                delay(20);
+                expect(c.woke.read()).named("woke early").should_be(0);
+                g.done();
+            });
+            expect(c.woke.read()).should_be(10);
+        }
+
+        test "a group can be reused after it reached zero" {
+            c := new counters();
+            g := new wait_group();
+            for(round : decimal = 0; round < 5; round++) {
+                run_blocking({ ->
+                    for(i : decimal = 0; i < 10; i++) {
+                        g.go({ -> c.ran.increment(); });
+                    }
+                    g.wait();
+                });
+            }
+            expect(c.ran.read()).should_be(50);
+        }
+
+        test "eight threads count down a group of 8, the main thread waits" {
+            c := new counters();
+            g := new wait_group();
+            g.add(8);
+            workers := new thread[8];
+            for(i : decimal = 0; i < 8; i++) {
+                workers[i] = new thread("worker", { args: object[] -> (int)
+                    for(k : decimal = 0; k < 1000; k++) { c.ran.increment(); }
+                    g.done();
+                    return 0;
+                });
+                workers[i].start();
+            }
+            expect_true(g.wait_for(20000));
+            expect(c.ran.read()).should_be(8000);
+            for(i : decimal = 0; i < 8; i++) { workers[i].join(); }
+        }
+
+        test "a cancelled waiter leaves; the group still completes" {
+            c := new counters();
+            g := new wait_group();
+            g.add(1);
+            run_blocking({ ->
+                doomed := launch({ -> g.wait(); c.wrong.increment(); });
+                launch({ -> g.wait(); c.woke.increment(); });
+                delay(20);
+                doomed.cancel_and_join();
+                g.done();
+            });
+            expect(c.wrong.read()).should_be(0);
+            expect(c.woke.read()).should_be(1);
+        }
+
+        test "no lost wake-up: 300 rounds of add, race, wait" {
+            c := new counters();
+            for(round : decimal = 0; round < 300; round++) {
+                g := new wait_group();
+                g.add(3);
+                run_blocking({ ->
+                    for(i : decimal = 0; i < 3; i++) {
+                        launch({ -> if(round % 2 == 0) { yield(); } g.done(); });
+                    }
+                    if(!g.wait_for(5000)) { c.timed_out.increment(); }
+                });
+            }
+            expect(c.timed_out.read()).named("waits that never ended").should_be(0);
+        }
+    }
+
+    tests "count_down_latch" {
+        test "opens after exactly its count, extra count_downs do nothing" {
+            l := new count_down_latch(3);
+            expect(l.get_count()).should_be(3);
+            expect_false(l.wait_for(10));
+            l.count_down();
+            l.count_down();
+            expect_false(l.wait_for(10));
+            l.count_down();
+            expect_true(l.wait_for(10));
+            l.count_down();
+            l.count_down();
+            expect(l.get_count()).should_be(0);
+            l.wait();
+        }
+
+        test "a latch of 0 is open at once, a negative count is refused" {
+            new count_down_latch(0).wait();
+            expect_throws<illegal_argument_exception>() { new count_down_latch(0 - 1); };
+        }
+
+        test "coroutines count down, the main fiber waits" {
+            c := new counters();
+            l := new count_down_latch(25);
+            run_blocking({ ->
+                for(i : decimal = 0; i < 25; i++) {
+                    launch({ -> delay(1); c.ran.increment(); l.count_down(); });
+                }
+                l.wait();
+                expect(c.ran.read()).should_be(25);
+            });
+        }
+    }
+
+    tests "cyclic_barrier" {
+        test "one party is never held up" {
+            b := new cyclic_barrier(1);
+            expect(b.arrive_and_wait()).should_be(0);
+            expect(b.arrive_and_wait()).should_be(0);
+        }
+
+        test "fewer than one party is refused" {
+            expect_throws<illegal_argument_exception>() { new cyclic_barrier(0); };
+        }
+
+        test "four coroutines, 20 rounds: nobody enters round n+1 before all finished round n, the action ran once per round" {
+            c := new counters();
+            b := new cyclic_barrier(4, { -> c.ran.increment(); });
+            run_blocking({ ->
+                for(p : decimal = 0; p < 4; p++) {
+                    launch({ ->
+                        for(round : decimal = 0; round < 20; round++) {
+                            c.arrived.increment();
+                            b.arrive_and_wait();
+                            // everybody of this round has arrived: at least (round + 1) * 4 arrivals
+                            if(c.arrived.read() < (round + 1) * 4) { c.wrong.increment(); }
+                            b.arrive_and_wait();
+                        }
+                    });
+                }
+            });
+            expect(c.wrong.read()).should_be(0);
+            expect(c.ran.read()).named("action runs: two barriers per round").should_be(40);
+            expect_false(b.is_broken());
+        }
+
+        test "the arrival numbers of one round are 3, 2, 1, 0 once each" {
+            seen := new hash_set_of_numbers();
+            b := new cyclic_barrier(4);
+            run_blocking({ ->
+                for(p : decimal = 0; p < 4; p++) {
+                    launch({ ->
+                        n := b.arrive_and_wait();
+                        seen.add(n);
+                    });
+                }
+            });
+            expect(seen.count_of(0)).should_be(1);
+            expect(seen.count_of(1)).should_be(1);
+            expect(seen.count_of(2)).should_be(1);
+            expect(seen.count_of(3)).should_be(1);
+        }
+
+        test "a party that runs out of time breaks the barrier: it gets -1, the waiting ones get barrier_broken_exception" {
+            c := new counters();
+            b := new cyclic_barrier(3);
+            run_blocking({ ->
+                launch({ ->
+                    try { b.arrive_and_wait(); } catch(e: barrier_broken_exception) { c.broken.increment(); }
+                });
+                launch({ ->
+                    n := b.arrive_and_wait_for(40);
+                    if(n == 0 - 1) { c.timed_out.increment(); }
+                });
+            });
+            expect(c.timed_out.read()).should_be(1);
+            expect(c.broken.read()).should_be(1);
+            expect_true(b.is_broken());
+            expect_throws<barrier_broken_exception>() { b.arrive_and_wait(); };
+        }
+
+        test "reset makes a broken barrier work again" {
+            b := new cyclic_barrier(2);
+            expect(b.arrive_and_wait_for(20)).should_be(0 - 1);
+            expect_true(b.is_broken());
+            b.reset();
+            expect_false(b.is_broken());
+            c := new counters();
+            run_blocking({ ->
+                launch({ -> b.arrive_and_wait(); c.ran.increment(); });
+                launch({ -> b.arrive_and_wait(); c.ran.increment(); });
+            });
+            expect(c.ran.read()).should_be(2);
+        }
+
+        test "an action that throws breaks the barrier and the last party gets the exception" {
+            c := new counters();
+            b := new cyclic_barrier(2, { -> throw new illegal_argument_exception("merge failed"); });
+            run_blocking({ ->
+                launch({ ->
+                    try { b.arrive_and_wait(); } catch(e: barrier_broken_exception) { c.broken.increment(); }
+                });
+                launch({ ->
+                    delay(10);
+                    try { b.arrive_and_wait(); } catch(e: illegal_argument_exception) { c.wrong.increment(); }
+                });
+            });
+            expect(c.broken.read()).should_be(1);
+            expect(c.wrong.read()).should_be(1);
+        }
+
+        test "four plain threads, 30 rounds" {
+            c := new counters();
+            b := new cyclic_barrier(4);
+            threads := new thread[4];
+            for(p : decimal = 0; p < 4; p++) {
+                threads[p] = new thread("party", { args: object[] -> (int)
+                    for(round : decimal = 0; round < 30; round++) {
+                        c.arrived.increment();
+                        b.arrive_and_wait();
+                        if(c.arrived.read() < (round + 1) * 4) { c.wrong.increment(); }
+                        b.arrive_and_wait();
+                    }
+                    return 0;
+                });
+                threads[p].start();
+            }
+            for(p : decimal = 0; p < 4; p++) { threads[p].join(); }
+            expect(c.wrong.read()).should_be(0);
+            expect(c.arrived.read()).should_be(120);
+        }
+
+        test "a cancelled party breaks the round" {
+            c := new counters();
+            b := new cyclic_barrier(3);
+            run_blocking({ ->
+                doomed := launch({ -> b.arrive_and_wait(); });
+                launch({ ->
+                    try { b.arrive_and_wait(); } catch(e: barrier_broken_exception) { c.broken.increment(); }
+                });
+                delay(20);
+                doomed.cancel_and_join();
+            });
+            expect(c.broken.read()).should_be(1);
+        }
+    }
+}
+
+/** counts how often each small number was added (a stand-in for a set, safe for coroutines of one thread and for the pool alike) */
+class hash_set_of_numbers {
+    private slots : atomic_int[] = make_slots();
+
+    private static def make_slots() : atomic_int[] {
+        made := new atomic_int[8];
+        for(i : decimal = 0; i < 8; i++) { made[i] = new atomic_int(); }
+        return made;
+    }
+
+    def add(n: _int64) { slots[n].increment(); }
+    def count_of(n: _int64) : _int64 { return slots[n].read(); }
+}

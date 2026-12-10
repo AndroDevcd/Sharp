@@ -1,0 +1,342 @@
+mod suite.library.net2.ip;
+
+import ( std.testing, std.io, std.net )
+
+/** the text of an address after parsing and writing it again */
+def canon(text: string) : string {
+    return ip_address.parse(text).to_string()!!;
+}
+
+def bad(text: string) : bool {
+    return ip_address.try_parse(text) == null;
+}
+
+/**
+ * std.net ip_address and ip_network: the forms of RFC 4291 and RFC 5952, text that is no address, the kinds
+ * of address, integer conversions, ranges (CIDR).
+ */
+tests "suite.library.net2.ip" {
+    tests "version4" {
+        test "four numbers" {
+            expect(canon("203.0.113.7")).should_be("203.0.113.7");
+            expect(canon("0.0.0.0")).should_be("0.0.0.0");
+            expect(canon("255.255.255.255")).should_be("255.255.255.255");
+        }
+        test "refused forms" {
+            expect_true(bad(""));
+            expect_true(bad("1.2.3"));
+            expect_true(bad("1.2.3.4.5"));
+            expect_true(bad("256.1.1.1"));
+            expect_true(bad("1.2.3.256"));
+            expect_true(bad("01.2.3.4"));
+            expect_true(bad("1.2.3.04"));
+            expect_true(bad("0x7f.0.0.1"));
+            expect_true(bad("127.1"));
+            expect_true(bad("1..2.3"));
+            expect_true(bad(".1.2.3"));
+            expect_true(bad("1.2.3."));
+            expect_true(bad(" 1.2.3.4"));
+            expect_true(bad("1.2.3.4 "));
+            expect_true(bad("1.2.3.-4"));
+            expect_true(bad("1.2.3.+4"));
+            expect_true(bad("a.b.c.d"));
+            expect_true(bad("1.2.3.4/24"));
+            expect_true(bad("1234"));
+            expect_true(bad("1.2.3.4444"));
+        }
+        test "parse throws parse_exception with the text" {
+            expect_throws<parse_exception>() { ip_address.parse("999.1.1.1"); };
+            expect_throws<illegal_argument_exception>() { ip_address.parse("x"); };
+        }
+        test "numbers" {
+            expect(ip_address.parse("192.0.2.1").to_number()).should_be(3221225985);
+            expect(ip_address.of_number(3221225985).to_string()!!).should_be("192.0.2.1");
+            expect(ip_address.of_number(0).to_string()!!).should_be("0.0.0.0");
+            expect(ip_address.of_number(4294967295).to_string()!!).should_be("255.255.255.255");
+            expect(ip_address.v4(10, 20, 30, 40).to_string()!!).should_be("10.20.30.40");
+            expect_throws<illegal_argument_exception>() { ip_address.of_number(4294967296); };
+            expect_throws<illegal_argument_exception>() { ip_address.v4(1, 2, 3, 256); };
+        }
+        test "bytes" {
+            a : ip_address = ip_address.parse("1.2.3.4");
+            expect(sizeof(a.bytes())).should_be(4);
+            expect(a.byte_at(2)).should_be(3);
+            expect(ip_address.of_bytes(a.bytes()).to_string()!!).should_be("1.2.3.4");
+            expect_throws<illegal_argument_exception>() { ip_address.of_bytes(new _int8[5]); };
+            expect_true(a.is_v4());
+            expect_false(a.is_v6());
+        }
+    }
+
+    tests "version6" {
+        test "rfc 5952 canonical forms" {
+            expect(canon("2001:db8:0:0:0:0:2:1")).should_be("2001:db8::2:1");
+            expect(canon("2001:DB8::1")).should_be("2001:db8::1");
+            expect(canon("2001:0db8:0000:0000:0000:0000:0000:0001")).should_be("2001:db8::1");
+            expect(canon("::")).should_be("::");
+            expect(canon("::1")).should_be("::1");
+            expect(canon("1::")).should_be("1::");
+            expect(canon("0:0:0:0:0:0:0:0")).should_be("::");
+            expect(canon("0:0:0:0:0:0:0:1")).should_be("::1");
+        }
+        test "a single zero group is not compressed" {
+            expect(canon("2001:db8:0:1:1:1:1:1")).should_be("2001:db8:0:1:1:1:1:1");
+            expect(canon("2001:db8::1:1:1:1:1")).should_be("2001:db8:0:1:1:1:1:1");
+        }
+        test "the longest run wins, the first when equal" {
+            expect(canon("2001:0:0:1:0:0:0:1")).should_be("2001:0:0:1::1");
+            expect(canon("2001:db8:0:0:1:0:0:1")).should_be("2001:db8::1:0:0:1");
+        }
+        test "one group written with ::" {
+            expect(canon("1:2:3:4:5:6:7::")).should_be("1:2:3:4:5:6:7:0");
+            expect(canon("::2:3:4:5:6:7:8")).should_be("0:2:3:4:5:6:7:8");
+        }
+        test "embedded version 4" {
+            expect(canon("::ffff:192.0.2.1")).should_be("::ffff:192.0.2.1");
+            expect(canon("::ffff:c000:201")).should_be("::ffff:192.0.2.1");
+            expect(canon("64:ff9b::192.0.2.1")).should_be("64:ff9b::c000:201");
+            expect(canon("::192.0.2.1")).should_be("::c000:201");
+            expect(canon("1:2:3:4:5:6:1.2.3.4")).should_be("1:2:3:4:5:6:102:304");
+        }
+        test "refused forms" {
+            expect_true(bad(":::"));
+            expect_true(bad("1::2::3"));
+            expect_true(bad(":1:2:3:4:5:6:7"));
+            expect_true(bad("1:2:3:4:5:6:7:"));
+            expect_true(bad("1:2:3:4:5:6:7"));
+            expect_true(bad("1:2:3:4:5:6:7:8:9"));
+            expect_true(bad("12345::1"));
+            expect_true(bad("g::1"));
+            expect_true(bad("1:2:3:4:5:6:7::8"));
+            expect_true(bad("::1:2:3:4:5:6:7:8"));
+            expect_true(bad("[::1]"));
+            expect_true(bad("::1.2.3"));
+            expect_true(bad("::01.2.3.4"));
+            expect_true(bad("::1.2.3.4:5"));
+            expect_true(bad("1:2:3:4:5:6:7:1.2.3.4"));
+            expect_true(bad(":"));
+            expect_true(bad("1:"));
+            expect_true(bad(":1"));
+            expect_true(bad("1::2:"));
+            expect_true(bad("::1/64"));
+            expect_true(bad("::1 "));
+        }
+        test "a zone is refused unless asked for" {
+            expect_true(bad("fe80::1%eth0"));
+            z : ip_address = ip_address.parse_scoped("fe80::1%eth0");
+            expect(z.zone()).should_be("eth0");
+            expect(z.to_string()!!).should_be("fe80::1%eth0");
+            expect(z.without_zone().to_string()!!).should_be("fe80::1");
+            expect_true(z.equals(ip_address.parse("fe80::1")));
+            expect_throws<parse_exception>() { ip_address.parse_scoped("fe80::1%"); };
+            expect_throws<parse_exception>() { ip_address.parse_scoped("fe80::1%a b"); };
+            expect_throws<parse_exception>() { ip_address.parse_scoped("fe80::1%a%b"); };
+            expect_throws<parse_exception>() { ip_address.parse_scoped("1.2.3.4%eth0"); };
+        }
+        test "halves and bytes" {
+            a : ip_address = ip_address.parse("2001:db8::1");
+            expect(sizeof(a.bytes())).should_be(16);
+            expect(a.low()).should_be(1);
+            expect(a.high()).should_be(0x20010db800000000);
+            expect(ip_address.of_halves(0x20010db800000000, 1).to_string()!!).should_be("2001:db8::1");
+            expect(ip_address.of_halves(0 - 1, 0 - 1).to_string()!!).should_be("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff");
+            expect_throws<illegal_state_exception>() { ip_address.parse("1.2.3.4").high(); };
+            expect_throws<illegal_state_exception>() { a.to_number(); };
+        }
+        test "brackets belong to urls" {
+            expect(ip_address.strip_brackets("[::1]")).should_be("::1");
+            expect(ip_address.strip_brackets("::1")).should_be("::1");
+            expect(ip_address.parse("2001:db8::1").to_host()).should_be("[2001:db8::1]");
+            expect(ip_address.parse("1.2.3.4").to_host()).should_be("1.2.3.4");
+        }
+        test "mapped addresses" {
+            m : ip_address = ip_address.parse("::ffff:10.1.2.3");
+            expect_true(m.is_v4_mapped());
+            expect(m.unmap().to_string()!!).should_be("10.1.2.3");
+            expect(ip_address.parse("10.1.2.3").map().to_string()!!).should_be("::ffff:10.1.2.3");
+            expect_false(ip_address.parse("2001:db8::1").is_v4_mapped());
+        }
+    }
+
+    tests "kinds" {
+        test "loopback" {
+            expect_true(ip_address.parse("127.0.0.1").is_loopback());
+            expect_true(ip_address.parse("127.255.255.254").is_loopback());
+            expect_true(ip_address.parse("::1").is_loopback());
+            expect_true(ip_address.parse("::ffff:127.0.0.1").is_loopback());
+            expect_false(ip_address.parse("128.0.0.1").is_loopback());
+            expect_false(ip_address.parse("::2").is_loopback());
+        }
+        test "private" {
+            expect_true(ip_address.parse("10.0.0.1").is_private());
+            expect_true(ip_address.parse("172.16.0.1").is_private());
+            expect_true(ip_address.parse("172.31.255.255").is_private());
+            expect_false(ip_address.parse("172.32.0.1").is_private());
+            expect_false(ip_address.parse("172.15.0.1").is_private());
+            expect_true(ip_address.parse("192.168.5.5").is_private());
+            expect_false(ip_address.parse("192.169.5.5").is_private());
+            expect_true(ip_address.parse("fc00::1").is_private());
+            expect_true(ip_address.parse("fd12:3456::1").is_private());
+            expect_false(ip_address.parse("fe00::1").is_private());
+            expect_true(ip_address.parse("::ffff:192.168.0.1").is_private());
+        }
+        test "link local" {
+            expect_true(ip_address.parse("169.254.1.1").is_link_local());
+            expect_false(ip_address.parse("169.253.1.1").is_link_local());
+            expect_true(ip_address.parse("fe80::1").is_link_local());
+            expect_true(ip_address.parse("febf::1").is_link_local());
+            expect_false(ip_address.parse("fec0::1").is_link_local());
+        }
+        test "multicast and unspecified" {
+            expect_true(ip_address.parse("224.0.0.1").is_multicast());
+            expect_true(ip_address.parse("239.255.255.255").is_multicast());
+            expect_false(ip_address.parse("240.0.0.1").is_multicast());
+            expect_true(ip_address.parse("ff02::1").is_multicast());
+            expect_false(ip_address.parse("fe02::1").is_multicast());
+            expect_true(ip_address.parse("0.0.0.0").is_unspecified());
+            expect_true(ip_address.parse("::").is_unspecified());
+            expect_false(ip_address.parse("::1").is_unspecified());
+        }
+        test "shared and global" {
+            expect_true(ip_address.parse("100.64.0.1").is_shared());
+            expect_true(ip_address.parse("100.127.255.255").is_shared());
+            expect_false(ip_address.parse("100.128.0.1").is_shared());
+            expect_true(ip_address.parse("8.8.8.8").is_global());
+            expect_true(ip_address.parse("2606:4700::1111").is_global());
+            expect_false(ip_address.parse("10.0.0.1").is_global());
+            expect_false(ip_address.parse("203.0.113.9").is_global());
+            expect_false(ip_address.parse("198.51.100.9").is_global());
+            expect_false(ip_address.parse("192.0.2.9").is_global());
+            expect_false(ip_address.parse("198.18.0.1").is_global());
+            expect_false(ip_address.parse("255.255.255.255").is_global());
+            expect_false(ip_address.parse("240.0.0.1").is_global());
+            expect_false(ip_address.parse("0.1.2.3").is_global());
+            expect_false(ip_address.parse("2001:db8::1").is_global());
+            expect_false(ip_address.parse("fe80::1").is_global());
+            expect_false(ip_address.parse("100.64.1.1").is_global());
+        }
+    }
+
+    tests "comparing" {
+        test "equals, hash and order" {
+            a : ip_address = ip_address.parse("2001:db8::1");
+            b : ip_address = ip_address.parse("2001:0DB8:0:0:0:0:0:1");
+            expect_true(a.equals(b));
+            expect(a.hash()).should_be(b.hash());
+            expect_false(a.equals(ip_address.parse("2001:db8::2")));
+            expect_false(ip_address.parse("1.2.3.4").equals(ip_address.parse("::ffff:1.2.3.4")));
+            expect_true(ip_address.parse("1.2.3.4").compare_to(ip_address.parse("1.2.3.5")) < 0);
+            expect_true(ip_address.parse("1.2.3.4").compare_to(ip_address.parse("::1")) < 0);
+            expect_true(ip_address.parse("200.0.0.0").compare_to(ip_address.parse("1.2.3.5")) > 0);
+            expect(ip_address.parse("9.9.9.9").compare_to(ip_address.parse("9.9.9.9"))).should_be(0);
+        }
+        test "next and previous" {
+            expect(ip_address.parse("1.2.3.255").next()!!.to_string()!!).should_be("1.2.4.0");
+            expect(ip_address.parse("1.2.4.0").previous()!!.to_string()!!).should_be("1.2.3.255");
+            expect(ip_address.parse("255.255.255.255").next() == null);
+            expect(ip_address.parse("0.0.0.0").previous() == null);
+            expect(ip_address.parse("::ffff").next()!!.to_string()!!).should_be("::1:0");
+        }
+        test "reverse names" {
+            expect(ip_address.parse("203.0.113.7").reverse_name()).should_be("7.113.0.203.in-addr.arpa");
+            expect(ip_address.parse("2001:db8::567:89ab").reverse_name())
+                .should_be("b.a.9.8.7.6.5.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa");
+        }
+    }
+
+    tests "networks" {
+        test "parse and write" {
+            expect(ip_network.parse("192.168.1.77/24").to_string()!!).should_be("192.168.1.0/24");
+            expect(ip_network.parse("10.1.2.3").to_string()!!).should_be("10.1.2.3/32");
+            expect(ip_network.parse("2001:db8::1").to_string()!!).should_be("2001:db8::1/128");
+            expect(ip_network.parse("2001:DB8:0:0:ffff::/32").to_string()!!).should_be("2001:db8::/32");
+            expect(ip_network.parse("0.0.0.0/0").to_string()!!).should_be("0.0.0.0/0");
+            expect(ip_network.parse("::/0").to_string()!!).should_be("::/0");
+            expect(ip_network.parse("10.255.0.1/9").to_string()!!).should_be("10.128.0.0/9");
+        }
+        test "refused" {
+            expect(ip_network.try_parse("10.0.0.0/33") == null);
+            expect(ip_network.try_parse("::/129") == null);
+            expect(ip_network.try_parse("10.0.0.0/") == null);
+            expect(ip_network.try_parse("10.0.0.0/-1") == null);
+            expect(ip_network.try_parse("10.0.0.0/08") == null);
+            expect(ip_network.try_parse("10.0.0.0/8/8") == null);
+            expect(ip_network.try_parse("/8") == null);
+            expect(ip_network.try_parse("10.0.0.0/x") == null);
+            expect(ip_network.try_parse("10.0.0.0/1234") == null);
+            expect_throws<parse_exception>() { ip_network.parse("nonsense/8"); };
+        }
+        test "strict" {
+            expect(ip_network.parse_strict("192.168.1.0/24").to_string()!!).should_be("192.168.1.0/24");
+            expect_throws<parse_exception>() { ip_network.parse_strict("192.168.1.5/24"); };
+            expect_throws<parse_exception>() { ip_network.parse_strict("2001:db8::1/32"); };
+        }
+        test "first, last, masks and counts" {
+            n : ip_network = ip_network.parse("192.168.1.0/24");
+            expect(n.first().to_string()!!).should_be("192.168.1.0");
+            expect(n.last().to_string()!!).should_be("192.168.1.255");
+            expect(n.netmask().to_string()!!).should_be("255.255.255.0");
+            expect(n.hostmask().to_string()!!).should_be("0.0.0.255");
+            expect(n.address_count()).should_be(256);
+            expect(ip_network.parse("10.0.0.0/13").netmask().to_string()!!).should_be("255.248.0.0");
+            expect(ip_network.parse("10.8.0.0/13").last().to_string()!!).should_be("10.15.255.255");
+            expect(ip_network.parse("1.2.3.4/32").address_count()).should_be(1);
+            expect(ip_network.parse("0.0.0.0/0").address_count()).should_be(4294967296);
+            v6 : ip_network = ip_network.parse("2001:db8::/32");
+            expect(v6.last().to_string()!!).should_be("2001:db8:ffff:ffff:ffff:ffff:ffff:ffff");
+            expect(ip_network.parse("fe80::/10").netmask().to_string()!!).should_be("ffc0::");
+        }
+        test "contains an address" {
+            n : ip_network = ip_network.parse("10.0.0.0/8");
+            expect_true(n.contains(ip_address.parse("10.0.0.0")));
+            expect_true(n.contains(ip_address.parse("10.255.255.255")));
+            expect_false(n.contains(ip_address.parse("11.0.0.0")));
+            expect_false(n.contains(ip_address.parse("9.255.255.255")));
+            expect_false(n.contains(ip_address.parse("::1")));
+            expect_true(n.contains(ip_address.parse("::ffff:10.3.3.3")));
+            expect_false(n.contains(ip_address.parse("::ffff:11.3.3.3")));
+            odd : ip_network = ip_network.parse("172.16.0.0/12");
+            expect_true(odd.contains(ip_address.parse("172.31.9.9")));
+            expect_false(odd.contains(ip_address.parse("172.32.0.1")));
+            everything : ip_network = ip_network.parse("0.0.0.0/0");
+            expect_true(everything.contains(ip_address.parse("8.8.4.4")));
+            host : ip_network = ip_network.parse("8.8.4.4");
+            expect_true(host.contains(ip_address.parse("8.8.4.4")));
+            expect_false(host.contains(ip_address.parse("8.8.4.5")));
+            v6 : ip_network = ip_network.parse("2001:db8::/32");
+            expect_true(v6.contains(ip_address.parse("2001:db8:1::5")));
+            expect_false(v6.contains(ip_address.parse("2001:db9::5")));
+            expect_false(v6.contains(ip_address.parse("1.2.3.4")));
+            expect_true(ip_network.parse("fe80::/10").contains(ip_address.parse_scoped("fe80::1%eth0")));
+            expect_true(ip_network.parse("2001:db8::/33").contains(ip_address.parse("2001:db8:7fff::1")));
+            expect_false(ip_network.parse("2001:db8::/33").contains(ip_address.parse("2001:db8:8000::1")));
+        }
+        test "contains and overlaps ranges" {
+            a : ip_network = ip_network.parse("10.0.0.0/8");
+            b : ip_network = ip_network.parse("10.20.0.0/16");
+            c : ip_network = ip_network.parse("192.168.0.0/16");
+            expect_true(a.contains(b));
+            expect_false(b.contains(a));
+            expect_true(a.overlaps(b));
+            expect_true(b.overlaps(a));
+            expect_false(a.overlaps(c));
+            expect_true(a.contains(a));
+            expect_false(a.overlaps(ip_network.parse("2001:db8::/32")));
+            expect_true(a.equals(ip_network.parse("10.99.1.1/8")));
+            expect_false(a.equals(b));
+        }
+        test "a list of trusted ranges" {
+            ranges := new list<string>();
+            ranges.add("10.0.0.0/8");
+            ranges.add(" 192.168.0.0/16 ");
+            ranges.add("fd00::/8");
+            expect_true(ip_network.any_contains(ranges, ip_address.parse("192.168.3.4")));
+            expect_true(ip_network.any_contains(ranges, ip_address.parse("fd12::1")));
+            expect_false(ip_network.any_contains(ranges, ip_address.parse("8.8.8.8")));
+        }
+        test "an address with the length of its family only" {
+            expect_throws<illegal_argument_exception>() { ip_network.of(ip_address.parse("1.2.3.4"), 33); };
+            expect(ip_network.of(ip_address.parse("1.2.3.4"), 16).to_string()!!).should_be("1.2.0.0/16");
+        }
+    }
+}

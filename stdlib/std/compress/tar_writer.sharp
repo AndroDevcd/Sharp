@@ -1,0 +1,306 @@
+mod std.compress;
+
+import ( std.io, std.util, platform.kernel )
+
+/**
+ * TAR WRITING IN PIECES
+ *
+ *      writer := new tar_writer();
+ *      out.write_all(writer.add_directory("docs"));
+ *      out.write_all(writer.add_file("docs/readme.txt", "hello".data!!));
+ *      out.write_all(writer.finish());                     // the end of the archive
+ *
+ * Every call gives the bytes to append to the archive. For a file too big to hold in memory begin it, give the content in
+ * pieces and end it:
+ *
+ *      out.write_all(writer.begin(new tar_entry("big.bin", 1000000000)));
+ *      foreach(piece in pieces) { out.write_all(writer.data(piece)); }
+ *      out.write_all(writer.end_entry());                  // throws when the pieces did not add up to the size
+ *
+ * The header is ustar when the entry fits it (a name of up to 100 bytes, or up to 255 split at a `/`; numbers that fit in
+ * octal). Else the entry gets a pax extended header with what does not fit (`path`, `linkpath`, `size`, `mtime`, `uid`, `gid`,
+ * `uname`, `gname`); `use_gnu_names()` writes long names in GNU's way (an `L` / `K` entry) instead, which old tars read too.
+ * Entries made by one writer are reproducible: nothing in them is taken from the clock or the machine unless given.
+ *
+ *      Java comparison: TarArchiveOutputStream (BIGNUMBER_POSIX, LONGFILE_POSIX); Python: tarfile.PAX_FORMAT; Go: tar.Writer.
+ */
+class tar_writer {
+    private gnu : bool = false;
+    private open_entry : tar_entry? = null;
+    private left : _int64 = 0;
+    private finished : bool = false;
+    private written : _int64 = 0;
+
+    /** write long names as GNU `L` / `K` entries and not as pax headers */
+    def use_gnu_names() : self { gnu = true; return self; }
+
+    /** the bytes made so far (a finished archive is a multiple of 10240) */
+    def bytes_out() : _int64 { return written; }
+
+    /** a whole file: its header, its content, its padding */
+    def add_file(name: string, content: _int8[]) : _int8[] {
+        return add_file(name, content, 420, 0);
+    }
+
+    def add_file(name: string, content: _int8[], mode: _int64, mtime: _int64) : _int8[] {
+        e := new tar_entry(name, sizeof(content));
+        e.mode = mode;
+        e.mtime = mtime;
+        out := new byte_buffer();
+        out.put_bytes(begin(e));
+        out.put_bytes(data(content));
+        out.put_bytes(end_entry());
+        return out.to_array() ?: new _int8[0];
+    }
+
+    def add_directory(name: string) : _int8[] {
+        return add_entry(tar_entry.directory(name));
+    }
+
+    def add_symlink(name: string, target: string) : _int8[] {
+        return add_entry(tar_entry.symlink(name, target));
+    }
+
+    /** an entry that has no content (a directory, a link, a device, a fifo) */
+    def add_entry(e: tar_entry) : _int8[] {
+        if(e.kind == tar_entry.FILE && e.size > 0) { throw new illegal_argument_exception("an entry with content goes in with begin(), data() and end_entry()"); }
+        out := new byte_buffer();
+        out.put_bytes(begin(e));
+        out.put_bytes(end_entry());
+        return out.to_array() ?: new _int8[0];
+    }
+
+    /** the header (and extended header) of an entry; then give its `size` bytes with data() */
+    def begin(e: tar_entry) : _int8[] {
+        if(finished) { throw new illegal_state_exception("the archive is finished"); }
+        if(open_entry != null) { throw new illegal_state_exception("the entry `" + open_entry!!.name + "` is not ended (end_entry)"); }
+        if(sizeof(e.name.data) == 0) { throw new illegal_argument_exception("an entry needs a name"); }
+        if(e.size < 0) { throw new illegal_argument_exception("the size of an entry cannot be negative"); }
+        out := new byte_buffer();
+        write_headers(out, e);
+        open_entry = e;
+        left = e.kind == tar_entry.FILE ? e.size : 0;
+        return give(out);
+    }
+
+    /** a piece of the content of the entry begun */
+    def data(piece: _int8[]?) : _int8[] {
+        if(open_entry == null) { throw new illegal_state_exception("data() without begin()"); }
+        n : _int64 = sizeof(piece);
+        if(n > left) { throw new illegal_argument_exception("more content than the " + open_entry!!.size + " bytes the entry `" + open_entry!!.name + "` was given"); }
+        left = left - n;
+        written = written + n;
+        if(n == 0) { return new _int8[0]; }
+        return piece!!;
+    }
+
+    /** the padding that ends the entry; throws when less content came than the entry's size said */
+    def end_entry() : _int8[] {
+        if(open_entry == null) { throw new illegal_state_exception("end_entry() without begin()"); }
+        if(left > 0) { throw new illegal_state_exception("the entry `" + open_entry!!.name + "` is " + left + " bytes short of its size"); }
+        size : _int64 = open_entry!!.kind == tar_entry.FILE ? open_entry!!.size : 0;
+        open_entry = null;
+        pad : _int64 = (512 - size % 512) % 512;
+        written = written + pad;
+        return new _int8[pad];
+    }
+
+    /** the end of the archive: two empty blocks, then zeros up to a multiple of 10240 bytes as GNU tar does */
+    def finish() : _int8[] {
+        if(open_entry != null) { throw new illegal_state_exception("the entry `" + open_entry!!.name + "` is not ended"); }
+        if(finished) { throw new illegal_state_exception("the archive is finished already"); }
+        finished = true;
+        total : _int64 = written + 1024;
+        rounded : _int64 = ((total + 10239) / 10240) * 10240;
+        made := new _int8[rounded - written];
+        written = rounded;
+        return made;
+    }
+
+    private def give(out: byte_buffer) : _int8[] {
+        made : _int8[] = out.to_array() ?: new _int8[0];
+        written = written + sizeof(made);
+        return made;
+    }
+
+    // ---- headers
+
+    private def write_headers(out: byte_buffer, e: tar_entry) {
+        shown_name : string = e.name;
+        if(e.kind == tar_entry.DIRECTORY && !e.name.ends_with("/")) { shown_name = e.name + "/"; }        // (a folder's name ends with a `/`, as tar writes it)
+        name_bytes : _int8[] = shown_name.data!!;
+        link_bytes : _int8[] = e.link_name.data!!;
+        records := new byte_buffer();
+        long_name : bool = false;
+        long_link : bool = false;
+        prefix_length : _int64 = 0;
+        if(sizeof(name_bytes) > 100) {
+            prefix_length = split_point(name_bytes);
+            if(prefix_length < 0) { long_name = true; prefix_length = 0; }
+        }
+        if(sizeof(link_bytes) > 100) { long_link = true; }
+        pax_size : bool = e.kind == tar_entry.FILE && e.size > 8589934591;
+        pax_time : bool = e.mtime < 0 || e.mtime > 8589934591;
+        pax_uid : bool = e.uid < 0 || e.uid > 2097151;
+        pax_gid : bool = e.gid < 0 || e.gid > 2097151;
+        pax_uname : bool = sizeof(e.uname.data) > 31;
+        pax_gname : bool = sizeof(e.gname.data) > 31;
+
+        if(gnu) {
+            if(long_name) { out.put_bytes(gnu_header(76, name_bytes)); }
+            if(long_link) { out.put_bytes(gnu_header(75, link_bytes)); }
+        } else {
+            if(long_name) { put_record(records, "path", e.name); }
+            if(long_link) { put_record(records, "linkpath", e.link_name); }
+        }
+        if(pax_size) { put_record(records, "size", "" + e.size); }
+        if(pax_time) { put_record(records, "mtime", "" + e.mtime); }
+        if(pax_uid) { put_record(records, "uid", "" + e.uid); }
+        if(pax_gid) { put_record(records, "gid", "" + e.gid); }
+        if(pax_uname) { put_record(records, "uname", e.uname); }
+        if(pax_gname) { put_record(records, "gname", e.gname); }
+        foreach(key in e.pax.keys()) { put_record(records, key, e.pax.at(key)!!); }
+        if(records.size() > 0) {
+            body : _int8[] = records.to_array() ?: new _int8[0];
+            out.put_bytes(pax_header(body, e.name));
+        }
+
+        block := new _int8[512];
+        if(long_name) { put_text(block, 0, 100, compress_bytes.slice(name_bytes, 0, 100)); }
+        else if(prefix_length > 0) {
+            put_text(block, 345, 155, compress_bytes.slice(name_bytes, 0, prefix_length));
+            put_text(block, 0, 100, compress_bytes.slice(name_bytes, prefix_length + 1, sizeof(name_bytes)));
+        } else { put_text(block, 0, 100, name_bytes); }
+        put_octal(block, 100, 8, e.mode & 0xFFF);
+        put_octal(block, 108, 8, pax_uid ? 0 : e.uid);
+        put_octal(block, 116, 8, pax_gid ? 0 : e.gid);
+        put_octal(block, 124, 12, (pax_size || e.kind != tar_entry.FILE) ? 0 : e.size);
+        put_octal(block, 136, 12, pax_time ? 0 : e.mtime);
+        block[156] = type_char(e.kind);
+        put_text(block, 157, 100, long_link ? compress_bytes.slice(link_bytes, 0, 100) : link_bytes);
+        put_text(block, 257, 6, "ustar".data!!);
+        block[263] = 48;
+        block[264] = 48;
+        put_text(block, 265, 32, pax_uname ? compress_bytes.slice(e.uname.data!!, 0, 31) : e.uname.data!!);
+        put_text(block, 297, 32, pax_gname ? compress_bytes.slice(e.gname.data!!, 0, 31) : e.gname.data!!);
+        if(e.kind == tar_entry.CHARACTER_DEVICE || e.kind == tar_entry.BLOCK_DEVICE) {
+            put_octal(block, 329, 8, e.device_major);
+            put_octal(block, 337, 8, e.device_minor);
+        }
+        seal(block);
+        out.put_bytes(block);
+    }
+
+    /** where to cut a name of more than 100 bytes at a `/` so that the front goes in the 155 bytes of prefix and the rest in 100; -1 when no cut does */
+    private def split_point(name: _int8[]) : _int64 {
+        n : _int64 = sizeof(name);
+        if(n > 256) { return 0 - 1; }
+        i : _int64 = n - 1;
+        while(i > 0) {
+            if(name[i] == 47 && i <= 155 && n - i - 1 <= 100 && n - i - 1 > 0) { return i; }
+            i--;
+        }
+        return 0 - 1;
+    }
+
+    private static def type_char(kind: _int64) : _int64 {
+        if(kind == tar_entry.FILE) { return 48; }
+        if(kind == tar_entry.HARD_LINK) { return 49; }
+        if(kind == tar_entry.SYMLINK) { return 50; }
+        if(kind == tar_entry.CHARACTER_DEVICE) { return 51; }
+        if(kind == tar_entry.BLOCK_DEVICE) { return 52; }
+        if(kind == tar_entry.DIRECTORY) { return 53; }
+        if(kind == tar_entry.FIFO) { return 54; }
+        throw new illegal_argument_exception("this kind of entry cannot be written");
+    }
+
+    private def put_text(block: _int8[], from: _int64, length: _int64, text: _int8[]) {
+        n : _int64 = sizeof(text);
+        if(n > length) { n = length; }
+        for(i : _int64 = 0; i < n; i++) { block[from + i] = text[i]; }
+    }
+
+    /** an octal number of `length - 1` digits and a 0 byte */
+    private def put_octal(block: _int8[], from: _int64, length: _int64, value: _int64) {
+        digits : _int64 = length - 1;
+        v : _int64 = value;
+        for(i : _int64 = digits - 1; i >= 0; i--) {
+            block[from + i] = 48 + (v & 7);
+            v = v >> 3;
+        }
+        if(v != 0) { throw new illegal_argument_exception("a number does not fit a tar header: " + value); }
+        block[from + digits] = 0;
+    }
+
+    /** the checksum: the bytes summed with the checksum field as spaces, six octal digits, a 0 byte and a space */
+    private def seal(block: _int8[]) {
+        for(i : _int64 = 148; i < 156; i++) { block[i] = 32; }
+        sum : _int64 = 0;
+        for(i : _int64 = 0; i < 512; i++) { sum = sum + (block[i] & 0xFF); }
+        for(i : _int64 = 5; i >= 0; i--) {
+            block[148 + i] = 48 + (sum & 7);
+            sum = sum >> 3;
+        }
+        block[154] = 0;
+        block[155] = 32;
+    }
+
+    /** an `x` entry with these records */
+    private def pax_header(body: _int8[], for_name: string) : _int8[] {
+        head := new _int8[512];
+        label : _int8[] = ("PaxHeader/" + for_name).data!!;
+        put_text(head, 0, 100, label);
+        put_octal(head, 100, 8, 420);
+        put_octal(head, 108, 8, 0);
+        put_octal(head, 116, 8, 0);
+        put_octal(head, 124, 12, sizeof(body));
+        put_octal(head, 136, 12, 0);
+        head[156] = 120;
+        put_text(head, 257, 6, "ustar".data!!);
+        head[263] = 48;
+        head[264] = 48;
+        seal(head);
+        return with_content(head, body);
+    }
+
+    /** an `L` (76) or `K` (75) entry: the long name, and a 0 byte */
+    private def gnu_header(type_character: _int64, text: _int8[]) : _int8[] {
+        head := new _int8[512];
+        put_text(head, 0, 100, "././@LongLink".data!!);
+        put_octal(head, 100, 8, 420);
+        put_octal(head, 108, 8, 0);
+        put_octal(head, 116, 8, 0);
+        put_octal(head, 124, 12, sizeof(text) + 1);
+        put_octal(head, 136, 12, 0);
+        head[156] = type_character;
+        put_text(head, 257, 8, "ustar  ".data!!);
+        seal(head);
+        body := new _int8[sizeof(text) + 1];
+        memcopy(text, body, 0, 0, sizeof(text));
+        return with_content(head, body);
+    }
+
+    /** the header block, the content, zeros to the end of the block */
+    private def with_content(head: _int8[], body: _int8[]) : _int8[] {
+        pad : _int64 = (512 - sizeof(body) % 512) % 512;
+        made := new _int8[512 + sizeof(body) + pad];
+        memcopy(head, made, 0, 0, 512);
+        if(sizeof(body) > 0) { memcopy(body, made, 512, 0, sizeof(body)); }
+        return made;
+    }
+
+    /** "<length> <key>=<value>\n", where the length counts the whole record including its own digits */
+    private def put_record(out: byte_buffer, key: string, value: string) {
+        rest : _int8[] = (" " + key + "=" + value + "\n").data!!;
+        total : _int64 = sizeof(rest) + 1;
+        digits : _int64 = 1;
+        while(true) {
+            needed : _int64 = sizeof(rest) + digits;
+            shown : string = "" + needed;
+            if(sizeof(shown.data!!) == digits) { total = needed; break; }
+            digits = sizeof(shown.data!!);
+        }
+        out.put_bytes(("" + total).data!!);
+        out.put_bytes(rest);
+    }
+}

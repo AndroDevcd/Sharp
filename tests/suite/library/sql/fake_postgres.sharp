@@ -1,0 +1,887 @@
+mod suite.library.sql.fake_postgres;
+
+import ( std.io, std.net, std.sql, std.crypto, std.data, std.time )
+
+/**
+ * A FAKE POSTGRESQL SERVER for the tests of std.sql: it listens on a port of this machine and speaks enough of the
+ * wire protocol (version 3) to log in (trust, cleartext, md5, SCRAM-SHA-256 - the server side of it is written here
+ * from RFC 5802), answer simple and extended queries from rules the test sets up, track the transaction state, send
+ * notices and notifications, and misbehave on request (cut the connection in the middle of a result, send a message
+ * that is too long, answer late, answer something that is not the protocol).
+ *
+ * It is NOT PostgreSQL: it knows only the statements of its rules. What it proves is that the client sends what the
+ * documented protocol says and understands what the documented protocol says the server sends.
+ */
+class fake_column {
+    name : string = "";
+    oid : _int64 = 25;
+}
+
+/** one statement the fake knows: its text, the types of its parameters, the columns and rows it answers, or the error */
+class fake_rule {
+    static const NULL_VALUE : string = "<<null>>";
+
+    text : string = "";
+    parameters := new list<_int64>();
+    columns := new list<fake_column>();
+    rows := new list<list<string>>();
+    command : string = "SELECT";
+    error_state : string = "";
+    error_message : string = "";
+    error_detail : string = "";
+    notice : string = "";
+    notify_channel : string = "";
+    copy_in : bool = false;
+    copy_out : string = "";
+    results := new list<fake_rule>();            // more results after this one (simple protocol, several statements)
+
+    static def of(text: string) : fake_rule {
+        made := new fake_rule();
+        made.text = text;
+        return made;
+    }
+
+    def param(oid: _int64) : fake_rule { parameters.add(oid); return self; }
+    def column(name: string, oid: _int64) : fake_rule {
+        c := new fake_column();
+        c.name = name;
+        c.oid = oid;
+        columns.add(c);
+        return self;
+    }
+    def row(values: list<string>) : fake_rule { rows.add(values); return self; }
+    def tag(command: string) : fake_rule { self->command = command; return self; }
+    def fails(state: string, message: string) : fake_rule { error_state = state; error_message = message; return self; }
+    def with_detail(detail: string) : fake_rule { error_detail = detail; return self; }
+    def notices(text: string) : fake_rule { notice = text; return self; }
+    def copies_in() : fake_rule { copy_in = true; command = "COPY"; return self; }
+    def copies_out(data: string) : fake_rule { copy_out = data; command = "COPY"; return self; }
+    def then(next: fake_rule) : fake_rule { results.add(next); return self; }
+}
+
+def values_of(first: string, second: string, third: string) : list<string> {
+    made := new list<string>();
+    if(first != "<<none>>") { made.add(first); }
+    if(second != "<<none>>") { made.add(second); }
+    if(third != "<<none>>") { made.add(third); }
+    return made;
+}
+
+def one_value(first: string) : list<string> { return values_of(first, "<<none>>", "<<none>>"); }
+def two_values(first: string, second: string) : list<string> { return values_of(first, second, "<<none>>"); }
+
+class fake_pg_state {
+    rules := new list<fake_rule>();
+    log := new list<string>();
+    startup := new hash_map<string, string>();
+    cancels := new list<string>();
+    connections := new list<tcp_socket>();
+    logins : _int64 = 0;
+    auth : string = "trust";                    // trust, cleartext, md5, scram
+    password : string = "secret";
+    scram_rounds : _int64 = 64;
+    tls_answer : _int64 = 'N';
+    version : string = "16.1 (fake)";
+    // ---- ways to misbehave
+    delay_ms : _int64 = 0;
+    cut_after_rows : _int64 = 0 - 1;
+    oversize : bool = false;
+    truncate_message : bool = false;
+    short_length : bool = false;
+    stray_type : bool = false;
+    bad_row_length : bool = false;
+    wrong_row_width : bool = false;
+    fatal_on : string = "";
+    extra_after_ssl : bool = false;
+    close_during_login : bool = false;
+    scram_wrong_signature : bool = false;
+    scram_wrong_nonce : bool = false;
+    scram_rounds_override : _int64 = 0;
+    auth_code_override : _int64 = 0 - 1;
+    server_errors_on_startup : bool = false;
+}
+
+class fake_pg {
+    private state := new fake_pg_state();
+    private listener : tcp_server;
+
+    fake_pg() {
+        listener = new tcp_server(0, true);
+    }
+
+    def port() : _int64 { return listener.port(); }
+    def config() : fake_pg_state { return state; }
+    def address() : string { return "postgres://app:secret@127.0.0.1:" + listener.port() + "/shop?sslmode=disable"; }
+
+    def settings() : db_settings {
+        return new db_settings().for_driver("postgres").at("127.0.0.1", listener.port()).as_user("app", "secret").on_database("shop").with_tls(db_settings.TLS_DISABLE);
+    }
+
+    def add(rule: fake_rule) : fake_rule { lock(state) { state.rules.add(rule); } return rule; }
+
+    def log() : list<string> {
+        copy := new list<string>();
+        lock(state) { for(i : _int64 = 0; i < state.log.size(); i++) { copy.add(state.log.at(i)); } }
+        return copy;
+    }
+
+    def clear_log() { lock(state) { state.log.clear(); } }
+
+    def logged(prefix: string) : _int64 {
+        count : _int64 = 0;
+        entries := log();
+        for(i : _int64 = 0; i < entries.size(); i++) { if(io_strings.starts_with(entries.at(i), prefix)) { count++; } }
+        return count;
+    }
+
+    def start() {
+        accepter := new thread("fake postgres", 1, fake_pg.accept_loop);
+        accepter.start(new object[] { listener, state });
+    }
+
+    def stop() {
+        listener.close();
+        lock(state) {
+            for(i : _int64 = 0; i < state.connections.size(); i++) { state.connections.at(i).close(); }
+            state.connections.clear();
+        }
+    }
+
+    /** send a NotificationResponse to every connection, now */
+    def push_notification(channel: string, payload: string) {
+        nb := new byte_buffer();
+        nb.put_int32(777);
+        zero_text(nb, channel);
+        zero_text(nb, payload);
+        out := new byte_buffer();
+        put(out, 'A', nb);
+        lock(state) {
+            for(i : _int64 = 0; i < state.connections.size(); i++) { flush(state.connections.at(i), out); }
+        }
+    }
+
+    /** drop every connection the server holds (the server "restarts") */
+    def drop_connections() {
+        lock(state) {
+            for(i : _int64 = 0; i < state.connections.size(); i++) { state.connections.at(i).close(); }
+            state.connections.clear();
+        }
+    }
+
+    static def accept_loop(args: object[]) : int {
+        listener := args[0] as tcp_server;
+        state := args[1] as fake_pg_state;
+        while(true) {
+            try {
+                line := listener.accept();
+                lock(state) { state.connections.add(line); }
+                worker := new thread("fake postgres connection", 1, fake_pg.serve);
+                worker.start(new object[] { line, state });
+            } catch(done: exception) { return 0; }
+        }
+        return 0;
+    }
+
+    // ================================================================ writing
+
+    static def message(kind: _int64, body: byte_buffer) : byte_buffer {
+        out := new byte_buffer();
+        out.put_int8(kind);
+        out.put_int32(body.size() + 4);
+        out.put_buffer(body);
+        return out;
+    }
+
+    static def put(out: byte_buffer, kind: _int64, body: byte_buffer) {
+        out.put_buffer(message(kind, body));
+    }
+
+    static def zero_text(body: byte_buffer, text: string) {
+        body.put_string(text);
+        body.put_int8(0);
+    }
+
+    static def error_body(severity: string, state: string, text: string, detail: string) : byte_buffer {
+        body := new byte_buffer();
+        body.put_int8('S'); zero_text(body, severity);
+        body.put_int8('V'); zero_text(body, severity);
+        body.put_int8('C'); zero_text(body, state);
+        body.put_int8('M'); zero_text(body, text);
+        if(detail.size() > 0) { body.put_int8('D'); zero_text(body, detail); }
+        body.put_int8(0);
+        return body;
+    }
+
+    static def flush(line: tcp_socket, out: byte_buffer) {
+        bytes : _int8[]? = out.to_array();
+        if(bytes != null) { line.write(bytes!!, sizeof(bytes)); }
+        out.clear();
+    }
+
+    // ================================================================ reading
+
+    static def read_message(line: tcp_socket) : fake_client_message {
+        header := line.read_exactly(5);
+        made := new fake_client_message();
+        made.kind = header[0] & 0xFF;
+        length : _int64 = db_bytes.be32(header, 1);
+        if(length > 4) { made.body = line.read_exactly(length - 4); } else { made.body = new _int8[0]; }
+        return made;
+    }
+
+    // ================================================================ one connection
+
+    static def serve(args: object[]) : int {
+        line := args[0] as tcp_socket;
+        state := args[1] as fake_pg_state;
+        try {
+            if(fake_pg.handshake(line, state)) { fake_pg.conversation(line, state); }
+        } catch(gone: exception) { }
+        line.close();
+        return 0;
+    }
+
+    private static def note(state: fake_pg_state, text: string) {
+        lock(state) { state.log.add(text); }
+    }
+
+    /** startup and login; false when the connection is not to go on (a cancel request, a failed login) */
+    static def handshake(line: tcp_socket, state: fake_pg_state) : bool {
+        first := line.read_exactly(8);
+        length : _int64 = db_bytes.be32(first, 0);
+        code : _int64 = db_bytes.be32(first, 4);
+        if(code == 80877103) {
+            note(state, "SSLRequest");
+            out := new byte_buffer();
+            out.put_int8(state.tls_answer);
+            if(state.extra_after_ssl) { out.put_string("X"); }
+            flush(line, out);
+            if(state.tls_answer == 'S') { return false; }
+            first = line.read_exactly(8);
+            length = db_bytes.be32(first, 0);
+            code = db_bytes.be32(first, 4);
+        }
+        if(code == 80877102) {
+            rest := line.read_exactly(length - 8);
+            note(state, "cancel pid=" + db_bytes.be32(rest, 0) + " secret=" + db_bytes.be32(rest, 4));
+            lock(state) { state.cancels.add("" + db_bytes.be32(rest, 0) + ":" + db_bytes.be32(rest, 4)); }
+            return false;
+        }
+        if(code != 196608) { note(state, "bad protocol " + code); return false; }
+        body := line.read_exactly(length - 8);
+        reader := new pg_reader(body);
+        while(reader.remaining() > 1) {
+            key : string = reader.cstring();
+            value : string = reader.cstring();
+            lock(state) { state.startup.put(key, value); }
+        }
+        note(state, "startup user=" + state.startup.at_or_default("user", "") + " database=" + state.startup.at_or_default("database", ""));
+        if(state.close_during_login) { return false; }
+        if(state.server_errors_on_startup) {
+            out := new byte_buffer();
+            put(out, 'E', error_body("FATAL", "3D000", "database \"shop\" does not exist", ""));
+            flush(line, out);
+            return false;
+        }
+        user : string = state.startup.at_or_default("user", "");
+        out := new byte_buffer();
+        if(state.auth_code_override >= 0) {
+            b := new byte_buffer();
+            b.put_int32(state.auth_code_override);
+            put(out, 'R', b);
+            flush(line, out);
+            return false;
+        }
+        if(state.auth == "cleartext") {
+            b := new byte_buffer();
+            b.put_int32(3);
+            put(out, 'R', b);
+            flush(line, out);
+            m := read_message(line);
+            given : string = new pg_reader(m.body).cstring();
+            if(given != state.password) { return refuse(line, "password authentication failed for user \"" + user + "\""); }
+        } else if(state.auth == "md5") {
+            salt := new _int8[4];
+            salt[0] = 'a'; salt[1] = 'b'; salt[2] = 'c'; salt[3] = 'd';
+            b := new byte_buffer();
+            b.put_int32(5);
+            b.put_bytes(salt);
+            put(out, 'R', b);
+            flush(line, out);
+            m := read_message(line);
+            given : string = new pg_reader(m.body).cstring();
+            if(given != pg_protocol.md5_password(user, state.password, salt)) { return refuse(line, "password authentication failed for user \"" + user + "\""); }
+        } else if(state.auth == "scram") {
+            if(!scram_login(line, state)) { return false; }
+        }
+        out = new byte_buffer();
+        b := new byte_buffer();
+        b.put_int32(0);
+        put(out, 'R', b);
+        b = new byte_buffer();
+        zero_text(b, "server_version"); zero_text(b, state.version);
+        put(out, 'S', b);
+        b = new byte_buffer();
+        zero_text(b, "client_encoding"); zero_text(b, "UTF8");
+        put(out, 'S', b);
+        b = new byte_buffer();
+        b.put_int32(4242);
+        b.put_int32(98765);
+        put(out, 'K', b);
+        b = new byte_buffer();
+        b.put_int8('I');
+        put(out, 'Z', b);
+        flush(line, out);
+        lock(state) { state.logins++; }
+        return true;
+    }
+
+    private static def refuse(line: tcp_socket, text: string) : bool {
+        out := new byte_buffer();
+        put(out, 'E', error_body("FATAL", "28P01", text, ""));
+        flush(line, out);
+        return false;
+    }
+
+    /** the server side of SCRAM-SHA-256: it checks the client's proof against the password it knows */
+    private static def scram_login(line: tcp_socket, state: fake_pg_state) : bool {
+        out := new byte_buffer();
+        b := new byte_buffer();
+        b.put_int32(10);
+        zero_text(b, "SCRAM-SHA-256");
+        b.put_int8(0);
+        put(out, 'R', b);
+        flush(line, out);
+
+        m := read_message(line);
+        reader := new pg_reader(m.body);
+        mechanism : string = reader.cstring();
+        size : _int64 = reader.int32();
+        first : string = new string(reader.bytes(size), 0, size);
+        if(mechanism != "SCRAM-SHA-256" || !io_strings.starts_with(first, "n,,")) { return refuse(line, "bad SASL start: " + mechanism); }
+        first_bare : string = first.substring(3, first.size());
+        client_nonce : string = "";
+        parts := io_strings.split(first_bare, ',');
+        for(i : _int64 = 0; i < parts.size(); i++) {
+            if(io_strings.starts_with(parts.at(i), "r=")) { client_nonce = parts.at(i).substring(2, parts.at(i).size()); }
+        }
+        server_nonce : string = client_nonce + "3rfcNHYJY1ZVvWVs7j";
+        if(state.scram_wrong_nonce) { server_nonce = "completelydifferent"; }
+        salt := new _int8[16];
+        for(i : _int64 = 0; i < 16; i++) { salt[i] = 17 + i; }
+        rounds : _int64 = state.scram_rounds;
+        if(state.scram_rounds_override != 0) { rounds = state.scram_rounds_override; }
+        server_first : string = "r=" + server_nonce + ",s=" + base64.encode_bytes(salt) + ",i=" + rounds;
+        b = new byte_buffer();
+        b.put_int32(11);
+        b.put_string(server_first);
+        put(out, 'R', b);
+        flush(line, out);
+
+        m = read_message(line);
+        final : string = new string(m.body, 0, sizeof(m.body));
+        proof_at : _int64 = io_strings.index_of(final, 'p');
+        // client-final: c=biws,r=<nonce>,p=<proof>
+        comma : _int64 = io_strings.last_index_of(final, ',');
+        without_proof : string = final.substring(0, comma);
+        proof_text : string = final.substring(comma + 3, final.size());
+        auth_message : string = first_bare + "," + server_first + "," + without_proof;
+        salted : _int8[] = pbkdf2.sha256(state.password, salt, rounds, 32);
+        client_key : _int8[] = hmac.sha256(salted, "Client Key".data);
+        stored_key : _int8[] = sha256.bytes_of(client_key);
+        signature : _int8[] = hmac.sha256(stored_key, auth_message.data);
+        proof : _int8[] = base64.decode_bytes(proof_text)!!;
+        recovered := new _int8[32];
+        for(i : _int64 = 0; i < 32; i++) { recovered[i] = proof[i] ^ signature[i]; }
+        if(!crypto.same(sha256.bytes_of(recovered), stored_key)) {
+            return refuse(line, "password authentication failed (SCRAM proof)");
+        }
+        server_key : _int8[] = hmac.sha256(salted, "Server Key".data);
+        server_signature : string = base64.encode_bytes(hmac.sha256(server_key, auth_message.data));
+        if(state.scram_wrong_signature) { server_signature = base64.encode_bytes(hmac.sha256(server_key, "something else".data)); }
+        b = new byte_buffer();
+        b.put_int32(12);
+        b.put_string("v=" + server_signature);
+        put(out, 'R', b);
+        flush(line, out);
+        return true;
+    }
+
+    // ================================================================ the conversation
+
+    private static def rule_for(state: fake_pg_state, text: string) : fake_rule? {
+        wanted : string = io_strings.trim(text);
+        lock(state) {
+            for(i : _int64 = 0; i < state.rules.size(); i++) {
+                if(io_strings.trim(state.rules.at(i).text) == wanted) { return state.rules.at(i); }
+            }
+        }
+        return null;
+    }
+
+    /** the parameter marks of a statement text: how many `$n` there are */
+    static def parameter_count(text: string) : _int64 {
+        most : _int64 = 0;
+        for(i : _int64 = 0; i + 1 < text.size(); i++) {
+            if(text.data!![i] == '$') {
+                j : _int64 = i + 1;
+                number : _int64 = 0;
+                while(j < text.size() && text.data!![j] >= '0' && text.data!![j] <= '9') { number = number * 10 + (text.data!![j] - '0'); j++; }
+                if(j > i + 1 && number > most) { most = number; }
+            }
+        }
+        return most;
+    }
+
+    static def conversation(line: tcp_socket, state: fake_pg_state) {
+        out := new byte_buffer();
+        tx : _int64 = 'I';
+        statements := new hash_map<string, string>();
+        portal_text : string = "";
+        portal_args := new list<string>();
+        portal_formats := new list<_int64>();
+        skipping : bool = false;
+        while(true) {
+            m : fake_client_message = read_message(line);
+            if(m.kind == 'X') { note(state, "X"); return; }
+            if(m.kind == 'Q') {
+                text : string = new pg_reader(m.body).cstring();
+                note(state, "Q:" + text);
+                if(state.delay_ms > 0) { thread.sleep(state.delay_ms); }
+                box := new _int64[1];
+                box[0] = tx;
+                if(!simple(line, state, text, out, box)) { return; }
+                tx = box[0];
+                continue;
+            }
+            if(m.kind == 'P') {
+                reader := new pg_reader(m.body);
+                name : string = reader.cstring();
+                text : string = reader.cstring();
+                note(state, "P:" + name + ":" + text);
+                if(skipping) { continue; }
+                if(rule_for(state, text) == null && !is_control(text)) {
+                    put(out, 'E', error_body("ERROR", "42601", "the fake knows no statement `" + text + "`", ""));
+                    skipping = true;
+                } else {
+                    statements.put(name, text);
+                    put(out, '1', new byte_buffer());
+                }
+                continue;
+            }
+            if(m.kind == 'C') {
+                reader := new pg_reader(m.body);
+                what : _int64 = reader.int8();
+                name : string = reader.cstring();
+                note(state, "C:" + io_strings.from_char(what) + ":" + name);
+                statements.remove(name);
+                if(!skipping) { put(out, '3', new byte_buffer()); }
+                continue;
+            }
+            if(m.kind == 'D') {
+                reader := new pg_reader(m.body);
+                what : _int64 = reader.int8();
+                name : string = reader.cstring();
+                note(state, "D:" + io_strings.from_char(what) + ":" + name);
+                if(skipping) { continue; }
+                text : string = statements.at_or_default(name, "");
+                rule : fake_rule? = rule_for(state, text);
+                count : _int64 = parameter_count(text);
+                b := new byte_buffer();
+                b.put_int16(count);
+                for(i : _int64 = 0; i < count; i++) {
+                    oid : _int64 = 0;
+                    if(rule != null && i < rule!!.parameters.size()) { oid = rule!!.parameters.at(i); }
+                    b.put_int32(oid);
+                }
+                put(out, 't', b);
+                if(rule != null && rule!!.columns.size() > 0) { put(out, 'T', row_description(rule!!, null)); }
+                else { put(out, 'n', new byte_buffer()); }
+                continue;
+            }
+            if(m.kind == 'B') {
+                reader := new pg_reader(m.body);
+                reader.cstring();
+                name : string = reader.cstring();
+                formats := new list<_int64>();
+                count : _int64 = reader.int16();
+                for(i : _int64 = 0; i < count; i++) { formats.add(reader.int16()); }
+                params : _int64 = reader.int16();
+                portal_args = new list<string>();
+                for(i : _int64 = 0; i < params; i++) {
+                    length : _int64 = reader.int32();
+                    if(length == 0 - 1) { portal_args.add(fake_rule.NULL_VALUE); continue; }
+                    raw := reader.bytes(length);
+                    format : _int64 = 0;
+                    if(formats.size() == 1) { format = formats.at(0); } else if(formats.size() > i) { format = formats.at(i); }
+                    if(format == 1) { portal_args.add("bytes:" + hex.encode_bytes(raw)); }
+                    else if(length == 0) { portal_args.add(""); }
+                    else { portal_args.add(new string(raw, 0, length)); }
+                }
+                portal_formats = new list<_int64>();
+                results : _int64 = reader.int16();
+                for(i : _int64 = 0; i < results; i++) { portal_formats.add(reader.int16()); }
+                portal_text = statements.at_or_default(name, "");
+                note(state, "B:" + name + ":[" + io_strings.join(portal_args, "|") + "]:results=" + results);
+                if(skipping) { continue; }
+                put(out, '2', new byte_buffer());
+                continue;
+            }
+            if(m.kind == 'E') {
+                note(state, "E");
+                if(skipping) { continue; }
+                if(state.delay_ms > 0) { thread.sleep(state.delay_ms); }
+                rule : fake_rule? = rule_for(state, portal_text);
+                if(is_control(portal_text) && rule == null) {
+                    put(out, 'C', command_body(control_tag(portal_text)));
+                    tx = transaction_after(portal_text, tx);
+                    continue;
+                }
+                if(tx == 'E') {
+                    put(out, 'E', error_body("ERROR", "25P02", "current transaction is aborted, commands ignored until end of transaction block", ""));
+                    skipping = true;
+                    continue;
+                }
+                if(rule!!.error_state.size() > 0) {
+                    put(out, 'E', error_body("ERROR", rule!!.error_state, rule!!.error_message, rule!!.error_detail));
+                    skipping = true;
+                    if(tx == 'T') { tx = 'E'; }
+                    continue;
+                }
+                if(!emit_result(line, state, rule!!, out, portal_formats, true)) { return; }
+                continue;
+            }
+            if(m.kind == 'S') {
+                note(state, "S");
+                skipping = false;
+                b := new byte_buffer();
+                b.put_int8(tx);
+                put(out, 'Z', b);
+                flush(line, out);
+                continue;
+            }
+            if(m.kind == 'H') { flush(line, out); continue; }
+            note(state, "?" + io_strings.from_char(m.kind));
+            put(out, 'E', error_body("ERROR", "08P01", "the fake does not know the message type " + io_strings.from_char(m.kind), ""));
+            flush(line, out);
+        }
+    }
+
+    private static def is_control(text: string) : bool {
+        shown : string = io_strings.to_upper(io_strings.trim(text));
+        return shown == "BEGIN" || shown == "COMMIT" || shown == "ROLLBACK" || io_strings.starts_with(shown, "BEGIN ") || io_strings.starts_with(shown, "SAVEPOINT ")
+            || io_strings.starts_with(shown, "RELEASE ") || io_strings.starts_with(shown, "ROLLBACK TO ") || io_strings.starts_with(shown, "LISTEN ") || io_strings.starts_with(shown, "UNLISTEN ")
+            || shown == "";
+    }
+
+    private static def control_tag(text: string) : string {
+        shown : string = io_strings.to_upper(io_strings.trim(text));
+        if(shown == "") { return ""; }
+        if(io_strings.starts_with(shown, "BEGIN")) { return "BEGIN"; }
+        if(io_strings.starts_with(shown, "COMMIT")) { return "COMMIT"; }
+        if(io_strings.starts_with(shown, "ROLLBACK")) { return "ROLLBACK"; }
+        if(io_strings.starts_with(shown, "SAVEPOINT")) { return "SAVEPOINT"; }
+        if(io_strings.starts_with(shown, "RELEASE")) { return "RELEASE"; }
+        if(io_strings.starts_with(shown, "UNLISTEN")) { return "UNLISTEN"; }
+        return "LISTEN";
+    }
+
+    private static def transaction_after(text: string, tx: _int64) : _int64 {
+        shown : string = io_strings.to_upper(io_strings.trim(text));
+        if(io_strings.starts_with(shown, "BEGIN")) { return 'T'; }
+        if(shown == "COMMIT" || shown == "ROLLBACK") { return 'I'; }
+        return tx;
+    }
+
+    private static def command_body(tag: string) : byte_buffer {
+        b := new byte_buffer();
+        zero_text(b, tag);
+        return b;
+    }
+
+    /** the simple protocol: all results of the text, then ReadyForQuery; `box` holds the transaction state ('I', 'T', 'E') */
+    private static def simple(line: tcp_socket, state: fake_pg_state, text: string, out: byte_buffer, box: _int64[]) : bool {
+        if(state.fatal_on.size() > 0 && io_strings.contains(text, state.fatal_on)) {
+            put(out, 'E', error_body("FATAL", "57P01", "terminating connection due to administrator command", ""));
+            flush(line, out);
+            return false;
+        }
+        tx : _int64 = box[0];
+        shown : string = io_strings.to_upper(io_strings.trim(text));
+        errored : bool = false;
+        b := new byte_buffer();
+        if(shown.size() == 0) {
+            put(out, 'I', new byte_buffer());
+        } else if(is_control(text) && rule_for(state, text) == null) {
+            if(tx == 'E' && shown == "COMMIT") {
+                put(out, 'C', command_body("ROLLBACK"));
+                tx = 'I';
+            } else if(tx == 'E' && !io_strings.starts_with(shown, "ROLLBACK")) {
+                put(out, 'E', error_body("ERROR", "25P02", "current transaction is aborted, commands ignored until end of transaction block", ""));
+            } else {
+                put(out, 'C', command_body(control_tag(text)));
+                if(io_strings.starts_with(shown, "BEGIN")) { tx = 'T'; }
+                if(shown == "COMMIT" || shown == "ROLLBACK") { tx = 'I'; }
+            }
+        } else {
+            rule : fake_rule? = rule_for(state, text);
+            if(rule == null) {
+                put(out, 'E', error_body("ERROR", "42601", "the fake knows no statement `" + text + "`", ""));
+                errored = true;
+            } else if(tx == 'E') {
+                put(out, 'E', error_body("ERROR", "25P02", "current transaction is aborted, commands ignored until end of transaction block", ""));
+            } else {
+                if(rule!!.copy_in || rule!!.copy_out.size() > 0) {
+                    if(!copy_session(line, state, rule!!, out)) { return false; }
+                    b.put_int8(tx);
+                    put(out, 'Z', b);
+                    flush(line, out);
+                    return true;
+                }
+                current : fake_rule = rule!!;
+                index : _int64 = 0;
+                while(true) {
+                    if(current.error_state.size() > 0) {
+                        put(out, 'E', error_body("ERROR", current.error_state, current.error_message, current.error_detail));
+                        errored = true;
+                        break;
+                    }
+                    if(!emit_result(line, state, current, out, new list<_int64>(), false)) { return false; }
+                    if(index >= rule!!.results.size()) { break; }
+                    current = rule!!.results.at(index);
+                    index++;
+                }
+            }
+        }
+        if(errored && tx == 'T') { tx = 'E'; }
+        box[0] = tx;
+        b.put_int8(tx);
+        put(out, 'Z', b);
+        flush(line, out);
+        return true;
+    }
+
+    /** COPY FROM STDIN or TO STDOUT, the server's side */
+    private static def copy_session(line: tcp_socket, state: fake_pg_state, rule: fake_rule, out: byte_buffer) : bool {
+        b := new byte_buffer();
+        b.put_int8(0);
+        b.put_int16(0);
+        if(rule.copy_in) {
+            put(out, 'G', b);
+            flush(line, out);
+            collected : _int64 = 0;
+            while(true) {
+                m := read_message(line);
+                if(m.kind == 'd') { collected = collected + sizeof(m.body); note(state, "COPY-DATA:" + sizeof(m.body)); continue; }
+                if(m.kind == 'c') { break; }
+                if(m.kind == 'f') { put(out, 'E', error_body("ERROR", "57014", "COPY failed", "")); return true; }
+                return false;
+            }
+            lines : _int64 = 0;
+            if(rule.rows.size() > 0) { lines = io_strings.parse_int(rule.rows.at(0).at(0)); }
+            put(out, 'C', command_body("COPY " + lines));
+            return true;
+        }
+        put(out, 'H', b);
+        pieces := io_strings.split(rule.copy_out, '|');
+        for(i : _int64 = 0; i < pieces.size(); i++) {
+            d := new byte_buffer();
+            d.put_string(pieces.at(i) + "\n");
+            put(out, 'd', d);
+        }
+        put(out, 'c', new byte_buffer());
+        put(out, 'C', command_body("COPY " + pieces.size()));
+        return true;
+    }
+
+    /** the transaction state to report after a simple query: an error inside a transaction fails it */
+    private static def tx_after_simple(text: string, tx: _int64, out: byte_buffer) : _int64 {
+        shown : string = io_strings.to_upper(io_strings.trim(text));
+        if(io_strings.starts_with(shown, "BEGIN")) { return 'T'; }
+        if(shown == "COMMIT" || shown == "ROLLBACK") { return 'I'; }
+        return tx;
+    }
+
+    private static def row_description(rule: fake_rule, formats: list<_int64>?) : byte_buffer {
+        b := new byte_buffer();
+        b.put_int16(rule.columns.size());
+        for(i : _int64 = 0; i < rule.columns.size(); i++) {
+            zero_text(b, rule.columns.at(i).name);
+            b.put_int32(0);
+            b.put_int16(0);
+            b.put_int32(rule.columns.at(i).oid);
+            b.put_int16(0 - 1);
+            b.put_int32(0 - 1);
+            b.put_int16(format_of(formats, i));
+        }
+        return b;
+    }
+
+    static def format_of(formats: list<_int64>?, column: _int64) : _int64 {
+        if(formats == null || formats!!.size() == 0) { return 0; }
+        if(formats!!.size() == 1) { return formats!!.at(0); }
+        if(column < formats!!.size()) { return formats!!.at(column); }
+        return 0;
+    }
+
+    /** the rows and the tag of one rule; false when the server is to cut the connection here (a misbehaviour) */
+    private static def emit_result(line: tcp_socket, state: fake_pg_state, rule: fake_rule, out: byte_buffer, formats: list<_int64>, extended: bool) : bool {
+        if(rule.notice.size() > 0) {
+            put(out, 'N', error_body("NOTICE", "00000", rule.notice, ""));
+        }
+        if(rule.notify_channel.size() > 0) {
+            nb := new byte_buffer();
+            nb.put_int32(777);
+            zero_text(nb, rule.notify_channel);
+            zero_text(nb, "payload-1");
+            put(out, 'A', nb);
+        }
+        if(rule.columns.size() > 0 && !extended) { put(out, 'T', row_description(rule, null)); }
+        sent : _int64 = 0;
+        for(r : _int64 = 0; r < rule.rows.size(); r++) {
+            values := rule.rows.at(r);
+            body := new byte_buffer();
+            width : _int64 = values.size();
+            if(state.wrong_row_width) { width = width + 1; }
+            body.put_int16(width);
+            for(i : _int64 = 0; i < values.size(); i++) {
+                if(values.at(i) == fake_rule.NULL_VALUE) { body.put_int32(0 - 1); continue; }
+                oid : _int64 = rule.columns.at(i).oid;
+                if(extended && format_of(formats, i) == 1) {
+                    raw := fake_binary.encode(oid, values.at(i));
+                    body.put_int32(sizeof(raw));
+                    body.put_bytes(raw);
+                } else {
+                    body.put_int32(sizeof(values.at(i).data));
+                    body.put_string(values.at(i));
+                }
+            }
+            if(state.bad_row_length) {
+                bad := new byte_buffer();
+                bad.put_int16(1);
+                bad.put_int32(5000);
+                bad.put_string("abc");
+                put(out, 'D', bad);
+            } else if(state.oversize) {
+                big := new byte_buffer();
+                big.put_int8('D');
+                big.put_int32(2147483647);
+                out.put_buffer(big);
+                flush(line, out);
+                return false;
+            } else if(state.truncate_message) {
+                half := new byte_buffer();
+                half.put_int8('D');
+                half.put_int32(100);
+                half.put_string("only ten b");
+                out.put_buffer(half);
+                flush(line, out);
+                return false;
+            } else if(state.short_length) {
+                big := new byte_buffer();
+                big.put_int8('D');
+                big.put_int32(2);
+                out.put_buffer(big);
+                flush(line, out);
+                return false;
+            } else if(state.stray_type) {
+                put(out, '?', body);
+            } else {
+                put(out, 'D', body);
+            }
+            sent++;
+            if(state.cut_after_rows >= 0 && sent >= state.cut_after_rows) {
+                flush(line, out);
+                return false;
+            }
+        }
+        tag : string = rule.command;
+        if(tag == "SELECT") { tag = "SELECT " + rule.rows.size(); }
+        put(out, 'C', command_body(tag));
+        return true;
+    }
+}
+
+class fake_client_message {
+    kind : _int64 = 0;
+    body : _int8[] = new _int8[0];
+}
+
+/** the binary format of the values the fake sends (what a real server's `send` functions write) */
+class fake_binary {
+    static def encode(oid: _int64, text: string) : _int8[] {
+        b := new byte_buffer();
+        if(oid == 16) { if(text == "t") { b.put_int8(1); } else { b.put_int8(0); } }
+        else if(oid == 21) { b.put_int16(db_value.parse_whole(text)!!); }
+        else if(oid == 23) { b.put_int32(db_value.parse_whole(text)!!); }
+        else if(oid == 20) { b.put_int64(db_value.parse_whole(text)!!); }
+        else if(oid == 701) { b.put_float64(io_strings.parse_number(text)); }
+        else if(oid == 17) { b.put_bytes(hex.decode_bytes(text)); }
+        else if(oid == 2950) { b.put_bytes(hex.decode_bytes(io_strings.replace_text(text, "-", ""))); }
+        else if(oid == 3802) { b.put_int8(1); b.put_string(text); }
+        else if(oid == 1700) { numeric(b, text); }
+        else if(oid == 1082) { b.put_int32(io_strings.parse_number("" + date.parse(text).to_epoch_day()) - 10957); }
+        else if(oid == 1007) { int_array(b, text); }
+        else if(oid == 1009) { text_array(b, text); }
+        else { b.put_string(text); }
+        return b.to_array() ?: new _int8[0];
+    }
+
+    /** "1,2,null" as an int4[] */
+    private static def int_array(b: byte_buffer, text: string) {
+        items := io_strings.split(text, ',');
+        b.put_int32(1);
+        b.put_int32(1);
+        b.put_int32(23);
+        b.put_int32(items.size());
+        b.put_int32(1);
+        for(i : _int64 = 0; i < items.size(); i++) {
+            if(items.at(i) == "null") { b.put_int32(0 - 1); continue; }
+            b.put_int32(4);
+            b.put_int32(db_value.parse_whole(items.at(i))!!);
+        }
+    }
+
+    private static def text_array(b: byte_buffer, text: string) {
+        items := io_strings.split(text, ',');
+        b.put_int32(1);
+        b.put_int32(1);
+        b.put_int32(25);
+        b.put_int32(items.size());
+        b.put_int32(1);
+        for(i : _int64 = 0; i < items.size(); i++) {
+            if(items.at(i) == "null") { b.put_int32(0 - 1); continue; }
+            b.put_int32(sizeof(items.at(i).data));
+            b.put_string(items.at(i));
+        }
+    }
+
+    /** a numeric: sign, the digits in groups of four on both sides of the point */
+    private static def numeric(b: byte_buffer, text: string) {
+        negative : bool = io_strings.starts_with(text, "-");
+        digits : string = text;
+        if(negative) { digits = text.substring(1, text.size()); }
+        whole : string = digits;
+        fraction : string = "";
+        dot : _int64 = io_strings.index_of(digits, '.');
+        if(dot >= 0) { whole = digits.substring(0, dot); fraction = digits.substring(dot + 1, digits.size()); }
+        scale : _int64 = fraction.size();
+        while(whole.size() % 4 != 0) { whole = "0" + whole; }
+        padded : string = fraction;
+        while(padded.size() % 4 != 0) { padded = padded + "0"; }
+        groups := new list<_int64>();
+        for(i : _int64 = 0; i < whole.size(); i = i + 4) { groups.add(io_strings.parse_int(whole.substring(i, i + 4))); }
+        whole_groups : _int64 = groups.size();
+        for(i : _int64 = 0; i < padded.size(); i = i + 4) { groups.add(io_strings.parse_int(padded.substring(i, i + 4))); }
+        weight : _int64 = whole_groups - 1;
+        // leading zero groups are not stored
+        while(groups.size() > 0 && groups.at(0) == 0) { groups.remove_at(0); weight--; }
+        while(groups.size() > 0 && groups.at(groups.size() - 1) == 0) { groups.remove_at(groups.size() - 1); }
+        if(groups.size() == 0) { weight = 0; }
+        b.put_int16(groups.size());
+        b.put_int16(weight);
+        if(negative) { b.put_int16(0x4000); } else { b.put_int16(0); }
+        b.put_int16(scale);
+        for(i : _int64 = 0; i < groups.size(); i++) { b.put_int16(groups.at(i)); }
+    }
+}

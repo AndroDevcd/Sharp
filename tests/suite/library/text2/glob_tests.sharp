@@ -1,0 +1,264 @@
+mod suite.library.text2.glob_tests;
+
+import ( std.testing, std.text, std.io )
+
+/** collects the cases that went wrong */
+class cases {
+    wrong : string = "";
+    count : _int64 = 0;
+
+    /** the pattern must match the text */
+    def yes(pattern: string, text: string) {
+        if(!glob.matches(pattern, text)) { note("should match: [" + pattern + "] [" + text + "]"); }
+    }
+
+    /** the pattern must not match the text */
+    def no(pattern: string, text: string) {
+        if(glob.matches(pattern, text)) { note("should NOT match: [" + pattern + "] [" + text + "]"); }
+    }
+
+    def note(line: string) {
+        count++;
+        if(count <= 8) { wrong = wrong + "\n  " + line; }
+    }
+
+    def report() : string {
+        if(count == 0) { return "none"; }
+        return "" + count + " wrong:" + wrong;
+    }
+}
+
+def bad(pattern: string) : bool {
+    try {
+        new glob_pattern(pattern);
+    } catch(e: illegal_argument_exception) {
+        return true;
+    }
+    return false;
+}
+
+tests "suite.library.text2.glob_tests" {
+    tests "wildcards" {
+        test "star and question mark" {
+            c := new cases();
+            c.yes("*.sharp", "main.sharp");
+            c.yes("*.sharp", ".sharp");
+            c.no("*.sharp", "main.sharp.bak");
+            c.no("*.sharp", "src/main.sharp");
+            c.yes("*", "");
+            c.yes("*", "anything");
+            c.no("*", "a/b");
+            c.yes("a*b", "ab");
+            c.yes("a*b", "axxxb");
+            c.no("a*b", "axxxbc");
+            c.yes("a*b*c", "abc");
+            c.yes("a*b*c", "aXbYbZc");
+            c.no("a*b*c", "aXbYbZ");
+            c.yes("?", "a");
+            c.no("?", "");
+            c.no("?", "ab");
+            c.no("?", "/");
+            c.yes("??", "é日");
+            c.yes("?.txt", "é.txt");
+            c.yes("***", "abc");
+            c.yes("a*", "a");
+            c.yes("*a*", "banana");
+            c.yes("*ana", "banana");
+            c.no("*x", "banana");
+            c.yes("", "");
+            c.no("", "a");
+            c.yes("abc", "abc");
+            c.no("abc", "abd");
+            c.no("abc", "ab");
+            c.no("abc", "ABC");
+            c.yes("é", "é");
+            c.yes("a.b", "a.b");
+            c.no("a.b", "axb");
+            expect(c.report()).should_be("none");
+        }
+        test "a star does not cross a separator, a double star does" {
+            c := new cases();
+            c.no("a/*", "a/b/c");
+            c.yes("a/*", "a/b");
+            c.yes("a/*/c", "a/b/c");
+            c.no("a/*/c", "a/b/x/c");
+            c.yes("**", "a/b/c");
+            c.yes("**", "");
+            c.yes("a/**", "a/b/c");
+            c.yes("a/**", "a/");
+            c.no("a/**", "a");
+            c.no("a/**", "ab/c");
+            c.yes("**/c", "c");
+            c.yes("**/c", "a/b/c");
+            c.no("**/c", "a/b/cd");
+            c.no("**/c", "xc");
+            c.yes("a/**/c", "a/c");
+            c.yes("a/**/c", "a/b/c");
+            c.yes("a/**/c", "a/b/b/b/c");
+            c.no("a/**/c", "a/bc");
+            c.no("a/**/c", "ab/c");
+            c.yes("**/*.sharp", "x.sharp");
+            c.yes("**/*.sharp", "a/b/x.sharp");
+            c.no("**/*.sharp", "a/b/x.txt");
+            c.yes("src/**/test_*.sharp", "src/a/b/test_one.sharp");
+            c.yes("src/**/test_*.sharp", "src/test_one.sharp");
+            c.no("src/**/test_*.sharp", "lib/test_one.sharp");
+            c.yes("**/**/x", "x");
+            c.yes("**/**/x", "a/b/x");
+            c.yes("a**b", "axxb");
+            c.no("a**b", "ax/xb");
+            c.yes("**/", "");
+            c.yes("**/", "a/b/");
+            c.no("**/", "a/b");
+            expect(c.report()).should_be("none");
+        }
+    }
+
+    tests "classes" {
+        test "sets, ranges and negation" {
+            c := new cases();
+            c.yes("[abc]", "b");
+            c.no("[abc]", "d");
+            c.no("[abc]", "");
+            c.yes("[a-z]", "m");
+            c.no("[a-z]", "M");
+            c.yes("[a-zA-Z0-9_]*", "Hello_1");
+            c.yes("[!a]", "b");
+            c.no("[!a]", "a");
+            c.yes("[^a-c]", "d");
+            c.no("[^a-c]", "b");
+            c.no("[!a]", "/");
+            c.no("[^a]", "/");
+            c.yes("[]a]", "]");
+            c.yes("[]a]", "a");
+            c.yes("[!]a]", "b");
+            c.no("[!]a]", "]");
+            c.yes("[a-]", "-");
+            c.yes("[a-]", "a");
+            c.yes("[-a]", "-");
+            c.yes("[\\]]", "]");
+            c.yes("[\\-x]", "-");
+            c.yes("[à-ü]", "é");
+            c.no("[à-ü]", "e");
+            c.yes("[日本]", "本");
+            c.yes("file[0-9][0-9].txt", "file42.txt");
+            c.no("file[0-9][0-9].txt", "file4.txt");
+            c.yes("[abc]*", "b123");
+            c.no("[/]", "/");
+            c.yes("[a?]", "?");
+            c.yes("[*]", "*");
+            expect(c.report()).should_be("none");
+        }
+    }
+
+    tests "braces" {
+        test "alternatives" {
+            c := new cases();
+            c.yes("{a,b}", "a");
+            c.yes("{a,b}", "b");
+            c.no("{a,b}", "c");
+            c.no("{a,b}", "ab");
+            c.yes("x{a,b}y", "xay");
+            c.yes("x{a,b}y", "xby");
+            c.no("x{a,b}y", "xy");
+            c.yes("x{,a}y", "xy");
+            c.yes("x{,a}y", "xay");
+            c.yes("{a,}", "");
+            c.yes("*.{c,h}", "x.h");
+            c.no("*.{c,h}", "x.o");
+            c.yes("{*.c,*.h}", "x.h");
+            c.yes("x{a,{b,c}}", "xc");
+            c.yes("x{a,{b,c}}", "xb");
+            c.no("x{a,{b,c}}", "xd");
+            c.yes("{a,b}{1,2}", "b2");
+            c.yes("{a,b}{1,2}", "a1");
+            c.no("{a,b}{1,2}", "ab");
+            c.yes("data_{2019,2020}_??.[jp][pn]g", "data_2020_07.png");
+            c.yes("{src,lib}/**/*.{c,h}", "lib/a/b/x.h");
+            c.no("{src,lib}/**/*.{c,h}", "app/a/b/x.h");
+            c.yes("{a\\,b,c}", "a,b");
+            c.yes("{[,],x}", ",");
+            expect(c.report()).should_be("none");
+        }
+        test "how many patterns a brace makes" {
+            expect(new glob_pattern("a").alternative_count()).should_be(1);
+            expect(new glob_pattern("{a,b,c}").alternative_count()).should_be(3);
+            expect(new glob_pattern("{a,b}{c,d}").alternative_count()).should_be(4);
+            expect(new glob_pattern("x{a,{b,c}}").alternative_count()).should_be(3);
+        }
+        test "too many alternatives throw" {
+            expect_true(bad("{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}"));
+        }
+    }
+
+    tests "escapes_and_errors" {
+        test "a backslash makes a character plain" {
+            c := new cases();
+            c.yes("file\\*", "file*");
+            c.no("file\\*", "file1");
+            c.yes("\\?", "?");
+            c.no("\\?", "a");
+            c.yes("\\[a]", "[a]");
+            c.yes("\\{a,b\\}", "{a,b}");
+            c.yes("a\\\\b", "a\\b");
+            c.yes("\\a", "a");
+            expect(c.report()).should_be("none");
+        }
+        test "malformed patterns throw" {
+            expect_true(bad("[abc"));
+            expect_true(bad("{a,b"));
+            expect_true(bad("abc\\"));
+            expect_true(bad("[z-a]"));
+            expect_true(bad("x[]"));
+            expect_false(bad("a}"));
+            expect_false(bad("a]"));
+            expect_false(bad("a,b"));
+        }
+        test "escape turns any text into a pattern for exactly that text" {
+            texts := new string[] { "plain", "a*b", "a?b", "[x]", "{a,b}", "back\\slash", "a,b", "100%", "é*日", "", "**", "{{}}" };
+            for(i : _int64 = 0; i < sizeof(texts); i++) {
+                expect_true(glob.matches(glob.escape(texts[i]), texts[i]));
+            }
+            expect_false(glob.matches(glob.escape("a*b"), "axb"));
+            expect_true(glob.is_pattern("a*"));
+            expect_true(glob.is_pattern("a?"));
+            expect_true(glob.is_pattern("[a]"));
+            expect_true(glob.is_pattern("{a}"));
+            expect_false(glob.is_pattern("plain.txt"));
+            expect_false(glob.is_pattern(""));
+        }
+    }
+
+    tests "uses" {
+        test "ignore case, filter and reuse" {
+            expect_true(glob.matches_ignore_case("*.PNG", "photo.png"));
+            expect_true(glob.matches_ignore_case("[a-c]x", "Bx"));
+            expect_true(glob.matches_ignore_case("É*", "école"));
+            expect_false(glob.matches("*.PNG", "photo.png"));
+            names := new list<string>();
+            names.add("a.png");
+            names.add("b.jpg");
+            names.add("sub/c.png");
+            names.add("d.png");
+            kept := glob.filter("*.png", names);
+            expect(kept.size()).should_be(2);
+            expect(kept.at(0)).should_be("a.png");
+            expect(kept.at(1)).should_be("d.png");
+            p := new glob_pattern("**/*.png");
+            expect_true(p.matches("sub/c.png"));
+            expect(p.source()).should_be("**/*.png");
+            expect(p.filter(names).size()).should_be(3);
+        }
+        test "no pattern takes long: many stars against a long text" {
+            text := io_strings.repeat("a", 400);
+            expect_false(glob.matches("*a*a*a*a*a*a*a*a*a*a*b", text));
+            expect_true(glob.matches("*a*a*a*a*a*a*a*a*a*a*", text));
+            expect_false(glob.matches("**/**/**/**/**/x", io_strings.repeat("ab/", 150)));
+        }
+        test "ill-formed text is scrubbed, an empty text is fine" {
+            expect_false(glob.matches("a", new string(new _int8[] { 0 - 1 }, 0, 1)));
+            expect_true(glob.matches("?", new string(new _int8[] { 0 - 1 }, 0, 1)));
+            expect_true(glob.matches("*", ""));
+        }
+    }
+}

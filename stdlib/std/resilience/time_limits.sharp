@@ -1,0 +1,157 @@
+mod std.resilience;
+
+import ( std.io, std.io.coroutines.sync )
+
+/** a result or an exception handed from one thread to another */
+class resilience_box<t> {
+    value : t? = null;
+    problem : throwable? = null;
+    done : bool = false;
+}
+
+/** carries the work and the box to a thread */
+class resilience_job<t> {
+    work : ()(t);
+    box : resilience_box<t>;
+    gate : semaphore;
+
+    resilience_job(work: ()(t), box: resilience_box<t>, gate: semaphore) {
+        self->work = work;
+        self->box = box;
+        self->gate = gate;
+    }
+}
+
+/**
+ * A TIME LIMIT FOR BLOCKING CODE (java: Future.get(timeout) / Resilience4j TimeLimiter, go: context.WithTimeout): the work runs on a thread of its
+ * own and the caller waits for it at most `milliseconds`.
+ *
+ *      page := timeout_guard.call(2000, { -> download(url); });         // timeout_exception after 2 s
+ *
+ * When the time is up the caller gets timeout_exception (std) and the worker thread is INTERRUPTED (thread.interrupt); a thread that is
+ * in a sleep or a wait stops at once, one that computes or sits in a blocking system call goes on until it looks - it is abandoned, not
+ * killed, and what it still does may happen after the exception. Give the work its own way to stop (a flag, a deadline) when that matters.
+ * An exception from the work is thrown to the caller as it is. The work runs on another thread: it must not use things that belong to the
+ * caller's thread. For coroutines use `with_timeout` (std.io.coroutines) instead.
+ */
+class timeout_guard {
+    /** run `work`, wait at most `milliseconds` for its value */
+    static def call<t>(milliseconds: _int64, work: ()(t)) : t {
+        if(milliseconds < 0) { throw new illegal_argument_exception("timeout_guard: a negative time"); }
+        box := new resilience_box<t>();
+        gate := new semaphore(0);
+        started := new thread("timeout worker", 1, { x: object[] -> timeout_guard.go<t>(x) });
+        started.start(new object[] { new resilience_job<t>(work, box, gate) });
+        if(!gate.acquire_for(milliseconds)) {
+            started.interrupt();
+            throw new timeout_exception("no result after " + milliseconds + " ms");
+        }
+        if(box.problem != null) { throw box.problem!!; }
+        return box.value!!;
+    }
+
+    /** run `work`, wait at most `milliseconds` for it to end */
+    static def run(milliseconds: _int64, work: ()()) {
+        call(milliseconds, { -> (_int64) work(); return 0; });
+    }
+
+    static def go<t>(args: object[]) : int {
+        job := args[0] as resilience_job<t>;
+        try {
+            job.box.value = job.work();
+        } catch(e: throwable) {
+            job.box.problem = e;
+        }
+        job.box.done = true;
+        job.gate.release();
+        return 0;
+    }
+}
+
+/**
+ * HEDGING (the "hedged request" of Google's "The Tail at Scale"): when the first try has not answered after `after_ms`, start a second one
+ * without stopping the first, and take whichever answers first - cuts the slow tail of a service whose answers are sometimes very late.
+ *
+ *      reply := hedge.call(50, 3, { -> replica.read(key); });          // a 2nd try after 50 ms, a 3rd after 100 ms: at most 3
+ *
+ * Each try runs on a thread of its own; the first VALUE wins and the others are interrupted (see timeout_guard about what that means). A try that
+ * FAILS starts the next try at once (not after the delay); when every try failed, the exception of the last one is thrown. Only use it
+ * for work that is safe to run twice at the same time (a read, an idempotent request) and keep `max_tries` small: it multiplies the load.
+ */
+class hedge {
+    static def call<t>(after_ms: _int64, max_tries: _int64, work: ()(t)) : t {
+        if(max_tries < 1) { throw new illegal_argument_exception("hedge: at least 1 try"); }
+        if(after_ms < 0) { throw new illegal_argument_exception("hedge: a negative delay"); }
+        race := new hedge_race<t>(max_tries);
+        threads := new list<thread>();
+        started : _int64 = 0;
+        while(true) {
+            if(started < max_tries) {
+                one := new thread("hedged try", 1, { x: object[] -> hedge.go<t>(x) });
+                threads.add(one);
+                one.start(new object[] { new hedge_job<t>(work, race) });
+                started++;
+            }
+            // wait until the delay is over (when another try may still be started) or until a try ends
+            woken : bool = true;
+            if(started < max_tries) { woken = race.gate.acquire_for(after_ms); } else { race.gate.acquire(); }
+            if(!woken) { continue; }
+            answered : bool = false;
+            every_try_failed : bool = false;
+            lock(race) {
+                answered = race.won;
+                every_try_failed = race.failures >= max_tries;
+            }
+            if(answered) {
+                foreach(t in threads) { t.interrupt(); }
+                return race.value!!;
+            }
+            if(every_try_failed) { throw race.last_problem!!; }
+        }
+        throw new illegal_state_exception("hedge: unreachable");
+    }
+
+    static def go<t>(args: object[]) : int {
+        job := args[0] as hedge_job<t>;
+        outcome : t? = null;
+        problem : throwable? = null;
+        try {
+            outcome = job.work();
+        } catch(e: throwable) {
+            problem = e;
+        }
+        lock(job.race) {
+            if(problem != null) {
+                job.race.failures++;
+                job.race.last_problem = problem;
+            } else if(!job.race.won) {
+                job.race.won = true;
+                job.race.value = outcome;
+            }
+        }
+        job.race.gate.release();
+        return 0;
+    }
+}
+
+/** what the tries of a hedged call share */
+class hedge_race<t> {
+    won : bool = false;
+    value : t? = null;
+    failures : _int64 = 0;
+    last_problem : throwable? = null;
+    gate := new semaphore(0);
+
+    hedge_race(tries: _int64) { }
+}
+
+/** the work and the race, for a thread */
+class hedge_job<t> {
+    work : ()(t);
+    race : hedge_race<t>;
+
+    hedge_job(work: ()(t), race: hedge_race<t>) {
+        self->work = work;
+        self->race = race;
+    }
+}

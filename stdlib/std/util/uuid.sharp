@@ -1,5 +1,7 @@
 mod std.util;
 
+import ( std.crypto )
+
 /**
  * @class uuid
  *
@@ -21,12 +23,11 @@ mod std.util;
  *                   |    variant: the top two bits of byte 8 are 1 0, so V is 8, 9, a or b
  *                   version: the top four bits of byte 6 are 0100
  *
- * random() takes its bits from the runtime's random generator (std#rand,
- * seeded from the clock unless set_seed() was called); random(generator)
- * takes them from a std#seeded_random and is fully reproducible. Neither
- * source is cryptographically secure: the ids are fine as database keys and
- * correlation ids but must not be used as secrets (session tokens, password
- * reset links).
+ * random() takes its bits from the operating system's generator
+ * (std.crypto#secure_random), so nobody can guess the next id from the ones
+ * seen; random(generator) takes them from a std#seeded_random and is fully
+ * reproducible - that one is NOT secure, and its ids must not be used as
+ * secrets (session tokens, password reset links).
  *
  * A uuid is a VALUE and cannot be changed after it is made.
  */
@@ -43,11 +44,12 @@ class uuid {
         return new uuid(new _int64[16]);
     }
 
-    /** a new random version 4 uuid from the runtime's random generator */
+    /** a new random version 4 uuid from the operating system's random generator */
     static def random(): uuid {
+        raw := secure_random.bytes(16);
         data := new _int64[16];
         for(i : _int64 = 0; i < 16; i++) {
-            data[i] = rand_index(256);
+            data[i] = raw[i] & 255;
         }
         return new uuid(stamp_version_4(data));
     }

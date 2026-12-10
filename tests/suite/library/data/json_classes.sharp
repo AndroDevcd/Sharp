@@ -4,7 +4,7 @@ import ( std.testing, std.io, std.json, std.data )
 
 /**
  * std.json: `@json` in front of a class gives it to_json(), to_json_value(),
- * from_json(text) and from_json_value(value) - written by the library's
+ * from_json(text) and from_json(value) - written by the library's
  * generator while this program was compiled - and `@key("x")` names a field
  * in the text.
  */
@@ -116,7 +116,7 @@ tests "suite.library.data.json_classes" {
         value.put_string("added", "by hand");
         expect(value.to_string()!!).should_be("{\"n\":1,\"added\":\"by hand\"}");
         whole := json.parse("{\"items\": [{\"n\": 5}, {\"n\": 6}]}");
-        expect(small.from_json_value(whole.find("items")!!.at(1)).n).should_be(6);
+        expect(small.from_json(whole.find("items")!!.at(1)).n).should_be(6);
     }
 
     test "a const field is written and not read" {

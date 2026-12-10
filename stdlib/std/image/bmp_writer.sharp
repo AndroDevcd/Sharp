@@ -1,0 +1,62 @@
+mod std.image;
+
+/**
+ * The BMP file, written in Sharp: a 32-bit picture with an alpha channel, no compression, bottom row first (the usual order,
+ * which every reader takes). The header is BITMAPV4HEADER (108 bytes) with the channel masks given, so that the alpha is kept by
+ * the readers that know it (stb_image, browsers, GIMP, Windows) and ignored by the others. Reading BMP is the native library's
+ * (stb_image: 1, 4, 8, 16, 24 and 32 bits, RLE excluded for the uncommon ones).
+ *
+ * A BMP is 4 bytes a pixel plus 122 bytes: the format for a program that wants something every tool opens, not a small file.
+ */
+class bmp_writer {
+    private static def put16(out: _int8[], at: _int64, v: _int64) {
+        out[at] = v & 255;
+        out[at + 1] = (v >> 8) & 255;
+    }
+
+    private static def put32(out: _int8[], at: _int64, v: _int64) {
+        out[at] = v & 255;
+        out[at + 1] = (v >> 8) & 255;
+        out[at + 2] = (v >> 16) & 255;
+        out[at + 3] = (v >> 24) & 255;
+    }
+
+    /** the file for `width` x `height` RGBA pixels */
+    static def write(width: _int64, height: _int64, pixels: _int8[]) : _int8[] {
+        data := width * height * 4;
+        if(data + 122 > 2147483000) { throw new image_limit_exception("the picture is too large for a BMP file in an array"); }
+        out := new _int8[122 + data];
+        out[0] = 0x42;
+        out[1] = 0x4D;
+        put32(out, 2, 122 + data);
+        put32(out, 10, 122);
+        put32(out, 14, 108);                  // the size of this header
+        put32(out, 18, width);
+        put32(out, 22, height);               // positive: the rows go from the bottom up
+        put16(out, 26, 1);                    // planes
+        put16(out, 28, 32);                   // bits a pixel
+        put32(out, 30, 3);                    // BI_BITFIELDS: the masks below
+        put32(out, 34, data);
+        put32(out, 38, 2835);                 // 72 dots per inch
+        put32(out, 42, 2835);
+        put32(out, 54, 0x00FF0000);           // red
+        put32(out, 58, 0x0000FF00);           // green
+        put32(out, 62, 0x000000FF);           // blue
+        put32(out, 66, 0xFF000000);           // alpha
+        put32(out, 70, 0x73524742);           // "sRGB"
+        row := width * 4;
+        for(y : _int64 = 0; y < height; y++) {
+            from := (height - 1 - y) * row;
+            to := 122 + y * row;
+            for(x : _int64 = 0; x < width; x++) {
+                s := from + x * 4;
+                d := to + x * 4;
+                out[d] = pixels[s + 2];
+                out[d + 1] = pixels[s + 1];
+                out[d + 2] = pixels[s];
+                out[d + 3] = pixels[s + 3];
+            }
+        }
+        return out;
+    }
+}

@@ -1,0 +1,427 @@
+mod suite.library.misc2.schedule_jobs;
+
+import ( std.testing, std.schedule, std.time, std.io )
+
+/**
+ * std.schedule scheduler: driven by a manual_clock and runners the test controls (inline_runner, manual_runner), so
+ * nothing waits; at the end a few tests with real threads and the real clock.
+ */
+
+class tally {
+    ran : _int64 = 0;
+    log := new list<string>();
+    def hit() { lock(self) { ran++; } }
+    def count() : _int64 {
+        n : _int64 = 0;
+        lock(self) { n = ran; }
+        return n;
+    }
+}
+
+/** the scheduler with a manual clock at 0 ms and an inline runner */
+class bench {
+    clock := new manual_clock();
+    jobs : scheduler;
+    count := new tally();
+
+    bench() {
+        jobs = new scheduler().use_clock(clock).use_runner(new inline_runner());
+    }
+
+    def advance(ms: _int64) : _int64 {
+        clock.advance_millis(ms);
+        return jobs.run_due();
+    }
+}
+
+tests "suite.library.misc2.schedule_jobs" {
+    tests "once" {
+        test "runs once when its time comes" {
+            b := new bench();
+            job := b.jobs.once("one", 1000, { -> b.count.hit(); });
+            expect(b.advance(999)).should_be(0);
+            expect(b.advance(1)).should_be(1);
+            expect(b.count.count()).should_be(1);
+            expect(job.runs()).should_be(1);
+            expect(b.advance(5000)).should_be(0);
+            expect(job.next_run_ms()).should_be(-1);
+            expect(b.jobs.jobs().size()).should_be(0);
+        }
+        test "a delay of zero runs at the next check" {
+            b := new bench();
+            b.jobs.once("now", 0, { -> b.count.hit(); });
+            expect(b.jobs.run_due()).should_be(1);
+        }
+        test "a negative delay is refused" {
+            b := new bench();
+            expect_throws<illegal_argument_exception>() { b.jobs.once("x", 0 - 1, { -> }); };
+        }
+    }
+
+    tests "fixed_rate" {
+        test "runs every period" {
+            b := new bench();
+            job := b.jobs.fixed_rate("rate", 1000, { -> b.count.hit(); });
+            expect(b.advance(999)).should_be(0);
+            expect(b.advance(1)).should_be(1);
+            expect(b.advance(1000)).should_be(1);
+            expect(b.advance(1000)).should_be(1);
+            expect(b.count.count()).should_be(3);
+            expect(job.next_run_ms()).should_be(4000);
+        }
+        test "a first run of its own" {
+            b := new bench();
+            b.jobs.fixed_rate("rate", 100, 1000, { -> b.count.hit(); });
+            expect(b.advance(100)).should_be(1);
+            expect(b.advance(900)).should_be(0);
+            expect(b.advance(100)).should_be(1);
+        }
+        test "ticks missed while the clock jumped are skipped, not run" {
+            b := new bench();
+            job := b.jobs.fixed_rate("rate", 1000, { -> b.count.hit(); });
+            expect(b.advance(5500)).should_be(1);
+            expect(job.skipped()).should_be(4);
+            expect(job.next_run_ms()).should_be(6000);
+        }
+        test "the period stays on the grid however long a run takes" {
+            b := new bench();
+            job := b.jobs.fixed_rate("rate", 1000, { -> b.clock.advance_millis(300); });
+            b.advance(1000);
+            expect(job.next_run_ms()).should_be(2000);
+        }
+        test "a period below one is refused" {
+            b := new bench();
+            expect_throws<illegal_argument_exception>() { b.jobs.fixed_rate("x", 0, { -> }); };
+            expect_throws<illegal_argument_exception>() { b.jobs.fixed_rate("x", 0 - 1, 100, { -> }); };
+        }
+    }
+
+    tests "fixed_delay" {
+        test "the delay counts from the end of a run" {
+            b := new bench();
+            job := b.jobs.fixed_delay("delay", 1000, { -> b.clock.advance_millis(400); });
+            b.advance(1000);
+            expect(job.runs()).should_be(1);
+            expect(job.next_run_ms()).should_be(2400);
+        }
+        test "no tick while the run is going on, and the end sets the next one" {
+            clock := new manual_clock();
+            runner := new manual_runner();
+            jobs := new scheduler().use_clock(clock).use_runner(runner);
+            job := jobs.fixed_delay("delay", 1000, { -> });
+            clock.advance_millis(1000);
+            expect(jobs.run_due()).should_be(1);
+            expect_true(job.is_running());
+            expect(job.next_run_ms()).should_be(-2);
+            clock.advance_millis(5000);
+            expect(jobs.run_due()).should_be(0);
+            expect(runner.run_all()).should_be(1);
+            expect_false(job.is_running());
+            expect(job.next_run_ms()).should_be(7000);
+        }
+        test "an initial delay" {
+            b := new bench();
+            b.jobs.fixed_delay("delay", 10, 1000, { -> b.count.hit(); });
+            expect(b.advance(10)).should_be(1);
+            expect(b.advance(999)).should_be(0);
+            expect(b.advance(1)).should_be(1);
+        }
+    }
+
+    tests "overlap" {
+        test "skip drops a tick while the job still runs" {
+            clock := new manual_clock();
+            runner := new manual_runner();
+            jobs := new scheduler().use_clock(clock).use_runner(runner);
+            job := jobs.fixed_rate("rate", 1000, { -> });
+            clock.advance_millis(1000);
+            jobs.run_due();
+            clock.advance_millis(1000);
+            expect(jobs.run_due()).should_be(0);
+            expect(job.skipped()).should_be(1);
+            expect(runner.count()).should_be(1);
+            runner.run_all();
+            expect(job.runs()).should_be(1);
+        }
+        test "queue runs once more after the current run, and only once" {
+            clock := new manual_clock();
+            runner := new manual_runner();
+            jobs := new scheduler().use_clock(clock).use_runner(runner);
+            ticks := new tally();
+            job := jobs.fixed_rate("rate", 1000, { -> ticks.hit(); }).overlap(overlap_policy.queue);
+            clock.advance_millis(1000);
+            jobs.run_due();
+            clock.advance_millis(1000);
+            jobs.run_due();
+            clock.advance_millis(1000);
+            jobs.run_due();
+            expect(runner.count()).should_be(1);
+            expect(job.skipped()).should_be(1);
+            runner.run_next();
+            expect(runner.count()).should_be(0);
+            expect(ticks.count()).should_be(2);
+            expect(job.runs()).should_be(2);
+        }
+        test "parallel starts another run" {
+            clock := new manual_clock();
+            runner := new manual_runner();
+            jobs := new scheduler().use_clock(clock).use_runner(runner);
+            job := jobs.fixed_rate("rate", 1000, { -> }).overlap(overlap_policy.parallel);
+            clock.advance_millis(1000);
+            jobs.run_due();
+            clock.advance_millis(1000);
+            jobs.run_due();
+            expect(runner.count()).should_be(2);
+            expect(job.skipped()).should_be(0);
+        }
+    }
+
+    tests "failures" {
+        test "a run that throws does not stop the job" {
+            b := new bench();
+            job := b.jobs.fixed_rate("flaky", 1000, { -> b.count.hit(); if(b.count.count() == 1) { throw new io_exception("first run fails"); } });
+            b.advance(1000);
+            b.advance(1000);
+            expect(job.runs()).should_be(2);
+            expect(job.failures()).should_be(1);
+            expect(job.last_error()).should_be("first run fails");
+            expect(b.count.count()).should_be(2);
+        }
+        test "the error hook is told" {
+            b := new bench();
+            told := new tally();
+            b.jobs.on_error({ job: scheduled_job, e: throwable -> told.log.add(job.name + ":" + e.get_message()); });
+            b.jobs.once("bad", 0, { -> throw new illegal_state_exception("boom"); });
+            b.jobs.run_due();
+            expect(told.log.size()).should_be(1);
+            expect(told.log.at(0)).should_be("bad:boom");
+        }
+        test "a hook that throws is ignored" {
+            b := new bench();
+            b.jobs.on_error({ job: scheduled_job, e: throwable -> throw new io_exception("hook broke"); });
+            job := b.jobs.once("bad", 0, { -> throw new illegal_state_exception("boom"); });
+            b.jobs.run_due();
+            expect(job.failures()).should_be(1);
+        }
+        test "one failing job does not touch another" {
+            b := new bench();
+            b.jobs.once("bad", 0, { -> throw new illegal_state_exception("boom"); });
+            b.jobs.once("good", 0, { -> b.count.hit(); });
+            expect(b.jobs.run_due()).should_be(2);
+            expect(b.count.count()).should_be(1);
+        }
+        test "a failing fixed delay job is run again after its delay" {
+            b := new bench();
+            job := b.jobs.fixed_delay("d", 100, { -> throw new io_exception("x"); });
+            b.advance(100);
+            b.advance(100);
+            expect(job.runs()).should_be(2);
+            expect(job.failures()).should_be(2);
+        }
+    }
+
+    tests "cancel" {
+        test "a cancelled job does not run again" {
+            b := new bench();
+            job := b.jobs.fixed_rate("rate", 1000, { -> b.count.hit(); });
+            b.advance(1000);
+            expect_true(job.cancel());
+            expect_false(job.cancel());
+            expect_true(job.is_cancelled());
+            expect(b.advance(5000)).should_be(0);
+            expect(b.count.count()).should_be(1);
+            expect(job.next_run_ms()).should_be(-1);
+            expect(b.jobs.jobs().size()).should_be(0);
+        }
+        test "a run that is going on ends and counts" {
+            clock := new manual_clock();
+            runner := new manual_runner();
+            jobs := new scheduler().use_clock(clock).use_runner(runner);
+            job := jobs.fixed_delay("d", 100, { -> });
+            clock.advance_millis(100);
+            jobs.run_due();
+            job.cancel();
+            runner.run_all();
+            expect(job.runs()).should_be(1);
+            expect(job.next_run_ms()).should_be(-1);
+        }
+        test "a job can cancel itself" {
+            b := new bench();
+            holder := new job_holder();
+            holder.job = b.jobs.fixed_rate("self", 100, { -> b.count.hit(); if(b.count.count() == 3) { holder.job!!.cancel(); } });
+            for(i : _int64 = 0; i < 10; i++) { b.advance(100); }
+            expect(b.count.count()).should_be(3);
+        }
+        test "cancelling a queued tick drops it" {
+            clock := new manual_clock();
+            runner := new manual_runner();
+            jobs := new scheduler().use_clock(clock).use_runner(runner);
+            job := jobs.fixed_rate("rate", 1000, { -> }).overlap(overlap_policy.queue);
+            clock.advance_millis(1000);
+            jobs.run_due();
+            clock.advance_millis(1000);
+            jobs.run_due();
+            job.cancel();
+            runner.run_all();
+            expect(job.runs()).should_be(1);
+        }
+    }
+
+    tests "cron_jobs" {
+        test "runs at the times of the expression in UTC" {
+            clock := new manual_clock(instant.parse("2026-12-10T09:00:00Z"));
+            jobs := new scheduler().use_clock(clock).use_runner(new inline_runner());
+            count := new tally();
+            job := jobs.cron("five", "*/5 * * * *", { -> count.hit(); });
+            expect(job.next_run_ms()).should_be(instant.parse("2026-12-10T09:05:00Z").to_epoch_milli());
+            clock.advance_seconds(299);
+            expect(jobs.run_due()).should_be(0);
+            clock.advance_seconds(1);
+            expect(jobs.run_due()).should_be(1);
+            expect(job.next_run_ms()).should_be(instant.parse("2026-12-10T09:10:00Z").to_epoch_milli());
+            clock.advance_seconds(3600);
+            expect(jobs.run_due()).should_be(1);
+            expect(count.count()).should_be(2);
+        }
+        test "a zone with an offset moves the wall clock" {
+            clock := new manual_clock(instant.parse("2026-12-10T00:00:00Z"));
+            jobs := new scheduler().use_clock(clock).use_runner(new inline_runner()).use_zone(new fixed_zone(zone_offset.of_hours(2)));
+            job := jobs.cron("morning", "0 8 * * *", { -> });
+            expect(job.next_run_ms()).should_be(instant.parse("2026-12-10T06:00:00Z").to_epoch_milli());
+        }
+        test "a cron that can never fire is refused" {
+            jobs := new scheduler().use_clock(new manual_clock()).use_runner(new inline_runner());
+            expect_throws<illegal_argument_exception>() { jobs.cron("never", "0 0 31 2 *", { -> }); };
+        }
+        test "a bad expression is a cron_exception" {
+            jobs := new scheduler().use_clock(new manual_clock()).use_runner(new inline_runner());
+            expect_throws<cron_exception>() { jobs.cron("bad", "nope", { -> }); };
+        }
+        test "the expression can be given parsed" {
+            clock := new manual_clock(instant.parse("2026-12-10T09:00:00Z"));
+            jobs := new scheduler().use_clock(clock).use_runner(new inline_runner());
+            job := jobs.cron("daily", cron_expression.parse("@daily"), { -> });
+            expect(job.next_run_ms()).should_be(instant.parse("2026-12-11T00:00:00Z").to_epoch_milli());
+        }
+        test "a fixed zone converts both ways" {
+            zone := new fixed_zone(zone_offset.of_hours(1));
+            moment : _int64 = instant.parse("2026-06-01T12:00:00Z").to_epoch_milli() as _int64;
+            wall := zone.to_local(moment);
+            expect(wall.hour()).should_be(13);
+            expect(zone.to_epoch_ms(wall)).should_be(moment);
+        }
+    }
+
+    tests "stopping" {
+        test "after stop nothing runs and nothing can be added" {
+            b := new bench();
+            b.jobs.fixed_rate("rate", 100, { -> b.count.hit(); });
+            expect_true(b.jobs.stop(0));
+            expect(b.advance(1000)).should_be(0);
+            expect_throws<illegal_state_exception>() { b.jobs.once("late", 0, { -> }); };
+            expect_throws<illegal_state_exception>() { b.jobs.start(); };
+        }
+        test "stop waits for the run that is going on" {
+            clock := new manual_clock();
+            runner := new manual_runner();
+            jobs := new scheduler().use_clock(clock).use_runner(runner);
+            jobs.once("slow", 0, { -> });
+            jobs.run_due();
+            expect_false(jobs.stop(30));
+            runner.run_all();
+            expect_true(jobs.stop(30));
+        }
+        test "a queued run does not start after stop" {
+            clock := new manual_clock();
+            runner := new manual_runner();
+            jobs := new scheduler().use_clock(clock).use_runner(runner);
+            ticks := new tally();
+            jobs.fixed_rate("rate", 1000, { -> ticks.hit(); }).overlap(overlap_policy.queue);
+            clock.advance_millis(1000);
+            jobs.run_due();
+            clock.advance_millis(1000);
+            jobs.run_due();
+            jobs.stop_now();
+            runner.run_all();
+            expect(ticks.count()).should_be(1);
+        }
+        test "next_due_ms is the earliest of the jobs" {
+            b := new bench();
+            expect(b.jobs.next_due_ms()).should_be(-1);
+            b.jobs.once("late", 5000, { -> });
+            b.jobs.once("soon", 700, { -> });
+            expect(b.jobs.next_due_ms()).should_be(700);
+        }
+        test "job names and the text of a job" {
+            b := new bench();
+            job := b.jobs.once("named", 0, { -> });
+            b.jobs.run_due();
+            expect(job.name).should_be("named");
+            expect(job.to_string()!!).should_be("named (1 runs, 0 failures, 0 skipped)");
+        }
+    }
+
+    tests "real_threads" {
+        test "a started scheduler runs a fast job again and again, then stops" {
+            jobs := new scheduler();
+            count := new tally();
+            jobs.fixed_rate("fast", 40, { -> count.hit(); });
+            jobs.start();
+            thread.sleep(500);
+            expect_true(jobs.stop(2000));
+            ran := count.count();
+            expect_true(ran >= 4);
+            expect_true(ran <= 13);
+            thread.sleep(150);
+            expect(count.count()).should_be(ran);
+        }
+        test "a one time job runs on its own thread" {
+            jobs := new scheduler();
+            count := new tally();
+            job := jobs.once("once", 50, { -> count.hit(); });
+            jobs.start();
+            thread.sleep(400);
+            jobs.stop(2000);
+            expect(count.count()).should_be(1);
+            expect(job.runs()).should_be(1);
+        }
+        test "a slow job does not hold up another" {
+            jobs := new scheduler();
+            count := new tally();
+            jobs.once("slow", 10, { -> thread.sleep(400); });
+            jobs.fixed_rate("fast", 50, { -> count.hit(); });
+            jobs.start();
+            thread.sleep(300);
+            ran := count.count();
+            jobs.stop(2000);
+            expect_true(ran >= 3);
+        }
+        test "stop waits for a running job" {
+            jobs := new scheduler();
+            count := new tally();
+            jobs.once("slow", 10, { -> thread.sleep(300); count.hit(); });
+            jobs.start();
+            thread.sleep(100);
+            expect_true(jobs.stop(3000));
+            expect(count.count()).should_be(1);
+        }
+        test "stop with a short wait says the run is still going" {
+            jobs := new scheduler();
+            jobs.once("slow", 10, { -> thread.sleep(500); });
+            jobs.start();
+            thread.sleep(100);
+            expect_false(jobs.stop(20));
+            thread.sleep(600);
+        }
+        test "starting twice is fine" {
+            jobs := new scheduler();
+            jobs.start();
+            jobs.start();
+            expect_true(jobs.stop(500));
+        }
+    }
+}
+
+class job_holder {
+    job : scheduled_job? = null;
+}

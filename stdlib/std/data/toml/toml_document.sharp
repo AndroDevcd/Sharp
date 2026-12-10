@@ -1,0 +1,78 @@
+mod std.data;
+
+/**
+ * A TOML document as it was read: the table at the top (a json_value) and what a json_value cannot tell by itself,
+ * the types TOML has and JSON has not:
+ *
+ *     doc := toml.parse_document("when = 1979-05-27T07:32:00Z\nratio = 2.0\nname = \"x\"\n");
+ *     doc.root().member("name").as_string();                     // "x"
+ *     doc.date_kind(doc.root().member("when"));                  // toml_document.offset_date_time
+ *     doc.is_float(doc.root().member("ratio"));                  // true: a float that is a whole number
+ *
+ * A date or a time is a string value in the tree, in the text TOML writes it with ("1979-05-27T07:32:00Z"):
+ * that is also what a class with `@json` reads into a std.time field. date_kind() says which of the four
+ * kinds of TOML a string node is (0 for every other node). is_float() is true for the nodes that were floats and
+ * are whole numbers (`2.0`), so that toml_writer can write `2.0` again and not the integer `2`.
+ *
+ * The nodes are found by identity, so a node that was copied (deep_copy()) is not known any more. Write a
+ * document with toml.write_document() to keep the types; write the tree alone (toml.write()) and the dates become
+ * quoted strings and the whole floats integers.
+ */
+class toml_document {
+    /** a date and a time with an offset: 1979-05-27T07:32:00Z, 1979-05-27T00:32:00.999999-07:00 */
+    static const offset_date_time : _int64 = 1;
+    /** a date and a time without an offset: 1979-05-27T07:32:00 */
+    static const local_date_time : _int64 = 2;
+    /** a date: 1979-05-27 */
+    static const local_date : _int64 = 3;
+    /** a time: 07:32:00, 00:32:00.999999 */
+    static const local_time : _int64 = 4;
+    private static const whole_float : _int64 = 5;
+
+    private top : json_value;
+    private kinds : hash_map<_int64, _int64>;
+
+    /** a document of `top`, whose date and float nodes are in `kinds` (by identity) */
+    toml_document(top: json_value, kinds: hash_map<_int64, _int64>) {
+        self->top = top;
+        self->kinds = kinds;
+    }
+
+    /** a document that knows no dates and floats: `top` alone */
+    static def of(top: json_value) : toml_document {
+        return new toml_document(top, new hash_map<_int64, _int64>());
+    }
+
+    /** the table at the top of the document */
+    def root() : json_value {
+        return top;
+    }
+
+    /** which kind of date or time the string node `node` is: offset_date_time, local_date_time, local_date or local_time; 0 when it is none */
+    def date_kind(node: json_value) : _int64 {
+        kind := kinds.at(node.identity_hash());
+        if(kind == null || kind!! == whole_float) {
+            return 0;
+        }
+        return kind!!;
+    }
+
+    /** true when the number node `node` was a float that is a whole number (`2.0`, `1e3`) */
+    def is_float(node: json_value) : bool {
+        kind := kinds.at(node.identity_hash());
+        return kind != null && kind!! == whole_float;
+    }
+
+    /** record that the string node `node` is a date or time of `kind` (used by the reader, and to build a document by hand) */
+    def mark_date(node: json_value, kind: _int64) {
+        if(kind < offset_date_time || kind > local_time) {
+            throw new illegal_argument_exception("mark_date: not a kind of date");
+        }
+        kinds.put(node.identity_hash(), kind);
+    }
+
+    /** record that the number node `node` is a float (to be written as `2.0`, not `2`) */
+    def mark_float(node: json_value) {
+        kinds.put(node.identity_hash(), whole_float);
+    }
+}

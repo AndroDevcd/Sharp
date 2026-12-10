@@ -1,0 +1,306 @@
+mod suite.library.misc2.fuzzing;
+
+import ( std.testing, std.io )
+
+/**
+ * std.testing fuzzer: finding, shrinking, determinism, the corpus, budgets and the structure-aware reader. The
+ * functions fuzzed here have bugs that are put in on purpose.
+ */
+
+/** a function with a bug: two bytes 0x42 0x43 together */
+def bug_ab(bytes: _int8[]) {
+    for(i : _int64 = 0; i + 1 < sizeof(bytes); i++) {
+        if(bytes[i] == 66 && bytes[i + 1] == 67) { throw new illegal_state_exception("found AB"); }
+    }
+}
+
+/** a function with a bug: any input longer than 10 bytes */
+def bug_long(bytes: _int8[]) {
+    if(sizeof(bytes) > 10) { throw new illegal_state_exception("too long"); }
+}
+
+def fine(bytes: _int8[]) { }
+
+class record_keeper {
+    inputs := new list<string>();
+    longest : _int64 = 0;
+    runs : _int64 = 0;
+}
+
+class hand_clock : bench_clock {
+    now : _int64 = 0;
+    override def nanos() : _int64 { return now; }
+    def advance(by: _int64) { now = now + by; }
+}
+
+tests "suite.library.misc2.fuzzing" {
+    tests "finding" {
+        test "a bug in a pair of bytes is found and shrunk to the pair" {
+            result := fuzzer.on_bytes("ab", bug_ab).seed(3).iterations(20000).run();
+            expect_false(result.passed());
+            failure := result.failures.at(0);
+            expect(failure.shrunk_hex()).should_be("4243");
+            expect(failure.problem).should_contain("illegal_state_exception");
+            expect(failure.message).should_be("found AB");
+        }
+        test "a length bug is shrunk to the shortest input of zeros" {
+            result := fuzzer.on_bytes("long", bug_long).seed(5).iterations(2000).run();
+            expect_false(result.passed());
+            expect(sizeof(result.failures.at(0).shrunk)).should_be(11);
+            expect(result.failures.at(0).shrunk_hex()).should_be("0000000000000000000000");
+        }
+        test "code without a bug passes and runs every input" {
+            result := fuzzer.on_bytes("fine", fine).iterations(500).run();
+            expect_true(result.passed());
+            expect(result.runs).should_be(500);
+        }
+        test "text and bytes both work" {
+            result := fuzzer.on_text("text", { text: string -> if(text.contains("ab")) { throw new illegal_state_exception("ab"); } }).seed(1).iterations(20000).run();
+            expect_false(result.passed());
+            expect(result.failures.at(0).shrunk_hex()).should_be("6162");
+        }
+        test "a made up property with require" {
+            result := fuzzer.on_data("property", { data: fuzz_data ->
+                a := data.consume_int(0, 1000);
+                data.require(a != 777, "777 is not allowed");
+            }).seed(2).iterations(20000).run();
+            expect_false(result.passed());
+            expect(result.failures.at(0).message).should_be("777 is not allowed");
+            expect(result.failures.at(0).problem).should_contain("fuzz_failure_exception");
+        }
+        test "a failed expect inside is a failure too" {
+            result := fuzzer.on_bytes("expect", { b: _int8[] -> expect(sizeof(b) < 5); }).seed(1).iterations(500).run();
+            expect_false(result.passed());
+            expect(sizeof(result.failures.at(0).shrunk)).should_be(5);
+        }
+        test "a seed input is tried first as it is" {
+            result := fuzzer.on_bytes("seed", bug_ab).seed_input(fuzzer.from_hex("004243ff")).iterations(0).run();
+            expect_false(result.passed());
+            expect(result.runs).should_be(1);
+            expect(result.failures.at(0).shrunk_hex()).should_be("4243");
+        }
+        test "a text seed" {
+            result := fuzzer.on_bytes("seed text", bug_ab).seed_text("xxBCxx").iterations(0).run();
+            expect_true(result.passed() == false);
+        }
+    }
+
+    tests "allowed_failures" {
+        test "an exception the function accepts is not a failure" {
+            result := fuzzer.on_bytes("refuses", { b: _int8[] -> throw new illegal_argument_exception("bad input"); })
+                .allow({ e: throwable -> e is illegal_argument_exception }).iterations(200).run();
+            expect_true(result.passed());
+        }
+        test "another exception is still a failure" {
+            result := fuzzer.on_bytes("other", { b: _int8[] -> throw new io_exception("disk"); })
+                .allow({ e: throwable -> e is illegal_argument_exception }).iterations(200).run();
+            expect_false(result.passed());
+            expect(result.runs).should_be(1);
+        }
+        test "shrinking keeps the class: a different exception is not the same bug" {
+            result := fuzzer.on_bytes("two kinds", { b: _int8[] ->
+                if(sizeof(b) > 20) { throw new illegal_state_exception("long"); }
+                if(sizeof(b) > 5) { throw new io_exception("medium"); }
+            }).seed(9).iterations(3000).run();
+            expect_false(result.passed());
+            failure := result.failures.at(0);
+            if(failure.problem.contains("illegal_state")) { expect(sizeof(failure.shrunk)).should_be(21); }
+            else { expect(sizeof(failure.shrunk)).should_be(6); }
+        }
+    }
+
+    tests "determinism" {
+        test "the same seed makes the same inputs" {
+            first := new record_keeper();
+            second := new record_keeper();
+            fuzzer.on_bytes("a", { b: _int8[] -> first.inputs.add(fuzzer.hex(b)); }).seed(42).iterations(300).run();
+            fuzzer.on_bytes("a", { b: _int8[] -> second.inputs.add(fuzzer.hex(b)); }).seed(42).iterations(300).run();
+            expect(first.inputs.size()).should_be(300);
+            same := true;
+            for(i : _int64 = 0; i < 300; i++) { if(first.inputs.at(i) != second.inputs.at(i)) { same = false; } }
+            expect_true(same);
+        }
+        test "another seed makes other inputs" {
+            first := new record_keeper();
+            second := new record_keeper();
+            fuzzer.on_bytes("a", { b: _int8[] -> first.inputs.add(fuzzer.hex(b)); }).seed(1).iterations(100).run();
+            fuzzer.on_bytes("a", { b: _int8[] -> second.inputs.add(fuzzer.hex(b)); }).seed(2).iterations(100).run();
+            different : _int64 = 0;
+            for(i : _int64 = 0; i < 100; i++) { if(first.inputs.at(i) != second.inputs.at(i)) { different++; } }
+            expect_true(different > 80);
+        }
+        test "the failure found is the same on every run" {
+            a := fuzzer.on_bytes("ab", bug_ab).seed(8).iterations(20000).run();
+            b := fuzzer.on_bytes("ab", bug_ab).seed(8).iterations(20000).run();
+            expect(a.failures.at(0).number).should_be(b.failures.at(0).number);
+            expect(fuzzer.hex(a.failures.at(0).found)).should_be(fuzzer.hex(b.failures.at(0).found));
+        }
+        test "inputs are varied: many lengths, and none beyond the limits" {
+            keeper := new record_keeper();
+            fuzzer.on_bytes("sizes", { b: _int8[] -> keeper.runs++; if(sizeof(b) > keeper.longest) { keeper.longest = sizeof(b); } })
+                .seed(11).iterations(2000).max_size(64).run();
+            expect(keeper.runs).should_be(2000);
+            expect_true(keeper.longest > 30);
+            expect_true(keeper.longest <= 64 * 4);
+        }
+    }
+
+    tests "corpus" {
+        test "a failure is saved and replayed next time, even with no iterations" {
+            store := new memory_fs();
+            first := fuzzer.on_bytes("ab", bug_ab).seed(3).iterations(20000).corpus(store).run();
+            expect_false(first.passed());
+            expect(first.failures.at(0).saved_as).should_start_with("fail-");
+            expect(store.list("").size()).should_be(1);
+            second := fuzzer.on_bytes("ab", bug_ab).iterations(0).corpus(store).run();
+            expect_false(second.passed());
+            expect(second.replayed).should_be(1);
+            expect(second.failures.at(0).note).should_be("replayed");
+            expect(store.list("").size()).should_be(1);
+        }
+        test "after the fix the replay passes" {
+            store := new memory_fs();
+            store.write_file("fail-old.bin", fuzzer.from_hex("4243"));
+            result := fuzzer.on_bytes("ab fixed", fine).iterations(0).corpus(store).run();
+            expect_true(result.passed());
+            expect(result.replayed).should_be(1);
+        }
+        test "files put in the corpus by hand are replayed and kept" {
+            store := new memory_fs();
+            store.write_file("seed-1.bin", fuzzer.from_hex("00ff"));
+            keeper := new record_keeper();
+            fuzzer.on_bytes("hand", { b: _int8[] -> keeper.inputs.add(fuzzer.hex(b)); }).iterations(0).corpus(store).run();
+            expect(keeper.inputs.size()).should_be(1);
+            expect(keeper.inputs.at(0)).should_be("00ff");
+            expect(store.list("").size()).should_be(1);
+        }
+        test "the same failure is saved once" {
+            store := new memory_fs();
+            fuzzer.on_bytes("ab", bug_ab).seed(3).iterations(20000).corpus(store).run();
+            fuzzer.on_bytes("ab", bug_ab).seed(3).iterations(20000).corpus(store).run();
+            expect(store.list("").size()).should_be(1);
+        }
+        test "a corpus on the disk" {
+            file_utils.delete_tree("/tmp/sharp_misc2_corpus");
+            disk := new dir_fs("/tmp/sharp_misc2_corpus");
+            result := fuzzer.on_bytes("ab", bug_ab).seed(3).iterations(20000).corpus(disk).run();
+            expect_false(result.passed());
+            expect(disk.list("").size()).should_be(1);
+            again := fuzzer.on_bytes("ab", bug_ab).iterations(0).corpus(disk).run();
+            expect_false(again.passed());
+            file_utils.delete_tree("/tmp/sharp_misc2_corpus");
+        }
+        test "an empty or missing corpus is fine" {
+            store := new memory_fs();
+            result := fuzzer.on_bytes("fine", fine).iterations(10).corpus(store).run();
+            expect_true(result.passed());
+            disk := new dir_fs("/tmp/sharp_misc2_no_such_corpus");
+            expect_true(fuzzer.on_bytes("fine", fine).iterations(10).corpus(disk).run().passed());
+        }
+    }
+
+    tests "limits" {
+        test "a time budget stops the run" {
+            clock := new hand_clock();
+            result := fuzzer.on_bytes("budget", { b: _int8[] -> clock.advance(1000000); }).clock(clock).iterations(1000000).budget_ms(50).run();
+            expect_true(result.runs >= 49);
+            expect_true(result.runs <= 52);
+        }
+        test "a call that takes too long is a failure" {
+            clock := new hand_clock();
+            result := fuzzer.on_bytes("slow", { b: _int8[] -> if(sizeof(b) > 3) { clock.advance(500000000); } }).clock(clock)
+                .seed(1).iterations(500).max_call_ms(100).run();
+            expect_false(result.passed());
+            expect(result.failures.at(0).problem).should_be("too_slow");
+            expect(sizeof(result.failures.at(0).shrunk)).should_be(4);
+        }
+        test "keep_going collects more failures" {
+            result := fuzzer.on_bytes("many", bug_long).seed(1).iterations(100).keep_going().run();
+            expect_true(result.failures.size() > 1);
+            expect(result.runs).should_be(100);
+        }
+        test "shrinking is limited by its steps" {
+            counter := new record_keeper();
+            result := fuzzer.on_bytes("steps", { b: _int8[] -> counter.runs++; if(sizeof(b) > 10) { throw new illegal_state_exception("x"); } })
+                .seed(1).iterations(100).shrink_steps(5).run();
+            expect_false(result.passed());
+            expect_true(counter.runs < 100);
+        }
+        test "should_pass fails the test and names the seed and the input" {
+            result := fuzzer.on_bytes("ab", bug_ab).seed(3).iterations(20000).run();
+            expect_throws<test_failure>() { result.should_pass(); };
+        }
+        test "should_pass is quiet when all is well" {
+            fuzzer.on_bytes("fine", fine).iterations(50).run().should_pass();
+        }
+        test "the text of a result" {
+            result := fuzzer.on_bytes("ab", bug_ab).seed(3).iterations(20000).run();
+            expect(result.to_string()!!).should_contain("seed 3");
+            expect(result.to_string()!!).should_contain("4243");
+        }
+    }
+
+    tests "reading_typed_values" {
+        test "ints stay in their range" {
+            ok := true;
+            for(seed : _int64 = 0; seed < 200; seed++) {
+                data := new fuzz_data(fuzzer.from_hex("ff00ff00ff00ff00ff00ff00" + (seed % 256 < 16 ? "0" : "") + "0a"));
+                v := data.consume_int(0 - 5, 5);
+                if(v < 0 - 5 || v > 5) { ok = false; }
+            }
+            expect_true(ok);
+        }
+        test "an exhausted reader gives zeros and the low end" {
+            data := new fuzz_data(new _int8[0]);
+            expect(data.consume_byte()).should_be(0);
+            expect(data.consume_int(10, 20)).should_be(10);
+            expect_false(data.consume_bool());
+            expect(data.consume_text(5)).should_be("");
+            expect(sizeof(data.consume_bytes(5))).should_be(0);
+            expect_false(data.has_more());
+        }
+        test "a range of one number needs no bytes" {
+            data := new fuzz_data(fuzzer.from_hex("ff"));
+            expect(data.consume_int(7, 7)).should_be(7);
+            expect(data.remaining()).should_be(1);
+        }
+        test "a wide range uses several bytes" {
+            data := new fuzz_data(fuzzer.from_hex("0102030405060708"));
+            v := data.consume_int(0, 1000000000000);
+            expect_true(v >= 0 && v <= 1000000000000);
+            expect(data.remaining()).should_be(3);
+        }
+        test "text is printable and as long as asked at most" {
+            data := new fuzz_data(fuzzer.from_hex("0aff00017f80fe20414243"));
+            text := data.consume_text(8);
+            expect_true(text.size() <= 8);
+            ok := true;
+            for(i : _int64 = 0; i < text.size(); i++) { if(text.at(i).value < 32 || text.at(i).value > 126) { ok = false; } }
+            expect_true(ok);
+        }
+        test "rest takes what is left" {
+            data := new fuzz_data(fuzzer.from_hex("01020304"));
+            data.consume_byte();
+            expect(fuzzer.hex(data.rest())).should_be("020304");
+            expect(data.remaining()).should_be(0);
+        }
+        test "choice and list size" {
+            data := new fuzz_data(fuzzer.from_hex("0505"));
+            expect(data.consume_choice(3)).should_be(2);
+            expect(data.consume_list_size(10)).should_be(5);
+            expect_throws<illegal_argument_exception>() { data.consume_choice(0); };
+            expect_throws<illegal_argument_exception>() { data.consume_int(5, 4); };
+        }
+        test "decimals stay in range" {
+            data := new fuzz_data(fuzzer.from_hex("ffffff"));
+            v := data.consume_decimal(1.5, 2.5);
+            expect_true(v >= 1.5 && v <= 2.5);
+        }
+        test "hex round trip" {
+            bytes := fuzzer.from_hex("00ff7f80");
+            expect(sizeof(bytes)).should_be(4);
+            expect(fuzzer.hex(bytes)).should_be("00ff7f80");
+            expect_throws<illegal_argument_exception>() { fuzzer.from_hex("zz"); };
+        }
+    }
+}

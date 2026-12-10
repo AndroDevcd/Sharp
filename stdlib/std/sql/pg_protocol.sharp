@@ -1,0 +1,336 @@
+mod std.sql;
+
+import ( std.io, std.data, std.crypto )
+
+/**
+ * THE PARTS OF POSTGRESQL'S WIRE PROTOCOL (version 3) that are plain functions: reading a message's fields, writing a
+ * message, the login answers, error fields, command tags, and the rewrite of `?` into `$1`.
+ *
+ * A message is one type byte, a 4 byte length (counting itself, not the type), and the body; all numbers are big
+ * endian. pg_connection (pg_connection.sharp) is the conversation made of them.
+ */
+class pg_reader {
+    private body : _int8[];
+    private at : _int64 = 0;
+    private size : _int64;
+
+    pg_reader(body: _int8[]) {
+        self->body = body;
+        size = sizeof(body);
+    }
+
+    def remaining() : _int64 { return size - at; }
+    def position() : _int64 { return at; }
+    def data() : _int8[] { return body; }
+
+    private def need(count: _int64) {
+        if(count < 0 || at + count > size) { throw new db_protocol_error("a message is cut short: " + count + " bytes wanted, " + (size - at) + " left"); }
+    }
+
+    def int8() : _int64 { need(1); v : _int64 = body[at] & 0xFF; at++; return v; }
+    def int16() : _int64 {
+        need(2);
+        v : _int64 = ((body[at] & 0xFF) << 8) | (body[at + 1] & 0xFF);
+        at = at + 2;
+        return v;
+    }
+    /** a 16 bit number as a signed one */
+    def int16_signed() : _int64 {
+        v : _int64 = int16();
+        if(v >= 32768) { return v - 65536; }
+        return v;
+    }
+    /** a 32 bit number, signed */
+    def int32() : _int64 { need(4); v : _int64 = db_bytes.be32_signed(body, at); at = at + 4; return v; }
+    def uint32() : _int64 { need(4); v : _int64 = db_bytes.be32(body, at); at = at + 4; return v; }
+
+    /** a text ending in a zero byte (the zero is taken) */
+    def cstring() : string {
+        end : _int64 = at;
+        while(end < size && body[end] != 0) { end++; }
+        if(end >= size) { throw new db_protocol_error("a text in a message does not end"); }
+        text : string = db_bytes.text_of(body, at, end);
+        at = end + 1;
+        return text;
+    }
+
+    /** the position and length of the next `count` bytes are the caller's to use; skip them */
+    def skip(count: _int64) { need(count); at = at + count; }
+
+    def bytes(count: _int64) : _int8[] {
+        need(count);
+        made := new _int8[count];
+        if(count > 0) { memcopy(body, made, 0, at, at + count); }
+        at = at + count;
+        return made;
+    }
+
+    def rest() : _int8[] { return bytes(size - at); }
+}
+
+/** one message from the server */
+class pg_message {
+    kind : _int64 = 0;
+    body : _int8[] = new _int8[0];
+
+    def type_text() : string { return io_strings.from_char(kind); }
+}
+
+/** the fields of an ErrorResponse or NoticeResponse */
+class pg_error_fields {
+    severity : string = "";
+    sqlstate : string = "";
+    message : string = "";
+    detail : string = "";
+    hint : string = "";
+    where_text : string = "";
+    position_text : string = "";
+
+    /** read `S`everity, `V` (the unlocalised one wins), `C`ode, `M`essage, `D`etail, `H`int, `P`osition, `W`here */
+    static def read(body: _int8[]) : pg_error_fields {
+        made := new pg_error_fields();
+        reader := new pg_reader(body);
+        while(reader.remaining() > 0) {
+            code : _int64 = reader.int8();
+            if(code == 0) { break; }
+            value : string = reader.cstring();
+            if(code == 'S') { if(made.severity.size() == 0) { made.severity = value; } }
+            else if(code == 'V') { made.severity = value; }
+            else if(code == 'C') { made.sqlstate = value; }
+            else if(code == 'M') { made.message = value; }
+            else if(code == 'D') { made.detail = value; }
+            else if(code == 'H') { made.hint = value; }
+            else if(code == 'P') { made.position_text = value; }
+            else if(code == 'W') { made.where_text = value; }
+        }
+        return made;
+    }
+
+    def to_error() : db_error {
+        text : string = message;
+        if(text.size() == 0) { text = "the server reported an error without a message"; }
+        shown : string = text;
+        if(detail.size() > 0) { shown = shown + "\n    detail: " + detail; }
+        if(hint.size() > 0) { shown = shown + "\n    hint: " + hint; }
+        if(sqlstate.size() > 0) { shown = shown + " (SQLSTATE " + sqlstate + ")"; }
+        made := new db_error(shown);
+        made.sqlstate = sqlstate;
+        made.severity = severity;
+        made.server_message = text;
+        made.detail = detail;
+        made.hint = hint;
+        return made;
+    }
+
+    def is_fatal() : bool { return severity == "FATAL" || severity == "PANIC"; }
+}
+
+class pg_protocol {
+    static const PROTOCOL_3 : _int64 = 196608;
+    static const SSL_REQUEST : _int64 = 80877103;
+    static const CANCEL_REQUEST : _int64 = 80877102;
+
+    /** `put_int32` of a message's length once its body is complete: the message begun at `start` */
+    static def begin_message(out: byte_buffer, kind: _int64) : _int64 {
+        start : _int64 = out.size();
+        out.put_int8(kind);
+        out.put_int32(0);
+        return start;
+    }
+
+    static def end_message(out: byte_buffer, start: _int64) {
+        length : _int64 = out.size() - start - 1;
+        out.set_byte(start + 1, (length >> 24) & 0xFF);
+        out.set_byte(start + 2, (length >> 16) & 0xFF);
+        out.set_byte(start + 3, (length >> 8) & 0xFF);
+        out.set_byte(start + 4, length & 0xFF);
+    }
+
+    /** a text with a zero byte after it; a zero inside the text is refused (it would end it early) */
+    static def put_cstring(out: byte_buffer, text: string) {
+        raw : _int8[]? = text.data;
+        for(i : _int64 = 0; i < sizeof(raw); i++) {
+            if(raw!![i] == 0) { throw new db_error("a text with a zero byte cannot be sent to PostgreSQL"); }
+        }
+        out.put_bytes(raw);
+        out.put_int8(0);
+    }
+
+    /** the startup message: protocol 3.0, the user, the database and the run-time parameters */
+    static def startup_message(settings: db_settings) : byte_buffer {
+        out := new byte_buffer();
+        out.put_int32(0);
+        out.put_int32(PROTOCOL_3);
+        put_cstring(out, "user");
+        put_cstring(out, settings.user);
+        if(settings.database.size() > 0) { put_cstring(out, "database"); put_cstring(out, settings.database); }
+        put_cstring(out, "application_name");
+        put_cstring(out, settings.application_name);
+        put_cstring(out, "client_encoding");
+        put_cstring(out, "UTF8");
+        put_cstring(out, "DateStyle");
+        put_cstring(out, "ISO, MDY");
+        keys : list<string> = settings.options.keys();
+        for(i : _int64 = 0; i < keys.size(); i++) {
+            key : string = keys.at(i);
+            if(key == "user" || key == "database" || key == "client_encoding" || key == "DateStyle" || key == "binary" || key == "statement_cache" || key == "max_message_bytes") { continue; }
+            put_cstring(out, key);
+            put_cstring(out, settings.options.at(key)!!);
+        }
+        out.put_int8(0);
+        length : _int64 = out.size();
+        out.set_byte(0, (length >> 24) & 0xFF);
+        out.set_byte(1, (length >> 16) & 0xFF);
+        out.set_byte(2, (length >> 8) & 0xFF);
+        out.set_byte(3, length & 0xFF);
+        return out;
+    }
+
+    /** the SSLRequest: 8 bytes */
+    static def ssl_request() : byte_buffer {
+        out := new byte_buffer();
+        out.put_int32(8);
+        out.put_int32(SSL_REQUEST);
+        return out;
+    }
+
+    /** the CancelRequest: 16 bytes, with the process id and the secret key the server gave at login */
+    static def cancel_request(pid: _int64, secret: _int64) : byte_buffer {
+        out := new byte_buffer();
+        out.put_int32(16);
+        out.put_int32(CANCEL_REQUEST);
+        out.put_int32(pid);
+        out.put_int32(secret);
+        return out;
+    }
+
+    /** the password message for `md5` login: "md5" + hex(md5(hex(md5(password + user)) + salt)) */
+    static def md5_password(user: string, password: string, salt: _int8[]) : string {
+        inner : string = md5.hex(password + user);
+        joined := new byte_buffer();
+        joined.put_string(inner);
+        joined.put_bytes(salt);
+        return "md5" + md5.hex_of(joined.to_array());
+    }
+
+    /** how many rows a command tag says ("INSERT 0 5" -> 5, "UPDATE 3" -> 3, "CREATE TABLE" -> 0) */
+    static def rows_of_tag(tag: string) : _int64 {
+        space : _int64 = io_strings.last_index_of(tag, ' ');
+        if(space < 0) { return 0; }
+        found : _int64? = db_value.parse_whole(tag.substring(space + 1, tag.size()));
+        if(found == null) { return 0; }
+        return found!!;
+    }
+
+    /**
+     * the text with every `?` made `$1`, `$2` ...: not inside 'strings' (E'..' with backslashes), "identifiers",
+     * -- comments, nested block comments or $tag$ dollar quotes; `??` becomes a `?` (the JSON operators). Text
+     * that already holds `$1` is left alone (the caller counts them).
+     */
+    static def numbered(text: string) : string {
+        raw : _int8[]? = text.data;
+        size : _int64 = sizeof(raw);
+        if(size == 0) { return text; }
+        has_mark : bool = false;
+        for(i : _int64 = 0; i < size; i++) { if(raw!![i] == '?') { has_mark = true; break; } }
+        if(!has_mark) { return text; }
+        out := new byte_buffer(size + 16);
+        number : _int64 = 0;
+        i : _int64 = 0;
+        while(i < size) {
+            ch : _int64 = raw!![i];
+            if(ch == '\'') {
+                // a string; after E (or e), a backslash escapes the next character
+                escapes : bool = i > 0 && (raw!![i - 1] == 'E' || raw!![i - 1] == 'e') && (i < 2 || !is_name_char(raw!![i - 2]));
+                out.put_int8(ch);
+                i++;
+                while(i < size) {
+                    c : _int64 = raw!![i];
+                    out.put_int8(c);
+                    i++;
+                    if(escapes && c == '\\' && i < size) { out.put_int8(raw!![i]); i++; continue; }
+                    if(c == '\'') {
+                        if(i < size && raw!![i] == '\'') { out.put_int8('\''); i++; continue; }
+                        break;
+                    }
+                }
+                continue;
+            }
+            if(ch == '"') {
+                out.put_int8(ch);
+                i++;
+                while(i < size) {
+                    c : _int64 = raw!![i];
+                    out.put_int8(c);
+                    i++;
+                    if(c == '"') {
+                        if(i < size && raw!![i] == '"') { out.put_int8('"'); i++; continue; }
+                        break;
+                    }
+                }
+                continue;
+            }
+            if(ch == '-' && i + 1 < size && raw!![i + 1] == '-') {
+                while(i < size && raw!![i] != '\n') { out.put_int8(raw!![i]); i++; }
+                continue;
+            }
+            if(ch == '/' && i + 1 < size && raw!![i + 1] == '*') {
+                depth : _int64 = 0;
+                while(i < size) {
+                    if(raw!![i] == '/' && i + 1 < size && raw!![i + 1] == '*') { depth++; out.put_int8('/'); out.put_int8('*'); i = i + 2; continue; }
+                    if(raw!![i] == '*' && i + 1 < size && raw!![i + 1] == '/') {
+                        depth--;
+                        out.put_int8('*'); out.put_int8('/');
+                        i = i + 2;
+                        if(depth == 0) { break; }
+                        continue;
+                    }
+                    out.put_int8(raw!![i]);
+                    i++;
+                }
+                continue;
+            }
+            if(ch == '$' && (i == 0 || !is_name_char(raw!![i - 1]))) {
+                // $tag$ ... $tag$ (a tag is empty or starts with a letter; $1 is a parameter)
+                end : _int64 = i + 1;
+                while(end < size && is_name_char(raw!![end]) && !(end == i + 1 && raw!![end] >= '0' && raw!![end] <= '9')) { end++; }
+                if(end < size && raw!![end] == '$' && !(end > i + 1 && raw!![i + 1] >= '0' && raw!![i + 1] <= '9')) {
+                    tag : string = db_bytes.text_of(raw!!, i, end + 1);
+                    close : _int64 = index_from(text, tag, end + 1);
+                    stop : _int64 = size;
+                    if(close >= 0) { stop = close + tag.size(); }
+                    while(i < stop) { out.put_int8(raw!![i]); i++; }
+                    continue;
+                }
+            }
+            if(ch == '?') {
+                if(i + 1 < size && raw!![i + 1] == '?') { out.put_int8('?'); i = i + 2; continue; }
+                number++;
+                out.put_string("$" + number);
+                i++;
+                continue;
+            }
+            out.put_int8(ch);
+            i++;
+        }
+        return out.to_string() ?: text;
+    }
+
+    private static def is_name_char(ch: _int64) : bool {
+        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch >= 128;
+    }
+
+    private static def index_from(text: string, what: string, from: _int64) : _int64 {
+        raw : _int8[] = text.data!!;
+        needle : _int8[] = what.data!!;
+        last : _int64 = sizeof(raw) - sizeof(needle);
+        for(i : _int64 = from; i <= last; i++) {
+            matched : bool = true;
+            for(k : _int64 = 0; k < sizeof(needle); k++) {
+                if(raw[i + k] != needle[k]) { matched = false; break; }
+            }
+            if(matched) { return i; }
+        }
+        return 0 - 1;
+    }
+}

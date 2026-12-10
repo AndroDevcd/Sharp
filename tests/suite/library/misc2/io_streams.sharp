@@ -1,0 +1,402 @@
+mod suite.library.misc2.io_streams;
+
+import ( std.testing, std.io )
+
+/**
+ * std.io stream helpers: bytes_reader / bytes_sink, limit, tee, multi, section, counting readers and writers,
+ * copy, read_all, and the pipe (with threads).
+ */
+
+/** a reader that hands out one byte per read, to test code that must cope with short reads */
+class trickle : byte_reader {
+    private inner : byte_reader;
+    trickle(inner: byte_reader) { self->inner = inner; }
+    override def read(into: _int8[], offset: _int64, count: _int64) : _int64 {
+        if(count == 0) { return 0; }
+        return inner.read(into, offset, 1);
+    }
+    override def close() { inner.close(); }
+}
+
+/** a reader that always has more: byte 65 forever */
+class endless : byte_reader {
+    override def read(into: _int8[], offset: _int64, count: _int64) : _int64 {
+        for(i : _int64 = 0; i < count; i++) { into[offset + i] = 65; }
+        return count;
+    }
+    override def close() { }
+}
+
+/** a writer that throws once it has taken more than `room` bytes */
+class small_room : byte_writer {
+    private room : _int64;
+    private taken : _int64 = 0;
+    small_room(room: _int64) { self->room = room; }
+    override def write(from: _int8[], offset: _int64, count: _int64) {
+        taken = taken + count;
+        if(taken > room) { throw new io_exception("full"); }
+    }
+    override def flush() { }
+    override def close() { }
+}
+
+def text_of(reader: byte_reader) : string {
+    return streams.read_all_text(reader, 1000000);
+}
+
+def numbered(count: _int64) : _int8[] {
+    bytes := new _int8[count];
+    for(i : _int64 = 0; i < count; i++) { bytes[i] = i % 100; }
+    return bytes;
+}
+
+class pipe_work {
+    static pipe_used : pipe = new pipe();
+    static outcome : string = "";
+
+    static def writing_hello(args: object[]) : int {
+        w := pipe_used.writer();
+        streams.write_text(w, "hello ");
+        streams.write_text(w, "world");
+        w.close();
+        return 0;
+    }
+
+    static def writing_big(args: object[]) : int {
+        w := pipe_used.writer();
+        data := numbered(100000);
+        w.write(data, 0, sizeof(data));
+        w.close();
+        return 0;
+    }
+
+    static def writing_until_closed(args: object[]) : int {
+        w := pipe_used.writer();
+        try {
+            streams.write_text(w, "this waits for a reader");
+            outcome = "wrote";
+        } catch(e: pipe_closed_exception) {
+            outcome = "closed: " + e.get_message();
+        }
+        return 0;
+    }
+
+    static def reading_until_closed(args: object[]) : int {
+        r := pipe_used.reader();
+        try {
+            buf := new _int8[10];
+            outcome = "read " + r.read(buf, 0, 10);
+        } catch(e: pipe_closed_exception) {
+            outcome = "failed: " + e.get_message();
+        }
+        return 0;
+    }
+
+    static def reset() {
+        pipe_used = new pipe();
+        outcome = "";
+    }
+}
+
+tests "suite.library.misc2.io_streams" {
+    tests "bytes_in_memory" {
+        test "reads in pieces and ends with -1" {
+            r := bytes_reader.of_text("hello");
+            buf := new _int8[3];
+            expect(r.read(buf, 0, 3)).should_be(3);
+            expect(r.read(buf, 0, 3)).should_be(2);
+            expect(r.read(buf, 0, 3)).should_be(-1);
+            expect(r.read(buf, 0, 3)).should_be(-1);
+        }
+        test "a read of zero bytes returns 0 even at the end" {
+            r := bytes_reader.of_text("");
+            expect(r.read(new _int8[2], 0, 0)).should_be(0);
+        }
+        test "a read outside the array is refused" {
+            r := bytes_reader.of_text("abc");
+            expect_throws<out_of_bounds_exception>() { r.read(new _int8[2], 1, 2); };
+            expect_throws<out_of_bounds_exception>() { r.read(new _int8[2], 0 - 1, 1); };
+        }
+        test "a part of an array" {
+            r := new bytes_reader("abcdef".data!!, 2, 5);
+            expect(text_of(r)).should_be("cde");
+        }
+        test "rewind starts again" {
+            r := bytes_reader.of_text("abc");
+            text_of(r);
+            r.rewind();
+            expect(text_of(r)).should_be("abc");
+        }
+        test "read_at does not move the position" {
+            r := bytes_reader.of_text("0123456789");
+            buf := new _int8[4];
+            expect(r.read_at(buf, 0, 4, 6)).should_be(4);
+            expect(new string(buf)).should_be("6789");
+            expect(r.read_at(buf, 0, 4, 8)).should_be(2);
+            expect(r.read_at(buf, 0, 4, 10)).should_be(-1);
+            expect(r.remaining()).should_be(10);
+        }
+        test "the sink collects and grows" {
+            sink := new bytes_sink();
+            for(i : _int64 = 0; i < 1000; i++) { streams.write_text(sink, "ab"); }
+            expect(sink.size()).should_be(2000);
+            expect(sink.to_text().substring(0, 4)).should_be("abab");
+        }
+        test "a sink with a limit refuses what is too much" {
+            sink := new bytes_sink(5);
+            streams.write_text(sink, "12345");
+            expect_throws<limit_exceeded_exception>() { streams.write_text(sink, "6"); };
+            expect(sink.size()).should_be(5);
+        }
+        test "reset empties the sink" {
+            sink := new bytes_sink();
+            streams.write_text(sink, "abc");
+            sink.reset();
+            expect(sink.size()).should_be(0);
+        }
+    }
+
+    tests "copy_and_read_all" {
+        test "copy moves everything and says how much" {
+            sink := new bytes_sink();
+            expect(streams.copy(bytes_reader.of_text("some text"), sink)).should_be(9);
+            expect(sink.to_text()).should_be("some text");
+        }
+        test "copy of more than one buffer" {
+            data := numbered(100000);
+            sink := new bytes_sink();
+            expect(streams.copy(new bytes_reader(data), sink)).should_be(100000);
+            expect(sink.to_bytes()[99999]).should_be(99);
+        }
+        test "copy works with a reader that gives one byte at a time" {
+            sink := new bytes_sink();
+            streams.copy(new trickle(bytes_reader.of_text("trickle")), sink);
+            expect(sink.to_text()).should_be("trickle");
+        }
+        test "copy with a buffer of one byte" {
+            sink := new bytes_sink();
+            streams.copy_with(bytes_reader.of_text("abc"), sink, new _int8[1]);
+            expect(sink.to_text()).should_be("abc");
+        }
+        test "copy with an empty buffer is refused" {
+            expect_throws<illegal_argument_exception>() { streams.copy_with(bytes_reader.of_text("a"), streams.discard(), new _int8[0]); };
+        }
+        test "a writer that throws stops the copy" {
+            expect_throws<io_exception>() { streams.copy(bytes_reader.of_text("0123456789"), new small_room(3)); };
+        }
+        test "copy_n copies exactly n" {
+            sink := new bytes_sink();
+            source := bytes_reader.of_text("0123456789");
+            streams.copy_n(source, sink, 4);
+            expect(sink.to_text()).should_be("0123");
+            expect(text_of(source)).should_be("456789");
+        }
+        test "copy_n throws when the data is shorter" {
+            expect_throws<io_exception>() { streams.copy_n(bytes_reader.of_text("abc"), streams.discard(), 5); };
+        }
+        test "copy_n of zero copies nothing" {
+            expect(streams.copy_n(bytes_reader.of_text("abc"), streams.discard(), 0)).should_be(0);
+        }
+        test "read_all within the limit" {
+            expect(streams.read_all_text(bytes_reader.of_text("12345"), 5)).should_be("12345");
+        }
+        test "read_all over the limit throws" {
+            expect_throws<limit_exceeded_exception>() { streams.read_all(bytes_reader.of_text("123456"), 5); };
+        }
+        test "read_all of an endless reader stops at the limit without reading much more" {
+            expect_throws<limit_exceeded_exception>() { streams.read_all(new endless(), 100000); };
+        }
+        test "read_all of nothing is empty" {
+            expect(sizeof(streams.read_all(bytes_reader.of_text(""), 0))).should_be(0);
+        }
+        test "read_fully fills the array or says how far it got" {
+            buf := new _int8[8];
+            expect(streams.read_fully(new trickle(bytes_reader.of_text("abcdef")), buf, 0, 8)).should_be(6);
+        }
+        test "discard takes everything" {
+            expect(streams.copy(bytes_reader.of_text("abc"), streams.discard())).should_be(3);
+        }
+    }
+
+    tests "wrappers" {
+        test "a quiet limit ends the data" {
+            r := new limit_reader(bytes_reader.of_text("abcdefgh"), 3);
+            expect(text_of(r)).should_be("abc");
+        }
+        test "a quiet limit larger than the data changes nothing" {
+            r := new limit_reader(bytes_reader.of_text("abc"), 30);
+            expect(text_of(r)).should_be("abc");
+        }
+        test "a strict limit throws when there is more" {
+            r := limit_reader.strict(bytes_reader.of_text("abcdefgh"), 3);
+            expect_throws<limit_exceeded_exception>() { text_of(r); };
+        }
+        test "a strict limit lets data of exactly the limit through" {
+            r := limit_reader.strict(bytes_reader.of_text("abc"), 3);
+            expect(text_of(r)).should_be("abc");
+        }
+        test "a limit of zero on data" {
+            expect(text_of(new limit_reader(bytes_reader.of_text("abc"), 0))).should_be("");
+            expect_throws<limit_exceeded_exception>() { text_of(limit_reader.strict(bytes_reader.of_text("abc"), 0)); };
+        }
+        test "a negative limit is refused" {
+            expect_throws<illegal_argument_exception>() { new limit_reader(bytes_reader.of_text("abc"), 0 - 1); };
+        }
+        test "a tee reader copies what was read" {
+            side := new bytes_sink();
+            r := new tee_reader(bytes_reader.of_text("watch me"), side);
+            expect(text_of(r)).should_be("watch me");
+            expect(side.to_text()).should_be("watch me");
+        }
+        test "a multi reader reads the sources one after the other" {
+            r := new multi_reader(bytes_reader.of_text("one "), bytes_reader.of_text("two"));
+            expect(text_of(r)).should_be("one two");
+        }
+        test "a multi reader over a list with empty sources" {
+            sources := new list<byte_reader>();
+            sources.add(bytes_reader.of_text(""));
+            sources.add(bytes_reader.of_text("a"));
+            sources.add(bytes_reader.of_text(""));
+            sources.add(bytes_reader.of_text("b"));
+            expect(text_of(new multi_reader(sources))).should_be("ab");
+        }
+        test "a multi writer writes to all" {
+            first := new bytes_sink();
+            second := new bytes_sink();
+            w := new multi_writer(first, second);
+            streams.write_text(w, "twice");
+            expect(first.to_text()).should_be("twice");
+            expect(second.to_text()).should_be("twice");
+        }
+        test "a multi writer stops at the first that throws" {
+            after := new bytes_sink();
+            w := new multi_writer(new small_room(1), after);
+            expect_throws<io_exception>() { streams.write_text(w, "ab"); };
+            expect(after.size()).should_be(0);
+        }
+        test "a section reader reads a part" {
+            source := bytes_reader.of_text("0123456789");
+            s := new section_reader(source, 3, 4);
+            expect(text_of(s)).should_be("3456");
+            expect(s.total_size()).should_be(4);
+        }
+        test "a section is cut to the data" {
+            s := new section_reader(bytes_reader.of_text("0123"), 2, 100);
+            expect(text_of(s)).should_be("23");
+        }
+        test "a section starting after the end is empty" {
+            s := new section_reader(bytes_reader.of_text("0123"), 9, 3);
+            expect(text_of(s)).should_be("");
+        }
+        test "seek in a section" {
+            s := new section_reader(bytes_reader.of_text("0123456789"), 2, 6);
+            s.seek(4);
+            expect(text_of(s)).should_be("67");
+            expect_throws<out_of_bounds_exception>() { s.seek(7); };
+        }
+        test "a section of a section" {
+            inner := new section_reader(bytes_reader.of_text("0123456789"), 2, 6);
+            outer := new section_reader(inner, 1, 3);
+            expect(text_of(outer)).should_be("345");
+        }
+        test "counting reader and writer" {
+            counted := new counting_reader(bytes_reader.of_text("12345678"));
+            sink := new counting_writer(new bytes_sink());
+            streams.copy(counted, sink);
+            expect(counted.bytes()).should_be(8);
+            expect(sink.bytes()).should_be(8);
+        }
+        test "wrappers stack" {
+            side := new bytes_sink();
+            r := new counting_reader(new limit_reader(new tee_reader(bytes_reader.of_text("abcdefghij"), side), 6));
+            expect(text_of(r)).should_be("abcdef");
+            expect(r.bytes()).should_be(6);
+            expect(side.size() >= 6);
+        }
+    }
+
+    tests "files" {
+        test "stream_reader and stream_writer move a file" {
+            path := "/tmp/sharp_misc2_streams.bin";
+            data := numbered(70000);
+            out := new stream_writer(file_stream.open(path, "w"));
+            out.write(data, 0, sizeof(data));
+            out.close();
+            source := new stream_reader(file_stream.open(path, "r"));
+            back := streams.read_all(source, 1000000);
+            source.close();
+            file_utils.delete(path);
+            expect(sizeof(back)).should_be(70000);
+            expect(back[69999]).should_be(99);
+        }
+    }
+
+    tests "pipe" {
+        before_each { pipe_work.reset(); }
+
+        test "what is written comes out" {
+            worker := new thread("pipe writer", 1, pipe_work.writing_hello);
+            worker.start(new object[0]);
+            expect(streams.read_all_text(pipe_work.pipe_used.reader(), 100)).should_be("hello world");
+            worker.join();
+        }
+        test "a large write arrives whole" {
+            worker := new thread("pipe big", 1, pipe_work.writing_big);
+            worker.start(new object[0]);
+            back := streams.read_all(pipe_work.pipe_used.reader(), 1000000);
+            worker.join();
+            expect(sizeof(back)).should_be(100000);
+            expect(back[12345]).should_be(45);
+        }
+        test "a small read takes a part of a write" {
+            worker := new thread("pipe small", 1, pipe_work.writing_hello);
+            worker.start(new object[0]);
+            r := pipe_work.pipe_used.reader();
+            buf := new _int8[4];
+            expect(r.read(buf, 0, 4)).should_be(4);
+            expect(new string(buf)).should_be("hell");
+            rest := streams.read_all_text(r, 100);
+            worker.join();
+            expect(rest).should_be("o world");
+        }
+        test "closing the reader wakes a waiting writer with an exception" {
+            worker := new thread("pipe stuck writer", 1, pipe_work.writing_until_closed);
+            worker.start(new object[0]);
+            thread.sleep(100);
+            pipe_work.pipe_used.reader().close();
+            worker.join();
+            expect(pipe_work.outcome).should_start_with("closed");
+        }
+        test "closing the writer wakes a waiting reader with the end" {
+            worker := new thread("pipe waiting reader", 1, pipe_work.reading_until_closed);
+            worker.start(new object[0]);
+            thread.sleep(100);
+            pipe_work.pipe_used.writer().close();
+            worker.join();
+            expect(pipe_work.outcome).should_be("read -1");
+        }
+        test "close_with gives the other side the reason" {
+            worker := new thread("pipe reason", 1, pipe_work.reading_until_closed);
+            worker.start(new object[0]);
+            thread.sleep(100);
+            pipe_work.pipe_used.close_with("upload failed");
+            worker.join();
+            expect(pipe_work.outcome).should_be("failed: the reader of the pipe is closed");
+        }
+        test "writing to a closed pipe throws" {
+            pipe_work.pipe_used.writer().close();
+            expect_throws<pipe_closed_exception>() { streams.write_text(pipe_work.pipe_used.writer(), "x"); };
+        }
+        test "a write of nothing returns at once" {
+            streams.write_all(pipe_work.pipe_used.writer(), new _int8[0]);
+        }
+        test "closing twice is fine" {
+            pipe_work.pipe_used.writer().close();
+            pipe_work.pipe_used.writer().close();
+            pipe_work.pipe_used.reader().close();
+            pipe_work.pipe_used.reader().close();
+            expect_true(pipe_work.pipe_used.writer_closed());
+            expect_true(pipe_work.pipe_used.reader_closed());
+        }
+    }
+}

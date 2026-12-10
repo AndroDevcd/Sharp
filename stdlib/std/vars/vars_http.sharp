@@ -1,0 +1,73 @@
+mod std.vars;
+
+import ( std.io, std.net, std.data, std.time )
+
+/**
+ * THE DEBUG PAGES, for http_server (nothing of the server is changed):
+ *
+ *      vars_http.mount(server);                              // GET /debug/vars  and  GET /debug/profile, for this machine only
+ *      vars_http.mount(server, vars.shared(), { call -> call.header("X-Debug-Token") == "s3cret" });     // who may: your own rule
+ *
+ *      GET  /debug/vars              every published variable, as one JSON object (vars.sharp)
+ *      GET  /debug/profile           the table of -profile / timings: how often each function ran and where the time went
+ *      POST /debug/profile/reset     forget the table so far (count from here, after a warm-up)
+ *
+ * THESE PAGES SHOW THE INSIDES OF A PROGRAM - memory, names of functions, whatever you published - so they answer ONLY requests from this
+ * machine (127.0.0.1 and ::1) unless you give a rule: a function from the request to true (who may). Note that behind a reverse proxy every
+ * request comes from the proxy's address, "this machine" included: put the rule where the proxy cannot be talked past (a token, a
+ * header the proxy sets, a port of its own). A request the rule refuses is answered 404 - the pages do not announce themselves.
+ *
+ * `/debug/profile` uses the table of std.time's `timings` (timings.sharp): the program must have been compiled with `-profile`
+ * (`sharpc -O -profile all -run app.sharp`, or `@profile` on the code to watch with `-profile marked`) - without it there is no table and the answer
+ * says so. There is no programmatic switch to turn the profile on in a running program: it is a way the program is compiled, and
+ * what it costs (a program with -profile runs a little slower) is why it is not always on.
+ *
+ *      Go comparison: net/http/pprof and expvar's /debug/vars.
+ */
+class vars_http {
+    /** is the request from this machine? (the rule when none is given) */
+    static def is_local(call: http_exchange) : bool {
+        from : string = call.remote();
+        return from == "::1" || from == "127.0.0.1" || from.starts_with("127.") || from == "localhost";
+    }
+
+    static def mount(server: http_server) {
+        mount(server, vars.shared(), { call: http_exchange -> is_local(call) });
+    }
+
+    /** /debug/vars of `source` and /debug/profile, for the requests `allowed` says yes to */
+    static def mount(server: http_server, source: vars, allowed: (http_exchange)(bool)) {
+        server.GET("/debug/vars", vars_handler(source, allowed));
+        server.GET("/debug/profile", profile_handler(allowed));
+        server.POST("/debug/profile/reset", reset_handler(allowed));
+    }
+
+    /** the handler of /debug/vars, for a route you register another way */
+    static def vars_handler(source: vars, allowed: (http_exchange)(bool)) : (http_exchange)() {
+        return { call: http_exchange ->
+            if(!allowed(call)) { throw new http_error(404, "not found"); }
+            call.bytes(source.to_json().to_pretty_string().data, "application/json");
+        };
+    }
+
+    /** the handler of /debug/profile */
+    static def profile_handler(allowed: (http_exchange)(bool)) : (http_exchange)() {
+        return { call: http_exchange ->
+            if(!allowed(call)) { throw new http_error(404, "not found"); }
+            table : string = timings.text();
+            if(sizeof(table.data) == 0) {
+                table = "no profile: the program was not compiled with -profile (sharpc -O -profile all ...), so nothing is timed\n";
+            }
+            call.text(table);
+        };
+    }
+
+    /** the handler of POST /debug/profile/reset */
+    static def reset_handler(allowed: (http_exchange)(bool)) : (http_exchange)() {
+        return { call: http_exchange ->
+            if(!allowed(call)) { throw new http_error(404, "not found"); }
+            timings.reset();
+            call.status(204);
+        };
+    }
+}

@@ -1,0 +1,520 @@
+mod std.pki;
+
+import ( std.io, std.data, std.crypto, std.time, std.net )
+
+/**
+ * The checked content of a token: the header and the claims (the members of the payload), after the signature and the claims rules
+ * have passed. Made by `jwt_verifier.verify`.
+ *
+ *      claims := verifier.verify(token);
+ *      claims.subject();                          // "alice"; null when the token has no sub
+ *      claims.audience();                         // a list: "aud" may be one text or an array of them
+ *      claims.expires_at();                       // seconds since 1970 as a number; 0 when there is no exp
+ *      claims.text("email");   claims.number("level", 1);   claims.find("roles");    // any other claim, as a json_value
+ *      claims.key_id();   claims.algorithm();     // from the header
+ */
+class jwt_claims {
+    private head : json_value;
+    private body : json_value;
+
+    jwt_claims(head: json_value, body: json_value) {
+        self->head = head;
+        self->body = body;
+    }
+
+    /** the header of the token */
+    def header() : json_value { return head; }
+
+    /** all the claims */
+    def payload() : json_value { return body; }
+
+    def algorithm() : string { return head.member("alg").as_string(); }
+    def key_id() : string? { return text_of(head, "kid"); }
+    def issuer() : string? { return text_of(body, "iss"); }
+    def subject() : string? { return text_of(body, "sub"); }
+    def jwt_id() : string? { return text_of(body, "jti"); }
+
+    /** the audience as a list (an "aud" that is one text is a list of one) */
+    def audience() : list<string> {
+        made := new list<string>();
+        v : json_value? = body.find("aud");
+        if(v == null) { return made; }
+        if(v!!.is_string()) { made.add(v!!.as_string()); return made; }
+        for(i : _int64 = 0; i < v!!.size(); i++) { made.add(v!!.at(i).as_string()); }
+        return made;
+    }
+
+    /** exp, nbf and iat as seconds since 1970; 0 when the claim is not there */
+    def expires_at() : decimal { return body.number_or("exp", 0); }
+    def not_before() : decimal { return body.number_or("nbf", 0); }
+    def issued_at() : decimal { return body.number_or("iat", 0); }
+
+    def has(name: string) : bool { return body.has(name); }
+
+    /** a claim of any kind; null when it is not there */
+    def find(name: string) : json_value? { return body.find(name); }
+
+    /** a claim that is a text; `fallback` when it is not there or not a text */
+    def text(name: string, fallback: string) : string { return body.string_or(name, fallback); }
+
+    /** a claim that is a number */
+    def number(name: string, fallback: decimal) : decimal { return body.number_or(name, fallback); }
+
+    private static def text_of(source: json_value, name: string) : string? {
+        v : json_value? = source.find(name);
+        if(v == null || !v!!.is_string()) { return null; }
+        return v!!.as_string();
+    }
+}
+
+/**
+ * CHECKS A JSON WEB TOKEN (RFC 7519): the signature, and the claims that say whether the token is good now, for you, from who you
+ * trust. Make one verifier when the program starts, share it between threads once configured.
+ *
+ *      verifier := new jwt_verifier()
+ *                      .allow("ES256")                                     // REQUIRED: the algorithms you accept; the token does not choose
+ *                      .key(jwk.parse(public_key_json))                    // the keys you trust (or .keys(set) / .keys_from(client))
+ *                      .issuer("https://login.example.com")                // iss must be this (a second call adds another accepted issuer)
+ *                      .audience("my-api")                                 // aud must hold this
+ *                      .leeway(60);                                        // seconds of tolerance for clocks that differ
+ *      claims := verifier.verify(request_header_token);                    // jwt_claims, or token_exception (e.reason says why)
+ *
+ * WHAT IS ALWAYS CHECKED: the token's signature with an allowed algorithm and one of your keys (see `jws` for the rules: the
+ * algorithm is never taken from the token, "none" is refused, a public key is never an HMAC secret, `crit` is refused, duplicate
+ * members are refused, big tokens are refused); `exp` is there (unless `allow_no_expiry`) and in the future; `nbf` is not in the
+ * future; `iat` is not in the future. The time comes from `at_time` or the clock. Claims that have the wrong type are
+ * "malformed", not ignored.
+ *
+ * WHAT YOU ASK FOR: `issuer` (exact match), `audience` (one of the token's audiences equals one you give), `subject`, `type` (the
+ * header's typ, "JWT" or "at+jwt" ...: ignoring case and a "application/" prefix), `require` (a claim must exist), `max_age` (iat
+ * must be no older than this many seconds). A verifier without `audience` does not look at `aud`: say what your service is called.
+ *
+ * Reasons: "algorithm", "key", "signature", "malformed", "unsupported", "expired", "not_yet_valid", "issuer", "audience", "subject",
+ * "missing_claim". Not done: replay protection (`jti` is yours to track), token revocation, nested tokens (JWE inside JWS).
+ */
+class jwt_verifier {
+    private algorithms : list<string> = new list<string>();
+    private trusted : list<jwk> = new list<jwk>();
+    private provider : jwks_client? = null;
+    private issuers : list<string> = new list<string>();
+    private audiences : list<string> = new list<string>();
+    private wanted_subject : string? = null;
+    private wanted_type : string? = null;
+    private required : list<string> = new list<string>();
+    private tolerance : decimal = 0;
+    private oldest : decimal = 0 - 1;
+    private expiry_needed : bool = true;
+    private moment : decimal = 0 - 1;
+    private source : clock = system_clock.instance;
+    private limits : jws_limits = new jws_limits();
+
+    jwt_verifier() {}
+
+    /** accept this algorithm ("ES256" ...); at least one must be allowed. "none" cannot be allowed. */
+    def allow(algorithm: string) : self {
+        if(algorithm == "none" || io_strings.to_lower(algorithm) == "none") { throw new illegal_argument_exception("the algorithm none can never be allowed"); }
+        if(!jws.is_known(algorithm)) { throw new illegal_argument_exception("not an algorithm of this library: " + algorithm); }
+        if(!algorithms.contains(algorithm)) { algorithms.add(algorithm); }
+        return self;
+    }
+
+    /** trust this key */
+    def key(trusted_key: jwk) : self {
+        trusted.add(trusted_key);
+        return self;
+    }
+
+    /** trust a public key of std.crypto (RSA, EC or Ed25519), with a key id when the tokens carry one */
+    def key(pub: public_key, kid: string?) : self {
+        trusted.add(jwk.of_public(pub).with_kid(kid));
+        return self;
+    }
+
+    /** trust a symmetric secret (for HS256 / HS384 / HS512) */
+    def secret(bytes: _int8[]) : self {
+        trusted.add(jwk.of_secret(bytes));
+        return self;
+    }
+
+    /** trust every key of a set */
+    def keys(key_set: jwk_set) : self {
+        all : list<jwk> = key_set.keys();
+        for(i : _int64 = 0; i < all.size(); i++) { trusted.add(all.at(i)); }
+        return self;
+    }
+
+    /** trust the keys a JWKS address publishes (fetched and cached by the client; see jwks_client) */
+    def keys_from(client: jwks_client) : self {
+        provider = client;
+        return self;
+    }
+
+    /** the token's `iss` must be this; call again to accept more than one */
+    def issuer(value: string) : self {
+        issuers.add(value);
+        return self;
+    }
+
+    /** the token's `aud` must contain this; call again to accept any of several */
+    def audience(value: string) : self {
+        audiences.add(value);
+        return self;
+    }
+
+    def subject(value: string) : self {
+        wanted_subject = value;
+        return self;
+    }
+
+    /** the header `typ` must be this ("JWT", "at+jwt") */
+    def type(value: string) : self {
+        wanted_type = value;
+        return self;
+    }
+
+    /** the token must have this claim */
+    def require(name: string) : self {
+        required.add(name);
+        return self;
+    }
+
+    /** seconds of tolerance for exp, nbf and iat (0 by default; 30 to 60 is usual) */
+    def leeway(seconds: decimal) : self {
+        if(seconds < 0) { throw new illegal_argument_exception("the leeway cannot be negative"); }
+        tolerance = seconds;
+        return self;
+    }
+
+    /** the token's iat must be no more than this many seconds ago (it must have an iat) */
+    def max_age(seconds: decimal) : self {
+        oldest = seconds;
+        return self;
+    }
+
+    /** tokens without an exp are accepted (by default they are not: a token that never expires is rarely what anybody wants) */
+    def allow_no_expiry() : self {
+        expiry_needed = false;
+        return self;
+    }
+
+    /** check the claims at this time (seconds since 1970) instead of now */
+    def at_time(seconds: decimal) : self {
+        moment = seconds;
+        return self;
+    }
+
+    def use_clock(source: clock) : self {
+        self->source = source;
+        return self;
+    }
+
+    /** the longest token in characters (16384 by default) */
+    def max_size(characters: _int64) : self {
+        limits.most_size = characters;
+        return self;
+    }
+
+    /** the smallest RSA key in bits (2048 by default) */
+    def min_rsa_bits(bits: _int64) : self {
+        limits.min_rsa_bits = bits;
+        return self;
+    }
+
+    /** checks the token and gives its claims; token_exception (see the class doc for the reasons) when it is not acceptable */
+    def verify(token: string) : jwt_claims {
+        if(algorithms.size() == 0) { throw new illegal_state_exception("jwt_verifier: no algorithm is allowed (call allow(\"ES256\") or the like)"); }
+        candidates : list<jwk> = trusted;
+        if(provider != null) {
+            candidates = new list<jwk>();
+            for(i : _int64 = 0; i < trusted.size(); i++) { candidates.add(trusted.at(i)); }
+            kid_value : json_value? = jws.peek_header(token).find("kid");
+            if(kid_value != null && kid_value!!.is_string()) {
+                found : jwk? = provider!!.find(kid_value!!.as_string());
+                if(found != null) { candidates.add(found!!); }
+            } else if(kid_value == null) {
+                all : list<jwk> = provider!!.keys().keys();
+                for(i : _int64 = 0; i < all.size(); i++) { candidates.add(all.at(i)); }
+            }
+        }
+        result : jws_result = jws.verify(token, algorithms, candidates, limits);
+        text : string? = pki_util.text_of(result.payload);
+        if(text == null || sizeof(result.payload) == 0) { throw new token_exception("malformed", "the payload is not a JSON object in UTF-8"); }
+        body : json_value = jws_json.parse_object(text!!, "the payload");
+        check_claims(result.header, body);
+        return new jwt_claims(result.header, body);
+    }
+
+    /** the claims, or null when the token is not acceptable */
+    def try_verify(token: string) : jwt_claims? {
+        try { return verify(token); } catch(e: token_exception) { return null; }
+    }
+
+    private def check_claims(head: json_value, body: json_value) {
+        now : decimal = moment;
+        if(now < 0) { now = pki_util.seconds_of(source); }
+        for(i : _int64 = 0; i < required.size(); i++) {
+            if(!body.has(required.at(i))) { throw new token_exception("missing_claim", "the token has no " + required.at(i)); }
+        }
+        if(wanted_type != null) {
+            t : json_value? = head.find("typ");
+            if(t == null || !t!!.is_string() || normal_type(t!!.as_string()) != normal_type(wanted_type!!)) {
+                throw new token_exception("malformed", "the header typ is not " + wanted_type!!);
+            }
+        }
+        exp : json_value? = body.find("exp");
+        if(exp == null) {
+            if(expiry_needed) { throw new token_exception("missing_claim", "the token has no exp"); }
+        } else {
+            if(!exp!!.is_number()) { throw new token_exception("malformed", "exp must be a number"); }
+            if(now >= exp!!.as_number() + tolerance) { throw new token_exception("expired", "the token expired"); }
+        }
+        nbf : json_value? = body.find("nbf");
+        if(nbf != null) {
+            if(!nbf!!.is_number()) { throw new token_exception("malformed", "nbf must be a number"); }
+            if(now + tolerance < nbf!!.as_number()) { throw new token_exception("not_yet_valid", "the token is not valid yet"); }
+        }
+        iat : json_value? = body.find("iat");
+        if(iat != null) {
+            if(!iat!!.is_number()) { throw new token_exception("malformed", "iat must be a number"); }
+            if(iat!!.as_number() - tolerance > now) { throw new token_exception("not_yet_valid", "the token was issued in the future"); }
+            if(oldest >= 0 && now - iat!!.as_number() > oldest + tolerance) { throw new token_exception("expired", "the token is older than the longest age allowed"); }
+        } else if(oldest >= 0) {
+            throw new token_exception("missing_claim", "the token has no iat (max_age needs it)");
+        }
+        if(issuers.size() > 0) {
+            iss : json_value? = body.find("iss");
+            if(iss == null || !iss!!.is_string() || !issuers.contains(iss!!.as_string())) { throw new token_exception("issuer", "the issuer is not one that is accepted"); }
+        }
+        if(wanted_subject != null) {
+            sub : json_value? = body.find("sub");
+            if(sub == null || !sub!!.is_string() || sub!!.as_string() != wanted_subject!!) { throw new token_exception("subject", "the subject is not the one wanted"); }
+        }
+        aud : json_value? = body.find("aud");
+        if(aud != null) {
+            if(!aud!!.is_string() && !aud!!.is_array()) { throw new token_exception("malformed", "aud must be a text or an array of texts"); }
+            if(aud!!.is_array()) {
+                for(i : _int64 = 0; i < aud!!.size(); i++) { if(!aud!!.at(i).is_string()) { throw new token_exception("malformed", "aud must hold texts"); } }
+            }
+        }
+        if(audiences.size() > 0) {
+            if(aud == null) { throw new token_exception("audience", "the token has no audience"); }
+            matched : bool = false;
+            if(aud!!.is_string()) { matched = audiences.contains(aud!!.as_string()); }
+            else { for(i : _int64 = 0; i < aud!!.size(); i++) { if(audiences.contains(aud!!.at(i).as_string())) { matched = true; } } }
+            if(!matched) { throw new token_exception("audience", "the token is not for this audience"); }
+        }
+    }
+
+    private static def normal_type(value: string) : string {
+        t : string = io_strings.to_lower(value);
+        if(t.starts_with("application/")) { t = t.substring(12, t.size()); }
+        return t;
+    }
+}
+
+/**
+ * MAKES TOKENS and reads what is in one without checking it.
+ *
+ *      claims := jwt.claims("https://login.example.com", "alice", "my-api", 3600, system_clock.instance);     // iss sub aud iat nbf exp jti
+ *      claims.put_string("role", "admin");
+ *      token := jwt.sign("ES256", key, claims);                // header {"alg":"ES256","typ":"JWT","kid":...}
+ */
+class jwt {
+    /** a claims object with iss, sub, aud, iat, nbf, exp (iat + lifetime) and a random jti; null `issuer`, `subject` or `audience` leave that claim out */
+    static def claims(issuer: string?, subject: string?, audience: string?, lifetime_seconds: _int64, source: clock) : json_value {
+        now : _int64 = pki_util.seconds_of(source);
+        made := json_value.new_object();
+        if(issuer != null) { made.put_string("iss", issuer!!); }
+        if(subject != null) { made.put_string("sub", subject!!); }
+        if(audience != null) { made.put_string("aud", audience!!); }
+        made.put_number("iat", now);
+        made.put_number("nbf", now);
+        made.put_number("exp", now + lifetime_seconds);
+        made.put_string("jti", hex.encode_bytes(secure_random.bytes(16)));
+        return made;
+    }
+
+    /** a token for these claims */
+    static def sign(algorithm: string, key: jwk, claims: json_value) : string {
+        header := json_value.new_object();
+        header.put_string("alg", algorithm);
+        header.put_string("typ", "JWT");
+        if(key.kid != null) { header.put_string("kid", key.kid!!); }
+        return jws.sign(header, key, claims.to_string()!!.data);
+    }
+
+    /**
+     * The claims of a token WITHOUT checking its signature or anything else. For logging and for choosing which issuer's keys to fetch.
+     * Nothing it returns may be trusted: an attacker writes every byte of it. token_exception("malformed") for what is not JSON.
+     */
+    static def unverified_claims(token: string) : json_value {
+        if(token.size() > 65536) { throw new token_exception("malformed", "the token is too long"); }
+        parts : list<string> = io_strings.split(token, '.');
+        if(parts.size() < 2) { throw new token_exception("malformed", "not a token"); }
+        text : string? = pki_util.text_of(pki_util.base64url_decode(parts.at(1), "the payload"));
+        if(text == null) { throw new token_exception("malformed", "the payload is not UTF-8"); }
+        return jws_json.parse_object(text!!, "the payload");
+    }
+}
+
+/**
+ * FETCHES AND KEEPS A KEY SET from an address (the `jwks_uri` of an identity provider), so tokens can be checked against keys
+ * that rotate.
+ *
+ *      client := new jwks_client("https://login.example.com/.well-known/jwks.json");
+ *      verifier := new jwt_verifier().allow("RS256").keys_from(client).issuer("https://login.example.com").audience("my-api");
+ *
+ * HOW IT KEEPS THEM: the set is fetched on first use and kept for `ttl` seconds (600; or the answer's `Cache-Control: max-age`
+ * when it has one, between `min_ttl` and `max_ttl`). A token whose `kid` is not in the kept set may mean the provider rotated its keys, so
+ * the set is fetched again - but never more often than every `min_refresh` seconds (30), so a stream of tokens with made-up
+ * key ids cannot make the program hammer the provider. When a fetch fails (provider down) the old set is used for up to `stale_for`
+ * seconds (3600) after it expired, so an outage of the provider does not stop every login; after that `keys()` throws.
+ * One fetch at a time (callers wait for it). Only https addresses are accepted (`allow_insecure` for tests); an answer of
+ * more than 1 MiB, not 200, or without a single readable key is a failed fetch.
+ *
+ * The http client is the one given (`engine`: a real http_client, or a test's network). Time comes from the clock given.
+ */
+class jwks_client {
+    /** how long a fetched set is kept without a Cache-Control hint (seconds) */
+    ttl : _int64 = 600;
+    /** the shortest time between two fetches caused by an unknown kid (seconds) */
+    min_refresh : _int64 = 30;
+    /** how long after its expiry a set may still be used when the provider cannot be reached (seconds) */
+    stale_for : _int64 = 3600;
+    /** the bounds for a Cache-Control max-age (seconds) */
+    min_ttl : _int64 = 60;
+    max_ttl : _int64 = 86400;
+    /** the largest answer taken (bytes) */
+    most_bytes : _int64 = 1048576;
+    /** use the answer's Cache-Control max-age */
+    follow_cache_control : bool = true;
+    /** milliseconds to wait for the provider */
+    timeout : _int64 = 10000;
+
+    private address : string;
+    private engine : http_engine;
+    private source : clock;
+    private insecure : bool = false;
+    private current : jwk_set? = null;
+    private fetched_at : _int64 = 0 - 1;
+    private expires_at : _int64 = 0;
+    private tried_at : _int64 = 0 - 1;
+    private fetch_count : _int64 = 0;
+
+    /** a client for this address using a new http client and the system clock */
+    jwks_client(address: string) {
+        self->address = address;
+        self->engine = new http_client();
+        self->source = system_clock.instance;
+    }
+
+    jwks_client(address: string, engine: http_engine, source: clock) {
+        self->address = address;
+        self->engine = engine;
+        self->source = source;
+    }
+
+    /** accept an http:// address (for tests and private networks) */
+    def allow_insecure() : self {
+        insecure = true;
+        return self;
+    }
+
+    /** how many times the provider was asked */
+    def fetches() : _int64 { return fetch_count; }
+
+    /** the current key set, fetched when there is none or it is too old; token_exception("key") when it cannot be had */
+    def keys() : jwk_set {
+        lock(self) {
+            now : _int64 = pki_util.seconds_of(source);
+            if(current != null && now < expires_at) { return current!!; }
+            return refresh(now);
+        }
+        return new jwk_set();
+    }
+
+    /** the key with this id; fetches again when it is unknown and the last fetch is older than min_refresh; null when it is still not there */
+    def find(kid: string) : jwk? {
+        lock(self) {
+            now : _int64 = pki_util.seconds_of(source);
+            if(current == null || now >= expires_at) { refresh(now); }
+            found : jwk? = current!!.find(kid);
+            if(found != null) { return found; }
+            if(tried_at < 0 || now - tried_at >= min_refresh) {
+                refresh(now);
+                return current!!.find(kid);
+            }
+            return null;
+        }
+        return null;
+    }
+
+    /** forget the kept set: the next use fetches (still not before `min_refresh` has passed since the last attempt, when there is a kept set) */
+    def invalidate() {
+        lock(self) { expires_at = 0; }
+    }
+
+    private def refresh(now: _int64) : jwk_set {
+        tried_at = now;
+        try {
+            made : jwk_set = fetch();
+            current = made;
+            fetched_at = now;
+            expires_at = now + last_ttl;
+            return made;
+        } catch(e: token_exception) {
+            if(current != null && now < expires_at + stale_for) { return current!!; }
+            throw e;
+        }
+    }
+
+    private last_ttl : _int64 = 600;
+
+    private def fetch() : jwk_set {
+        if(!address.starts_with("https://") && !(insecure && address.starts_with("http://"))) {
+            throw new token_exception("key", "a key set is only fetched over https: " + address);
+        }
+        fetch_count++;
+        answer : http_response;
+        try {
+            asked := new http_request("GET", address);
+            asked.header("Accept", "application/json, application/jwk-set+json");
+            asked.timeout(timeout);
+            answer = engine.send(asked);
+        } catch(e: exception) {
+            throw new token_exception("key", "fetching " + address + " failed: " + e.get_message());
+        }
+        if(answer.status != 200) { throw new token_exception("key", "fetching " + address + " answered " + answer.status); }
+        if(sizeof(answer.bytes()) > most_bytes) { throw new token_exception("key", "the key set is larger than " + most_bytes + " bytes"); }
+        parsed_set : jwk_set = jwk_set.parse(answer.text());
+        if(parsed_set.size() == 0) { throw new token_exception("key", "the key set has no usable key"); }
+        last_ttl = ttl;
+        if(follow_cache_control) {
+            hint : string? = answer.header("Cache-Control");
+            if(hint != null) {
+                seconds : _int64 = max_age_of(hint!!);
+                if(seconds >= 0) {
+                    last_ttl = seconds;
+                    if(last_ttl < min_ttl) { last_ttl = min_ttl; }
+                    if(last_ttl > max_ttl) { last_ttl = max_ttl; }
+                }
+            }
+        }
+        return parsed_set;
+    }
+
+    /** the max-age of a Cache-Control value; -1 when there is none (or "no-store" / "no-cache": those are not obeyed as zero, the bounds apply) */
+    static def max_age_of(value: string) : _int64 {
+        text : string = io_strings.to_lower(value);
+        at : _int64 = pki_util.find(text, "max-age=");
+        if(at < 0) { return 0 - 1; }
+        digits : string = "";
+        i : _int64 = at + 8;
+        while(i < text.size() && text.data!![i] >= 48 && text.data!![i] <= 57 && digits.size() < 9) {
+            digits = digits + io_strings.from_char(text.data!![i] & 0xFF);
+            i++;
+        }
+        if(digits.size() == 0) { return 0 - 1; }
+        return io_strings.parse_int(digits);
+    }
+}

@@ -1,0 +1,427 @@
+mod std.io;
+
+import ( platform )
+
+/**
+ * A FILE SYSTEM AS A VALUE (go: io/fs, java: java.nio.file.FileSystem): code that reads files takes an `fs`
+ * and does not care where the files are - on the disk (dir_fs), in memory (memory_fs), inside a zip archive
+ * (zip_fs), or baked into the program by the compiler (`@embed_dir`, embedded_fs). One server can serve its
+ * pages from a folder in development and from the executable in production by changing one line.
+ *
+ *      def load_templates(files: fs) : list<string> {
+ *          found := new list<string>();
+ *          foreach(path in fs_utils.glob(files, "templates/page_?.html")) { found.add(fs_utils.read_text(files, path)); }
+ *          return found;
+ *      }
+ *
+ *      load_templates(new dir_fs("web"));              // the folder
+ *      load_templates(site.files());                   // what `@embed_dir("web") class site { }` baked in
+ *      load_templates(fs_zip.of_file(new file("theme.zip")));
+ *
+ * PATHS are text with `/` between the names, relative to the root of the file system, whatever the operating
+ * system: "css/site.css". The root is "" (or "."). A path is CLEANED first: empty parts and "." are dropped, ".."
+ * goes up one level, and a path that would go above the root, or holds a backslash or a 0 byte, throws
+ * illegal_argument_exception - so a name taken from a request cannot reach outside the root. Names are case
+ * sensitive in every fs (dir_fs on a system that is not follows that system for what exists, but lists real names).
+ *
+ * `fs` itself only READS. What can be changed also implements `writable_fs` (dir_fs, memory_fs).
+ *
+ * ERRORS. A path that is not there throws fs_not_found_exception, a file used as a directory or the other way
+ * round throws fs_wrong_kind_exception; both are io_exceptions, so `catch(e: io_exception)` takes either.
+ * Everything else about a failed read of the disk is an io_exception too.
+ *
+ * Not thread safe unless the class says so (memory_fs is, the others only read).
+ */
+interface fs {
+    /** what the path is - null when there is nothing there */
+    def stat(path: string) : fs_entry?;
+
+    /** what is directly inside the directory, sorted by name (the root: ""). fs_not_found_exception / fs_wrong_kind_exception */
+    def list(dir: string) : list<fs_entry>;
+
+    /** the whole content of a file. fs_not_found_exception / fs_wrong_kind_exception */
+    def read_file(path: string) : _int8[];
+
+    /** a reader of the file's bytes; closing it frees what it holds. fs_not_found_exception / fs_wrong_kind_exception */
+    def open(path: string) : byte_reader;
+}
+
+/** the file systems that can be changed too */
+interface writable_fs {
+    /** make the file (and the directories above it) or replace its content */
+    def write_file(path: string, content: _int8[]);
+
+    /** make the directory and those above it; fine when it is there */
+    def make_dirs(path: string);
+
+    /** delete a file or an EMPTY directory; false when there was nothing; io_exception for a directory with files */
+    def remove(path: string) : bool;
+}
+
+/** what a path is: made by an fs */
+class fs_entry {
+    /** the last part of the path: "site.css" ("" for the root) */
+    name : string;
+    /** the cleaned path from the root: "css/site.css" */
+    path : string;
+    is_directory : bool;
+    /** the size of a file in bytes (0 for a directory) */
+    size : _int64;
+    /** when it was changed, milliseconds since 1970 (0 when the file system does not know) */
+    modified : _int64;
+
+    fs_entry(path: string, is_directory: bool, size: _int64, modified: _int64) {
+        self->path = path;
+        self->name = fs_utils.base_name(path);
+        self->is_directory = is_directory;
+        self->size = size;
+        self->modified = modified;
+    }
+
+    override def to_string() : string? {
+        if(is_directory) { return path + "/"; }
+        return path + " (" + size + " bytes)";
+    }
+}
+
+/** thrown when a path is not in the file system */
+class fs_not_found_exception base io_exception {
+    public fs_not_found_exception(message : string?) -> base(message) {}
+}
+
+/** thrown when a file is used as a directory, or a directory as a file */
+class fs_wrong_kind_exception base io_exception {
+    public fs_wrong_kind_exception(message : string?) -> base(message) {}
+}
+
+/**
+ * THE FUNCTIONS THAT WORK ON ANY fs: path cleaning, reading text, walking, glob (go: io/fs.ReadFile, WalkDir, Glob).
+ */
+class fs_utils {
+    /**
+     * The path in its one form: parts joined by `/`, no leading or trailing `/`, no "." and no "..", "" for the root.
+     * Throws illegal_argument_exception for a path that goes above the root or has a backslash or a 0 byte.
+     */
+    static def clean(path: string) : string {
+        parts := new list<string>();
+        from : _int64 = 0;
+        for(i : _int64 = 0; i <= path.size(); i++) {
+            ch : _int64 = 47;
+            if(i < path.size()) {
+                ch = path.at(i).value;
+                if(ch == 92 || ch == 0) {
+                    throw new illegal_argument_exception("a path of a file system has no backslash or 0 byte: " + show(path));
+                }
+            }
+            if(ch != 47) { continue; }
+            part : string = path.substring(from, i);
+            from = i + 1;
+            if(part == "" || part == ".") { continue; }
+            if(part == "..") {
+                if(parts.size() == 0) {
+                    throw new illegal_argument_exception("the path goes above the root: " + show(path));
+                }
+                parts.pop_back();
+                continue;
+            }
+            parts.add(part);
+        }
+        return join_parts(parts);
+    }
+
+    private static def show(path: string) : string {
+        if(path.size() > 80) { return "\"" + path.substring(0, 80) + "...\""; }
+        return "\"" + path + "\"";
+    }
+
+    private static def join_parts(parts: list<string>) : string {
+        made := new string_builder("");
+        for(i : _int64 = 0; i < parts.size(); i++) {
+            if(i > 0) { made.append("/"); }
+            made.append(parts.at(i));
+        }
+        return made.build();
+    }
+
+    /** the path of `name` inside the directory `dir`, cleaned: a ".." in `name` may climb out of `dir` but never above the root */
+    static def join(dir: string, name: string) : string {
+        return clean(dir + "/" + name);
+    }
+
+    /** the last part of a cleaned path ("" for the root) */
+    static def base_name(path: string) : string {
+        at : _int64 = path.size() - 1;
+        while(at >= 0 && path.at(at).value != 47) { at--; }
+        return path.substring(at + 1, path.size());
+    }
+
+    /** the directory of a cleaned path ("" for the root and for a name in it) */
+    static def parent_of(path: string) : string {
+        at : _int64 = path.size() - 1;
+        while(at >= 0 && path.at(at).value != 47) { at--; }
+        if(at < 0) { return ""; }
+        return path.substring(0, at);
+    }
+
+    /** is there anything at the path? */
+    static def exists(files: fs, path: string) : bool { return files.stat(path) != null; }
+
+    /** is the path a directory? (false when there is nothing) */
+    static def is_directory(files: fs, path: string) : bool {
+        entry : fs_entry? = files.stat(path);
+        return entry != null && entry!!.is_directory;
+    }
+
+    /** is the path a file? (false when there is nothing) */
+    static def is_file(files: fs, path: string) : bool {
+        entry : fs_entry? = files.stat(path);
+        return entry != null && !entry!!.is_directory;
+    }
+
+    /** the file as text (its bytes as characters) */
+    static def read_text(files: fs, path: string) : string {
+        bytes : _int8[] = files.read_file(path);
+        if(sizeof(bytes) == 0) { return ""; }
+        return new string(bytes, 0, sizeof(bytes));
+    }
+
+    /** the lines of a text file, line ends removed */
+    static def read_lines(files: fs, path: string) : list<string> {
+        reader := new string_text_reader(read_text(files, path));
+        lines := new list<string>();
+        line : string? = reader.read_line();
+        while(line != null) {
+            lines.add(line!!);
+            line = reader.read_line();
+        }
+        return lines;
+    }
+
+    /** the file's bytes, or an io_exception (limit_exceeded_exception) when it is larger than `most` - for a file named by someone else */
+    static def read_limited(files: fs, path: string, most: _int64) : _int8[] {
+        entry : fs_entry? = files.stat(path);
+        if(entry != null && !entry!!.is_directory && entry!!.size > most) {
+            throw new limit_exceeded_exception("`" + path + "` is " + entry!!.size + " bytes, more than " + most);
+        }
+        reader := files.open(path);
+        try {
+            return streams.read_all(reader, most);
+        } finally {
+            reader.close();
+        }
+    }
+
+    /**
+     * Visit every file and directory below `start` (a directory; "" for everything), the directories BEFORE what is in
+     * them, each directory's content in name order. `visit` answers true to go on; a directory it answers false for is
+     * not entered. Returns how many entries were visited.
+     */
+    static def walk(files: fs, start: string, visit: (fs_entry)(bool)) : _int64 {
+        root : string = clean(start);
+        entry : fs_entry? = files.stat(root);
+        if(entry == null) { throw new fs_not_found_exception("no such directory: \"" + root + "\""); }
+        if(!entry!!.is_directory) { throw new fs_wrong_kind_exception("not a directory: \"" + root + "\""); }
+        return walk_in(files, root, visit);
+    }
+
+    private static def walk_in(files: fs, dir: string, visit: (fs_entry)(bool)) : _int64 {
+        count : _int64 = 0;
+        foreach(entry in files.list(dir)) {
+            count++;
+            enter : bool = visit(entry);
+            if(entry.is_directory && enter) { count = count + walk_in(files, entry.path, visit); }
+        }
+        return count;
+    }
+
+    /** the paths of all the FILES below `start`, in walk order */
+    static def all_files(files: fs, start: string) : list<string> {
+        found := new list<string>();
+        walk(files, start, { e: fs_entry -> (bool) if(!e.is_directory) { found.add(e.path); } return true; });
+        return found;
+    }
+
+    /** the number of bytes of all the files below `start` */
+    static def total_size(files: fs, start: string) : _int64 {
+        sum : _int64 = 0;
+        walk(files, start, { e: fs_entry -> (bool) sum = sum + e.size; return true; });
+        return sum;
+    }
+
+    /** copy every file and directory below `from_dir` of `source` into `target` under `to_dir`; returns the number of files */
+    static def copy_tree(source: fs, from_dir: string, target: writable_fs, to_dir: string) : _int64 {
+        from_root : string = clean(from_dir);
+        copied : _int64 = 0;
+        target.make_dirs(to_dir);
+        walk(source, from_root, { e: fs_entry -> (bool)
+            relative : string = e.path;
+            if(from_root != "") { relative = e.path.substring(from_root.size() + 1, e.path.size()); }
+            place : string = join(to_dir, relative);
+            if(e.is_directory) {
+                target.make_dirs(place);
+            } else {
+                target.write_file(place, source.read_file(e.path));
+                copied++;
+            }
+            return true;
+        });
+        return copied;
+    }
+
+    /** a view of one directory of `files` as a file system of its own (go: fs.Sub) */
+    static def sub(files: fs, dir: string) : fs {
+        return new sub_fs(files, clean(dir));
+    }
+
+    // ================================================================ glob
+
+    /**
+     * The paths that match `pattern`, sorted. In a pattern each part between `/` is matched against the names at that
+     * level: `*` any run of characters (not `/`), `?` one character, `[a-c]` / `[!a-c]` a character of / not of a set,
+     * `\` makes the next character plain, `{html,htm}` one of several (not nested). A part that is just `**` matches any
+     * number of directories, none included: the pattern "src", two stars, "/x.sharp" finds x.sharp at any depth below src (see the tests).
+     * "docs/" followed by one star is the entries of docs, one star alone the entries of the root. Hidden names are not special.
+     */
+    static def glob(files: fs, pattern: string) : list<string> {
+        found := new list<string>();
+        foreach(expanded in expand_braces(pattern)) {
+            parts := split_pattern(expanded);
+            walk_glob(files, "", parts, 0, found);
+        }
+        sort_strings(found);
+        return unique_sorted(found);
+    }
+
+    private static def walk_glob(files: fs, dir: string, parts: list<string>, index: _int64, found: list<string>) {
+        if(index == parts.size()) { return; }
+        part : string = parts.at(index);
+        last : bool = index == parts.size() - 1;
+        if(part == "**") {
+            // zero directories: the rest of the pattern right here
+            if(last) {
+                // "**" alone: everything below
+                foreach(entry in files.list(dir)) {
+                    found.add(entry.path);
+                    if(entry.is_directory) { walk_glob(files, entry.path, parts, index, found); }
+                }
+                return;
+            }
+            walk_glob(files, dir, parts, index + 1, found);
+            foreach(entry in files.list(dir)) {
+                if(entry.is_directory) { walk_glob(files, entry.path, parts, index, found); }
+            }
+            return;
+        }
+        foreach(entry in files.list(dir)) {
+            if(!match_part(part, entry.name)) { continue; }
+            if(last) {
+                found.add(entry.path);
+            } else if(entry.is_directory) {
+                walk_glob(files, entry.path, parts, index + 1, found);
+            }
+        }
+    }
+
+    private static def split_pattern(pattern: string) : list<string> {
+        parts := new list<string>();
+        from : _int64 = 0;
+        for(i : _int64 = 0; i <= pattern.size(); i++) {
+            if(i < pattern.size() && pattern.at(i).value != 47) { continue; }
+            part : string = pattern.substring(from, i);
+            from = i + 1;
+            if(part != "" && part != ".") { parts.add(part); }
+        }
+        return parts;
+    }
+
+    /** `a{b,c}d` as `abd` and `acd` (the first group is expanded, then the rest again: groups after one another work; groups inside one do not) */
+    private static def expand_braces(pattern: string) : list<string> {
+        result := new list<string>();
+        open : _int64 = 0 - 1;
+        for(i : _int64 = 0; i < pattern.size(); i++) {
+            ch : _int64 = pattern.at(i).value;
+            if(ch == 92) { i++; continue; }
+            if(ch == 123 && open < 0) { open = i; }
+            if(ch == 125 && open >= 0) {
+                before : string = pattern.substring(0, open);
+                after : string = pattern.substring(i + 1, pattern.size());
+                from : _int64 = open + 1;
+                for(k : _int64 = open + 1; k <= i; k++) {
+                    if(k < i && pattern.at(k).value != 44) { continue; }
+                    choice : string = pattern.substring(from, k);
+                    from = k + 1;
+                    result.add_all(expand_braces(before + choice + after));
+                }
+                return result;
+            }
+        }
+        result.add(pattern);
+        return result;
+    }
+
+    /** does the name match one part of a pattern (`*`, `?`, `[..]`, `\`; no `/` anywhere)? */
+    static def match_part(pattern: string, name: string) : bool {
+        return match_from(pattern, 0, name, 0);
+    }
+
+    private static def match_from(pattern: string, p: _int64, name: string, n: _int64) : bool {
+        while(p < pattern.size()) {
+            ch : _int64 = pattern.at(p).value;
+            if(ch == 42) {
+                while(p < pattern.size() && pattern.at(p).value == 42) { p++; }
+                if(p == pattern.size()) { return true; }
+                for(k : _int64 = n; k <= name.size(); k++) {
+                    if(match_from(pattern, p, name, k)) { return true; }
+                }
+                return false;
+            }
+            if(n >= name.size()) { return false; }
+            have : _int64 = name.at(n).value;
+            if(ch == 63) {
+                p++; n++;
+            } else if(ch == 91) {
+                close : _int64 = p + 1;
+                if(close < pattern.size() && (pattern.at(close).value == 33 || pattern.at(close).value == 94)) { close++; }
+                if(close < pattern.size()) { close++; }              // a first `]` belongs to the set
+                while(close < pattern.size() && pattern.at(close).value != 93) { close++; }
+                if(close >= pattern.size()) { throw new illegal_argument_exception("glob pattern has a [ without a ]: " + pattern); }
+                negate : bool = pattern.at(p + 1).value == 33 || pattern.at(p + 1).value == 94;
+                inside : bool = false;
+                k : _int64 = p + 1;
+                if(negate) { k++; }
+                while(k < close) {
+                    low : _int64 = pattern.at(k).value;
+                    if(low == 92 && k + 1 < close) { k++; low = pattern.at(k).value; }
+                    high : _int64 = low;
+                    if(k + 2 < close && pattern.at(k + 1).value == 45) {
+                        high = pattern.at(k + 2).value;
+                        k = k + 2;
+                    }
+                    if(have >= low && have <= high) { inside = true; }
+                    k++;
+                }
+                if(inside == negate) { return false; }
+                p = close + 1;
+                n++;
+            } else {
+                if(ch == 92 && p + 1 < pattern.size()) { p++; ch = pattern.at(p).value; }
+                if(ch != have) { return false; }
+                p++; n++;
+            }
+        }
+        return n == name.size();
+    }
+
+    /** sort texts by character code (in place) */
+    static def sort_strings(items: list<string>) {
+        items.sort({ a: string, b: string -> (decimal) return io_strings.compare(a, b); });
+    }
+
+    private static def unique_sorted(items: list<string>) : list<string> {
+        result := new list<string>();
+        for(i : _int64 = 0; i < items.size(); i++) {
+            if(i == 0 || items.at(i) != items.at(i - 1)) { result.add(items.at(i)); }
+        }
+        return result;
+    }
+}

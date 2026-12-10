@@ -1,0 +1,440 @@
+mod std.sql;
+
+import ( std.io, std.data, std.time )
+
+/**
+ * A CONNECTION POOL: many threads share a few connections (Go's sql.DB, HikariCP)
+ *
+ *      pool := databases.open("postgres://app:pw@db/shop", new db_pool_settings()
+ *          .max_open(10)                       // never more than 10 connections to the server
+ *          .max_idle(4)                        // keep at most 4 unused ones
+ *          .idle_timeout(300000)               // close one that sat unused for 5 minutes
+ *          .max_lifetime(1800000)              // and every one after 30 minutes, however busy
+ *          .health_check_after(30000)          // ping a connection that sat unused 30 s before handing it out
+ *          .acquire_timeout(5000));            // wait at most 5 s for a free connection
+ *
+ *      pool.sql("select ...").list();          // takes a connection, runs, gives it back
+ *      pool.with_connection { c -> ... };      // keeps one for the block
+ *      pool.transaction { tx -> ... };         // one connection, one transaction
+ *      stats := pool.stats();                  // how many are open / in use / waiting, how long waiting took
+ *      pool.close();
+ *
+ * HOW IT BEHAVES
+ *   - Connections are made when needed, up to max_open. When all are in use the caller WAITS, in order of arrival (the
+ *     first to ask is the first served; a waiter that gives up is skipped) for at most acquire_timeout milliseconds
+ *     (default 30000; 0: as long as it takes), then gets a db_pool_error.
+ *   - A connection that fails (db_connection_lost, a closed socket), or whose caller left a transaction open, or a
+ *     result half read, is closed and not reused; the pool opens another when next needed.
+ *   - Idle time, lifetime and the health check are looked at when a connection is taken or given back (there is no
+ *     thread of the pool's own): prune() closes the ones that have expired, call it from a timer if the pool sits idle.
+ *   - A connection handed out after a ping failed is a new one, not an error for the caller.
+ *   - close() closes the idle connections at once and the others as they come back; waiters get a db_pool_error.
+ *
+ * LIMITS. Waiting is by polling (every millisecond), not a condition variable: with many hundreds of waiting threads
+ * that is a little CPU; the order is exact. The pool does not retry a statement that failed (a transaction can be
+ * retried with transaction_retrying; a plain statement may not be safe to repeat). It does not reconnect a lease
+ * whose connection died in the middle of with_connection: that block's next statement throws db_connection_lost.
+ *
+ *      Java comparison: HikariCP; Go: sql.DB with SetMaxOpenConns / SetMaxIdleConns / SetConnMaxLifetime.
+ */
+class db_pool_settings {
+    maximum_open : _int64 = 10;
+    maximum_idle : _int64 = 4;
+    idle_timeout_ms : _int64 = 600000;
+    lifetime_ms : _int64 = 1800000;
+    health_ms : _int64 = 30000;
+    acquire_ms : _int64 = 30000;
+    hook : (db_connection)()? = null;
+    clock : ()(_int64)? = null;
+
+    def max_open(count: _int64) : self {
+        if(count < 1) { throw new illegal_argument_exception("a pool needs max_open of at least 1"); }
+        maximum_open = count;
+        return self;
+    }
+    def max_idle(count: _int64) : self {
+        if(count < 0) { throw new illegal_argument_exception("max_idle cannot be negative"); }
+        maximum_idle = count;
+        return self;
+    }
+    /** close a connection unused for this long (milliseconds, 0: never) */
+    def idle_timeout(milliseconds: _int64) : self { idle_timeout_ms = milliseconds; return self; }
+    /** close a connection this old when it is given back or taken (0: never) */
+    def max_lifetime(milliseconds: _int64) : self { lifetime_ms = milliseconds; return self; }
+    /** ping a connection unused for this long before it is handed out (0: never) */
+    def health_check_after(milliseconds: _int64) : self { health_ms = milliseconds; return self; }
+    /** wait at most this long for a connection (0: forever) */
+    def acquire_timeout(milliseconds: _int64) : self { acquire_ms = milliseconds; return self; }
+    /** run this on every new connection (set session parameters) */
+    def on_connect(work: (db_connection)()) : self { hook = work; return self; }
+    /** the clock of the pool in milliseconds (for tests, which then do not have to wait) */
+    def set_clock(milliseconds: ()(_int64)) : self { clock = milliseconds; return self; }
+}
+
+/** a connection of the pool with its age */
+class db_pooled {
+    connection : db_connection;
+    created_ms : _int64 = 0;
+    last_used_ms : _int64 = 0;
+    uses : _int64 = 0;
+    private clock : ()(_int64);
+
+    db_pooled(connection: db_connection, now: ()(_int64)) {
+        self->connection = connection;
+        clock = now;
+        created_ms = now();
+        last_used_ms = created_ms;
+    }
+
+    def used() {
+        uses++;
+        last_used_ms = clock();
+    }
+}
+
+/** a picture of the pool's numbers (pool.stats()) */
+class db_pool_stats {
+    max_open : _int64 = 0;
+    open : _int64 = 0;
+    in_use : _int64 = 0;
+    idle : _int64 = 0;
+    waiting : _int64 = 0;
+    /** connections handed out since the start */
+    acquired : _int64 = 0;
+    /** how many of them had to wait, and for how long in all (milliseconds) */
+    waited : _int64 = 0;
+    wait_total_ms : _int64 = 0;
+    wait_longest_ms : _int64 = 0;
+    /** how many waits ended in a db_pool_error */
+    timeouts : _int64 = 0;
+    opened : _int64 = 0;
+    closed_idle : _int64 = 0;
+    closed_lifetime : _int64 = 0;
+    closed_over_idle_limit : _int64 = 0;
+    closed_broken : _int64 = 0;
+    failed_health_checks : _int64 = 0;
+    failed_opens : _int64 = 0;
+
+    override def to_string() : string? {
+        return "pool: open " + open + "/" + max_open + ", in use " + in_use + ", idle " + idle + ", waiting " + waiting
+            + "; handed out " + acquired + " (" + waited + " waited " + wait_total_ms + " ms, " + timeouts + " timed out); opened " + opened
+            + ", closed: idle " + closed_idle + ", lifetime " + closed_lifetime + ", over the idle limit " + closed_over_idle_limit
+            + ", broken " + closed_broken + "; failed pings " + failed_health_checks + ", failed opens " + failed_opens;
+    }
+}
+
+class db_pool : db_runner {
+    private driver : db_driver;
+    private settings : db_settings;
+    private options : db_pool_settings;
+    private idle := new list<db_pooled>();
+    private abandoned := new hash_map<_int64, bool>();
+    private next_ticket : _int64 = 0;
+    private serving : _int64 = 0;
+    private open_count : _int64 = 0;
+    private in_use : _int64 = 0;
+    private waiting : _int64 = 0;
+    private closed : bool = false;
+    private numbers := new db_pool_stats();
+
+    db_pool(driver: db_driver, settings: db_settings, options: db_pool_settings) {
+        self->driver = driver;
+        self->settings = settings;
+        self->options = options;
+    }
+
+    /** the milliseconds of the pool's clock */
+    private def now_ms() : _int64 {
+        if(options.clock != null) { return options.clock!!(); }
+        return (system_clock.instance.nanos() / 1000000) as _int64;
+    }
+
+    def is_closed() : bool { return closed; }
+    def driver_name() : string { return driver.name(); }
+    def settings_of() : db_settings { return settings; }
+
+    // ================================================================ taking and giving back
+
+    /**
+     * A connection for the caller's own use: give it back with release(). Most code uses with_connection { } or sql()
+     * instead, which give it back by themselves.
+     */
+    def acquire() : db_lease {
+        started : _int64 = now_ms();
+        ticket : _int64 = 0;
+        refused : bool = false;
+        lock(self) {
+            if(closed) { refused = true; }
+            else { ticket = next_ticket; next_ticket++; waiting++; }
+        }
+        if(refused) { throw new db_pool_error("the pool is closed"); }
+        waited : bool = false;
+        while(true) {
+            action : _int64 = 0;                    // 0 wait, 1 an idle connection, 2 make a new one
+            taken : db_pooled? = null;
+            expired := new list<db_pooled>();
+            gone : bool = false;
+            lock(self) {
+                if(closed) {
+                    gone = true;
+                    give_up_ticket(ticket);
+                } else if(ticket == serving) {
+                    now : _int64 = now_ms();
+                    while(idle.size() > 0 && taken == null) {
+                        candidate := idle.pop_last();
+                        if(is_expired(candidate, now)) { expired.add(candidate); open_count--; }
+                        else { taken = candidate; }
+                    }
+                    if(taken != null) { action = 1; }
+                    else if(open_count < options.maximum_open) { action = 2; open_count++; }
+                    if(action != 0) {
+                        advance();
+                        waiting--;
+                        in_use++;
+                        numbers.acquired++;
+                        if(waited) {
+                            waited_for : _int64 = now - started;
+                            numbers.waited++;
+                            numbers.wait_total_ms += waited_for;
+                            if(waited_for > numbers.wait_longest_ms) { numbers.wait_longest_ms = waited_for; }
+                        }
+                    }
+                }
+            }
+            close_all(expired);
+            if(gone) { throw new db_pool_error("the pool was closed while waiting for a connection"); }
+            if(action == 1) {
+                if(options.health_ms > 0 && now_ms() - taken!!.last_used_ms > options.health_ms && !healthy(taken!!)) {
+                    lock(self) { numbers.failed_health_checks++; }
+                    quietly_close(taken!!);
+                    taken = null;
+                    action = 2;                     // a new one in its place (the slot is still ours)
+                }
+            }
+            if(action == 2) {
+                try {
+                    taken = connect_new();
+                } catch(problem: throwable) {
+                    lock(self) { open_count--; in_use--; numbers.failed_opens++; }
+                    throw problem;
+                }
+            }
+            if(action != 0) { return new db_lease(taken!!, settings.query_timeout_ms); }
+
+            limit : _int64 = options.acquire_ms;
+            if(limit > 0 && now_ms() - started >= limit) {
+                lock(self) {
+                    give_up_ticket(ticket);
+                    numbers.timeouts++;
+                }
+                throw new db_pool_error("no connection was free within " + limit + " ms (" + options.maximum_open + " open, all in use)");
+            }
+            waited = true;
+            thread.sleep(1);
+        }
+        throw new db_pool_error("unreachable");
+    }
+
+    /** the caller stops waiting (inside the lock) */
+    private def give_up_ticket(ticket: _int64) {
+        waiting--;
+        if(ticket == serving) { advance(); }
+        else { abandoned.put(ticket, true); }
+    }
+
+    /** the next in line (inside the lock), skipping those who gave up */
+    private def advance() {
+        serving++;
+        while(serving < next_ticket && abandoned.contains_key(serving)) {
+            abandoned.remove(serving);
+            serving++;
+        }
+    }
+
+    private def is_expired(candidate: db_pooled, now: _int64) : bool {
+        if(!candidate.connection.is_open()) { numbers.closed_broken++; return true; }
+        if(options.lifetime_ms > 0 && now - candidate.created_ms > options.lifetime_ms) { numbers.closed_lifetime++; return true; }
+        if(options.idle_timeout_ms > 0 && now - candidate.last_used_ms > options.idle_timeout_ms) { numbers.closed_idle++; return true; }
+        return false;
+    }
+
+    private def healthy(entry: db_pooled) : bool {
+        try { return entry.connection.ping(); } catch(problem: throwable) { return false; }
+    }
+
+    private def connect_new() : db_pooled {
+        connection : db_connection = driver.open(settings);
+        if(options.hook != null) {
+            try {
+                work : (db_connection)() = options.hook!!;
+                work(connection);
+            } catch(problem: throwable) {
+                try { connection.close(); } catch(again: throwable) { }
+                throw problem;
+            }
+        }
+        lock(self) { numbers.opened++; }
+        return new db_pooled(connection, { -> now_ms() });
+    }
+
+    private def quietly_close(entry: db_pooled) {
+        try { entry.connection.close(); } catch(problem: throwable) { }
+    }
+
+    private def close_all(entries: list<db_pooled>) {
+        for(i : _int64 = 0; i < entries.size(); i++) { quietly_close(entries.at(i)); }
+    }
+
+    /** give a connection back (twice does nothing) */
+    def release(lease: db_lease) {
+        if(!lease.take_release()) { return; }
+        spoiled : bool = lease.is_spoiled() || lease.is_busy();
+        if(!spoiled && lease.in_transaction_now()) {
+            // the caller left a transaction open: take it back, or the next user would inherit it
+            try { lease.connection().rollback(); } catch(problem: throwable) { spoiled = true; }
+        }
+        entry : db_pooled = lease.entry_of();
+        keep : bool = false;
+        lock(self) {
+            in_use--;
+            now : _int64 = now_ms();
+            if(spoiled) { numbers.closed_broken++; open_count--; }
+            else if(closed) { open_count--; }
+            else if(options.lifetime_ms > 0 && now - entry.created_ms > options.lifetime_ms) { numbers.closed_lifetime++; open_count--; }
+            else if(idle.size() >= options.maximum_idle) { numbers.closed_over_idle_limit++; open_count--; }
+            else { keep = true; entry.last_used_ms = now; idle.add(entry); }
+        }
+        if(!keep) { quietly_close(entry); }
+    }
+
+    /** close the idle connections that have expired (idle too long, too old); how many were closed */
+    def prune() : _int64 {
+        expired := new list<db_pooled>();
+        lock(self) {
+            now : _int64 = now_ms();
+            kept := new list<db_pooled>();
+            for(i : _int64 = 0; i < idle.size(); i++) {
+                candidate := idle.at(i);
+                if(is_expired(candidate, now)) { expired.add(candidate); open_count--; } else { kept.add(candidate); }
+            }
+            idle = kept;
+        }
+        close_all(expired);
+        return expired.size();
+    }
+
+    /** close the pool: the idle connections now, the others when they come back */
+    def close() {
+        taken := new list<db_pooled>();
+        lock(self) {
+            closed = true;
+            for(i : _int64 = 0; i < idle.size(); i++) { taken.add(idle.at(i)); }
+            open_count = open_count - idle.size();
+            idle.clear();
+        }
+        close_all(taken);
+    }
+
+    /** the pool's numbers now */
+    def stats() : db_pool_stats {
+        shot := new db_pool_stats();
+        lock(self) {
+            shot.max_open = options.maximum_open;
+            shot.open = open_count;
+            shot.in_use = in_use;
+            shot.idle = idle.size();
+            shot.waiting = waiting;
+            shot.acquired = numbers.acquired;
+            shot.waited = numbers.waited;
+            shot.wait_total_ms = numbers.wait_total_ms;
+            shot.wait_longest_ms = numbers.wait_longest_ms;
+            shot.timeouts = numbers.timeouts;
+            shot.opened = numbers.opened;
+            shot.closed_idle = numbers.closed_idle;
+            shot.closed_lifetime = numbers.closed_lifetime;
+            shot.closed_over_idle_limit = numbers.closed_over_idle_limit;
+            shot.closed_broken = numbers.closed_broken;
+            shot.failed_health_checks = numbers.failed_health_checks;
+            shot.failed_opens = numbers.failed_opens;
+        }
+        return shot;
+    }
+
+    // ================================================================ running statements
+
+    def sql(text: string) : db_query { return new db_query(self as db_runner, text); }
+    def run(text: string) : _int64 { return sql(text).run(); }
+
+    /** is the server there? (a connection is taken, pinged and given back; false when it cannot be had) */
+    def ping() : bool {
+        try {
+            lease : db_lease = acquire();
+            ok : bool = false;
+            try { ok = lease.ping(); } finally { release(lease); }
+            return ok;
+        } catch(problem: db_error) {
+            return false;
+        }
+    }
+
+    /** the block gets one connection to itself; it goes back when the block ends or throws */
+    def with_connection(work: (db_lease)()) {
+        lease : db_lease = acquire();
+        try {
+            work(lease);
+        } finally {
+            release(lease);
+        }
+    }
+
+    def transaction(work: (db_transaction)()) {
+        transaction(db_isolation.DEFAULT, false, work);
+    }
+
+    def transaction(level: _int64, read_only: bool, work: (db_transaction)()) {
+        lease : db_lease = acquire();
+        try {
+            lease.transaction(level, read_only, work);
+        } finally {
+            release(lease);
+        }
+    }
+
+    /**
+     * The transaction, again from the start when it fails with something a second try can cure (a serialization
+     * failure, a deadlock, a lock timeout: db_error.is_retryable()), up to `attempts` times in all, with a pause that
+     * grows between them. The block must be safe to run again: it sees a fresh transaction each time, but whatever it
+     * did outside the database (a mail sent) is not undone.
+     */
+    def transaction_retrying(attempts: _int64, level: _int64, work: (db_transaction)()) {
+        if(attempts < 1) { throw new illegal_argument_exception("transaction_retrying: at least one attempt"); }
+        for(attempt : _int64 = 1; attempt <= attempts; attempt++) {
+            try {
+                transaction(level, false, work);
+                return;
+            } catch(problem: db_error) {
+                if(attempt == attempts || !problem.is_retryable()) { throw problem; }
+                thread.sleep(5 * attempt);
+            }
+        }
+    }
+
+    override def run_execute(text: string, args: db_value[], timeout_ms: _int64) : db_outcome {
+        lease : db_lease = acquire();
+        try {
+            return lease.run_execute(text, args, timeout_ms);
+        } finally {
+            release(lease);
+        }
+    }
+
+    override def run_query(text: string, args: db_value[], timeout_ms: _int64) : db_rows {
+        lease : db_lease = acquire();
+        try {
+            return lease.run_query_then(text, args, timeout_ms, { -> release(lease); });
+        } catch(problem: throwable) {
+            release(lease);
+            throw problem;
+        }
+    }
+}

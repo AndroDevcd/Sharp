@@ -57,6 +57,7 @@ void op_exit(Int interrupt) {
 
 #endif
     task->exitVal = (int)pop_stack_number.i;
+    vm.exitCalled = true;
     shutdown();
 }
 

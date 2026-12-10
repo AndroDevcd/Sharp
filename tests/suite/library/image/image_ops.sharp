@@ -1,0 +1,474 @@
+mod suite.library.image_ops;
+
+import ( std.testing, std.image, std.io, std.math )
+
+/**
+ * Cropping, turning, resizing (against plain reference computations), colour changes and blurring.
+ */
+
+/** a picture where every pixel tells where it is: red = x, green = y, blue = x + y, alpha 255 */
+def coordinates(w: _int64, h: _int64) : image {
+    pic := new image(w, h);
+    for(y : _int64 = 0; y < h; y++) {
+        for(x : _int64 = 0; x < w; x++) { pic.put(x, y, image.rgba(x * 10, y * 10, (x + y) * 5, 255)); }
+    }
+    return pic;
+}
+
+def solid(w: _int64, h: _int64, color: _int64) : image {
+    pic := new image(w, h);
+    pic.fill(color);
+    return pic;
+}
+
+/** the largest difference of any channel of two pictures of the same size (a huge number when the sizes differ) */
+def worst(a: image, b: image) : _int64 {
+    if(a.width != b.width || a.height != b.height) { return 1000000; }
+    w : _int64 = 0;
+    for(i : _int64 = 0; i < sizeof(a.pixels); i++) {
+        d := (a.pixels[i] & 0xff) - (b.pixels[i] & 0xff);
+        if(d < 0) { d = 0 - d; }
+        if(d > w) { w = d; }
+    }
+    return w;
+}
+
+tests "suite.library.image.ops" {
+    tests "crop" {
+        test "crop takes the part and keeps the pixels" {
+            pic := coordinates(8, 6);
+            part := pic.crop(2, 1, 3, 4);
+            expect(part.width).should_be(3);
+            expect(part.height).should_be(4);
+            for(y : _int64 = 0; y < 4; y++) {
+                for(x : _int64 = 0; x < 3; x++) {
+                    expect(part.pixel(x, y)).should_be(pic.pixel(x + 2, y + 1));
+                }
+            }
+        }
+        test "crop of the whole picture is a copy that shares nothing" {
+            pic := coordinates(5, 5);
+            same := pic.crop(0, 0, 5, 5);
+            expect(same.same_as(pic));
+            same.put(0, 0, image.rgba(1, 1, 1, 1));
+            expect(pic.pixel(0, 0)).should_be(image.rgba(0, 0, 0, 255));
+        }
+        test "crop outside the picture throws" {
+            pic := coordinates(4, 4);
+            expect_throws<illegal_argument_exception>() { pic.crop(3, 0, 2, 2); };
+            expect_throws<illegal_argument_exception>() { pic.crop(0 - 1, 0, 2, 2); };
+            expect_throws<illegal_argument_exception>() { pic.crop(0, 0, 0, 2); };
+            expect_throws<illegal_argument_exception>() { pic.crop(0, 0, 2, 5); };
+        }
+        test "a one pixel crop" {
+            pic := coordinates(4, 4);
+            expect(pic.crop(3, 3, 1, 1).pixel(0, 0)).should_be(pic.pixel(3, 3));
+        }
+    }
+
+    tests "turns" {
+        test "rotate_90 turns clockwise: the top left goes to the top right" {
+            pic := coordinates(5, 3);
+            turned := pic.rotate_90();
+            expect(turned.width).should_be(3);
+            expect(turned.height).should_be(5);
+            for(y : _int64 = 0; y < 3; y++) {
+                for(x : _int64 = 0; x < 5; x++) {
+                    // the pixel (x, y) is now at (height - 1 - y, x)
+                    expect(turned.pixel(2 - y, x)).should_be(pic.pixel(x, y));
+                }
+            }
+        }
+        test "rotate_270 is the other way" {
+            pic := coordinates(5, 3);
+            turned := pic.rotate_270();
+            expect(turned.width).should_be(3);
+            for(y : _int64 = 0; y < 3; y++) {
+                for(x : _int64 = 0; x < 5; x++) { expect(turned.pixel(y, 4 - x)).should_be(pic.pixel(x, y)); }
+            }
+        }
+        test "four quarter turns are the picture again" {
+            pic := coordinates(7, 4);
+            expect(pic.rotate_90().rotate_90().rotate_90().rotate_90().same_as(pic));
+            expect(pic.rotate_90().rotate_270().same_as(pic));
+            expect(pic.rotate_180().rotate_180().same_as(pic));
+            expect(pic.rotate_90().rotate_90().same_as(pic.rotate_180()));
+        }
+        test "the flips are their own inverse and mirror the right axis" {
+            pic := coordinates(6, 4);
+            h := pic.flip_horizontal();
+            v := pic.flip_vertical();
+            expect(h.flip_horizontal().same_as(pic));
+            expect(v.flip_vertical().same_as(pic));
+            expect(h.pixel(0, 1)).should_be(pic.pixel(5, 1));
+            expect(v.pixel(2, 0)).should_be(pic.pixel(2, 3));
+        }
+        test "transpose swaps rows and columns, twice is the picture" {
+            pic := coordinates(6, 4);
+            t := pic.transpose();
+            expect(t.width).should_be(4);
+            expect(t.height).should_be(6);
+            expect(t.pixel(1, 5)).should_be(pic.pixel(5, 1));
+            expect(t.transpose().same_as(pic));
+        }
+        test "rotate by 90 degrees without smoothing is rotate_90" {
+            pic := coordinates(5, 3);
+            turned := pic.rotate(90, true, image.rgba(0, 0, 0, 0), false);
+            expect(turned.same_as(pic.rotate_90()));
+        }
+        test "rotate by 180 and 270 degrees too" {
+            pic := coordinates(5, 3);
+            expect(pic.rotate(180, true, 0, false).same_as(pic.rotate_180()));
+            expect(pic.rotate(270, true, 0, false).same_as(pic.rotate_270()));
+            expect(pic.rotate(0, true, 0, false).same_as(pic));
+            expect(pic.rotate(360, false, 0, true).same_as(pic));
+        }
+        test "rotating by 45 degrees with expand makes room for the corners and fills with the background" {
+            pic := solid(20, 20, image.rgba(255, 0, 0, 255));
+            turned := pic.rotate(45, true, image.rgba(0, 0, 255, 255), true);
+            // a square of 20 turned 45 degrees is 20 * sqrt(2) = 28.28 wide: 29 pixels
+            expect(turned.width).should_be(29);
+            expect(turned.height).should_be(29);
+            expect(turned.pixel(0, 0)).should_be(image.rgba(0, 0, 255, 255));
+            expect(turned.pixel(14, 14)).should_be(image.rgba(255, 0, 0, 255));
+        }
+        test "rotating without expand keeps the size" {
+            pic := solid(10, 6, image.rgba(0, 255, 0, 255));
+            turned := pic.rotate(30, false, image.rgba(0, 0, 0, 0), false);
+            expect(turned.width).should_be(10);
+            expect(turned.height).should_be(6);
+            expect(turned.pixel(5, 3)).should_be(image.rgba(0, 255, 0, 255));
+            expect(image.alpha_of(turned.pixel(0, 0))).should_be(0);
+        }
+    }
+
+    tests "resize" {
+        test "nearest takes the pixel whose centre is closest" {
+            pic := coordinates(4, 4);
+            big := pic.resize(8, 8, resize_filter.nearest);
+            for(y : _int64 = 0; y < 8; y++) {
+                for(x : _int64 = 0; x < 8; x++) { expect(big.pixel(x, y)).should_be(pic.pixel(x / 2, y / 2)); }
+            }
+            small := pic.resize(2, 2, resize_filter.nearest);
+            expect(small.pixel(0, 0)).should_be(pic.pixel(1, 1));
+            expect(small.pixel(1, 1)).should_be(pic.pixel(3, 3));
+        }
+        test "the same size gives the same pixels with every filter" {
+            pic := coordinates(9, 7);
+            expect(pic.resize(9, 7, resize_filter.nearest).same_as(pic));
+            expect(pic.resize(9, 7, resize_filter.bilinear).same_as(pic));
+            expect(pic.resize(9, 7, resize_filter.bicubic).same_as(pic));
+            expect(pic.resize(9, 7, resize_filter.lanczos).same_as(pic));
+            expect(pic.resize(9, 7, resize_filter.box).same_as(pic));
+        }
+        test "box shrinking by 2 is the average of every 2 x 2 block" {
+            pic := coordinates(8, 6);
+            small := pic.resize(4, 3, resize_filter.box);
+            for(y : _int64 = 0; y < 3; y++) {
+                for(x : _int64 = 0; x < 4; x++) {
+                    for(c : _int64 = 0; c < 3; c++) {
+                        sum : _int64 = 0;
+                        for(j : _int64 = 0; j < 2; j++) {
+                            for(i : _int64 = 0; i < 2; i++) {
+                                sum = sum + ((pic.pixel(x * 2 + i, y * 2 + j) >> (24 - c * 8)) & 255);
+                            }
+                        }
+                        expect((small.pixel(x, y) >> (24 - c * 8)) & 255).named("pixel " + x + "," + y + " channel " + c).should_be((sum + 2) / 4);
+                    }
+                }
+            }
+        }
+        test "box shrinking by 3 averages 3 x 3" {
+            pic := new image(6, 3);
+            for(x : _int64 = 0; x < 6; x++) {
+                for(y : _int64 = 0; y < 3; y++) { pic.put(x, y, x < 3 ? image.rgba(0, 0, 0, 255) : image.rgba(90, 0, 0, 255)); }
+            }
+            small := pic.resize(2, 1, resize_filter.box);
+            expect(small.pixel(0, 0)).should_be(image.rgba(0, 0, 0, 255));
+            expect(small.pixel(1, 0)).should_be(image.rgba(90, 0, 0, 255));
+        }
+        test "bilinear enlarging matches the tent formula" {
+            pic := new image(2, 1);
+            pic.put(0, 0, image.rgba(0, 100, 200, 255));
+            pic.put(1, 0, image.rgba(100, 200, 0, 255));
+            big := pic.resize(4, 1, resize_filter.bilinear);
+            // output x has its centre at (x + 0.5) / 2 - 0.5 in source pixels: -0.25, 0.25, 0.75, 1.25
+            // (the ends take the edge pixel: a position before the first or after the last pixel keeps its colour)
+            expect(big.pixel(0, 0)).should_be(image.rgba(0, 100, 200, 255));
+            expect(worst(big.crop(1, 0, 1, 1), solid(1, 1, image.rgba(25, 125, 150, 255)))).should_be(0);
+            expect(worst(big.crop(2, 0, 1, 1), solid(1, 1, image.rgba(75, 175, 50, 255)))).should_be(0);
+            expect(big.pixel(3, 0)).should_be(image.rgba(100, 200, 0, 255));
+        }
+        test "a constant picture stays constant with every filter, shrinking and enlarging" {
+            c := image.rgba(37, 200, 99, 255);
+            pic := solid(13, 9, c);
+            filters := new resize_filter[] { resize_filter.bilinear, resize_filter.bicubic, resize_filter.lanczos, resize_filter.box };
+            for(i : _int64 = 0; i < sizeof(filters); i++) {
+                expect(pic.resize(5, 3, filters[i]).same_as(solid(5, 3, c)), "shrink " + filters[i].ordinal);
+                expect(pic.resize(40, 31, filters[i]).same_as(solid(40, 31, c)), "enlarge " + filters[i].ordinal);
+            }
+        }
+        test "shrinking is pre-filtered: a one pixel checkerboard becomes gray, not black or white" {
+            pic := new image(16, 16);
+            for(y : _int64 = 0; y < 16; y++) {
+                for(x : _int64 = 0; x < 16; x++) { pic.put(x, y, (x + y) % 2 == 0 ? image.rgba(255, 255, 255, 255) : image.rgba(0, 0, 0, 255)); }
+            }
+            filters := new resize_filter[] { resize_filter.bilinear, resize_filter.bicubic, resize_filter.lanczos, resize_filter.box };
+            for(i : _int64 = 0; i < sizeof(filters); i++) {
+                small := pic.resize(4, 4, filters[i]);
+                for(k : _int64 = 0; k < 16; k++) {
+                    v := image.red_of(small.pixel(k % 4, k / 4));
+                    expect(v >= 100 && v <= 156, "filter " + filters[i].ordinal + " gave " + v);
+                }
+            }
+            // (the nearest pixel has no such filter: every output pixel is one input pixel, black or white)
+            hard := pic.resize(4, 4, resize_filter.nearest);
+            expect(image.red_of(hard.pixel(0, 0)) == 0 || image.red_of(hard.pixel(0, 0)) == 255);
+        }
+        test "a horizontal gradient stays a gradient when enlarged and shrunk" {
+            pic := new image(32, 2);
+            for(x : _int64 = 0; x < 32; x++) { pic.fill_rect(x, 0, 1, 2, image.rgba(x * 8, x * 8, x * 8, 255)); }
+            filters := new resize_filter[] { resize_filter.bilinear, resize_filter.bicubic, resize_filter.lanczos };
+            for(i : _int64 = 0; i < sizeof(filters); i++) {
+                big := pic.resize(96, 2, filters[i]);
+                // in the middle the values rise by 8 / 3 per pixel, steadily
+                for(x : _int64 = 10; x < 80; x++) {
+                    d := image.red_of(big.pixel(x + 1, 0)) - image.red_of(big.pixel(x, 0));
+                    expect(d >= 0 && d <= 5, "filter " + filters[i].ordinal + " at " + x + " step " + d);
+                }
+                // the middle of the picture is where it was
+                expect(worst(big.crop(48, 0, 1, 1), solid(1, 1, image.rgba(125, 125, 125, 255))) <= 6, "filter " + filters[i].ordinal + " middle");
+            }
+        }
+        test "bicubic and lanczos keep the colours inside 0 to 255 at a hard edge" {
+            pic := new image(10, 1);
+            for(x : _int64 = 0; x < 10; x++) { pic.put(x, 0, x < 5 ? image.rgba(255, 255, 255, 255) : image.rgba(0, 0, 0, 255)); }
+            big := pic.resize(40, 1, resize_filter.lanczos);
+            expect(image.red_of(big.pixel(0, 0))).should_be(255);
+            expect(image.red_of(big.pixel(39, 0))).should_be(0);
+            expect(big.pixel(2, 0)).should_be(image.rgba(255, 255, 255, 255));
+        }
+        test "transparent pixels do not darken the colour of their neighbours (premultiplied alpha)" {
+            pic := new image(2, 1);
+            pic.put(0, 0, image.rgba(255, 0, 0, 255));
+            pic.put(1, 0, image.rgba(0, 0, 0, 0));
+            one := pic.resize(1, 1, resize_filter.box);
+            expect(image.red_of(one.pixel(0, 0))).should_be(255);
+            expect(image.green_of(one.pixel(0, 0))).should_be(0);
+            // half of the area is transparent: alpha 128 (127.5 rounded)
+            expect(image.alpha_of(one.pixel(0, 0))).should_be(128);
+        }
+        test "scale and fit keep the proportions" {
+            pic := coordinates(40, 20);
+            expect(pic.scale(0.5, resize_filter.box).width).should_be(20);
+            expect(pic.scale(0.5, resize_filter.box).height).should_be(10);
+            fitted := pic.fit(10, 10);
+            expect(fitted.width).should_be(10);
+            expect(fitted.height).should_be(5);
+            expect(pic.fit(100, 100)).should_be(pic);
+            tall := coordinates(20, 40).fit(5, 10);
+            expect(tall.width).should_be(5);
+            expect(tall.height).should_be(10);
+        }
+        test "fit never makes a side zero" {
+            wide := new image(1000, 2);
+            small := wide.fit(10, 10);
+            expect(small.width).should_be(10);
+            expect(small.height >= 1);
+        }
+        test "bad sizes throw" {
+            pic := coordinates(4, 4);
+            expect_throws<illegal_argument_exception>() { pic.resize(0, 4); };
+            expect_throws<illegal_argument_exception>() { pic.resize(4, 0 - 1); };
+            expect_throws<illegal_argument_exception>() { pic.scale(0, resize_filter.box); };
+            expect_throws<illegal_argument_exception>() { pic.fit(0, 5); };
+            expect_throws<image_limit_exception>() { pic.resize(100000, 100000); };
+        }
+        test "a very wide and a very tall target work" {
+            pic := coordinates(4, 4);
+            wide := pic.resize(2000, 1, resize_filter.bilinear);
+            expect(wide.width).should_be(2000);
+            tall := pic.resize(1, 2000, resize_filter.lanczos);
+            expect(tall.height).should_be(2000);
+        }
+    }
+
+    tests "colours" {
+        test "gray uses the weights of Rec. 601 and keeps alpha" {
+            pic := new image(3, 1);
+            pic.put(0, 0, image.rgba(255, 0, 0, 200));
+            pic.put(1, 0, image.rgba(0, 255, 0, 255));
+            pic.put(2, 0, image.rgba(0, 0, 255, 10));
+            g := pic.gray();
+            expect(g.pixel(0, 0)).should_be(image.rgba(76, 76, 76, 200));
+            expect(g.pixel(1, 0)).should_be(image.rgba(150, 150, 150, 255));
+            expect(g.pixel(2, 0)).should_be(image.rgba(29, 29, 29, 10));
+        }
+        test "gray_709 uses the weights of Rec. 709" {
+            pic := new image(3, 1);
+            pic.put(0, 0, image.rgba(255, 0, 0, 255));
+            pic.put(1, 0, image.rgba(0, 255, 0, 255));
+            pic.put(2, 0, image.rgba(0, 0, 255, 255));
+            g := pic.gray_709();
+            expect(image.red_of(g.pixel(0, 0))).should_be(54);
+            expect(image.red_of(g.pixel(1, 0))).should_be(182);
+            expect(image.red_of(g.pixel(2, 0))).should_be(18);
+        }
+        test "gray of white and black stays white and black" {
+            pic := new image(2, 1);
+            pic.put(0, 0, image.rgba(255, 255, 255, 255));
+            pic.put(1, 0, image.rgba(0, 0, 0, 255));
+            g := pic.gray();
+            expect(g.pixel(0, 0)).should_be(image.rgba(255, 255, 255, 255));
+            expect(g.pixel(1, 0)).should_be(image.rgba(0, 0, 0, 255));
+        }
+        test "brightness adds and clamps, alpha stays" {
+            pic := solid(1, 3, image.rgba(100, 230, 5, 77));
+            b := pic.brightness(50);
+            expect(b.pixel(0, 0)).should_be(image.rgba(150, 255, 55, 77));
+            d := pic.brightness(0 - 50);
+            expect(d.pixel(0, 0)).should_be(image.rgba(50, 180, 0, 77));
+            expect(pic.brightness(0).same_as(pic));
+        }
+        test "contrast moves away from the middle" {
+            pic := new image(3, 1);
+            pic.put(0, 0, image.rgba(128, 138, 0, 255));
+            pic.put(1, 0, image.rgba(118, 255, 100, 255));
+            c := pic.contrast(2);
+            expect(c.pixel(0, 0)).should_be(image.rgba(128, 148, 0, 255));
+            expect(c.pixel(1, 0)).should_be(image.rgba(108, 255, 72, 255));
+            flat := pic.contrast(0);
+            expect(flat.pixel(1, 0)).should_be(image.rgba(128, 128, 128, 255));
+            expect(pic.contrast(1).same_as(pic));
+        }
+        test "gamma 1 changes nothing, above 1 brightens the middle, below darkens it" {
+            pic := solid(1, 1, image.rgba(0, 128, 255, 255));
+            expect(pic.gamma(1).same_as(pic));
+            lighter := pic.gamma(2);
+            darker := pic.gamma(0.5);
+            expect(image.red_of(lighter.pixel(0, 0))).should_be(0);
+            expect(image.blue_of(lighter.pixel(0, 0))).should_be(255);
+            expect(image.green_of(lighter.pixel(0, 0)) > 128);
+            expect(image.green_of(darker.pixel(0, 0)) < 128);
+            // 255 * (128 / 255) ^ (1 / 2) = 180.7
+            expect(image.green_of(lighter.pixel(0, 0))).should_be(181);
+        }
+        test "invert is its own inverse and keeps alpha" {
+            pic := solid(2, 2, image.rgba(10, 100, 250, 33));
+            inv := pic.invert();
+            expect(inv.pixel(0, 0)).should_be(image.rgba(245, 155, 5, 33));
+            expect(inv.invert().same_as(pic));
+        }
+        test "threshold makes black and white" {
+            pic := new image(3, 1);
+            pic.put(0, 0, image.rgba(10, 10, 10, 255));
+            pic.put(1, 0, image.rgba(200, 200, 200, 255));
+            pic.put(2, 0, image.rgba(128, 128, 128, 255));
+            t := pic.threshold(127);
+            expect(t.pixel(0, 0)).should_be(image.rgba(0, 0, 0, 255));
+            expect(t.pixel(1, 0)).should_be(image.rgba(255, 255, 255, 255));
+            expect(t.pixel(2, 0)).should_be(image.rgba(255, 255, 255, 255));
+        }
+        test "map_colors with a table of your own" {
+            table := new _int64[256];
+            for(i : _int64 = 0; i < 256; i++) { table[i] = 255 - (i / 64) * 64; }
+            pic := solid(1, 1, image.rgba(0, 70, 200, 255));
+            m := pic.map_colors(table);
+            expect(m.pixel(0, 0)).should_be(image.rgba(255, 191, 63, 255));
+            expect_throws<illegal_argument_exception>() { pic.map_colors(new _int64[10]); };
+        }
+        test "the histogram counts the values of a channel" {
+            pic := new image(4, 1);
+            pic.put(0, 0, image.rgba(5, 0, 0, 255));
+            pic.put(1, 0, image.rgba(5, 0, 0, 255));
+            pic.put(2, 0, image.rgba(9, 0, 0, 100));
+            pic.put(3, 0, image.rgba(255, 0, 0, 255));
+            red := pic.histogram(0);
+            expect(sizeof(red)).should_be(256);
+            expect(red[5]).should_be(2);
+            expect(red[9]).should_be(1);
+            expect(red[255]).should_be(1);
+            expect(pic.histogram(3)[255]).should_be(3);
+            expect(pic.histogram(3)[100]).should_be(1);
+            expect(pic.histogram(2)[0]).should_be(4);
+            expect(pic.histogram(4)[0]).should_be(0);
+            expect_throws<illegal_argument_exception>() { pic.histogram(5); };
+        }
+        test "the brightness histogram counts every pixel once" {
+            pic := coordinates(7, 5);
+            total : _int64 = 0;
+            counts := pic.histogram(4);
+            for(i : _int64 = 0; i < 256; i++) { total = total + counts[i]; }
+            expect(total).should_be(35);
+        }
+        test "flatten lays the picture over an opaque colour" {
+            pic := new image(2, 1);
+            pic.put(0, 0, image.rgba(255, 0, 0, 255));
+            pic.put(1, 0, image.rgba(0, 0, 0, 0));
+            flat := pic.flatten(0x0000FF);
+            expect(flat.pixel(0, 0)).should_be(image.rgba(255, 0, 0, 255));
+            expect(flat.pixel(1, 0)).should_be(image.rgba(0, 0, 255, 255));
+        }
+    }
+
+    tests "blur" {
+        test "sigma 0 changes nothing" {
+            pic := coordinates(6, 6);
+            expect(pic.blur(0).same_as(pic));
+        }
+        test "a constant picture stays the same" {
+            pic := solid(9, 7, image.rgba(40, 80, 160, 255));
+            expect(pic.blur(2.5).same_as(pic));
+        }
+        test "one bright pixel spreads symmetrically and the light is kept" {
+            pic := solid(21, 21, image.rgba(0, 0, 0, 255));
+            pic.put(10, 10, image.rgba(255, 255, 255, 255));
+            blurred := pic.blur(2);
+            // symmetric around the pixel
+            for(d : _int64 = 1; d < 6; d++) {
+                expect(blurred.pixel(10 + d, 10)).should_be(blurred.pixel(10 - d, 10));
+                expect(blurred.pixel(10, 10 + d)).should_be(blurred.pixel(10, 10 - d));
+                expect(blurred.pixel(10 + d, 10 + d)).should_be(blurred.pixel(10 - d, 10 - d));
+            }
+            // the centre is lower and falls off outwards
+            expect(image.red_of(blurred.pixel(10, 10)) < 255);
+            expect(image.red_of(blurred.pixel(11, 10)) < image.red_of(blurred.pixel(10, 10)));
+            expect(image.red_of(blurred.pixel(13, 10)) < image.red_of(blurred.pixel(11, 10)));
+            // a 2-D gaussian of sigma 2 peaks at 1 / (2 * pi * 4) = 0.0398 of the light: about 10 of 255
+            peak := image.red_of(blurred.pixel(10, 10));
+            expect(peak >= 9 && peak <= 11, "peak " + peak);
+            total : _int64 = 0;
+            counts := blurred.histogram(0);
+            for(v : _int64 = 0; v < 256; v++) { total = total + v * counts[v]; }
+            // (rounding of every pixel: the sum of the values is 255 within a few percent)
+            expect(total >= 220 && total <= 275, "light " + total);
+        }
+        test "the edges are extended, so a picture that is one colour at the border keeps it" {
+            pic := solid(8, 8, image.rgba(100, 100, 100, 255));
+            pic.fill_rect(3, 3, 2, 2, image.rgba(200, 200, 200, 255));
+            blurred := pic.blur(1);
+            expect(blurred.pixel(0, 0)).should_be(image.rgba(100, 100, 100, 255));
+            expect(blurred.pixel(7, 7)).should_be(image.rgba(100, 100, 100, 255));
+        }
+        test "a blur is the same on x and y: a transposed picture blurs to the transposed result" {
+            pic := coordinates(9, 6);
+            pic.put(4, 2, image.rgba(255, 255, 255, 255));
+            a := pic.blur(1.5).transpose();
+            b := pic.transpose().blur(1.5);
+            expect(worst(a, b) <= 1);
+        }
+        test "bad sigma throws" {
+            pic := coordinates(3, 3);
+            expect_throws<illegal_argument_exception>() { pic.blur(0 - 1); };
+            expect_throws<illegal_argument_exception>() { pic.blur(5000); };
+        }
+        test "transparent pixels are blurred by their alpha, colours are not dragged to black" {
+            pic := new image(3, 1);
+            pic.put(1, 0, image.rgba(255, 0, 0, 255));
+            blurred := pic.blur(1);
+            expect(image.red_of(blurred.pixel(0, 0))).should_be(255);
+            expect(image.alpha_of(blurred.pixel(0, 0)) > 0);
+            expect(image.alpha_of(blurred.pixel(0, 0)) < image.alpha_of(blurred.pixel(1, 0)));
+        }
+    }
+}

@@ -1,0 +1,638 @@
+mod suite.library.misc2.resilience;
+
+import ( std.testing, std.resilience, std.time, std.io )
+
+/**
+ * std.resilience: retry (backoff, jitter, limits - no waiting: the sleeper only records), circuit_breaker (a manual clock),
+ * bulkhead, timeout_guard and hedge (real threads, short times).
+ */
+
+class counter {
+    n : _int64 = 0;
+    log := new list<string>();
+    def next() : _int64 {
+        v : _int64 = 0;
+        lock(self) { n++; v = n; }
+        return v;
+    }
+    def count() : _int64 {
+        v : _int64 = 0;
+        lock(self) { v = n; }
+        return v;
+    }
+}
+
+def waits_text(sleeps: recording_sleeper) : string {
+    text := "";
+    foreach(w in sleeps.waits) {
+        if(text != "") { text = text + ","; }
+        text = text + w;
+    }
+    return text;
+}
+
+/** work that fails `failures` times with an io_exception and then gives "done" */
+def failing_then_fine(attempts: counter, failures: _int64) : ()(string) {
+    return { -> (string)
+        attempts.next();
+        if(attempts.count() <= failures) { throw new io_exception("try " + attempts.count()); }
+        return "done";
+    };
+}
+
+class breaker_world {
+    clock := new manual_clock();
+    breaker : circuit_breaker;
+
+    breaker_world(configure: (circuit_breaker)()) {
+        breaker = new circuit_breaker("test").use_clock(clock);
+        configure(breaker);
+    }
+
+    def good() : string { return breaker.call<string>({ -> "fine" }); }
+
+    def bad() : string {
+        try {
+            breaker.call({ -> (string) throw new io_exception("down"); });
+        } catch(e: io_exception) {
+            return "failed";
+        } catch(e: circuit_open_exception) {
+            return "refused";
+        }
+        return "?";
+    }
+}
+
+class box_for_threads {
+    static gate : bulkhead = new bulkhead(2);
+    static counts := new counter();
+    static rejected := new counter();
+    static outcome : string = "";
+
+    static def slow_user(args: object[]) : int {
+        try {
+            gate.call({ -> (_int64) thread.sleep(300); return 0; });
+            counts.next();
+        } catch(e: bulkhead_full_exception) {
+            rejected.next();
+        }
+        return 0;
+    }
+
+    static def reset(limit: _int64, wait: _int64) {
+        gate = new bulkhead(limit).wait_up_to(wait);
+        counts = new counter();
+        rejected = new counter();
+    }
+
+    static breaker : circuit_breaker = new circuit_breaker("threads");
+    static good_calls := new counter();
+    static bad_calls := new counter();
+    static refused_calls := new counter();
+
+    static def hammer(args: object[]) : int {
+        for(i : _int64 = 0; i < 200; i++) {
+            try {
+                breaker.call({ -> (_int64) if(i % 3 == 0) { throw new io_exception("x"); } return 1; });
+                good_calls.next();
+            } catch(e: io_exception) {
+                bad_calls.next();
+            } catch(e: circuit_open_exception) {
+                refused_calls.next();
+            }
+        }
+        return 0;
+    }
+}
+
+tests "suite.library.misc2.resilience" {
+    tests "retry" {
+        test "a try that works returns at once without waiting" {
+            sleeps := new recording_sleeper();
+            attempts := new counter();
+            result := retry.times(5).use_sleeper(sleeps).call(failing_then_fine(attempts, 0));
+            expect(result).should_be("done");
+            expect(attempts.count()).should_be(1);
+            expect(sleeps.waits.size()).should_be(0);
+        }
+        test "it retries until it works, with growing waits" {
+            sleeps := new recording_sleeper();
+            attempts := new counter();
+            result := retry.times(5).exponential(100, 2, 10000).use_sleeper(sleeps).call(failing_then_fine(attempts, 3));
+            expect(result).should_be("done");
+            expect(attempts.count()).should_be(4);
+            expect(waits_text(sleeps)).should_be("100,200,400");
+        }
+        test "when every try fails the last exception is thrown as it was" {
+            sleeps := new recording_sleeper();
+            attempts := new counter();
+            message := "";
+            try {
+                retry.times(3).fixed(10).use_sleeper(sleeps).call(failing_then_fine(attempts, 100));
+            } catch(e: io_exception) {
+                message = e.get_message();
+            }
+            expect(message).should_be("try 3");
+            expect(attempts.count()).should_be(3);
+            expect(waits_text(sleeps)).should_be("10,10");
+        }
+        test "one try never retries" {
+            attempts := new counter();
+            expect_throws<io_exception>() { retry.times(1).use_sleeper(new recording_sleeper()).call(failing_then_fine(attempts, 5)); };
+            expect(attempts.count()).should_be(1);
+        }
+        test "an exception that is not worth a retry is thrown at once" {
+            attempts := new counter();
+            sleeps := new recording_sleeper();
+            expect_throws<io_exception>() {
+                retry.times(5).use_sleeper(sleeps).retry_if({ e: throwable -> e is illegal_state_exception }).call(failing_then_fine(attempts, 5));
+            };
+            expect(attempts.count()).should_be(1);
+            expect(sleeps.waits.size()).should_be(0);
+        }
+        test "only the chosen kind of exception is retried" {
+            attempts := new counter();
+            result := retry.times(5).use_sleeper(new recording_sleeper()).retry_if({ e: throwable -> e is io_exception }).call(failing_then_fine(attempts, 2));
+            expect(result).should_be("done");
+            expect(attempts.count()).should_be(3);
+        }
+        test "run is for work that gives nothing" {
+            attempts := new counter();
+            retry.times(4).fixed(1).use_sleeper(new recording_sleeper()).run({ ->
+                attempts.next();
+                if(attempts.count() < 3) { throw new io_exception("again"); }
+            });
+            expect(attempts.count()).should_be(3);
+        }
+        test "fixed, linear and exponential waits" {
+            expect(retry.times(9).fixed(50).wait_after(1)).should_be(50);
+            expect(retry.times(9).fixed(50).wait_after(7)).should_be(50);
+            linear := retry.times(9).linear(100, 350);
+            expect(linear.wait_after(1)).should_be(100);
+            expect(linear.wait_after(3)).should_be(300);
+            expect(linear.wait_after(4)).should_be(350);
+            exponential := retry.times(9).exponential(100, 3, 5000);
+            expect(exponential.wait_after(1)).should_be(100);
+            expect(exponential.wait_after(2)).should_be(300);
+            expect(exponential.wait_after(3)).should_be(900);
+            expect(exponential.wait_after(5)).should_be(5000);
+            expect(exponential.wait_after(80)).should_be(5000);
+        }
+        test "an exponential wait with a fraction factor" {
+            expect(retry.times(9).exponential(100, 1.5, 100000).wait_after(3)).should_be(225);
+        }
+        test "full jitter is between nothing and the wait" {
+            sleeps := new recording_sleeper();
+            attempts := new counter();
+            retry.times(40).fixed(1000).jitter(retry_jitter.full).seed(3).use_sleeper(sleeps).call(failing_then_fine(attempts, 38));
+            ok := true;
+            distinct := new hash_map<_int64, bool>();
+            foreach(w in sleeps.waits) { if(w < 0 || w > 1000) { ok = false; } distinct.put(w, true); }
+            expect_true(ok);
+            expect_true(distinct.size() > 20);
+        }
+        test "equal jitter is between half and the whole wait" {
+            sleeps := new recording_sleeper();
+            attempts := new counter();
+            retry.times(40).fixed(1000).jitter(retry_jitter.equal).seed(3).use_sleeper(sleeps).call(failing_then_fine(attempts, 38));
+            ok := true;
+            foreach(w in sleeps.waits) { if(w < 500 || w > 1000) { ok = false; } }
+            expect_true(ok);
+        }
+        test "decorrelated jitter stays between the first wait and the cap" {
+            sleeps := new recording_sleeper();
+            attempts := new counter();
+            retry.times(40).exponential(100, 2, 2000).jitter(retry_jitter.decorrelated).seed(4).use_sleeper(sleeps).call(failing_then_fine(attempts, 38));
+            ok := true;
+            foreach(w in sleeps.waits) { if(w < 100 || w > 2000) { ok = false; } }
+            expect_true(ok);
+        }
+        test "the same seed gives the same waits" {
+            first := new recording_sleeper();
+            second := new recording_sleeper();
+            retry.times(20).fixed(1000).jitter(retry_jitter.full).seed(9).use_sleeper(first).call(failing_then_fine(new counter(), 18));
+            retry.times(20).fixed(1000).jitter(retry_jitter.full).seed(9).use_sleeper(second).call(failing_then_fine(new counter(), 18));
+            expect(waits_text(first)).should_be(waits_text(second));
+        }
+        test "no jitter is exact" {
+            sleeps := new recording_sleeper();
+            retry.times(4).fixed(250).jitter(retry_jitter.none).use_sleeper(sleeps).call(failing_then_fine(new counter(), 3));
+            expect(waits_text(sleeps)).should_be("250,250,250");
+        }
+        test "max_elapsed gives up before a wait that would pass the limit" {
+            clock := new manual_clock();
+            sleeps := new recording_sleeper(clock);
+            attempts := new counter();
+            expect_throws<io_exception>() {
+                retry.times(10).fixed(100).max_elapsed(250).use_clock(clock).use_sleeper(sleeps).call(failing_then_fine(attempts, 100));
+            };
+            expect(attempts.count()).should_be(3);
+            expect(waits_text(sleeps)).should_be("100,100");
+        }
+        test "time spent in the work counts towards max_elapsed" {
+            clock := new manual_clock();
+            sleeps := new recording_sleeper(clock);
+            attempts := new counter();
+            expect_throws<io_exception>() {
+                retry.times(10).fixed(10).max_elapsed(1000).use_clock(clock).use_sleeper(sleeps).call({ -> (string)
+                    attempts.next();
+                    clock.advance_millis(600);
+                    throw new io_exception("slow");
+                });
+            };
+            expect(attempts.count()).should_be(2);
+        }
+        test "the hook is told before each wait" {
+            sleeps := new recording_sleeper();
+            told := new counter();
+            retry.times(4).fixed(7).use_sleeper(sleeps).on_retry({ e: retry_event -> told.log.add("" + e.attempt + ":" + e.delay_ms + ":" + e.problem.get_message()); })
+                .call(failing_then_fine(new counter(), 2));
+            expect(told.log.size()).should_be(2);
+            expect(told.log.at(0)).should_be("1:7:try 1");
+            expect(told.log.at(1)).should_be("2:7:try 2");
+        }
+        test "call_until retries a result that is not good enough" {
+            attempts := new counter();
+            result := retry.times(5).fixed(1).use_sleeper(new recording_sleeper()).call_until<_int64>({ -> attempts.next() }, { v: _int64 -> v >= 3 });
+            expect(result).should_be(3);
+        }
+        test "call_until ends with retry_exhausted_exception" {
+            attempts := new counter();
+            expect_throws<retry_exhausted_exception>() {
+                retry.times(3).fixed(1).use_sleeper(new recording_sleeper()).call_until<_int64>({ -> attempts.next() }, { v: _int64 -> v > 100 });
+            };
+            expect(attempts.count()).should_be(3);
+        }
+        test "bad settings are refused" {
+            expect_throws<illegal_argument_exception>() { retry.times(0); };
+            expect_throws<illegal_argument_exception>() { retry.times(2).fixed(0 - 1); };
+            expect_throws<illegal_argument_exception>() { retry.times(2).exponential(10, 0.5, 100); };
+        }
+        test "a policy is shared by threads" {
+            policy := retry.times(5).fixed(1).use_sleeper(new recording_sleeper()).jitter(retry_jitter.full);
+            attempts := new counter();
+            ok := new counter();
+            threads := new list<thread>();
+            for(i : _int64 = 0; i < 4; i++) {
+                t := new thread("retrier", 1, { args: object[] -> (int)
+                    mine := new counter();
+                    policy.call(failing_then_fine(mine, 2));
+                    ok.next();
+                    return 0;
+                });
+                threads.add(t);
+                t.start(new object[0]);
+            }
+            foreach(t in threads) { t.join(); }
+            expect(ok.count()).should_be(4);
+        }
+    }
+
+    tests "circuit_breaker" {
+        test "it opens when the failures are over the rate" {
+            w := new breaker_world({ b: circuit_breaker -> b.window(4).minimum_calls(4).failure_rate(50); });
+            w.good();
+            w.good();
+            expect(w.bad()).should_be("failed");
+            expect(w.bad()).should_be("failed");
+            expect(w.breaker.state()).should_be(circuit_state.open);
+            expect(w.bad()).should_be("refused");
+        }
+        test "it does not judge before the minimum number of calls" {
+            w := new breaker_world({ b: circuit_breaker -> b.window(10).minimum_calls(5).failure_rate(50); });
+            w.bad();
+            w.bad();
+            w.bad();
+            w.bad();
+            expect(w.breaker.state()).should_be(circuit_state.closed);
+            w.bad();
+            expect(w.breaker.state()).should_be(circuit_state.open);
+        }
+        test "an open breaker refuses without running the work and says when to try again" {
+            w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).open_for(5000); });
+            w.bad();
+            w.bad();
+            ran := new counter();
+            wait : _int64 = -1;
+            try {
+                w.breaker.call<_int64>({ -> ran.next() });
+            } catch(e: circuit_open_exception) {
+                wait = e.retry_after_ms;
+            }
+            expect(ran.count()).should_be(0);
+            expect(wait).should_be(5000);
+            w.clock.advance_millis(1200);
+            try {
+                w.breaker.call<_int64>({ -> ran.next() });
+            } catch(e: circuit_open_exception) {
+                wait = e.retry_after_ms;
+            }
+            expect(wait).should_be(3800);
+        }
+        test "after the open time it is half open and a good probe run closes it" {
+            w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).open_for(1000).probes(1); });
+            w.bad();
+            w.bad();
+            w.clock.advance_millis(999);
+            expect(w.breaker.state()).should_be(circuit_state.open);
+            w.clock.advance_millis(1);
+            expect(w.breaker.state()).should_be(circuit_state.half_open);
+            expect(w.good()).should_be("fine");
+            expect(w.breaker.state()).should_be(circuit_state.closed);
+            expect(w.breaker.stats().window_calls).should_be(0);
+        }
+        test "a failed probe opens it again for the full time" {
+            w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).open_for(1000).probes(1); });
+            w.bad();
+            w.bad();
+            w.clock.advance_millis(1000);
+            expect(w.bad()).should_be("failed");
+            expect(w.breaker.state()).should_be(circuit_state.open);
+            w.clock.advance_millis(500);
+            expect(w.breaker.state()).should_be(circuit_state.open);
+            expect(w.breaker.stats().times_opened).should_be(2);
+        }
+        test "several probes must succeed before it closes" {
+            w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).open_for(1000).probes(3); });
+            w.bad();
+            w.bad();
+            w.clock.advance_millis(1000);
+            w.good();
+            w.good();
+            expect(w.breaker.state()).should_be(circuit_state.half_open);
+            w.good();
+            expect(w.breaker.state()).should_be(circuit_state.closed);
+        }
+        test "no more probes than allowed run at the same time" {
+            w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).open_for(1000).probes(1); });
+            w.bad();
+            w.bad();
+            w.clock.advance_millis(1000);
+            inner := "";
+            w.breaker.call<string>({ -> (string)
+                try {
+                    w.breaker.call<string>({ -> "second" });
+                    inner = "ran";
+                } catch(e: circuit_open_exception) {
+                    inner = "refused";
+                }
+                return "first";
+            });
+            expect(inner).should_be("refused");
+        }
+        test "old outcomes roll out of the window" {
+            w := new breaker_world({ b: circuit_breaker -> b.window(4).minimum_calls(4).failure_rate(75); });
+            w.bad();
+            w.bad();
+            w.good();
+            w.good();
+            w.good();
+            w.good();
+            w.bad();
+            expect(w.breaker.state()).should_be(circuit_state.closed);
+            expect(w.breaker.stats().window_calls).should_be(4);
+            expect(w.breaker.stats().window_failures).should_be(1);
+        }
+        test "outcomes older than the time window are forgotten" {
+            w := new breaker_world({ b: circuit_breaker -> b.window(100).window_ms(1000).minimum_calls(3).failure_rate(60); });
+            w.bad();
+            w.bad();
+            w.clock.advance_millis(1500);
+            w.bad();
+            expect(w.breaker.state()).should_be(circuit_state.closed);
+            w.bad();
+            w.bad();
+            expect(w.breaker.state()).should_be(circuit_state.open);
+        }
+        test "exceptions that are not failures are neither counted nor hidden" {
+            w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).failure_if({ e: throwable -> e is io_exception }); });
+            for(i : _int64 = 0; i < 6; i++) {
+                expect_throws<illegal_argument_exception>() { w.breaker.call({ -> (string) throw new illegal_argument_exception("caller's fault"); }); };
+            }
+            expect(w.breaker.state()).should_be(circuit_state.closed);
+            expect(w.breaker.stats().window_calls).should_be(0);
+        }
+        test "a slow success can count as a failure" {
+            w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).slow_after(100); });
+            slow := { -> (string) w.clock.advance_millis(500); return "late"; };
+            expect(w.breaker.call(slow)).should_be("late");
+            expect(w.breaker.call(slow)).should_be("late");
+            expect(w.breaker.state()).should_be(circuit_state.open);
+        }
+        test "the exception of the work comes out unchanged" {
+            w := new breaker_world({ b: circuit_breaker -> b.window(5); });
+            message := "";
+            try {
+                w.breaker.call({ -> (string) throw new io_exception("the original"); });
+            } catch(e: io_exception) {
+                message = e.get_message();
+            }
+            expect(message).should_be("the original");
+        }
+        test "the hook is told of calls and state changes" {
+            told := new counter();
+            w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).failure_rate(100).open_for(1000).probes(1).on_event({ e: circuit_event ->
+                told.log.add(e.kind + (e.kind == "state" ? " " + e.from + "->" + e.to : "")); }); });
+            w.good();
+            w.bad();
+            w.bad();
+            w.bad();
+            expect(told.log.at(0)).should_be("success");
+            expect(told.log.at(1)).should_be("failure");
+            expect(told.log.at(2)).should_be("failure");
+            expect(told.log.at(3)).should_be("state closed->open");
+            expect(told.log.at(4)).should_be("rejected");
+        }
+        test "stats add up" {
+            w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).failure_rate(100); });
+            w.good();
+            w.bad();
+            w.bad();
+            w.bad();
+            s := w.breaker.stats();
+            expect(s.total_successes).should_be(1);
+            expect(s.total_failures).should_be(2);
+            expect(s.total_rejected).should_be(1);
+            expect(s.times_opened).should_be(1);
+            expect(s.state).should_be(circuit_state.open);
+        }
+        test "force_open stays open and force_closed stays closed until reset" {
+            w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).open_for(100); });
+            w.breaker.force_open();
+            w.clock.advance_millis(100000);
+            expect(w.breaker.state()).should_be(circuit_state.open);
+            w.breaker.force_closed();
+            for(i : _int64 = 0; i < 10; i++) { w.bad(); }
+            expect(w.breaker.state()).should_be(circuit_state.closed);
+            w.breaker.reset();
+            w.bad();
+            w.bad();
+            expect(w.breaker.state()).should_be(circuit_state.open);
+        }
+        test "reset closes an open breaker" {
+            w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2); });
+            w.bad();
+            w.bad();
+            w.breaker.reset();
+            expect(w.breaker.state()).should_be(circuit_state.closed);
+            expect(w.good()).should_be("fine");
+        }
+        test "bad settings are refused" {
+            expect_throws<illegal_argument_exception>() { new circuit_breaker("x").window(0); };
+            expect_throws<illegal_argument_exception>() { new circuit_breaker("x").minimum_calls(0); };
+            expect_throws<illegal_argument_exception>() { new circuit_breaker("x").failure_rate(0); };
+            expect_throws<illegal_argument_exception>() { new circuit_breaker("x").failure_rate(101); };
+            expect_throws<illegal_argument_exception>() { new circuit_breaker("x").probes(0); };
+        }
+        test "threads using one breaker leave the numbers consistent" {
+            box_for_threads.breaker = new circuit_breaker("threads").window(50).minimum_calls(20).failure_rate(90).open_for(5);
+            threads := new list<thread>();
+            for(i : _int64 = 0; i < 6; i++) {
+                t := new thread("hammer " + i, 1, box_for_threads.hammer);
+                threads.add(t);
+                t.start(new object[0]);
+            }
+            foreach(t in threads) { t.join(); }
+            total := box_for_threads.good_calls.count() + box_for_threads.bad_calls.count() + box_for_threads.refused_calls.count();
+            expect(total).should_be(1200);
+            s := box_for_threads.breaker.stats();
+            expect(s.total_successes).should_be(box_for_threads.good_calls.count());
+            expect(s.total_failures).should_be(box_for_threads.bad_calls.count());
+            expect(s.total_rejected).should_be(box_for_threads.refused_calls.count());
+        }
+    }
+
+    tests "bulkhead" {
+        test "calls within the limit run, one more is refused at once" {
+            box_for_threads.reset(2, 0);
+            threads := new list<thread>();
+            for(i : _int64 = 0; i < 3; i++) {
+                t := new thread("user " + i, 1, box_for_threads.slow_user);
+                threads.add(t);
+                t.start(new object[0]);
+                thread.sleep(40);
+            }
+            foreach(t in threads) { t.join(); }
+            expect(box_for_threads.counts.count()).should_be(2);
+            expect(box_for_threads.rejected.count()).should_be(1);
+            expect(box_for_threads.gate.rejected()).should_be(1);
+            expect(box_for_threads.gate.accepted()).should_be(2);
+        }
+        test "a call can wait for room" {
+            box_for_threads.reset(1, 1500);
+            threads := new list<thread>();
+            for(i : _int64 = 0; i < 3; i++) {
+                t := new thread("user " + i, 1, box_for_threads.slow_user);
+                threads.add(t);
+                t.start(new object[0]);
+                thread.sleep(30);
+            }
+            foreach(t in threads) { t.join(); }
+            expect(box_for_threads.counts.count()).should_be(3);
+            expect(box_for_threads.rejected.count()).should_be(0);
+        }
+        test "a wait that is too short is refused" {
+            box_for_threads.reset(1, 50);
+            threads := new list<thread>();
+            for(i : _int64 = 0; i < 2; i++) {
+                t := new thread("user " + i, 1, box_for_threads.slow_user);
+                threads.add(t);
+                t.start(new object[0]);
+                thread.sleep(30);
+            }
+            foreach(t in threads) { t.join(); }
+            expect(box_for_threads.rejected.count()).should_be(1);
+        }
+        test "the permit comes back when the work throws" {
+            b := new bulkhead(1);
+            expect_throws<io_exception>() { b.call({ -> (string) throw new io_exception("x"); }); };
+            expect(b.active()).should_be(0);
+            expect(b.call<string>({ -> "again" })).should_be("again");
+        }
+        test "active counts while running" {
+            b := new bulkhead(3);
+            seen : _int64 = -1;
+            b.run({ -> seen = b.active(); });
+            expect(seen).should_be(1);
+            expect(b.active()).should_be(0);
+            expect(b.max_concurrent()).should_be(3);
+        }
+        test "a limit below one is refused" {
+            expect_throws<illegal_argument_exception>() { new bulkhead(0); };
+        }
+    }
+
+    tests "timeout_guard" {
+        test "work that is quick gives its value" {
+            expect(timeout_guard.call<string>(2000, { -> "quick" })).should_be("quick");
+        }
+        test "work that takes too long gives timeout_exception" {
+            started := nano_time().value;
+            expect_throws<timeout_exception>() { timeout_guard.call(100, { -> (string) thread.sleep(5000); return "late"; }); };
+            expect_true((nano_time().value - started) / 1000000 < 2500);
+        }
+        test "an exception of the work is thrown to the caller" {
+            message := "";
+            try {
+                timeout_guard.call(2000, { -> (string) throw new io_exception("inside"); });
+            } catch(e: io_exception) {
+                message = e.get_message();
+            }
+            expect(message).should_be("inside");
+        }
+        test "run is for work that gives nothing" {
+            ran := new counter();
+            timeout_guard.run(2000, { -> ran.next(); });
+            expect(ran.count()).should_be(1);
+            expect_throws<timeout_exception>() { timeout_guard.run(50, { -> thread.sleep(3000); }); };
+        }
+        test "a negative time is refused" {
+            expect_throws<illegal_argument_exception>() { timeout_guard.call<string>(0 - 1, { -> "x" }); };
+        }
+    }
+
+    tests "hedge" {
+        test "the second try wins when the first is slow" {
+            tries := new counter();
+            started := nano_time().value;
+            result := hedge.call(50, 3, { -> (string)
+                number := tries.next();
+                if(number == 1) { thread.sleep(1500); return "slow"; }
+                return "fast " + number;
+            });
+            expect(result).should_be("fast 2");
+            expect_true((nano_time().value - started) / 1000000 < 1200);
+        }
+        test "a quick first try needs no second" {
+            tries := new counter();
+            result := hedge.call(500, 3, { -> (string) tries.next(); return "first"; });
+            expect(result).should_be("first");
+            expect(tries.count()).should_be(1);
+        }
+        test "a failure starts the next try at once" {
+            tries := new counter();
+            started := nano_time().value;
+            result := hedge.call(5000, 3, { -> (string)
+                number := tries.next();
+                if(number < 3) { throw new io_exception("failed " + number); }
+                return "third";
+            });
+            expect(result).should_be("third");
+            expect_true((nano_time().value - started) / 1000000 < 3000);
+        }
+        test "when every try fails the last exception is thrown" {
+            tries := new counter();
+            expect_throws<io_exception>() {
+                hedge.call(10, 3, { -> (string) tries.next(); throw new io_exception("always"); });
+            };
+            expect(tries.count()).should_be(3);
+        }
+        test "one try is a plain call" {
+            expect(hedge.call<string>(10, 1, { -> "only" })).should_be("only");
+        }
+        test "bad settings are refused" {
+            expect_throws<illegal_argument_exception>() { hedge.call<string>(10, 0, { -> "x" }); };
+            expect_throws<illegal_argument_exception>() { hedge.call<string>(0 - 1, 2, { -> "x" }); };
+        }
+    }
+}

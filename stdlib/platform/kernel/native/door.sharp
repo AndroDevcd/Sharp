@@ -88,6 +88,67 @@ class native_door {
         return new native_answer(answer, made);
     }
 
+    /** `which` 50: `into` is filled with the operating system's random bytes; 1 when it was done, -1 when the system gave none */
+    static def random_bytes(into: _int8[]) : _int64 {
+        bytes : _int8[] = into;
+        which : _int64 = 50;
+        answer : _int64 = 0;
+        asm {
+            pushl [bytes]
+            loadl ebx, [which]
+            int 0x7a
+            smovr2 [answer], ebx
+        }
+        return answer;
+    }
+
+    /**
+     * `which` 60 adds, 61 subtracts, 62 multiplies the magnitudes `first` and `second` of std.math#big_integer (limbs of
+     * 9 decimal digits, least significant first): the result is a new _int64[] without leading zero limbs
+     */
+    static def big_calculate(work: _int64, first: _int64[], second: _int64[]) : _int64[] {
+        left : _int64[] = first;
+        right : _int64[] = second;
+        which : _int64 = work;
+        made : object? = null;
+        answer : _int64 = 0;
+        asm {
+            pushl [left]
+            pushl [right]
+            loadl ebx, [which]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [made]
+            popObj
+        }
+        return made as _int64[];
+    }
+
+    /** `which` 63: `first` divided by `second` (not zero): the quotient is in the first place of the answer, the remainder in the second */
+    static def big_divide(first: _int64[], second: _int64[]) : object[] {
+        left : _int64[] = first;
+        right : _int64[] = second;
+        which : _int64 = 63;
+        quotient : object? = null;
+        rest : object? = null;
+        answer : _int64 = 0;
+        asm {
+            pushl [left]
+            pushl [right]
+            loadl ebx, [which]
+            int 0x7a
+            smovr2 [answer], ebx
+            movl [quotient]
+            popObj
+            movl [rest]
+            popObj
+        }
+        found := new object[2];
+        found[0] = quotient;
+        found[1] = rest;
+        return found;
+    }
+
     /** `which` 32: how many groups the library counts in the pattern, the whole match as one; -1 when it does not read it */
     static def regex_groups(pattern: string, ignore_case: _int64) : _int64 {
         text : string = pattern;

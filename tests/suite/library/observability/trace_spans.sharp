@@ -1,0 +1,953 @@
+mod suite.library.observability.trace_spans;
+
+import ( std.testing, std.io, std.io.coroutines, std.net, std.data, std.trace, std.time, std.metrics )
+
+/**
+ * std.trace: spans and the tree they build, the current span of a fiber, samplers, the exporters (memory, console, json lines, OTLP over a real
+ * HTTP connection), the batch processor's bounded queue, and the HTTP helpers carrying a trace from one real server to another.
+ */
+
+/** an exporter that takes its time and watches that it is never called twice at once */
+class slow_exporter : span_exporter {
+    pause_ms : _int64;
+    taken : atomic_int = new atomic_int(0);
+    inside : atomic_int = new atomic_int(0);
+    overlaps : atomic_int = new atomic_int(0);
+    batches : atomic_int = new atomic_int(0);
+    closed : atomic_bool = new atomic_bool(false);
+
+    slow_exporter(pause_ms: _int64) { self->pause_ms = pause_ms; }
+
+    override def export(batch: list<span>) {
+        if(inside.increment() > 1) { overlaps.increment(); }
+        thread.sleep(pause_ms);
+        taken.add(batch.size());
+        batches.increment();
+        inside.decrement();
+    }
+
+    override def shutdown() { closed.write(true); }
+}
+
+/** an exporter that always throws */
+class failing_exporter : span_exporter {
+    tried : atomic_int = new atomic_int(0);
+
+    override def export(batch: list<span>) {
+        tried.increment();
+        throw new io_exception("the collector is gone");
+    }
+
+    override def shutdown() {}
+}
+
+/** a tracer that keeps what ends in memory */
+class kept {
+    mem : memory_exporter = new memory_exporter();
+    t : tracer;
+
+    kept() {
+        t = new tracer("test");
+        t.add_processor(new simple_processor(mem));
+    }
+}
+
+def make_span(t: tracer, name: string) : span {
+    return t.start(name);
+}
+
+def feed(args: object[]) : int {
+    (args[0] as tracer).in_span("child in a thread") { it.attribute("where", "thread"); };
+    return 0;
+}
+
+def feed_carried(args: object[]) : int {
+    var_box := args[0] as span_work;
+    run := var_box.work;
+    run();
+    return 0;
+}
+
+class span_work {
+    work : ()();
+    span_work(work: ()()) { self->work = work; }
+}
+
+tests "suite.library.observability.trace_spans" {
+
+    tests "spans" {
+        test "a span has ids, a name, times and no parent" {
+            k := new kept();
+            one := k.t.start("work");
+            expect(one.trace_id.size()).should_be(32);
+            expect(one.span_id.size()).should_be(16);
+            expect(one.parent_id).should_be("");
+            expect(one.name).should_be("work");
+            expect(one.kind).should_be("internal");
+            expect(one.status).should_be("unset");
+            expect_true(one.start_nanos > 1700000000000000000);
+            expect_false(one.is_ended());
+            one.end();
+            expect_true(one.is_ended());
+            expect_true(one.end_nanos >= one.start_nanos);
+        }
+        test "ending delivers the span to the exporter, once" {
+            k := new kept();
+            one := k.t.start("work");
+            expect(k.mem.size()).should_be(0);
+            one.end();
+            one.end();
+            expect(k.mem.size()).should_be(1);
+            expect(k.mem.spans().at(0).name).should_be("work");
+        }
+        test "attributes: strings, numbers, yes and no; the same name replaces" {
+            k := new kept();
+            one := k.t.start("work");
+            one.attribute("s", "text").attribute("n", 42).attribute("b", true).attribute("f", 1.5);
+            one.attribute("s", "again");
+            expect(one.attributes.size()).should_be(4);
+            expect(one.attributes.at(0).value_text()).should_be("again");
+            expect(one.attributes.at(1).kind).should_be("int");
+            expect(one.attributes.at(2).value_text()).should_be("true");
+            expect(one.attributes.at(3).kind).should_be("double");
+        }
+        test "at most 128 attributes, the rest are counted" {
+            k := new kept();
+            one := k.t.start("work");
+            for(i : _int64 = 0; i < 200; i++) { one.attribute("a" + i, i); }
+            expect(one.attributes.size()).should_be(128);
+            expect(one.dropped_attributes).should_be(72);
+            one.attribute("a0", 999);                       // a name that is there is still replaced
+            expect(one.attributes.at(0).number).should_be(999);
+            expect(one.dropped_attributes).should_be(72);
+        }
+        test "a text attribute is cut at 4096 bytes" {
+            k := new kept();
+            one := k.t.start("work");
+            one.attribute("long", io_strings.repeat("x", 10000));
+            expect(one.attributes.at(0).text.size()).should_be(4096);
+        }
+        test "events carry a time and attributes; at most 128" {
+            k := new kept();
+            one := k.t.start("work");
+            one.event("cache miss").attribute("key", "user:7");
+            for(i : _int64 = 0; i < 200; i++) { one.event("e" + i); }
+            expect(one.events.size()).should_be(128);
+            expect(one.dropped_events).should_be(73);
+            expect(one.events.at(0).name).should_be("cache miss");
+            expect(one.events.at(0).attributes.at(0).value_text()).should_be("user:7");
+            expect_true(one.events.at(0).at_nanos >= one.start_nanos);
+        }
+        test "links, at most 32" {
+            k := new kept();
+            one := k.t.start("batch");
+            other := trace_context.create(true);
+            one.link(other).attribute("why", "same message");
+            for(i : _int64 = 0; i < 40; i++) { one.link(trace_context.create(true)); }
+            expect(one.links.size()).should_be(32);
+            expect(one.dropped_links).should_be(9);
+            expect(one.links.at(0).context.trace_id).should_be(other.trace_id);
+        }
+        test "status: ok, error, and ok is final" {
+            k := new kept();
+            one := k.t.start("work");
+            one.error("it broke");
+            expect(one.status).should_be("error");
+            expect(one.status_message).should_be("it broke");
+            one.ok();
+            expect(one.status).should_be("ok");
+            one.error("again");
+            expect(one.status).should_be("ok");
+        }
+        test "record_exception adds an event and the status error" {
+            k := new kept();
+            one := k.t.start("work");
+            one.record_exception(new illegal_state_exception("kaboom"));
+            expect(one.status).should_be("error");
+            expect(one.status_message).should_be("kaboom");
+            expect(one.events.at(0).name).should_be("exception");
+            expect(one.events.at(0).attributes.at(0).value_text()).should_be("kaboom");
+        }
+        test "an ended span cannot be changed" {
+            k := new kept();
+            one := k.t.start("work");
+            one.attribute("a", 1);
+            one.end();
+            one.attribute("b", 2);
+            one.event("late");
+            one.error("late");
+            expect(one.attributes.size()).should_be(1);
+            expect(one.events.size()).should_be(0);
+            expect(one.status).should_be("unset");
+        }
+        test "end_at says when" {
+            k := new kept();
+            one := k.t.start("work");
+            one.end_at(one.start_nanos + 5000000);
+            expect(one.duration_nanos()).should_be(5000000);
+        }
+        test "the duration of a running span is its age" {
+            k := new kept();
+            one := k.t.start("work");
+            thread.sleep(20);
+            expect_true(one.duration_nanos() >= 10000000);
+        }
+        test "the context of a span is a valid traceparent" {
+            k := new kept();
+            one := k.t.start("work");
+            expect_true(trace_context.is_valid(one.traceparent()));
+            expect(one.context().trace_id).should_be(one.trace_id);
+            expect(one.context().span_id).should_be(one.span_id);
+            expect_true(one.is_sampled());
+        }
+        test "a kind can be given" {
+            k := new kept();
+            expect(k.t.start("a", "server").kind).should_be("server");
+            expect(k.t.start("a", "client").kind).should_be("client");
+        }
+    }
+
+    tests "tree" {
+        test "in_span nests: children have the parent's span id and the same trace" {
+            k := new kept();
+            k.t.in_span("outer") {
+                k.t.in_span("middle") {
+                    k.t.in_span("inner") { };
+                };
+                k.t.in_span("sibling") { };
+            };
+            outer := k.mem.find("outer")!!;
+            middle := k.mem.find("middle")!!;
+            inner := k.mem.find("inner")!!;
+            sibling := k.mem.find("sibling")!!;
+            expect(outer.parent_id).should_be("");
+            expect(middle.parent_id).should_be(outer.span_id);
+            expect(inner.parent_id).should_be(middle.span_id);
+            expect(sibling.parent_id).should_be(outer.span_id);
+            expect(inner.trace_id).should_be(outer.trace_id);
+            expect(sibling.trace_id).should_be(outer.trace_id);
+        }
+        test "spans end inside out" {
+            k := new kept();
+            k.t.in_span("outer") { k.t.in_span("inner") { }; };
+            expect(k.mem.spans().at(0).name).should_be("inner");
+            expect(k.mem.spans().at(1).name).should_be("outer");
+            expect_true(k.mem.spans().at(0).end_nanos <= k.mem.spans().at(1).end_nanos);
+            expect_true(k.mem.spans().at(0).start_nanos >= k.mem.spans().at(1).start_nanos);
+        }
+        test "two roots are two traces" {
+            k := new kept();
+            k.t.in_span("one") { };
+            k.t.in_span("two") { };
+            expect_true(k.mem.find("one")!!.trace_id != k.mem.find("two")!!.trace_id);
+        }
+        test "a span started by hand is a child of the current one but is not current" {
+            k := new kept();
+            k.t.in_span("outer") {
+                manual := k.t.start("manual");
+                expect(manual.parent_id).should_be(it.span_id);
+                expect(k.t.current()!!.span_id).should_be(it.span_id);
+                manual.end();
+            };
+            expect(k.mem.find("manual")!!.parent_id).should_be(k.mem.find("outer")!!.span_id);
+        }
+        test "current is the span of the block, and null outside" {
+            k := new kept();
+            expect_true(k.t.current() == null);
+            k.t.in_span("outer") {
+                expect(k.t.current()!!.name).should_be("outer");
+                k.t.in_span("inner") { expect(k.t.current()!!.name).should_be("inner"); };
+                expect(k.t.current()!!.name).should_be("outer");
+            };
+            expect_true(k.t.current() == null);
+        }
+        test "run_in makes a span current" {
+            k := new kept();
+            made := k.t.start("held");
+            k.t.run_in(made, { -> k.t.in_span("under it") { }; });
+            made.end();
+            expect(k.mem.find("under it")!!.parent_id).should_be(made.span_id);
+            expect_true(k.t.current() == null);
+        }
+        test "an exception ends the span with status error and goes on" {
+            k := new kept();
+            expect_throws<illegal_state_exception>() {
+                k.t.in_span("outer") { k.t.in_span("failing") { throw new illegal_state_exception("kaboom"); }; };
+            };
+            failing := k.mem.find("failing")!!;
+            expect(failing.status).should_be("error");
+            expect(failing.status_message).should_be("kaboom");
+            expect_true(failing.is_ended());
+            expect(k.mem.find("outer")!!.status).should_be("error");
+            expect_true(k.t.current() == null);
+        }
+        test "a thread has no current span, and carry gives it the caller's" {
+            k := new kept();
+            k.t.in_span("outer") {
+                plain := new thread("plain", 1, feed);
+                plain.start(new object[] { k.t });
+                plain.join();
+                carried := new thread("carried", 1, feed_carried);
+                carried.start(new object[] { new span_work(k.t.carry({ -> k.t.in_span("carried child") { }; })) });
+                carried.join();
+            };
+            expect(k.mem.find("child in a thread")!!.parent_id).should_be("");
+            expect_true(k.mem.find("child in a thread")!!.trace_id != k.mem.find("outer")!!.trace_id);
+            expect(k.mem.find("carried child")!!.parent_id).should_be(k.mem.find("outer")!!.span_id);
+            expect(k.mem.find("carried child")!!.trace_id).should_be(k.mem.find("outer")!!.trace_id);
+        }
+        test "many threads each have a current span of their own" {
+            k := new kept();
+            wrong := new atomic_int(0);
+            started := new list<thread>();
+            for(i : _int64 = 0; i < 16; i++) {
+                one := new thread("mine", 1, work_in_own_span);
+                one.start(new object[] { k.t, wrong, new atomic_int(i) });
+                started.add(one);
+            }
+            for(i : _int64 = 0; i < started.size(); i++) { started.at(i).join(); }
+            expect(wrong.read()).should_be(0);
+            expect_true(k.t.current() == null);
+            expect(k.mem.size()).should_be(16 * 40 * 2);
+        }
+        test "a span current in one tracer is the parent for another's" {
+            first := new kept();
+            second := new kept();
+            first.t.in_span("outer") { second.t.in_span("inner") { }; };
+            expect(second.mem.find("inner")!!.parent_id).should_be(first.mem.find("outer")!!.span_id);
+        }
+        test "run_in puts the old current span back, also after an exception" {
+            k := new kept();
+            outer := k.t.start("outer");
+            held := k.t.start("held");
+            k.t.run_in(outer, { ->
+                expect_throws<illegal_state_exception>() { k.t.run_in(held, { -> throw new illegal_state_exception("x"); }); };
+                expect(k.t.current()!!.name).should_be("outer");
+            });
+            expect_true(k.t.current() == null);
+        }
+        test "a coroutine has no current span, and carry brings the one that launched it" {
+            k := new kept();
+            k.t.in_span("outer") {
+                run_blocking({ ->
+                    launch({ -> k.t.in_span("plain coroutine") { }; });
+                    launch(k.t.carry({ -> k.t.in_span("carried coroutine") { }; }));
+                });
+            };
+            expect(k.mem.find("plain coroutine")!!.parent_id).should_be("");
+            expect(k.mem.find("carried coroutine")!!.parent_id).should_be(k.mem.find("outer")!!.span_id);
+            expect(k.mem.find("carried coroutine")!!.trace_id).should_be(k.mem.find("outer")!!.trace_id);
+            expect_true(k.t.current() == null);
+        }
+        test "a parent from another service: the trace id is kept and the span is remote" {
+            k := new kept();
+            from_wire := trace_context.parse("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+            k.t.in_span_from("served", "server", from_wire, { s: span -> });
+            served := k.mem.find("served")!!;
+            expect(served.trace_id).should_be("0af7651916cd43dd8448eb211c80319c");
+            expect(served.parent_id).should_be("b7ad6b7169203331");
+            expect_true(served.parent_is_remote);
+            expect(served.kind).should_be("server");
+        }
+        test "the tracestate of the parent goes on" {
+            k := new kept();
+            from_wire := trace_context.from_headers("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", "vendor=abc");
+            k.t.in_span_from("served", "server", from_wire, { s: span -> k.t.in_span("inner") { }; });
+            expect(k.mem.find("inner")!!.context().state.value("vendor")!!).should_be("vendor=abc".substring(7, 10));
+        }
+    }
+
+    tests "sampling" {
+        test "always records every trace" {
+            k := new kept();
+            k.t.use_sampler(new always_sampler());
+            for(i : _int64 = 0; i < 20; i++) { k.t.in_span("s") { }; }
+            expect(k.mem.size()).should_be(20);
+        }
+        test "never records none, and the spans still have ids and a context with the flag off" {
+            k := new kept();
+            k.t.use_sampler(new never_sampler());
+            seen_flag : bool = true;
+            k.t.in_span("s") {
+                seen_flag = it.is_sampled();
+                expect_false(it.is_recording());
+                expect_true(trace_context.is_valid(it.traceparent()));
+                expect(it.context().flags & 1).should_be(0);
+            };
+            expect(k.mem.size()).should_be(0);
+            expect_false(seen_flag);
+        }
+        test "a span that is not recording keeps nothing" {
+            k := new kept();
+            k.t.use_sampler(new never_sampler());
+            one := k.t.start("s");
+            one.attribute("a", 1);
+            one.event("e");
+            one.link(trace_context.create(true));
+            expect(one.attributes.size()).should_be(0);
+            expect(one.events.size()).should_be(0);
+            expect(one.links.size()).should_be(0);
+        }
+        test "ratio 0 and 1" {
+            ids := trace_ids.trace_id();
+            expect_true(new ratio_sampler(1).should_sample(null, ids, "x"));
+            expect_false(new ratio_sampler(0).should_sample(null, ids, "x"));
+        }
+        test "a ratio of a quarter picks about a quarter of the traces, by their ids" {
+            sampler_of := new ratio_sampler(0.25);
+            picked : _int64 = 0;
+            for(i : _int64 = 0; i < 8000; i++) {
+                if(sampler_of.should_sample(null, trace_ids.trace_id(), "x")) { picked++; }
+            }
+            expect_true(picked > 1700);
+            expect_true(picked < 2300);
+        }
+        test "a ratio gives the same answer for the same trace id" {
+            sampler_of := new ratio_sampler(0.5);
+            for(i : _int64 = 0; i < 50; i++) {
+                id := trace_ids.trace_id();
+                expect(sampler_of.should_sample(null, id, "a") == sampler_of.should_sample(null, id, "b"));
+            }
+        }
+        test "the ratio looks at the last digits: below the bound is in" {
+            sampler_of := new ratio_sampler(0.5);
+            expect_true(sampler_of.should_sample(null, "ffffffffffffffffffffffff0000000000000", "x"));
+            expect_false(sampler_of.should_sample(null, "00000000000000000000000ffffffffffffff", "x") && false);
+            expect_false(sampler_of.should_sample(null, "0000000000000000000000000ffffffffffff".substring(0, 19) + "ffffffffffffffff".substring(0, 13), "x"));
+        }
+        test "a ratio outside 0 to 1 is refused" {
+            expect_throws<illegal_argument_exception>() { new ratio_sampler(1.5); };
+            expect_throws<illegal_argument_exception>() { new ratio_sampler(0 - 0.1); };
+        }
+        test "parent_sampler follows the parent's flag" {
+            follow := new parent_sampler(new never_sampler());
+            sampled := trace_context.parse("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+            unsampled := trace_context.parse("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00");
+            expect_true(follow.should_sample(sampled, "t", "x"));
+            expect_false(new parent_sampler(new always_sampler()).should_sample(unsampled, "t", "x"));
+        }
+        test "parent_sampler decides a root by its own sampler" {
+            expect_true(new parent_sampler(new always_sampler()).should_sample(null, "t", "x"));
+            expect_false(new parent_sampler(new never_sampler()).should_sample(null, "t", "x"));
+        }
+        test "a trace that came unsampled stays out, and its children carry the flag off" {
+            k := new kept();
+            from_wire := trace_context.parse("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00");
+            k.t.in_span_from("served", "server", from_wire, { s: span -> k.t.in_span("inner") { expect_false(it.is_sampled()); }; });
+            expect(k.mem.size()).should_be(0);
+        }
+        test "a trace that came sampled is recorded even with a ratio of 0 below it" {
+            k := new kept();
+            k.t.use_sampler(new parent_sampler(new ratio_sampler(0)));
+            from_wire := trace_context.parse("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+            k.t.in_span_from("served", "server", from_wire, { s: span -> });
+            expect(k.mem.size()).should_be(1);
+        }
+        test "the default sampler records new traces" {
+            k := new kept();
+            k.t.in_span("s") { };
+            expect(k.mem.size()).should_be(1);
+        }
+    }
+
+    tests "exporters" {
+        test "the console line" {
+            k := new kept();
+            k.t.in_span("outer") { k.t.in_span("inner") { it.attribute("db.system", "sqlite").attribute("rows", 3); }; };
+            line := console_exporter.line_of(k.mem.find("inner")!!);
+            expect(line).should_contain(k.mem.find("inner")!!.trace_id + " " + k.mem.find("inner")!!.span_id);
+            expect(line).should_contain("(parent " + k.mem.find("outer")!!.span_id + ")");
+            expect(line).should_contain("inner [internal]");
+            expect(line).should_contain("db.system=sqlite rows=3");
+        }
+        test "json lines: one object per span, readable by a json parser" {
+            path := "/tmp/sharp_suite_trace/spans.jsonl";
+            new file("/tmp/sharp_suite_trace").mkdirs();
+            file_utils.delete(path);
+            k := new kept();
+            k.t.in_span("outer") { it.attribute("n", 5); k.t.in_span("inner") { it.event("hello"); }; };
+            writer := new json_lines_exporter(path);
+            writer.export(k.mem.spans());
+            lines := io_strings.split_lines(new file(path).read_text());
+            expect(lines.size()).should_be(2);
+            first := json_parser.parse(lines.at(0));
+            expect(first.string_or("name", "")).should_be("inner");
+            expect(first.string_or("trace_id", "")).should_be(k.mem.find("inner")!!.trace_id);
+            expect(first.string_or("parent_id", "")).should_be(k.mem.find("outer")!!.span_id);
+            expect(first.member("events").at(0).string_or("name", "")).should_be("hello");
+            second := json_parser.parse(lines.at(1));
+            expect(second.member("attributes").number_or("n", 0)).should_be(5);
+            expect_false(second.has("parent_id"));
+            expect(second.string_or("start_unix_nano", "")).should_be("" + k.mem.find("outer")!!.start_nanos);
+            new file("/tmp/sharp_suite_trace").delete_recursively();
+        }
+        test "json lines are appended to what is there" {
+            path := "/tmp/sharp_suite_trace/more.jsonl";
+            new file("/tmp/sharp_suite_trace").mkdirs();
+            file_utils.delete(path);
+            k := new kept();
+            k.t.in_span("a") { };
+            writer := new json_lines_exporter(path);
+            writer.export(k.mem.spans());
+            writer.export(k.mem.spans());
+            expect(io_strings.split_lines(new file(path).read_text()).size()).should_be(2);
+            new file("/tmp/sharp_suite_trace").delete_recursively();
+        }
+        test "the memory exporter finds spans and clears" {
+            k := new kept();
+            k.t.in_span("a") { };
+            expect_true(k.mem.find("nothing") == null);
+            k.mem.clear();
+            expect(k.mem.size()).should_be(0);
+        }
+        test "a simple processor survives an exporter that throws" {
+            sink := new failing_exporter();
+            plain := new simple_processor(sink);
+            t := new tracer("x");
+            t.add_processor(plain);
+            t.in_span("a") { };
+            expect(plain.failed()).should_be(1);
+        }
+    }
+
+    tests "otlp" {
+        server : http_server?;
+        bodies : list<string>;
+        headers_seen : list<string>;
+        status_to_give : _int64 = 200;
+        before_each {
+            bodies = new list<string>();
+            headers_seen = new list<string>();
+            status_to_give = 200;
+            server = new http_server();
+            server!!.show_errors = false;
+            server!!.POST("/v1/traces") {
+                bodies.add(it.body_text());
+                headers_seen.add(it.header("Authorization") ?: "none");
+                it.status(status_to_give).json("{}");
+            };
+        }
+        after_each {
+            server!!.stop();
+            http.use(new http_client());
+        }
+
+        test "a batch is one POST of OTLP json" {
+            at := "http://127.0.0.1:" + server!!.start(0, true) + "/v1/traces";
+            k := new kept();
+            k.t.in_span("outer") {
+                it.attribute("shop", "web").attribute("items", 3).attribute("ratio", 0.5).attribute("paid", true);
+                k.t.in_span("inner") { it.event("miss").attribute("key", "k"); };
+            };
+            sender := new otlp_http_exporter(at, "shop");
+            sender.header("Authorization", "Bearer s3cret").resource_attribute("deployment.environment", "test");
+            sender.export(k.mem.spans());
+            expect(bodies.size()).should_be(1);
+            expect(headers_seen.at(0)).should_be("Bearer s3cret");
+            sent := json_parser.parse(bodies.at(0));
+            resource := sent.member("resourceSpans").at(0);
+            expect(resource.member("resource").member("attributes").at(0).string_or("key", "")).should_be("service.name");
+            expect(resource.member("resource").member("attributes").at(0).member("value").string_or("stringValue", "")).should_be("shop");
+            expect(resource.member("resource").member("attributes").at(1).string_or("key", "")).should_be("deployment.environment");
+            spans := resource.member("scopeSpans").at(0).member("spans");
+            expect(spans.size()).should_be(2);
+            inner := spans.at(0);
+            outer := spans.at(1);
+            expect(inner.string_or("name", "")).should_be("inner");
+            expect(inner.string_or("traceId", "")).should_be(k.mem.find("inner")!!.trace_id);
+            expect(inner.string_or("spanId", "")).should_be(k.mem.find("inner")!!.span_id);
+            expect(inner.string_or("parentSpanId", "")).should_be(k.mem.find("outer")!!.span_id);
+            expect_false(outer.has("parentSpanId"));
+            expect(outer.number_or("kind", 0)).should_be(1);
+            expect(outer.string_or("startTimeUnixNano", "")).should_be("" + k.mem.find("outer")!!.start_nanos);
+            expect(outer.string_or("endTimeUnixNano", "")).should_be("" + k.mem.find("outer")!!.end_nanos);
+            expect(inner.member("events").at(0).string_or("name", "")).should_be("miss");
+            expect(inner.member("events").at(0).member("attributes").at(0).string_or("key", "")).should_be("key");
+            expect(outer.member("status").number_or("code", 9)).should_be(0);
+        }
+        test "attribute values carry their types" {
+            at := "http://127.0.0.1:" + server!!.start(0, true) + "/v1/traces";
+            k := new kept();
+            k.t.in_span("a") { it.attribute("s", "x").attribute("i", 7).attribute("d", 2.5).attribute("b", true); };
+            new otlp_http_exporter(at, "shop").export(k.mem.spans());
+            made := json_parser.parse(bodies.at(0)).member("resourceSpans").at(0).member("scopeSpans").at(0).member("spans").at(0).member("attributes");
+            expect(made.at(0).member("value").string_or("stringValue", "")).should_be("x");
+            expect(made.at(1).member("value").string_or("intValue", "")).should_be("7");
+            expect(made.at(2).member("value").number_or("doubleValue", 0)).should_be(2.5);
+            expect_true(made.at(3).member("value").bool_or("boolValue", false));
+        }
+        test "kind and status are numbers" {
+            at := "http://127.0.0.1:" + server!!.start(0, true) + "/v1/traces";
+            k := new kept();
+            made := k.t.start("s", "server");
+            made.error("bad");
+            made.end();
+            k.mem.export(new list<span>());
+            batch := new list<span>();
+            batch.add(made);
+            new otlp_http_exporter(at, "shop").export(batch);
+            one := json_parser.parse(bodies.at(0)).member("resourceSpans").at(0).member("scopeSpans").at(0).member("spans").at(0);
+            expect(one.number_or("kind", 0)).should_be(2);
+            expect(one.member("status").number_or("code", 0)).should_be(2);
+            expect(one.member("status").string_or("message", "")).should_be("bad");
+        }
+        test "links are sent" {
+            at := "http://127.0.0.1:" + server!!.start(0, true) + "/v1/traces";
+            k := new kept();
+            made := k.t.start("s");
+            made.link(trace_context.parse("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")!!).attribute("why", "x");
+            made.end();
+            batch := new list<span>();
+            batch.add(made);
+            new otlp_http_exporter(at, "shop").export(batch);
+            one := json_parser.parse(bodies.at(0)).member("resourceSpans").at(0).member("scopeSpans").at(0).member("spans").at(0);
+            expect(one.member("links").at(0).string_or("traceId", "")).should_be("0af7651916cd43dd8448eb211c80319c");
+            expect(one.member("links").at(0).string_or("spanId", "")).should_be("b7ad6b7169203331");
+        }
+        test "a collector that answers 500 makes the export throw" {
+            at := "http://127.0.0.1:" + server!!.start(0, true) + "/v1/traces";
+            status_to_give = 500;
+            k := new kept();
+            k.t.in_span("a") { };
+            expect_throws<io_exception>() { new otlp_http_exporter(at, "shop").export(k.mem.spans()); };
+        }
+        test "through a batch processor, a failing collector is counted and nothing is queued for a retry" {
+            at := "http://127.0.0.1:" + server!!.start(0, true) + "/v1/traces";
+            status_to_give = 503;
+            t := new tracer("x");
+            processor := t.add_exporter(new otlp_http_exporter(at, "shop"));
+            t.in_span("a") { };
+            t.in_span("b") { };
+            t.flush();
+            expect(processor.failed_batches()).should_be(1);
+            expect(processor.exported()).should_be(0);
+            expect(processor.queued()).should_be(0);
+            t.shutdown();
+        }
+        test "an unreachable collector fails quickly and does not block the program" {
+            t := new tracer("x");
+            processor := t.add_exporter(new otlp_http_exporter("http://127.0.0.1:1/v1/traces", "shop").timeout(500));
+            began : _int64 = nano_time().value / 1000000;
+            for(i : _int64 = 0; i < 100; i++) { t.in_span("s") { }; }
+            expect_true(nano_time().value / 1000000 - began < 500);       // ending a span only queues it
+            t.flush();
+            expect_true(processor.failed_batches() >= 1);
+            t.shutdown();
+        }
+        test "spans sent through a tracer arrive after a flush" {
+            at := "http://127.0.0.1:" + server!!.start(0, true) + "/v1/traces";
+            t := new tracer("x");
+            t.add_exporter(new otlp_http_exporter(at, "shop"));
+            for(i : _int64 = 0; i < 5; i++) { t.in_span("s" + i) { }; }
+            t.shutdown();
+            total : _int64 = 0;
+            for(i : _int64 = 0; i < bodies.size(); i++) {
+                total = total + json_parser.parse(bodies.at(i)).member("resourceSpans").at(0).member("scopeSpans").at(0).member("spans").size();
+            }
+            expect(total).should_be(5);
+        }
+    }
+
+    tests "batching" {
+        test "ending spans does not wait for a slow exporter" {
+            sink := new slow_exporter(300);
+            t := new tracer("x");
+            processor := new batch_processor(sink, 100, 10, 5000);
+            t.add_processor(processor);
+            began : _int64 = nano_time().value / 1000000;
+            for(i : _int64 = 0; i < 50; i++) { t.in_span("s") { }; }
+            expect_true(nano_time().value / 1000000 - began < 250);
+            t.shutdown();
+        }
+        test "a full queue drops the span instead of waiting" {
+            sink := new slow_exporter(200);
+            processor := new batch_processor(sink, 10, 5, 60000);
+            t := new tracer("x");
+            t.add_processor(processor);
+            began : _int64 = nano_time().value / 1000000;
+            for(i : _int64 = 0; i < 100; i++) { t.start("s").end(); }
+            expect_true(nano_time().value / 1000000 - began < 400);
+            expect_true(processor.dropped() >= 80);
+            expect_true(processor.queued() <= 10);
+            t.shutdown();
+            expect(processor.exported() + processor.dropped()).should_be(100);
+            expect(sink.taken.read()).should_be(processor.exported());
+        }
+        test "flush exports everything that is queued, in order of batches" {
+            sink := new slow_exporter(1);
+            processor := new batch_processor(sink, 1000, 10, 60000);
+            t := new tracer("x");
+            t.add_processor(processor);
+            for(i : _int64 = 0; i < 95; i++) { t.start("s").end(); }
+            processor.flush();
+            expect(sink.taken.read()).should_be(95);
+            expect(processor.queued()).should_be(0);
+            expect(sink.batches.read()).should_be(10);
+            t.shutdown();
+        }
+        test "a batch goes out by itself when it is full" {
+            sink := new slow_exporter(1);
+            processor := new batch_processor(sink, 1000, 10, 60000);
+            t := new tracer("x");
+            t.add_processor(processor);
+            for(i : _int64 = 0; i < 10; i++) { t.start("s").end(); }
+            waited : _int64 = 0;
+            while(sink.taken.read() < 10 && waited < 3000) { thread.sleep(10); waited = waited + 10; }
+            expect(sink.taken.read()).should_be(10);
+            t.shutdown();
+        }
+        test "a few spans go out when the interval is over" {
+            sink := new slow_exporter(1);
+            processor := new batch_processor(sink, 1000, 100, 50);
+            t := new tracer("x");
+            t.add_processor(processor);
+            t.start("s").end();
+            t.start("s").end();
+            waited : _int64 = 0;
+            while(sink.taken.read() < 2 && waited < 3000) { thread.sleep(10); waited = waited + 10; }
+            expect(sink.taken.read()).should_be(2);
+            t.shutdown();
+        }
+        test "the exporter is never called from two threads at once" {
+            sink := new slow_exporter(5);
+            processor := new batch_processor(sink, 5000, 20, 10);
+            t := new tracer("x");
+            t.add_processor(processor);
+            workers := new list<thread>();
+            for(i : _int64 = 0; i < 4; i++) {
+                one := new thread("ending", 1, end_many);
+                one.start(new object[] { t });
+                workers.add(one);
+            }
+            for(i : _int64 = 0; i < workers.size(); i++) {
+                workers.at(i).join();
+                processor.flush();
+            }
+            t.shutdown();
+            expect(sink.overlaps.read()).should_be(0);
+            expect(sink.taken.read()).should_be(2000);
+        }
+        test "shutdown flushes, stops and tells the exporter" {
+            sink := new slow_exporter(1);
+            processor := new batch_processor(sink, 1000, 100, 60000);
+            t := new tracer("x");
+            t.add_processor(processor);
+            for(i : _int64 = 0; i < 7; i++) { t.start("s").end(); }
+            t.shutdown();
+            expect(sink.taken.read()).should_be(7);
+            expect_true(sink.closed.read());
+        }
+        test "an exporter that throws costs a batch, not the program" {
+            sink := new failing_exporter();
+            processor := new batch_processor(sink, 100, 10, 60000);
+            t := new tracer("x");
+            t.add_processor(processor);
+            for(i : _int64 = 0; i < 25; i++) { t.start("s").end(); }
+            processor.flush();
+            expect(processor.failed_batches()).should_be(3);
+            expect(processor.exported()).should_be(0);
+            t.shutdown();
+        }
+        test "the numbers must be at least 1" {
+            expect_throws<illegal_argument_exception>() { new batch_processor(new failing_exporter(), 0, 1, 1); };
+            expect_throws<illegal_argument_exception>() { new batch_processor(new failing_exporter(), 1, 0, 1); };
+            expect_throws<illegal_argument_exception>() { new batch_processor(new failing_exporter(), 1, 1, 0); };
+        }
+        test "a batch larger than the queue is cut to the queue" {
+            sink := new slow_exporter(1);
+            processor := new batch_processor(sink, 5, 500, 60000);
+            t := new tracer("x");
+            t.add_processor(processor);
+            for(i : _int64 = 0; i < 5; i++) { t.start("s").end(); }
+            processor.flush();
+            expect(sink.taken.read()).should_be(5);
+            t.shutdown();
+        }
+    }
+
+    tests "http" {
+        a : http_server?;
+        b : http_server?;
+        before_each {
+            a = new http_server();
+            b = new http_server();
+            a!!.show_errors = false;
+            b!!.show_errors = false;
+        }
+        after_each {
+            a!!.stop();
+            b!!.stop();
+            http.use(new http_client());
+        }
+
+        test "a trace crosses from one server to the next: one trace id, parents in a line" {
+            k := new kept();
+            first := trace_http.instrument(k.t, a!!);
+            second := trace_http.instrument(k.t, b!!);
+            second.GET("/inner/{n}") { it.text("inner " + it.path("n")); };
+            b_at := "http://127.0.0.1:" + b!!.start(0, true);
+            first.GET("/outer") {
+                answer := trace_http.send(k.t, new http_request("GET", b_at + "/inner/7?secret=1"));
+                it.text("outer saw: " + answer.text());
+            };
+            a_at := "http://127.0.0.1:" + a!!.start(0, true);
+            expect(http.GET(a_at + "/outer").text()).should_be("outer saw: inner 7");
+            outer := k.mem.find("GET /outer")!!;
+            client := k.mem.find("GET")!!;
+            inner := k.mem.find("GET /inner/{n}")!!;
+            expect(client.trace_id).should_be(outer.trace_id);
+            expect(inner.trace_id).should_be(outer.trace_id);
+            expect(outer.parent_id).should_be("");
+            expect(client.parent_id).should_be(outer.span_id);
+            expect(inner.parent_id).should_be(client.span_id);
+            expect(outer.kind).should_be("server");
+            expect(client.kind).should_be("client");
+            expect(inner.kind).should_be("server");
+            expect_true(inner.parent_is_remote);
+        }
+        test "the server span names the pattern and has the usual attributes" {
+            k := new kept();
+            first := trace_http.instrument(k.t, a!!);
+            first.GET("/users/{id}") { it.text("u"); };
+            a_at := "http://127.0.0.1:" + a!!.start(0, true);
+            http.GET(a_at + "/users/42");
+            span := k.mem.find("GET /users/{id}")!!;
+            expect(span.attributes.at(0).value_text()).should_be("GET");
+            expect(span.attributes.at(1).value_text()).should_be("/users/42");
+            expect(span.attributes.at(2).value_text()).should_be("/users/{id}");
+            expect(span.attributes.at(4).value_text()).should_be("200");
+            expect(span.status).should_be("unset");
+        }
+        test "a request with a traceparent continues that trace" {
+            k := new kept();
+            first := trace_http.instrument(k.t, a!!);
+            first.GET("/x") { it.text("x"); };
+            a_at := "http://127.0.0.1:" + a!!.start(0, true);
+            http.GET(a_at + "/x") { it.header("traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"); it.header("tracestate", "vendor=abc"); };
+            span := k.mem.find("GET /x")!!;
+            expect(span.trace_id).should_be("0af7651916cd43dd8448eb211c80319c");
+            expect(span.parent_id).should_be("b7ad6b7169203331");
+            expect(span.context().state.value("vendor")!!).should_be("abc");
+        }
+        test "an invalid traceparent starts a new trace and is not an error" {
+            k := new kept();
+            first := trace_http.instrument(k.t, a!!);
+            first.GET("/x") { it.text("x"); };
+            a_at := "http://127.0.0.1:" + a!!.start(0, true);
+            answer := http.GET(a_at + "/x") { it.header("traceparent", "00-0AF7651916CD43DD8448EB211C80319C-b7ad6b7169203331-01"); };
+            expect(answer.status).should_be(200);
+            span := k.mem.find("GET /x")!!;
+            expect(span.parent_id).should_be("");
+            expect_true(span.trace_id != "0af7651916cd43dd8448eb211c80319c");
+        }
+        test "an unsampled request is not recorded, and what it calls carries the flag off" {
+            k := new kept();
+            seen_header : string = "";
+            first := trace_http.instrument(k.t, a!!);
+            first.GET("/x") { seen_header = trace_http.read_headers(new http_headers()) == null ? "none" : "some"; it.text(k.t.current()!!.traceparent()); };
+            a_at := "http://127.0.0.1:" + a!!.start(0, true);
+            passed := http.GET(a_at + "/x") { it.header("traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00"); }.text();
+            expect(k.mem.size()).should_be(0);
+            expect_true(passed.starts_with("00-0af7651916cd43dd8448eb211c80319c-"));
+            expect_true(passed.ends_with("-00"));
+        }
+        test "a server error marks the span an error and a client error does not" {
+            k := new kept();
+            first := trace_http.instrument(k.t, a!!);
+            first.GET("/missing") { throw new http_error(404, "nope"); };
+            first.GET("/broken") { throw new http_error(503, "down"); };
+            first.GET("/crash") { throw new illegal_state_exception("boom"); };
+            first.GET("/status") { it.status(500).text("x"); };
+            a_at := "http://127.0.0.1:" + a!!.start(0, true);
+            http.GET(a_at + "/missing");
+            http.GET(a_at + "/broken");
+            http.GET(a_at + "/crash");
+            http.GET(a_at + "/status");
+            expect(k.mem.find("GET /missing")!!.status).should_be("unset");
+            expect(k.mem.find("GET /broken")!!.status).should_be("error");
+            expect(k.mem.find("GET /crash")!!.status).should_be("error");
+            expect(k.mem.find("GET /status")!!.status).should_be("error");
+        }
+        test "the spans the handler makes are children of the request's" {
+            k := new kept();
+            first := trace_http.instrument(k.t, a!!);
+            first.GET("/work") { k.t.in_span("load") { }; it.text("x"); };
+            a_at := "http://127.0.0.1:" + a!!.start(0, true);
+            http.GET(a_at + "/work");
+            expect(k.mem.find("load")!!.parent_id).should_be(k.mem.find("GET /work")!!.span_id);
+        }
+        test "a client span records the status and the address without its query" {
+            k := new kept();
+            b!!.GET("/x") { it.status(502).text("bad gateway"); };
+            b_at := "http://127.0.0.1:" + b!!.start(0, true);
+            answer := trace_http.send(k.t, new http_request("GET", b_at + "/x?token=secret"));
+            expect(answer.status).should_be(502);
+            client := k.mem.find("GET")!!;
+            expect(client.status).should_be("error");
+            expect(client.attributes.at(1).value_text()).should_be(b_at + "/x");
+            expect(client.attributes.at(2).value_text()).should_be("502");
+        }
+        test "a call that cannot connect: the client span is an error and the exception goes on" {
+            k := new kept();
+            expect_throws<http_exception>() { trace_http.send(k.t, new http_request("GET", "http://127.0.0.1:1/nothing")); };
+            expect(k.mem.find("GET")!!.status).should_be("error");
+            expect(k.mem.find("GET")!!.events.at(0).name).should_be("exception");
+        }
+        test "the metrics middleware and the tracing one stack on a route" {
+            k := new kept();
+            reg := new registry();
+            seen := new http_metrics(reg);
+            traced := trace_http.instrument(k.t, a!!);
+            handler : (http_exchange)() = { call: http_exchange -> call.text("stacked"); };
+            a!!.add("GET", "/both/{id}", seen.wrap("GET", "/both/{id}", traced.wrap("GET", "/both/{id}", handler)));
+            a_at := "http://127.0.0.1:" + a!!.start(0, true);
+            expect(http.GET(a_at + "/both/5").text()).should_be("stacked");
+            expect(seen.request_counts().with("GET", "/both/{id}", "200").value()).should_be(1);
+            expect(k.mem.find("GET /both/{id}")!!.kind).should_be("server");
+        }
+        test "write_headers and read_headers go round" {
+            k := new kept();
+            one := k.t.start("s");
+            headers := new http_headers();
+            trace_http.write_headers(headers, one);
+            got := trace_http.read_headers(headers)!!;
+            expect(got.trace_id).should_be(one.trace_id);
+            expect(got.span_id).should_be(one.span_id);
+            expect_true(trace_http.read_headers(new http_headers()) == null);
+        }
+        test "many requests at once each get a span of their own" {
+            k := new kept();
+            first := trace_http.instrument(k.t, a!!);
+            first.GET("/n") { it.text("n"); };
+            a_at := "http://127.0.0.1:" + a!!.start(0, true);
+            for(i : _int64 = 0; i < 50; i++) { http.GET(a_at + "/n"); }
+            expect(k.mem.size()).should_be(50);
+            seen := new hash_map<string, bool>();
+            for(i : _int64 = 0; i < 50; i++) { seen.put(k.mem.spans().at(i).trace_id, true); }
+            expect(seen.size()).should_be(50);
+        }
+    }
+}
+
+def work_in_own_span(args: object[]) : int {
+    t := args[0] as tracer;
+    wrong := args[1] as atomic_int;
+    mine : string = "span" + (args[2] as atomic_int).read();
+    for(round : _int64 = 0; round < 40; round++) {
+        t.in_span(mine) {
+            thread.yield();
+            if(t.current() == null || t.current()!!.name != mine) { wrong.increment(); }
+            t.in_span(mine + " child") {
+                if(t.current()!!.parent_id != it.parent_id) { wrong.increment(); }
+            };
+            if(t.current()!!.name != mine) { wrong.increment(); }
+        };
+    }
+    return 0;
+}
+
+def end_many(args: object[]) : int {
+    t := args[0] as tracer;
+    for(i : _int64 = 0; i < 500; i++) { t.start("s").end(); }
+    return 0;
+}

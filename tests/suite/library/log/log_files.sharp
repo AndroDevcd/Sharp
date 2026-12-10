@@ -1,0 +1,365 @@
+mod suite.library.log.log_files;
+
+import ( std.testing, std.io, std.log, std.system )
+
+/**
+ * std.log: rotating_writer (by size, by day, both), and many threads writing to one sink - lines never run into each
+ * other, in a text_writer, a file and a rotating file.
+ *
+ * Works only inside /tmp/sharp_suite_log_files and removes it at the end.
+ */
+
+base_dir : string = "/tmp/sharp_suite_log_files";
+
+class day_clock {
+    static now : _int64 = 1790000000000;
+}
+
+/** the lines of a file ("" for a file that is not there) */
+def lines_of(path: string) : list<string> {
+    found := new file(path);
+    if(!found.exists()) { return new list<string>(); }
+    out := new list<string>();
+    parts : list<string> = io_strings.split_lines(found.read_text());
+    for(i : _int64 = 0; i < parts.size(); i++) {
+        if(sizeof(parts.at(i).data) > 0) { out.add(parts.at(i)); }
+    }
+    return out;
+}
+
+def joined(path: string) : string {
+    return io_strings.join(lines_of(path), "|");
+}
+
+def fresh() {
+    new file(base_dir).delete_recursively();
+    new file(base_dir).mkdirs();
+}
+
+class writer_job {
+    sink : text_writer;
+    number : _int64;
+    lines : _int64;
+    writer_job(sink: text_writer, number: _int64, lines: _int64) {
+        self->sink = sink;
+        self->number = number;
+        self->lines = lines;
+    }
+}
+
+def write_many(args: object[]) : int {
+    job := args[0] as writer_job;
+    h := new json_handler(job.sink);
+    h.options().show_time(false);
+    l := new slog(h);
+    for(i : _int64 = 0; i < job.lines; i++) {
+        l.info("thread " + job.number + " line " + i, new attr[] { attr.integer("t", job.number), attr.integer("i", i), attr.text("pad", "0123456789012345678901234567890123456789") });
+    }
+    return 0;
+}
+
+/** run `threads` threads that write `lines` lines each to `sink` */
+def run_threads(sink: text_writer, threads: _int64, lines: _int64) {
+    workers := new list<thread>();
+    for(k : _int64 = 0; k < threads; k++) {
+        worker := new thread("w" + k, 1, write_many);
+        worker.start(new object[] { new writer_job(sink, k, lines) });
+        workers.add(worker);
+    }
+    for(k : _int64 = 0; k < workers.size(); k++) { workers.at(k).join(); }
+}
+
+/** true when every line is a whole record of write_many: starts and ends right and has its t and i in step with the message */
+def line_is_whole(line: string) : bool {
+    if(!line.starts_with("{\"level\":\"INFO\",\"msg\":\"thread ")) { return false; }
+    if(!line.ends_with("\"pad\":\"0123456789012345678901234567890123456789\"}")) { return false; }
+    return true;
+}
+
+tests "suite.library.log.log_files" {
+    after_each { new file(base_dir).delete_recursively(); }
+
+    tests "append_and_size" {
+        before_each { fresh(); }
+        test "lines are appended and a second writer adds to what is there" {
+            path : string = base_dir + "/app.log";
+            first := new rotating_writer(path);
+            first.write_line("one");
+            first.write_line("two");
+            first.close();
+            second := new rotating_writer(path);
+            second.write_line("three");
+            second.close();
+            expect(joined(path)).should_be("one|two|three");
+        }
+        test "write and write_char add to the line" {
+            path : string = base_dir + "/app.log";
+            w := new rotating_writer(path);
+            w.write("ab");
+            w.write_char('c');
+            w.write_line("d");
+            w.close();
+            expect(joined(path)).should_be("abcd");
+        }
+        test "a file that is full is renamed to .1 and the older ones move up" {
+            path : string = base_dir + "/app.log";
+            w := new rotating_writer(path).by_size(30, 3);
+            for(i : _int64 = 0; i < 10; i++) { w.write_line("line-" + i + "-xxxxx"); }
+            w.close();
+            // each line is 13 bytes with its end: two fit in 30, the third starts a new file
+            expect(joined(path)).should_be("line-8-xxxxx|line-9-xxxxx");
+            expect(joined(path + ".1")).should_be("line-6-xxxxx|line-7-xxxxx");
+            expect(joined(path + ".2")).should_be("line-4-xxxxx|line-5-xxxxx");
+            expect(joined(path + ".3")).should_be("line-2-xxxxx|line-3-xxxxx");
+            expect_false(new file(path + ".4").exists());
+        }
+        test "keep 0 deletes the full file" {
+            path : string = base_dir + "/app.log";
+            w := new rotating_writer(path).by_size(25, 0);
+            for(i : _int64 = 0; i < 5; i++) { w.write_line("line-" + i + "-xxxxx"); }
+            w.close();
+            expect(joined(path)).should_be("line-4-xxxxx");
+            expect_false(new file(path + ".1").exists());
+        }
+        test "a line longer than the limit gets a file to itself and is never split" {
+            path : string = base_dir + "/app.log";
+            w := new rotating_writer(path).by_size(10, 2);
+            w.write_line("short");
+            w.write_line("this line is much longer than ten bytes");
+            w.write_line("tail");
+            w.close();
+            expect(joined(path)).should_be("tail");
+            expect(joined(path + ".1")).should_be("this line is much longer than ten bytes");
+            expect(joined(path + ".2")).should_be("short");
+        }
+        test "a program that starts again continues the size of the file it finds" {
+            path : string = base_dir + "/app.log";
+            first := new rotating_writer(path).by_size(30, 2);
+            first.write_line("line-0-xxxxx");
+            first.close();
+            second := new rotating_writer(path).by_size(30, 2);
+            second.write_line("line-1-xxxxx");
+            second.write_line("line-2-xxxxx");
+            second.close();
+            expect(joined(path)).should_be("line-2-xxxxx");
+            expect(joined(path + ".1")).should_be("line-0-xxxxx|line-1-xxxxx");
+        }
+        test "writing after close throws" {
+            w := new rotating_writer(base_dir + "/app.log");
+            w.write_line("x");
+            w.close();
+            expect_throws<io_exception>() { w.write_line("y"); };
+            w.close();
+        }
+        test "the settings are checked" {
+            w := new rotating_writer(base_dir + "/app.log");
+            expect_throws<illegal_argument_exception>() { w.by_size(0, 1); };
+            expect_throws<illegal_argument_exception>() { w.by_size(10, 0 - 1); };
+            expect_throws<illegal_argument_exception>() { w.daily(0 - 1); };
+        }
+        test "as the sink of a json handler: every record is a line and the files together hold them all" {
+            path : string = base_dir + "/app.log";
+            w := new rotating_writer(path).by_size(300, 100);
+            h := new json_handler(w);
+            h.options().show_time(false);
+            l := new slog(h);
+            for(i : _int64 = 0; i < 60; i++) { l.info("record " + i, attr.integer("n", i)); }
+            l.close();
+            total : _int64 = lines_of(path).size();
+            for(k : _int64 = 1; k < 100; k++) { total = total + lines_of(path + "." + k).size(); }
+            expect(total).should_be(60);
+        }
+    }
+
+    tests "daily" {
+        before_each { fresh(); }
+        test "the first line of a new day moves the file to a dated name" {
+            path : string = base_dir + "/app.log";
+            day_clock.now = 1790000000000;
+            w := new rotating_writer(path).daily(0).clock({ -> day_clock.now });
+            w.write_line("a1");
+            w.write_line("a2");
+            day_clock.now = day_clock.now + 86400000;
+            w.write_line("b1");
+            day_clock.now = day_clock.now + 86400000;
+            w.write_line("c1");
+            w.close();
+            expect(joined(path)).should_be("c1");
+            expect(joined(path + ".2026-09-21")).should_be("a1|a2");
+            expect(joined(path + ".2026-09-22")).should_be("b1");
+        }
+        test "lines of one day stay in one file, also across midnight by the clock only" {
+            path : string = base_dir + "/app.log";
+            day_clock.now = 1790000000000;
+            w := new rotating_writer(path).daily(0).clock({ -> day_clock.now });
+            w.write_line("a1");
+            day_clock.now = day_clock.now + 3600000;
+            w.write_line("a2");
+            w.close();
+            expect(joined(path)).should_be("a1|a2");
+        }
+        test "the date_name of a day number" {
+            expect(rotating_writer.date_name(0)).should_be("1970-01-01");
+            expect(rotating_writer.date_name(1790000000000 / 86400000)).should_be("2026-09-21");
+        }
+        test "only the newest dated files are kept" {
+            path : string = base_dir + "/app.log";
+            day_clock.now = 1790000000000;
+            w := new rotating_writer(path).daily(2).clock({ -> day_clock.now });
+            for(day : _int64 = 0; day < 6; day++) {
+                w.write_line("day " + day);
+                day_clock.now = day_clock.now + 86400000;
+            }
+            w.close();
+            expect(joined(path)).should_be("day 5");
+            expect(joined(path + ".2026-09-25")).should_be("day 4");
+            expect(joined(path + ".2026-09-24")).should_be("day 3");
+            expect_false(new file(path + ".2026-09-23").exists());
+            expect_false(new file(path + ".2026-09-21").exists());
+        }
+        test "other files in the folder are not touched by the pruning" {
+            path : string = base_dir + "/app.log";
+            new file(base_dir + "/app.log.old").write_text("keep me");
+            new file(base_dir + "/other.log.2020-01-01").write_text("keep me too");
+            day_clock.now = 1790000000000;
+            w := new rotating_writer(path).daily(1).clock({ -> day_clock.now });
+            for(day : _int64 = 0; day < 4; day++) {
+                w.write_line("day " + day);
+                day_clock.now = day_clock.now + 86400000;
+            }
+            w.close();
+            expect(joined(base_dir + "/app.log.old")).should_be("keep me");
+            expect(joined(base_dir + "/other.log.2020-01-01")).should_be("keep me too");
+        }
+        test "size and day together" {
+            path : string = base_dir + "/app.log";
+            day_clock.now = 1790000000000;
+            w := new rotating_writer(path).by_size(25, 5).daily(0).clock({ -> day_clock.now });
+            for(i : _int64 = 0; i < 3; i++) { w.write_line("aaa-" + i + "-xxxxx"); }
+            day_clock.now = day_clock.now + 86400000;
+            for(i : _int64 = 0; i < 3; i++) { w.write_line("bbb-" + i + "-xxxxx"); }
+            w.close();
+            expect(joined(path)).should_be("bbb-2-xxxxx");
+            expect(joined(path + ".1")).should_be("bbb-0-xxxxx|bbb-1-xxxxx");
+            expect(joined(path + ".2026-09-21")).should_be("aaa-2-xxxxx");
+            expect(joined(path + ".2")).should_be("aaa-0-xxxxx|aaa-1-xxxxx");
+        }
+    }
+
+    tests "threads" {
+        before_each { fresh(); }
+        test "eight threads on one string writer: every line whole" {
+            out := new string_writer();
+            run_threads(out, 8, 300);
+            lines : list<string> = io_strings.split_lines(out.to_string()!!);
+            count : _int64 = 0;
+            bad : _int64 = 0;
+            for(i : _int64 = 0; i < lines.size(); i++) {
+                if(sizeof(lines.at(i).data) == 0) { continue; }
+                count++;
+                if(!line_is_whole(lines.at(i))) { bad++; }
+            }
+            expect(count).should_be(2400);
+            expect(bad).should_be(0);
+        }
+        test "every thread's lines are all there, none twice" {
+            out := new string_writer();
+            run_threads(out, 6, 200);
+            seen := new hash_map<string, _int64>();
+            lines : list<string> = io_strings.split_lines(out.to_string()!!);
+            for(i : _int64 = 0; i < lines.size(); i++) {
+                if(sizeof(lines.at(i).data) == 0) { continue; }
+                seen.put(lines.at(i), 1);
+            }
+            expect(seen.size()).should_be(1200);
+        }
+        test "a thread's own lines stay in order" {
+            out := new string_writer();
+            run_threads(out, 4, 150);
+            last := new list<_int64>();
+            for(k : _int64 = 0; k < 4; k++) { last.add(0 - 1); }
+            lines : list<string> = io_strings.split_lines(out.to_string()!!);
+            order_broken : _int64 = 0;
+            for(i : _int64 = 0; i < lines.size(); i++) {
+                line : string = lines.at(i);
+                if(sizeof(line.data) == 0) { continue; }
+                // "thread K line N"
+                parts : list<string> = io_strings.split(line.substring(30, sizeof(line.data)), ' ');
+                k : _int64 = io_strings.parse_int(parts.at(0)) as _int64;
+                n : _int64 = io_strings.parse_int(parts.at(2).substring(0, io_strings.index_of(parts.at(2), '"'))) as _int64;
+                if(n != last.at(k) + 1) { order_broken++; }
+                last.put(k, n);
+            }
+            expect(order_broken).should_be(0);
+        }
+        test "eight threads on one file" {
+            path : string = base_dir + "/threads.log";
+            w := new rotating_writer(path).flush_each_line(false);
+            run_threads(w, 8, 250);
+            w.close();
+            lines : list<string> = lines_of(path);
+            bad : _int64 = 0;
+            for(i : _int64 = 0; i < lines.size(); i++) { if(!line_is_whole(lines.at(i))) { bad++; } }
+            expect(lines.size()).should_be(2000);
+            expect(bad).should_be(0);
+        }
+        test "eight threads on a rotating file: all the lines are in the files, whole" {
+            path : string = base_dir + "/rolling.log";
+            w := new rotating_writer(path).by_size(20000, 200);
+            run_threads(w, 8, 250);
+            w.close();
+            total : _int64 = 0;
+            bad : _int64 = 0;
+            files : _int64 = 0;
+            for(k : _int64 = 0; k <= 200; k++) {
+                name : string = path;
+                if(k > 0) { name = path + "." + k; }
+                found : list<string> = lines_of(name);
+                if(found.size() > 0) { files++; }
+                total = total + found.size();
+                for(i : _int64 = 0; i < found.size(); i++) { if(!line_is_whole(found.at(i))) { bad++; } }
+            }
+            expect(total).should_be(2000);
+            expect(bad).should_be(0);
+            expect_true(files > 3);
+        }
+        test "two handlers on one writer do not mix their lines" {
+            out := new string_writer();
+            a := new text_handler(out);
+            b := new json_handler(out);
+            a.options().show_time(false);
+            b.options().show_time(false);
+            first := new slog(a);
+            second := new slog(b);
+            workers := new list<thread>();
+            for(k : _int64 = 0; k < 4; k++) {
+                w := new thread("two" + k, 1, two_handlers);
+                w.start(new object[] { first, second });
+                workers.add(w);
+            }
+            for(k : _int64 = 0; k < 4; k++) { workers.at(k).join(); }
+            lines : list<string> = io_strings.split_lines(out.to_string()!!);
+            bad : _int64 = 0;
+            count : _int64 = 0;
+            for(i : _int64 = 0; i < lines.size(); i++) {
+                line : string = lines.at(i);
+                if(sizeof(line.data) == 0) { continue; }
+                count++;
+                ok : bool = line == "level=INFO msg=plain k=value-value-value" || line == "{\"level\":\"INFO\",\"msg\":\"json\",\"k\":\"value-value-value\"}";
+                if(!ok) { bad++; }
+            }
+            expect(count).should_be(2000);
+            expect(bad).should_be(0);
+        }
+    }
+}
+
+def two_handlers(args: object[]) : int {
+    first := args[0] as slog;
+    second := args[1] as slog;
+    for(i : _int64 = 0; i < 250; i++) {
+        first.info("plain", attr.text("k", "value-value-value"));
+        second.info("json", attr.text("k", "value-value-value"));
+    }
+    return 0;
+}
